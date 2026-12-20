@@ -123,6 +123,23 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
     await sheet.getByRole("radio", { name: L("Device", "장비") }).click();
     await take("alerts-quiet-set");
   }
+  // The address of the calendar: before there is one, as it is shown once, and afterwards.
+  await page.request.delete(base + "/api/v1/calendar", { headers: { "X-CSRF-Token": me.csrf } });
+  await go("/issues");
+  await page.getByRole("button", { name: L("Maintenance window", "점검 시간"), exact: true }).click();
+  const make = sheet.getByRole("button", { name: L("Create address", "주소 만들기") });
+  await make.scrollIntoViewIfNeeded();
+  await take("alerts-calendar");
+  await make.click();
+  const reveal = page.getByRole("alertdialog");
+  await reveal.locator("textarea").waitFor();
+  await take("alerts-calendar-new");
+  await reveal.getByRole("button", { name: L("I have copied it", "복사 완료") }).click();
+  await reveal.waitFor({ state: "detached" });
+  await take("alerts-calendar-on");
+  await sheet.getByRole("button", { name: L("Replace", "새로 만들기") }).click();
+  await reveal.waitFor();
+  await take("alerts-calendar-replace");
   await go(`/racks/${at.rack}`, "main h1");
   await take("alerts-rack");
   await go(`/devices/${at.device}`, "main table");

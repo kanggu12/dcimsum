@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/importer/netboxtest"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -308,5 +309,39 @@ func TestRunsKept(t *testing.T) {
 	list, total, err := l.st.ListNetBoxRuns(context.Background(), l.st.Read(), id, 1, 199)
 	if err != nil || total != 200 || list[0].StartedAt != 5 {
 		t.Errorf("%d runs, the oldest %+v (%v)", total, list, err)
+	}
+}
+
+// A NetBox whose proxy sends the token back, in an answer without end, fails as any other: the job has
+// its end, and neither it nor the run has the token.
+func TestRunThatFailsAtLength(t *testing.T) {
+	l := newLab(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		json.NewEncoder(w).Encode(map[string]string{"detail": "bad header " + r.Header.Get("Authorization") + strings.Repeat("x", 20<<20)})
+	}))
+	defer srv.Close()
+	id := l.add("Main", srv.URL, 1)
+	job, err := l.e.Run(context.Background(), id, By{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.idle(id)
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		j, err := l.st.GetJob(context.Background(), l.st.Read(), job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := json.Marshal(j); j.State == "failed" {
+			if len(b) > 2000 || strings.Contains(string(b), netboxtest.Token) || !strings.Contains(string(b), "[hidden]") {
+				t.Errorf("a job of %d bytes: %.600s", len(b), b)
+			}
+			break
+		} else if time.Now().After(end) {
+			t.Fatalf("the job is %s", j.State)
+		}
+	}
+	if n := l.get(id); n.Error != string(collect.AuthFailed) || strings.Contains(n.Detail, netboxtest.Token) {
+		t.Errorf("%s: %.600s", n.Error, n.Detail)
 	}
 }

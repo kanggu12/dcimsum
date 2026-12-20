@@ -184,6 +184,7 @@ type netboxClient struct {
 	origin string
 	base   url.URL
 	prefix string
+	token  string
 	auth   string
 	page   int
 	http   *http.Client
@@ -230,7 +231,7 @@ func newNetBoxClient(src NetBoxSource) (*netboxClient, error) {
 		page = netboxPageSize
 	}
 	origin := u.Scheme + "://" + u.Host
-	return &netboxClient{origin: origin, base: url.URL{Scheme: u.Scheme, Host: u.Host}, prefix: prefix, auth: auth, page: page,
+	return &netboxClient{origin: origin, base: url.URL{Scheme: u.Scheme, Host: u.Host}, prefix: prefix, token: token, auth: auth, page: page,
 		http: &http.Client{Transport: tr, Timeout: timeout, CheckRedirect: sameOrigin}}, nil
 }
 
@@ -303,13 +304,13 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 	// glued on as text, a uri of "@host/..." made the origin the user name of another host.
 	ref, err := url.Parse(uri)
 	if err != nil {
-		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %v", c.where(), err)}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %s", c.where(), c.told(err.Error()))}
 	}
 	u := c.base
 	u.Path, u.RawPath, u.RawQuery = ref.Path, ref.RawPath, ref.RawQuery
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
-		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %v", c.where(), err)}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s is not an address a request can go to: %s", c.where(), c.told(err.Error()))}
 	}
 	req.Header.Set("Authorization", c.auth)
 	req.Header.Set("Accept", "application/json")
@@ -321,7 +322,7 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 			return ctx.Err()
 		}
 		class, why := collect.OfWeb(err)
-		return &NetBoxError{Field: "url", Class: class, Msg: fmt.Sprintf("NetBox at %s cannot be read: %s", c.where(), why)}
+		return &NetBoxError{Field: "url", Class: class, Msg: fmt.Sprintf("NetBox at %s cannot be read: %s", c.where(), c.told(why))}
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxNetBoxAnswer+1))
@@ -329,20 +330,22 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("the answer of NetBox at %s was cut off: %v", c.where(), err)}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("the answer of NetBox at %s was cut off: %s", c.where(), c.told(err.Error()))}
 	}
 	if len(body) > maxNetBoxAnswer {
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s sent more than %d MB for one page", c.where(), maxNetBoxAnswer>>20)}
 	}
+	// The path may be one that NetBox's link to the next page has.
+	path := c.told(strings.SplitN(uri, "?", 2)[0])
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
 		// NetBox says why in "detail": a token that is wrong, expired, or not allowed from here.
 		return &NetBoxError{Field: "token", Class: collect.AuthFailed, Msg: fmt.Sprintf("NetBox at %s refused the token (%s)%s; give a token of a user who can read DCIM and IPAM",
-			c.where(), res.Status, detailOf(body))}
+			c.where(), c.told(res.Status), c.detail(body))}
 	case res.StatusCode == http.StatusNotFound:
-		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s has no %s; give the address NetBox's pages open at", c.where(), strings.SplitN(uri, "?", 2)[0])}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s has no %s; give the address NetBox's pages open at", c.where(), path)}
 	case res.StatusCode >= 300:
-		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s answered %s to %s%s", c.where(), res.Status, strings.SplitN(uri, "?", 2)[0], detailOf(body))}
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s answered %s to %s%s", c.where(), c.told(res.Status), path, c.detail(body))}
 	}
 	if bound.Items(body, maxNetBoxItems+1) > maxNetBoxItems {
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s sent more than %d objects for one page", c.where(), maxNetBoxItems)}
@@ -350,20 +353,27 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 	if err := json.Unmarshal(body, out); err != nil {
 		// A login page or a proxy's error page instead of JSON: the address is not the API's.
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s does not answer as NetBox's API does (%s is not NetBox's JSON); give the address NetBox's pages open at",
-			c.where(), strings.SplitN(uri, "?", 2)[0])}
+			c.where(), path)}
 	}
 	return nil
 }
 
-// detailOf is NetBox's own reason in an error answer, as ": reason", or nothing.
-func detailOf(body []byte) string {
+// told is a text that came from outside, for a message: without the token, which an error can repeat,
+// and no longer than a reason is. The message is kept, and everyone who is signed in can read it.
+func (c *netboxClient) told(s string) string {
+	_, half, _ := strings.Cut(c.token, ".")
+	return bound.Text(s, 500, c.token, half)
+}
+
+// detail is NetBox's own reason in an error answer, as ": reason", or nothing.
+func (c *netboxClient) detail(body []byte) string {
 	var p struct {
 		Detail string `json:"detail"`
 	}
 	if json.Unmarshal(body, &p) != nil || p.Detail == "" {
 		return ""
 	}
-	return ": " + strings.TrimSuffix(p.Detail, ".")
+	return ": " + c.told(strings.TrimSuffix(p.Detail, "."))
 }
 
 // list reads every page of a list. Only the path and query of NetBox's "next" link are followed,
@@ -400,7 +410,7 @@ func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T
 		// The link must have a path from the root: an opaque link ("x:@host/...") has none, and
 		// its request URI is whatever follows the colon.
 		if err != nil || next.Opaque != "" || !strings.HasPrefix(next.Path, "/") {
-			return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s gave a next page link that is not an address: %q", c.where(), *page.Next)}
+			return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s gave a next page link that is not an address: %q", c.where(), c.told(*page.Next))}
 		}
 		uri = next.RequestURI()
 	}
@@ -605,6 +615,7 @@ func (c *netboxClient) fetch(ctx context.Context) (*netboxData, error) {
 	if status.Version == "" {
 		return nil, &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s does not answer as NetBox does: its status has no netbox-version", c.where())}
 	}
+	status.Version = c.told(status.Version)
 	// NetBox 3 names fields otherwise (device_role, a prefix's site), and a later major version
 	// may too: reading on would carry over half of everything without a word.
 	if major, _, _ := strings.Cut(status.Version, "."); major != "4" {
@@ -1230,8 +1241,9 @@ func (c *converter) devices() {
 		}
 		if n := chassisNodes[v.ID]; n > 0 {
 			// The units are its nodes' now: kept on the chassis as well, every node would overlap it.
+			// Without units it is at none of them either, as the store keeps it.
 			zero := int64(0)
-			out.HeightU = &zero
+			out.HeightU, out.PositionU = &zero, nil
 			c.note(key, fmt.Sprintf("it is a chassis with %d of its devices in bays: they take its units side by side, in the order of the bays, and the chassis is in the rack without units of its own", n))
 		}
 		// The addresses: the primary IPv4 one reaches the system, else the IPv6 one.

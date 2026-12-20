@@ -37,7 +37,7 @@ const netboxUsage = `Usage:
   dcimsum netbox remove NAME [--yes]    stop following one; what came from it stays
 
 Differences are what has changed in NetBox and here. keep changes what NetBox wrote itself and keeps
-what was changed here since, netbox changes everything to what NetBox has, add only adds.
+what was changed here since, netbox changes every value that NetBox has to it, add only adds.
 Credentials are sent to an address from NetBox after an admin confirmed the device's connection, or
 at once with --trust-addresses yes.
 `
@@ -310,7 +310,7 @@ func netboxPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, st
 	address := fs.String("address", "", "the NetBox's address, as its pages open")
 	token := fs.String("token-file", "", "a file with an API token of a user who can read DCIM and IPAM; - is standard input (NETBOX_TOKEN when not given)")
 	fs.StringVar(&every, "every", every, "how often it is read, from 1h to 7d, or never, which is when someone asks")
-	differences := fs.String("differences", "keep", "keep, netbox or add: keep what was changed here, change it to what NetBox has, or only add")
+	differences := fs.String("differences", "keep", "keep, netbox or add: keep what was changed here, change it where NetBox has a value, or only add")
 	partly := fs.String("partly", "yes", "yes or no: leave out what cannot be taken in and take in the rest")
 	missing := fs.String("create-missing", "no", "yes or no: make the sites, rooms, racks and roles things name that do not exist")
 	trust := fs.String("trust-addresses", "no", "yes or no: send credentials to the addresses in NetBox without an admin's confirmation of each device")

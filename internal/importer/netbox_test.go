@@ -297,6 +297,51 @@ func TestNetBoxTokens(t *testing.T) {
 	}
 }
 
+// What NetBox, or a proxy before it, says of a request is kept where everyone can read it: without the
+// token, whole or cut, and no longer than a reason is.
+func TestNetBoxSaysTheTokenBack(t *testing.T) {
+	long := strings.Repeat("x", 1<<20)
+	for name, answer := range map[string]http.HandlerFunc{
+		"detail": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"detail": "bad header " + r.Header.Get("Authorization") + long})
+		},
+		"at the cut": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+			json.NewEncoder(w).Encode(map[string]string{"detail": long[:475] + r.Header.Get("Authorization") + long})
+		},
+		"next link": func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/api/status/" {
+				w.Write([]byte(`{"netbox-version":"4.7.7"}`))
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"next": "x:" + r.Header.Get("Authorization") + long, "results": []any{map[string]any{"id": 1}}})
+		},
+		"next path": func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/api/status/":
+				w.Write([]byte(`{"netbox-version":"4.7.7"}`))
+			case "/api/dcim/sites/":
+				json.NewEncoder(w).Encode(map[string]any{"next": "/" + strings.ReplaceAll(r.Header.Get("Authorization"), " ", "/") + long[:5000], "results": []any{map[string]any{"id": 1}}})
+			default:
+				w.WriteHeader(http.StatusTeapot)
+			}
+		},
+		"version": func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(map[string]string{"netbox-version": r.Header.Get("Authorization") + long})
+		},
+	} {
+		srv := httptest.NewServer(answer)
+		_, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: srv.URL, Token: "nbt_hunter2.shunter3secret"})
+		srv.Close()
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		} else if s := err.Error(); strings.Contains(s, "hunter") || len(s) > 1500 {
+			t.Errorf("%s: %d bytes: %.700s", name, len(s), s)
+		}
+	}
+}
+
 // Every way a read fails says which input to fix.
 func TestNetBoxErrors(t *testing.T) {
 	ctx := context.Background()

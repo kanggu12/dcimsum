@@ -45,7 +45,7 @@ Each provider has a list of groups for each role:
 
 Someone in several of the groups has the highest of their roles. The role and the name are read again at every sign-in,
 so a person who changed teams has the new role the next time. Someone who is in none of the groups any more is not let
-in, and the sessions and API tokens they had end at that moment.
+in, and the sessions, the API tokens and the [calendar address](install.md#alerts) they had end at that moment.
 
 In a directory a group is written by its own name or by its whole DN. Keycloak's groups are written with or without the
 slash in front.
@@ -162,9 +162,12 @@ openssl s_client -connect dc1.example.com:636 -showcerts </dev/null | openssl x5
   another role, so there is a way in while a provider is down.
 - **A session lasts at most 24 hours** from the sign-in with a provider, whatever the setting for the others says.
 - **An account that is disabled at the provider** cannot sign in again. The session it has ends within those 24 hours.
-  Disabling the user on the page **Users** ends it at once, and their tokens are refused while they are disabled.
+  Disabling the user on the page **Users** ends it at once, and their tokens and their calendar address are refused
+  while they are disabled.
 - **API tokens** belong to a user and work until they run out, are revoked, or their user is disabled, deleted or left
   without a role. A script that must not depend on one person has an account of dcimsum's own.
+- **The calendar address** of a user, which a calendar program reads the maintenance windows at, works until it is
+  replaced or turned off, the password changes, or the user is disabled, deleted or left without a role.
 - **The command line** signs in with a name and password, dcimsum's own or a directory's: `dcimsum login
   https://dcim.example.com`. Someone who signs in with OpenID Connect makes a token on the page **Account** and sets it
   as `DCIMSUM_TOKEN`, with the address as `DCIMSUM_SERVER`.

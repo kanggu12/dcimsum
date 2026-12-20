@@ -100,7 +100,7 @@ export default async function (t) {
     await sheet(page).getByText("No maintenance windows.").waitFor();
     await sheet(page).getByRole("radio", { name: "1 h" }).click();
     await sheet(page).getByLabel("Reason").fill("New power supply");
-    await sheet(page).getByRole("button", { name: "Add" }).click();
+    await sheet(page).getByRole("button", { name: "Add", exact: true }).click();
     const mark = page.getByRole("button", { name: /^In maintenance until/ });
     await mark.waitFor();
     await page.goto(`${t.base}/issues`);
@@ -124,7 +124,7 @@ export default async function (t) {
     await sheet(page).getByRole("button", { name: "Rack", exact: true }).last().click();
     await page.getByRole("option", { name: /RK1/ }).click();
     await sheet(page).getByRole("radio", { name: "Set a time" }).first().click();
-    const add = sheet(page).getByRole("button", { name: "Add" });
+    const add = sheet(page).getByRole("button", { name: "Add", exact: true });
     await sheet(page).getByLabel("Start").last().fill("soon");
     await sheet(page).getByLabel("Reason").click();
     const wrong = await said(sheet(page), /^Enter a time such as 18:00 or/);
@@ -144,6 +144,57 @@ export default async function (t) {
     const { page: p2 } = await t.open("olive", "/alerts");
     await p2.locator("main h1").first().waitFor();
     await t.check("operator: the channels are not a page for them", (await p2.getByRole("button", { name: "Add channel" }).count()) === 0 && (await p2.getByText("Night shift").count()) === 0);
+  });
+
+  await t.step("the maintenance windows in a calendar", async () => {
+    // Anyone who signs in makes an address of their own, a viewer too.
+    const { page } = await t.open("vera", "/issues");
+    const ask = page.getByRole("alertdialog");
+    const open = async () => {
+      await page.getByRole("button", { name: "Maintenance window" }).click();
+      await sheet(page).getByRole("heading", { name: "In your calendar" }).waitFor();
+    };
+    // What a calendar program gets, which is signed in as nobody and is not the page.
+    const read = async (url) => {
+      const r = await fetch(url);
+      return { status: r.status, type: r.headers.get("content-type"), text: (await r.text()).replaceAll("\r\n ", "") };
+    };
+    const shown = () => ask.getByRole("textbox", { name: "Calendar address" }).inputValue();
+    await open();
+    await sheet(page).getByRole("button", { name: "Create address" }).click();
+    const one = await shown();
+    await ask.getByRole("button", { name: "Copy" }).click();
+    const copied = await ask.getByRole("button", { name: "Copied", exact: true }).waitFor({ timeout: 4000 }).then(() => true, () => false);
+    const a = await read(one);
+    await t.check("calendar: the address is shown to be copied, and a program reads the window with it", copied && one.startsWith(`${t.base}/api/v1/calendar/`) && a.status === 200 && a.type.startsWith("text/calendar") && a.text.includes("SUMMARY:Maintenance: rack RK1") && a.text.includes("DTSTART:20900102T100000Z"), `${copied ? "copied" : "not copied"}, ${a.status} ${a.type} ${/SUMMARY:.*/.exec(a.text)?.[0]} ${/DTSTART:.*/.exec(a.text)?.[0]}`);
+    // A slipped Escape does not throw it away.
+    await page.keyboard.press("Escape");
+    await t.check("calendar: Escape leaves the address in sight", (await shown()) === one);
+    await ask.getByRole("button", { name: "I have copied it" }).click();
+    await ask.waitFor({ state: "detached" });
+    await t.check("calendar: after that the page says when it was made and shows no address", (await said(sheet(page), /^Created .*not read yet$/)) && !(await page.content()).includes(one.split("/")[6]));
+    // The sheet opened again says that a program has read it.
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
+    await open();
+    await t.check("calendar: that a program read it shows when the sheet is opened again", await said(sheet(page), /last read/));
+
+    await sheet(page).getByRole("button", { name: "Replace" }).click();
+    await ask.getByRole("button", { name: "Replace" }).click();
+    await ask.getByRole("textbox", { name: "Calendar address" }).waitFor();
+    const two = await shown();
+    const [old, now] = [await read(one), await read(two)];
+    await t.check("calendar: a new address takes the place of the one before", two !== one && old.status === 404 && now.status === 200, `${old.status} and ${now.status}`);
+    await ask.getByRole("button", { name: "I have copied it" }).click();
+
+    await sheet(page).getByRole("button", { name: "Turn off" }).click();
+    await ask.getByRole("button", { name: "Turn off" }).click();
+    await sheet(page).getByRole("button", { name: "Create address" }).waitFor();
+    const off = await read(two);
+    await t.check("calendar: turned off, it opens nothing", off.status === 404, off.status);
+    const audit = JSON.stringify(await api.get("/audit?entity=calendar"));
+    await t.check("calendar: the audit log has what was done and none of the addresses", ["calendar.create", "calendar.replace", "calendar.delete"].every((a) => audit.includes(a)) && ![one, two].some((u) => audit.includes(u.split("/")[6])));
+    await t.check("calendar: no script errors", page.errors.length === 0, page.errors.join("; "));
   });
 
   await t.step("narrow windows", async () => {

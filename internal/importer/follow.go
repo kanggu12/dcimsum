@@ -19,8 +19,10 @@ package importer
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -121,10 +123,10 @@ var groups = map[string][]group{
 	"room": {single("name", "name"), single("site", "site_id"), single("description", "description", `""`)},
 	"role": {single("name", "name"), single("color", "color", `""`), single("description", "description", `""`)},
 	"rack": {single("name", "name"), single("room", "room_id"), single("height_u", "height_u"), single("status", "status"),
-		single("description", "description", `""`), single("tags", "tags", `[]`)},
+		single("max_weight_kg", "max_weight_kg", "null"), single("description", "description", `""`), single("tags", "tags", `[]`)},
 	"device": {single("name", "name"), single("role", "role_id", "null"), single("status", "status"),
 		{"place", []string{"rack_id", "position_u", "face", "bays", "bay"}, []string{"null", "null", `"front"`, "1", "1"}},
-		single("height_u", "height_u"), single("full_depth", "full_depth"),
+		single("height_u", "height_u"), single("full_depth", "full_depth"), single("weight_kg", "weight_kg", "null"),
 		single("host_ip", "host_ip", "null"), single("bmc_address", "bmc_address", "null"),
 		single("manufacturer", "recorded_manufacturer", `""`), single("model", "recorded_model", `""`), single("serial", "recorded_serial", `""`),
 		single("asset_tag", "asset_tag", `""`), single("description", "description", `""`), single("tags", "tags", `[]`)},
@@ -153,6 +155,16 @@ type follower struct {
 	deleted map[string]bool
 	// at is the ref of the thing that is being taken in.
 	at string
+	// moving is set while things that stand in each other's way are only moved out of it, and aside
+	// are those that were, by ref, as they were before.
+	moving bool
+	aside  map[string]aside
+}
+
+// aside is a thing that gave up its name, its place or its ports for the time, as it was before.
+type aside struct {
+	id, version int64
+	was         any
 }
 
 func newFollower(f *Follow) *follower {
@@ -295,6 +307,9 @@ func (a *applier) lookup(entity, key, ref string, byName func() (int64, error)) 
 	if a.f == nil {
 		return byName()
 	}
+	if x, ok := a.f.aside[ref]; ok {
+		return x.id, nil
+	}
 	it := a.item(entity, key, ref)
 	if it != nil {
 		v, err := a.version(entity, it.ItemID)
@@ -321,63 +336,193 @@ func (a *applier) lookup(entity, key, ref string, byName func() (int64, error)) 
 	return 0, err
 }
 
+// state is what the applier knew at a point of the run, to go back to.
+type state struct {
+	counts   map[string]Count
+	problems int
+	report   FollowReport
+}
+
+func (a *applier) state() state {
+	s := state{map[string]Count{}, len(a.res.Problems), a.f.Report}
+	for k, c := range a.res.Counts {
+		s.counts[k] = *c
+	}
+	return s
+}
+
+// backTo forgets what was counted and told since.
+func (a *applier) backTo(s state) {
+	a.f.Report = s.report
+	for k, c := range a.res.Counts {
+		*c = s.counts[k]
+	}
+}
+
 // whole takes one thing in whole or not at all, with what was made for it on the way. Without a
 // source that is followed it is do alone: there any problem takes everything back.
 func (a *applier) whole(do func() error) error {
 	if a.f == nil {
 		return do()
 	}
-	counts := map[string]Count{}
-	for k, c := range a.res.Counts {
-		counts[k] = *c
-	}
-	problems, r := len(a.res.Problems), a.f.Report
+	before := a.state()
 	if err := a.st.AllOrNone(a.ctx, a.tx, func() (bool, error) {
 		err := do()
-		return len(a.res.Problems) == problems, err
+		return len(a.res.Problems) == before.problems, err
 	}); err != nil {
 		return err
 	}
-	if len(a.res.Problems) > problems {
-		a.f.Report = r
-		for k, c := range a.res.Counts {
-			*c = counts[k]
+	if len(a.res.Problems) > before.problems {
+		a.backTo(before)
+	}
+	return nil
+}
+
+// held is a thing of a list that was refused because another one is in its way: its place in the
+// list and what was wrong.
+type held struct {
+	at       int
+	problems []Problem
+}
+
+// each takes in the things of a list, but for those that settled says are as they were.
+//
+// Of a followed source, one that is refused because something is in its way gets another turn once
+// the others are in: when a rack is put in order again in NetBox, the place of one device is free
+// only after the next one has moved, and two that change places are each in the other's way.
+func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(T) error) error {
+	var waiting []held
+	for i, v := range list {
+		if done, err := settled(v); err != nil {
+			return err
+		} else if done {
+			continue
+		}
+		n := len(a.res.Problems)
+		if err := a.whole(func() error { return take(v) }); err != nil {
+			return err
+		}
+		if a.f != nil && slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Code == "taken" || p.Code == "overlap" }) {
+			waiting = append(waiting, held{i, slices.Clone(a.res.Problems[n:])})
+			a.res.Problems = a.res.Problems[:n]
+		}
+	}
+	refused, err := rearrange(a, list, waiting, settled, take)
+	if err != nil {
+		return err
+	}
+	for _, h := range refused {
+		a.res.Problems = append(a.res.Problems, h.problems...)
+	}
+	return nil
+}
+
+// rearrange takes in the things of a list that stand in each other's way, and gives those that stay
+// refused. All of them first give up what they are to lose, and then each takes what it gets. Where
+// one is still refused, because what is in its way is none of them, it has to stay where it is, and
+// that can be in the way of another: it is all taken back and done again without that one.
+func rearrange[T any](a *applier, list []T, waiting []held, settled func(T) (bool, error), take func(T) error) ([]held, error) {
+	var refused []held
+	// Every turn loses one at least. A row of thousands that push each other along, with the last one
+	// stuck, is given up after as many again as the whole list has.
+	for left := 2*len(list) + 2000; len(waiting) > 0 && left > 0; left -= 2 * len(waiting) {
+		stuck, err := tryTogether(a, list, waiting, settled, take)
+		if err != nil {
+			return nil, err
+		}
+		if len(stuck) == 0 {
+			waiting = nil
+			break
+		}
+		waiting = slices.DeleteFunc(slices.Clone(waiting), func(h held) bool {
+			if stuck[h.at] {
+				refused = append(refused, h)
+			}
+			return stuck[h.at]
+		})
+	}
+	refused = append(refused, waiting...)
+	slices.SortFunc(refused, func(x, y held) int { return x.at - y.at })
+	return refused, nil
+}
+
+// tryTogether is one turn of rearrange: it gives the places in the list of those that are still
+// refused, and leaves everything as it was when there are any.
+func tryTogether[T any](a *applier, list []T, waiting []held, settled func(T) (bool, error), take func(T) error) (map[int]bool, error) {
+	f, ctx, before := a.f, a.ctx, a.state()
+	items, changed, ids, deleted, dropped := maps.Clone(f.Items), maps.Clone(f.Changed), maps.Clone(f.ids), maps.Clone(f.deleted), len(f.Dropped)
+	owner := map[string]map[int64]*store.SourceItem{}
+	for k, m := range f.owner {
+		owner[k] = maps.Clone(m)
+	}
+	stuck := map[int]bool{}
+	defer func() { a.ctx, f.moving, f.aside = ctx, false, nil }()
+	f.aside = map[string]aside{}
+	err := a.st.Rearrange(ctx, a.tx, func(ctx context.Context) (bool, error) {
+		a.ctx = ctx
+		for _, f.moving = range []bool{true, false} {
+			for _, h := range waiting {
+				if stuck[h.at] {
+					continue
+				}
+				// What is taken in is known by its ref, which settled notes.
+				if _, err := settled(list[h.at]); err != nil {
+					return false, err
+				}
+				n := len(a.res.Problems)
+				if err := a.whole(func() error { return take(list[h.at]) }); err != nil {
+					return false, err
+				}
+				if len(a.res.Problems) > n {
+					stuck[h.at], a.res.Problems = true, a.res.Problems[:n]
+				}
+			}
+		}
+		return len(stuck) == 0, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if len(stuck) > 0 {
+		a.backTo(before)
+		f.Items, f.Changed, f.ids, f.deleted, f.owner, f.Dropped = items, changed, ids, deleted, owner, f.Dropped[:dropped]
+	}
+	return stuck, nil
+}
+
+// alone are the columns in which no two things of a kind can have the same, by the field of a report
+// that goes with them.
+var alone = map[string]map[string]string{
+	"site": {"name": "name"},
+	"room": {"name": "name", "site": "name"},
+	"role": {"name": "name"},
+	"rack": {"name": "name", "room": "name"},
+	"device": {"name": "name", "place": "rack_id", "height_u": "rack_id", "full_depth": "rack_id",
+		"host_ip": "host_ip", "bmc_address": "bmc_address"},
+	"cable":       {"a": "port", "b": "port"},
+	"prefix":      {"cidr": "cidr"},
+	"reservation": {"address": "address"},
+}
+
+// setAside has a thing give up what the changes to come take from it, and keeps how it was.
+func (a *applier) setAside(entity, ref string, id, version int64, was any, changes []NetBoxFieldChange) error {
+	a.f.aside[ref] = aside{id, version, was}
+	for _, c := range changes {
+		if column := alone[entity][c.Field]; column != "" {
+			if err := a.st.SetAside(a.ctx, a.tx, tables[entity], column, id); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-// each takes in the things of a list, but for those that settled says are as they were. One of a
-// followed source that is refused because something is in its way is tried again once the others are
-// in: when a rack is put in order again in NetBox, the place of one device is free only after the
-// next one has moved.
-func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(T) error) error {
-	for {
-		var again []T
-		var held []Problem
-		for _, v := range list {
-			if done, err := settled(v); err != nil {
-				return err
-			} else if done {
-				continue
-			}
-			n := len(a.res.Problems)
-			if err := a.whole(func() error { return take(v) }); err != nil {
-				return err
-			}
-			if a.f == nil || !slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Code == "taken" || p.Code == "overlap" }) {
-				continue
-			}
-			again, held = append(again, v), append(held, a.res.Problems[n:]...)
-			a.res.Problems = a.res.Problems[:n]
-		}
-		if len(again) == 0 || len(again) == len(list) {
-			// As many as before: nothing will come of another turn.
-			a.res.Problems = append(a.res.Problems, held...)
-			return nil
-		}
-		list = again
+// stored is a thing as the run found it, also while it is set aside.
+func (a *applier) stored(ref string, id int64, current func(id int64) (int64, any, error)) (int64, any, error) {
+	if x, ok := a.f.aside[ref]; ok {
+		return x.version, x.was, nil
 	}
+	return current(id)
 }
 
 // fieldsOf is an input as its JSON fields.
@@ -463,8 +608,8 @@ func (a *applier) merge(entity string, it *store.SourceItem, current, in any, sa
 		case known && wants == was.Said && has == was.Stored:
 			// The store writes it in a form of its own; neither side changed.
 			fields[g.name] = was
-		case !known && g.name == "name" && strings.EqualFold(has, wants):
-			// The name it was found by, in other letters.
+		case !known && (g.name == "name" || g.name == "a" || g.name == "b") && strings.EqualFold(has, wants):
+			// The name or the port it was found by, in other letters.
 			fields[g.name] = store.SourceField{Said: wants, Stored: has}
 		case a.f.Wins, !known && g.none(has), known && has == was.Stored:
 			if err := set(want); err != nil {
@@ -530,9 +675,12 @@ func (a *applier) remember(entity, key, ref string, id int64, doc any, version i
 // has, with everything it does not say as it is stored.
 func (a *applier) follow(entity, key string, src source, id int64, current func(id int64) (int64, any, error), update func(id, version int64) error, in any) (int64, string, error) {
 	a.f.know(entity, key, id)
-	version, before, err := current(id)
+	version, before, err := a.stored(src.ref, id, current)
 	if err != nil {
 		return 0, "", a.fail(entity, key, err)
+	}
+	if src.turn != nil {
+		src.turn(before)
 	}
 	it := a.f.Items[src.ref]
 	if it == nil {
@@ -550,6 +698,9 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 	changes, kept, fields, err := a.merge(entity, it, before, in, src.said)
 	if err != nil {
 		return 0, "", err
+	}
+	if a.f.moving {
+		return id, "", a.setAside(entity, src.ref, id, version, before, changes)
 	}
 	did := unchanged
 	stored := before
@@ -752,6 +903,9 @@ type source struct {
 	said map[string]bool
 	// lacks are the fields that point at something deleted here.
 	lacks []NetBoxDifference
+	// turn puts what the source has the way round that the stored thing is, for a thing that can be
+	// said in two ways. It is called before the two are compared.
+	turn func(stored any)
 }
 
 // says lists the fields that have something, from pairs of a name and a value.

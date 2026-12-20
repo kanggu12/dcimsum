@@ -13,6 +13,7 @@ import { DevicePicker } from "./DevicePicker";
 import { EditSheet, FormSection, useSave } from "./EditSheet";
 import { Combo, Field, Segmented } from "./Fields";
 import { Sheet, useToast } from "./Layer";
+import { QuietCalendar } from "./QuietCalendar";
 
 // useQuiet is the quiet times that run and that are to come: one list for every page, which is
 // asked for again when one of them starts or ends.
@@ -57,7 +58,13 @@ export function QuietSheet({ about, operator, onClose }: { about?: QuietFor; ope
   if (!operator)
     return (
       <Sheet title={t("quiet.title")} subtitle={about?.name} onClose={onClose}>
-        {rows}
+        {about ? rows : <section className="border-b border-line pb-5">{rows}</section>}
+        {!about && (
+          <section className="pt-5">
+            <h2 className="mb-3">{t("calendar.title")}</h2>
+            <QuietCalendar />
+          </section>
+        )}
       </Sheet>
     );
   return <QuietForm about={about} rows={rows} any={items.length > 0} onClose={onClose} />;
@@ -216,6 +223,13 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           {(id) => <input id={id} className="field" maxLength={500} value={f.reason} onChange={(e) => set({ reason: e.target.value })} />}
         </Field>
       </FormSection>
+      {!about && (
+        <FormSection title={t("calendar.title")}>
+          <div className="col-span-2">
+            <QuietCalendar />
+          </div>
+        </FormSection>
+      )}
     </EditSheet>
   );
 }

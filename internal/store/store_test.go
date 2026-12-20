@@ -102,6 +102,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"identity_secrets":    "the secret never goes into a type that the API could send",
 		"cluster_secrets":     "the secret never goes into a type that the API could send",
 		"netbox_secrets":      "the secret never goes into a type that the API could send",
+		"calendar_keys":       "the hash never goes into a type that the API could send",
 		"netbox_items":        "read by NetBoxItems, written by SaveNetBoxItems",
 		"cluster_picks":       "names and ids only, read by matchNodes, written by PickNode",
 		"alert_channel_rooms": "ids only, read by fillAlertChannels, written by writeChannelRooms",
@@ -530,7 +531,16 @@ func TestCablesAndDeviceDelete(t *testing.T) {
 	if !errors.As(err, &iu) || len(iu.Blockers) != 1 {
 		t.Fatalf("delete with a cable: %v", err)
 	}
+	// An address set aside for it stays, and is another than before.
+	var reserved int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		reserved, err = s.CreateReservation(ctx, tx, &model.IPReservationInput{Address: "192.0.2.9", DeviceID: &a})
+		return err
+	})
 	write(t, s, func(tx *sql.Tx) error { return s.DeleteDevice(ctx, tx, a, 1, true) })
+	if v, err := s.GetReservation(ctx, s.Read(), reserved); err != nil || v.DeviceID != nil || v.Version != 2 {
+		t.Fatalf("%+v %v", v, err)
+	}
 	cables, total, err := s.ListCables(ctx, s.Read(), CableFilter{})
 	if err != nil || total != 0 || len(cables) != 0 {
 		t.Fatalf("cables left: %d, %v", total, err)

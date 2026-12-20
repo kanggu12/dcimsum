@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -88,8 +89,9 @@ func TestNodesFindTheirDevices(t *testing.T) {
 			host      string
 			addresses []model.ObservedAddress
 		}{
-			{seen, "gpu03", []model.ObservedAddress{{Address: "10.0.0.73", Interface: "eth1"}, {Address: "172.17.0.1", Interface: "docker0"}}},
-			{other, "localhost", []model.ObservedAddress{{Address: "172.17.0.1", Interface: "docker0"}}},
+			// With the length of the network, as collection writes them.
+			{seen, "gpu03", []model.ObservedAddress{{Address: "10.0.0.73/24", Interface: "eth1"}, {Address: "2001:db8::7/64", Interface: "eth1"}, {Address: "172.17.0.1/16", Interface: "docker0"}}},
+			{other, "localhost", []model.ObservedAddress{{Address: "172.17.0.1/16", Interface: "docker0"}, {Address: "10.0.0.7/24", Interface: "eth1"}, {Address: "2001:db8::70/64", Interface: "eth1"}}},
 		} {
 			run, err := s.StartRun(ctx, tx, r.device, "ssh", "full", nil)
 			if err != nil {
@@ -117,6 +119,11 @@ func TestNodesFindTheirDevices(t *testing.T) {
 		{node("a", "ready", "198.51.100.74"), "by address address"},
 		{node("198.51.100.74", "ready"), "by address address"},
 		{node("b", "ready", "10.0.0.73"), "no name yet address"},
+		{node("10.0.0.73", "ready"), "no name yet address"},
+		{node("b", "ready", "2001:db8::7"), "no name yet address"},
+		// One address is the beginning of the other.
+		{node("b", "ready", "10.0.0.7"), "loopback address"},
+		{node("b", "ready", "10.0.0.70"), ""},
 		{node("c", "ready", "192.0.2.75"), "by its BMC address"},
 		// Two machines have the address of Docker's bridge.
 		{node("d", "ready", "172.17.0.1"), "many"},
@@ -488,5 +495,31 @@ func TestForgetClusterSecrets(t *testing.T) {
 	}
 	if b, err := s.ClusterSecret(ctx, s.Read(), id); err != nil || len(b) != 0 {
 		t.Errorf("%q, %v", b, err)
+	}
+}
+
+// However many addresses the nodes of a cluster have, they are looked up in the time a reading has:
+// nothing else can be written meanwhile.
+func TestNodesWithManyAddresses(t *testing.T) {
+	s := open(t)
+	in := device("machine")
+	in.HostIP = ptr("10.1.56.127")
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(context.Background(), tx, &in, false); return err })
+	id, read := cluster(t, s, "k8s")
+	var nodes []model.NodeFields
+	for i := range 2000 {
+		n := node(fmt.Sprintf("n%04d", i), "ready")
+		for j := range 40 {
+			n.Addresses = append(n.Addresses, fmt.Sprintf("10.%d.%d.%d", i>>8, i&255, j), fmt.Sprintf("10.%d.%d.%d", i>>8, i&255, 100+j))
+		}
+		nodes = append(nodes, n)
+	}
+	start := time.Now()
+	read(nodes...)
+	if took := time.Since(start); took > 30*time.Second {
+		t.Errorf("160,000 addresses took %s", took)
+	}
+	if got := nodesOf(t, s, NodeFilter{ClusterID: id, DeviceID: 1}); got != "n0312=machine address" {
+		t.Errorf("found %s", got)
 	}
 }

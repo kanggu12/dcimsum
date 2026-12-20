@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -115,11 +114,10 @@ func tidy(r *model.ClusterReading) {
 		}
 		seen[n.Name] = true
 		n.Hostname, n.Says, n.Reason, n.SetBy = short(n.Hostname, maxName), short(n.Says, maxName), short(n.Reason, maxText), short(n.SetBy, maxName)
-		if n.Addresses == nil {
-			n.Addresses = model.Tags{}
-		}
+		// As many as a machine has: each is looked for while nothing else can be written.
+		n.Addresses = append(model.Tags{}, n.Addresses[:min(len(n.Addresses), 50)]...)
 		n.About.Version, n.About.GRES = short(n.About.Version, maxName), short(n.About.GRES, maxText)
-		for _, list := range []*[]string{&n.About.Roles, &n.About.Partitions, &n.About.Taints, &n.About.Pressure} {
+		for _, list := range []*[]string{(*[]string)(&n.Addresses), &n.About.Roles, &n.About.Partitions, &n.About.Taints, &n.About.Pressure} {
 			// A node with hundreds of taints or partitions is told by the first ones.
 			*list = (*list)[:min(len(*list), 50)]
 			for i := range *list {
@@ -133,27 +131,7 @@ func tidy(r *model.ClusterReading) {
 }
 
 // short is a text on one line and no longer than most bytes.
-func short(s string, most int) string {
-	s = strings.TrimSpace(strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n' || r == '\t':
-			return ' '
-		// Control characters, and those that turn the direction of writing.
-		case r < ' ' || r == 0x7f || r == utf8.RuneError || r >= 0x202A && r <= 0x202E || r >= 0x2066 && r <= 0x2069:
-			return -1
-		}
-		return r
-	}, s))
-	if len(s) <= most {
-		return s
-	}
-	cut := most - 3
-	// Not in the middle of a letter.
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut] + "..."
-}
+func short(s string, most int) string { return bound.Text(s, most) }
 
 // CheckURL says what is wrong with a cluster's address as far as can be told without it, and gives
 // it without what follows its path.
@@ -250,7 +228,7 @@ func (c *client) get(ctx context.Context, path string, query url.Values, accept 
 			// Only where it leads, without what may be in its query.
 			where = to.Scheme + "://" + to.Host + to.Path
 		}
-		return nil, collect.Errorf(collect.Protocol, "it leads on to %s, which is not followed with the token; give the address it ends at", c.hide(short(where, maxText)))
+		return nil, collect.Errorf(collect.Protocol, "it leads on to %s, which is not followed with the token; give the address it ends at", c.told(where))
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxPage+1))
 	if err != nil {
@@ -268,9 +246,9 @@ func (c *client) refusal(a *answer, what string) error {
 	if a.status >= 200 && a.status < 300 {
 		return nil
 	}
-	says := a.says()
+	says := c.told(a.says())
 	if says != "" {
-		says = ": " + c.hide(says)
+		says = ": " + says
 	}
 	switch a.status {
 	case http.StatusUnauthorized:
@@ -283,7 +261,7 @@ func (c *client) refusal(a *answer, what string) error {
 	return collect.Errorf(collect.Protocol, "reading %s was answered with %d%s", what, a.status, says)
 }
 
-// says is the reason in an error's answer, empty when it has none of the forms known.
+// says is the reason in an error's answer as it came, empty when it has none of the forms known.
 func (a *answer) says() string {
 	var v struct {
 		// Kubernetes has a message, Prometheus an error.
@@ -293,11 +271,11 @@ func (a *answer) says() string {
 	if json.Unmarshal(a.body, &v) != nil {
 		// A page of a proxy, which is not for reading here; a short plain text is.
 		if t := strings.TrimSpace(string(a.body)); len(t) < 200 && !strings.Contains(t, "<") {
-			return short(t, maxText)
+			return t
 		}
 		return ""
 	}
-	return short(v.Message+v.Error, maxText)
+	return v.Message + v.Error
 }
 
 // decode reads an answer into v.
@@ -306,23 +284,21 @@ func (c *client) decode(a *answer, what string, v any) error {
 		return tooLarge(what + " has more values than can be read")
 	}
 	if err := json.Unmarshal(a.body, v); err != nil {
-		return collect.Errorf(collect.Protocol, "what the address gives for %s is not what it should be: %s", what, c.hide(short(err.Error(), maxText)))
+		return collect.Errorf(collect.Protocol, "what the address gives for %s is not what it should be: %s", what, c.told(err.Error()))
 	}
 	return nil
 }
 
-// hide takes the secret out of a text that came from outside: an error can repeat what was sent.
-func (c *client) hide(s string) string {
-	for _, v := range []string{c.src.Secret, base64.StdEncoding.EncodeToString([]byte(c.src.Fields.Username + ":" + c.src.Secret))} {
-		if len(v) >= 4 && c.src.Secret != "" {
-			s = strings.ReplaceAll(s, v, "[hidden]")
-		}
+// told is a text that came from outside, for a message: without the secret, which an error can repeat.
+func (c *client) told(s string) string {
+	if c.src.Secret == "" {
+		return short(s, maxText)
 	}
-	return s
+	return bound.Text(s, maxText, c.src.Secret, base64.StdEncoding.EncodeToString([]byte(c.src.Fields.Username+":"+c.src.Secret)))
 }
 
 // classify is the class of a request that got no answer.
 func (c *client) classify(err error) error {
 	class, why := collect.OfWeb(err)
-	return collect.Errorf(class, "%s", c.hide(short(why, maxText)))
+	return collect.Errorf(class, "%s", c.told(why))
 }

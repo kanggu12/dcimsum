@@ -133,3 +133,13 @@ CREATE TABLE IF NOT EXISTS netbox_runs (
   FOREIGN KEY (netbox_id) REFERENCES netboxes (id) ON DELETE CASCADE,
   FOREIGN KEY (job_id) REFERENCES jobs (id) ON DELETE SET NULL
 ) CHARACTER SET utf8mb4 COLLATE {text};
+
+CREATE TABLE IF NOT EXISTS calendar_keys (
+  user_id BIGINT NOT NULL PRIMARY KEY,
+  key_hash VARCHAR(64) NOT NULL,
+  locale VARCHAR(16) NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  used_at BIGINT,
+  FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
+  CONSTRAINT calendar_keys__key_hash UNIQUE (key_hash)
+) CHARACTER SET utf8mb4 COLLATE {text};

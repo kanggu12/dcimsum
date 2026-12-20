@@ -29,6 +29,10 @@ const quietUsage = `Usage:
                                         add one; it starts now without --from. TIME is 18:00 or
                                         "2026-12-24 18:00", in this machine's time zone
   dcimsum quiet end ID                  end one now, or drop one that has not started
+  dcimsum quiet calendar [--new | --off] [--json]
+                                        your address at which a calendar program reads these times:
+                                        whether you have one, --new to make one in place of the one
+                                        before, --off to end it
 `
 
 // subcommand takes the word after a command that has commands of its own. With help asked for,
@@ -327,8 +331,72 @@ func quietCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		return quietEnd(id, stdout)
+	case "calendar":
+		return quietCalendar(rest, stdout, stderr)
 	}
 	return fmt.Errorf("quiet has no %q\n\n%s", what, strings.TrimRight(quietUsage, "\n"))
+}
+
+// quietCalendar tells of the user's calendar address, makes one or ends it.
+func quietCalendar(args []string, stdout, stderr io.Writer) error {
+	l := newLook("quiet calendar", stdout, stderr)
+	fresh := l.Bool("new", false, "make an address, in place of the one before")
+	off := l.Bool("off", false, "end the address")
+	if err := parseOnlyFlags(l.FlagSet, args); err != nil {
+		return err
+	}
+	if *fresh && *off {
+		return errors.New("--new and --off are one or the other")
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	var v struct {
+		CreatedAt *string `json:"created_at"`
+		UsedAt    *string `json:"used_at"`
+		URL       string  `json:"url,omitempty"`
+	}
+	// What there was before says whether an address stops working with this.
+	if _, err := c.do(http.MethodGet, "/calendar", nil, &v); err != nil {
+		return err
+	}
+	had := v.CreatedAt != nil
+	switch {
+	case *fresh:
+		if _, err := c.do(http.MethodPost, "/calendar", map[string]any{}, &v); err != nil {
+			return err
+		}
+	case *off:
+		if !had {
+			return errors.New("you have no calendar address")
+		}
+		if _, err := c.do(http.MethodDelete, "/calendar", nil, nil); err != nil {
+			return err
+		}
+		v.CreatedAt, v.UsedAt = nil, nil
+	}
+	if *l.asJSON {
+		return l.json(v)
+	}
+	switch {
+	case *fresh:
+		// The address alone goes to standard output, so that a script can take it.
+		fmt.Fprintln(stdout, visible(v.URL))
+		fmt.Fprintln(stderr, "This is the address for your calendar program to subscribe to. It is not shown again.")
+		if had {
+			fmt.Fprintln(stderr, "The address before it has stopped working.")
+		}
+	case *off:
+		fmt.Fprintln(stdout, "Your calendar address has stopped working.")
+	case !had:
+		fmt.Fprintln(stdout, "You have no calendar address. This makes one: dcimsum quiet calendar --new")
+	case v.UsedAt == nil:
+		fmt.Fprintf(stdout, "You have a calendar address since %s; no program has read it yet.\n", when(*v.CreatedAt))
+	default:
+		fmt.Fprintf(stdout, "You have a calendar address since %s; a program last read it at %s.\n", when(*v.CreatedAt), when(*v.UsedAt))
+	}
+	return nil
 }
 
 // quietAdd adds a quiet time.

@@ -1,7 +1,7 @@
 // Your account: your name, language and theme, your password, and the API tokens your scripts
 // sign in with. A token's text is shown once, when it is made: only its hash is kept.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useMemo, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
@@ -10,9 +10,9 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
+import { Once } from "../components/Once";
 import { Tabs } from "../components/Tabs";
 import { ago, formatTime, useT, type Locale } from "../i18n";
-import { copyText } from "../lib/copy";
 import { keep } from "../lib/keep";
 import ApiDocs from "./account/ApiDocs";
 
@@ -373,12 +373,6 @@ function MakeToken({ me, onClose, onMade }: { me: S["Me"]; onClose: () => void; 
 // Reveal shows a new token's text, the one time it can be seen.
 function Reveal({ made, onClose }: { made: S["TokenWithText"]; onClose: () => void }) {
   const { t } = useT();
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (await copyText(made.text)) setCopied(true);
-    // Where the browser lets nothing be copied, the field is selected for Ctrl+C instead.
-    else (document.getElementById("token-text") as HTMLTextAreaElement | null)?.select();
-  };
   return (
     <Dialog
       title={t("account.reveal.title", { name: made.token.name })}
@@ -391,22 +385,7 @@ function Reveal({ made, onClose }: { made: S["TokenWithText"]; onClose: () => vo
       }
     >
       <p>{t("account.reveal.body")}</p>
-      {/* The whole token in sight, over two lines if it needs them: a one-line field showed
-          less than half of it. */}
-      <div className="mt-3 flex items-start gap-2">
-        <textarea
-          id="token-text"
-          className="field mono resize-none [word-break:break-all]"
-          rows={2}
-          readOnly
-          value={made.text}
-          onFocus={(e) => e.target.select()}
-          aria-label={t("account.reveal.title", { name: made.token.name })}
-        />
-        <button className="btn flex-none" onClick={copy} autoFocus>
-          {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
-        </button>
-      </div>
+      <Once text={made.text} label={t("account.reveal.title", { name: made.token.name })} />
       <p className="mt-3 text-ink-2">{t("account.reveal.use")}</p>
       <p className="mono mt-1 text-ink-2">{"Authorization: Bearer <token>"}</p>
     </Dialog>

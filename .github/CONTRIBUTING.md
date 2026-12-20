@@ -47,7 +47,9 @@ so. This is where they are.
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
 | `internal/snmp` | Reading switches and PDUs over SNMP. |
 | `internal/discover` | The look around a network for SSH servers and BMCs. |
+| `internal/clusters` | What Kubernetes, Slurm and Prometheus say of the machines, put on the devices they are. |
 | `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
+| `internal/ical` | Writes the maintenance windows as a calendar (RFC 5545). |
 | `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
 | `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, and the background picture of a room. |
 | `internal/qr` | The QR code of a page, for a terminal and as a file. `web/src/lib/qr.ts` makes the same ones in the browser. |
@@ -55,6 +57,7 @@ so. This is where they are.
 | `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
 | `internal/drift` | Where what people recorded and what collection saw disagree, devices unlike the others of their kind, and a few devices beside each other. |
 | `internal/importer` | dcimsum's own JSON file in and out, tables, and NetBox. |
+| `internal/netboxes` | The NetBoxes that are followed: when each is read, and the job that takes in what changed. |
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
 | `internal/settings` | What an admin can set for the whole installation. |
 | `internal/webui` | Serves the built pages, which `web/` makes. |

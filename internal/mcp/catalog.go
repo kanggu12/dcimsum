@@ -84,6 +84,8 @@ var leftOut = map[string]string{
 	"setUserPassword": "it takes a password",
 	"createUser":      "it takes the new user's password",
 	"createToken":     "its answer is a token",
+	"createCalendar":  "its answer is an address with a key in it",
+	"readCalendar":    "its address has a key in it; list_maintenance has the same",
 	"events":          "its answer is a stream that does not end",
 	"openConsole":     "a console is for a person to type into",
 	"streamConsole":   "a console is for a person to type into",

@@ -98,6 +98,13 @@ type QuietTimeInput struct {
 	Reason   string `db:"reason" json:"reason,omitempty" maxLength:"500"`
 }
 
+// Calendar is the address at which a user's calendar program reads the maintenance windows, without the
+// address itself.
+type Calendar struct {
+	CreatedAt *Millis `json:"created_at" doc:"When it was made; null when there is none."`
+	UsedAt    *Millis `json:"used_at" doc:"When it was last read, to the minute; null when it never was."`
+}
+
 // QuietTime is a stored quiet time.
 type QuietTime struct {
 	Meta

@@ -432,12 +432,15 @@ func newFinder(ctx context.Context, q querier, wanted []string) (*finder, error)
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	for part := range slices.Chunk(wanted, fillChunk) {
-		args := make([]any, len(part))
-		for i, a := range part {
-			args[i] = a
+	// Addresses seen are stored with their prefix length ("10.0.0.5/24"), and '0' follows '/'. Each is
+	// a search of its own in the index: of a long condition SQLite reads the whole table instead.
+	for part := range slices.Chunk(wanted, 100) {
+		args := make([]any, 0, 2*len(part))
+		for _, a := range part {
+			args = append(args, a, a+"0")
 		}
-		rows, err := q.QueryContext(ctx, "SELECT DISTINCT device_id, address FROM observed_addresses WHERE address IN ("+marks(len(part))+")", args...)
+		one := "SELECT device_id, address FROM observed_addresses WHERE address >= ? AND address < ?"
+		rows, err := q.QueryContext(ctx, one+strings.Repeat(" UNION ALL "+one, len(part)-1), args...)
 		if err != nil {
 			return nil, err
 		}
@@ -448,6 +451,7 @@ func newFinder(ctx context.Context, q querier, wanted []string) (*finder, error)
 				rows.Close()
 				return nil, err
 			}
+			a, _, _ = strings.Cut(a, "/")
 			f.seen[a] = append(f.seen[a], id)
 		}
 		if err := closeRows(rows); err != nil {
@@ -562,15 +566,15 @@ func matchNodes(ctx context.Context, q querier, cluster int64, nodes []nodeRow) 
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	var wanted []string
+	wanted := map[string]bool{}
 	for _, n := range nodes {
 		for _, a := range append([]string{n.Name, n.Hostname}, n.Addresses...) {
-			if a = hostAddress(a); a != "" && !slices.Contains(wanted, a) {
-				wanted = append(wanted, a)
+			if a = hostAddress(a); a != "" {
+				wanted[a] = true
 			}
 		}
 	}
-	f, err := newFinder(ctx, q, wanted)
+	f, err := newFinder(ctx, q, slices.Sorted(maps.Keys(wanted)))
 	if err != nil {
 		return err
 	}

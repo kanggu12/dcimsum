@@ -733,6 +733,14 @@ fail together, as when a rack loses its power, come as one message. A message th
 with growing gaps for a day, also after a restart of the server. A maintenance window, `dcimsum quiet` on the
 command line, stops the alerts of a device, a rack, a room or everything while someone works on it.
 
+Maintenance windows also show in a calendar program. Everyone makes an address of their own, in the sheet that
+"Maintenance window" opens on the Issues page or with `dcimsum quiet calendar --new`, and adds it to the program as a
+subscription. The address has a long random key in it and opens the maintenance windows and nothing else, without a
+sign-in. It is shown once and kept as a hash. It ends when it is replaced or turned off, when the password changes,
+and with the account. The program has to reach the server: a calendar service on the internet reads nothing from a
+server inside a network. The address begins with `--public-url`, or without one with the address that the page was
+opened at. The key is left out of dcimsum's own log; a proxy in front of it has a log of its own.
+
 - Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages.
 - Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received".
 - Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them.
@@ -865,7 +873,7 @@ What a run does with a value that is different on the two sides is a setting:
 | Values changed in dcimsum | `--differences` | What a run does |
 |:---|:---|:---|
 | Keep | `keep` | A value that came from NetBox follows it. One that someone changed here since stays, and the run names it. |
-| Replace with the value of NetBox | `netbox` | Everything becomes what NetBox has, and what was deleted here comes back. |
+| Replace with the value of NetBox | `netbox` | Every value that NetBox has becomes NetBox's, and what was deleted here comes back. A value entered here stays where NetBox has none. |
 | Change nothing, only add new items | `add` | What is new comes in, and nothing that is there changes. |
 
 A run never deletes anything. What is in NetBox no more is named with the day it was missed first, and someone here
@@ -1048,10 +1056,10 @@ server on that database is stopped first. The Settings page shows the command wi
 `restore` takes the name of a file in `backups/` or the path of any other, and without one lists what is in
 `backups/`. It reads the whole file before it changes anything and refuses a damaged one, one that is not dcimsum's,
 and one that a newer version made. The database that was there stays beside the new one as `dcimsum.db.before-<time>`, or
-as one more backup when it is on a server; delete it when all is well. Everyone signs in again. Users, passwords and API tokens are as they were when the copy
-was made, so a token revoked since works again until it is revoked again. On a new machine it makes the data folder,
-and says so when the `secret.key` there is not the one the credentials were sealed with: put the old one there before
-you start the server.
+as one more backup when it is on a server; delete it when all is well. Everyone signs in again. Users, passwords, API
+tokens and calendar addresses are as they were when the copy was made, so a token revoked since works again until it is
+revoked again. On a new machine it makes the data folder, and says so when the `secret.key` there is not the one the
+credentials were sealed with: put the old one there before you start the server.
 
 A server refuses to start with a key that does not open the database's credentials. When the key is lost, stop the
 server and run `dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that

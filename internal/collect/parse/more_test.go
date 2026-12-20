@@ -102,6 +102,14 @@ func TestSessions(t *testing.T) {
 	if s = rows(t, res, "sessions.signed_in"); len(s) != 2 || s[0]["user"] != "kim" || s[0]["from"] != "198.51.100.7" || s[1]["terminal"] != "tty1" {
 		t.Errorf("busybox %v", s)
 	}
+	// Over mosh, in tmux and in screen there is more in the brackets than an address.
+	res = Parse(run(sec{"sessions", "absent", ""}, sec{"who", "0", "kim      pts/1        Dec 20 17:11 (198.51.100.7 via mosh [1234])\nlee      pts/2        Dec 20 17:12 (tmux(3210).%0)\npark     pts/3        Dec 20 17:13 (2001:db8::7)\nchoi     :0           Dec 20 17:14 (:0)\n"}))
+	s = rows(t, res, "sessions.signed_in")
+	for term, want := range map[string][2]string{"pts/1": {"kim", "198.51.100.7"}, "pts/2": {"lee", "tmux(3210).%0"}, "pts/3": {"park", "2001:db8::7"}, ":0": {"choi", ":0"}} {
+		if r := find(s, "terminal", term); r == nil || r["user"] != want[0] || r["from"] != want[1] {
+			t.Errorf("%s is %v, want %v", term, r, want)
+		}
+	}
 	// Nobody is an answer, and neither tool is none.
 	if s = rows(t, Parse(build("root", true, sec{"sessions", "0", ""})), "sessions.signed_in"); len(s) != 0 {
 		t.Errorf("nobody is %v", s)

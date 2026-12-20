@@ -18,6 +18,8 @@ Consoles in the browser, the state of the clusters the machines work in, photos,
   overview and as issues, read every minute.
 - Following a NetBox: what is new there comes in every hour, every day or every week. A value that someone changed here
   stays and is named, and nothing is deleted.
+- The maintenance windows in a calendar program such as Outlook, Google Calendar or Thunderbird, at an address of one's
+  own that opens nothing else.
 - Photos of racks and devices, from a file or straight from the camera of a phone. Where they were taken is removed from
   them.
 - The weight of devices and the weight limit of racks, on the plan, in the lists and in `/metrics`, with a word when a

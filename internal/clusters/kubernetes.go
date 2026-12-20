@@ -84,7 +84,8 @@ func kubernetes(ctx context.Context, src *Source) (*model.ClusterReading, error)
 	if err != nil {
 		return nil, err
 	}
-	if src.Kept.version == "" || src.Now.Sub(src.Kept.podsAt) >= podsEvery {
+	// By the time alone: one that may not be asked for its version says none.
+	if src.Now.Sub(src.Kept.podsAt) >= podsEvery {
 		src.Kept.podsAt = src.Now
 		src.Kept.version = c.k8sVersion(ctx)
 		// A token that may not list pods, or a cluster of too many, has no count.

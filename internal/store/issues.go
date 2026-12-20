@@ -49,6 +49,10 @@ func Limits(ctx context.Context, q querier) (health.Limits, error) {
 // recheck works out again everything that follows from what is recorded and seen of a device:
 // where the two disagree, and what is wrong with it.
 func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
+	if r := rearrangingOf(ctx); r != nil {
+		r.recheck[deviceID] = true
+		return nil
+	}
 	if err := RecomputeDrift(ctx, tx, deviceID); err != nil {
 		return err
 	}

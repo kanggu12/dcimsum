@@ -157,3 +157,14 @@ CREATE TABLE netbox_runs (
 ) STRICT;
 CREATE INDEX netbox_runs_netbox ON netbox_runs (netbox_id, id);
 CREATE INDEX netbox_runs_job ON netbox_runs (job_id) WHERE job_id IS NOT NULL;
+
+-- The address at which a user's calendar program reads the maintenance windows, one a user. The key in
+-- it is kept as a hash: whoever has a copy of the database has no address. locale is the language the
+-- address was made in, for a user who has not chosen one.
+CREATE TABLE calendar_keys (
+  user_id    INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  key_hash   TEXT    NOT NULL UNIQUE,
+  locale     TEXT    NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  used_at    INTEGER
+) STRICT;

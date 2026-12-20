@@ -1490,6 +1490,51 @@
         ],
         "type": "object"
       },
+      "Calendar": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When it was made; null when there is none.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "used_at": {
+            "description": "When it was last read, to the minute; null when it never was.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "used_at"
+        ],
+        "type": "object"
+      },
+      "CalendarAddress": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "description": "When it was made; null when there is none.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The address for a calendar program to subscribe to. It is not shown again.",
+            "type": "string"
+          },
+          "used_at": {
+            "description": "When it was last read, to the minute; null when it never was.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "created_at",
+          "used_at"
+        ],
+        "type": "object"
+      },
       "CatalogColumn": {
         "additionalProperties": false,
         "properties": {
@@ -6955,6 +7000,20 @@
         ],
         "type": "object"
       },
+      "MakeInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "locale": {
+            "description": "The language of the calendar for a user who has not chosen one; English when left out.",
+            "enum": [
+              "en",
+              "ko"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "MapCable": {
         "additionalProperties": false,
         "properties": {
@@ -7263,7 +7322,7 @@
           },
           "differences": {
             "default": "keep",
-            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here.",
+            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes every value that NetBox has to it, keeps a value entered here where NetBox has none, and brings back what was deleted here.",
             "enum": [
               "add",
               "keep",
@@ -7415,7 +7474,7 @@
           },
           "differences": {
             "default": "keep",
-            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here.",
+            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes every value that NetBox has to it, keeps a value entered here where NetBox has none, and brings back what was deleted here.",
             "enum": [
               "add",
               "keep",
@@ -7913,7 +7972,7 @@
           },
           "differences": {
             "default": "keep",
-            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here.",
+            "description": "add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes every value that NetBox has to it, keeps a value entered here where NetBox has none, and brings back what was deleted here.",
             "enum": [
               "add",
               "keep",
@@ -14103,7 +14162,7 @@
     },
     "/audit": {
       "get": {
-        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users, tokens, alert channels and saved views are for admins only.",
+        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users, tokens, calendar addresses, alert channels and saved views are for admins only.",
         "operationId": "listAudit",
         "parameters": [
           {
@@ -14282,7 +14341,7 @@
     },
     "/audit/{id}": {
       "get": {
-        "description": "Needs the operator role. Entries about users, tokens, alert channels and saved views are for admins only.",
+        "description": "Needs the operator role. Entries about users, tokens, calendar addresses, alert channels and saved views are for admins only.",
         "operationId": "getAudit",
         "parameters": [
           {
@@ -15519,6 +15578,182 @@
         "summary": "Replace a cable",
         "tags": [
           "Network"
+        ]
+      }
+    },
+    "/calendar": {
+      "delete": {
+        "description": "Needs the viewer role.",
+        "operationId": "deleteCalendar",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "End your calendar address for the maintenance windows",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getCalendar",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calendar"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "When your calendar address for the maintenance windows was made and last read",
+        "tags": [
+          "Alerts"
+        ]
+      },
+      "post": {
+        "description": "Needs the viewer role. Whoever has the address can read the maintenance windows with it, and nothing else. A user has one: the one before stops working. It also ends with the account and with a change of the password.",
+        "operationId": "createCalendar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MakeInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalendarAddress"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Make your calendar address for the maintenance windows",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/calendar/{key}/maintenance.ics": {
+      "get": {
+        "description": "Needs no sign-in: the key in the address stands for one. As iCalendar (RFC 5545): the windows that run, those to come and those that are kept of the past, 1000 at most.",
+        "operationId": "readCalendar",
+        "parameters": [
+          {
+            "description": "The key in the address, as createCalendar gave it.",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "The key in the address, as createCalendar gave it.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/calendar": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The calendar.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Content-Type": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "The maintenance windows as a calendar, for a program that has the address",
+        "tags": [
+          "Alerts"
         ]
       }
     },

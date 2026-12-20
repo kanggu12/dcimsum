@@ -6,7 +6,7 @@ const (
 	NetBoxAdd = "add"
 	// NetBoxKeep changes what NetBox wrote itself and keeps what a person changed since.
 	NetBoxKeep = "keep"
-	// NetBoxWins changes everything to what NetBox has.
+	// NetBoxWins changes every value that NetBox has to it. What NetBox has nothing for stays.
 	NetBoxWins = "netbox"
 )
 
@@ -29,7 +29,7 @@ type NetBoxFields struct {
 	CA          string `db:"ca" json:"ca,omitempty" maxLength:"200000" doc:"The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts."`
 	InsecureTLS bool   `db:"insecure_tls" json:"insecure_tls,omitempty" doc:"Read a NetBox whose TLS certificate cannot be verified, such as a self-signed one."`
 	EveryHours  int64  `db:"every_hours" json:"every_hours,omitempty" minimum:"0" maximum:"168" doc:"How often it is read, in hours, a week at most; 0 only when someone asks."`
-	Differences string `db:"differences" json:"differences,omitempty" enum:"add,keep,netbox" default:"keep" doc:"add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes everything to what NetBox has, and brings back what was deleted here."`
+	Differences string `db:"differences" json:"differences,omitempty" enum:"add,keep,netbox" default:"keep" doc:"add takes in what is new and changes nothing that is there. keep also changes what NetBox wrote itself, and leaves and names a field that was changed here since. netbox changes every value that NetBox has to it, keeps a value entered here where NetBox has none, and brings back what was deleted here."`
 
 	CreateMissing bool `db:"create_missing" json:"create_missing,omitempty" doc:"Make the sites, rooms, racks and roles that things name but that neither NetBox nor this installation has."`
 	Partly        bool `db:"partly" json:"partly" doc:"Leave out what cannot be taken in and take in the rest. Without it a run with any such thing stores nothing."`

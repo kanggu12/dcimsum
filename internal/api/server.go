@@ -123,6 +123,8 @@ type Server struct {
 	// guesses slows down guessing the current password when changing it, by user: a stolen
 	// session must not be a way to find out the password itself at the speed of the hash.
 	guesses *auth.Limiter
+	// calendars are the calendar addresses that were asked for.
+	calendars *calendars
 	// accounts does the same for the accounts people sign in to consoles with, by device.
 	accounts *auth.Limiter
 	// consoles are the consoles people have open on devices.
@@ -170,7 +172,7 @@ type Server struct {
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
-		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), setupCode: cfg.SetupCode,
+		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), calendars: newCalendars(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{of: "event streams", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		looks:   streams{of: "streams of consoles", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -222,6 +224,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.consoles = s.newConsoles()
 	s.registerConsoles(api)
 	s.registerAlerts(api)
+	s.registerCalendar(api)
 	s.registerViews(api)
 	s.registerClusters(api)
 	s.registerIdentity(api)
@@ -362,12 +365,14 @@ const (
 // publicOperations are the only operations that need no sign-in. The earlier tool exempted
 // every path under a prefix, and an endpoint that made admin tokens fell under it.
 var publicOperations = map[string]bool{
-	"getInfo":     true,
-	"getHealth":   true,
-	"login":       true,
-	"getSetup":    true,
-	"setupAdmin":  true,
-	"startOpenID": true, "finishOpenID": true,
+	"getInfo":   true,
+	"getHealth": true,
+	"login":     true,
+	// Its address has a key of the user's own in it, which opens this and nothing else.
+	"readCalendar": true,
+	"getSetup":     true,
+	"setupAdmin":   true,
+	"startOpenID":  true, "finishOpenID": true,
 }
 
 // jsonBody refuses a request with a body that does not say it is JSON. The API reads a body

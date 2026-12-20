@@ -202,4 +202,16 @@ func TestLiveFollow(t *testing.T) {
 	if f.rep.ChangesTotal != 0 || f.rep.KeptTotal != 1 || f.rep.GoneTotal != 1 {
 		t.Errorf("the run after it: %s", asJSON(t, f.rep))
 	}
+
+	// Two devices change names with each other, which NetBox has its users do by way of a third name.
+	one, two := f.device("follow-1").ID, f.device("follow-2-renamed").ID
+	ask(http.MethodPatch, made[0], map[string]any{"name": "follow-between"})
+	ask(http.MethodPatch, made[1], map[string]any{"name": "follow-1"})
+	ask(http.MethodPatch, made[0], map[string]any{"name": "follow-2-renamed"})
+	if res := f.take(read()); len(res.Problems) != 0 || f.rep.ChangesTotal != 2 {
+		t.Errorf("names changed over: %s, %q", asJSON(t, res.Problems), f.changes())
+	}
+	if f.device("follow-1").ID != two || f.device("follow-2-renamed").ID != one {
+		t.Errorf("the names are on other devices: %q", f.changes())
+	}
 }

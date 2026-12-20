@@ -105,6 +105,63 @@ func TestQuietCommand(t *testing.T) {
 	}
 }
 
+// A calendar address is made, read by a program that is signed in as nobody, replaced and ended.
+func TestQuietCalendarCommand(t *testing.T) {
+	ownConfig(t)
+	base := serverOf(t, nil, true)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", base); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	status := func(address string) int {
+		t.Helper()
+		res, err := http.Get(address)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	if out, errs, code := cli(t, "", "quiet", "calendar"); code != 0 || !strings.Contains(out, "no calendar address") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if _, errs, code := cli(t, "", "quiet", "calendar", "--off"); code != 1 || !strings.Contains(errs, "you have no calendar address") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	one, errs, code := cli(t, "", "quiet", "calendar", "--new")
+	one = strings.TrimSuffix(one, "\n")
+	if code != 0 || !strings.HasPrefix(one, base+"/api/v1/calendar/") || strings.ContainsAny(one, " \n") || strings.Contains(errs, "before it") {
+		t.Fatalf("%d %q %s", code, one, errs)
+	}
+	if out, _, _ := cli(t, "", "quiet", "calendar"); !strings.Contains(out, "no program has read it yet") {
+		t.Fatal(out)
+	}
+	if s := status(one); s != 200 {
+		t.Fatal(s)
+	}
+	if out, _, _ := cli(t, "", "quiet", "calendar"); !strings.Contains(out, "last read it at 20") {
+		t.Fatal(out)
+	}
+	two, errs, code := cli(t, "", "quiet", "calendar", "--new", "--json")
+	var v struct{ URL string }
+	if err := json.Unmarshal([]byte(two), &v); err != nil || code != 0 || v.URL == one {
+		t.Fatalf("%d %s %s", code, two, errs)
+	}
+	if a, b := status(one), status(v.URL); a != 404 || b != 200 {
+		t.Fatal(a, b)
+	}
+	if _, errs, _ := cli(t, "", "quiet", "calendar", "--new"); !strings.Contains(errs, "before it has stopped working") {
+		t.Fatal(errs)
+	}
+	if out, _, code := cli(t, "", "quiet", "calendar", "--off"); code != 0 || !strings.Contains(out, "has stopped working") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if _, errs, code := cli(t, "", "quiet", "calendar", "--new", "--off"); code != 1 || !strings.Contains(errs, "one or the other") {
+		t.Fatalf("%d %s", code, errs)
+	}
+}
+
 func TestLengthsAndMoments(t *testing.T) {
 	for s, want := range map[string]time.Duration{"30m": 30 * time.Minute, "2h": 2 * time.Hour, "1d": 24 * time.Hour, "1.5d": 36 * time.Hour, "1h30m": 90 * time.Minute} {
 		if got, err := lengthOf(s); err != nil || got != want {

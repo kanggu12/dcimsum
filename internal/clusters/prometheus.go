@@ -191,9 +191,10 @@ func summarize(n *model.NodeFields) {
 		return cmp.Or(cmp.Compare(rank[a.Level], rank[b.Level]), strings.Compare(a.Name, b.Name), strings.Compare(a.Summary, b.Summary), cmp.Compare(a.Since, b.Since))
 	})
 	var names []string
+	seen := map[string]bool{}
 	for _, a := range alerts {
-		if !slices.Contains(names, a.Name) {
-			names = append(names, a.Name)
+		if !seen[a.Name] {
+			seen[a.Name], names = true, append(names, a.Name)
 		}
 		if a.Since > 0 && (n.Since == 0 || a.Since < n.Since) {
 			n.Since = a.Since

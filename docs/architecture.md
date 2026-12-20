@@ -92,6 +92,7 @@ different from "has no disks".
 | `/api/v1/` | Scripts, the command line, the pages | The session, or an API token with a role |
 | `/mcp` | Agents and editors, over [MCP](mcp.md) | An API token |
 | `/metrics` | [Prometheus](install.md#prometheus) | An API token |
+| `/api/v1/calendar/` | Calendar programs, which read the [maintenance windows](install.md#alerts) | The key in a user's calendar address |
 | `/api/v1/health` | Monitors and load balancers | Open; it says only whether the server works |
 
 There are three roles. A viewer reads, an operator also changes the record and collects, and an admin also manages
@@ -132,7 +133,8 @@ Each of these times is a setting.
 - **Passwords and keys of devices** are sealed with AES-256-GCM, each bound to its own row. They go in through the API
   and never come out: not in an answer, an export, the audit log or the server's log. A backup without `secret.key` does
   not open them.
-- **Passwords of people** are hashed with argon2id. Session and token values are stored as hashes.
+- **Passwords of people** are hashed with argon2id. Session and token values are stored as hashes, and so
+  is the key of a calendar address.
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.

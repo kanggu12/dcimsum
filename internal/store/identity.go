@@ -132,10 +132,10 @@ func (s *Store) NoteKnownUser(ctx context.Context, tx *sql.Tx, u *model.User, k 
 	return updateRow(ctx, tx, "users", u.ID, u.Version, k, func() (any, error) { return s.GetUser(ctx, tx, u.ID) })
 }
 
-// ShutOut ends a user's sessions and revokes their tokens, for one whom the provider gives no role
+// ShutOut ends a user's sessions, tokens and calendar address, for one whom the provider gives no role
 // any more.
 func (s *Store) ShutOut(ctx context.Context, tx *sql.Tx, id int64) error {
-	if _, err := tx.ExecContext(ctx, "UPDATE tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", model.Now(), id); err != nil {
+	if err := s.endKeys(ctx, tx, id); err != nil {
 		return err
 	}
 	return s.EndSessions(ctx, tx, id, "")

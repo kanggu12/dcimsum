@@ -89,9 +89,9 @@ func (s *Store) UpdatePrefs(ctx context.Context, tx *sql.Tx, id, version int64, 
 	return updateRow(ctx, tx, "users", id, version, p, func() (any, error) { return s.GetUser(ctx, tx, id) })
 }
 
-// SetPassword stores a new password hash, ends the user's other sessions and revokes their
-// tokens, so that a changed password locks out whoever knew the old one: a token made with the
-// old password would otherwise keep the account open to them.
+// SetPassword stores a new password hash, ends the user's other sessions, revokes their tokens and
+// ends their calendar address, so that a changed password locks out whoever knew the old one: a token
+// made with the old password would otherwise keep the account open to them.
 func (s *Store) SetPassword(ctx context.Context, tx *sql.Tx, id int64, hash, keepSession string) error {
 	res, err := tx.ExecContext(ctx, "UPDATE users SET password_hash = ?, version = version + 1, updated_at = ? WHERE id = ?", hash, model.Now(), id)
 	if err != nil {
@@ -100,10 +100,18 @@ func (s *Store) SetPassword(ctx context.Context, tx *sql.Tx, id int64, hash, kee
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", model.Now(), id); err != nil {
+	if err := s.endKeys(ctx, tx, id); err != nil {
 		return err
 	}
 	return s.EndSessions(ctx, tx, id, keepSession)
+}
+
+// endKeys ends what a user has that works without a sign-in: their tokens and their calendar address.
+func (s *Store) endKeys(ctx context.Context, tx *sql.Tx, id int64) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", model.Now(), id); err != nil {
+		return err
+	}
+	return s.DropCalendarKey(ctx, tx, id)
 }
 
 // EndSessions ends a user's sessions but the one whose hash is keepSession (none when empty).

@@ -90,6 +90,7 @@ Devices and how they are doing:
                                         where issues are told, a test message, and what was sent
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
                                         or anything (dcimsum quiet -h for how to add one)
+  dcimsum quiet calendar                your address at which a calendar program reads them
   dcimsum clusters list | nodes [TEXT] | add | set | read | match | remove
                                         the Kubernetes, Slurm and Prometheus whose nodes are devices,
                                         and what they say of them (dcimsum clusters -h for the flags)

@@ -250,6 +250,9 @@ func (a *applier) put(entity, key string, src source, find func() (int64, error)
 		if a.f != nil {
 			// Until it is there, what is part of it hears that it could not be taken in.
 			a.f.know(entity, key, 0)
+			if a.f.moving {
+				return 0, "", nil
+			}
 		}
 		if !a.valid(entity, key, input) {
 			return 0, "", nil
@@ -583,6 +586,17 @@ func (a *applier) roleID(entity, key, name string) (int64, error) {
 }
 
 func (a *applier) racks(d *Document) error {
+	// A rack that has to wait for another one keeps the place it was given.
+	given := map[string][2]int64{}
+	slot := func(k *Rack, roomID int64) (x, y int64, err error) {
+		at := fmt.Sprint(roomID, " ", k.Ref)
+		if p, ok := given[at]; ok && k.Ref != "" {
+			return p[0], p[1], nil
+		}
+		x, y, err = a.slot(roomID)
+		given[at] = [2]int64{x, y}
+		return x, y, err
+	}
 	return each(a, d.Racks, func(k Rack) (bool, error) { return a.settled("rack", k.key(), k.Ref, k) }, func(k Rack) error {
 		key := k.key()
 		roomID, err := a.roomID("rack", key, k.Site, k.Room)
@@ -605,6 +619,7 @@ func (a *applier) racks(d *Document) error {
 		// What the file leaves out takes the common values for a new rack. A rack there already
 		// keeps its own: they are what people drew, and a file from a source that does not know
 		// them (a sheet, NetBox) must not undo it.
+		var was *model.Rack
 		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
 			Status: orStr(k.Status, "active"), PowerBudgetW: limit(k.PowerBudgetW), MaxWeightKG: limit(k.MaxWeightKG), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
@@ -615,6 +630,7 @@ func (a *applier) racks(d *Document) error {
 			if err != nil {
 				return err
 			}
+			was = v
 			in.XMM, in.YMM = v.XMM, v.YMM
 			if k.RowLabel == nil {
 				in.RowLabel = v.RowLabel
@@ -639,11 +655,21 @@ func (a *applier) racks(d *Document) error {
 		if k.XMM != nil && k.YMM != nil {
 			in.XMM, in.YMM = *k.XMM, *k.YMM
 		} else if errors.Is(err, store.ErrNotFound) {
-			if in.XMM, in.YMM, err = a.slot(roomID); err != nil {
+			if in.XMM, in.YMM, err = slot(&k, roomID); err != nil {
 				return err
 			}
 		}
-		src := source{ref: k.Ref, doc: k, said: says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status,
+		update := func(id, version int64) (err error) {
+			// Taken to another room, it stands where a new one would: its old place can be another
+			// rack's there, or outside the room.
+			if was != nil && in.RoomID != was.RoomID && (k.XMM == nil || k.YMM == nil) {
+				if in.XMM, in.YMM, err = slot(&k, in.RoomID); err != nil {
+					return err
+				}
+			}
+			return a.st.UpdateRack(a.ctx, a.tx, id, version, &in)
+		}
+		src := source{ref: k.Ref, doc: k, said: says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status, "max_weight_kg", k.MaxWeightKG,
 			"description", k.Description, "tags", k.Tags)}
 		_, _, err = a.put("rack", key, src, find,
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
@@ -653,8 +679,7 @@ func (a *applier) racks(d *Document) error {
 					return 0, nil, err
 				}
 				return v.Version, v.RackInput, nil
-			},
-			func(id, version int64) error { return a.st.UpdateRack(a.ctx, a.tx, id, version, &in) }, &in)
+			}, update, &in)
 		return err
 	})
 }
@@ -996,7 +1021,7 @@ func (a *applier) devices(d *Document) error {
 func (v *Device) saysOf() map[string]bool {
 	has := func(field string) bool { return v.Has == nil || v.Has[field] }
 	return map[string]bool{"name": true, "role": has("role") && v.Role != "", "status": has("status") && v.Status != "",
-		"place": has("rack") && v.Rack != "", "height_u": has("height_u") && v.HeightU != nil, "full_depth": has("full_depth") && v.FullDepth != nil,
+		"place": has("rack") && v.Rack != "", "height_u": has("height_u") && v.HeightU != nil, "full_depth": has("full_depth") && v.FullDepth != nil, "weight_kg": has("weight_kg") && v.WeightKG != nil,
 		"host_ip": has("host_ip") && v.HostIP != "", "bmc_address": has("bmc_address") && v.BMCAddress != "",
 		"manufacturer": has("manufacturer") && v.Manufacturer != "", "model": has("model") && v.Model != "", "serial": has("serial") && v.Serial != "",
 		"asset_tag": has("asset_tag") && v.AssetTag != "", "description": has("description") && v.Description != "", "tags": has("tags") && len(v.Tags) > 0}
@@ -1032,6 +1057,13 @@ func (a *applier) device(v Device) error {
 			return err
 		}
 		in = before.DeviceInput
+		if a.f != nil {
+			if x, ok := a.f.aside[v.Ref]; ok {
+				in = x.was.(model.DeviceInput)
+			}
+		}
+	} else if a.f != nil && a.f.moving {
+		return nil
 	}
 	has := func(field string) bool { return v.Has == nil || v.Has[field] }
 	in.Name = v.Name
@@ -1306,6 +1338,20 @@ func (a *applier) cables(d *Document) error {
 		}
 		src := source{ref: c.Ref, doc: c, said: says("a", true, "b", c.B != nil, "kind", c.Kind, "status", c.Status, "length_m", c.LengthM,
 			"color", c.Color, "label", c.Label, "description", c.Description)}
+		// A cable has no direction: one on record with its ends the other way round is the same, and
+		// what it keeps of them is compared with the end that it is.
+		src.turn = func(stored any) {
+			was := stored.(model.CableInput)
+			if !otherWay(&was, &in) {
+				return
+			}
+			near := in.A
+			if in.A = was.A; in.B != nil {
+				in.A = *in.B
+			}
+			in.B = &near
+			src.said["a"], src.said["b"] = src.said["b"], src.said["a"]
+		}
 		_, _, err = a.put("cable", key, src,
 			func() (int64, error) {
 				return a.lookup("cable", key, c.Ref, func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) })
@@ -1327,6 +1373,15 @@ func (a *applier) cables(d *Document) error {
 			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, &in)
 		return err
 	})
+}
+
+// otherWay is whether the ends of in are those of was when they are taken the other way round: both
+// of them, or the one of them that did not move.
+func otherWay(was, in *model.CableInput) bool {
+	same := func(x, y *model.CableEnd) bool {
+		return x != nil && y != nil && x.DeviceID == y.DeviceID && strings.EqualFold(x.Port, y.Port)
+	}
+	return (same(&was.A, in.B) || same(was.B, &in.A)) && !same(&was.A, &in.A) && !same(was.B, in.B)
 }
 
 func (a *applier) prefixes(d *Document) error {

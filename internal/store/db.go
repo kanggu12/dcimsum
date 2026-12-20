@@ -267,7 +267,13 @@ func (s *Store) Try(ctx context.Context, tx *sql.Tx, part func() error) error {
 
 // AllOrNone runs a part of a write that is kept as a whole or taken back as a whole, in every database.
 func (s *Store) AllOrNone(ctx context.Context, tx *sql.Tx, part func() (keep bool, err error)) error {
-	if _, err := tx.ExecContext(ctx, "SAVEPOINT whole"); err != nil {
+	return allOrNone(ctx, tx, "whole", part)
+}
+
+// allOrNone is AllOrNone with a name for the point to go back to. One inside another needs a name of
+// its own: MySQL forgets the outer of two with the same.
+func allOrNone(ctx context.Context, tx *sql.Tx, name string, part func() (keep bool, err error)) error {
+	if _, err := tx.ExecContext(ctx, "SAVEPOINT "+name); err != nil {
 		return err
 	}
 	keep, err := part()
@@ -276,11 +282,11 @@ func (s *Store) AllOrNone(ctx context.Context, tx *sql.Tx, part func() (keep boo
 		return err
 	}
 	if !keep {
-		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT whole"); err != nil {
+		if _, err := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT "+name); err != nil {
 			return err
 		}
 	}
-	_, err = tx.ExecContext(ctx, "RELEASE SAVEPOINT whole")
+	_, err = tx.ExecContext(ctx, "RELEASE SAVEPOINT "+name)
 	return err
 }
 

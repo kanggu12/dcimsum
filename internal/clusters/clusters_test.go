@@ -332,6 +332,64 @@ func TestSecretHidden(t *testing.T) {
 	}
 }
 
+// A secret at the place where a long message is cut is not left by half.
+func TestSecretHiddenBeforeTheCut(t *testing.T) {
+	for _, before := range []int{0, 400, 480, 490, 600} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(map[string]string{"message": strings.Repeat("x", before) + " " + r.Header.Get("Authorization") + strings.Repeat("y", 1000)})
+		}))
+		_, err := Read(context.Background(), source("kubernetes", srv.URL, "hunter2hunter2hunter2"))
+		srv.Close()
+		if err == nil || strings.Contains(err.Error(), "hunt") || len(err.Error()) > maxText+100 {
+			t.Errorf("after %d: %v", before, err)
+		}
+	}
+}
+
+// A token that may not ask for the version has the pods counted as seldom as any other.
+func TestKubernetesVersionRefused(t *testing.T) {
+	a := newAPI(t)
+	asked := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked[r.URL.Path]++
+		if r.URL.Path == "/version" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		a.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	src := source("kubernetes", srv.URL, "the-token")
+	src.Kept = &Kept{}
+	for i := range 6 {
+		src.Now = at.Add(time.Duration(i) * time.Minute)
+		r, err := Read(context.Background(), src)
+		if err != nil || r.Software != "Kubernetes" || r.Nodes[0].About.Pods == nil {
+			t.Fatalf("%+v, %v", r, err)
+		}
+	}
+	if asked["/api/v1/pods"] != 2 || asked["/version"] != 2 {
+		t.Errorf("in six minutes: %v", asked)
+	}
+}
+
+// Alerts of a hundred thousand names on one machine are put together within the time of a reading.
+func TestPrometheusManyNames(t *testing.T) {
+	alerts := make([]promAlert, 150_000)
+	for i := range alerts {
+		alerts[i].Labels = map[string]string{"alertname": fmt.Sprintf("a%06d", i/2), "instance": "cn001:9100"}
+	}
+	start := time.Now()
+	nodes, _ := byMachine(alerts, nil)
+	if took := time.Since(start); took > 10*time.Second {
+		t.Errorf("it took %s", took)
+	}
+	if len(nodes) != 1 || len(nodes[0].About.Alerts) != maxAlerts || !strings.HasPrefix(nodes[0].Says, "a000000,a000001,a000002,") {
+		t.Errorf("%d machines", len(nodes))
+	}
+}
+
 // The alerts are in the form that the API of Prometheus 3.1 gives them, as scripts/clustertest.sh
 // reads it from a real one.
 func TestPrometheus(t *testing.T) {
@@ -408,7 +466,13 @@ func TestAlertmanager(t *testing.T) {
 func TestTidy(t *testing.T) {
 	r := &model.ClusterReading{Nodes: []model.NodeFields{
 		{Name: "b", Reason: strings.Repeat("é", 400)}, {Name: "a", Reason: "one\ntwo\x00\u202e!", State: "down"}, {Name: "a", State: "ready"}, {Name: " "}}}
+	for i := range 200_000 {
+		r.Nodes[0].Addresses = append(r.Nodes[0].Addresses, fmt.Sprint("10.0.0.", i, strings.Repeat("0", 300)))
+	}
 	tidy(r)
+	if a := r.Nodes[1].Addresses; len(a) != 50 || len(a[0]) > maxName {
+		t.Errorf("%d addresses, the first of %d bytes", len(a), len(a[0]))
+	}
 	if len(r.Nodes) != 2 || r.Nodes[0].Reason != "one two!" || r.Nodes[0].State != "down" || len(r.Nodes[1].Reason) > maxText || !strings.HasSuffix(r.Nodes[1].Reason, "é...") || r.Nodes[0].Addresses == nil {
 		t.Errorf("%+v", r.Nodes)
 	}

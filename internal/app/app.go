@@ -425,7 +425,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 			turnedAway.Add(1)
 			now, last := time.Now().UnixNano(), lastNote.Load()
 			if now-last >= int64(10*time.Second) && lastNote.CompareAndSwap(last, now) {
-				log.Warn("requests turned away while the server was busy", "count", turnedAway.Swap(0), "path", r.URL.Path)
+				log.Warn("requests turned away while the server was busy", "count", turnedAway.Swap(0), "path", api.LogPath(r.URL.Path))
 			}
 			return
 		}
@@ -433,7 +433,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 		if rec.status >= 500 {
 			level = slog.LevelWarn
 		}
-		log.Log(r.Context(), level, "request", "method", r.Method, "path", r.URL.Path, "status", rec.status,
+		log.Log(r.Context(), level, "request", "method", r.Method, "path", api.LogPath(r.URL.Path), "status", rec.status,
 			"ms", time.Since(start).Milliseconds(), "id", w.Header().Get("X-Request-ID"))
 	})
 }

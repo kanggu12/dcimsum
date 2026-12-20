@@ -218,7 +218,7 @@ func parseSessions(r *run) {
 				}
 				since = t.Format(time.RFC3339)
 			}
-			rows = append(rows, row{"session": uniq(seen, m[2]), "user": m[1], "terminal": m[2], "from": m[4], "since": since, "service": ""})
+			rows = append(rows, row{"session": uniq(seen, m[2]), "user": m[1], "terminal": m[2], "from": whoFrom(m[4]), "since": since, "service": ""})
 		}
 	} else {
 		r.fail([]string{"sessions.signed_in"}, "sessions", "who")
@@ -230,7 +230,17 @@ func parseSessions(r *run) {
 
 // reWho is a line of who: "kim      pts/0        Dec 20 17:11 (198.51.100.7)". busybox puts the time
 // somebody last typed in between, has a heading line, and leaves out the brackets.
-var reWho = regexp.MustCompile(`^(\S+)\s+(\S+)\s+(?:[0-9:.?]+m?\s+|old\s+)?([A-Z][a-z]{2} [ 0-9]\d \d\d:\d\d)(?:\s+\(?([^()\s]+)\)?)?\s*$`)
+var reWho = regexp.MustCompile(`^(\S+)\s+(\S+)\s+(?:[0-9:.?]+m?\s+|old\s+)?([A-Z][a-z]{2} [ 0-9]\d \d\d:\d\d)(?:\s+(\S.*?))?\s*$`)
+
+// whoFrom is where somebody signed in from, of the end of a line of who. What stands in the brackets can
+// have words and brackets of its own: "(198.51.100.7 via mosh [1234])", "(tmux(3210).%0)".
+func whoFrom(s string) string {
+	if strings.HasPrefix(s, "(") && strings.HasSuffix(s, ")") {
+		s = s[1 : len(s)-1]
+	}
+	s, _, _ = strings.Cut(strings.TrimSpace(s), " ")
+	return s
+}
 
 // Lines of /proc/mdstat:
 //

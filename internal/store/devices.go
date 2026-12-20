@@ -705,6 +705,13 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			return err
 		}
 	}
+	if r := rearrangingOf(ctx); r != nil {
+		if was, ok := r.was[id]; ok {
+			if before = was.reach; creds != nil {
+				creds = was.credentials
+			}
+		}
+	}
 	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
 	if err != nil {
 		return err
@@ -752,6 +759,11 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM cables WHERE id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)", id); err != nil {
+		return err
+	}
+	// Its reserved addresses stay and lose it, which is a change of each: without a new version, one
+	// who has it open, or a NetBox that is followed, would take it for what it was.
+	if _, err := tx.ExecContext(ctx, "UPDATE ip_reservations SET device_id = NULL, version = version + 1, updated_at = ? WHERE device_id = ?", model.Now(), id); err != nil {
 		return err
 	}
 	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, tx, id) }); err != nil {

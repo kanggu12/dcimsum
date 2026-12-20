@@ -120,3 +120,11 @@ CREATE TABLE netbox_runs (
 );
 CREATE INDEX netbox_runs_netbox ON netbox_runs (netbox_id, id);
 CREATE INDEX netbox_runs_job ON netbox_runs (job_id) WHERE job_id IS NOT NULL;
+
+CREATE TABLE calendar_keys (
+  user_id BIGINT PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+  key_hash TEXT COLLATE "C" NOT NULL CONSTRAINT calendar_keys__key_hash UNIQUE,
+  locale TEXT COLLATE "C" NOT NULL DEFAULT '',
+  created_at BIGINT NOT NULL,
+  used_at BIGINT
+);
