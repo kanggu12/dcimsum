@@ -95,10 +95,11 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.<br><br>
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, and cables come from LLDP and MAC tables.
 - **Says what broke.** A failing disk or a lost GPU goes to Slack, Teams, mail or a webhook.
-- **Turns machines on and off** through their BMC, one or a rack at a time, and says what the BMC showed afterwards.
+- **Opens their consoles**, a shell or the serial port, in the browser, and turns them on and off through the BMC.
+- **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [49 MCP tools](docs/mcp.md), Prometheus and
-  Grafana, CSV, XLSX, NetBox and Ansible.
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [58 MCP tools](docs/mcp.md), Prometheus and
+  Grafana, CSV, XLSX, Ansible, and a NetBox read once or followed.
 
 [What dcimsum does](docs/features.md) goes through all of it.
 
@@ -108,7 +109,7 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.<br><br>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works-light.png">
-    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP and Prometheus reach one program on port 8740, which has the pages, the API, sign-in, the scheduler and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
+    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP and Prometheus reach one program on port 8740, which has the pages, the API, sign-in, the scheduler, consoles and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, switches and PDUs over SNMP, and Kubernetes, Slurm, Prometheus and a NetBox, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 

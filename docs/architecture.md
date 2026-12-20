@@ -20,7 +20,7 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/how-it-works-light.png">
-    <img alt="A browser, the command line and scripts, agents and editors, and Prometheus reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="assets/how-it-works-dark.png" width="100%">
+    <img alt="A browser, the command line and scripts, agents and editors, Prometheus and calendars reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, consoles, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, switches and PDUs over SNMP, and Kubernetes, Slurm, Prometheus and a NetBox over HTTPS or SSH." src="assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
@@ -34,6 +34,8 @@ of that folder, for those who run one or want a second server to stand by.
 | Pages | A React app, built ahead and served from inside the program. It uses the API and nothing else. |
 | API | Every operation, described in OpenAPI 3.1. The pages, the command line, the MCP tools and scripts all go through it, so a role or a check is in one place. |
 | Scheduler and collectors | Decide when each device is due, and read it over SSH, Redfish, IPMI or SNMP. |
+| Clusters and NetBoxes | Ask each Kubernetes, Slurm and Prometheus every minute how its nodes are, and take in what is new in a NetBox on its schedule. |
+| Consoles | Hold the connections to shells and serial ports, with the last of what each printed, for whoever looks at them. |
 | Health and alerts | Turn what was read into issues, and tell the channels that want to know. |
 | Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders. |
 | Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
@@ -133,7 +135,9 @@ Each of these times is a setting.
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
-- **Addresses people type in** (a webhook, an identity provider, a NetBox) cannot be link-local ones, such as a cloud's
+- **The secrets of clusters and NetBoxes** are sealed in the same way, and go only to the address they were given for:
+  with another one they have to be given again.
+- **Addresses people type in** (a webhook, an identity provider, a cluster, a NetBox) cannot be link-local ones, such as a cloud's
   metadata service, nor this machine itself unless the server is started with `--allow-this-host`.
 - **The first admin** is made with a setup code that only the server's own output and data folder have.
 
