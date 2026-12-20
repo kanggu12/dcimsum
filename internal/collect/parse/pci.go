@@ -2,11 +2,14 @@ package parse
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"io"
 	"path"
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // reNameID is "Red Hat, Inc. [1af4]": a name and its id in brackets at the end.
@@ -232,6 +235,97 @@ func parseGPU(r *run) {
 	r.fail(keys, "nvidia")
 }
 
+// Forms of the CUDA version of the driver. nvidia-smi --version says "CUDA Version        : 13.1"; from
+// the 600 drivers on that line says it is deprecated and "CUDA UMD version    : 13.3" has the number.
+// The heading of the plain form says "CUDA Version: 12.2".
+var (
+	reCUDA    = regexp.MustCompile(`(?i)CUDA version\s*: *([0-9]+\.[0-9]+)\b`)
+	reCUDAUMD = regexp.MustCompile(`(?i)CUDA UMD version\s*: *([0-9]+\.[0-9]+)\b`)
+	// version.txt of a toolkit before 11: "CUDA Version 10.1.243".
+	reToolkitText = regexp.MustCompile(`^CUDA Version ([0-9][0-9.]*)`)
+	// "Cuda compilation tools, release 12.2, V12.2.140"
+	reNVCC = regexp.MustCompile(`release [0-9.]+, V([0-9][0-9.]*)`)
+)
+
+// parseCUDA reads what CUDA a machine with NVIDIA GPUs has: the driver's and the toolkits'.
+func parseCUDA(r *run) {
+	if n, _ := r.res.Facts["gpu.count"].(int64); n == 0 {
+		// None, or none to be seen, which the list of GPUs tells why.
+		r.miss(Unsupported, false, "gpu.cuda_version", "gpu.cuda_toolkits")
+		return
+	}
+	for _, name := range []string{"cuda", "cuda-smi"} {
+		s, ok := r.ok(name)
+		if !ok {
+			continue
+		}
+		m := reCUDAUMD.FindSubmatch(s.Out)
+		if m == nil {
+			m = reCUDA.FindSubmatch(s.Out)
+		}
+		if m != nil {
+			r.set("gpu.cuda_version", string(m[1]))
+		}
+	}
+	r.fail([]string{"gpu.cuda_version"}, "cuda", "cuda-smi")
+	s, ok := r.ok("cuda-toolkit")
+	if !ok {
+		r.fail([]string{"gpu.cuda_toolkits"}, "cuda-toolkit")
+		return
+	}
+	found := []string{}
+	add := func(v string) {
+		if v != "" && !slices.Contains(found, v) {
+			found = append(found, v)
+		}
+	}
+	names, text := files(s.Out)
+	for _, n := range names {
+		body := strings.Join(text[n], "\n")
+		switch {
+		case strings.HasSuffix(n, ".json"):
+			var v struct {
+				CUDA struct{ Version string }
+			}
+			if json.Unmarshal([]byte(body), &v) == nil {
+				add(v.CUDA.Version)
+			}
+		case strings.HasSuffix(n, ".txt"):
+			if m := reToolkitText.FindStringSubmatch(body); m != nil {
+				add(m[1])
+			}
+		case n == "nvcc":
+			// The compiler's own number is near the toolkit's and not the same (12.2.140 in
+			// 12.2.2): it counts only where no folder has told of that release.
+			m := reNVCC.FindStringSubmatch(body)
+			if m != nil && !slices.ContainsFunc(found, func(v string) bool { return release(v) == release(m[1]) }) {
+				add(release(m[1]))
+			}
+		}
+	}
+	slices.SortFunc(found, func(a, b string) int { return slices.Compare(numbers(a), numbers(b)) })
+	list := []any{}
+	for _, v := range found {
+		list = append(list, v)
+	}
+	r.set("gpu.cuda_toolkits", list)
+}
+
+// release is the first two numbers of a version.
+func release(v string) string {
+	p := strings.SplitN(v, ".", 3)
+	return strings.Join(p[:min(len(p), 2)], ".")
+}
+
+// numbers is a version as numbers, to put 9.2 before 12.2.
+func numbers(v string) []int64 {
+	var n []int64
+	for _, p := range strings.Split(v, ".") {
+		n = append(n, atoi(p))
+	}
+	return n
+}
+
 // InfiniBand
 
 // guid writes a GUID as ibstat does: 0x and 16 hex digits.
@@ -437,4 +531,111 @@ func parseFabric(r *run, ports table) {
 	// partial one.
 	reason, _ := r.why("sminfo")
 	r.miss(reason, false, keys...)
+}
+
+// What InfiniBand nodes call themselves.
+var (
+	// "MF0;ib-sw1:MQM8700/U1" is a managed switch: its hostname, its model and its chip. A director
+	// has the module in between: "MF0;ib-core:CS8500/L04/U1".
+	reIBSwitch = regexp.MustCompile(`^[A-Z0-9]+;([^:;]+):[^/]*(?:/([A-Za-z]+\d+))?/U\d+$`)
+	// "gpu01 mlx5_0", "gpu01 HCA-1": a machine's hostname and which of its adapters.
+	reIBHost = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9.-]*) ((?:mlx|hfi|qib|ibs|bnxt|irdma)\w*|HCA-\d+)$`)
+	// "Quantum Mellanox Technologies": what one says that nobody named.
+	reIBMaker = regexp.MustCompile(`(?i)mellanox technologies|nvidia|infiniscale|infiniband|^\s*$`)
+	// "LocalPort:.......................1"
+	reIBNode = regexp.MustCompile(`^([A-Z][A-Za-z ]*):\.+(.*)$`)
+)
+
+// parseIBNeighbors reads what each InfiniBand port is plugged into, as the node there answers.
+func parseIBNeighbors(r *run) {
+	ports, known := r.res.Facts["ib.ports"].([]any)
+	if known && !slices.ContainsFunc(ports, func(p any) bool { return p.(row)["link_layer"] != "Ethernet" }) {
+		// No port to be plugged in anywhere: what was seen before is gone with it.
+		r.set("ib.neighbors", []any{})
+		r.res.IBNeighbors = []model.ObservedNeighbor{}
+		return
+	}
+	s, ok := r.ok("ib-neighbors")
+	if !ok {
+		r.fail([]string{"ib.neighbors"}, "ib-neighbors")
+		return
+	}
+	rows := table{}
+	seen := []model.ObservedNeighbor{}
+	names, text := files(s.Out)
+	for _, port := range names {
+		f := map[string]string{}
+		for _, line := range text[port] {
+			if m := reIBNode.FindStringSubmatch(line); m != nil {
+				f[m[1]] = strings.TrimSpace(m[2])
+			}
+		}
+		if f["NodeType"] == "" {
+			// Plugged into something that did not answer.
+			continue
+		}
+		kind, system, at := "adapter", "", f["LocalPort"]
+		chassis := guid(f["Guid"])
+		switch f["NodeType"] {
+		case "Switch":
+			kind = "switch"
+			// The chips of a director have a number each and one for the whole.
+			if g := guid(f["SystemGuid"]); strings.Trim(g, "0x") != "" {
+				chassis = g
+			}
+		case "Router":
+			kind = "router"
+		}
+		descr := f["Node Description"]
+		if m := reIBSwitch.FindStringSubmatch(descr); m != nil {
+			system = m[1]
+			if m[2] != "" {
+				at = m[2] + "/" + at
+			}
+		} else if m := reIBHost.FindStringSubmatch(descr); m != nil {
+			system, at = m[1], m[2]+"/"+at
+		} else if reIBMaker.MatchString(descr) {
+			system = chassis
+		} else {
+			system = descr
+		}
+		rows = append(rows, row{"local_port": port, "system_name": system, "port_id": at, "node_type": kind, "node_guid": guid(f["Guid"]), "description": descr})
+		seen = append(seen, model.ObservedNeighbor{LocalPort: port, ChassisID: chassis, SystemName: system, PortID: at, Medium: model.InfiniBand})
+	}
+	sortRows(rows, "local_port")
+	r.set("ib.neighbors", []any(rows))
+	// An address plan and a cable go by the name the system has for the port (ib0), and the adapter's
+	// name for it is kept beside.
+	for i := range seen {
+		if name := r.ipoib(ports, seen[i].LocalPort); name != "" {
+			seen[i].LocalPort, seen[i].LocalAlias = name, seen[i].LocalPort
+		}
+	}
+	r.res.IBNeighbors = seen
+}
+
+// ipoib is the network interface on an InfiniBand port: its hardware address ends in the port's
+// GUID. Empty without one.
+func (r *run) ipoib(ports []any, port string) string {
+	id := ""
+	for _, p := range ports {
+		if m := p.(row); m["port"] == port {
+			id, _ = m["port_guid"].(string)
+		}
+	}
+	id = strings.TrimPrefix(id, "0x")
+	if len(id) != 16 {
+		return ""
+	}
+	ifs, _ := r.res.Facts["net.interfaces"].([]any)
+	for _, v := range ifs {
+		m := v.(row)
+		mac, _ := m["mac"].(string)
+		name, _ := m["name"].(string)
+		// Others on the same port (a partition's, ib0.8001) have a dot in their name.
+		if hw := strings.ReplaceAll(strings.ToLower(mac), ":", ""); len(hw) == 40 && strings.HasSuffix(hw, id) && !strings.Contains(name, ".") {
+			return name
+		}
+	}
+	return ""
 }

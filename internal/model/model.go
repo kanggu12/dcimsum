@@ -818,6 +818,14 @@ type Fact struct {
 	ChangedAt  Millis  `db:"changed_at" json:"changed_at"`
 }
 
+// SignedIn is who was signed in to a device when it was last collected.
+type SignedIn struct {
+	DeviceID   int64    `json:"device_id"`
+	Users      []string `json:"users" nullable:"false" doc:"The names, each once."`
+	Sessions   int      `json:"sessions" doc:"How many times they are signed in, all together."`
+	ObservedAt Millis   `json:"observed_at" doc:"When the device was asked."`
+}
+
 // FactChange is a change of a fact between two runs.
 type FactChange struct {
 	ID       int64   `db:"id" json:"id"`
@@ -923,7 +931,14 @@ type ObservedAddress struct {
 	Source    string `db:"source" json:"source"`
 }
 
-// ObservedNeighbor is what LLDP said is at the other end of a port of a device.
+// Media of a link between two ports, which two networks of their own go over.
+const (
+	Ethernet   = "ethernet"
+	InfiniBand = "infiniband"
+)
+
+// ObservedNeighbor is what is at the other end of a port of a device: what LLDP said for Ethernet,
+// and what answered there for InfiniBand.
 type ObservedNeighbor struct {
 	DeviceID    int64  `db:"device_id" json:"-"`
 	LocalPort   string `db:"local_port" json:"local_port"`
@@ -933,6 +948,11 @@ type ObservedNeighbor struct {
 	PortDescr   string `db:"port_descr" json:"port_descr"`
 	MgmtAddress string `db:"mgmt_address" json:"mgmt_address"`
 	Source      string `db:"source" json:"source"`
+	// Medium is ethernet or infiniband.
+	Medium string `db:"medium" json:"medium" enum:"ethernet,infiniband"`
+	// LocalAlias is another name of the local port: an InfiniBand adapter's (mlx5_0/1) where the
+	// system has an interface on it (ib0).
+	LocalAlias string `db:"local_alias" json:"local_alias,omitempty"`
 }
 
 // ObservedMAC is a MAC address a switch has learned at one of its ports.

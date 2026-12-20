@@ -153,7 +153,7 @@ export default {
     "rack.qr.copied": "Address copied.",
 
     "rack.links": "External connections",
-    "rack.links.none": "No cables or LLDP neighbors outside this rack.",
+    "rack.links.none": "No cables or detected neighbors outside this rack.",
     "rack.links.device": "Device",
     "rack.links.port": "Port",
     "rack.links.peer": "Remote device",
@@ -162,9 +162,9 @@ export default {
     "rack.links.speed": "Speed",
     "rack.links.from": "Source",
     "rack.links.cable": "Cable",
-    "rack.links.lldp": "LLDP",
-    "rack.links.both": "Cable and LLDP",
-    "rack.links.other": "Cable; LLDP sees {name}",
+    "rack.links.lldp": "Detected",
+    "rack.links.both": "Cable, detected",
+    "rack.links.other": "Cable; detected {name}",
 
     "racks.title": "Racks",
     "racks.count": "{n} racks",
@@ -371,7 +371,7 @@ export default {
     "rack.qr.copied": "주소를 복사했습니다.",
 
     "rack.links": "외부 연결",
-    "rack.links.none": "다른 랙으로 연결된 케이블이나 LLDP로 감지된 장비가 없습니다.",
+    "rack.links.none": "다른 랙으로 연결된 케이블이나 감지된 장비가 없습니다.",
     "rack.links.device": "장비",
     "rack.links.port": "포트",
     "rack.links.peer": "상대 장비",
@@ -380,9 +380,9 @@ export default {
     "rack.links.speed": "속도",
     "rack.links.from": "확인 방법",
     "rack.links.cable": "케이블",
-    "rack.links.lldp": "LLDP",
-    "rack.links.both": "케이블과 LLDP",
-    "rack.links.other": "케이블, LLDP에서는 {name}",
+    "rack.links.lldp": "감지됨",
+    "rack.links.both": "케이블, 감지됨",
+    "rack.links.other": "케이블, 감지된 장비는 {name}",
 
     "racks.title": "랙",
     "racks.count": "랙 {n}개",

@@ -54,7 +54,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name or in what has the fault."`
 		State  string `query:"state" enum:"open,closed,all" default:"open" doc:"open is what is wrong now, closed what was."`
 		Level  string `query:"level" enum:",warning,critical"`
-		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate."`
+		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate."`
 		Acked  string `query:"acked" enum:",yes,no" doc:"yes keeps those someone said they know of, no the others."`
 		Device int64  `query:"device" minimum:"0"`
 		Room   int64  `query:"room" minimum:"0"`

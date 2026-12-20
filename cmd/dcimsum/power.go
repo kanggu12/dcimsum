@@ -21,13 +21,15 @@ var orders = map[string]struct {
 	action, does string
 	// forced asks for the name, not only for a yes: nothing on the machine is saved first.
 	forced bool
+	// ends is an order that ends the work of whoever is signed in.
+	ends bool
 }{
-	"on":            {"on", "Turn on", false},
-	"off":           {"shutdown", "Shut down the operating system and turn off", false},
-	"restart":       {"restart", "Restart the operating system", false},
-	"force-off":     {"force_off", "Cut the power, without shutting down the operating system", true},
-	"force-restart": {"force_restart", "Reset, without shutting down the operating system", true},
-	"bmc-restart":   {"bmc_restart", "Restart the BMC (the machine goes on running)", false},
+	"on":            {"on", "Turn on", false, false},
+	"off":           {"shutdown", "Shut down the operating system and turn off", false, true},
+	"restart":       {"restart", "Restart the operating system", false, true},
+	"force-off":     {"force_off", "Cut the power, without shutting down the operating system", true, true},
+	"force-restart": {"force_restart", "Reset, without shutting down the operating system", true, true},
+	"bmc-restart":   {"bmc_restart", "Restart the BMC (the machine goes on running)", false, false},
 }
 
 // powerAction is the part of an order the command line shows.
@@ -90,6 +92,9 @@ func powerCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return c.powerStatus(devs, *asJSON, stdout)
 	}
 	if !*yes {
+		if order.ends {
+			c.signedIn(devs, stderr)
+		}
 		if err := confirm(stdin, stderr, order.does, devs, order.forced); err != nil {
 			return err
 		}
@@ -191,6 +196,32 @@ func (c *apiClient) pick(names []string, rack, room string) ([]mounted, error) {
 		return nil, fmt.Errorf("no device in rack %q has a BMC", rack)
 	}
 	return out, nil
+}
+
+// signedIn says who was signed in to the devices when they were last collected, where anybody was.
+func (c *apiClient) signedIn(devs []mounted, stderr io.Writer) {
+	ids := make([]int64, len(devs))
+	names := map[int64]string{}
+	for i, d := range devs {
+		ids[i], names[d.ID] = d.ID, visible(d.Name)
+	}
+	var page struct {
+		Items []struct {
+			DeviceID   int64     `json:"device_id"`
+			Users      []string  `json:"users"`
+			ObservedAt time.Time `json:"observed_at"`
+		} `json:"items"`
+	}
+	if _, err := c.do(http.MethodPost, "/power/signed-in", map[string]any{"device_ids": ids}, &page); err != nil {
+		// Not a reason to refuse the order: a server of an earlier version does not know the question.
+		fmt.Fprintf(stderr, "Who is signed in is not known: %v\n", err)
+		return
+	}
+	for _, d := range page.Items {
+		if len(d.Users) > 0 {
+			fmt.Fprintf(stderr, "%s has %d signed in as of %s: %s\n", names[d.DeviceID], len(d.Users), d.ObservedAt.Local().Format("2006-01-02 15:04"), visible(strings.Join(d.Users, ", ")))
+		}
+	}
 }
 
 // confirm shows what is about to happen to which devices and asks. One device that is not

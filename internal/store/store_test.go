@@ -75,6 +75,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"alert_sends":        typeFor[AlertMessage](),
 		"quiet_times":        typeFor[model.QuietTime](),
 		"identity_providers": typeFor[model.IdentityProvider](),
+		"saved_views":        typeFor[model.SavedView](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{

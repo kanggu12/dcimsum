@@ -107,7 +107,9 @@ export const affects: Record<string, string[]> = {
   access_path: ["access-paths", "devices"],
   host_key: ["host-keys"],
   tls_pin: ["tls-pins"],
-  user: ["users", "me", "tokens"],
+  // The views somebody shared go with their account.
+  user: ["users", "me", "tokens", "views"],
+  view: ["views"],
   token: ["tokens"],
   // Who may turn devices on and off is a setting, and what the page offers follows it.
   settings: ["settings", "info", "backups", "me"],

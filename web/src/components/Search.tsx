@@ -2,7 +2,7 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Cable, Columns3, GitCompare, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Cable, Columns3, GitCompare, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -15,11 +15,13 @@ import { can, main, more } from "./Header";
 import { HealthDot } from "./Health";
 import { useEscape } from "./Layer";
 import { composing, usePointed } from "./listKeys";
+import { viewPath } from "../lib/views";
+import { useViews } from "./Views";
 
 type Found = { rack: S["Rack"]; device?: undefined } | { device: S["Device"]; rack?: undefined };
 
 // One row of the list: something found, something seen before, or a place to go.
-type Entry = { to: string; group?: string } & ({ found: Found } | { seen: Seen } | { page: string; icon: LucideIcon });
+type Entry = { to: string; group?: string } & ({ found: Found } | { seen: Seen } | { page: string; icon: LucideIcon; of?: string });
 
 const pathOf = (f: Found) => (f.rack ? `/racks/${f.rack.id}` : `/devices/${f.device.id}`);
 const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "devices" }[s.kind]}/${s.id}`;
@@ -118,16 +120,23 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     const add = can(me, "operator") ? adds.map((a) => ({ to: a.to, page: t(a.key), icon: Plus })) : [];
     return { add, go: go([...main, ...more]) };
   }, [me, t]);
+  // The saved views, each with the list it is of.
+  const saved = useViews();
+  const views = useMemo(() => {
+    const open = new Map(places.go.map((p) => [p.to, p.page]));
+    return (saved.data?.items ?? []).filter((v) => open.has(`/${v.page}`)).map((v) => ({ to: viewPath(v), page: v.name, icon: Bookmark, of: open.get(`/${v.page}`) }));
+  }, [saved.data, places]);
   const items = useMemo((): Entry[] => {
     if (!dq)
       return [
         // Not the page one is on: that is no place to go.
         ...last.filter((seen) => !here.startsWith(`${seenPath(seen)}/`)).slice(0, 6).map((seen) => ({ to: seenPath(seen), seen, group: t("nav.search.recent") })),
+        ...views.slice(0, 5).map((v) => ({ ...v, group: t("views.title") })),
         ...places.add.map((p) => ({ ...p, group: t("nav.search.do") })),
         ...places.go.map((p) => ({ ...p, group: t("nav.search.go") })),
       ];
     const devices = res.data?.items ?? [];
-    const { exact, rest } = pagesOf(dq, [...places.go, ...places.add]);
+    const { exact, rest } = pagesOf<{ to: string; page: string; icon: LucideIcon; of?: string }>(dq, [...views, ...places.go, ...places.add]);
     return [
       ...exact,
       ...foundOf(dq, rackRes.data?.items ?? [], devices).map((found) => ({ to: pathOf(found), found })),
@@ -135,7 +144,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
       // More than are shown here: the list has them all, with its filters.
       ...((res.data?.total ?? 0) > devices.length ? [{ to: `/devices?q=${encodeURIComponent(dq)}`, page: t("nav.search.all", { q: dq, n: res.data!.total }), icon: Search }] : []),
     ];
-  }, [dq, rackRes.data, res.data, last, here, places, t]);
+  }, [dq, rackRes.data, res.data, last, here, places, views, t]);
   useEffect(() => setActive(0), [dq]);
   // The list is of what is typed now only once the typing has settled and its answer is in; until
   // then it still shows what the text before found. Enter pressed before that waits for it, and
@@ -210,7 +219,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                   onMouseMove={pointed(i)}
                   onClick={() => onPick(e.to)}
                 >
-                  {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} />}
+                  {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} of={e.of} />}
                 </li>
               </Fragment>
             ))}
@@ -271,12 +280,13 @@ function SeenRow({ seen }: { seen: Seen }) {
   );
 }
 
-// PageRow is a page to go to, or a thing to add.
-function PageRow({ name, icon: Icon }: { name: string; icon: LucideIcon }) {
+// PageRow is a page to go to, a saved view of one, or a thing to add.
+function PageRow({ name, icon: Icon, of }: { name: string; icon: LucideIcon; of?: string }) {
   return (
     <>
       <Icon size={14} className={sign} />
       <span className="min-w-0 flex-1 truncate">{name}</span>
+      {of && <span className="flex-none text-ink-3">{of}</span>}
     </>
   );
 }

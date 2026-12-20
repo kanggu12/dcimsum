@@ -1,0 +1,3 @@
+kim      pts/0        Dec 20 17:11 (198.51.100.7)
+root     tty1         Dec  1 08:05
+operator pts/1        Dec 31 23:59 (bastion.example.net)

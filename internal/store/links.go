@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"iter"
 	"slices"
 	"strconv"
 	"strings"
@@ -110,7 +111,12 @@ func (f *peerFinder) byHardware(chassis, mgmt string) (int64, error) {
 		id, ok := f.byMAC[mac]
 		if !ok {
 			var err error
-			if id, err = deviceByMAC(f.ctx, f.q, mac); err != nil {
+			if strings.HasPrefix(mac, "0x") {
+				id, err = deviceByGUID(f.ctx, f.q, mac)
+			} else {
+				id, err = deviceByMAC(f.ctx, f.q, mac)
+			}
+			if err != nil {
 				return 0, err
 			}
 			f.byMAC[mac] = id
@@ -159,6 +165,47 @@ func deviceByMAC(ctx context.Context, q querier, mac string) (int64, error) {
 	return sole(ctx, q, "SELECT DISTINCT device_id FROM observed_addresses WHERE mac = ?", mac)
 }
 
+// deviceByGUID is the device an InfiniBand node is, by the cables on record: the one that most of the
+// cables lead to whose ports see the node. A switch that nobody gave a name on the fabric is known
+// this way from its first cable on. Two devices with as many say nothing.
+func deviceByGUID(ctx context.Context, q querier, guid string) (int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT n.local_port, n.local_alias, e.port, o.device_id FROM observed_neighbors n
+		JOIN cable_ends e ON e.device_id = n.device_id JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
+		WHERE n.chassis_key = ?`, guid)
+	if err != nil {
+		return 0, err
+	}
+	votes := map[int64]int{}
+	for rows.Next() {
+		var local, alias, port string
+		var peer int64
+		if err := rows.Scan(&local, &alias, &port, &peer); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if k := drift.PortKey(port); k == drift.PortKey(local) || alias != "" && k == drift.PortKey(alias) {
+			votes[peer]++
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return 0, err
+	}
+	var best int64
+	most, tied := 0, false
+	for id, n := range votes {
+		switch {
+		case n > most:
+			best, most, tied = id, n, false
+		case n == most:
+			tied = true
+		}
+	}
+	if tied {
+		return 0, nil
+	}
+	return best, nil
+}
+
 // deviceByAddress is the device reached at an address, or that collection saw have it. Addresses
 // seen are stored with their prefix length ("10.0.0.5/24"), and '0' follows '/'.
 func deviceByAddress(ctx context.Context, q querier, addr string) (int64, error) {
@@ -173,7 +220,7 @@ func peerOf(ctx context.Context, q querier, chassis, mgmt string) (int64, error)
 	return f.byHardware(chassis, mgmt)
 }
 
-// SeenPeer is what LLDP sees at the far side of a port.
+// SeenPeer is what LLDP sees at the far side of a port, or what answers there over InfiniBand.
 type SeenPeer struct {
 	// DeviceID is the device on record it is, 0 when none is known to be.
 	DeviceID   int64  `json:"device_id"`
@@ -188,6 +235,8 @@ type SeenPeer struct {
 	// learned the other's MAC address at its port, so it is somewhere behind that port, and
 	// something without a record may be in between.
 	By string `json:"by" enum:"own,peer,both,mac"`
+	// Medium is what the link is: the cable to record for it is of that kind.
+	Medium string `json:"medium" enum:"ethernet,infiniband"`
 	// Stale is set when the last collection of the device that saw it failed, so it may be gone.
 	Stale bool `json:"stale"`
 }
@@ -217,7 +266,7 @@ type seenAt struct {
 // neighbors reads what LLDP saw, with whether the last run that reads it worked, the device's SSH
 // run or its SNMP run: after a failed one the neighbors kept are the ones of before.
 func neighbors(ctx context.Context, q querier, where string, args ...any) ([]seenAt, error) {
-	rows, err := q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.chassis_id, n.system_name, n.port_id, n.port_descr, n.mgmt_address, n.source
+	rows, err := q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.chassis_id, n.system_name, n.port_id, n.port_descr, n.mgmt_address, n.source, n.medium, n.local_alias
 		FROM observed_neighbors n`+where+` ORDER BY n.device_id, n.source, n.local_port`, args...)
 	if err != nil {
 		return nil, err
@@ -225,13 +274,22 @@ func neighbors(ctx context.Context, q querier, where string, args ...any) ([]see
 	var out []seenAt
 	for rows.Next() {
 		var n seenAt
-		if err := rows.Scan(&n.DeviceID, &n.LocalPort, &n.ChassisID, &n.SystemName, &n.PortID, &n.PortDescr, &n.MgmtAddress, &n.Source); err != nil {
+		if err := rows.Scan(&n.DeviceID, &n.LocalPort, &n.ChassisID, &n.SystemName, &n.PortID, &n.PortDescr, &n.MgmtAddress, &n.Source, &n.Medium, &n.LocalAlias); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		out = append(out, n)
 	}
 	if err := closeRows(rows); err != nil || len(out) == 0 {
+		return nil, err
+	}
+	if err := nameAsCabled(ctx, q, func(yield func(*model.ObservedNeighbor) bool) {
+		for i := range out {
+			if !yield(&out[i].ObservedNeighbor) {
+				return
+			}
+		}
+	}); err != nil {
 		return nil, err
 	}
 	// Asked once for each device and not for each of its ports.
@@ -254,9 +312,70 @@ func neighbors(ctx context.Context, q querier, where string, args ...any) ([]see
 	return out, nil
 }
 
+// nameAsCabled calls the local port of each neighbor what its cable on record calls it, where the port
+// goes by two names and the cable is at the other one.
+func nameAsCabled(ctx context.Context, q querier, seen iter.Seq[*model.ObservedNeighbor]) error {
+	devices := map[int64]bool{}
+	for n := range seen {
+		if n.LocalAlias != "" {
+			devices[n.DeviceID] = true
+		}
+	}
+	if len(devices) == 0 {
+		return nil
+	}
+	cabled := map[portAt]bool{}
+	for chunk := range slices.Chunk(anyIDs(devices), fillChunk) {
+		rows, err := q.QueryContext(ctx, "SELECT device_id, port FROM cable_ends WHERE device_id IN ("+marks(len(chunk))+")", chunk...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			var port string
+			if err := rows.Scan(&id, &port); err != nil {
+				rows.Close()
+				return err
+			}
+			cabled[portAt{id, drift.PortKey(port)}] = true
+		}
+		if err := closeRows(rows); err != nil {
+			return err
+		}
+	}
+	for n := range seen {
+		if n.LocalAlias != "" && cabled[portAt{n.DeviceID, drift.PortKey(n.LocalAlias)}] && !cabled[portAt{n.DeviceID, drift.PortKey(n.LocalPort)}] {
+			n.LocalPort, n.LocalAlias = n.LocalAlias, n.LocalPort
+		}
+	}
+	return nil
+}
+
+// aliases lead the other name of a port to the one it has here, for a neighbor that sees it by that.
+func aliases(lists ...[]seenAt) map[portAt]string {
+	out := map[portAt]string{}
+	for _, l := range lists {
+		for i := range l {
+			if n := &l[i]; n.LocalAlias != "" {
+				out[portAt{n.DeviceID, drift.PortKey(n.LocalAlias)}] = n.LocalPort
+			}
+		}
+	}
+	return out
+}
+
+// farPort is the name of the port a neighbor is plugged in at on a device.
+func farPort(n *model.ObservedNeighbor, device int64, known map[portAt]string) string {
+	far := drift.PeerPort(lldp(n, device))
+	if name, ok := known[portAt{device, drift.PortKey(far)}]; ok && n.Medium == model.InfiniBand {
+		return name
+	}
+	return far
+}
+
 // lldp is a neighbor as the drift rules take it.
 func lldp(n *model.ObservedNeighbor, peer int64) drift.Neighbor {
-	return drift.Neighbor{LocalPort: n.LocalPort, SystemName: n.SystemName, PortID: n.PortID, PortDescr: n.PortDescr, PeerID: peer}
+	return drift.Neighbor{LocalPort: n.LocalPort, SystemName: n.SystemName, PortID: n.PortID, PortDescr: n.PortDescr, PeerID: peer, InfiniBand: n.Medium == model.InfiniBand}
 }
 
 // seesDevice reads the neighbors other devices saw that may be this one, by a name it goes by, its
@@ -285,6 +404,23 @@ func (f *peerFinder) seesDevice(d *model.Device) ([]seenAt, error) {
 		if host, _, _ := strings.Cut(addr, "/"); host != "" {
 			addrs = append(addrs, host)
 		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// An InfiniBand switch by its GUIDs, which the far ends of its cables see.
+	rows, err = f.q.QueryContext(f.ctx, `SELECT DISTINCT n.chassis_key FROM cable_ends e JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
+		JOIN observed_neighbors n ON n.device_id = o.device_id WHERE e.device_id = ? AND n.medium = 'infiniband'`, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var guid string
+		if err := rows.Scan(&guid); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		macs = append(macs, guid)
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
@@ -355,6 +491,17 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 			p.Cable, p.Peer = c, &c.A
 		}
 	}
+	known := aliases(own, others)
+	want := portKey(d.Kind, port)
+	if name, ok := known[portAt{d.ID, want}]; ok {
+		want = portKey(d.Kind, name)
+	}
+	// An InfiniBand switch's port is a number on the fabric, and may be on record by another
+	// spelling of it.
+	byNumber := map[string]string{}
+	for _, p := range named {
+		byNumber[drift.IBPortKey(p.Port)] = p.Port
+	}
 	// What holds against the record: what each side saw in a collection that worked.
 	peers, by := map[*DevicePort][]drift.Neighbor{}, map[*DevicePort][]portAt{}
 	for i := range own {
@@ -365,17 +512,20 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 		}
 		p := at(n.LocalPort)
 		nb := lldp(&n.ObservedNeighbor, id)
-		p.Seen = append(p.Seen, SeenPeer{DeviceID: id, DeviceName: f.shown[id], SystemName: n.SystemName, Port: drift.PeerPort(nb),
-			ChassisID: n.ChassisID, MgmtAddress: n.MgmtAddress, By: "own", Stale: n.stale})
+		p.Seen = append(p.Seen, SeenPeer{DeviceID: id, DeviceName: f.shown[id], SystemName: n.SystemName, Port: farPort(&n.ObservedNeighbor, id, known),
+			ChassisID: n.ChassisID, MgmtAddress: n.MgmtAddress, By: "own", Medium: n.Medium, Stale: n.stale})
 		if !n.stale {
 			peers[p] = append(peers[p], nb)
 		}
 	}
 	for i := range others {
 		n := &others[i]
-		mine := drift.PeerPort(lldp(&n.ObservedNeighbor, d.ID))
+		mine := farPort(&n.ObservedNeighbor, d.ID, known)
 		if mine == "" {
 			continue
+		}
+		if name, ok := byNumber[drift.IBPortKey(mine)]; ok && n.Medium == model.InfiniBand {
+			mine = name
 		}
 		p := at(mine)
 		// The one this device sees there too is the same neighbor, said once.
@@ -384,7 +534,7 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 		}); i >= 0 {
 			p.Seen[i].By, p.Seen[i].Port, p.Seen[i].Stale = "both", n.LocalPort, p.Seen[i].Stale && n.stale
 		} else {
-			p.Seen = append(p.Seen, SeenPeer{DeviceID: n.DeviceID, DeviceName: f.shown[n.DeviceID], SystemName: f.shown[n.DeviceID], Port: n.LocalPort, By: "peer", Stale: n.stale})
+			p.Seen = append(p.Seen, SeenPeer{DeviceID: n.DeviceID, DeviceName: f.shown[n.DeviceID], SystemName: f.shown[n.DeviceID], Port: n.LocalPort, By: "peer", Medium: n.Medium, Stale: n.stale})
 		}
 		if !n.stale {
 			by[p] = append(by[p], portAt{n.DeviceID, drift.PortKey(n.LocalPort)})
@@ -399,9 +549,9 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 		l := &learned[i]
 		// The port is the switch's, or the device's own where it is known which of several it is.
 		// The links of a bond are told apart by neither side.
-		mine, far := l.Port, SeenPeer{DeviceID: l.DeviceID, DeviceName: l.DeviceName, SystemName: l.DeviceName, Port: l.Interface(), By: "mac"}
+		mine, far := l.Port, SeenPeer{DeviceID: l.DeviceID, DeviceName: l.DeviceName, SystemName: l.DeviceName, Port: l.Interface(), By: "mac", Medium: model.Ethernet}
 		if l.SwitchID != d.ID {
-			mine, far = l.Interface(), SeenPeer{DeviceID: l.SwitchID, DeviceName: l.SwitchName, SystemName: l.SwitchName, Port: l.Port, By: "mac"}
+			mine, far = l.Interface(), SeenPeer{DeviceID: l.SwitchID, DeviceName: l.SwitchName, SystemName: l.SwitchName, Port: l.Port, By: "mac", Medium: model.Ethernet}
 		}
 		if mine == "" {
 			mine = strings.Join(l.Interfaces, ", ")
@@ -423,13 +573,12 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 	}
 
 	list := make([]DevicePort, 0, len(named))
-	want := portKey(d.Kind, port)
 	for k, p := range named {
 		if port != "" && k != want {
 			continue
 		}
 		if p.State = "free"; p.Cable != nil || len(p.Seen) > 0 {
-			p.State = p.compare(f, peers[p], by[p])
+			p.State = p.compare(f, known, peers[p], by[p])
 		}
 		list = append(list, *p)
 	}
@@ -441,7 +590,7 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 // machine has that are real ones; the outlets of a PDU, by its own names or as many as are on
 // record; and the power supplies.
 func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) {
-	rows, err := q.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND key IN ('switch.ports', 'net.interfaces', 'pdu.outlets', 'bmc.psus')", d.ID)
+	rows, err := q.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND key IN ('switch.ports', 'net.interfaces', 'ib.ports', 'pdu.outlets', 'bmc.psus')", d.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +635,20 @@ func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) 
 	if add("switch.ports", "port"); len(out) == 0 {
 		add("net.interfaces", "name")
 	}
+	// An InfiniBand port by its adapter, where the system has no interface on it: one that has ends
+	// its hardware address in the port's GUID.
+	for _, p := range said["ib.ports"] {
+		port, _ := p["port"].(string)
+		guid, _ := p["port_guid"].(string)
+		tail := strings.TrimPrefix(guid, "0x")
+		if port == "" || p["link_layer"] == "Ethernet" || len(tail) == 16 && slices.ContainsFunc(said["net.interfaces"], func(r map[string]any) bool {
+			mac, _ := r["mac"].(string)
+			return strings.HasSuffix(strings.ReplaceAll(mac, ":", ""), tail)
+		}) {
+			continue
+		}
+		out = append(out, port)
+	}
 	n := len(out)
 	if add("pdu.outlets", "outlet"); len(out) == n && d.PDUOutlets != nil {
 		for i := range *d.PDUOutlets {
@@ -515,7 +678,7 @@ func portKey(kind, name string) string {
 
 // compare holds the cable on record against what LLDP says from either side, by the rules the
 // drift list uses. What a failed collection left behind says nothing.
-func (p *DevicePort) compare(f *peerFinder, own []drift.Neighbor, by []portAt) string {
+func (p *DevicePort) compare(f *peerFinder, known map[portAt]string, own []drift.Neighbor, by []portAt) string {
 	// A device behind the port is no proof of what is plugged into it: the MAC table proposes a
 	// cable, and never says that one on record is wrong.
 	if (p.Cable == nil || p.Peer == nil) && len(own)+len(by) == 0 && slices.ContainsFunc(p.Seen, func(x SeenPeer) bool { return x.By == "mac" }) {
@@ -534,6 +697,11 @@ func (p *DevicePort) compare(f *peerFinder, own []drift.Neighbor, by []portAt) s
 		return "unseen"
 	}
 	c := drift.Cable{PeerNames: f.all[p.Peer.DeviceID], PeerID: p.Peer.DeviceID, PeerPort: p.Peer.Port}
+	for at, name := range known {
+		if at.device == p.Peer.DeviceID && drift.SamePort(name, p.Peer.Port) {
+			c.PeerAlias = at.port
+		}
+	}
 	if len(own) > 0 && !slices.ContainsFunc(own, func(n drift.Neighbor) bool { return drift.PeerMatches(c, n) }) {
 		return "differs"
 	}
@@ -553,9 +721,12 @@ type CableLink struct {
 	CableID int64 `json:"cable_id,omitempty"`
 	// Both is set when each side's LLDP sees the other.
 	Both bool `json:"both"`
-	// By is lldp, or mac for what only a switch's MAC table says: A is behind the port B, and
-	// something without a record may be in between.
+	// By is lldp for ports that tell of each other, also over InfiniBand, or mac for what only a
+	// switch's MAC table says: A is behind the port B, and something without a record may be in
+	// between.
 	By string `json:"by" enum:"lldp,mac"`
+	// Medium is what the link is: the cable to record for it is of that kind.
+	Medium string `json:"medium" enum:"ethernet,infiniband"`
 }
 
 // portAt names a port of a device in the one spelling that compares.
@@ -566,22 +737,25 @@ type portAt struct {
 
 // cabledPorts are the ports with a cable on record: the id of the cable when its other end is not
 // on record, 0 when it is.
-func cabledPorts(ctx context.Context, q querier) (map[portAt]int64, error) {
+//
+// numbers leads the number of an InfiniBand switch's port to the name a cable is on record at.
+func cabledPorts(ctx context.Context, q querier) (cabled map[portAt]int64, numbers map[portAt]string, err error) {
 	rows, err := q.QueryContext(ctx, `SELECT e.device_id, e.port, CASE WHEN EXISTS (SELECT 1 FROM cable_ends o WHERE o.cable_id = e.cable_id AND o.side <> e.side) THEN 0 ELSE e.cable_id END FROM cable_ends e`)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer rows.Close()
-	out := map[portAt]int64{}
+	cabled, numbers = map[portAt]int64{}, map[portAt]string{}
 	for rows.Next() {
 		var d, open int64
 		var port string
 		if err := rows.Scan(&d, &port, &open); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		out[portAt{d, drift.PortKey(port)}] = open
+		cabled[portAt{d, drift.PortKey(port)}] = open
+		numbers[portAt{d, drift.IBPortKey(port)}] = port
 	}
-	return out, rows.Err()
+	return cabled, numbers, rows.Err()
 }
 
 // CableLinks lists the links LLDP sees that no cable on record stands for, each once however many
@@ -597,10 +771,11 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 	if err != nil {
 		return nil, err
 	}
-	cabled, err := cabledPorts(ctx, q)
+	cabled, numbers, err := cabledPorts(ctx, q)
 	if err != nil {
 		return nil, err
 	}
+	known := aliases(all)
 	type pair struct{ a, b portAt }
 	type found struct {
 		link CableLink
@@ -618,7 +793,10 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 		if err != nil {
 			return nil, err
 		}
-		far := drift.PeerPort(lldp(&n.ObservedNeighbor, id))
+		far := farPort(&n.ObservedNeighbor, id, known)
+		if name, ok := numbers[portAt{id, drift.IBPortKey(far)}]; ok && n.Medium == model.InfiniBand {
+			far = name
+		}
 		here, there := portAt{n.DeviceID, drift.PortKey(n.LocalPort)}, portAt{id, drift.PortKey(far)}
 		if id == 0 || there.port == "" || here == there {
 			continue
@@ -640,7 +818,7 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 			}
 			continue
 		}
-		l := &found{pair: k, from: n.DeviceID, link: CableLink{By: "lldp",
+		l := &found{pair: k, from: n.DeviceID, link: CableLink{By: "lldp", Medium: n.Medium,
 			A: model.CableEnd{DeviceID: n.DeviceID, Port: n.LocalPort, DeviceName: f.shown[n.DeviceID]},
 			B: model.CableEnd{DeviceID: id, Port: far, DeviceName: f.shown[id]},
 		}}
@@ -708,7 +886,7 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 			continue
 		}
 		taken[k] = true
-		out = append(out, CableLink{By: "mac",
+		out = append(out, CableLink{By: "mac", Medium: model.Ethernet,
 			A: model.CableEnd{DeviceID: l.DeviceID, Port: iface, DeviceName: l.DeviceName},
 			B: model.CableEnd{DeviceID: l.SwitchID, Port: l.Port, DeviceName: l.SwitchName},
 		})

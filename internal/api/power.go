@@ -65,6 +65,19 @@ func (s *Server) registerPower(api huma.API) {
 		return &struct{ Body PowerState }{out}, nil
 	})
 
+	type WhoInput struct {
+		Body struct {
+			DeviceIDs []int64 `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`
+		}
+	}
+	// Asked with a list in the body, as an address has no room for the ids of a whole room.
+	who := op("listSignedIn", http.MethodPost, "/power/signed-in", operator, "Who was signed in to devices when they were last collected", "Power")
+	who.Description += " Changes nothing. A device whose operating system has not told is left out; one with nobody signed in has no users."
+	huma.Register(api, who, func(ctx context.Context, in *WhoInput) (*List[model.SignedIn], error) {
+		v, err := s.store.SignedIn(ctx, s.store.Read(), uniq(in.Body.DeviceIDs))
+		return listOf(s, ctx, v, err)
+	})
+
 	type OrderInput struct {
 		Body struct {
 			DeviceIDs  []int64 `json:"device_ids" minItems:"1" maxItems:"10000" nullable:"false"`

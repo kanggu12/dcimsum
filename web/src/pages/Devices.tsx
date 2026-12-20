@@ -11,7 +11,8 @@ import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } 
 import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
-import { Combo, Field, useDebounced } from "../components/Fields";
+import { Combo, Field, useDebounced, withGone } from "../components/Fields";
+import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
 import { HealthDot, HealthWord } from "../components/Health";
@@ -19,6 +20,7 @@ import { KindIcon } from "../components/KindIcon";
 import { Sheet, useToast } from "../components/Layer";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
+import { ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
 import { useAdding } from "../lib/adding";
@@ -61,12 +63,15 @@ export function Devices({ me }: { me: S["Me"] }) {
 
   // The filters live in the address bar.
   const get = (k: string) => params.get(k) ?? "";
-  const status = get("status") as Status | "";
-  const kind = get("kind") as Kind | "";
+  // A word that is no choice of a filter is left out: the server refuses it, and an old link or a
+  // saved view then opened as an error.
+  const one = <V extends string>(k: string, all: readonly V[]): V | "" => all.find((x) => x === get(k)) ?? "";
+  const status = one("status", statuses);
+  const kind = one("kind", kinds);
   const room = Number(get("room")) || 0;
-  const power = get("power") as "" | "on" | "off" | "unknown";
-  const health = get("health") as "" | (typeof healths)[number];
-  const issue = get("issue");
+  const power = one("power", ["on", "off", "unknown"]);
+  const health = one("health", healths);
+  const issue = one("issue", codes);
   // "Show" narrows to one kind of trouble; it is one of these at a time.
   const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
   const flags = {
@@ -205,8 +210,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   };
 
   const roomOptions = useMemo(
-    () => [{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))],
-    [rooms.data, t],
+    () => withGone([{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, !!rooms.data, t("views.gone")),
+    [rooms.data, room, t],
   );
   // The filters of one choice share one width; what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
@@ -301,7 +306,16 @@ export function Devices({ me }: { me: S["Me"] }) {
         title={t("devices.title")}
         // Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
         // not when the list could not be read, which is said under it and waits for nothing.
-        facts={list.data ? <span>{t("devices.count", { n: total })}</span> : !list.error && <SkText w={120} />}
+        facts={
+          list.data ? (
+            <>
+              <span>{t("devices.count", { n: total })}</span>
+              <ViewActions page="devices" me={me} />
+            </>
+          ) : (
+            !list.error && <SkText w={120} />
+          )
+        }
         actions={
           <>
             {/* The list as it is filtered now; with nothing in it there is nothing to take. */}
@@ -326,6 +340,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         }
       />
 
+      <ViewRow page="devices" me={me} />
       {/* On a phone the search and one button that opens the filters in a sheet: as a grid of
           combos the filters were 170 px of the first screen, over the list. Wider, the search
           has a row and the filters the next, in columns of one width, and a wide window has
@@ -588,7 +603,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           and the actions a grid of two columns under it, a last one alone taking both: in one
           row they ran off the window. */}
       {selected.size > 0 && (
-        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <FootBar>
           <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
             <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
             {(operator || (admin && waiting.length > 0)) && (
@@ -624,7 +639,7 @@ export function Devices({ me }: { me: S["Me"] }) {
               <X size={15} />
             </button>
           </div>
-        </div>
+        </FootBar>
       )}
 
       {deleting && <DeleteDevices devices={items.filter((d) => selected.has(d.id))} onClose={() => setDeleting(false)} onDeleted={() => setSelected(new Set())} />}

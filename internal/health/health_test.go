@@ -87,6 +87,14 @@ func TestCheck(t *testing.T) {
 			"storage.smart", `[{"name":"sda","health":"ok","pending":8},{"name":"sdb","health":"ok"}]`,
 			"bmc.health", `"critical"`, "bmc.drives", `[{"name":"Bay 0","serial":"S1","health":"critical","model":"M"},{"name":"Bay 1","serial":"S2","health":"warning","model":"M"},{"name":"Bay 2","serial":"","health":"warning","model":"M"}]`),
 			"critical drive sda 8 (pending); warning drive Bay 1 (M); warning drive Bay 2 (M)"},
+		{"one disk, said by three", in("storage.disks", `[{"name":"sda","serial":"S1"}]`, "storage.smart", `[{"name":"sda","health":"ok","pending":8}]`,
+			"storage.raid_disks", `[{"name":"c0/252:0","serial":"S1","health":"critical","state":"failed"},{"name":"c0/252:1","serial":"ZR50EX01","health":"warning","state":"online"},{"name":"c0/252:2","serial":"","health":"critical","state":"offline"}]`,
+			"bmc.drives", `[{"name":"Bay 1","serial":"ZR50EX010000C123","health":"critical","model":"M"},{"name":"Bay 2","serial":"","health":"critical","model":"M"}]`),
+			"critical drive Bay 2 (M); critical drive c0/252:1 (predicted); critical drive c0/252:2 (offline); critical drive sda 8 (pending)"},
+		{"hardware RAID", in("bmc.health", `"critical"`, "storage.raid_arrays", `[{"name":"c0/v0","state":"degraded"},{"name":"c0/v1","state":"failed"},{"name":"c1/v0","state":"rebuilding","rebuild_percent":12},{"name":"c2/v0","state":"ok"}]`,
+			// What the controller says of itself is of the array that is named already, but for its battery.
+			"storage.raid_controllers", `[{"name":"c0","health":"critical","battery":"ok"},{"name":"c1","health":"warning","battery":"failed"},{"name":"c2","health":"critical","battery":""},{"name":"c3","health":"ok","battery":"charging"}]`),
+			"critical array c0/v0 (degraded); critical array c0/v1 (failed); critical raid_controller c2 (health); warning array c1/v0 12 (rebuilding); warning raid_controller c1 (battery_failed)"},
 		{"arrays", in("storage.arrays", `[{"name":"md0","state":"degraded"},{"name":"md1","state":"rebuilding","rebuild_percent":40},{"name":"md2","state":"ok"}]`),
 			"critical array md0 (degraded); warning array md1 40 (rebuilding)"},
 		// 91 of 100 that users can have, though df's own size holds 5 more for root.

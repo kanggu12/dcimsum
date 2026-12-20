@@ -110,6 +110,11 @@ func (m machine) parts(f map[string]any, at time.Time) {
 	f["memory.installed_bytes"], f["memory.max_bytes"] = m.memory, int64(4096*gib)
 	f["memory.slots_total"], f["memory.slots_used"] = slots, filled
 	for i, d := range m.disks() {
+		if d.name == "sda" && m.raided() {
+			// An array, which is no disk with a health of its own.
+			disks = append(disks, row{"name": d.name, "model": "EN-R9 RAID", "serial": m.serial("ER", 1), "vendor": "Example", "revision": "5.27", "size_bytes": d.size, "rotational": false, "transport": "sas", "wwn": "", "hctl": "0:3:111:0"})
+			continue
+		}
 		name, transport := "Example Flash F7", "nvme"
 		if !d.flash {
 			name, transport = "Example Drive D20", "sas"
@@ -126,7 +131,8 @@ func (m machine) parts(f map[string]any, at time.Time) {
 		}
 		smart = append(smart, s)
 	}
-	f["storage.disks"], f["storage.smart"] = disks, smart
+	f["storage.disks"], f["storage.smart"], f["storage.volumes"] = disks, smart, m.volumes(at)
+	m.raid(f)
 	if m.kind == "storage" {
 		state, working, done := "ok", m.drives, any(nil)
 		if m.name == rebuilding {
@@ -147,6 +153,9 @@ func (m machine) parts(f map[string]any, at time.Time) {
 		card("0000:31:00.0", "Ethernet controller", "0200", "Example Networks", "1b4b", "EN-N25 25GbE", "exnic"),
 		card("0000:31:00.1", "Ethernet controller", "0200", "Example Networks", "1b4b", "EN-N25 25GbE", "exnic"),
 	}
+	if m.raided() {
+		pci = append(pci, card("0000:17:00.0", "RAID bus controller", "0104", "Example Networks", "1000", "EN-R9 8-port", "exraid"))
+	}
 	var gpus []any
 	for i := range m.gpus {
 		slot := fmt.Sprintf("0000:%02x:00.0", 0x41+i*0x10)
@@ -161,6 +170,7 @@ func (m machine) parts(f map[string]any, at time.Time) {
 	f["pci.devices"] = pci
 	if m.gpus > 0 {
 		f["gpu.count"], f["gpu.driver_version"], f["gpu.devices"] = len(gpus), "580.95.05", gpus
+		f["gpu.cuda_version"], f["gpu.cuda_toolkits"] = "13.0", []any{"12.8.93", "13.0.88"}
 		var ib []any
 		for i := range 2 {
 			ca := "exib_" + strconv.Itoa(i)
@@ -171,6 +181,63 @@ func (m machine) parts(f map[string]any, at time.Time) {
 		// One manager for the whole fabric, the same on every machine.
 		f["ib.sm_guid"], f["ib.sm_lid"], f["ib.sm_priority"] = "0x00e0ec0300f2a5c2", 1, 14
 	}
+}
+
+// volumes are the partitions of the disks, and what RAID and LVM make of them.
+func (m machine) volumes(at time.Time) []any {
+	out := []any{}
+	add := func(name, kind string, size int64, fstype, label string, parents ...any) {
+		r := row{"name": name, "parents": parents, "type": kind, "size_bytes": size, "fstype": fstype, "label": label, "mount": ""}
+		if parents == nil {
+			r["parents"] = []any{}
+		}
+		for _, x := range m.mounts(at) {
+			if strings.TrimPrefix(strings.TrimPrefix(x.source, "/dev/"), "mapper/") == name {
+				r["mount"] = x.path
+			}
+		}
+		out = append(out, r)
+	}
+	disks := m.disks()
+	add("nvme0n1p1", "part", 1_073_741_824, "vfat", "EFI", "nvme0n1")
+	add("nvme0n1p2", "part", disks[0].size-1_076_887_552, "ext4", "", "nvme0n1")
+	switch m.kind {
+	case "storage":
+		var members []any
+		for _, d := range disks[2:] {
+			members = append(members, d.name)
+		}
+		add("md0", "raid6", int64(m.drives-2)*disks[2].size, "xfs", "pool", members...)
+		add("nvme1n1p1", "part", disks[1].size-2_097_152, "LVM2_member", "", "nvme1n1")
+		add("meta-state", "lvm", 1_649_267_441_664, "ext4", "", "nvme1n1p1")
+	case "compute", "gpu":
+		add(disks[1].name, "disk", disks[1].size, "xfs", "scratch")
+	}
+	return out
+}
+
+// raid is what a machine's RAID controller says of itself, its array and the disks behind it.
+func (m machine) raid(f map[string]any) {
+	controllers, arrays, disks := []any{}, []any{}, []any{}
+	if m.raided() {
+		health, battery, state := "ok", "ok", "ok"
+		if m.name == oldBattery {
+			health, battery = "warning", "failed"
+		} else {
+			health, state = "warning", "degraded"
+		}
+		controllers = append(controllers, row{"name": "c0", "health": health, "battery": battery, "model": "EN-R9 8-port", "serial": m.serial("ER", 0), "firmware": "5.270.02", "pci_slot": "0000:17:00.0", "temperature_c": 52})
+		arrays = append(arrays, row{"name": "c0/v239", "state": state, "level": "RAID 5", "label": "scratch", "device": "sda", "size_bytes": m.disks()[1].size, "disks": 4, "rebuild_percent": nil})
+		for i := range 4 {
+			d := row{"name": fmt.Sprintf("c0/252:%d", i), "health": "ok", "state": "online", "array": "c0/v239", "model": "Example Flash S4", "serial": m.serial("ES", int64(i)), "size_bytes": int64(1_919_816_826_880), "media": "ssd", "protocol": "SATA",
+				"media_errors": 0, "temperature_c": 30 + i}
+			if m.name == failedRAID && i == 2 {
+				d["health"], d["state"], d["media_errors"] = "critical", "failed", 41
+			}
+			disks = append(disks, d)
+		}
+	}
+	f["storage.raid_controllers"], f["storage.raid_arrays"], f["storage.raid_disks"] = controllers, arrays, disks
 }
 
 // certificates are those of what answers over TLS: the console of a file server. One is always
@@ -346,6 +413,23 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 		}
 		routes = append(routes, row{"route": "default via 198.51.100.1 dev eth0", "destination": "default", "gateway": "198.51.100.1", "interface": "eth0", "kind": "unicast", "metric": 100})
 	}
+	if m.gpus > 0 {
+		// The InfiniBand switch at the top of the rack, two ports for each machine in it. It is on no
+		// record: the first cable to it waits to be recorded with the switch.
+		rack := "ib-a07"
+		at, _ := strconv.Atoi(strings.TrimPrefix(m.name, "gpu"))
+		if at--; at >= 4 {
+			rack, at = "ib-a08", at-4
+		}
+		guid := fmt.Sprintf("0x%016x", mix(seedOf(rack), ofNet, 800))
+		var nodes []any
+		for i := range 2 {
+			port := fmt.Sprintf("exib_%d/1", i)
+			nodes = append(nodes, row{"local_port": port, "system_name": rack, "port_id": strconv.Itoa(2*at + i + 1), "node_type": "switch", "node_guid": guid, "description": rack + ":EN-Q9700"})
+			res.IBNeighbors = append(res.IBNeighbors, model.ObservedNeighbor{LocalPort: port, ChassisID: guid, SystemName: rack, PortID: strconv.Itoa(2*at + i + 1)})
+		}
+		f["ib.neighbors"] = nodes
+	}
 	if seen == nil {
 		seen = []any{}
 	}
@@ -375,6 +459,17 @@ func (w *World) bmcInventory(m machine, d *model.Device, at time.Time, res *coll
 	}
 	var drives []any
 	for i, x := range m.disks() {
+		if x.name == "sda" && m.raided() {
+			// The BMC sees the disks behind the controller, and not what it makes of them.
+			for n := range 4 {
+				health := "ok"
+				if m.name == failedRAID && n == 2 {
+					health = "critical"
+				}
+				drives = append(drives, row{"name": fmt.Sprintf("Bay %d", n+1), "model": "Example Flash S4", "serial": m.serial("ES", int64(n)), "capacity_bytes": int64(1_919_816_826_880), "media": "ssd", "protocol": "SATA", "health": health})
+			}
+			continue
+		}
 		name, media, protocol := "Example Flash F7", "ssd", "NVMe"
 		if !x.flash {
 			name, media, protocol = "Example Drive D20", "hdd", "SAS"
@@ -396,6 +491,8 @@ func (w *World) bmcInventory(m machine, d *model.Device, at time.Time, res *coll
 		log = append(log, entry("12", 26*time.Hour, "critical", "Power supply PSU2 failed", "PSU2 Status"))
 	case dyingDisk:
 		log = append(log, entry("19", 31*time.Hour, "critical", "Drive in Bay 1 reports a failure", "Bay 1"))
+	case failedRAID:
+		log = append(log, entry("16", 6*time.Hour, "critical", "Drive in Bay 3 reports a failure", "Bay 3"))
 	case recordedBad:
 		log = append(log, entry("23", 70*time.Hour, "critical", "System board fault, power removed", "System Board"))
 	case warmInlet:

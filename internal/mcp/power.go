@@ -10,7 +10,7 @@ import (
 func powerTools() []*tool {
 	return []*tool{
 		define("get_power", "Get a device's power",
-			"Asks a device's BMC for its power state, its boot device and its identify light, and for the orders it takes.",
+			"Asks a device's BMC for its power state, its boot device and its identify light, and for the orders it takes. Says who was signed in to the device when it was last collected, which a restart would end.",
 			reads|outside, operator, getPower),
 		define("set_power", "Turn devices on or off",
 			"Turns devices on or off or restarts them through their BMCs, and waits for the end. shutdown and restart ask the operating system; force_off and force_restart cut the power without asking it. bmc_restart restarts the BMC alone.",
@@ -41,11 +41,28 @@ func getPower(ctx context.Context, c *call, in *getPowerInput) (any, error) {
 	if err := c.get(ctx, "/power/actions", query("device_id", num(d.ID), "limit", "5"), &last); err != nil {
 		return nil, err
 	}
-	return struct {
-		Device string          `json:"device"`
-		Now    json.RawMessage `json:"now"`
-		Last   []actionRow     `json:"last_orders"`
-	}{d.Name, now, last.Items}, nil
+	var who paged[signedInRow]
+	if err := c.post(ctx, "/power/signed-in", map[string]any{"device_ids": []int64{d.ID}}, &who); err != nil {
+		return nil, err
+	}
+	out := struct {
+		Device   string          `json:"device"`
+		Now      json.RawMessage `json:"now"`
+		Last     []actionRow     `json:"last_orders"`
+		SignedIn *signedInRow    `json:"signed_in,omitempty"`
+	}{d.Name, now, last.Items, nil}
+	if len(who.Items) > 0 {
+		out.SignedIn = &who.Items[0]
+		out.SignedIn.People = len(out.SignedIn.Users)
+	}
+	return out, nil
+}
+
+// signedInRow is who was signed in to a device when it was last collected.
+type signedInRow struct {
+	People int      `json:"people"`
+	Users  []string `json:"users"`
+	AsOf   string   `json:"observed_at"`
 }
 
 // actionRow is an order given to one device.

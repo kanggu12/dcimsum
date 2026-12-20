@@ -53,7 +53,7 @@ type Fact struct {
 // a serial number that could not be read once is still the serial number.
 func Momentary(key string) bool {
 	f, ok := Lookup(key)
-	return ok && f.Volatile && (f.Type == Integer || f.Type == Number || key == "gpu.state" || key == "net.traffic" || key == "storage.io")
+	return ok && f.Volatile && (f.Type == Integer || f.Type == Number || key == "gpu.state" || key == "net.traffic" || key == "storage.io" || key == "sessions.signed_in")
 }
 
 // Column is a field of a table fact.

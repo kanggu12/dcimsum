@@ -10,6 +10,7 @@ import { useListPlace } from "./listPlace";
 // rule draws a line over an action, to set it and those under it apart; hint is a line under it.
 export type Action = { label: string; hint?: string; icon: LucideIcon; run: () => void; rule?: boolean };
 
+// With bare, the button is its icon alone and the label its name.
 export function MoreMenu({ label, actions, icon: Icon = Ellipsis, disabled, title, className = "", iconClass, bare, onOpen }: { label: string; actions: Action[]; icon?: LucideIcon; disabled?: boolean; title?: string; className?: string; iconClass?: string; bare?: boolean; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);

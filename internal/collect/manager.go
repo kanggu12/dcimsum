@@ -691,7 +691,7 @@ func Judge(res *Result, err error, source string, keepOthers bool) (string, *sto
 		// facts, which a complete run would delete as not seen.
 		Partial:   res.Partial || err != nil || keepOthers,
 		Owned:     func(k string) bool { return facts.OwnedBy(source, k) },
-		Addresses: res.Addresses, Neighbors: res.Neighbors, MACs: res.MACs, Raw: res.Raw, SudoUsed: res.SudoUsed,
+		Addresses: res.Addresses, Neighbors: res.Neighbors, IBNeighbors: res.IBNeighbors, MACs: res.MACs, Raw: res.Raw, SudoUsed: res.SudoUsed,
 	}
 	if keepOthers {
 		// Kept beside the full read's raw output, not over it.

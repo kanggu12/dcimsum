@@ -36,6 +36,9 @@ export async function seed() {
   // One fault seen by someone, so that the list has both.
   const list = await (await fetch(base + `/api/v1/issues?device=${at.st03}`, { headers: signed })).json();
   await send("POST", `/issues/${list.items[0].id}/ack`, { acked: true, note: "Drive swapped, the array is being rebuilt" }, signed);
+  // Saved views of the devices, some shared and one of somebody else's.
+  for (const [view, query, shared] of [["GPU servers", "q=gpu", true], ["Critical in service", "health=critical&status=active", true], ["Room for spares", "kind=storage", false]])
+    await send("POST", "/views", { page: "devices", name: view, query, shared }, signed);
 }
 
 export async function run({ page: other, width, theme, locale, shot }) {
@@ -68,6 +71,12 @@ export async function run({ page: other, width, theme, locale, shot }) {
   await take("status-issues-picked");
   await go("/devices?sort=-cpu", "main tbody tr");
   await take("status-devices");
+  // A saved view of them that was changed since it was opened, and the window that saves one.
+  await go("/devices?q=gpu0&view=1", "main tbody tr");
+  await take("status-views");
+  await page.locator("main header button, main button").filter({ hasText: /Save as new view|새 보기로 저장/ }).click();
+  await page.locator("[role=alertdialog]").waitFor();
+  await take("status-views-save");
   // A GPU server with one GPU too hot: all seven tiles, and every kind of graph.
   const g = `/devices/${at.gpu05}`;
   await go(g, "main svg[data-drawing]");
@@ -84,6 +93,23 @@ export async function run({ page: other, width, theme, locale, shot }) {
   await take("status-trends-table", true);
   await go(`${g}/hardware`, "main table");
   await take("status-hardware", true);
+  // A disk that failed behind a RAID controller, led to from its issue, and what is on the disks.
+  await go(`/devices/${at.cn027}/hardware#array/c0%2Fv239`, "tr.row-marked");
+  await take("status-raid");
+  await go(`/devices/${at.st01}/hardware`, "main table");
+  const disk = page.locator("main button[aria-expanded]").filter({ hasText: "nvme" });
+  for (const n of [0, 1]) await disk.nth(n).click();
+  await disk.first().scrollIntoViewIfNeeded();
+  await take("status-volumes");
+  await go(`/devices/${at.gpu01}/network`, "main table");
+  await take("status-infiniband");
+  // The window of a restart, with who is signed in to each of several machines.
+  await go("/devices?q=gpu", "main tbody tr");
+  for (let n = 0; n < 8; n++) await page.locator("main tbody input[type=checkbox]").nth(n).click();
+  await page.locator("main button", { has: page.locator("svg.lucide-power") }).last().click();
+  await page.getByRole("menuitem").nth(2).click();
+  await page.locator("[role=alertdialog], [role=dialog]").first().waitFor();
+  await take("status-restart");
   await go(`/devices/${at.cn012}/software`, "main table");
   await take("status-software", true);
   await go(`/devices/${at.cn017}/bmc`, "main table");

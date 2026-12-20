@@ -8,6 +8,7 @@ import { api, call, type S } from "../../api/client";
 import { Status, useProblemText } from "../../components/Bits";
 import { DeleteDevices } from "../../components/DeleteDevices";
 import { Combo, Field, TagInput } from "../../components/Fields";
+import { FootBar } from "../../components/FootBar";
 import { Dialog, useToast } from "../../components/Layer";
 import { PowerMenu } from "../../components/Power";
 import { useT } from "../../i18n";
@@ -36,7 +37,7 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
   });
   return (
     <>
-      <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+      <FootBar>
         <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
           <span className="mr-2 font-medium">{t("rack.selected", { n: devices.length })}</span>
           {/* On a phone the buttons share a row, without their signs, and the two lists the one
@@ -79,7 +80,7 @@ export function SelectBar({ devices, power, onMove, onCollect, collecting, onCle
             <X size={15} />
           </button>
         </div>
-      </div>
+      </FootBar>
       {deleting && <DeleteDevices devices={devices} onClose={() => setDeleting(false)} onDeleted={onClear} />}
       {tagging && <TagDialog devices={devices} onClose={() => setTagging(false)} onSave={(set) => bulk.mutate(set)} />}
     </>

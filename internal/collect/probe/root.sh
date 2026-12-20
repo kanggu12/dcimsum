@@ -28,6 +28,20 @@ else
 	hdr sminfo noroot
 fi
 
+# What each InfiniBand port is plugged into, as LLDP tells it for Ethernet. Two questions go out of
+# the port to whatever is at the other end of its cable, and no further: a sweep of the fabric from
+# each of a thousand machines on it would be a thousand sweeps. The answer names the node, and the
+# port of it that the question came in by. A port that is down has nobody to ask.
+if [ "${AS_ROOT:-0}" = 1 ]; then
+	if have smpquery; then
+		sec ib-neighbors sh -c 'for p in /sys/class/infiniband/*/ports/*; do case $(cat "$p/link_layer" 2>/dev/null) in Ethernet) continue ;; esac; case $(cat "$p/state" 2>/dev/null) in ""|0:*|1:*) continue ;; esac; n=${p##*/}; c=${p%/ports/*}; c=${c##*/}; printf "==> %s/%s <==\n" "$c" "$n"; smpquery -C "$c" -P "$n" -t 200 -D nodeinfo "0,$n" && smpquery -C "$c" -P "$n" -t 200 -D nodedesc "0,$n"; done; exit 0'
+	else
+		hdr ib-neighbors absent
+	fi
+else
+	hdr ib-neighbors noroot
+fi
+
 # Listening sockets with their processes: only root sees the processes of other users. ss -H
 # (no header) is newer than some ss; netstat is what busybox has.
 sec ports ss -H -tulnp
@@ -52,6 +66,57 @@ if [ "${AS_ROOT:-0}" = 1 ]; then
 else
 	hdr smart noroot
 fi
+
+# Hardware RAID, asked of the maker's own tool where one is installed, in PATH or where its package
+# puts it: StorCLI for Broadcom's controllers, PercCLI for the same ones as Dell sells them, SSACLI
+# (HPSSACLI before it) for HPE's. nolog keeps the first two from writing a log file.
+
+# megaraid NAME TOOL asks one of the first two, and is false when it has no controller to tell of.
+megaraid() {
+	sec "$1" "$2" /cALL show all J nolog
+	case $_o in
+	*'"Response Data"'*) ;;
+	*) return 1 ;;
+	esac
+	_all=$_o
+	sec "$1-arrays" "$2" /cALL/vALL show all J nolog
+	sec "$1-disks" "$2" /cALL/eALL/sALL show all J nolog
+	# How far a rebuild is, only where there is one.
+	case $_all in
+	*'"Rbld"'*) sec "$1-rebuild" "$2" /cALL/eALL/sALL show rebuild J nolog ;;
+	esac
+	# Disks wired straight to the controller are in no enclosure, and are asked for without one.
+	case $_all in
+	*'"EID:Slt" : " :'* | *'"EID:Slt":" :'*) sec "$1-disks-direct" "$2" /cALL/sALL show all J nolog ;;
+	esac
+	return 0
+}
+raid=noroot
+if [ "${AS_ROOT:-0}" = 1 ]; then
+	raid=absent
+	told=
+	for t in storcli64 storcli /opt/MegaRAID/storcli/storcli64 /opt/MegaRAID/storcli/storcli; do
+		have "$t" || continue
+		raid=0
+		megaraid storcli "$t" && told=1
+		break
+	done
+	# A controller is told of once: by PercCLI only where StorCLI is not there or knows none.
+	for t in perccli64 perccli /opt/MegaRAID/perccli/perccli64 /opt/MegaRAID/perccli/perccli; do
+		[ -z "$told" ] && have "$t" || continue
+		raid=0
+		megaraid perccli "$t"
+		break
+	done
+	for t in ssacli hpssacli /opt/smartstorageadmin/ssacli/bin/ssacli /opt/hp/hpssacli/bld/hpssacli; do
+		have "$t" || continue
+		raid=0
+		sec ssacli "$t" ctrl all show config detail
+		break
+	done
+fi
+# Whether a tool was looked for and found; what it said is in its own sections.
+hdr raid $raid
 
 # Errors the kernel logged since the machine started, the newest 50.
 if have journalctl; then

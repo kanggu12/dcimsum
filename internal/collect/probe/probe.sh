@@ -82,13 +82,15 @@ esac
 
 # Disks. lsblk -J is util-linux 2.27 and later; -P (KEY="value") is older; busybox has neither,
 # and /proc/partitions at least gives names and sizes.
-cols=NAME,KNAME,TYPE,SIZE,MODEL,SERIAL,ROTA,TRAN,WWN,VENDOR,REV,HCTL
+# What is on a disk (partitions, LVM, RAID, file systems) comes under it in the first form, and
+# with the name of what it is on (PKNAME) in the second.
+cols=NAME,KNAME,TYPE,SIZE,MODEL,SERIAL,ROTA,TRAN,WWN,VENDOR,REV,HCTL,FSTYPE,LABEL,MOUNTPOINT
 sec lsblk lsblk -J -b -o $cols
 case $_r in
 0) ;;
 absent) sec partitions cat /proc/partitions ;;
 *)
-	sec lsblk-pairs lsblk -P -b -o $cols
+	sec lsblk-pairs lsblk -P -b -o $cols,PKNAME
 	[ "$_r" = 0 ] || sec partitions cat /proc/partitions
 	;;
 esac
@@ -123,6 +125,16 @@ esac
 # NVIDIA GPUs. The header line names the columns, so a field an old driver lacks cannot shift
 # the others. Only fields that do not change by the minute: the history keeps what changed.
 sec nvidia nvidia-smi --query-gpu=index,name,uuid,serial,pci.bus_id,memory.total,driver_version,vbios_version,power.limit,persistence_mode,pcie.link.gen.max,pcie.link.width.max --format=csv,nounits
+# The CUDA version the driver runs programs of, which no field of the query gives. --version came
+# with the 550 drivers and asks no GPU; before them it is in the heading of the plain form.
+sec cuda nvidia-smi --version
+case $_r in
+0 | absent) ;;
+*) sec cuda-smi nvidia-smi ;;
+esac
+# The CUDA toolkits installed: the version file in the folder of each, and the compiler of a
+# distribution's own package.
+sec cuda-toolkit sh -c 'for f in /usr/local/cuda*/version.json /usr/local/cuda*/version.txt; do [ -f "$f" ] && [ -r "$f" ] || continue; printf "==> %s <==\n" "$f"; cat "$f"; echo; done; if command -v nvcc >/dev/null 2>&1; then echo "==> nvcc <=="; nvcc --version; fi; exit 0'
 
 # InfiniBand: ibstat when infiniband-diags is installed, otherwise the same from sysfs.
 sec ibstat ibstat

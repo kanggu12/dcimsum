@@ -20,3 +20,21 @@ sec services-failed systemctl list-units --type=service --state=failed --no-page
 
 # Software RAID: which arrays there are, and whether each has all its disks.
 sec mdstat cat /proc/mdstat
+
+# Who is signed in: people look before they restart a machine. logind knows every session, also the
+# ones without a terminal, and systems of today no longer keep the list that who reads. The session
+# this runs in is left out (the number the kernel has for it is logind's), and so is one that ended
+# and left something running. The numbers are asked for first, as show-session without one shows
+# logind itself.
+_r=absent
+if have loginctl; then
+	sec sessions sh -c 'l=$(loginctl list-sessions --no-legend --no-pager) || exit 1; own=$(cat /proc/self/sessionid 2>/dev/null); ids=; n=0; for id in $(printf "%s\n" "$l" | while read -r id rest; do echo "$id"; done); do [ "$id" = "$own" ] || [ "$id" = "$XDG_SESSION_ID" ] || [ $n -ge 200 ] || { ids="$ids $id"; n=$((n+1)); }; done; [ -z "$ids" ] || TZ=UTC loginctl show-session $ids --no-pager -p Id -p Name -p Timestamp -p TTY -p Display -p RemoteHost -p Service -p Class -p State; exit 0'
+fi
+# In UTC, as the times come without their zone.
+if [ "$_r" != 0 ]; then
+	if have who; then
+		sec who env TZ=UTC0 who
+	else
+		hdr who absent
+	fi
+fi

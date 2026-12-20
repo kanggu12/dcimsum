@@ -20,9 +20,9 @@ import { FactSections } from "./Facts";
 import { Learned, ofSwitch, SwitchPorts, tellsPorts } from "./SwitchPorts";
 import { CollectState, Section, StaleNote, useDevice, useFacts, useRuns } from "./parts";
 
-// LLDP neighbors are shown in the table of ports, against the cables; the same list again as a
-// table of its own would only repeat it.
-const shownWithPorts = new Set(["lldp.neighbors"]);
+// Neighbors are shown in the table of ports, against the cables; the same list again as a table of
+// its own would only repeat it.
+export const shownWithPorts = new Set(["lldp.neighbors", "ib.neighbors"]);
 
 export function NetworkTab() {
   const { t } = useT();
@@ -48,8 +48,8 @@ export function NetworkTab() {
   // How a switch says its ports are doing is one table here, not the catalog's six.
   const told = tellsPorts(facts.data);
   const skip = told ? new Set([...shownWithPorts, ...ofSwitch]) : shownWithPorts;
-  // What stands in the column of what is seen: a MAC address table sees as well.
-  const byMAC = list.some((p) => p.seen.some((n) => n.by === "mac"));
+  // What stands in the column of what is seen: a MAC address table and InfiniBand see as well.
+  const besides = list.some((p) => p.seen.some((n) => n.by === "mac" || n.medium === "infiniband"));
   const address = facts.data.drift.find((x) => x.kind === "address");
   const keys = new Set(catalog.data.filter((c) => c.group === "network" && !skip.has(c.key)).map((c) => c.key));
   const anyFacts = facts.data.facts.some((f) => keys.has(f.key)) || facts.data.missing.some((m) => keys.has(m.key));
@@ -97,7 +97,7 @@ export function NetworkTab() {
                 <tr>
                   <th>{t("detail.net.port")}</th>
                   <th>{t("detail.net.cable")}</th>
-                  <th>{t(byMAC ? "detail.net.seen" : "detail.net.lldp")}</th>
+                  <th>{t(besides ? "detail.net.seen" : "detail.net.lldp")}</th>
                   <th className="hidden sm:table-cell" />
                   {operator && <th className="hidden w-[1%] sm:table-cell" />}
                 </tr>

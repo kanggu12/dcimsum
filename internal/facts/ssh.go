@@ -98,6 +98,11 @@ func init() {
 		Fact{Key: "config.files", Type: Table, Source: "ssh", Group: "software", Root: true, Identity: "path", Columns: []Column{
 			str("path"), num("lines"), {Key: "content", Type: String, Private: true},
 		}},
+		// Who is signed in, from where and since when: what to know before a restart. Who and from
+		// where is for those who may give one. session is logind's number, or the terminal.
+		Fact{Key: "sessions.signed_in", Type: Table, Source: "ssh", Group: "software", Identity: "session", Volatile: true, Columns: []Column{
+			str("session"), {Key: "user", Type: String, Private: true}, str("terminal"), {Key: "from", Type: String, Private: true}, str("since"), str("service"),
+		}},
 		// The processes that use the most CPU and the most memory, the two lists merged. The
 		// earlier tool dropped this list to save time and its pages went blank; it stays.
 		// It is a moment's picture, so it keeps no history.
@@ -161,6 +166,12 @@ func init() {
 			str("name"), str("model"), str("serial"), str("vendor"), str("revision"), col("size_bytes", Integer, "bytes"),
 			col("rotational", Bool, ""), str("transport"), str("wwn"), str("hctl"),
 		}},
+		// What is on the disks: partitions, software RAID, LVM, encryption and file systems, each
+		// with the names of what it is on, so that the rows make a tree under each disk. A mount is
+		// in the history as a file system already.
+		Fact{Key: "storage.volumes", Type: Table, Source: "ssh", Group: "storage", Identity: "name", Columns: []Column{
+			str("name"), col("parents", List, ""), str("type"), col("size_bytes", Integer, "bytes"), str("fstype"), str("label"), moving("mount", String, ""),
+		}},
 		Fact{Key: "storage.filesystems", Type: Table, Source: "ssh", Group: "storage", Identity: "mount", Columns: []Column{
 			// Used and free space move all the time; a new mount or a grown filesystem is the change.
 			str("mount"), str("source"), str("fstype"), col("size_bytes", Integer, "bytes"),
@@ -172,6 +183,24 @@ func init() {
 		Fact{Key: "storage.smart", Type: Table, Source: "ssh", Group: "storage", Root: true, Identity: "name", Columns: []Column{
 			str("name"), str("health"), moving("temperature_c", Integer, "celsius"), moving("wear_percent", Integer, "percent"),
 			num("reallocated"), num("pending"), num("media_errors"), moving("power_on_hours", Integer, "hours"),
+		}},
+		// Hardware RAID, as the controller maker's own tool tells it. name is the controller as the
+		// tool names it (c0, slot0), with the array or the place of the disk behind it. battery is
+		// what keeps the write cache when the power goes, a battery or a capacitor: ok, charging,
+		// degraded or failed, empty without one.
+		Fact{Key: "storage.raid_controllers", Type: Table, Source: "ssh", Group: "storage", Root: true, Identity: "name", Columns: []Column{
+			str("name"), str("health"), str("battery"), str("model"), str("serial"), str("firmware"), str("pci_slot"), moving("temperature_c", Integer, "celsius"),
+		}},
+		// state of an array is ok, degraded, rebuilding or failed; device is the operating system's
+		// name for it.
+		Fact{Key: "storage.raid_arrays", Type: Table, Source: "ssh", Group: "storage", Root: true, Identity: "name", Columns: []Column{
+			str("name"), str("state"), str("level"), str("label"), str("device"), col("size_bytes", Integer, "bytes"), num("disks"), moving("rebuild_percent", Number, "percent"),
+		}},
+		// The disks behind a controller. state is what the disk does there: online, spare, unused,
+		// rebuilding, copying, offline, failed, or jbod for one the operating system has as it is.
+		Fact{Key: "storage.raid_disks", Type: Table, Source: "ssh", Group: "storage", Root: true, Identity: "name", Columns: []Column{
+			str("name"), str("health"), str("state"), str("array"), str("model"), str("serial"), col("size_bytes", Integer, "bytes"), str("media"), str("protocol"),
+			num("media_errors"), moving("temperature_c", Integer, "celsius"),
 		}},
 		// Software RAID. state is ok, degraded, rebuilding or inactive.
 		Fact{Key: "storage.arrays", Type: Table, Source: "ssh", Group: "storage", Identity: "name", Columns: []Column{
@@ -204,6 +233,10 @@ func init() {
 		// GPUs, as nvidia-smi says.
 		Fact{Key: "gpu.count", Type: Integer, Source: "ssh", Group: "gpu"},
 		Fact{Key: "gpu.driver_version", Type: String, Source: "ssh", Group: "gpu"},
+		// The newest CUDA the driver runs programs of, and the toolkits installed beside it: the
+		// two differ, and a program needs the one it was built with to be no newer than the first.
+		Fact{Key: "gpu.cuda_version", Type: String, Source: "ssh", Group: "gpu"},
+		Fact{Key: "gpu.cuda_toolkits", Type: List, Source: "ssh", Group: "gpu"},
 		Fact{Key: "gpu.devices", Type: Table, Source: "ssh", Group: "gpu", Identity: "uuid", Columns: []Column{
 			num("index"), str("name"), str("uuid"), str("serial"), str("pci_slot"), col("memory_bytes", Integer, "bytes"),
 			str("driver_version"), str("vbios_version"), col("power_limit_watts", Number, "watts"), str("persistence_mode"),
@@ -227,6 +260,11 @@ func init() {
 		Fact{Key: "ib.ports", Type: Table, Source: "ssh", Group: "infiniband", Identity: "port", Columns: []Column{
 			str("port"), str("ca"), str("ca_type"), str("firmware"), str("node_guid"), str("port_guid"), str("state"),
 			str("physical_state"), col("rate_gbps", Number, ""), num("lid"), num("sm_lid"), str("link_layer"),
+		}},
+		// What is at the other end of each InfiniBand port's cable, as it answers there. node_type is
+		// switch, adapter or router; system_name is the node's GUID for a switch with no name.
+		Fact{Key: "ib.neighbors", Type: Table, Source: "ssh", Group: "infiniband", Root: true, Identity: "local_port", Columns: []Column{
+			str("local_port"), str("system_name"), str("port_id"), str("node_type"), str("node_guid"), str("description"),
 		}},
 	)
 }

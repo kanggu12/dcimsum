@@ -36,6 +36,7 @@ func auditCmd(args []string, stdout, stderr io.Writer) error {
 	action := l.String("action", "", "only what was done: create, update, delete, ..., or device.update")
 	since := l.String("since", "", "only entries since then: 7d, 12h or 2026-12-01")
 	limit := l.Int("limit", 100, "how many entries at most")
+	ofView := viewFlag(l.FlagSet, "audit")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
@@ -81,6 +82,9 @@ func auditCmd(args []string, stdout, stderr io.Writer) error {
 		if q.Get("user_id") == "" {
 			return fmt.Errorf("nobody named %q is in the audit log", *user)
 		}
+	}
+	if q, _, err = ofView(c, q); err != nil {
+		return err
 	}
 	// The log is paged by "entries older than this one".
 	items := []json.RawMessage{}

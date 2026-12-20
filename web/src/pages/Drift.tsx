@@ -10,6 +10,7 @@ import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager, StatusDot, useProblemText } from "../components/Bits";
 import { LinksButton, PortCable } from "../components/CableLinks";
+import { FootBar } from "../components/FootBar";
 import { NothingYet } from "../components/NothingYet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { Combo } from "../components/Fields";
@@ -421,7 +422,7 @@ function Records({ me }: { me: S["Me"] }) {
       {/* With lines selected, taking them is a bar across the foot of the window, as on the
           list of devices. */}
       {operator && selected.size > 0 && (
-        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <FootBar>
           <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-4 lg:px-6">
             <span className="mr-2 font-medium">{t("drift.selected", { n: selected.size })}</span>
             <button className="btn" disabled={take.isPending} onClick={() => take.mutate([...selected])}>
@@ -431,7 +432,7 @@ function Records({ me }: { me: S["Me"] }) {
               <X size={15} />
             </button>
           </div>
-        </div>
+        </FootBar>
       )}
     </>
   );

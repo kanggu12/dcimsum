@@ -6,7 +6,7 @@ import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
-import { farSeen, type CableStart } from "../lib/ports";
+import { farSeen, wayOf, type CableStart } from "../lib/ports";
 import { namesFrom } from "../lib/rackfit";
 import { DevicePicker } from "./DevicePicker";
 import { EditSheet, FormSection, useSave } from "./EditSheet";
@@ -55,14 +55,15 @@ export function refetchCables(qc: QueryClient) {
 // cableEnd is an end in words, or nothing for one that is not on record.
 const cableEnd = (e?: S["CableEnd"]) => (e ? `${e.device_name} ${e.port}` : undefined);
 
-// Ends are what a new cable starts with: the port the person came from and what is at it.
-export type Ends = { a?: S["CableEnd"]; b?: S["CableEnd"] };
+// Ends are what a new cable starts with: the port the person came from and what is at it, and the
+// kind of cable when the port takes only one.
+export type Ends = { a?: S["CableEnd"]; b?: S["CableEnd"]; kind?: CableKind };
 
 // In is the form's cable: the other end is always there, empty when it is not on record.
 type In = Omit<S["CableInput"], "b"> & { b: S["CableEnd"] };
 const bare = (e?: S["CableEnd"]): S["CableEnd"] => ({ device_id: e?.device_id ?? 0, port: e?.port ?? "" });
 const blank = (from?: Ends): In => ({
-  kind: "copper",
+  kind: from?.kind ?? "copper",
   status: "connected",
   length_m: null,
   color: "",
@@ -185,7 +186,9 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
               const other = side === "a" ? "b" : "a";
               const far = farSeen(p);
               if (!far || f[other].device_id) return;
-              setSees({ text: [far.device_name || far.system_name || far.chassis_id, far.port].filter(Boolean).join(" "), side: other, end: far.device_id ? { device_id: far.device_id, device_name: far.device_name, port: far.port } : undefined, mac: far.by === "mac" });
+              setSees({ text: [far.device_name || far.system_name || far.chassis_id, far.port].filter(Boolean).join(" "), side: other, end: far.device_id ? { device_id: far.device_id, device_name: far.device_name, port: far.port } : undefined, ...wayOf(far) });
+              // A cable over InfiniBand is one, unless a kind was picked by hand.
+              if (far.medium === "infiniband" && f.kind === start.kind) set("kind", "infiniband");
             }}
             invalid={!!fe(`${side}.port`)}
           />
@@ -215,7 +218,7 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
       {sees && (
         <div className="mb-5 flex items-center gap-3 border border-line bg-panel-2 px-3 py-2">
           <span className="min-w-0 flex-1 text-ink-2">
-            {t(sees.mac ? "cables.sees.mac" : "cables.sees")} <span className="mono break-words text-ink">{sees.text}</span>
+            {t(sees.way ? `cables.sees.${sees.way}` : "cables.sees")} <span className="mono break-words text-ink">{sees.text}</span>
             {/* A neighbor that is no device on record has nothing to fill in. */}
             {!told && <span className="block text-ink-3">{t("cables.sees.unknown")}</span>}
           </span>

@@ -3,7 +3,7 @@ import type { S } from "../api/client";
 import { cableStart, farSeen, findPorts, portsNow } from "./ports";
 
 const end = (id: number, name: string, port: string) => ({ device_id: id, device_name: name, port });
-const peer = (p: Partial<S["SeenPeer"]>): S["SeenPeer"] => ({ device_id: 0, device_name: "", system_name: "", port: "", chassis_id: "", mgmt_address: "", by: "own", stale: false, ...p });
+const peer = (p: Partial<S["SeenPeer"]>): S["SeenPeer"] => ({ device_id: 0, device_name: "", system_name: "", port: "", chassis_id: "", mgmt_address: "", by: "own", medium: "ethernet", stale: false, ...p });
 const port = (p: Partial<S["DevicePort"]>): S["DevicePort"] => ({ port: "eth0", seen: [], state: "unrecorded", ...p });
 const me = { id: 7, name: "cn01" };
 const leaf = peer({ device_id: 9, device_name: "leaf-01", system_name: "leaf-01.example.net", port: "Ethernet2" });
@@ -20,6 +20,12 @@ describe("cableStart", () => {
     const s = cableStart(me, port({ seen: [peer({ system_name: "core", port: "Eth1" })] }));
     expect(s.from?.b).toBeUndefined();
     expect(s.sees).toEqual({ text: "core Eth1", side: "b", end: undefined });
+  });
+  it("makes what InfiniBand sees a cable of that kind", () => {
+    const sw = peer({ device_id: 9, device_name: "ib-01", port: "5", medium: "infiniband" });
+    const s = cableStart(me, port({ port: "mlx5_0/1", seen: [sw] }));
+    expect(s.from).toEqual({ a: end(7, "cn01", "mlx5_0/1"), b: end(9, "ib-01", "5"), kind: "infiniband" });
+    expect(s.sees?.way).toBe("ib");
   });
   it("opens the cable that is there, with the far side on the form's side of it", () => {
     expect(cableStart(me, port({ cable: cable(end(7, "cn01", "eth0"), end(8, "x", "1")), seen: [leaf] })).sees?.side).toBe("b");

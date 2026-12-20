@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -51,6 +52,18 @@ func TestPowerCommands(t *testing.T) {
 		if code != 1 || !strings.Contains(errs, c.asks) || !strings.Contains(errs, "nothing was done") {
 			t.Errorf("%v answered %q: %d %s", c.args, c.answer, code, errs)
 		}
+	}
+	// Who is signed in is said first: of so many machines there is somebody on a few. Turning a machine
+	// on ends nobody's work.
+	many := []string{}
+	for i := range 48 {
+		many = append(many, fmt.Sprintf("cn%03d", i+1))
+	}
+	if _, errs, _ := cli(t, "", append([]string{"power", "restart"}, many...)...); !strings.Contains(errs, " signed in as of ") || strings.Index(errs, "signed in as of") > strings.Index(errs, "Restart the operating system") {
+		t.Errorf("who is signed in: %s", errs)
+	}
+	if _, errs, _ := cli(t, "", append([]string{"power", "on"}, many...)...); strings.Contains(errs, "signed in") {
+		t.Errorf("turning on asks who is signed in: %s", errs)
 	}
 	if out, _, _ := cli(t, "", "power", "status", "cn001"); !strings.Contains(out, "cn001  on") {
 		t.Fatalf("an order nobody confirmed was sent: %s", out)

@@ -1,0 +1,36 @@
+Id=3
+Name=kim
+Timestamp=Wed 2026-12-16 15:12:07 UTC
+TTY=pts/1
+Remote=yes
+RemoteHost=198.51.100.7
+Service=sshd
+Class=user
+State=active
+
+Id=c1
+Name=gdm
+Timestamp=Wed 2026-12-16 09:00:11 UTC
+Display=:0
+Remote=no
+Service=gdm-launch-environment
+Class=greeter
+State=online
+
+Id=7
+Name=deploy
+Timestamp=Sun 2026-12-20 23:59:59 UTC
+Remote=yes
+RemoteHost=2001:db8::15
+Service=sshd
+Class=user
+State=active
+
+Id=9
+Name=lee
+Timestamp=Sun 2026-12-20 08:30:00 UTC
+Remote=yes
+RemoteHost=203.0.113.9
+Service=sshd
+Class=user
+State=closing

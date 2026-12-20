@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -38,6 +39,9 @@ type Cable struct {
 	PeerPort  string
 	// PeerID is the other device, to compare with a neighbor that was led back to a device.
 	PeerID int64
+	// PeerAlias is another name of the peer's port, which its neighbor may see it by: that of an
+	// InfiniBand adapter, where the cable is on record at the interface on it.
+	PeerAlias string
 }
 
 // Observed is what collection saw.
@@ -57,7 +61,8 @@ type Observed struct {
 	Neighbors    []Neighbor
 }
 
-// Neighbor is what LLDP says is at the other end of a local port.
+// Neighbor is what LLDP says is at the other end of a local port, or what answers there over
+// InfiniBand.
 type Neighbor struct {
 	LocalPort  string
 	SystemName string
@@ -67,6 +72,9 @@ type Neighbor struct {
 	// neither is known. A switch on record under its place in the rack calls itself something
 	// else, and is the same switch.
 	PeerID int64
+	// InfiniBand says that the port is one: a switch's are numbers there, whatever its own pages
+	// call them.
+	InfiniBand bool
 }
 
 // Item is one disagreement. Kind groups them for filters; Field says which value.
@@ -349,6 +357,10 @@ var portAliases = map[string]string{
 	"po": "port-channel", "mgmt": "management",
 }
 
+// reAdapter is an InfiniBand adapter by its own name, which stands for its first port: mlx5_0 is
+// mlx5_0/1.
+var reAdapter = regexp.MustCompile(`^(mlx\d+|hfi\d+|qib\d*|bnxt_re\d*|irdma\d*)_\d+$`)
+
 // PortKey is a port's name in the one form all its spellings share: without case and spaces, and
 // with the kind of port written out. Two ports of a device with one key are the same port.
 func PortKey(s string) string {
@@ -361,7 +373,37 @@ func PortKey(s string) string {
 	if long, ok := portAliases[s[:end]]; ok {
 		return long + s[end:]
 	}
+	if reAdapter.MatchString(s) {
+		return s + "/1"
+	}
 	return s
+}
+
+// reIBPort is how the port of an InfiniBand switch is written: by its number (5, Port 5), as NVIDIA's
+// systems name it (IB1/5, or IB1/3/1 where a cage holds two), or with the module of a director in
+// front (L04/5, L04/U1/5).
+var reIBPort = regexp.MustCompile(`^(?:(l\d+|s\d+)/(?:u\d+/)?|(?:ib|port)?(1/)?)(\d+)(?:/([12]))?$`)
+
+// IBPortKey is PortKey for the port of an InfiniBand switch: the number the port has on the fabric,
+// in all the ways it is written.
+func IBPortKey(s string) string {
+	k := PortKey(s)
+	m := reIBPort.FindStringSubmatch(k)
+	switch {
+	case m == nil:
+		return k
+	case m[1] != "" && m[4] == "":
+		return m[1] + "/" + strings.TrimLeft(m[3], "0")
+	case m[4] == "":
+		return strings.TrimLeft(m[3], "0")
+	case m[2] == "":
+		// Two numbers without the 1/ of the system in front are some other switch's.
+		return k
+	}
+	// The two ports of a cage follow each other: cage 3 has 5 and 6.
+	cage, _ := strconv.Atoi(m[3])
+	half, _ := strconv.Atoi(m[4])
+	return strconv.Itoa(2*(cage-1) + half)
 }
 
 // samePort compares two port names with the short and long forms of the same name equal.
@@ -403,7 +445,10 @@ func PeerMatches(c Cable, n Neighbor) bool {
 	if c.PeerPort == "" {
 		return true
 	}
-	return samePort(c.PeerPort, n.PortID) || samePort(c.PeerPort, n.PortDescr)
+	if n.InfiniBand && IBPortKey(c.PeerPort) == IBPortKey(n.PortID) {
+		return true
+	}
+	return samePort(c.PeerPort, n.PortID) || samePort(c.PeerPort, n.PortDescr) || c.PeerAlias != "" && samePort(c.PeerAlias, n.PortID)
 }
 
 // describeCable is the recorded other end in words, as "sw-01 Ethernet1/7".

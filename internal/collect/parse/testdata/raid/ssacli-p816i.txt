@@ -1,0 +1,322 @@
+
+HPE Smart Array P816i-a SR Gen10 in Slot 0 (Embedded)
+   Bus Interface: PCI
+   Slot: 0
+   Serial Number: EXHPE0001
+   RAID 6 Status: Enabled
+   Controller Status: OK
+   Hardware Revision: A
+   Firmware Version: 5.00
+   Firmware Supports Online Firmware Activation: False
+   Rebuild Priority: High
+   Expand Priority: Medium
+   Surface Scan Delay: 3 secs
+   Surface Scan Mode: Idle
+   Parallel Surface Scan Supported: Yes
+   Current Parallel Surface Scan Count: 1
+   Max Parallel Surface Scan Count: 16
+   Queue Depth: Automatic
+   Monitor and Performance Delay: 60 min
+   Elevator Sort: Enabled
+   Degraded Performance Optimization: Disabled
+   Inconsistency Repair Policy: Disabled
+   Write Cache Bypass Threshold Size: 1040 KiB
+   Wait for Cache Room: Disabled
+   Surface Analysis Inconsistency Notification: Disabled
+   Post Prompt Timeout: 15 secs
+   Cache Board Present: True
+   Cache Status: OK
+   Cache Ratio: 10% Read / 90% Write
+   Configured Drive Write Cache Policy: Disable
+   Unconfigured Drive Write Cache Policy: Default
+   Total Cache Size: 4.0
+   Total Cache Memory Available: 3.8
+   Battery Backed Cache Size: 3.8
+   No-Battery Write Cache: Disabled
+   SSD Caching RAID5 WriteBack Enabled: True
+   SSD Caching Version: 2
+   Cache Backup Power Source: Batteries
+   Battery/Capacitor Count: 1
+   Battery/Capacitor Status: OK
+   SATA NCQ Supported: True
+   Spare Activation Mode: Activate on physical drive failure (default)
+   Spare Spindown Policy Supported: False
+   Controller Temperature (C): 64
+   Capacitor Temperature  (C): 50
+   Number of Ports: 4 Internal only
+   Encryption: Not Set
+   Express Local Encryption: False
+   SED Based Encryption Supported: False
+   Driver Name: smartpqi
+   Driver Version: Linux 2.1.24-046
+   WWN Port: 5000000000000502
+   PCI Address (Domain:Bus:Device.Function): 0000:5C:00.0
+   Negotiated PCIe Data Rate: PCIe 3.0 x8 (7880 MB/s)
+   Controller Mode: Mixed
+   Port Max Phy Rate Limiting Supported: False
+   Latency Scheduler Setting: Disabled
+   Current Power Mode: MaxPerformance
+   Survival Mode: Enabled
+   Host Serial Number: EXHPE0002
+   Sanitize Erase Supported: True
+   Sanitize Lock: None
+   Sensor ID: 0
+      Location: Capacitor
+      Current Value (C): 50
+      Max Value Since Power On: 52
+   Sensor ID: 1
+      Location: ASIC
+      Current Value (C): 64
+      Max Value Since Power On: 67
+   Sensor ID: 2
+      Location: Unknown
+      Current Value (C): 50
+      Max Value Since Power On: 52
+   Primary Boot Volume: None
+   Secondary Boot Volume: None
+   SPDM Supports Get Slot Certificate Chain: no
+   SPDM Supports Get Controller Info       : no
+   SPDM Supports Get Slot Info             : no
+   SPDM Supports Set Import Certificate    : no
+   SPDM Supports Set Invalidate Slot       : no
+   Surface Scan Completion Supported: False
+   Persistent Event Log Policy Change Supported: False
+   UEFI Health Reporting Mode Supported: False
+   Firmware Supports NVMe Log Pages: False
+   Firmware Supports NAND Field: False
+   Firmware Supports NOR Field: False
+
+
+
+
+   Internal Drive Cage at Port 4I, Box 6, OK
+
+      Drive Bays: 4
+      Port: 4I
+      Box: 6
+      Location: Internal
+
+   Physical Drives
+      physicaldrive 4I:6:1 (port 4I:box 6:bay 1, SAS SSD, 800 GB, OK)
+      physicaldrive 4I:6:2 (port 4I:box 6:bay 2, SAS SSD, 800 GB, OK)
+
+
+   Port Name: 4I
+         Port ID: 3
+         Port Mode: Mixed
+         Port Connection Number: 3
+         SAS Address: 5000000000000500
+         Port Location: Internal
+
+   Array: A
+      Interface Type: Solid State SAS
+      Unused Space: 0 MB (0.00%)
+      Used Space: 1.46 TB (100.00%)
+      Status: OK
+      MultiDomain Status: OK
+      Array Type: Data
+      Smart Path: disable
+
+
+      Logical Drive: 1
+         Size: 745.18 GB
+         Fault Tolerance: 1
+         Heads: 255
+         Sectors Per Track: 32
+         Cylinders: 65535
+         Strip Size: 256 KB
+         Full Stripe Size: 256 KB
+         Status: OK
+         Unrecoverable Media Errors: None
+         MultiDomain Status: OK
+         Caching:  Disabled
+         Last Surface Scan Completed: False
+         Unique Identifier: 600000000000000000000000000005AA
+         Disk Name: /dev/sdc 
+         Mount Points: 1024 MiB Partition   2, 600 MiB Partition   1 /boot, /boot/efi
+         Disk Partition Information
+            Partition   2: Basic, 1024 MiB, /boot
+            Partition   1: Basic, 600 MiB, /boot/efi
+         Logical Drive Label: OS Drive
+         Mirror Group 1:
+            physicaldrive 4I:6:1 (port 4I:box 6:bay 1, SAS SSD, 800 GB, OK)
+         Mirror Group 2:
+            physicaldrive 4I:6:2 (port 4I:box 6:bay 2, SAS SSD, 800 GB, OK)
+         Drive Type: Data
+         LD Acceleration Method: Smart Path
+
+
+      physicaldrive 4I:6:1
+         Port: 4I
+         Box: 6
+         Bay: 1
+         Status: OK
+         Drive Type: Data Drive
+         Interface Type: Solid State SAS
+         Size: 800 GB
+         Drive exposed to OS: False
+         Logical/Physical Block Size: 512/4096
+         Firmware Revision: HPD1
+         Serial Number: EXHPE0003
+         WWID: 5000000000000502
+         Model: HPE     MO000800JXBEV
+         Current Temperature (C): 51
+         Maximum Temperature (C): 58
+         Usage remaining: 93.35%
+         Power On Hours: 28293
+         Estimated Life Remaining based on workload to date: 16548 days
+         SSD Smart Trip Wearout: False
+         PHY Count: 2
+         PHY Transfer Rate: 12.0Gbps, Unknown
+         PHY Physical Link Rate: 12.0Gbps, Unknown
+         PHY Maximum Link Rate: 12.0Gbps, 12.0Gbps
+         Drive Authentication Status: OK
+         Carrier Application Version: 11
+         Carrier Bootloader Version: 6
+         Sanitize Erase Supported: True
+         Sanitize Estimated Max Erase Time: 10 minute(s), 0 second(s) 
+         Unrestricted Sanitize Supported: False
+         Shingled Magnetic Recording Support: None
+         Drive Unique ID: 5000000000000502
+         Multi-Actuator Drive: False
+
+      physicaldrive 4I:6:2
+         Port: 4I
+         Box: 6
+         Bay: 2
+         Status: OK
+         Drive Type: Data Drive
+         Interface Type: Solid State SAS
+         Size: 800 GB
+         Drive exposed to OS: False
+         Logical/Physical Block Size: 512/4096
+         Firmware Revision: HPD1
+         Serial Number: EXHPE0004
+         WWID: 5000000000000502
+         Model: HPE     MO000800JXBEV
+         Current Temperature (C): 51
+         Maximum Temperature (C): 59
+         Usage remaining: 93.32%
+         Power On Hours: 28293
+         Estimated Life Remaining based on workload to date: 16468 days
+         SSD Smart Trip Wearout: False
+         PHY Count: 2
+         PHY Transfer Rate: 12.0Gbps, Unknown
+         PHY Physical Link Rate: 12.0Gbps, Unknown
+         PHY Maximum Link Rate: 12.0Gbps, 12.0Gbps
+         Drive Authentication Status: OK
+         Carrier Application Version: 11
+         Carrier Bootloader Version: 6
+         Sanitize Erase Supported: True
+         Sanitize Estimated Max Erase Time: 10 minute(s), 0 second(s) 
+         Unrestricted Sanitize Supported: False
+         Shingled Magnetic Recording Support: None
+         Drive Unique ID: 5000000000000502
+         Multi-Actuator Drive: False
+
+
+   Array: B
+      Interface Type: SAS
+      Unused Space: 0 MB (0.00%)
+      Used Space: 5.46 TB (100.00%)
+      Status: OK
+      MultiDomain Status: OK
+      Array Type: Data
+      Smart Path: disable
+
+
+      Logical Drive: 2
+         Size: 5.46 TB
+         Fault Tolerance: 0
+         Heads: 255
+         Sectors Per Track: 32
+         Cylinders: 65535
+         Strip Size: 256 KB
+         Full Stripe Size: 256 KB
+         Status: OK
+         MultiDomain Status: OK
+         Caching:  Enabled
+         Last Surface Scan Completed: False
+         Unique Identifier: 600000000000000000000000000005AA
+         Disk Name: /dev/sdd 
+         Mount Points: None
+         Logical Drive Label: Data 01
+         Drive Type: Data
+         LD Acceleration Method: Controller Cache
+
+
+      physicaldrive 1I:1:3
+         Port: 1I
+         Box: 1
+         Bay: 3
+         Status: OK
+         Drive Type: Data Drive
+         Interface Type: SAS
+         Size: 6 TB
+         Drive exposed to OS: False
+         Logical/Physical Block Size: 512/4096
+         Rotational Speed: 7200
+         Firmware Revision: HPD4
+         Serial Number: EXHPE0005
+         WWID: 5000000000000502
+         Model: HP      MB6000JVYZD
+         Current Temperature (C): 33
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 12.0Gbps, Unknown
+         PHY Physical Link Rate: 12.0Gbps, Unknown
+         PHY Maximum Link Rate: 12.0Gbps, 12.0Gbps
+         Drive Authentication Status: OK
+         Carrier Application Version: 11
+         Carrier Bootloader Version: 6
+         Sanitize Erase Supported: True
+         Sanitize Estimated Max Erase Time: 11 hour(s), 40 minute(s) 
+         Unrestricted Sanitize Supported: True
+         Shingled Magnetic Recording Support: None
+         Drive Unique ID: 5000000000000502
+         Multi-Actuator Drive: False
+
+
+   Unassigned
+
+      physicaldrive 1I:1:1
+         Port: 1I
+         Box: 1
+         Bay: 1
+         Status: OK
+         Drive Type: Unassigned Drive
+         Interface Type: SAS
+         Size: 2 TB
+         Drive exposed to OS: True
+         Logical/Physical Block Size: 512/512
+         Rotational Speed: 7200
+         Firmware Revision: HPD4
+         Serial Number: EXHPE0006
+         WWID: 5000000000000502
+         Model: HP      MB002000JWWQA
+         Current Temperature (C): 30
+         Maximum Temperature (C): 43
+         PHY Count: 2
+         PHY Transfer Rate: 12.0Gbps, Unknown
+         PHY Physical Link Rate: 12.0Gbps, Unknown
+         PHY Maximum Link Rate: 12.0Gbps, 12.0Gbps
+         Drive Authentication Status: OK
+         Carrier Application Version: 11
+         Carrier Bootloader Version: 6
+         Disk Name: /dev/sda 
+         Mount Points: None
+         Sanitize Erase Supported: True
+         Sanitize Estimated Max Erase Time: 3 hour(s), 40 minute(s) 
+         Unrestricted Sanitize Supported: True
+         Shingled Magnetic Recording Support: None
+         Drive Unique ID: 5000000000000502
+         Multi-Actuator Drive: False
+
+
+   SEP (Vendor ID HPE, Model Smart Adapter) 379
+      Device Number: 379
+      Firmware Version: 5.00
+      WWID: 5000000000000502
+      Vendor ID: HPE
+      Model: Smart Adapter
+

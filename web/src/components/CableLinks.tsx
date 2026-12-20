@@ -73,6 +73,9 @@ export function LinksButton({ device, small }: { device?: number; small?: boolea
 
 const keyOf = (l: S["CableLink"]) => `${l.a.device_id}|${l.a.port}|${l.b.device_id}|${l.b.port}`;
 
+// A link over InfiniBand is recorded as a cable of that kind, whatever is picked for the others.
+const overIB = (l: S["CableLink"]) => l.medium === "infiniband";
+
 function LinksSheet({ device, onClose }: { device?: number; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
@@ -89,6 +92,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
     queryFn: () => call(api.GET("/cables/links", { params: { query: { device_id: device, limit: MOST } } })),
   });
   const total = list.data?.total ?? 0;
+  const onlyIB = total > 0 && !!list.data?.items.every(overIB);
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = useMemo(
     () =>
@@ -113,7 +117,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
     });
   const bare = (e: S["CableEnd"]) => ({ device_id: e.device_id, port: e.port });
   const state = useSave({
-    run: () => call(api.POST("/cables/connect", { body: { kind, status: "connected", links: picked.map((l) => ({ a: bare(l.a), b: bare(l.b) })) } })),
+    run: () => call(api.POST("/cables/connect", { body: { kind, status: "connected", links: picked.map((l) => ({ a: bare(l.a), b: bare(l.b), ...(overIB(l) ? { kind: "infiniband" as const } : {}) })) } })),
     done: (r) => {
       toast(t("links.recorded", { n: r.created + r.completed }));
       refetchCables(qc);
@@ -133,7 +137,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
       width={640}
     >
       <div className="mb-4 grid grid-cols-1 gap-x-4 gap-y-3 sm:grid-cols-2">
-        <Field label={t("links.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={cableKinds.map((k) => ({ value: k, label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))} />}</Field>
+        {!onlyIB && <Field label={t("links.kind")}>{(id) => <Combo id={id} value={kind} onChange={setKind} options={cableKinds.map((k) => ({ value: k, label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))} />}</Field>}
         <Field label={t("links.search")}>
           {(id) => (
             <div className="relative">
@@ -185,8 +189,8 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
                       {l.by === "mac" && <span className="block pb-1.5 text-xs text-ink-3 sm:hidden">{t("links.by_mac")}</span>}
                     </td>
                     {/* Only what sets a link apart: one that gives a cable on record its other end,
-                        and one that LLDP does not see. */}
-                    <td className="hidden text-right text-ink-3 sm:table-cell">{[l.by === "mac" && t("links.by_mac"), l.cable_id && t("links.completes")].filter(Boolean).join(", ")}</td>
+                        one that LLDP does not see, and one over InfiniBand among others. */}
+                    <td className="hidden text-right text-ink-3 sm:table-cell">{[overIB(l) && t("cables.kind.infiniband"), l.by === "mac" && t("links.by_mac"), l.cable_id && t("links.completes")].filter(Boolean).join(", ")}</td>
                   </tr>
                 );
               })}

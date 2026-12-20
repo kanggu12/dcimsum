@@ -38,6 +38,8 @@ const (
 	PSU       = "psu"
 	Drive     = "drive"
 	Array     = "array"
+	// RAIDController: the battery or capacitor of its cache, or the controller as a whole.
+	RAIDController = "raid_controller"
 	// Filesystem, Memory, Inlet and GPUTemp are readings past a limit of the settings.
 	Filesystem = "filesystem"
 	Memory     = "memory"
@@ -58,7 +60,7 @@ const (
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, Drive, Array, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {
@@ -131,7 +133,7 @@ func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
 
 // Facts are the facts the rules read, so that the store reads no others.
 var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "snmp.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
-	"storage.filesystems", "storage.disks", "storage.smart", "storage.arrays", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count", "gpu.devices",
+	"storage.filesystems", "storage.disks", "storage.smart", "storage.arrays", "storage.raid_controllers", "storage.raid_arrays", "storage.raid_disks", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count", "gpu.devices",
 	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "switch.ports", "ib.ports", "time.synchronized", "time.offset_seconds"}
 
 // maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
@@ -280,20 +282,29 @@ func (c *checker) hardware() {
 			c.add(Issue{Code: PSU, Subject: text(p, "name"), Level: l})
 		}
 	}
-	// One disk is one fault, also when the operating system and the BMC both say it: the serial
-	// tells that they speak of the same one. The operating system's name for it stays, with what
-	// SMART says, at the worse of the two levels.
+	// One disk is one fault, also when the operating system, the RAID controller and the BMC all say
+	// it: the serial tells that they speak of the same one. The name of the first of them stays, with
+	// what it says, at the worst of the levels.
 	serial := map[string]string{}
 	for _, d := range c.rows("storage.disks") {
 		serial[text(d, "name")] = text(d, "serial")
 	}
-	said := map[string]string{}
-	for _, d := range c.rows("bmc.drives") {
-		if l := levelOf(text(d, "health")); l != "" && text(d, "serial") != "" {
-			said[text(d, "serial")] = l
-		}
+	type disk struct {
+		serial string
+		issue  Issue
 	}
-	told := map[string]bool{}
+	var disks []disk
+	say := func(serial string, i Issue) {
+		for n := range disks {
+			if sameDisk(disks[n].serial, serial) {
+				if i.Level == Critical {
+					disks[n].issue.Level = Critical
+				}
+				return
+			}
+		}
+		disks = append(disks, disk{serial, i})
+	}
 	for _, d := range c.rows("storage.smart") {
 		i := Issue{Code: Drive, Subject: text(d, "name"), Level: Warning}
 		switch {
@@ -309,30 +320,59 @@ func (c *checker) hardware() {
 		default:
 			continue
 		}
-		if sn := serial[i.Subject]; said[sn] != "" {
-			told[sn] = true
-			if said[sn] == Critical {
-				i.Level = Critical
+		say(serial[i.Subject], i)
+	}
+	// The controllers that a fault below says more of than they do themselves.
+	said := map[string]bool{}
+	of := func(part string) {
+		controller, _, _ := strings.Cut(part, "/")
+		said[controller], named = true, true
+	}
+	for _, d := range c.rows("storage.raid_disks") {
+		if l := levelOf(text(d, "health")); l != "" {
+			i := Issue{Code: Drive, Subject: text(d, "name"), Level: l, Detail: text(d, "state")}
+			if l == Warning {
+				// It works, and says itself that it will not for long.
+				i.Detail = "predicted"
 			}
+			of(i.Subject)
+			say(text(d, "serial"), i)
 		}
-		c.add(i)
 	}
 	for _, d := range c.rows("bmc.drives") {
 		if l := levelOf(text(d, "health")); l != "" {
 			named = true
-			if !told[text(d, "serial")] {
-				c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: l, Detail: text(d, "model")})
-			}
+			say(text(d, "serial"), Issue{Code: Drive, Subject: text(d, "name"), Level: l, Detail: text(d, "model")})
 		}
 	}
-	for _, a := range c.rows("storage.arrays") {
+	for _, d := range disks {
+		c.add(d.issue)
+	}
+	for _, a := range append(c.rows("storage.arrays"), c.rows("storage.raid_arrays")...) {
+		if text(a, "state") != "ok" && strings.Contains(text(a, "name"), "/") {
+			of(text(a, "name"))
+		}
 		switch text(a, "state") {
-		case "degraded", "inactive":
+		case "degraded", "inactive", "failed":
 			c.add(Issue{Code: Array, Subject: text(a, "name"), Level: Critical, Detail: text(a, "state")})
 		case "rebuilding":
 			v := num(a, "rebuild_percent")
 			c.add(Issue{Code: Array, Subject: text(a, "name"), Level: Warning, Value: &v, Unit: "percent", Detail: "rebuilding"})
 		}
+	}
+	for _, r := range c.rows("storage.raid_controllers") {
+		i := Issue{Code: RAIDController, Subject: text(r, "name"), Level: Warning}
+		switch b := text(r, "battery"); {
+		case b == "failed" || b == "degraded":
+			// Writes are no longer kept in the cache, or are lost with the power.
+			i.Detail = "battery_" + b
+		case levelOf(text(r, "health")) != "" && !said[i.Subject]:
+			i.Level, i.Detail = levelOf(text(r, "health")), "health"
+		default:
+			continue
+		}
+		named = true
+		c.add(i)
 	}
 	// The BMC's word for the whole machine, when nothing above says which part it means.
 	var h string
@@ -341,6 +381,16 @@ func (c *checker) hardware() {
 			c.add(Issue{Code: BMCHealth, Level: l})
 		}
 	}
+}
+
+// sameDisk tells whether two serials are of one disk: a BMC gives the first part of the serial some SAS
+// disks have, and pads others. One that is missing is like no other.
+func sameDisk(a, b string) bool {
+	a, b = strings.ToLower(strings.TrimSpace(a)), strings.ToLower(strings.TrimSpace(b))
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	return a != "" && (a == b || len(a) >= 8 && strings.HasPrefix(b, a))
 }
 
 // over is the level of a reading against two limits; a limit of 0 is none.

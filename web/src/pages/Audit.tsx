@@ -9,8 +9,9 @@ import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
-import { Combo, SearchField, Toggle, useDebounced } from "../components/Fields";
+import { Combo, SearchField, Toggle, useDebounced, withGone } from "../components/Fields";
 import { Sheet } from "../components/Layer";
+import { ViewActions, ViewRow } from "../components/Views";
 import { formatTime, useT } from "../i18n";
 import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
 import { olderThan, shownOf } from "../lib/pages";
@@ -40,6 +41,7 @@ const entities = [
   "quiet_time",
   "job",
   "backup",
+  "view",
 ] as const;
 // What can be done to them, by its word in the list: the common first, then by the page it is of.
 const actions = [
@@ -80,7 +82,7 @@ function useWord() {
   };
 }
 
-export default function Audit(_: { me: S["Me"] }) {
+export default function Audit({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
   const word = useWord();
@@ -89,7 +91,7 @@ export default function Audit(_: { me: S["Me"] }) {
   const user = Number(params.get("user")) || 0;
   const entity = params.get("entity") ?? "";
   const action = params.get("action") ?? "";
-  const period = (params.get("period") ?? "") as Period;
+  const period = (Object.keys(periods) as Period[]).find((p) => p === params.get("period")) ?? "";
   // The list asks with the address bar's text, and an address changed by other means puts its text
   // in the field.
   const q = params.get("q") ?? "";
@@ -144,7 +146,18 @@ export default function Audit(_: { me: S["Me"] }) {
     <>
       {/* Waiting, a block holds the line of facts, so the head is as tall and the list stays put;
           not when the log could not be read, which is said under it and waits for nothing. */}
-      <PageHead title={t("audit.title")} facts={log.data ? <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span> : !log.error && <SkText w={120} />} />
+      <PageHead title={t("audit.title")} facts={
+          log.data ? (
+            <>
+              <span>{t(log.hasNextPage ? "audit.shown_more" : "audit.shown", { n: items.length })}</span>
+              <ViewActions page="audit" me={me} />
+            </>
+          ) : (
+            !log.error && <SkText w={120} />
+          )
+        }
+      />
+      <ViewRow page="audit" me={me} />
       {/* On a phone the search has a row of its own and the filters share the next two. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full" />
@@ -152,7 +165,7 @@ export default function Audit(_: { me: S["Me"] }) {
           <Combo
             value={user}
             onChange={(v) => update("user", v)}
-            options={[{ value: 0, label: t("audit.anyone") }, ...(actors.data?.items ?? []).map((a) => ({ value: a.user_id, label: a.name, text: a.name, hint: a.entries }))]}
+            options={withGone([{ value: 0, label: t("audit.anyone") }, ...(actors.data?.items ?? []).map((a) => ({ value: a.user_id, label: a.name, text: a.name, hint: a.entries }))], user, !!actors.data, t("views.gone"))}
           />
         </div>
         <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">

@@ -366,19 +366,36 @@ func (s *Store) RackUplinks(ctx context.Context, q querier, rack int64) ([]model
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	rows, err = q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.system_name, n.port_id, n.port_descr FROM devices d
-		JOIN observed_neighbors n ON n.device_id = d.id WHERE d.rack_id = ? ORDER BY n.device_id, n.local_port`, rack)
+	seen, err := queryAll[model.ObservedNeighbor](ctx, q, selectFrom[model.ObservedNeighbor]("observed_neighbors")+
+		" WHERE device_id IN (SELECT id FROM devices WHERE rack_id = ?) ORDER BY device_id, local_port", rack)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var u model.RackUplink
-		var id, descr string
-		if err := rows.Scan(&u.DeviceID, &u.Port, &u.PeerName, &id, &descr); err != nil {
-			rows.Close()
-			return nil, err
+	if err := nameAsCabled(ctx, q, func(yield func(*model.ObservedNeighbor) bool) {
+		for i := range seen {
+			if !yield(&seen[i]) {
+				return
+			}
 		}
+	}); err != nil {
+		return nil, err
+	}
+	// The nodes of the fabric that have no name there, each looked up once.
+	nodes := map[string]int64{}
+	for i := range seen {
+		n := &seen[i]
+		u := model.RackUplink{DeviceID: n.DeviceID, Port: n.LocalPort, PeerName: n.SystemName}
 		peer := byName[drift.HostKey(u.PeerName)]
+		if n.Medium == model.InfiniBand && peer == 0 {
+			id, ok := nodes[n.ChassisID]
+			if !ok {
+				if id, err = deviceByGUID(ctx, q, n.ChassisID); err != nil {
+					return nil, err
+				}
+				nodes[n.ChassisID] = id
+			}
+			peer = id
+		}
 		known := false
 		for _, p := range cabled[u.DeviceID] {
 			if !drift.SamePort(p.name, u.Port) {
@@ -396,15 +413,12 @@ func (s *Store) RackUplinks(ctx context.Context, q querier, rack int64) ([]model
 		if known || (peer != 0 && inside(peer)) {
 			continue
 		}
-		u.Seen, u.PeerPort = true, firstOf(id, descr)
+		u.Seen, u.PeerPort = true, firstOf(n.PortID, n.PortDescr)
 		if peer != 0 {
 			p := byID[peer]
 			u.PeerID, u.PeerName, u.PeerRack = &peer, p.name, p.rackName
 		}
 		out = append(out, u)
-	}
-	if err := closeRows(rows); err != nil {
-		return nil, err
 	}
 	// What the interface itself says about its link: up or down, and how fast it runs.
 	rows, err = q.QueryContext(ctx, `SELECT d.id, json_extract(i.value, '$.name'), ifnull(json_extract(i.value, '$.state'), ''), json_extract(i.value, '$.speed_mbps')

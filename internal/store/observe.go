@@ -177,6 +177,9 @@ type Observation struct {
 	// Addresses and Neighbors replace this source's rows in the index tables.
 	Addresses []model.ObservedAddress
 	Neighbors []model.ObservedNeighbor
+	// IBNeighbors are those of the InfiniBand ports, which are read apart from the others; nil for a
+	// run that did not read them.
+	IBNeighbors []model.ObservedNeighbor
 	// MACs are the addresses a switch learned at its ports; nil for a run that did not read them.
 	MACs []model.ObservedMAC
 	// Raw is the raw output, kept gzip'ed for parsing again later.
@@ -236,6 +239,7 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 	source := facts.SourceOf(runSource)
 	obs.Addresses = obs.Addresses[:min(len(obs.Addresses), maxSeen)]
 	obs.Neighbors = obs.Neighbors[:min(len(obs.Neighbors), maxSeen)]
+	obs.IBNeighbors = obs.IBNeighbors[:min(len(obs.IBNeighbors), maxSeen)]
 	// What is stored now, to compare with: this source's facts, and those that another source may
 	// have told before it.
 	old := map[string]string{}
@@ -415,13 +419,16 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 			return err
 		}
 	}
-	if obs.Neighbors != nil {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM observed_neighbors WHERE device_id = ? AND source = ?", deviceID, source); err != nil {
+	for medium, seen := range map[string][]model.ObservedNeighbor{model.Ethernet: obs.Neighbors, model.InfiniBand: obs.IBNeighbors} {
+		if seen == nil {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM observed_neighbors WHERE device_id = ? AND source = ? AND medium = ?", deviceID, source, medium); err != nil {
 			return err
 		}
-		b := batch{tx: tx, into: "INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, port_descr, mgmt_address, source)"}
-		for _, n := range obs.Neighbors {
-			if err := b.add(ctx, deviceID, n.LocalPort, n.ChassisID, n.SystemName, n.PortID, n.PortDescr, n.MgmtAddress, source); err != nil {
+		b := batch{tx: tx, into: "INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, port_descr, mgmt_address, source, medium, local_alias)"}
+		for _, n := range seen {
+			if err := b.add(ctx, deviceID, n.LocalPort, n.ChassisID, n.SystemName, n.PortID, n.PortDescr, n.MgmtAddress, source, medium, n.LocalAlias); err != nil {
 				return err
 			}
 		}
@@ -590,7 +597,7 @@ func (s *Store) RawOutput(ctx context.Context, q querier, deviceID int64, source
 	return out, at, err
 }
 
-// ListNeighbors lists what LLDP saw at a device's ports.
+// ListNeighbors lists what was seen at a device's ports.
 func (s *Store) ListNeighbors(ctx context.Context, q querier, deviceID int64) ([]model.ObservedNeighbor, error) {
 	return queryAll[model.ObservedNeighbor](ctx, q, selectFrom[model.ObservedNeighbor]("observed_neighbors")+" WHERE device_id = ? ORDER BY local_port", deviceID)
 }
@@ -818,35 +825,33 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	if o.SSHOK || o.SNMPOK {
 		// Those of the way whose last run failed are of before it.
-		rows, err := tx.QueryContext(ctx, `SELECT local_port, system_name, port_id, port_descr, chassis_id, mgmt_address FROM observed_neighbors
-			WHERE device_id = ? AND (source = 'ssh' AND ? = 1 OR source <> 'ssh' AND ? = 1)`, deviceID, o.SSHOK, o.SNMPOK)
+		seen, err := queryAll[model.ObservedNeighbor](ctx, tx, selectFrom[model.ObservedNeighbor]("observed_neighbors")+
+			" WHERE device_id = ? AND (source = 'ssh' AND ? = 1 OR source <> 'ssh' AND ? = 1)", deviceID, o.SSHOK, o.SNMPOK)
 		if err != nil {
 			return err
 		}
-		var hardware [][2]string
-		for rows.Next() {
-			var n drift.Neighbor
-			var chassis, mgmt string
-			if err := rows.Scan(&n.LocalPort, &n.SystemName, &n.PortID, &n.PortDescr, &chassis, &mgmt); err != nil {
-				rows.Close()
-				return err
+		if err := nameAsCabled(ctx, tx, func(yield func(*model.ObservedNeighbor) bool) {
+			for i := range seen {
+				if !yield(&seen[i]) {
+					return
+				}
 			}
-			o.Neighbors = append(o.Neighbors, n)
-			hardware = append(hardware, [2]string{chassis, mgmt})
-		}
-		if err := closeRows(rows); err != nil {
+		}); err != nil {
 			return err
 		}
 		// Which device each neighbor is by its hardware, once the rows are read.
-		for i, h := range hardware {
-			if o.Neighbors[i].PeerID, err = peerOf(ctx, tx, h[0], h[1]); err != nil {
+		for i := range seen {
+			peer, err := peerOf(ctx, tx, seen[i].ChassisID, seen[i].MgmtAddress)
+			if err != nil {
 				return err
 			}
+			o.Neighbors = append(o.Neighbors, lldp(&seen[i], peer))
 		}
 	}
 	// The recorded cables at this device's ports, with every name the peer goes by.
 	rows, err = tx.QueryContext(ctx, `SELECT e.port, o.port, p.id, p.name, p.recorded_hostname,
-		ifnull((SELECT json_extract(value, '$') FROM facts f WHERE f.device_id = p.id AND f.key = 'os.hostname'), '')
+		ifnull((SELECT json_extract(value, '$') FROM facts f WHERE f.device_id = p.id AND f.key = 'os.hostname'), ''),
+		ifnull((SELECT n.local_alias FROM observed_neighbors n WHERE n.device_id = p.id AND n.local_port = o.port AND n.local_alias <> '' ORDER BY n.id LIMIT 1), '')
 		FROM cable_ends e JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side JOIN devices p ON p.id = o.device_id
 		WHERE e.device_id = ?`, deviceID)
 	if err != nil {
@@ -855,7 +860,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	for rows.Next() {
 		var c drift.Cable
 		var name, rec, seen string
-		if err := rows.Scan(&c.LocalPort, &c.PeerPort, &c.PeerID, &name, &rec, &seen); err != nil {
+		if err := rows.Scan(&c.LocalPort, &c.PeerPort, &c.PeerID, &name, &rec, &seen, &c.PeerAlias); err != nil {
 			rows.Close()
 			return err
 		}

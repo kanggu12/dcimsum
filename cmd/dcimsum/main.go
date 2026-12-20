@@ -68,8 +68,13 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
   dcimsum logout                        revoke the token and forget it
 
 Devices and how they are doing:
-  dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T] [--json]
-                                        list devices, all of them or those that match TEXT
+  dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
+                  [--view NAME] [--json]
+                                        list devices, all of them, those that match TEXT, or those
+                                        of a saved view; issues, racks and audit take --view too
+  dcimsum views list | save NAME ADDRESS | set NAME | delete NAME
+                                        the filters of a list under a name, for you or everybody
+                                        (dcimsum views -h for how)
   dcimsum device NAME [--fact FACT] [--json]
                                         one device: its record, what differs from it, and the facts
                                         collection saw; --fact memory for those of one kind
@@ -227,6 +232,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = logout(args[1:], stdout, stderr)
 	case "devices":
 		err = devicesCmd(args[1:], stdout, stderr)
+	case "views":
+		err = viewsCmd(args[1:], stdout, stderr)
 	case "cable-map":
 		err = cableMapCmd(args[1:], stdout, stderr)
 	case "issues":

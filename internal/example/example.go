@@ -248,7 +248,12 @@ const (
 	rebuilding  = "st03"
 	stoppedFan  = "spine2"
 	oldCert     = "st02"
+	failedRAID  = "cn027"
+	oldBattery  = "cn033"
 )
+
+// raided tells whether a machine's data is behind a RAID controller.
+func (m machine) raided() bool { return m.name == failedRAID || m.name == oldBattery }
 
 // off tells whether the machine has no power.
 func (m machine) off() bool { return m.isOff }

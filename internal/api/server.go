@@ -212,6 +212,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.consoles = s.newConsoles()
 	s.registerConsoles(api)
 	s.registerAlerts(api)
+	s.registerViews(api)
 	s.registerIdentity(api)
 	return s, asDeclared(mux)
 }

@@ -39,6 +39,13 @@ export function Field({
 // Option is one choice of a Combo.
 export type Option<V> = { value: V; label: ReactNode; text?: string; hint?: ReactNode };
 
+// withGone adds what is chosen to the choices when it is none of them any more: a filter of a saved
+// view or an old link, whose room was deleted since. The field stood empty, and nothing said why the
+// list was.
+export function withGone<V>(options: Option<V>[], value: V, known: boolean, label: string): Option<V>[] {
+  return !known || options.some((o) => o.value === value) ? options : [...options, { value, label }];
+}
+
 // Combo is the dropdown: a button with the chosen label, and an opaque list under it that
 // works with the keyboard (arrows, Enter, Escape, typing a letter).
 export function Combo<V extends string | number | null>({

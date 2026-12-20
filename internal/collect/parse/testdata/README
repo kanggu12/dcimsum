@@ -72,7 +72,62 @@ Single sections, for the forms a whole run does not show.
 
   dmidecode-ddr4-3.4.txt, dmidecode-ddr4-3.7.txt,
   dmidecode-ddr5-3.4.txt, dmidecode-ddr5-3.7.txt
-      dmidecode 3.4 (debian:12) and 3.7 (alpine:3) reading the SMBIOS tables in smbios/
+      dmidecode 3.4 (debian:12) and 3.7 (alpine:3) reading the SMBIOS tables in   lsblk-tree-2.41.json, lsblk-pairs-tree-2.37.txt
+      lsblk of util-linux 2.41.5 (debian:13) with -J and of 2.37.4 (rockylinux:9) with -P,
+      reading the made-up machine that lsblk/tree.sh writes, with lsblk's own --sysroot:
+      two SSDs with a software mirror and LVM on it, a disk under encryption, and one with
+      a file system straight on it. lsblk/tree.sh says how to run it again.
+
+  ib-neighbors.txt
+      smpquery of Debian 13's infiniband-diags 56.1-1, asking a fabric that ibsim 0.12-1
+      simulates. test/ibsim.sh makes it; the node names and GUIDs are the script's. The
+      simulator calls every adapter ibsim0, which the script replaced by mlx5_0 to mlx5_3.
+
+  sessions-systemd249.txt
+      The layout of loginctl show-session of systemd 249, with made-up people, addresses
+      and times.
+
+  who-coreutils9.1.txt
+      who of coreutils 9.1 (debian:12) reading a utmp file made with utmpdump -r.
+
+raid/
+-----
+
+What the RAID controllers' tools print, for which there is no hardware here. Serial numbers,
+SAS addresses and dates are made up in all of them, and the sections of StorCLI's answer that
+the parser does not read were left out.
+
+  storcli-ep420i.json, storcli-ep420i-disks.json
+      StorCLI 007.1616 with a Fujitsu PRAID EP420i, from the test data of
+      prometheus-community/node-exporter-textfile-collector-scripts (mock/fixtures,
+      Apache-2.0): "/cALL show all J" and "/cALL/eALL/sALL show all J".
+
+  storcli-9560.json, storcli-9560-arrays.json, storcli-9560-disks.json, storcli-none.json
+      StorCLI 007.1616 with a MegaRAID 9560-8i, and for a controller that is not there, from
+      the test data of scality/raidmgmt (Apache-2.0), with three of the twelve disks.
+
+  storcli-3108-diskbad.json
+      StorCLI 007.1017 with an AVAGO 3108 and a disk gone bad, from the test data of
+      cloudradar-monitoring/cagent (MIT, Copyright (c) 2018 cloudradar GmbH).
+
+  storcli-hba.json
+      StorCLI 007.1316 with an LSI 3008 that has no RAID, from the fixtures of
+      metal-toolbox/ironlib (Apache-2.0).
+
+  storcli-rebuild.json
+      Written after the description of "show rebuild" in Broadcom's StorCLI reference manual.
+
+  ssacli-p816i.txt
+      SSACLI with an HPE Smart Array P816i-a Gen10, from the test data of scality/raidmgmt
+      (Apache-2.0). That project keeps the controller, the arrays and the disks in files of
+      their own; here they are in the order "ctrl all show config detail" prints them.
+
+  ssacli-faults.txt
+      Written in the layout HPSSACLI prints for a Smart Array P420i, with the words HPE's
+      guide to the Smart Storage Administrator has for the states of arrays, disks and
+      batteries.
+
+smbios/
       with --from-dump. 3.7 names type 0 "Platform Firmware" and writes GiB; 3.4 writes
       "BIOS" and GB. The DDR5 tables carry the SMBIOS 3.3 fields (Volatile Size, Logical
       Size) after the Size line.

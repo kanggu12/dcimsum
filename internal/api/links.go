@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -93,8 +94,9 @@ func (s *Server) registerLinks(api huma.API) {
 	})
 
 	type PortPair struct {
-		A model.CableEnd `json:"a"`
-		B model.CableEnd `json:"b"`
+		A    model.CableEnd `json:"a"`
+		B    model.CableEnd `json:"b"`
+		Kind string         `json:"kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"The kind of this cable, where it is another than that of the rest."`
 	}
 	type ConnectInput struct {
 		Body struct {
@@ -119,7 +121,7 @@ func (s *Server) registerLinks(api huma.API) {
 			var before, after []any
 			var names []string
 			for i, l := range in.Body.Links {
-				id, was, err := s.store.ConnectPorts(ctx, tx, &model.CableInput{Kind: in.Body.Kind, Status: in.Body.Status, A: l.A, B: &l.B})
+				id, was, err := s.store.ConnectPorts(ctx, tx, &model.CableInput{Kind: cmp.Or(l.Kind, in.Body.Kind), Status: in.Body.Status, A: l.A, B: &l.B})
 				if err != nil {
 					// Of many links, the one refused is named by its place in the request.
 					var fe *store.FieldError

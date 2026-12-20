@@ -55,10 +55,14 @@ func TestLoad(t *testing.T) {
 		found[i.DeviceName] += i.Code + " "
 	}
 	// Each machine that is meant to have a fault has the one it is meant to have.
-	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array", oldCert: "certificate", stoppedFan: "sensor"} {
+	for name, code := range map[string]string{fullDisk: "filesystem", deadService: "service", hung: "ssh", deadPSU: "psu", dyingDisk: "drive", lateClock: "clock", warmInlet: "inlet", lostGPU: "gpu_lost", hotGPU: "gpu_temp", narrowGPU: "gpu_link", rebuilding: "array", oldCert: "certificate", stoppedFan: "sensor", failedRAID: "drive", oldBattery: "raid_controller"} {
 		if !strings.Contains(found[name], code) {
 			t.Errorf("%s has %q, not %s", name, found[name], code)
 		}
+	}
+	// The failed disk that the BMC tells of too is one fault, beside the array it is missing in.
+	if found[failedRAID] != "drive array " && found[failedRAID] != "array drive " {
+		t.Errorf("%s has %q", failedRAID, found[failedRAID])
 	}
 	t.Logf("%d faults", n)
 	if n > 30 {

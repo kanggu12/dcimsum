@@ -7,13 +7,15 @@ import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
-import { Combo, Segmented, Toggle, useDebounced } from "../components/Fields";
+import { Combo, Segmented, Toggle, useDebounced, withGone } from "../components/Fields";
+import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
 import { NothingYet } from "../components/NothingYet";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
+import { ViewActions, ViewRow } from "../components/Views";
 import { ago, formatTime, useT } from "../i18n";
 import { duration } from "../lib/facts";
 import { codes, faultLine, faultName, issuePath } from "../lib/health";
@@ -32,8 +34,9 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   const get = (k: string) => params.get(k) ?? "";
   const state = (["closed", "all"].includes(get("state")) ? get("state") : "open") as State;
-  const level = get("level") as Level;
-  const code = get("code");
+  // A kind of fault or a level there is not is left out, as on the list of devices.
+  const level = (["critical", "warning"] as const).find((l) => l === get("level")) ?? "";
+  const code = codes.find((c) => c === get("code")) ?? "";
   const room = Number(get("room")) || 0;
   const unseen = get("acked") === "no";
   const offset = Number(get("offset")) || 0;
@@ -107,6 +110,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
         facts={
           <>
             {list.data ? <span>{t(state === "open" ? "issues.count" : "issues.count.all", { n: total })}</span> : !list.error && <SkText w={120} />}
+            {list.data && <ViewActions page="issues" me={me} />}
             {/* Only a quiet time for everything covers this whole list. */}
             <QuietMark place={{}} onOpen={() => setQuiet(true)} />
           </>
@@ -117,6 +121,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           </button>
         }
       />
+      <ViewRow page="issues" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
@@ -133,11 +138,11 @@ export default function Issues({ me }: { me: S["Me"] }) {
           />
         </div>
         <div className="min-w-0 flex-1 sm:flex-[1_1_190px]">
-          <Combo value={code} onChange={(v) => update({ code: v })} options={[{ value: "", label: t("issues.any_code") }, ...codes.map((c) => ({ value: c as string, label: faultName(t, c), text: faultName(t, c) }))]} />
+          <Combo<string> value={code} onChange={(v) => update({ code: v })} options={[{ value: "", label: t("issues.any_code") }, ...codes.map((c) => ({ value: c as string, label: faultName(t, c), text: faultName(t, c) }))]} />
         </div>
-        {(rooms.data?.items.length ?? 0) > 1 && (
+        {((rooms.data?.items.length ?? 0) > 1 || (room > 0 && rooms.data)) && (
           <div className="min-w-0 flex-1 sm:flex-[1_1_160px]">
-            <Combo value={room} onChange={(v) => update({ room: v })} options={[{ value: 0, label: t("devices.any_room") }, ...rooms.data!.items.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))]} />
+            <Combo value={room} onChange={(v) => update({ room: v })} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.data!.items.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, true, t("views.gone"))} />
           </div>
         )}
         <span className="flex basis-full flex-wrap items-center gap-x-5 gap-y-2 sm:basis-auto">
@@ -261,7 +266,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
 
       {/* The bar across the foot of the window, as the list of devices has it. */}
       {chosen.length > 0 && (
-        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
+        <FootBar>
           <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-3 px-4 lg:px-6">
             <span className="font-medium">{t("issues.selected", { n: chosen.length })}</span>
             <button className="btn" onClick={() => setAsking(true)}>
@@ -271,7 +276,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
               <X size={15} />
             </button>
           </div>
-        </div>
+        </FootBar>
       )}
       {quiet && <QuietSheet operator={operator} onClose={() => setQuiet(false)} />}
       {asking && <AckDialog ids={chosen.map((i) => i.id)} what={t("issues.selected", { n: chosen.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}

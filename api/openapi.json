@@ -1450,13 +1450,21 @@
           "cable_id": {
             "format": "int64",
             "type": "integer"
+          },
+          "medium": {
+            "enum": [
+              "ethernet",
+              "infiniband"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "a",
           "b",
           "both",
-          "by"
+          "by",
+          "medium"
         ],
         "type": "object"
       },
@@ -6543,7 +6551,17 @@
           "chassis_id": {
             "type": "string"
           },
+          "local_alias": {
+            "type": "string"
+          },
           "local_port": {
+            "type": "string"
+          },
+          "medium": {
+            "enum": [
+              "ethernet",
+              "infiniband"
+            ],
             "type": "string"
           },
           "mgmt_address": {
@@ -6569,7 +6587,8 @@
           "port_id",
           "port_descr",
           "mgmt_address",
-          "source"
+          "source",
+          "medium"
         ],
         "type": "object"
       },
@@ -7641,6 +7660,46 @@
         ],
         "type": "object"
       },
+      "PageSavedView": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SavedView"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageSignedIn": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SignedIn"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageSite": {
         "additionalProperties": false,
         "properties": {
@@ -7908,6 +7967,19 @@
           },
           "b": {
             "$ref": "#/components/schemas/CableEnd"
+          },
+          "kind": {
+            "description": "The kind of this cable, where it is another than that of the rest.",
+            "enum": [
+              "copper",
+              "fiber",
+              "dac",
+              "aoc",
+              "infiniband",
+              "power",
+              "other"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -8413,6 +8485,7 @@
               "outside",
               "bad_target",
               "too_many_addresses",
+              "too_many",
               "unusable",
               "scan_running",
               "not_moved",
@@ -9878,6 +9951,108 @@
         ],
         "type": "object"
       },
+      "SavedView": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "page": {
+            "description": "The list it is of.",
+            "enum": [
+              "devices",
+              "racks",
+              "issues",
+              "audit"
+            ],
+            "type": "string"
+          },
+          "query": {
+            "description": "What stands after the ? in the address of the page, such as kind=server\u0026health=critical. It is kept with its keys in order and without the page number.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "shared": {
+            "description": "Whether everybody has it in the list. Sharing takes an operator.",
+            "type": "boolean"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_id": {
+            "description": "Who saved it. They and, when it is shared, admins can change it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "owner",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "page",
+          "name",
+          "query"
+        ],
+        "type": "object"
+      },
+      "SavedViewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "page": {
+            "description": "The list it is of.",
+            "enum": [
+              "devices",
+              "racks",
+              "issues",
+              "audit"
+            ],
+            "type": "string"
+          },
+          "query": {
+            "description": "What stands after the ? in the address of the page, such as kind=server\u0026health=critical. It is kept with its keys in order and without the page number.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "shared": {
+            "description": "Whether everybody has it in the list. Sharing takes an operator.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "page",
+          "name",
+          "query"
+        ],
+        "type": "object"
+      },
       "SayInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -10300,6 +10475,13 @@
           "device_name": {
             "type": "string"
           },
+          "medium": {
+            "enum": [
+              "ethernet",
+              "infiniband"
+            ],
+            "type": "string"
+          },
           "mgmt_address": {
             "type": "string"
           },
@@ -10321,6 +10503,7 @@
           "chassis_id",
           "mgmt_address",
           "by",
+          "medium",
           "stale"
         ],
         "type": "object"
@@ -10604,6 +10787,39 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "SignedIn": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "observed_at": {
+            "description": "When the device was asked.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "How many times they are signed in, all together.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "users": {
+            "description": "The names, each once.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_id",
+          "users",
+          "sessions",
+          "observed_at"
         ],
         "type": "object"
       },
@@ -11152,6 +11368,24 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "WhoInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_ids"
         ],
         "type": "object"
       }
@@ -11993,7 +12227,7 @@
     },
     "/audit": {
       "get": {
-        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users, tokens and alert channels are for admins only.",
+        "description": "Needs the operator role. Entries come without before and after (null); getAudit has them. The history of one thing, with entity and entity_id both given, keeps them for each entry of up to 64 KiB. Entries about users, tokens, alert channels and saved views are for admins only.",
         "operationId": "listAudit",
         "parameters": [
           {
@@ -12172,7 +12406,7 @@
     },
     "/audit/{id}": {
       "get": {
-        "description": "Needs the operator role. Entries about users, tokens and alert channels are for admins only.",
+        "description": "Needs the operator role. Entries about users, tokens, alert channels and saved views are for admins only.",
         "operationId": "getAudit",
         "parameters": [
           {
@@ -18606,12 +18840,12 @@
             }
           },
           {
-            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate.",
+            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate.",
             "explode": false,
             "in": "query",
             "name": "code",
             "schema": {
-              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate.",
+              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock or certificate.",
               "maxLength": 40,
               "type": "string"
             }
@@ -19255,6 +19489,56 @@
           }
         ],
         "summary": "The orders given to devices and how they went: the newest first, or those of one job as they were asked for",
+        "tags": [
+          "Power"
+        ]
+      }
+    },
+    "/power/signed-in": {
+      "post": {
+        "description": "Needs the operator role. Changes nothing. A device whose operating system has not told is left out; one with nobody signed in has no users.",
+        "operationId": "listSignedIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WhoInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSignedIn"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Who was signed in to devices when they were last collected",
         "tags": [
           "Power"
         ]
@@ -23752,6 +24036,307 @@
         "summary": "Set a user's password",
         "tags": [
           "Users"
+        ]
+      }
+    },
+    "/views": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listViews",
+        "parameters": [
+          {
+            "description": "Only the views of this list.",
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "description": "Only the views of this list.",
+              "enum": [
+                "",
+                "devices",
+                "racks",
+                "issues",
+                "audit"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSavedView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List your saved views and those shared with everybody",
+        "tags": [
+          "Views"
+        ]
+      },
+      "post": {
+        "description": "Needs the viewer role.",
+        "operationId": "createView",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Save a view",
+        "tags": [
+          "Views"
+        ]
+      }
+    },
+    "/views/{id}": {
+      "delete": {
+        "description": "Needs the viewer role.",
+        "operationId": "deleteView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a saved view of yours, or as an admin a shared one",
+        "tags": [
+          "Views"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a saved view",
+        "tags": [
+          "Views"
+        ]
+      },
+      "put": {
+        "description": "Needs the viewer role.",
+        "operationId": "updateView",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedViewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedView"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a saved view of yours, or as an admin a shared one",
+        "tags": [
+          "Views"
         ]
       }
     },

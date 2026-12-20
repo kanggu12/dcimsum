@@ -1,0 +1,265 @@
+{
+	"Controllers" : [
+		{
+			"Command Status" : {
+				"CLI Version" : "007.1616.0000.0000 Dec 24, 2020",
+				"Operating system" : "Linux 6.1.0-26-amd64",
+				"Controller" : 0,
+				"Status" : "Success",
+				"Description" : "Show Drive Information Succeeded."
+			},
+			"Response Data" : {
+				"Drive /c0/e251/s1" : [
+					{
+						"EID:Slt" : "251:1",
+						"DID" : 10,
+						"State" : "Onln",
+						"DG" : 0,
+						"Size" : "16.370 TB",
+						"Intf" : "SAS",
+						"Med" : "HDD",
+						"SED" : "N",
+						"PI" : "N",
+						"SeSz" : "512B",
+						"Model" : "ST18000NM000D   ",
+						"Sp" : "U",
+						"Type" : "-"
+					}
+				],
+				"Drive /c0/e251/s1 - Detailed Information" : {
+					"Drive /c0/e251/s1 State" : {
+						"Shield Counter" : 0,
+						"Media Error Count" : 0,
+						"Other Error Count" : 0,
+						"Drive Temperature" : " 32C (89.60 F)",
+						"Predictive Failure Count" : 0,
+						"S.M.A.R.T alert flagged by drive" : "No"
+					},
+					"Drive /c0/e251/s1 Device attributes" : {
+						"SN" : "EXST180001    ",
+						"Manufacturer Id" : "SEAGATE ",
+						"Model Number" : "ST18000NM000D   ",
+						"NAND Vendor" : "NA",
+						"WWN" : "5000000000000001",
+						"Firmware Revision" : "E003",
+						"Firmware Release Number" : "N/A",
+						"Raw size" : "16.371 TB [0x82f800000 Sectors]",
+						"Coerced size" : "16.370 TB [0x82f700000 Sectors]",
+						"Non Coerced size" : "16.370 TB [0x82f700000 Sectors]",
+						"Device Speed" : "12.0Gb/s",
+						"Link Speed" : "12.0Gb/s",
+						"Write Cache" : "Enabled",
+						"Logical Sector Size" : "512B",
+						"Physical Sector Size" : "4 KB",
+						"Connector Name" : "C0.0 & C0.1 "
+					},
+					"Drive /c0/e251/s1 Policies/Settings" : {
+						"Drive position" : "DriveGroup:0, Span:0, Row:0",
+						"Enclosure position" : "1",
+						"Connected Port Number" : "0(path0) ",
+						"Sequence Number" : 2,
+						"Commissioned Spare" : "No",
+						"Emergency Spare" : "No",
+						"Last Predictive Failure Event Sequence Number" : 0,
+						"Successful diagnostics completion on" : "N/A",
+						"FDE Type" : "None",
+						"SED Capable" : "No",
+						"SED Enabled" : "No",
+						"Secured" : "No",
+						"Cryptographic Erase Capable" : "No",
+						"Sanitize Support" : "OverWrite",
+						"Locked" : "No",
+						"Needs EKM Attention" : "No",
+						"PI Eligible" : "No",
+						"Certified" : "No",
+						"Wide Port Capable" : "No",
+						"Unmap capable" : "No",
+						"Unmap capable for LDs" : "No",
+						"Multipath" : "No",
+						"Port Information" : [
+							{
+								"Port" : 0,
+								"Status" : "Active",
+								"Linkspeed" : "12.0Gb/s",
+								"SAS address" : "0x5000000000000001"
+							},
+							{
+								"Port" : 1,
+								"Status" : "Active",
+								"Linkspeed" : "12.0Gb/s",
+								"SAS address" : "0x5000000000000001"
+							}
+						]
+					}
+				},
+				"Drive /c0/e251/s2" : [
+					{
+						"EID:Slt" : "251:2",
+						"DID" : 5,
+						"State" : "Onln",
+						"DG" : 1,
+						"Size" : "16.370 TB",
+						"Intf" : "SAS",
+						"Med" : "HDD",
+						"SED" : "N",
+						"PI" : "N",
+						"SeSz" : "512B",
+						"Model" : "ST18000NM000D   ",
+						"Sp" : "U",
+						"Type" : "-"
+					}
+				],
+				"Drive /c0/e251/s2 - Detailed Information" : {
+					"Drive /c0/e251/s2 State" : {
+						"Shield Counter" : 0,
+						"Media Error Count" : 0,
+						"Other Error Count" : 0,
+						"Drive Temperature" : " 32C (89.60 F)",
+						"Predictive Failure Count" : 0,
+						"S.M.A.R.T alert flagged by drive" : "No"
+					},
+					"Drive /c0/e251/s2 Device attributes" : {
+						"SN" : "EXST180002    ",
+						"Manufacturer Id" : "SEAGATE ",
+						"Model Number" : "ST18000NM000D   ",
+						"NAND Vendor" : "NA",
+						"WWN" : "5000000000000002",
+						"Firmware Revision" : "E003",
+						"Firmware Release Number" : "N/A",
+						"Raw size" : "16.371 TB [0x82f800000 Sectors]",
+						"Coerced size" : "16.370 TB [0x82f700000 Sectors]",
+						"Non Coerced size" : "16.370 TB [0x82f700000 Sectors]",
+						"Device Speed" : "12.0Gb/s",
+						"Link Speed" : "12.0Gb/s",
+						"Write Cache" : "Enabled",
+						"Logical Sector Size" : "512B",
+						"Physical Sector Size" : "4 KB",
+						"Connector Name" : "C0.0 & C0.1 "
+					},
+					"Drive /c0/e251/s2 Policies/Settings" : {
+						"Drive position" : "DriveGroup:1, Span:0, Row:0",
+						"Enclosure position" : "0",
+						"Connected Port Number" : "0(path0) ",
+						"Sequence Number" : 2,
+						"Commissioned Spare" : "No",
+						"Emergency Spare" : "No",
+						"Last Predictive Failure Event Sequence Number" : 0,
+						"Successful diagnostics completion on" : "N/A",
+						"FDE Type" : "None",
+						"SED Capable" : "No",
+						"SED Enabled" : "No",
+						"Secured" : "No",
+						"Cryptographic Erase Capable" : "No",
+						"Sanitize Support" : "OverWrite",
+						"Locked" : "No",
+						"Needs EKM Attention" : "No",
+						"PI Eligible" : "No",
+						"Certified" : "No",
+						"Wide Port Capable" : "No",
+						"Unmap capable" : "No",
+						"Unmap capable for LDs" : "No",
+						"Multipath" : "No",
+						"Port Information" : [
+							{
+								"Port" : 0,
+								"Status" : "Active",
+								"Linkspeed" : "12.0Gb/s",
+								"SAS address" : "0x5000000000000002"
+							},
+							{
+								"Port" : 1,
+								"Status" : "Active",
+								"Linkspeed" : "12.0Gb/s",
+								"SAS address" : "0x5000000000000002"
+							}
+						]
+					}
+				},
+				"Drive /c0/e251/s3" : [
+					{
+						"EID:Slt" : "251:3",
+						"DID" : 6,
+						"State" : "Onln",
+						"DG" : 2,
+						"Size" : "16.370 TB",
+						"Intf" : "SAS",
+						"Med" : "HDD",
+						"SED" : "N",
+						"PI" : "N",
+						"SeSz" : "512B",
+						"Model" : "ST18000NM000D   ",
+						"Sp" : "U",
+						"Type" : "-"
+					}
+				],
+				"Drive /c0/e251/s3 - Detailed Information" : {
+					"Drive /c0/e251/s3 State" : {
+						"Shield Counter" : 0,
+						"Media Error Count" : 0,
+						"Other Error Count" : 0,
+						"Drive Temperature" : " 32C (89.60 F)",
+						"Predictive Failure Count" : 0,
+						"S.M.A.R.T alert flagged by drive" : "No"
+					},
+					"Drive /c0/e251/s3 Device attributes" : {
+						"SN" : "EXST180003    ",
+						"Manufacturer Id" : "SEAGATE ",
+						"Model Number" : "ST18000NM000D   ",
+						"NAND Vendor" : "NA",
+						"WWN" : "5000000000000003",
+						"Firmware Revision" : "E003",
+						"Firmware Release Number" : "N/A",
+						"Raw size" : "16.371 TB [0x82f800000 Sectors]",
+						"Coerced size" : "16.370 TB [0x82f700000 Sectors]",
+						"Non Coerced size" : "16.370 TB [0x82f700000 Sectors]",
+						"Device Speed" : "12.0Gb/s",
+						"Link Speed" : "12.0Gb/s",
+						"Write Cache" : "Enabled",
+						"Logical Sector Size" : "512B",
+						"Physical Sector Size" : "4 KB",
+						"Connector Name" : "C0.0 & C0.1 "
+					},
+					"Drive /c0/e251/s3 Policies/Settings" : {
+						"Drive position" : "DriveGroup:2, Span:0, Row:0",
+						"Enclosure position" : "0",
+						"Connected Port Number" : "0(path0) ",
+						"Sequence Number" : 2,
+						"Commissioned Spare" : "No",
+						"Emergency Spare" : "No",
+						"Last Predictive Failure Event Sequence Number" : 0,
+						"Successful diagnostics completion on" : "N/A",
+						"FDE Type" : "None",
+						"SED Capable" : "No",
+						"SED Enabled" : "No",
+						"Secured" : "No",
+						"Cryptographic Erase Capable" : "No",
+						"Sanitize Support" : "OverWrite",
+						"Locked" : "No",
+						"Needs EKM Attention" : "No",
+						"PI Eligible" : "No",
+						"Certified" : "No",
+						"Wide Port Capable" : "No",
+						"Unmap capable" : "No",
+						"Unmap capable for LDs" : "No",
+						"Multipath" : "No",
+						"Port Information" : [
+							{
+								"Port" : 0,
+								"Status" : "Active",
+								"Linkspeed" : "12.0Gb/s",
+								"SAS address" : "0x5000000000000003"
+							},
+							{
+								"Port" : 1,
+								"Status" : "Active",
+								"Linkspeed" : "12.0Gb/s",
+								"SAS address" : "0x5000000000000003"
+							}
+						]
+					}
+				}
+			}
+		}
+	]
+}
+

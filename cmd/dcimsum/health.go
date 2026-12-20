@@ -85,6 +85,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	ack := fs.Int64("ack", 0, "say that the fault with this id is known")
 	unack := fs.Int64("unack", 0, "take that back for the fault with this id")
 	note := fs.String("note", "", "with --ack: what is being done about it")
+	ofView := viewFlag(fs, "issues")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -110,7 +111,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "%s: %s, %s %s\n", word, visible(got.Device), visible(got.Code), visible(got.what()))
 		return nil
 	}
-	q := url.Values{"limit": {"1000"}}
+	q := url.Values{}
 	for k, v := range map[string]string{"q": strings.Join(text, " "), "level": *level, "code": *code} {
 		if v != "" {
 			q.Set(k, v)
@@ -122,6 +123,10 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	if *unknown {
 		q.Set("acked", "no")
 	}
+	if q, _, err = ofView(c, q); err != nil {
+		return err
+	}
+	q.Set("limit", "1000")
 	list := []issue{}
 	for {
 		var page struct {

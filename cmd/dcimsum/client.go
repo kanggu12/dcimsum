@@ -459,6 +459,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	narrow := deviceFlags(fs)
 	health := fs.String("health", "", "only devices in this state: ok, warning, critical or unknown")
+	ofView := viewFlag(fs, "devices")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -477,6 +478,9 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
+	}
+	if q, _, err = ofView(c, q); err != nil {
+		return err
 	}
 	list, err := c.listDevices(q)
 	if err != nil {

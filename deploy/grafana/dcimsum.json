@@ -785,65 +785,69 @@
                         "text": "RAID degraded",
                         "index": 5
                       },
+                      "raid_controller": {
+                        "text": "RAID controller fault",
+                        "index": 6
+                      },
                       "psu": {
                         "text": "Power supply fault",
-                        "index": 6
+                        "index": 7
                       },
                       "gpu_lost": {
                         "text": "GPU not detected",
-                        "index": 7
+                        "index": 8
                       },
                       "gpu_ecc": {
                         "text": "GPU ECC errors",
-                        "index": 8
+                        "index": 9
                       },
                       "gpu_link": {
                         "text": "GPU PCIe lanes reduced",
-                        "index": 9
+                        "index": 10
                       },
                       "sensor": {
                         "text": "Sensor over threshold",
-                        "index": 10
+                        "index": 11
                       },
                       "bmc_health": {
                         "text": "BMC reports a fault",
-                        "index": 11
+                        "index": 12
                       },
                       "inlet": {
                         "text": "High inlet temperature",
-                        "index": 12
+                        "index": 13
                       },
                       "gpu_temp": {
                         "text": "High GPU temperature",
-                        "index": 13
+                        "index": 14
                       },
                       "filesystem": {
                         "text": "Low disk space",
-                        "index": 14
+                        "index": 15
                       },
                       "memory": {
                         "text": "Low memory",
-                        "index": 15
+                        "index": 16
                       },
                       "link": {
                         "text": "Port link down",
-                        "index": 16
+                        "index": 17
                       },
                       "ib_port": {
                         "text": "InfiniBand port inactive",
-                        "index": 17
+                        "index": 18
                       },
                       "service": {
                         "text": "Service failed",
-                        "index": 18
+                        "index": 19
                       },
                       "certificate": {
                         "text": "Certificate expiry",
-                        "index": 19
+                        "index": 20
                       },
                       "clock": {
                         "text": "Clock drift",
-                        "index": 20
+                        "index": 21
                       }
                     }
                   }

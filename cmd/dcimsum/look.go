@@ -4,6 +4,7 @@ package main
 // as the API gives them, for scripts. Each is the twin of a page of the web interface.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -453,7 +454,7 @@ func macsCmd(args []string, stdout, stderr io.Writer) error {
 func linksCmd(args []string, stdout, stderr io.Writer) error {
 	l := newLook("links", stdout, stderr)
 	record := l.Bool("record", false, "record a cable for each link listed")
-	kind := l.String("kind", "copper", "with --record: copper, fiber, dac, aoc, infiniband, power or other")
+	kind := l.String("kind", "", "with --record: copper (the default), fiber, dac, aoc, infiniband, power or other; a link over InfiniBand is recorded as one unless this says something else")
 	dev := l.String("device", "", "only the links of this device")
 	by := l.String("by", "", "lldp or mac: only the links that LLDP sees, or only those that just a switch's MAC table tells")
 	text, err := parseFlags(l.FlagSet, args)
@@ -493,6 +494,7 @@ func linksCmd(args []string, stdout, stderr io.Writer) error {
 		CableID int64    `json:"cable_id"`
 		Both    bool     `json:"both"`
 		By      string   `json:"by"`
+		Medium  string   `json:"medium"`
 	}
 	all, err := readAs[link](items)
 	if err != nil {
@@ -512,9 +514,12 @@ func linksCmd(args []string, stdout, stderr io.Writer) error {
 			pairs := make([]map[string]any, n)
 			for i, x := range rest[:n] {
 				pairs[i] = map[string]any{"a": map[string]any{"device_id": x.A.DeviceID, "port": x.A.Port}, "b": map[string]any{"device_id": x.B.DeviceID, "port": x.B.Port}}
+				if *kind == "" && x.Medium == "infiniband" {
+					pairs[i]["kind"] = x.Medium
+				}
 			}
 			var done struct{ Created, Completed int }
-			if _, err := c.do(http.MethodPost, "/cables/connect", map[string]any{"kind": *kind, "links": pairs}, &done); err != nil {
+			if _, err := c.do(http.MethodPost, "/cables/connect", map[string]any{"kind": cmp.Or(*kind, "copper"), "links": pairs}, &done); err != nil {
 				return fmt.Errorf("%d cables recorded before this: %w", created+completed, err)
 			}
 			created, completed, rest = created+done.Created, completed+done.Completed, rest[n:]
@@ -537,6 +542,9 @@ func linksCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		if x.Both {
 			note = "seen from both ends"
+		}
+		if x.Medium == "infiniband" {
+			note = strings.TrimSuffix("InfiniBand, "+note, ", ")
 		}
 		if x.CableID != 0 {
 			note = strings.TrimPrefix(note+", a cable with one end on record", ", ")

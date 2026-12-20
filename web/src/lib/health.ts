@@ -14,13 +14,13 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "power_off", "drive", "array", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
+  "ssh", "bmc", "snmp", "power_off", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
   "service", "certificate", "clock",
 ] as const;
 
 // The tab of a device that shows what a fault is about.
 const tabs: Record<string, string> = {
-  ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
+  ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware",
 };
 // A switch or a PDU has no BMC: what one would say of its fans and temperatures it says over SNMP,
@@ -35,6 +35,9 @@ const rowsOfFaults: Record<string, string[]> = {
   "storage.smart": ["drive"],
   "bmc.drives": ["drive"],
   "storage.arrays": ["array"],
+  "storage.raid_controllers": ["raid_controller"],
+  "storage.raid_arrays": ["array"],
+  "storage.raid_disks": ["drive"],
   "bmc.psus": ["psu"],
   "bmc.sensors": ["sensor"],
   "snmp.sensors": ["sensor"],
@@ -91,6 +94,8 @@ export function faultName(t: Translate, code: string): string {
   return v === k ? code.replaceAll("_", " ") : v;
 }
 
+const driveWords = new Set(["smart", "pending", "wear", "failed", "offline", "predicted"]);
+
 // faultDetail is the rest of it: which part, and how bad. Pieces that are names or numbers of the
 // machine itself come back apart from the words, as they are set in another face.
 export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: string; text: string } {
@@ -107,7 +112,8 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       break;
     }
     case "drive":
-      text = i.detail === "smart" ? say("drive.smart") : i.detail === "pending" ? say("drive.pending", { n: i.value ?? 0 }) : i.detail === "wear" ? say("drive.wear", { value }) : i.detail;
+      // What the disk or its controller says of it, or its model from a BMC that says no more.
+      text = driveWords.has(i.detail) ? say(`drive.${i.detail}`, { n: i.value ?? 0, value }) : i.detail;
       break;
     case "array":
       text = i.detail === "rebuilding" ? say("array.rebuilding", { value }) : say(`array.${i.detail}`);
@@ -121,6 +127,9 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       break;
     case "gpu_link":
       text = say("gpu_link.width", { now: `x${i.value ?? "?"}`, full: i.detail });
+      break;
+    case "raid_controller":
+      text = say(`raid_controller.${i.detail}`);
       break;
     case "certificate":
       text = say(`certificate.${i.detail}`, { n: i.value ?? 0 });

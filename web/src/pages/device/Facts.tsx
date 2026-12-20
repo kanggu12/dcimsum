@@ -1,7 +1,7 @@
 // Facts drawn from the catalog: each group a section, single values as names and values, table
 // facts as tables with the catalog's columns. A fact that could not be read stays in its place
 // with why, so a gap is never mistaken for "nothing there".
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import type { S } from "../../api/client";
@@ -19,11 +19,14 @@ import {
   tableColumns,
   toneOf,
   valueText,
+  withUnit,
   type CatalogFact,
   type Row,
+  type Translate,
 } from "../../lib/facts";
 import { rowAt } from "../../lib/health";
 import { inOrder } from "../../lib/text";
+import { mounts, volumesUnder, type Volume } from "../../lib/volumes";
 import { looks, type Extra } from "./looks";
 import { Pairs, Section } from "./parts";
 
@@ -33,7 +36,7 @@ type Facts = S["DeviceFacts"];
 // identity of a part (maker, model, serial) before its details. Keys not listed keep the order
 // of their names after the listed ones. Of the tables, what is wrong or moving comes before the
 // long lists of what is there.
-const prefixes = ["system.", "os.", "chassis.", "baseboard.", "bios.", "cpu.", "memory.", "gpu.count", "gpu.driver_version", "gpu.state", "gpu.", "uptime.", "load.avg_1m", "load.avg_5m", "load.avg_15m", "kernel.release", "kernel.version", "kernel.arch", "kernel.cmdline", "time.", "security.", "ssh.", "services.failed", "containers.", "processes.", "ports.", "tls.", "services.", "cron.", "kernel.errors", "config.", "storage.filesystems", "storage.arrays", "storage.disks", "storage.smart", "sensors", "psus", "drives", "nics", "sel"];
+const prefixes = ["system.", "os.", "chassis.", "baseboard.", "bios.", "cpu.", "memory.", "gpu.count", "gpu.driver_version", "gpu.cuda_version", "gpu.cuda_toolkits", "gpu.state", "gpu.", "uptime.", "load.avg_1m", "load.avg_5m", "load.avg_15m", "kernel.release", "kernel.version", "kernel.arch", "kernel.cmdline", "time.", "security.", "ssh.", "services.failed", "sessions.", "containers.", "processes.", "ports.", "tls.", "services.", "cron.", "kernel.errors", "config.", "storage.filesystems", "storage.arrays", "storage.raid_controllers", "storage.raid_arrays", "storage.raid_disks", "storage.disks", "storage.smart", "sensors", "psus", "drives", "nics", "sel"];
 const leaves = ["manufacturer", "vendor", "product", "model", "name", "serial", "version"];
 
 function rank(list: string[], i: number) {
@@ -131,7 +134,9 @@ export function FactSections({
     const entries = catalog.filter((c) => c.group === g && !moot(c) && !skip?.has(c.key) && !last.includes(c.key) && !(g !== "bmc" && paired.has(c.key)) && (values.has(c.key) || missing.has(c.key))).sort(factOrder);
     if (entries.length === 0) continue;
     const singles = entries.filter((c) => c.type !== "table");
-    const tables = entries.filter((c) => c.type === "table");
+    // A disk's partitions stand under it in the table of disks.
+    const withDisks = (c: CatalogFact) => c.key === "storage.volumes" && rowsOf(values.get("storage.disks")?.value).length > 0;
+    const tables = entries.filter((c) => c.type === "table" && !withDisks(c) && !spared(c.key, values, missing));
     const own = splitTables ? [] : tables;
     if (singles.length > 0 || own.length > 0)
       sections.push(
@@ -176,7 +181,7 @@ export function FactSections({
           />
         )}
         {own.map((c) => (
-          <FactTable key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} first={singles.length === 0 && c === own[0]} />
+          <FactTable key={c.key} fact={c} value={values.get(c.key)?.value} volumes={c.key === "storage.disks" ? values.get("storage.volumes")?.value : undefined} missing={missing.get(c.key)?.reason} first={singles.length === 0 && c === own[0]} />
         ))}
       </Section>,
       );
@@ -187,6 +192,14 @@ export function FactSections({
   for (const c of catalog.filter((c) => last.includes(c.key) && (values.has(c.key) || missing.has(c.key))))
     sections.push(<TableSection key={c.key} fact={c} value={values.get(c.key)?.value} missing={missing.get(c.key)?.reason} />);
   return <>{sections}</>;
+}
+
+// spared tells whether a table is one that most machines have nothing for, and this one neither.
+function spared(key: string, values: Map<string, { value?: unknown }>, missing: Map<string, { reason: string }>): boolean {
+  const rare = looks[key]?.rare;
+  if (!rare) return false;
+  if (values.has(key)) return rowsOf(values.get(key)?.value).length === 0;
+  return typeof rare === "string" && missing.get(key)?.reason === missing.get(rare)?.reason;
 }
 
 // BmcTag marks a value the BMC gave, in a group the operating system also fills.
@@ -228,7 +241,8 @@ type Shown = { key: string; label: string; numeric: boolean; col?: S["CatalogCol
 
 // FactTable is a table fact: the catalog's columns, less any that are empty in every row, with
 // what the table's look adds. A press on a column's name orders the rows by it.
-export function FactTable({ fact, value, missing, first, bare }: { fact: CatalogFact; value: unknown; missing?: string; first?: boolean; bare?: boolean }) {
+// With volumes, a disk has what is on it under its row, and where that is mounted in a column.
+export function FactTable({ fact, value, volumes, missing, first, bare }: { fact: CatalogFact; value: unknown; volumes?: unknown; missing?: string; first?: boolean; bare?: boolean }) {
   const { t, locale } = useT();
   const look = looks[fact.key] ?? {};
   const [all, setAll] = useState(false);
@@ -236,6 +250,17 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
   const [open, setOpen] = useState<number | null>(null);
   const given = rowsOf(value);
   const { columns, rowUnit } = tableColumns(fact);
+  const trees = useMemo(() => new Map(volumes ? rowsOf(value).map((r) => [String(r.name), volumesUnder(volumes, String(r.name))]) : []), [value, volumes]);
+  // A few partitions are in sight at once; with many disks each is opened on its own.
+  const few = [...trees.values()].reduce((n, v) => n + v.length, 0) <= FEW;
+  const [turned, setTurned] = useState<Set<string>>(new Set());
+  const unfolded = (disk: string) => few !== turned.has(disk);
+  const turn = (disk: string) =>
+    setTurned((cur) => {
+      const n = new Set(cur);
+      if (!n.delete(disk)) n.add(disk);
+      return n;
+    });
   // A VLAN's number is its name: it stands at the left, as names do.
   const number = (type: string, key = "") => (type === "integer" || type === "number") && key !== "vlan";
   // A column nobody filled in (a BMC that gives no thresholds) is left out.
@@ -243,9 +268,18 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
   const same = (k: string) => k !== fact.identity && !!fact.identity && given.length > 1 && given.every((r) => r[k] === r[fact.identity!]);
   const filled = columns.filter((c) => c.key !== look.unfold && !same(c.key) && given.some((r) => r[c.key] !== null && r[c.key] !== undefined && r[c.key] !== ""));
   const shown: Shown[] = [];
+  const mounted: Extra = {
+    key: "mounted", after: "size_bytes", label: (t) => t("factcol.mount"),
+    cell: (r) => {
+      const at = mounts(trees.get(String(r.name)) ?? []);
+      // What is under the row says the same, with more.
+      return at.length && !unfolded(String(r.name)) ? <span className="mono" title={at.join(", ")}>{at.slice(0, 3).join(", ")}{at.length > 3 ? ` +${at.length - 3}` : ""}</span> : "";
+    },
+  };
+  const extras = [...(look.extra ?? []), ...([...trees.values()].some((v) => v.length) ? [mounted] : [])];
   for (const c of filled) {
-    if (!look.hide?.includes(c.key)) shown.push({ key: c.key, label: columnLabel(t, c.key), numeric: number(c.type, c.key), col: c });
-    for (const x of look.extra ?? []) if (x.after === c.key) shown.push({ key: x.key, label: x.label(t), numeric: !!x.numeric, extra: x });
+    if (!look.hide?.includes(c.key)) shown.push({ key: c.key, label: look.label?.[c.key] ? t(look.label[c.key]!) : columnLabel(t, c.key), numeric: number(c.type, c.key), col: c });
+    for (const x of extras) if (x.after === c.key) shown.push({ key: x.key, label: x.label(t), numeric: !!x.numeric, extra: x });
   }
   // How a part is stands beside its name: on a phone the columns after that are past the edge.
   const state = shown.findIndex((c) => /^(health|status|state|severity)$/.test(c.key));
@@ -328,7 +362,9 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
                 <Fragment key={fact.identity && r[fact.identity] !== undefined ? String(r[fact.identity]) : i}>
                   <tr ref={i === firstMarked ? marked : undefined} className={`${look.none?.(r) ? "text-ink-3" : ""} ${marks?.(r) ? "row-marked" : ""}`}>
                     {shown.map((c) =>
-                      look.none?.(r) && c.key === "size_bytes" ? (
+                      trees.size > 0 && c.key === "name" ? (
+                        <DiskName key={c.key} name={String(r.name)} any={!!trees.get(String(r.name))?.length} open={unfolded(String(r.name))} turn={turn} />
+                      ) : look.none?.(r) && c.key === "size_bytes" ? (
                         <td key={c.key} className="num">
                           {t("look.none")}
                         </td>
@@ -348,6 +384,7 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
                       </td>
                     )}
                   </tr>
+                  {unfolded(String(r.name)) && trees.get(String(r.name))?.map((v, n) => <VolumeRow key={`${v.name} ${n}`} v={v} shown={shown} />)}
                   {look.unfold && open === i && (
                     <tr>
                       <td colSpan={shown.length + 1} className="!p-0 !whitespace-normal">
@@ -367,6 +404,66 @@ export function FactTable({ fact, value, missing, first, bare }: { fact: Catalog
         </button>
       )}
     </div>
+  );
+}
+
+// As many partitions as are in sight to begin with.
+const FEW = 8;
+
+// DiskName is the name of a disk with the press that opens what is on it.
+function DiskName({ name, any, open, turn }: { name: string; any: boolean; open: boolean; turn: (disk: string) => void }) {
+  const { t } = useT();
+  return (
+    <td>
+      {any ? (
+        // On the line the rest of the row is written on: centered, the name stood 2 px over it.
+        <button type="button" className="-ml-1 inline-flex items-baseline gap-1 hover:text-ink" aria-expanded={open} aria-label={t("detail.volumes.of", { name })} onClick={() => turn(name)}>
+          <ChevronRight size={14} aria-hidden="true" className={`flex-none translate-y-0.5 text-ink-3 transition-transform ${open ? "rotate-90" : ""}`} />
+          <span className="mono">{name}</span>
+        </button>
+      ) : (
+        // Under the names that have the press before them.
+        <span className="mono pl-3.5">{name}</span>
+      )}
+    </td>
+  );
+}
+
+// volumeType is what lsblk calls a volume, in words: part, lvm, crypt, raid1. One it has a word for
+// that is not here keeps it; a file system straight on the disk has none.
+function volumeType(t: Translate, type: string): string {
+  if (type === "disk") return "";
+  if (type === "part") return t("volume.part");
+  if (type === "crypt") return t("volume.crypt");
+  return type.replace(/^raid(\d+)$/, "RAID $1").replace(/^lvm$/, "LVM");
+}
+
+// VolumeRow is a partition or a volume in the columns of the disk it is on: its name, its size and
+// where it is mounted, and in the first column of words what it is.
+function VolumeRow({ v, shown }: { v: Volume; shown: Shown[] }) {
+  const { t, locale } = useT();
+  const what = [volumeType(t, v.type), v.fstype, v.label].filter(Boolean).join(" ");
+  const words = shown.find((c) => c.key === "model")?.key;
+  return (
+    <tr className="text-ink-2">
+      {shown.map((c) => (
+        <td key={c.key} className={c.numeric ? "num tabular-nums" : ""}>
+          {c.key === "name" ? (
+            <span className="inline-flex items-baseline gap-2" style={{ paddingLeft: 14 + v.depth * 16 }}>
+              <span data-drawing aria-hidden="true" className="h-2.5 w-2 flex-none -translate-y-[3px] border-b border-l border-line-2" />
+              <span className="mono">{v.name}</span>
+              {!words && what}
+            </span>
+          ) : c.key === words ? (
+            what
+          ) : c.key === "size_bytes" && v.size !== null ? (
+            withUnit(locale, v.size, "bytes")
+          ) : c.key === "mounted" ? (
+            <span className="mono">{v.mount}</span>
+          ) : null}
+        </td>
+      ))}
+    </tr>
   );
 }
 

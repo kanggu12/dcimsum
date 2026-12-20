@@ -5,7 +5,7 @@ import { Power, PowerOff, RotateCcw, RotateCw, Unplug, type LucideIcon } from "l
 import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
-import { useT } from "../i18n";
+import { ago, useT } from "../i18n";
 import { Confirm, useToast } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
 import { hasBMC, useOrderWords } from "./PowerWords";
@@ -44,6 +44,55 @@ function useApart(several: boolean) {
   return Number(q.data?.items.find((s) => s.key === "power.stagger_sec")?.value) || 0;
 }
 
+// Orders that end the work of whoever is signed in.
+const ends = new Set<Action>(["shutdown", "restart", "force_off", "force_restart"]);
+
+// useSignedIn is who was signed in to the devices when they were last collected. The menu asks for
+// it already, as for the time between two starts.
+function useSignedIn(devices: S["Device"][]) {
+  const ids = devices.map((d) => d.id);
+  const q = useQuery({
+    queryKey: ["power", "signed-in", ids],
+    queryFn: () => call(api.POST("/power/signed-in", { body: { device_ids: ids } })),
+    enabled: ids.length > 0,
+    staleTime: 15_000,
+  });
+  return q.data?.items;
+}
+
+// SignedIn says how many people an order would cut off, and who: for one device also that there is
+// nobody, for several which of them have someone.
+function SignedIn({ devices }: { devices: S["Device"][] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const told = useSignedIn(devices);
+  if (!told?.length) return null;
+  const at = (x: S["SignedIn"]) => ago(ctx, x.observed_at);
+  const busy = told.filter((x) => x.users.length > 0);
+  if (devices.length === 1) {
+    const x = told[0]!;
+    return x.users.length === 0 ? (
+      <p>{t("power.signed_in.none", { at: at(x) })}</p>
+    ) : (
+      <p className="text-ink">
+        {t("power.signed_in", { n: x.users.length, at: at(x) })} <span className="mono break-words">{x.users.join(", ")}</span>
+      </p>
+    );
+  }
+  // Nobody on any of those that were read: said with the oldest of the readings.
+  if (busy.length === 0) return <p>{t("power.signed_in.none_n", { n: told.length, at: at(told.reduce((a, b) => (a.observed_at < b.observed_at ? a : b))) })}</p>;
+  const name = new Map(devices.map((d) => [d.id, d.name]));
+  // The reading that is the furthest back says how far the whole sentence can be trusted.
+  const oldest = busy.reduce((a, b) => (a.observed_at < b.observed_at ? a : b));
+  return (
+    <p className="text-ink">
+      {t("power.signed_in_n", { n: busy.length, at: at(oldest) })}{" "}
+      {busy.slice(0, NAMED).map((x) => t("power.signed_in.of", { name: name.get(x.device_id) ?? "", n: x.users.length })).join(", ")}
+      {busy.length > NAMED && <span className="text-ink-2"> {t("power.more", { n: busy.length - NAMED })}</span>}
+    </p>
+  );
+}
+
 // useGive sends an order and follows it: what became of it is told wherever the person is by then.
 export function useGive() {
   const { t } = useT();
@@ -74,6 +123,7 @@ export function PowerMenu({ devices, onDone, className, iconClass }: { devices: 
   const open = useOpenOrder(one?.id ?? 0, !!one);
   const able = devices.filter(hasBMC);
   useApart(able.length > 1);
+  useSignedIn(able);
   return (
     <>
       <MoreMenu
@@ -124,6 +174,7 @@ export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone }: 
               {n > NAMED && <span className="text-ink-2"> {t("power.more", { n: n - NAMED })}</span>}
             </p>
           )}
+          {ends.has(action) && <SignedIn devices={devices} />}
           {notes.map((x, i) => (
             <p key={i}>{x}</p>
           ))}

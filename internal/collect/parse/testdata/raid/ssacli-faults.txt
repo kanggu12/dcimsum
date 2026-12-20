@@ -1,0 +1,196 @@
+
+Smart Array P420i in Slot 0 (Embedded)
+   Bus Interface: PCI
+   Slot: 0
+   Serial Number: EXHP420001
+   Cache Serial Number: EXHP420002
+   RAID 6 (ADG) Status: Enabled
+   Controller Status: OK
+   Hardware Revision: B
+   Firmware Version: 8.32
+   Rebuild Priority: Medium
+   Cache Board Present: True
+   Cache Status: Temporarily Disabled
+   Cache Status Details: The cache is disabled as its battery or capacitor has failed.
+   Cache Ratio: 10% Read / 90% Write
+   Total Cache Size: 1024 MB
+   Battery/Capacitor Count: 1
+   Battery/Capacitor Status: Failed (Replace Batteries)
+   SATA NCQ Supported: True
+   Controller Temperature (C): 81
+   Cache Module Temperature (C): 34
+   Number of Ports: 2 Internal only
+   Driver Name: hpsa
+   PCI Address (Domain:Bus:Device.Function): 0000:02:00.0
+   Sensor ID: 0
+      Location: Capacitor
+      Current Value (C): 25
+
+   Array: A
+      Interface Type: SAS
+      Unused Space: 0  MB
+      Status: Failed Physical Drive
+      Array Type: Data
+
+      One of the drives on this array have failed or has been removed.
+
+      Logical Drive: 1
+         Size: 558.7 GB
+         Fault Tolerance: 1
+         Status: Interim Recovery Mode
+         Caching:  Enabled
+         Disk Name: /dev/sda
+         Mount Points: /boot 500 MB
+         OS Status: LOCKED
+         Logical Drive Label: boot
+         Mirror Group 0:
+            physicaldrive 1I:1:1 (port 1I:box 1:bay 1, SAS, 600 GB, OK)
+         Mirror Group 1:
+            physicaldrive 1I:1:2 (port 1I:box 1:bay 2, SAS, 600 GB, Failed)
+         Drive Type: Data
+
+      physicaldrive 1I:1:1
+         Port: 1I
+         Box: 1
+         Bay: 1
+         Status: OK
+         Drive Type: Data Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0001
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 31
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+
+      physicaldrive 1I:1:2
+         Port: 1I
+         Box: 1
+         Bay: 2
+         Status: Failed
+         Drive Type: Data Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0002
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 32
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+
+
+   Array: B
+      Interface Type: SAS
+      Unused Space: 0  MB
+      Status: OK
+      Array Type: Data
+
+      Logical Drive: 2
+         Size: 1.1 TB
+         Fault Tolerance: 5
+         Status: Recovering, 23% complete
+         Caching:  Enabled
+         Disk Name: /dev/sdb
+         Logical Drive Label: data
+         Drive Type: Data
+
+      physicaldrive 1I:1:3
+         Port: 1I
+         Box: 1
+         Bay: 3
+         Status: OK
+         Drive Type: Data Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0003
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 33
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+
+      physicaldrive 1I:1:4
+         Port: 1I
+         Box: 1
+         Bay: 4
+         Status: Rebuilding
+         Drive Type: Data Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0004
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 34
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+
+      physicaldrive 1I:1:5
+         Port: 1I
+         Box: 1
+         Bay: 5
+         Status: Predictive Failure
+         Drive Type: Data Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0005
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 35
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+
+      physicaldrive 1I:1:6
+         Port: 1I
+         Box: 1
+         Bay: 6
+         Status: OK
+         Drive Type: Spare Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0006
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 36
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+
+
+   unassigned
+
+      physicaldrive 1I:1:7
+         Port: 1I
+         Box: 1
+         Bay: 7
+         Status: OK
+         Drive Type: Unassigned Drive
+         Interface Type: SAS
+         Size: 600 GB
+         Native Block Size: 512
+         Rotational Speed: 10000
+         Firmware Revision: HPD2
+         Serial Number: EXSAS0007
+         Model: HP      EG0600FBDSR
+         Current Temperature (C): 37
+         Maximum Temperature (C): 45
+         PHY Count: 2
+         PHY Transfer Rate: 6.0Gbps, Unknown
+

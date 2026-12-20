@@ -16,14 +16,14 @@ import (
 var faultNames = map[string]map[string]string{
 	"en": {
 		"ssh": "No SSH response", "bmc": "BMC collection failed", "snmp": "No SNMP response", "power_off": "Powered off", "drive": "Disk fault",
-		"array": "RAID degraded", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
+		"array": "RAID degraded", "raid_controller": "RAID controller fault", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
 		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "memory": "Low memory",
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
 	},
 	"ko": {
 		"ssh": "SSH 응답 없음", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
-		"array": "RAID 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
+		"array": "RAID 이상", "raid_controller": "RAID 컨트롤러 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
@@ -35,7 +35,9 @@ var faultNames = map[string]map[string]string{
 var detailWords = map[string]map[string]string{
 	"en": {
 		"drive.smart": "SMART self-check failed", "drive.pending": "{n} unreadable sectors", "drive.pending_one": "1 unreadable sector",
-		"drive.wear": "{value} of lifetime used", "array.degraded": "disk missing", "array.inactive": "inactive",
+		"drive.wear": "{value} of lifetime used", "array.degraded": "disk missing", "array.inactive": "inactive", "array.failed": "failed",
+		"drive.failed": "failed", "drive.offline": "taken offline", "drive.predicted": "failure predicted",
+		"raid_controller.battery_failed": "battery failed", "raid_controller.battery_degraded": "battery degraded", "raid_controller.health": "reported by the controller",
 		"array.rebuilding": "rebuilding, {value}", "gpu_lost.n": "{n} missing from the driver",
 		"gpu_lost.n_one": "1 missing from the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
 		"gpu_link.width": "{now} of {full} lanes", "clock.off": "off by {value}", "clock.unsynced": "not synchronized",
@@ -43,8 +45,11 @@ var detailWords = map[string]map[string]string{
 	},
 	"ko": {
 		"drive.smart": "SMART 자체 검사 실패", "drive.pending": "읽을 수 없는 섹터 {n}개", "drive.wear": "수명 사용률 {value}",
-		"array.degraded": "디스크 누락", "array.inactive": "비활성", "array.rebuilding": "재구성 중 {value}",
-		"gpu_lost.n": "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full}레인 중 {now}레인",
+		"array.degraded": "디스크 누락", "array.inactive": "비활성", "array.failed": "실패",
+		"drive.failed": "실패", "drive.offline": "분리됨", "drive.predicted": "장애 예측됨",
+		"raid_controller.battery_failed": "배터리 이상", "raid_controller.battery_degraded": "배터리 성능 저하", "raid_controller.health": "컨트롤러 자체 진단",
+		"array.rebuilding": "재구성 중 {value}",
+		"gpu_lost.n":       "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full}레인 중 {now}레인",
 		"clock.off": "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
 	},
 }
@@ -147,7 +152,7 @@ func faultDetail(lang string, i *model.Issue) string {
 			return v
 		}
 		return i.Detail
-	case "drive", "array", "certificate":
+	case "drive", "array", "raid_controller", "certificate":
 		return known(i.Code + "." + i.Detail)
 	case "gpu_lost":
 		// With the slots of those that are gone, when they are known.

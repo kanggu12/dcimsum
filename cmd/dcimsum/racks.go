@@ -195,6 +195,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum racks", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	in := fs.String("room", "", "only the racks of this room, as ROOM or SITE/ROOM")
+	ofView := viewFlag(fs, "racks")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
 	if err != nil {
@@ -215,10 +216,15 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		q.Set("room_id", strconv.FormatInt(r.ID, 10))
 	}
+	q, view, err := ofView(c, q)
+	if err != nil {
+		return err
+	}
 	list, raw, err := listOf[rackRow](c, "/racks?"+q.Encode())
 	if err != nil {
 		return err
 	}
+	list, raw = rackView(view, list, raw)
 	if *asJSON {
 		return printItems(stdout, raw)
 	}

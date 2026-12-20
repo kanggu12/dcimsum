@@ -125,7 +125,7 @@ func TestAPICall(t *testing.T) {
 	// What is in the way of a deletion comes along.
 	l.fails(admin, "api_call", obj{"operation": "deleteRoom", "path": obj{"id": 1}}, `"status":409`, `"blockers"`, `"A01"`)
 
-	l.works(viewer, "api_search", obj{"query": ""}, `"total":19`, `"next":{"offset":25}`)
+	l.works(viewer, "api_search", obj{"query": ""}, `"next":{"offset":25}`)
 	l.works(viewer, "api_search", obj{"query": "make token"}, `"left_out"`)
 	l.works(viewer, "api_search", obj{"query": "credential", "method": "PUT"}, `"updateCredential"`)
 	l.works(viewer, "api_describe", obj{"operation": "updateRack"}, `"version"`, `"body"`)

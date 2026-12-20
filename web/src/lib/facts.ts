@@ -243,17 +243,20 @@ const tones: Record<string, "ok" | "warn" | "bad" | "off"> = {
   warning: "warn",
   degraded: "warn",
   rebuilding: "warn",
+  copying: "warn",
   inactive: "bad",
   critical: "bad",
   failed: "bad",
   error: "bad",
+  offline: "bad",
+  missing: "bad",
   absent: "off",
   down: "off",
   disabled: "off",
   unknown: "off",
 };
 // Columns whose words are states, and facts that are a state on their own.
-const stateColumns = new Set(["status", "health", "severity", "state", "link"]);
+const stateColumns = new Set(["status", "health", "severity", "state", "link", "battery"]);
 
 export function toneOf(column: string, v: unknown): "ok" | "warn" | "bad" | "off" | "" {
   if (typeof v !== "string") return "";

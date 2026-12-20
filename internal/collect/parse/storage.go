@@ -3,6 +3,7 @@ package parse
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -109,28 +110,40 @@ func parseDisks(r *run) {
 			return
 		}
 		rows = table{}
+		held := volumes{}
 		for _, d := range j.Blockdevices {
-			f := map[string]string{}
-			for k, v := range d {
-				f[k] = jsonText(v)
-			}
-			// Only whole disks; their partitions are children and are not listed.
+			f := jsonFields(d)
+			// Only whole disks; what is on them is a list of its own.
 			if f["type"] == "disk" {
 				rows = append(rows, diskRow(f))
+				held.tree(d, "", 0)
 			}
 		}
+		r.setVolumes(held)
 	case has(r, "lsblk-pairs"):
 		s, _ := r.ok("lsblk-pairs")
 		rows = table{}
+		held := volumes{}
+		// A line names what it is on by the kernel's name for it (dm-0), and the list is of the
+		// names people know it by (vg0-root). What is on a disk follows it.
+		names := map[string]string{}
 		for _, line := range lines(s.Out) {
 			f := map[string]string{}
 			for _, m := range rePair.FindAllStringSubmatch(line, -1) {
 				f[strings.ToLower(m[1])] = unescapeLsblk(m[2])
 			}
-			if f["type"] == "disk" {
+			on, known := names[f["pkname"]]
+			switch {
+			case f["type"] == "disk":
 				rows = append(rows, diskRow(f))
+				names[f["kname"]] = f["name"]
+				held.add(f, "")
+			case known:
+				names[f["kname"]] = f["name"]
+				held.add(f, on)
 			}
 		}
+		r.setVolumes(held)
 	case has(r, "partitions"):
 		s, _ := r.ok("partitions")
 		rows = table{}
@@ -141,12 +154,83 @@ func parseDisks(r *run) {
 				rows = append(rows, diskRow(map[string]string{"name": f[3], "size": itoa(atoi(f[2]) * 1024)}))
 			}
 		}
+		// The partitions are there by name only, which says nothing the disk does not.
+		r.miss(Unsupported, false, "storage.volumes")
 	default:
-		r.fail([]string{"storage.disks"}, "lsblk", "lsblk-pairs", "partitions")
+		r.fail([]string{"storage.disks", "storage.volumes"}, "lsblk", "lsblk-pairs", "partitions")
 		return
 	}
 	sortRows(rows, "name")
 	r.set("storage.disks", []any(rows))
+}
+
+// jsonFields are the fields of one entry of lsblk -J as text.
+func jsonFields(d map[string]any) map[string]string {
+	f := map[string]string{}
+	for k, v := range d {
+		f[k] = jsonText(v)
+	}
+	return f
+}
+
+// maxVolumes is the most of what is on a machine's disks that is kept. A server that gives each of
+// its containers a volume has some hundreds.
+const maxVolumes = 1000
+
+// volumes are what is on the disks, in the order they were found, each once: a mirror is on two
+// partitions, and lsblk prints it under both.
+type volumes struct {
+	rows []row
+	by   map[string]row
+}
+
+// add takes one entry that is on another, or a disk (on is empty), which is worth a row only when a
+// file system is straight on it.
+func (v *volumes) add(f map[string]string, on string) {
+	if on == "" && f["fstype"] == "" && f["mountpoint"] == "" {
+		return
+	}
+	if v.by == nil {
+		v.by = map[string]row{}
+	}
+	if had := v.by[f["name"]]; had != nil {
+		if parents := had["parents"].([]any); on != "" && !slices.Contains(parents, any(on)) {
+			had["parents"] = append(parents, on)
+		}
+		return
+	}
+	if len(v.rows) >= maxVolumes || f["name"] == "" {
+		return
+	}
+	d := row{"name": f["name"], "parents": []any{}, "type": f["type"], "size_bytes": atoi(f["size"]),
+		"fstype": f["fstype"], "label": f["label"], "mount": f["mountpoint"]}
+	if on != "" {
+		d["parents"] = []any{on}
+	}
+	v.rows, v.by[f["name"]] = append(v.rows, d), d
+}
+
+// tree adds an entry of lsblk -J and everything on it. Nothing real is deeper than a partition, an
+// array, an encrypted volume, a physical volume and a few kinds of logical ones on each other.
+func (v *volumes) tree(d map[string]any, on string, depth int) {
+	f := jsonFields(d)
+	v.add(f, on)
+	under, _ := d["children"].([]any)
+	for _, c := range under {
+		if m, ok := c.(map[string]any); ok && depth < 16 {
+			v.tree(m, f["name"], depth+1)
+		}
+	}
+}
+
+// setVolumes reports what is on the disks.
+func (r *run) setVolumes(v volumes) {
+	rows := table{}
+	for _, d := range v.rows {
+		rows = append(rows, d)
+	}
+	sortRows(rows, "name")
+	r.set("storage.volumes", []any(rows))
 }
 
 // has tells whether a section exited 0.

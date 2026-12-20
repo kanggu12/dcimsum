@@ -9,11 +9,12 @@ import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
 import { HealthDot, RackDot } from "../components/Health";
-import { Combo, useDebounced } from "../components/Fields";
+import { Combo, useDebounced, withGone } from "../components/Fields";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { can } from "../components/Header";
+import { ViewActions, ViewRow } from "../components/Views";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
 import { useT } from "../i18n";
@@ -167,6 +168,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               {critical > 0 && <span className="text-bad">{t("rack.critical", { n: critical })}</span>}
               {warning > 0 && <span className="text-warn">{t("rack.warning", { n: warning })}</span>}
               {drifted > 0 && <span className="text-warn">{t("rack.drift", { n: drifted })}</span>}
+              <ViewActions page="racks" me={me} />
             </>
           ) : (
             !list.error && <SkText w={240} />
@@ -182,14 +184,15 @@ export default function Racks({ me }: { me: S["Me"] }) {
           )
         }
       />
+      <ViewRow page="racks" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-1">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("racks.find")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("racks.find")} />
         </div>
-        {rooms.length > 1 && (
+        {(rooms.length > 1 || (room > 0 && !!all)) && (
           <div className="w-full sm:w-[200px]">
-            <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={[{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))]} />
+            <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))], room, !!all, t("views.gone"))} />
           </div>
         )}
         <div className="w-full sm:w-[180px]">

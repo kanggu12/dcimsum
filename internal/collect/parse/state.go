@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/collect/probe"
@@ -11,7 +12,7 @@ import (
 
 // statusParsers read the status probe's output: how the machine is doing, and nothing else. A
 // parser of a section that probe does not print would report its facts as missing.
-var statusParsers = []func(*run){parseMeminfo, parseUptime, parseRates, parseHwmon, parseGPUState, parseFailedServices, parseArrays, parseFilesystems}
+var statusParsers = []func(*run){parseMeminfo, parseUptime, parseRates, parseHwmon, parseGPUState, parseFailedServices, parseArrays, parseFilesystems, parseSessions}
 
 // ParseStatus reads the status probe's output, cut into sections.
 func ParseStatus(out *probe.Output, raw []byte) *collect.Result {
@@ -171,6 +172,65 @@ func parseFailedServices(r *run) {
 	}
 	r.set("services.failed", []any(serviceRows(s.Out)))
 }
+
+// maxSessions is the most people signed in that are listed.
+const maxSessions = 200
+
+// parseSessions reads who is signed in, from logind or, without it, from who.
+func parseSessions(r *run) {
+	rows := table{}
+	if s, ok := r.ok("sessions"); ok {
+		// One block of "Key=value" lines for each session.
+		for _, block := range strings.Split(strings.ReplaceAll(string(s.Out), "\r\n", "\n"), "\n\n") {
+			f := keyValues([]byte(block), "=")
+			// The screen that asks for a password is a session too, and so is one that ended with
+			// something left running: nobody is at either.
+			if f["Id"] == "" || !strings.HasPrefix(f["Class"], "user") || f["State"] == "closing" || len(rows) >= maxSessions {
+				continue
+			}
+			terminal := f["TTY"]
+			if terminal == "" {
+				terminal = f["Display"]
+			}
+			since := ""
+			if t, err := time.Parse("Mon 2006-01-02 15:04:05 MST", f["Timestamp"]); err == nil {
+				since = t.UTC().Format(time.RFC3339)
+			}
+			rows = append(rows, row{"session": f["Id"], "user": f["Name"], "terminal": terminal, "from": f["RemoteHost"], "since": since, "service": f["Service"]})
+		}
+	} else if s, ok := r.ok("who"); ok {
+		now := time.Now().UTC()
+		if t := atoi(r.meta["time"]); t > 0 {
+			now = time.Unix(t, 0).UTC()
+		}
+		seen := map[string]int{}
+		for _, line := range lines(s.Out) {
+			m := reWho.FindStringSubmatch(line)
+			if m == nil || len(rows) >= maxSessions {
+				continue
+			}
+			since := ""
+			// The year is left out: it is the last one in which that time had come, a day on for
+			// clocks that differ.
+			if t, err := time.Parse("2006 Jan _2 15:04", itoa(int64(now.Year()))+" "+m[3]); err == nil {
+				if t.After(now.Add(24 * time.Hour)) {
+					t = t.AddDate(-1, 0, 0)
+				}
+				since = t.Format(time.RFC3339)
+			}
+			rows = append(rows, row{"session": uniq(seen, m[2]), "user": m[1], "terminal": m[2], "from": m[4], "since": since, "service": ""})
+		}
+	} else {
+		r.fail([]string{"sessions.signed_in"}, "sessions", "who")
+		return
+	}
+	sortRows(rows, "session")
+	r.set("sessions.signed_in", []any(rows))
+}
+
+// reWho is a line of who: "kim      pts/0        Dec 20 17:11 (198.51.100.7)". busybox puts the time
+// somebody last typed in between, has a heading line, and leaves out the brackets.
+var reWho = regexp.MustCompile(`^(\S+)\s+(\S+)\s+(?:[0-9:.?]+m?\s+|old\s+)?([A-Z][a-z]{2} [ 0-9]\d \d\d:\d\d)(?:\s+\(?([^()\s]+)\)?)?\s*$`)
 
 // Lines of /proc/mdstat:
 //

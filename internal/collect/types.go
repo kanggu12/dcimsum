@@ -99,6 +99,8 @@ type Result struct {
 	// address plans and the network picture.
 	Addresses []model.ObservedAddress
 	Neighbors []model.ObservedNeighbor
+	// IBNeighbors are what the InfiniBand ports are plugged into; nil when they were not read.
+	IBNeighbors []model.ObservedNeighbor
 	// MACs are the addresses a switch learned at its ports; nil when they were not read.
 	MACs []model.ObservedMAC
 	// Raw is the raw output, kept for parsing again later. At most 8 MiB.

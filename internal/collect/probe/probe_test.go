@@ -2,7 +2,10 @@ package probe
 
 import (
 	"bytes"
+	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -141,6 +144,7 @@ func TestRunScript(t *testing.T) {
 			{"df", "df-plain"}, {"ip-addr", "ip-addr-text"}, {"net-sys"}, {"lspci", "lspci-mm"}, {"nvidia"},
 			{"ibstat", "ib-sys"}, {"ofed"}, {"sminfo"}, {"services"}, {"ps-cpu", "ps-busybox"}, {"uptime"}, {"cmdline"}, {"security"},
 			{"timedatectl", "timedatectl-status"}, {"chrony"}, {"fqdn"},
+			{"cuda"}, {"cuda-toolkit"}, {"ib-neighbors"}, {"raid"}, {"who", "sessions"},
 		} {
 			found := false
 			for _, n := range want {
@@ -192,6 +196,69 @@ func TestRunWhoScript(t *testing.T) {
 		}
 		if len(out.Sections) > 8 {
 			t.Errorf("%v: %d sections", sh, len(out.Sections))
+		}
+	}
+}
+
+// TestRunTools runs the probe with made-up tools in PATH, to see which of them it asks and what for:
+// a controller is told of by one tool only, the progress of a rebuild is asked for where there is
+// one, and the session the probe runs in is nobody signed in.
+func TestRunTools(t *testing.T) {
+	if testing.Short() || os.Getuid() != 0 {
+		t.Skip("runs the probe as root")
+	}
+	const answer = `{"Controllers":[{"Command Status":{"Controller":0},"Response Data":{"PD LIST":[{"EID:Slt" : " :1","State":"%s"}]}}]}`
+	tool := func(t *testing.T, dir, name, script string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		storcli, perccli string
+		want, not        []string
+	}{
+		"StorCLI has the controller": {fmt.Sprintf(answer, "Onln"), fmt.Sprintf(answer, "Onln"),
+			[]string{"storcli", "storcli-arrays", "storcli-disks", "storcli-disks-direct"}, []string{"perccli", "storcli-rebuild"}},
+		"StorCLI has none": {`{"Controllers":[{"Command Status":{"Status":"Failure","Description":"No Controller found"}}]}`, fmt.Sprintf(answer, "Rbld"),
+			[]string{"storcli", "perccli", "perccli-arrays", "perccli-disks", "perccli-rebuild"}, []string{"storcli-arrays"}},
+	} {
+		for _, sh := range shells(t) {
+			dir := t.TempDir()
+			// Each says what it was asked after its answer.
+			tool(t, dir, "storcli64", "echo '"+c.storcli+"'; echo \"$*\"")
+			tool(t, dir, "perccli64", "echo '"+c.perccli+"'; echo \"$*\"")
+			tool(t, dir, "ssacli", `echo "$*"`)
+			own := "cat /proc/self/sessionid"
+			tool(t, dir, "loginctl", `case $1 in list-sessions) `+own+` ; echo; echo "   7 1000 kim"; echo "c2 1001 lee seat0" ;; *) echo "TZ=$TZ $*" ;; esac`)
+			cmd := exec.Command(sh[0], append(append([]string{}, sh[1:]...), "-s")...)
+			cmd.Env = append(os.Environ(), "PATH="+dir+":"+os.Getenv("PATH"))
+			cmd.Stdin = bytes.NewReader(Script(Options{Nonce: "t2", Sudo: "none"}))
+			raw, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Errorf("%s %v: %v", name, sh, err)
+				continue
+			}
+			out := Split(raw, "t2")
+			for _, n := range c.want {
+				if s, ok := out.Get(n); !ok || !s.OK() {
+					t.Errorf("%s %v: section %s is %+v", name, sh, n, s)
+				}
+			}
+			for _, n := range c.not {
+				if _, ok := out.Get(n); ok {
+					t.Errorf("%s %v: section %s was printed", name, sh, n)
+				}
+			}
+			if s, _ := out.Get("ssacli"); string(s.Out) != "ctrl all show config detail" {
+				t.Errorf("%s %v: ssacli was asked %q", name, sh, s.Out)
+			}
+			if s, _ := out.Get("sessions"); !strings.HasPrefix(string(s.Out), "TZ=UTC show-session 7 c2 --no-pager -p Id") {
+				t.Errorf("%s %v: sessions %q", name, sh, s.Out)
+			}
+			if _, ok := out.Get("who"); ok {
+				t.Errorf("%s %v: who was asked though logind answered", name, sh)
+			}
 		}
 	}
 }

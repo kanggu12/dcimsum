@@ -161,6 +161,10 @@ func (m machine) disks() []disk {
 			out = append(out, disk{fmt.Sprintf("nvme%dn1", i), 7_681_501_126_656, true})
 		}
 	case "compute":
+		if m.raided() {
+			// What its controller makes of four disks.
+			return append(out, disk{"sda", 3 * 1_919_816_826_880, true})
+		}
 		out = append(out, disk{"nvme1n1", 3_840_755_982_336, true})
 	}
 	return out
@@ -182,14 +186,19 @@ func (m machine) mounts(at time.Time) []mount {
 	case "switch":
 		return []mount{{"/", "/dev/sda1", "ext4", 110_000_000_000, 0.18 + 0.1*unit(m.seed, ofDisk, 1)}}
 	case "storage":
-		out = append(out, mount{"/srv/pool", "/dev/md0", "xfs", 390_000_000_000_000, 0.58 + 0.22*unit(m.seed, ofDisk, 2) + 0.004*day(at)})
+		out = append(out, mount{"/var/lib/pool", "/dev/mapper/meta-state", "ext4", 1_610_000_000_000, 0.07 + 0.05*unit(m.seed, ofDisk, 3)},
+			mount{"/srv/pool", "/dev/md0", "xfs", 390_000_000_000_000, 0.58 + 0.22*unit(m.seed, ofDisk, 2) + 0.004*day(at)})
 	default:
 		// Scratch fills as jobs write to it and is emptied when one ends.
 		used := 0.2 + 0.45*unit(m.seed, ofDisk, 2) + 0.08*wander(m.seed, ofDisk, at, 4*time.Hour)
 		if m.name == fullDisk {
 			used = 0.925 + 0.02*wander(m.seed, ofDisk, at, 9*time.Hour)
 		}
-		out = append(out, mount{"/scratch", "/dev/nvme1n1", "xfs", 3_838_000_000_000, used})
+		source, size := "/dev/nvme1n1", int64(3_838_000_000_000)
+		if m.raided() {
+			source, size = "/dev/sda", 5_756_000_000_000
+		}
+		out = append(out, mount{"/scratch", source, "xfs", size, used})
 	}
 	return out
 }
@@ -260,6 +269,7 @@ func (w *World) sshState(m machine, at time.Time) map[string]any {
 		"time.synchronized":      m.name != lateClock,
 		"time.offset_seconds":    round(offset, 6),
 	}
+	f["sessions.signed_in"] = m.sessions(at)
 	fs, net, io := []any{}, []any{}, []any{}
 	for _, x := range m.mounts(at) {
 		taken := int64(float64(x.size) * x.used)
@@ -320,6 +330,24 @@ func (w *World) sshState(m machine, at time.Time) map[string]any {
 		f["gpu.state"] = g
 	}
 	return f
+}
+
+// sessions are who is signed in: on some of the machines that compute, somebody who looks after a
+// job.
+func (m machine) sessions(at time.Time) []any {
+	out := []any{}
+	if m.kind != "compute" && m.kind != "gpu" {
+		return out
+	}
+	// Who it is changes by the half day.
+	half := at.Truncate(12 * time.Hour)
+	n := int(3.3*unit(m.seed, ofJobs, half.Unix())) - 1
+	for i := range max(n, 0) {
+		since := half.Add(-time.Duration(1+40*unit(m.seed, ofJobs, half.Unix()+int64(1+i))) * time.Hour)
+		out = append(out, row{"session": strconv.Itoa(412 + 37*i), "user": "user" + strconv.Itoa(1+(i+int(m.seed%4))%5), "terminal": "pts/" + strconv.Itoa(i),
+			"from": "203.0.113." + strconv.Itoa(20+int(m.seed%60)+i), "since": since.UTC().Format(time.RFC3339), "service": "sshd"})
+	}
+	return out
 }
 
 func (m machine) cpuTemp(socket int, at time.Time) float64 {

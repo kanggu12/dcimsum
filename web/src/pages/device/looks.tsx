@@ -23,6 +23,11 @@ export type Look = {
   none?: (r: Row) => boolean;
   // unfold is the column too long for a row: shown under it when the row is opened.
   unfold?: string;
+  // rare is a table that most machines have nothing for: without rows it is left out. With another
+  // table's name it is left out too where that one was not read either, which says why for both.
+  rare?: boolean | string;
+  // label names a column in other words than it has elsewhere, by the key of the text.
+  label?: Record<string, string>;
 };
 
 const num = (v: unknown) => (typeof v === "number" ? v : null);
@@ -146,6 +151,12 @@ export const looks: Record<string, Look> = {
     order: (a, b) => Number(onlyHere(a.address)) - Number(onlyHere(b.address)) || Number(a.port) - Number(b.port),
     extra: [{ key: "reach", after: "port", label: (t) => t("look.reach"), cell: (r) => <Reach row={r} />, sort: (r) => Number(!onlyHere(r.address)) }],
   },
+  // The session's number says nothing to anybody but the system itself.
+  "sessions.signed_in": { hide: ["session"] },
+  "storage.raid_controllers": { rare: true },
+  "storage.raid_arrays": { rare: "storage.raid_controllers" },
+  // How a disk is and what it does in the array are two columns: both would be 상태 in Korean.
+  "storage.raid_disks": { rare: "storage.raid_controllers", label: { health: "look.raid.health" } },
   "kernel.errors": { hide: ["entry"] },
   "cron.entries": { hide: ["entry"] },
   "net.routes": { hide: ["route"] },

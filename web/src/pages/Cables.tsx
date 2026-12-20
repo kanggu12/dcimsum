@@ -242,7 +242,7 @@ function End({ end, differs }: { end: S["CableEnd"]; differs?: string }) {
       {differs && (
         <span className="tag tag-warn" title={t("cables.lldp_sees", { what: differs })}>
           <span className="hidden xl:inline">{t("cables.lldp_sees", { what: differs })}</span>
-          <span className="xl:hidden">LLDP</span>
+          <span className="xl:hidden">{t("detail.differs")}</span>
         </span>
       )}
     </span>
