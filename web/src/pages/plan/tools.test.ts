@@ -55,6 +55,27 @@ describe("drawing racks", () => {
     expect(g.racks.map((r) => r.rotation)).toEqual([0, 0, 180, 180]);
   });
 
+  it("stands the first rack against the wall it is pressed beside", () => {
+    // 200 mm from the top wall, where half of the rack would be past it.
+    const g = drawRacks(choice, { x: 1500, y: 200 }, { x: 2700, y: 200 }, floor(), "A01", []);
+    expect(g.racks.map((r) => [r.name, r.box.x, r.box.y])).toEqual([
+      ["A01", 1200, 0],
+      ["A02", 1800, 0],
+      ["A03", 2400, 0],
+    ]);
+    // And in a corner, both ways.
+    const c = drawRacks(choice, { x: room.w - 100, y: room.d - 100 }, { x: room.w - 100, y: room.d - 100 }, floor(), "A01", []);
+    expect(c.racks.map((r) => [r.box.x + r.box.w, r.box.y + r.box.d])).toEqual([[room.w, room.d]]);
+  });
+
+  it("draws a row that has no room in red, and makes nothing of it", () => {
+    const g = drawRacks(choice, { x: 1500, y: 1800 }, { x: 2100, y: 1800 }, floor([{ x: 900, y: 1200, w: 1800, d: 1200 }]), "A01", []);
+    expect(g.over).toBe(true);
+    expect(g.racks.length).toBe(2);
+    const ok = drawRacks(choice, { x: 6000, y: 1800 }, { x: 6600, y: 1800 }, floor([{ x: 900, y: 1200, w: 1800, d: 1200 }]), "A01", []);
+    expect(ok.over).toBe(false);
+  });
+
   it("makes racks that cover the floor they were drawn on", () => {
     const g = drawRacks(choice, { x: 1500, y: 1500 }, { x: 1500, y: 3900 }, floor(), "A01", []);
     const made = things(g, 7, choice);

@@ -614,7 +614,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // taken, as more than a save can hold are not.
   const lastNew = useRef(0);
   const put = (list: Added[]): string[] => {
-    if (saving) return [];
+    if (saving || list.length === 0) return [];
     const of = (e: Added["entity"]) => [...Object.values(draft.added), ...list].filter((a) => a.entity === e).length;
     if (of("rack") > most || of("room_object") > most) {
       toast(t("plan.too_many", { n: most.toLocaleString("en") }), "bad");
@@ -851,6 +851,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const lay = (p: Pen) => {
     const g = sketch(p);
     if (!g) return;
+    // A row that has no room is said so, and is no step to undo.
+    if (tool === "rack" && g.over) return void toast(t("plan.no_room"), "bad");
     const list = things(g, roomId, choices.rack);
     const [key] = put(list);
     if (!key) return;
@@ -889,8 +891,15 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       const at = { x: b.x + b.w / 2, y: b.y + b.d / 2 };
       return lay({ from: at, to: at, dragged: false, free: false });
     }
+    // A row of racks keeps the aisle free in front of and behind the racks there: the floor
+    // between two rows was taken for free, and a row went into the aisle.
+    const aisled = (x: (typeof boxes)[number]) => {
+      if (kind || x.i.entity !== "rack") return x.b;
+      const a = choices.rack.aisle;
+      return posOf(x.i).rotation % 180 === 0 ? { ...x.b, y: x.b.y - a, d: x.b.d + 2 * a } : { ...x.b, x: x.b.x - a, w: x.b.w + 2 * a };
+    };
     // An area or words may lie under racks, but go beside them while there is floor.
-    const spot = freeSpot(all, c0.x, c0.y, roomBox!, boxes.filter((x) => keptFree(x.i)).map((x) => x.b), grid) ?? (firm ? null : freeSpot(all, c0.x, c0.y, roomBox!, [], grid));
+    const spot = freeSpot(all, c0.x, c0.y, roomBox!, boxes.filter((x) => keptFree(x.i)).map(aisled), grid) ?? (firm ? null : freeSpot(all, c0.x, c0.y, roomBox!, [], grid));
     if (!spot) return toast(t("plan.no_room"), "bad");
     const from = { x: spot.x + one.w / 2, y: spot.y + one.d / 2 };
     const along = next * (n - 1);

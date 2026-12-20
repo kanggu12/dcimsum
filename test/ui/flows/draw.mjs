@@ -227,12 +227,18 @@ export default async function (t) {
     const n = panel.getByLabel("Racks per row");
     await n.fill("3");
     await n.press("Enter");
+    const aisle = Number(await panel.getByLabel("Aisle width").inputValue());
+    const had = await racks();
     await panel.getByRole("button", { name: "Place 3 racks" }).click();
     await page.keyboard.press("Escape");
     await save();
     const r = await racks();
     const apart = r.every((p) => r.every((q) => p === q || p.x_mm + 600 <= q.x_mm || q.x_mm + 600 <= p.x_mm || p.y_mm + 1200 <= q.y_mm || q.y_mm + 1200 <= p.y_mm));
     await t.check("draw: a row is put down on free floor without a drag", r.length === before + 3 && apart, `${before} -> ${r.length}`);
+    // Not in the aisle between two rows, which was free floor as well.
+    const made = r.filter((p) => !had.some((q) => q.id === p.id));
+    const clear = made.every((p) => had.every((q) => p.x_mm + 600 <= q.x_mm || q.x_mm + 600 <= p.x_mm || p.y_mm + 1200 + aisle <= q.y_mm || q.y_mm + 1200 + aisle <= p.y_mm));
+    await t.check("draw: and leaves the aisles in front of the racks there free", aisle > 0 && clear, JSON.stringify(made.map((p) => [p.name, p.x_mm, p.y_mm])));
   });
 
   await t.step("Escape puts back what is held", async () => {

@@ -2,7 +2,7 @@
 // in, the things to add out. The editor holds the pointer, the panel the choices; what is drawn
 // is worked out here, where a test can reach it.
 import type { S } from "../../api/client";
-import { coverOf, guidesOf, inWall, keptIn, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
+import { coverOf, guidesOf, holdIn, inWall, keptIn, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
 import type { Added } from "../../lib/draft";
 import { clamp, overlaps, type Box, type Size } from "../../lib/floor";
 import { inOrder } from "../../lib/text";
@@ -158,9 +158,11 @@ export type Ghost = {
 export function drawRacks(c: RackChoice, from: Point, to: Point, f: Floor, first: string, names: string[]): Ghost {
   const o = { size: c.size, rotation: c.rotation, gap: c.gap, aisle: c.aisle };
   const raw = layRows(from, to, o, { x: -1e9, y: -1e9, w: 2e9, d: 2e9 });
-  // The first rack finds its place, and the rest stand where they do beside it.
+  // The first rack finds its place, and the rest stand where they do beside it. Pressed near a
+  // wall, the first one stands against it: past it, it was not drawn, and with it the whole row.
   const s = f.free ? { dx: 0, dy: 0 } : snapBox(raw[0]!.box, f.edges, f.room, f.grid, f.reach);
-  const shift = (p: Point) => ({ x: p.x + s.dx, y: p.y + s.dy });
+  const held = holdIn({ ...raw[0]!.box, x: raw[0]!.box.x + s.dx, y: raw[0]!.box.y + s.dy }, f.room);
+  const shift = (p: Point) => ({ x: p.x + s.dx + held.x, y: p.y + s.dy + held.y });
   const laid = layRows(shift(from), shift(to), o, f.room).filter((r) => !f.solids.some((b) => overlaps(r.box, b)));
   const taken = new Set(names.map((n) => n.toLowerCase()));
   const racks: Ghost["racks"] = [];
@@ -172,7 +174,13 @@ export function drawRacks(c: RackChoice, from: Point, to: Point, f: Floor, first
     run.forEach((n) => taken.add(n.toLowerCase()));
     start = nextRow(run[0]!, taken) || (nameRun(run.at(-1)!, 1, taken)[0] ?? "");
   }
-  return { racks, thing: null, over: racks.length === 0, guides: [] };
+  // With all of them in the way of something, the row is still drawn, in red: it was not drawn at
+  // all, and nothing said why.
+  if (racks.length === 0) {
+    const blocked = layRows(shift(from), shift(to), o, f.room);
+    return { racks: blocked.map((r, i) => ({ box: r.box, rotation: r.rotation, name: String(i) })), thing: null, over: true, guides: [] };
+  }
+  return { racks, thing: null, over: false, guides: [] };
 }
 
 // drawThing is a floor object from one point to another. Pressed without a drag it has the size
