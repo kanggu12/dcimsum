@@ -1,26 +1,31 @@
 // Sign-in and the first run. Both are a single card on the desk, with the mark and the name above
 // it: nothing else is on the page until someone is signed in.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check } from "lucide-react";
-import { useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
+import { Boxes, Check, FileSpreadsheet, PencilRuler } from "lucide-react";
+import { useMemo, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
-import { savePrefs } from "../api/queries";
+import { savePrefs, useInfo } from "../api/queries";
 import { useProblemText } from "../components/Bits";
 import { Combo, Field, PasswordField } from "../components/Fields";
 import { Wordmark } from "../components/Logo";
 import { I18nProvider, useT, type Locale } from "../i18n";
 import { keep } from "../lib/keep";
-import { CollectStep } from "./SetupCollect";
+import { CollectStep } from "./setup/CollectStep";
+import { Foot } from "./setup/Foot";
+import { ReadyStep } from "./setup/ReadyStep";
+import { setRest, useRest, type Begun } from "./setup/rest";
+import { RoomStep } from "./setup/RoomStep";
 
 // foot is a line under the card, outside it: a note about the form rather than part of it. The
 // card hangs from a fixed height, 12% of the window down: set in the middle, the mark and the
 // steps moved 78 to 150 px up and down between the wizard's steps, whose cards differ in height.
-// aside goes at the right end of the heading's line.
+// aside goes at the right end of the heading's line, and pane between the name and the words in the
+// pane of glass.
 //
 // On a wide window a pane of glass stands down the left of the page, with the name and what
 // dcimsum is for, set large in the name's face. On a narrower one the name stands
 // over the card.
-function Card({ title, children, wide, foot, aside }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode }) {
+function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; children: ReactNode; wide?: boolean; foot?: ReactNode; aside?: ReactNode; pane?: ReactNode }) {
   const { t } = useT();
   return (
     <div className="flex min-h-dvh">
@@ -31,6 +36,7 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
         <div className="relative -mt-[3.5px] -ml-[7px]">
           <Wordmark height={44} />
         </div>
+        {pane}
         <p className="relative max-w-[400px] font-display text-[30px] leading-[40px] font-semibold tracking-[-0.02em] text-balance">{t("login.tagline")}</p>
       </div>
       {/* The card's top on the same line as the name's top in the pane beside it (48 px down, as
@@ -49,7 +55,7 @@ function Card({ title, children, wide, foot, aside }: { title: ReactNode; childr
             {aside ? (
               <div className="mb-5 flex items-center gap-4">
                 {/* A step smaller on a phone, where the box beside it left room for half of it. */}
-                <h1 className="min-w-0 flex-1 font-sans text-[18px] leading-7 sm:text-[22px]">{title}</h1>
+                <h1 className="min-w-0 flex-1 font-sans text-[16px] leading-7 sm:text-[22px]">{title}</h1>
                 {aside}
               </div>
             ) : (
@@ -122,70 +128,63 @@ export function Login() {
   );
 }
 
-// collect is a step of the browser alone, after the server's setup is done: an installation
-// started empty is asked for one credential before it opens, and may skip it.
-const steps = ["admin", "install", "start", "collect"] as const;
+// The steps of the first run. The first three are the server's (internal/api/setup.go), the rest the
+// browser's own (setup/rest.ts). What there is to do follows from how it is begun: the example has
+// its rooms and its accounts, and a file brings its rooms along.
+type Step = "admin" | "install" | "start" | "room" | "collect" | "ready";
+type Choice = Begun | "example";
+const steps: Record<Choice, Step[]> = {
+  new: ["admin", "install", "start", "room", "collect", "ready"],
+  file: ["admin", "install", "start", "collect", "ready"],
+  example: ["admin", "install", "start"],
+};
 
-// Steps is the wizard's progress: the named steps, the done ones ticked. On a phone only the
-// step being done keeps its name, so that the four fit on one line uncut.
-function Steps({ at }: { at: (typeof steps)[number] }) {
-  const { t } = useT();
-  const n = steps.indexOf(at);
+// Box is a step's number, or a tick once it is done.
+function Box({ i, n }: { i: number; n: number }) {
   return (
-    // Tighter on a phone, so the step being done keeps its whole name ("Admin account" was cut by
-    // a few pixels at 360).
-    <ol className="mb-6 flex items-center gap-1.5 sm:gap-2">
-      {steps.map((s, i) => (
-        // Each step takes its name's width first and the steps before the last share what is left,
-        // for the line that joins them to the next: shared evenly from nothing, the four cut the
-        // longer English names at 1280. The last holds no line after it, so it takes only its own.
-        <li key={s} className={`flex min-w-0 items-center gap-1.5 sm:gap-2 ${i < steps.length - 1 ? "flex-auto" : "flex-none"}`}>
-          <span
-            className={`grid h-5 w-5 flex-none place-items-center rounded-xs border text-xs ${
-              i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
-            }`}
-          >
-            {i < n ? <Check size={12} /> : i + 1}
-          </span>
-          <span className={`truncate ${i === n ? "font-semibold" : "hidden text-ink-3 sm:block"}`}>{t(`setup.step.${s}`)}</span>
-          {i < steps.length - 1 && <span className="mx-0.5 h-px min-w-2 flex-1 bg-[var(--line-2)] sm:mx-1 sm:min-w-3" />}
+    <span
+      className={`relative grid h-6 w-6 flex-none place-items-center rounded-xs border text-xs transition-colors duration-200 ${
+        i < n ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : i === n ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"
+      }`}
+    >
+      {i < n ? <Check size={13} /> : i + 1}
+    </span>
+  );
+}
+
+// StepList is the wizard's progress in the pane of a wide window: the named steps one under the
+// other, joined by a line, with the done ones ticked.
+function StepList({ list, at }: { list: Step[]; at: Step }) {
+  const { t } = useT();
+  const n = list.indexOf(at);
+  return (
+    <ol className="relative my-10">
+      {list.map((s, i) => (
+        <li key={s} aria-current={i === n ? "step" : undefined} className="relative flex items-center gap-4 pb-6 last:pb-0">
+          {i < list.length - 1 && <span aria-hidden="true" className={`absolute top-6 bottom-0 left-3 w-px ${i < n ? "bg-[var(--primary)]" : "bg-[var(--line-2)]"}`} />}
+          <Box i={i} n={n} />
+          <span className={i === n ? "text-[15px] font-semibold" : i < n ? "text-ink-2" : "text-ink-3"}>{t(`setup.step.${s}`)}</span>
         </li>
       ))}
     </ol>
   );
 }
 
-// The step of collection is the browser's own: the server's setup is done once the start is
-// chosen. A mark in the tab's session storage keeps the step until it is saved or skipped; held
-// in the page alone, any new read of the server's state (the network back after a minute, a
-// reload) took the app past the step, and it was gone without a word.
-const COLLECTING = "dcimsum.collect-step";
-const collectWatchers = new Set<() => void>();
-// Held here too, for a browser that keeps nothing: there the step lasts until a reload.
-let collectingNow = false;
-function setCollecting(on: boolean) {
-  collectingNow = on;
-  try {
-    if (on) sessionStorage.setItem(COLLECTING, "1");
-    else sessionStorage.removeItem(COLLECTING);
-  } catch {
-    // Nothing is kept in this browser.
-  }
-  for (const f of collectWatchers) f();
-}
-export function useCollecting() {
-  return useSyncExternalStore(
-    (f) => {
-      collectWatchers.add(f);
-      return () => collectWatchers.delete(f);
-    },
-    () => {
-      try {
-        return collectingNow || sessionStorage.getItem(COLLECTING) === "1";
-      } catch {
-        return collectingNow;
-      }
-    },
+// StepLine is the same on a narrow window, where there is no pane: a bar of as many parts as there
+// are steps, and which one this is. Its name is the card's title.
+function StepLine({ list, at }: { list: Step[]; at: Step }) {
+  const n = list.indexOf(at);
+  return (
+    <div className="mb-5 flex items-center gap-3 lg:hidden">
+      <div aria-hidden="true" className="flex flex-1 gap-1">
+        {list.map((s, i) => (
+          <span key={s} className={`h-[3px] flex-1 ${i < n ? "bg-[var(--primary)]" : i === n ? "bg-[var(--accent)]" : "bg-[var(--track)]"}`} />
+        ))}
+      </div>
+      <span className="text-xs text-ink-3 tabular-nums">
+        {n + 1}/{list.length}
+      </span>
+    </div>
   );
 }
 
@@ -209,22 +208,36 @@ export function Setup({ state, me }: { state: S["SetupState"]; me: S["Me"] | nul
 }
 
 // SetupCard is the wizard in the language chosen: the language at the right of the heading, on
-// every step, then the steps and the step. The language was a field of its own in the first
-// step's form, alone on its row with an empty half beside it. Beside the steps it cut their
-// names on a phone; the heading's line has room at every width.
+// every step, then the step. The language was a field of its own in the first step's form, alone
+// on its row with an empty half beside it; the heading's line has room for it at every width.
 function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me: S["Me"] | null; locale: Locale; onLocale: (l: Locale) => void }) {
   const { t } = useT();
   const qc = useQueryClient();
-  const collect = useCollecting();
-  // Reading everything again takes the app past the first run: the server says it is done.
-  const open = () => {
-    setCollecting(false);
-    qc.invalidateQueries();
+  const rest = useRest();
+  // How it is begun, as it is being chosen: the list of steps follows the choice at once.
+  const [choice, setChoice] = useState<Choice>("new");
+  // The name and the time zone once more, for someone who went back to them.
+  const [again, setAgain] = useState(false);
+  // Reading everything again takes the app past the first run: the server says it is done. The
+  // page it opens on is the one its address names.
+  const open = (to = "/") => {
+    window.history.replaceState(null, "", to);
+    setRest(null);
+    void qc.invalidateQueries();
   };
+  const at: Step = rest ? rest.step : state.step === "done" ? "start" : state.step === "start" && again ? "install" : state.step;
+  const list = steps[rest ? rest.begun : choice];
   return (
     <Card
-      title={t("setup.title")}
+      // On a phone the step's short name: the longer title wrapped beside the language.
+      title={
+        <>
+          <span className="sm:hidden">{t(`setup.step.${at}`)}</span>
+          <span className="max-sm:hidden">{t(`setup.title.${at}`)}</span>
+        </>
+      }
       wide
+      pane={<StepList list={list} at={at} />}
       aside={
         <Combo
           value={locale}
@@ -238,11 +251,15 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
         />
       }
     >
-      <Steps at={collect ? "collect" : state.step === "done" ? "start" : state.step} />
-      {state.step === "admin" && <AdminStep />}
-      {state.step === "install" && me && <InstallStep />}
-      {state.step === "start" && me && !collect && <StartStep example={state.example_available} onEmpty={() => setCollecting(true)} />}
-      {collect && <CollectStep done={open} />}
+      <StepLine list={list} at={at} />
+      {at === "admin" && <AdminStep />}
+      {at === "install" && me && <InstallStep done={() => setAgain(false)} again={again} />}
+      {at === "start" && me && (
+        <StartStep example={state.example_available} choice={choice} onChoice={setChoice} back={() => setAgain(true)} onDone={() => (choice === "example" ? open() : setRest(choice === "new" ? "room" : "collect", choice))} />
+      )}
+      {rest?.step === "room" && <RoomStep next={() => setRest("collect", rest.begun)} />}
+      {rest?.step === "collect" && <CollectStep next={() => setRest("ready", rest.begun)} back={rest.begun === "new" ? () => setRest("room", rest.begun) : undefined} />}
+      {rest?.step === "ready" && <ReadyStep begun={rest.begun} open={open} back={() => setRest("collect", rest.begun)} />}
     </Card>
   );
 }
@@ -331,16 +348,18 @@ function AdminStep() {
   );
 }
 
-function InstallStep() {
-  const { t } = useT();
+// again is for someone who came back to the step: what they gave is in the fields.
+function InstallStep({ done, again }: { done: () => void; again: boolean }) {
+  const { t, tz: kept } = useT();
+  const info = useInfo();
   const qc = useQueryClient();
   const problem = useProblemText();
   const zones = useMemo(() => {
     const list = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];
     return ["UTC", ...list.filter((z) => z !== "UTC")].map((z) => ({ value: z, label: z, text: z }));
   }, []);
-  const [name, setName] = useState("");
-  const [tz, setTz] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+  const [name, setName] = useState(() => (again && info.data?.name !== "dcimsum" ? (info.data?.name ?? "") : ""));
+  const [tz, setTz] = useState(() => (again && kept) || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
   const [error, setError] = useState("");
   // A field the server refused is said under it, in the page's language.
   const [fields, setFields] = useState<{ name?: string; timezone?: string }>({});
@@ -355,8 +374,8 @@ function InstallStep() {
       // the header calls it until it is given a name. Sending it empty was refused, with words
       // about a length nobody had typed.
       await call(api.PUT("/setup/install", { body: { name: name.trim() || "dcimsum", timezone: tz } }));
-      await qc.invalidateQueries({ queryKey: ["setup"] });
-      qc.invalidateQueries({ queryKey: ["info"] });
+      await Promise.all([qc.invalidateQueries({ queryKey: ["setup"] }), qc.invalidateQueries({ queryKey: ["info"] })]);
+      done();
     } catch (err) {
       const named = err instanceof ApiError ? (err.problem.fields ?? []) : [];
       const at = {
@@ -388,60 +407,71 @@ function InstallStep() {
   );
 }
 
-// onEmpty goes on to the step of collection: an installation started with the example opens
-// at once, as its devices are made up and there is nothing to sign in to.
-function StartStep({ example, onEmpty }: { example: boolean; onEmpty: () => void }) {
+// StartStep is how the installation is begun. The server is set up once it is chosen: an
+// installation started with the example opens at once, as its devices are made up and there is
+// nothing to sign in to.
+function StartStep({ example, choice, onChoice, back, onDone }: { example: boolean; choice: Choice; onChoice: (c: Choice) => void; back: () => void; onDone: () => void }) {
   const { t } = useT();
-  const qc = useQueryClient();
   const problem = useProblemText();
-  // Empty is the default: an installation set up for real should not start with made-up racks
-  // in it because the first choice was left as it was.
-  const [start, setStart] = useState<"empty" | "example">("empty");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const finish = async () => {
     setBusy(true);
     setError("");
     try {
-      await call(api.POST("/setup/finish", { body: { start } }));
-      if (start === "empty") return onEmpty();
-      await qc.invalidateQueries();
+      await call(api.POST("/setup/finish", { body: { start: choice === "example" ? "example" : "empty" } }));
+      onDone();
     } catch (err) {
       setError(problem(err));
       setBusy(false);
     }
   };
-  const choice = (value: "empty" | "example", title: string, body: string) => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={start === value}
-      onClick={() => setStart(value)}
-      className={`flex items-start gap-3 rounded-[var(--r-md)] border px-4 py-3 text-left transition-colors duration-150 ${
-        start === value ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"
-      }`}
-    >
-      <span className={`mt-0.5 grid h-4 w-4 flex-none place-items-center rounded-full border ${start === value ? "border-[var(--accent)]" : "border-line-2"}`}>
-        {start === value && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
-      </span>
-      <span>
-        <span className="block font-semibold">{title}</span>
-        <span className="mt-0.5 block text-ink-2">{body}</span>
-      </span>
-    </button>
-  );
+  // A new room is the default: an installation set up for real should not start with made-up racks
+  // in it because the first choice was left as it was.
+  const ways: { value: Choice; icon: ReactNode }[] = [
+    { value: "new", icon: <PencilRuler size={18} /> },
+    { value: "file", icon: <FileSpreadsheet size={18} /> },
+    ...(example ? [{ value: "example" as const, icon: <Boxes size={18} /> }] : []),
+  ];
+  // The arrows go from one to the next, as in any group of choices; Tab goes past them all.
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = (ways.findIndex((w) => w.value === choice) + by + ways.length) % ways.length;
+    onChoice(ways[next]!.value);
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[next]?.focus();
+  };
   return (
     <div className="flex flex-col gap-4">
-      <div role="radiogroup" className="flex flex-col gap-2">
-        {choice("empty", t("setup.start.empty"), t("setup.start.empty.body"))}
-        {example && choice("example", t("setup.start.example"), t("setup.start.example.body"))}
+      <div role="radiogroup" aria-label={t("setup.title.start")} className="flex flex-col gap-2" onKeyDown={move}>
+        {ways.map((w) => {
+          const on = choice === w.value;
+          return (
+            <button
+              key={w.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              tabIndex={on ? 0 : -1}
+              onClick={() => onChoice(w.value)}
+              className={`flex items-center gap-4 rounded-[var(--r-md)] border px-4 py-3 text-left transition-colors duration-150 ${on ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"}`}
+            >
+              <span className={`flex-none ${on ? "text-ink" : "text-ink-3"}`}>{w.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{t(`setup.start.${w.value}`)}</span>
+                <span className="mt-0.5 block text-ink-2">{t(`setup.start.${w.value}.body`)}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
       {error && <div className="text-bad">{error}</div>}
-      <div className="mt-1 flex justify-end">
+      <Foot back={back} busy={busy}>
         <button className="btn btn-primary" disabled={busy} onClick={finish} autoFocus>
-          {start === "empty" ? t("action.next") : t("setup.finish")}
+          {choice === "example" ? t("setup.finish") : t("action.next")}
         </button>
-      </div>
+      </Foot>
     </div>
   );
 }

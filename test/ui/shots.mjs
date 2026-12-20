@@ -133,24 +133,39 @@ await p.getByLabel("Name of this installation").waitFor();
 await p.getByLabel("Name of this installation").fill("North campus");
 await shot(p, "setup-2-install");
 await p.getByRole("button", { name: "Next" }).click();
-await p.getByText("Start empty", { exact: true }).waitFor();
+await p.getByText("Draw a new server room", { exact: true }).waitFor();
 await shot(p, "setup-3-start");
-// Started empty, the first run asks for a credential for collection next. It is filled in and
-// saved here, so that the save is walked too; what it made is taken away below, and the scenes
-// find the access pages as empty as a skip leaves them.
+// shotSmall is the step on a phone as well, light and dark.
+async function shotSmall(name) {
+  await p.setViewportSize({ width: 360, height: 780 });
+  await shot(p, `${name}-360`);
+  await p.emulateMedia({ colorScheme: "dark" });
+  await shot(p, `${name}-360-dark`);
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await shot(p, `${name}-dark`);
+  await p.emulateMedia({ colorScheme: "light" });
+}
+await shotSmall("setup-3-start");
+// The first room is drawn as its numbers are typed, and passed over here: the scenes make rooms
+// of their own below.
 await p.getByRole("button", { name: "Next" }).click();
-await p.getByRole("button", { name: "Skip" }).waitFor();
-await shot(p, "setup-4-collect");
-// The step on a phone, light and dark: the steps above it have to fit four in its width.
-await p.setViewportSize({ width: 360, height: 780 });
-await shot(p, "setup-4-collect-360");
-await p.emulateMedia({ colorScheme: "dark" });
-await shot(p, "setup-4-collect-360-dark");
-await p.emulateMedia({ colorScheme: "light" });
-await p.setViewportSize({ width: 1280, height: 800 });
-await p.getByLabel("User name").fill("dcimsum");
-await p.getByLabel("Password", { exact: true }).fill("Setup-Step-Pass1");
-await p.getByRole("button", { name: "Save and open" }).click();
+await p.getByLabel("Racks per row").waitFor();
+await p.getByLabel("Server room", { exact: true }).fill("Hall A");
+await shot(p, "setup-4-room");
+await shotSmall("setup-4-room");
+await p.getByRole("button", { name: "Skip" }).click();
+// The accounts are filled in and saved, so that the save is walked too; what it made is taken away
+// below, and the scenes find the access pages as empty as a skip leaves them.
+await p.getByLabel("User name").first().waitFor();
+await p.getByLabel("User name").first().fill("dcimsum");
+await p.getByLabel("Password", { exact: true }).first().fill("Setup-Step-Pass1");
+await shot(p, "setup-5-collect");
+await shotSmall("setup-5-collect");
+await p.getByRole("button", { name: "Save and continue" }).click();
+await p.getByRole("button", { name: "Open dcimsum" }).waitFor();
+await shot(p, "setup-6-ready");
+await shotSmall("setup-6-ready");
+await p.getByRole("button", { name: "Open dcimsum" }).click();
 await p.getByRole("heading", { name: "Overview" }).waitFor();
 await shot(p, "overview-empty");
 

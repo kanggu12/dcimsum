@@ -152,15 +152,19 @@ try {
   await shot(page, "setup-after-restart");
   await page.getByLabel("Name of this installation").fill("Lab");
   await page.getByRole("button", { name: "Next" }).click();
-  await page.getByText("Start empty", { exact: true }).waitFor();
-  await page.getByText("Start empty", { exact: true }).click();
+  await page.getByText("Draw a new server room", { exact: true }).waitFor();
+  await page.getByText("Draw a new server room", { exact: true }).click();
   await shot(page, "setup-start");
-  // Started empty, the next step offers a credential for collection; the access pages below
-  // make them one by one, so it is skipped.
+  // The pages below make the accounts one by one, and need no room: both steps are passed over.
   await page.getByRole("button", { name: "Next" }).click();
-  await page.getByRole("button", { name: "Skip" }).waitFor();
+  await page.getByLabel("Racks per row").waitFor();
+  await shot(page, "setup-room");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByLabel("User name").first().waitFor();
   await shot(page, "setup-collect");
   await page.getByRole("button", { name: "Skip" }).click();
+  await shot(page, "setup-ready");
+  await page.getByRole("button", { name: "Open dcimsum" }).click();
   await page.getByRole("heading", { name: "Overview" }).waitFor();
   await shot(page, "overview-empty");
 

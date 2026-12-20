@@ -33,22 +33,29 @@ export default async function (t) {
     await page.getByRole("button", { name: "관리자 만들기" }).click();
   });
 
-  await t.step("installation name", async () => {
+  await t.step("the rest of the first run", async () => {
     await page.getByLabel("이 dcimsum의 이름").waitFor();
     const placeholder = await page.getByLabel("이 dcimsum의 이름").getAttribute("placeholder");
     await page.getByRole("button", { name: "다음" }).click();
     // The next step is the choice of how to start, an empty installation first.
     const on = await page
-      .getByRole("radio", { name: /빈 상태로 시작/ })
+      .getByRole("radio", { name: /서버룸 새로 그리기/ })
       .waitFor({ timeout: 3000 })
       .then(() => true)
       .catch(() => false);
     const info = await (await fetch(t.base + "/api/v1/info")).json();
     await t.check("first run: an empty installation name takes the name its field shows", on && info.name === placeholder, `went on=${on}, name "${info.name}", placeholder "${placeholder}"`);
     if (!on) return;
-    // Started empty, the wizard asks for a credential to collect with, which may be skipped.
+    // The room and the accounts may both be passed over; the last step says so, and opens the app.
     await page.getByRole("button", { name: "다음" }).click();
+    await page.getByLabel("열당 랙 수").waitFor();
     await page.getByRole("button", { name: "건너뛰기" }).click();
+    await page.getByLabel("비밀번호", { exact: true }).first().waitFor();
+    await page.getByRole("button", { name: "건너뛰기" }).click();
+    await page.getByRole("button", { name: "dcimsum 열기" }).waitFor();
+    const unset = await page.getByText("설정 안 함").count();
+    await t.check("first run: what was passed over is said at the end", unset === 2, `${unset} lines`);
+    await page.getByRole("button", { name: "dcimsum 열기" }).click();
     await page.locator("main h1").first().waitFor();
     // The admin made here signs in over the API too.
     await login(t.base, "admin");

@@ -1,0 +1,137 @@
+// The first run from its link to a room full of racks: the steps forward and back, the plan that
+// follows the numbers, both accounts, the last step and what the overview says is still to do.
+import { login, password, sleep, waitFor } from "./lib.mjs";
+
+export const fresh = true;
+
+export default async function (t) {
+  const { page } = await t.open(null, `/setup?code=${t.server.setupCode()}`);
+  const next = () => page.getByRole("button", { name: "Next" }).click();
+  const heading = () => page.locator("h1").first().innerText();
+  const steps = () => page.locator("ol li").allInnerTexts();
+  const racks = () => page.locator("svg g.cabinet").count();
+  let api;
+
+  await t.step("admin and name", async () => {
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByLabel("Confirm password").fill(password);
+    await page.getByRole("button", { name: "Create admin" }).click();
+    await page.getByLabel("Name of this installation").fill("North campus");
+    await next();
+    await page.getByRole("radio", { name: /Draw a new server room/ }).waitFor();
+    api = await login(t.base, "admin");
+  });
+
+  await t.step("back to the name", async () => {
+    await page.getByRole("button", { name: "Back" }).click();
+    const name = await page.getByLabel("Name of this installation").inputValue();
+    await page.getByLabel("Name of this installation").fill("South campus");
+    await next();
+    await page.getByRole("radio", { name: /Draw a new server room/ }).waitFor();
+    const info = await (await fetch(t.base + "/api/v1/info")).json();
+    await t.check("wizard: going back finds the name that was given, and keeps the new one", name === "North campus" && info.name === "South campus", `found "${name}", then "${info.name}"`);
+  });
+
+  await t.step("choice", async () => {
+    const all = (await steps()).length;
+    // The arrows go through the choices, as in any group of them.
+    await page.getByRole("radio", { name: /Draw a new server room/ }).focus();
+    await page.keyboard.press("ArrowDown");
+    const file = { on: await page.getByRole("radio", { name: /Import what you have/ }).getAttribute("aria-checked"), steps: (await steps()).length };
+    await page.keyboard.press("ArrowDown");
+    const example = (await steps()).length;
+    await page.keyboard.press("ArrowDown");
+    await t.check("wizard: the steps to come follow the choice", all === 6 && file.on === "true" && file.steps === 5 && example === 3, `${all}, ${file.steps}, ${example}`);
+    await next();
+    await page.getByLabel("Racks per row").waitFor();
+  });
+
+  await t.step("room", async () => {
+    const before = { racks: await racks(), w: await page.getByLabel("Width").inputValue(), d: await page.getByLabel("Depth").inputValue() };
+    await page.getByLabel("Rows", { exact: true }).fill("3");
+    await page.getByLabel("Racks per row").fill("8");
+    const after = { racks: await racks(), w: await page.getByLabel("Width").inputValue(), d: await page.getByLabel("Depth").inputValue() };
+    await t.check("wizard: the plan and the room's size follow the racks", before.racks === 12 && after.racks === 24 && after.w === "7.2" && after.d === "8.4", JSON.stringify({ before, after }));
+    // A room of one's own size that the racks do not go into: said, and nothing to press.
+    await page.getByLabel("Server room", { exact: true }).fill("Hall A");
+    await page.getByLabel("Width").fill("4");
+    const tight = (await page.getByText("These racks do not fit in a room of this size.").count()) === 1 && (await page.getByRole("button", { name: "Create room" }).isDisabled());
+    await page.getByLabel("Width").fill("12");
+    const fits = (await racks()) === 24;
+    await t.check("wizard: racks that do not fit are said before anything is made", tight && fits, `said=${tight}, drawn again=${fits}`);
+  });
+
+  // A server that fails in the middle of the save: the site and the room are there by then, and
+  // the next try must put the racks into that room, not make another.
+  await t.step("room saved on the second try", async () => {
+    await page.route("**/api/v1/rooms/*/layout", (r) => r.abort(), { times: 1 });
+    await page.getByRole("button", { name: "Create room" }).click();
+    await page.getByRole("button", { name: "Create room" }).and(page.locator(":enabled")).waitFor();
+    await page.getByRole("button", { name: "Create room" }).click();
+    await page.getByLabel("User name").first().waitFor();
+    const rooms = (await api.get("/rooms")).items;
+    const sites = (await api.get("/sites")).items;
+    const made = (await api.get("/racks")).items;
+    const inside = made.every((r) => r.x_mm >= 0 && r.y_mm >= 0 && r.x_mm + r.width_mm <= 12000 && r.y_mm + r.depth_mm <= 8400);
+    await t.check("wizard: a save that failed half way goes on with the room it made", sites.length === 1 && rooms.length === 1 && rooms[0].width_mm === 12000 && made.length === 24 && inside, `${sites.length} sites, ${rooms.length} rooms, ${made.length} racks, inside=${inside}`);
+  });
+
+  await t.step("back to the room", async () => {
+    await page.getByRole("button", { name: "Back" }).click();
+    await page.getByText("24 racks").waitFor();
+    const shown = await waitFor(async () => (await racks()) === 24, 3000);
+    const form = await page.getByLabel("Racks per row").count();
+    await t.check("wizard: going back shows the room that was made, not its form again", !!shown && form === 0, `drawn=${!!shown}, form fields=${form}`);
+    await next();
+  });
+
+  await t.step("accounts", async () => {
+    const user = page.getByLabel("User name");
+    const pass = page.getByLabel("Password", { exact: true });
+    const save = page.getByRole("button", { name: "Save and continue" });
+    await user.first().fill("ops");
+    const half = await save.isDisabled();
+    const sudo = await page.getByText("No sudo").count();
+    await user.first().fill("root");
+    const forRoot = await page.getByText("No sudo").count();
+    await user.first().fill("ops");
+    await pass.first().fill("Ops-Pass-12345");
+    await page.getByText("No sudo").click();
+    await page.getByRole("option", { name: "sudo with this password" }).click();
+    await user.last().fill("ADMIN");
+    await pass.last().fill("Bmc-Pass-12345");
+    // The page read again in the middle of it comes back to this step.
+    await t.check("wizard: half an account is not saved, and only an account that is not root's is asked about sudo", half && sudo === 1 && forRoot === 0, `half=${half}, sudo asked ${sudo}, for root ${forRoot}`);
+    await save.click();
+    await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
+    const creds = (await api.get("/credentials")).items.map((c) => `${c.kind} ${c.username} ${c.sudo}`).sort();
+    const rules = (await api.get("/credential-rules")).items.map((r) => `${r.purpose} ${r.match}`).sort();
+    await t.check("wizard: both accounts are kept, each with a rule for every device", creds.join() === "bmc ADMIN none,ssh_password ops password" && rules.join() === "bmc all,ssh all", `${creds} | ${rules}`);
+  });
+
+  await t.step("ready", async () => {
+    await page.reload();
+    await page.getByRole("button", { name: "Open dcimsum" }).waitFor();
+    const said = await waitFor(async () => /South campus[\s\S]*Hall A, 24 racks[\s\S]*SSH ops, BMC ADMIN/.test(await page.locator("dl").innerText()), 4000);
+    await t.check("wizard: the last step says what there is, after a reload too", !!said && (await heading()) === "dcimsum is ready", (await page.locator("dl").innerText()).replace(/\s+/g, " "));
+    await page.getByRole("button", { name: /Discover devices on the network/ }).click();
+    await page.getByRole("heading", { name: "Discover devices" }).first().waitFor();
+    const at = new URL(page.url()).pathname;
+    await t.check("wizard: what is chosen at the end opens", at === "/devices/find", at);
+  });
+
+  await t.step("what is left to do", async () => {
+    await page.goto(t.base + "/");
+    await page.getByRole("heading", { name: "Getting started" }).waitFor();
+    const guide = page.locator("section").filter({ has: page.getByRole("heading", { name: "Getting started" }) });
+    const done = await guide.getByLabel("Done").count();
+    await t.check("wizard: the overview ticks what is done and leads to the rest", done === 2 && /2\/5/.test(await guide.innerText()), `${done} ticked`);
+    await guide.getByRole("button", { name: "Hide" }).click();
+    await page.reload();
+    await page.getByRole("heading", { name: "Overview" }).waitFor();
+    await sleep(800);
+    const gone = (await page.getByRole("heading", { name: "Getting started" }).count()) === 0;
+    await t.check("wizard: put away, the steps stay away", gone);
+    await t.check("wizard: no error in the page on the way", page.errors.length === 0, page.errors.join(" | "));
+  });
+}

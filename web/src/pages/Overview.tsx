@@ -22,6 +22,7 @@ import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
 import { inOrder } from "../lib/text";
 import { measures, type Measure } from "../lib/wall";
+import { Guide } from "./Guide";
 import { FirstRoom, Floor } from "./plan/FirstRoom";
 import { rackTrouble } from "./plan/paint";
 
@@ -85,6 +86,7 @@ export function Overview({ me }: { me: S["Me"] }) {
     return (
       <div className={arrive}>
         <PageHead title={t("overview.title")} />
+        {admin && <Guide o={d} />}
         <Begin me={me} rooms={rooms.data?.items ?? []} />
       </div>
     );
@@ -142,6 +144,8 @@ export function Overview({ me }: { me: S["Me"] }) {
           )
         }
       />
+      {/* The example has its accounts and its devices: there is nothing to set up in it. */}
+      {admin && !hasExample && <Guide o={d} />}
       <div className="grid gap-4 lg:grid-cols-2">
         <Vitals o={d} racks={rackList} />
         {roomsError ? (

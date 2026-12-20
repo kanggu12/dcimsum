@@ -27,7 +27,7 @@ export default async function (t) {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.clock.install();
     await page.goto(t.base + "/");
-    await page.getByRole("radio", { name: /Start empty/ }).waitFor();
+    await page.getByRole("radio", { name: /Draw a new server room/ }).waitFor();
     const language = page.locator("h1 ~ button[aria-haspopup=listbox]");
 
     await t.step("language twice", async () => {
@@ -48,28 +48,29 @@ export default async function (t) {
       const shown = await page.locator("h1").first().innerText();
       await t.check(
         "first run: the language chosen last is the one saved and shown, with nothing refused",
-        saved === "en" && shown === "Set up dcimsum" && errors.length === 0,
+        saved === "en" && shown === "How do you want to begin?" && errors.length === 0,
         `saved "${saved}", heading "${shown}", page errors ${JSON.stringify(errors)}`,
       );
       // The steps after this one read English words.
-      if (shown !== "Set up dcimsum") {
+      if (shown !== "How do you want to begin?") {
         await language.click();
         await page.getByRole("option", { name: "English" }).click();
         await sleep(1000);
       }
     });
 
-    await page.getByRole("radio", { name: /Start empty/ }).click();
+    // Begun with a file: the accounts come next, with no room to draw before them.
+    await page.getByRole("radio", { name: /Import what you have/ }).click();
     await page.getByRole("button", { name: "Next" }).click();
     await page.getByRole("radio", { name: "SSH key" }).waitFor();
 
     await t.step("collect step key words", async () => {
       await page.getByRole("radio", { name: "SSH key" }).click();
-      await page.getByLabel("User name").fill("root");
+      await page.getByLabel("User name").first().fill("root");
       const key = page.getByLabel("Private key");
-      const under = (field) => field.locator("xpath=following-sibling::div[contains(@class,'error-text')]").innerText().catch(() => "");
+      const under = (field) => field.locator("xpath=(ancestor-or-self::*/following-sibling::div[contains(@class,'error-text')])[last()]").innerText().catch(() => "");
       const save = async () => {
-        await page.getByRole("button", { name: "Save and open" }).click();
+        await page.getByRole("button", { name: "Save and continue" }).click();
         await sleep(800);
       };
       await key.fill("this is not a key");
@@ -112,7 +113,8 @@ export default async function (t) {
 
     await t.step("collect step saves a locked key", async () => {
       await page.getByLabel("Passphrase").fill("open sesame");
-      await page.getByRole("button", { name: "Save and open" }).click();
+      await page.getByRole("button", { name: "Save and continue" }).click();
+      await page.getByRole("button", { name: "Open dcimsum" }).click();
       const opened = await waitFor(async () => (await page.locator("main h1").count()) > 0, 5000);
       const api = await login(t.base, "admin");
       const creds = (await api.get("/credentials")).items;
