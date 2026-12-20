@@ -306,4 +306,42 @@ export default async function (t) {
     await t.check("photos: two fingers go closer", after.width > before.width * 2, JSON.stringify([before, after]));
     await t.check("photos: the pages threw no error", [page, desk, hand].every((p) => p.errors.length === 0), [page, desk, hand].flatMap((p) => p.errors).join("; "));
   });
+
+  // Between the racks the line is slow, or gone for a while.
+  await t.step("a caption on a bad line", async () => {
+    const it = await api.post("/photos", { device_id: one.id, caption: "", file: phone.toString("base64") });
+    const caption = async () => (await photos(`device_id=${one.id}`)).find((p) => p.id === it.id).caption;
+    const { page: bad } = await t.open("admin", `/devices/${one.id}?photo=${it.id}`);
+    bad.setDefaultTimeout(8000);
+    const field = bad.locator(".stage").getByLabel("Caption");
+    await field.waitFor();
+    let answers = 0;
+    bad.on("response", (r) => r.request().method() === "PUT" && r.url().includes("/photos/") && answers++);
+    // Reading takes a while, so that the second edit is made before the first is read back.
+    await bad.route("**/api/v1/photos**", async (route) => {
+      if (route.request().method() === "GET") await sleep(1200);
+      await route.continue().catch(() => {});
+    });
+    await field.fill("Front");
+    await field.press("Enter");
+    await waitFor(() => answers === 1);
+    await field.click();
+    await bad.keyboard.press("End");
+    await bad.keyboard.type(", cable 7 is loose");
+    await bad.keyboard.press("Enter");
+    await waitFor(() => answers === 2);
+    await t.check("photos: a second edit right after the first is kept", (await waitFor(async () => (await caption()) === "Front, cable 7 is loose")) && (await field.inputValue()) === "Front, cable 7 is loose", `${await caption()}; in the field ${await field.inputValue()}`);
+    await bad.unroute("**/api/v1/photos**");
+    let asked = 0;
+    await bad.route("**/api/v1/photos/*", (route) => (route.request().method() === "PUT" ? (asked++, route.abort("internetdisconnected")) : route.continue()));
+    await field.fill("PSU 2 is dead");
+    await field.press("Enter");
+    await waitFor(() => asked === 1);
+    await sleep(600);
+    await t.check("photos: a caption that could not be saved stays in the field", (await field.inputValue()) === "PSU 2 is dead", await field.inputValue());
+    await bad.unroute("**/api/v1/photos/*");
+    await field.focus();
+    await field.press("Enter");
+    await t.check("photos: and is saved when the line is back", await waitFor(async () => (await caption()) === "PSU 2 is dead"), await caption());
+  });
 }

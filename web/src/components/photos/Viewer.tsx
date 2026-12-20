@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, Trash2, X, ZoomIn, ZoomOut } f
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
-import { api, call, ifMatch, type S } from "../../api/client";
+import { api, ApiError, call, ifMatch, type S } from "../../api/client";
 import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { closer, fitOf, kept, whole, type Look } from "../../lib/zoom";
@@ -297,26 +297,42 @@ function Caption({ photo: p, writing, onDone }: { photo: S["Photo"]; writing: bo
   typed.current = text;
   const now = useRef(p);
   now.current = p;
-  // What someone else wrote meanwhile is shown, though not over words that are being typed.
+  const sending = useRef(false);
+  // What someone else wrote meanwhile is shown, though not over words that are being typed, are on
+  // their way or could not be saved, nor what was read before the last save was made.
   useEffect(() => {
-    if (document.activeElement === field.current && typed.current !== began.current.caption) return;
+    if (sending.current || typed.current !== began.current.caption || p.version < began.current.version) return;
     began.current = { caption: p.caption, version: p.version };
     setText(p.caption);
   }, [p.caption, p.version]);
-  const save = async () => {
+  // One after the other: the second needs the version that the first made.
+  const line = useRef(Promise.resolve());
+  const save = () => (line.current = line.current.then(send));
+  const send = async () => {
     const caption = typed.current.trim();
-    const { caption: was, version } = began.current;
-    if (caption === was) return;
+    const was = began.current;
+    if (caption === was.caption) return;
     // Sent once, also when the field is left as the photo closes.
-    began.current = { caption, version };
+    began.current = { caption, version: was.version };
+    sending.current = true;
     try {
-      await call(api.PUT("/photos/{id}", { params: { path: { id: p.id } }, body: { caption }, headers: ifMatch(version) }));
+      const { version } = await call(api.PUT("/photos/{id}", { params: { path: { id: p.id } }, body: { caption }, headers: ifMatch(was.version) }));
+      // Without it the next edit, made before the photo was read again, was refused as someone else's.
+      began.current = { caption, version };
       toast(t("photos.caption.saved"));
     } catch (e) {
       toast(problem(e), "bad");
-      // After a refusal someone else's words are shown.
-      began.current = now.current;
-      setText(now.current.caption);
+      if (e instanceof ApiError && e.status === 409) {
+        // Someone else's words are shown.
+        began.current = now.current;
+        setText(now.current.caption);
+      } else {
+        // Not saved, as without a connection: what was typed stays in the field, to be sent again.
+        began.current = was;
+        return;
+      }
+    } finally {
+      sending.current = false;
     }
     await Promise.all([qc.invalidateQueries({ queryKey: ["photos"] }), qc.invalidateQueries({ queryKey: ["photo", p.id] })]);
   };
