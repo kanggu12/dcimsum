@@ -3,7 +3,9 @@ package hw
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -38,6 +40,9 @@ func TestNoWayDownToWeakIPMI(t *testing.T) {
 	user.Enabled = true
 	user.ChannelAccess[1] = bmc.UserChannelAccess{MaxPrivilege: bmc.PrivilegeLevelAdministrator, Enabled: true}
 	pc, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 2, 1), Port: 623})
+	if errors.Is(err, os.ErrPermission) {
+		t.Skip("the port of IPMI takes root, as in the container of scripts/throwaway.sh")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

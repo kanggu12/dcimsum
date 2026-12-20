@@ -103,14 +103,15 @@ func TestLookReadsLittle(t *testing.T) {
 	if s, err := New(nil).Look(t.Context(), f.target().Address, nil); err != nil || s == nil {
 		t.Fatalf("a BMC was not seen: %v, %v", s, err)
 	}
-	sent := 0
+	// The handler may still write when the read has had enough.
+	var sent atomic.Int64
 	f.hook = func(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"RedfishVersion":"1.9.0","Vendor":"`))
 		block := []byte(strings.Repeat("x", 64<<10))
 		for range 1024 {
 			n, err := w.Write(block)
-			if sent += n; err != nil {
+			if sent.Add(int64(n)); err != nil {
 				break
 			}
 		}
@@ -122,7 +123,7 @@ func TestLookReadsLittle(t *testing.T) {
 		t.Errorf("64 MB of an answer gave %v, %v", s, err)
 	}
 	// What was written beyond the limit is what the sockets held.
-	if sent > 32<<20 {
-		t.Errorf("%d bytes were taken", sent)
+	if n := sent.Load(); n > 32<<20 {
+		t.Errorf("%d bytes were taken", n)
 	}
 }

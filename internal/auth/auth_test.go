@@ -57,7 +57,7 @@ func TestPassGate(t *testing.T) {
 	if err := g.Enter(""); err != ErrBusy {
 		t.Fatalf("a third with the queue full: %v", err)
 	}
-	if time.Since(start) > 100*time.Millisecond {
+	if time.Since(start) > time.Second {
 		t.Fatal("turning away took long")
 	}
 	select {

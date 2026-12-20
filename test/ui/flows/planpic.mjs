@@ -56,6 +56,8 @@ export default async function (t) {
     await panel.getByRole("button", { name: "Set real size" }).click();
     await drag([1500, 3000], [3000, 3000]);
     const real = panel.getByLabel("Real distance between them");
+    // The field is there while the tape is still drawn, and a new one with each step of it.
+    await waitFor(async () => near(Number(await real.getAttribute("placeholder")), 1500));
     await real.fill("3000");
     await real.press("Enter");
     const p = await waitFor(async () => ((await kept()).width_mm > 6000 ? kept() : null));

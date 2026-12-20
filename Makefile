@@ -45,8 +45,10 @@ lint:
 	build/tools/staticcheck -tags $(TAGS) ./...
 	shellcheck scripts/*.sh test/*.sh lab/bmc/ipmi/*.sh
 
+# SQLite itself, which is C made into Go, goes without the race detector: it is not for the tests here to
+# look into, and takes four fifths of their time with it.
 test:
-	go test -race -count=1 ./...
+	go test -race -gcflags='modernc.org/sqlite/lib=-race=false' -timeout 20m -count=1 ./...
 
 # The web app's type check and unit tests, against API types generated afresh.
 webcheck:
