@@ -65,7 +65,7 @@ func (s *shellServer) run(ch ssh.Channel, reqs <-chan *ssh.Request) {
 						return
 					}
 					line += string(b[:n])
-					io.WriteString(ch, string(b[:n]))
+					ch.Write(b[:n])
 					if strings.HasSuffix(line, "exit\r") {
 						io.WriteString(ch, "\r\nlogout\r\n")
 						ch.SendRequest("exit-status", false, binary.BigEndian.AppendUint32(nil, 3))

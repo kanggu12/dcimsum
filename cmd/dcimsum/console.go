@@ -182,10 +182,9 @@ func (a *attached) note(format string, args ...any) {
 
 // news is a message of the stream.
 type news struct {
-	kind   websocket.MessageType
-	bytes  []byte
-	err    error
-	stream *websocket.Conn
+	kind  websocket.MessageType
+	bytes []byte
+	err   error
 }
 
 // keyHelp is what ~? prints.

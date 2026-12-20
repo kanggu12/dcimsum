@@ -47,6 +47,8 @@ slurm() {
   step "a Slurm of four nodes"
   docker build -q -t dcimsum-lab-slurm lab/slurm >/dev/null
   docker run -d --name "$p-slurm" --hostname slurm --network "$p" dcimsum-lab-slurm >/dev/null
+  # Called by until_true, which shellcheck does not follow.
+  # shellcheck disable=SC2317
   healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$p-slurm")" = healthy ] && docker logs "$p-slurm" 2>&1 | grep -q 'Server listening'; }
   until_true healthy
   live TestLabSlurm "$p" DCIMSUM_LAB_SLURM="$p-slurm"
@@ -102,6 +104,7 @@ kubernetes() {
   # The rights of the docs, as they are there.
   awk '/^# dcimsum-reader.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/install.md | kubectl apply -f - >/dev/null
   secret() { kubectl -n kube-system get secret dcimsum-reader -o jsonpath="{.data.$1}"; }
+  # shellcheck disable=SC2317
   token_there() { [ -n "$(secret token)" ]; }
   until_true token_there
   kubectl cordon "$p-worker" >/dev/null
