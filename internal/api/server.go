@@ -232,6 +232,8 @@ type ctxKey int
 const (
 	principalKey ctxKey = iota
 	requestKey
+	// eventsKey is the channel an event stream listens on.
+	eventsKey
 )
 
 // requestInfo is what the log and the audit entries say about a request.

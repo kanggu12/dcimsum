@@ -224,11 +224,10 @@ func (s *Server) registerSystem(api huma.API) {
 	ev := op("events", http.MethodGet, "/events", viewer, "Changes as they happen, as server-sent events", "System")
 	ev.Description += " The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled."
 	ev.Description += " One person can have " + itoa(maxStreamsEach) + " open (429 over it) and the server " + itoa(maxStreams) + " in all (503)."
-	ev.Middlewares = huma.Middlewares{s.countStream}
+	ev.Middlewares = huma.Middlewares{s.openStream}
 	sse.Register(api, ev, map[string]any{"message": events.Event{}}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
 		p := principal(ctx)
-		ch, stop := s.events.Subscribe()
-		defer stop()
+		ch := ctx.Value(eventsKey).(<-chan events.Event)
 		// A comment every 25 seconds keeps proxies that close quiet connections from closing
 		// this one, and finds out that a page has gone.
 		tick := time.NewTicker(25 * time.Second)

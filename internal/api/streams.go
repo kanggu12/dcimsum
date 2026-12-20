@@ -59,14 +59,18 @@ func (s *streams) leave(user int64) {
 	}
 }
 
-// countStream lets an event stream through while there is a place for it. It stands before the
-// operation because the operation's answer begins with a 200, after which nothing can be refused.
-func (s *Server) countStream(ctx huma.Context, next func(huma.Context)) {
+// openStream lets an event stream through while there is a place for it, and begins to listen for
+// it. It stands before the operation because the operation's answer begins with a 200 that is sent
+// at once: after it nothing can be refused, and the page counts on hearing every change from then
+// on, so one between the 200 and the listening would be lost.
+func (s *Server) openStream(ctx huma.Context, next func(huma.Context)) {
 	user := principal(ctx.Context()).UserID
 	if p := s.streams.enter(user); p != nil {
 		writeProblem(s.api, ctx, p)
 		return
 	}
 	defer s.streams.leave(user)
-	next(ctx)
+	ch, stop := s.events.Subscribe()
+	defer stop()
+	next(huma.WithValue(ctx, eventsKey, ch))
 }

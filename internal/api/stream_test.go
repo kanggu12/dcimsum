@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -123,6 +125,49 @@ func TestEventStreamChecksBeforeTelling(t *testing.T) {
 	a.do("POST", "/sites", map[string]any{"name": "second"}).want(t, 201)
 	if data := ends(t, lines, 5*time.Second); len(data) > 0 {
 		t.Fatalf("a revoked token was told %q", data)
+	}
+}
+
+// atOnce is a connection whose other end makes a change the moment it sees the answer begin.
+type atOnce struct {
+	http.ResponseWriter
+	seen   sync.Once
+	change func()
+}
+
+func (w *atOnce) Flush() {
+	w.ResponseWriter.(http.Flusher).Flush()
+	w.seen.Do(w.change)
+}
+
+func (w *atOnce) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+// A change made as soon as the stream is open is told. The answer's headers go out before the
+// stream's own code runs, and what happened between the two was lost.
+func TestEventStreamTellsFromItsFirstByte(t *testing.T) {
+	e := newEnv(t)
+	at := e.tokenOf(e.setup(), "viewer")
+	h := e.ts.Config.Handler
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.ServeHTTP(&atOnce{ResponseWriter: w, change: func() { e.srv.events.Changed("site", 7) }}, r)
+	}))
+	// The stream ends before the server is closed, which waits for it.
+	t.Cleanup(ts.Close)
+	e.ts = ts
+	lines := at.stream(t)
+	told := time.After(5 * time.Second)
+	for {
+		select {
+		case l := <-lines:
+			if strings.HasPrefix(l, "data:") {
+				if !strings.Contains(l, `"site"`) {
+					t.Fatalf("told %q", l)
+				}
+				return
+			}
+		case <-told:
+			t.Fatal("a change made as the stream began was not told")
+		}
 	}
 }
 
