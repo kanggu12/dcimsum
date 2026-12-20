@@ -85,10 +85,17 @@ var leftOut = map[string]string{
 	"createUser":      "it takes the new user's password",
 	"createToken":     "its answer is a token",
 	"events":          "its answer is a stream that does not end",
+
+	"startOpenID":            "signing in with a provider takes a browser",
+	"finishOpenID":           "signing in with a provider takes a browser",
+	"createIdentityProvider": "who can sign in is set by a person in the web interface",
+	"updateIdentityProvider": "who can sign in is set by a person in the web interface",
+	"deleteIdentityProvider": "who can sign in is set by a person in the web interface",
+	"testIdentityProvider":   "who can sign in is set by a person in the web interface",
 }
 
 // secretsApart is why these are left out.
-const secretsApart = "api_call leaves out signing in and out, the first run, passwords and making tokens, as secrets do not belong in a conversation, and the stream of events"
+const secretsApart = "api_call leaves out signing in and out, the first run, passwords, making tokens and setting up identity providers, as secrets do not belong in a conversation, and the stream of events"
 
 // needsRole finds the role in an operation's description, where the API writes it.
 var needsRole = regexp.MustCompile(`Needs the (viewer|operator|admin) role`)
