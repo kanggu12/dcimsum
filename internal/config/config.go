@@ -42,6 +42,9 @@ type Config struct {
 	AllowThisHost bool
 }
 
+// LocalServer is where a server started with no settings is, for the commands on its machine.
+const LocalServer = "http://127.0.0.1:8740"
+
 // envPrefix starts every environment variable dcimsum reads.
 const envPrefix = "DCIMSUM_"
 
@@ -62,6 +65,9 @@ func DefaultData() string {
 	return defaultData(os.Geteuid() == 0, os.Getenv, home)
 }
 
+// DataOf is where the data of a person with that home is kept when nothing says.
+func DataOf(home string) string { return filepath.Join(home, ".local", "share", "dcimsum") }
+
 // defaultData is DefaultData for any user: the Filesystem Hierarchy Standard for a service run as
 // root, the XDG base directories for a person.
 func defaultData(root bool, getenv func(string) string, home string) string {
@@ -74,38 +80,47 @@ func defaultData(root bool, getenv func(string) string, home string) string {
 		return filepath.Join(d, "dcimsum")
 	}
 	if home != "" {
-		return filepath.Join(home, ".local", "share", "dcimsum")
+		return DataOf(home)
 	}
 	// The last resort, in the folder the server is started from: better than refusing to start
 	// on a machine with no home, such as a bare container.
 	return "dcimsum-data"
 }
 
-// Parse reads the flags of the serve command and the environment.
-func Parse(args []string, env []string, out io.Writer) (*Config, error) {
+// Flags are the settings as the flags of a command: of "serve", which runs with them, and of
+// "service install", which keeps them for the service to start with.
+type Flags struct {
+	fs      *flag.FlagSet
+	c       *Config
+	proxies string
+}
+
+// AddFlags gives fs a flag for every setting; data is the default of --data.
+func AddFlags(fs *flag.FlagSet, data string) *Flags {
 	c := &Config{}
-	fs := flag.NewFlagSet("dcimsum serve", flag.ContinueOnError)
-	fs.SetOutput(out)
-	// The same first line as the other commands' help, with the variables that stand in for
-	// the flags after them.
-	fs.Usage = func() {
-		fmt.Fprint(out, "Usage: dcimsum serve [flags]\n\nFlags (each also DCIMSUM_ and its name in capitals, as DCIMSUM_PUBLIC_URL):\n")
-		fs.PrintDefaults()
-	}
-	var proxies string
-	fs.StringVar(&c.Data, "data", DefaultData(), "folder for the database, the secret key and backups")
+	f := &Flags{fs: fs, c: c}
+	fs.StringVar(&c.Data, "data", data, "folder for the database, the secret key and backups")
 	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on, or a port alone")
 	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com (for links and the cookie)")
-	fs.StringVar(&proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
+	fs.StringVar(&f.proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
 	fs.StringVar(&c.TLSCert, "tls-cert", "", "certificate file, to serve https directly")
 	fs.StringVar(&c.TLSKey, "tls-key", "", "key file of the certificate")
 	fs.StringVar(&c.LogFormat, "log-format", "text", "log as text or json")
 	fs.StringVar(&c.LogLevel, "log-level", "info", "debug, info, warn or error")
 	fs.BoolVar(&c.NoCollect, "no-collect", false, "do not collect from devices, and send no alerts but tests")
 	fs.BoolVar(&c.AllowThisHost, "allow-this-host", false, "let alerts go to this host's own addresses (127.0.0.1), as for a mail relay on it, and an identity provider or a NetBox be there")
-	// Environment variables first, so that a flag given on the command line wins over them.
+	return f
+}
+
+// SetEnv takes the settings out of an environment. A flag that was given already stays as it is,
+// so a command that reads its flags first has them win too.
+func (f *Flags) SetEnv(env []string) error {
+	given := map[string]bool{}
+	f.fs.Visit(func(fl *flag.Flag) { given[fl.Name] = true })
+	// The secret key has no flag: the list of a machine's processes shows what programs were
+	// started with.
 	known := map[string]bool{"SECRET_KEY": true}
-	fs.VisitAll(func(f *flag.Flag) { known[envName(f.Name)] = true })
+	f.fs.VisitAll(func(fl *flag.Flag) { known[envName(fl.Name)] = true })
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
 		name, ok := strings.CutPrefix(k, envPrefix)
@@ -116,15 +131,66 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 			if elsewhere[name] {
 				continue
 			}
-			return nil, fmt.Errorf("%s is not a setting dcimsum knows (known: %s)", k, strings.Join(envNames(fs), ", "))
+			return fmt.Errorf("%s is not a setting dcimsum knows (known: %s)", k, strings.Join(envNames(f.fs), ", "))
 		}
 		if name == "SECRET_KEY" {
-			c.SecretKey = v
+			f.c.SecretKey = v
 			continue
 		}
-		if err := fs.Set(flagName(name), v); err != nil {
-			return nil, fmt.Errorf("%s: %w", k, err)
+		if given[flagName(name)] {
+			continue
 		}
+		if err := f.fs.Set(flagName(name), v); err != nil {
+			return fmt.Errorf("%s: %w", k, err)
+		}
+	}
+	return nil
+}
+
+// TakeBack puts every flag that was given empty back at its default, for a command that keeps
+// settings: --public-url "" takes a kept one away.
+func (f *Flags) TakeBack() {
+	f.fs.Visit(func(fl *flag.Flag) {
+		if fl.Value.String() == "" {
+			// A default is a value the flag takes.
+			f.fs.Set(fl.Name, fl.DefValue)
+		}
+	})
+}
+
+// Config is the settings, checked together. It is for one call, after everything is read.
+func (f *Flags) Config() (*Config, error) { return f.c, f.c.check(f.proxies) }
+
+// Env is every setting that is not at its default, as the environment that gives it again, in the
+// order of the names. After Config the values are as that put them right.
+func (f *Flags) Env() []string {
+	var out []string
+	f.fs.Visit(func(fl *flag.Flag) {
+		if v := fl.Value.String(); v != fl.DefValue {
+			out = append(out, envPrefix+envName(fl.Name)+"="+v)
+		}
+	})
+	if f.c.SecretKey != "" {
+		out = append(out, envPrefix+"SECRET_KEY="+f.c.SecretKey)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Parse reads the flags of the serve command and the environment.
+func Parse(args []string, env []string, out io.Writer) (*Config, error) {
+	fs := flag.NewFlagSet("dcimsum serve", flag.ContinueOnError)
+	fs.SetOutput(out)
+	// The same first line as the other commands' help, with the variables that stand in for
+	// the flags after them.
+	fs.Usage = func() {
+		fmt.Fprint(out, "Usage: dcimsum serve [flags]\n\nFlags (each also DCIMSUM_ and its name in capitals, as DCIMSUM_PUBLIC_URL):\n")
+		fs.PrintDefaults()
+	}
+	f := AddFlags(fs, DefaultData())
+	// Environment variables first, so that a flag given on the command line wins over them.
+	if err := f.SetEnv(env); err != nil {
+		return nil, err
 	}
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -132,7 +198,7 @@ func Parse(args []string, env []string, out io.Writer) (*Config, error) {
 	if fs.NArg() > 0 {
 		return nil, fmt.Errorf("serve takes no arguments, got %q", fs.Args())
 	}
-	return c, c.check(proxies)
+	return f.Config()
 }
 
 // check checks the values together.

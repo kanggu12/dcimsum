@@ -1,8 +1,11 @@
 package config
 
 import (
+	"flag"
 	"io"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -101,6 +104,56 @@ func TestAPortAloneIsAnAddress(t *testing.T) {
 		c, err := Parse([]string{"--listen", in}, nil, io.Discard)
 		if err != nil || c.Listen != want {
 			t.Errorf("--listen %s serves on %v, want %s (%v)", in, c, want, err)
+		}
+	}
+}
+
+// What "service install" does with the settings: those given now win over the kept ones, one given
+// empty goes back to its default, and what is left is written out for the server to read again.
+func TestSettingsKeptForAService(t *testing.T) {
+	read := func(kept []string, args ...string) (*Config, []string) {
+		t.Helper()
+		fs := flag.NewFlagSet("x", flag.ContinueOnError)
+		f := AddFlags(fs, "/var/lib/dcimsum")
+		if err := fs.Parse(args); err != nil {
+			t.Fatal(err)
+		}
+		f.TakeBack()
+		if err := f.SetEnv(kept); err != nil {
+			t.Fatal(err)
+		}
+		c, err := f.Config()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, f.Env()
+	}
+	for _, c := range []struct {
+		name       string
+		kept, args []string
+		want       []string
+	}{
+		{"nothing given", nil, nil, nil},
+		{"a default given is no setting", nil, []string{"--listen", ":8740", "--no-collect=false"}, nil},
+		{"as the server reads them", nil, []string{"--listen", "8741", "--public-url", "https://dcim.example.com/", "--no-collect"},
+			[]string{"DCIMSUM_LISTEN=:8741", "DCIMSUM_NO_COLLECT=true", "DCIMSUM_PUBLIC_URL=https://dcim.example.com"}},
+		{"kept, and one changed", []string{"DCIMSUM_LISTEN=:8741", "DCIMSUM_LOG_LEVEL=debug"}, []string{"--listen", ":8742"},
+			[]string{"DCIMSUM_LISTEN=:8742", "DCIMSUM_LOG_LEVEL=debug"}},
+		{"taken back", []string{"DCIMSUM_LISTEN=:8741", "DCIMSUM_DATA=/srv/x", "DCIMSUM_TRUSTED_PROXIES=127.0.0.1"}, []string{"--listen", "", "--data=", "--trusted-proxies", ""}, nil},
+		{"a key someone put there", []string{"DCIMSUM_SECRET_KEY=a2V5", "HTTPS_PROXY=http://192.0.2.1:3128"}, nil, []string{"DCIMSUM_SECRET_KEY=a2V5"}},
+	} {
+		first, env := read(c.kept, c.args...)
+		if !slices.Equal(env, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, env, c.want)
+		}
+		// The server that gets them has the same settings, and an install with nothing new to say
+		// writes the same again.
+		served, err := Parse(nil, append([]string{"DCIMSUM_DATA=/var/lib/dcimsum"}, env...), io.Discard)
+		if err != nil || !reflect.DeepEqual(served, first) {
+			t.Errorf("%s: the server has %+v (%v), not %+v", c.name, served, err, first)
+		}
+		if _, again := read(env); !slices.Equal(again, env) {
+			t.Errorf("%s: a second time: %q, want %q", c.name, again, env)
 		}
 	}
 }
