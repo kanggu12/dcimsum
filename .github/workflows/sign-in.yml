@@ -1,0 +1,34 @@
+name: Sign-in
+
+# Sign-in with a provider, against real ones: Keycloak, OpenLDAP and a Samba domain. Apart from CI,
+# and so from a release, because it waits for images and servers of others to start. The made-up
+# providers of the Go tests run in every CI.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "internal/sso/**"
+      - "internal/outbound/**"
+      - "internal/api/identity.go"
+      - "internal/api/realsso_test.go"
+      - "scripts/ssotest.sh"
+      - ".github/workflows/sign-in.yml"
+  # A new version of a library that speaks to them can come without a change here.
+  schedule:
+    - cron: "40 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real:
+    name: Keycloak, OpenLDAP and Active Directory
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: scripts/ssotest.sh
+        run: sh scripts/ssotest.sh
