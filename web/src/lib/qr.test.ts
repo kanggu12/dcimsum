@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import codes from "./qr.codes.json";
 import { qr, qrPath } from "./qr";
 
 // read takes a code apart again: the format bits for the mask, the codewords off the modules, the
@@ -76,6 +77,12 @@ describe("a QR code", () => {
     expect(qr("x".repeat(15))!.length).toBe(25);
     expect(qr("x".repeat(213))!.length).toBe(57);
     expect(qr("x".repeat(214))).toBeNull();
+  });
+
+  // The command line makes codes too (internal/qr), and its test holds it to the same list.
+  it("is the one the command line makes", () => {
+    const hex = (row: boolean[]) => Array.from({ length: Math.ceil(row.length / 4) }, (_, i) => [0, 1, 2, 3].reduce((n, k) => n * 2 + (row[i * 4 + k] ? 1 : 0), 0).toString(16)).join("");
+    for (const { text, rows } of codes) expect(qr(text)!.map(hex).join(" "), text).toBe(rows);
   });
 
   it("is drawn with its light edge", () => {

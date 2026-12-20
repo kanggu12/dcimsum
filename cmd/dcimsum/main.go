@@ -135,6 +135,9 @@ Rooms and racks:
   dcimsum rack NAME [--json] [--image FILE.svg]
                                         one rack: its devices from the top down and its uplinks, or
                                         its drawing
+  dcimsum qr NAME | --rack NAME [--room ROOM] [--out FILE.svg|FILE.png]
+                                        the QR code of a device's or a rack's page, in the terminal
+                                        or as a file
   dcimsum set-racks NAME... [--room ROOM] [--status S] [--row R] [--height U] [--budget W]
                             [--width MM] [--depth MM] [--tags T,T] [--lock]
                                         change racks of one room in one save; "A*" is every rack
@@ -274,6 +277,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = networksCmd(args[1:], stdout, stderr)
 	case "addresses":
 		err = addressesCmd(args[1:], stdout, stderr)
+	case "qr":
+		err = qrCmd(args[1:], stdout, stderr)
 	case "compare":
 		err = compareCmd(args[1:], stdout, stderr)
 	case "device":

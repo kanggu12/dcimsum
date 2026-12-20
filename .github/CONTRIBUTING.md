@@ -50,9 +50,10 @@ so. This is where they are.
 | `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
 | `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
 | `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, and the background picture of a room. |
+| `internal/qr` | The QR code of a page, for a terminal and as a file. `web/src/lib/qr.ts` makes the same ones in the browser. |
 | `internal/backup` | Copies of the database, daily and by hand, and putting one back. |
 | `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
-| `internal/drift` | Where what people recorded and what collection saw disagree. |
+| `internal/drift` | Where what people recorded and what collection saw disagree, devices unlike the others of their kind, and a few devices beside each other. |
 | `internal/importer` | dcimsum's own JSON file in and out, tables, and NetBox. |
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
 | `internal/settings` | What an admin can set for the whole installation. |
