@@ -274,7 +274,8 @@ dcim.example.com {
 ```
 
 Then start dcimsum with the address people open and the proxy's address, so that links are right, the cookie is for
-https only, and the log and the audit show the client's address instead of the proxy's:
+https only, and the log and the audit show the client's address instead of the proxy's. Wrong passwords and sign-ins at
+the same moment are counted by address too; without the proxy's address, everyone behind it counts as one:
 
 ```sh
 dcimsum serve --listen 127.0.0.1:8740 --public-url https://dcim.example.com --trusted-proxies 127.0.0.1

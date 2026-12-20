@@ -57,7 +57,7 @@ func (s *Server) registerUsers(api huma.API) {
 		if err := auth.CheckPassword(in.Body.Password); err != nil {
 			return nil, fieldProblem("password", "weak", err.Error())
 		}
-		hash, err := auth.HashPassword(in.Body.Password)
+		hash, err := auth.HashPassword(from(ctx), in.Body.Password)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
@@ -142,7 +142,7 @@ func (s *Server) registerUsers(api huma.API) {
 		if err := auth.CheckPassword(in.Body.Password); err != nil {
 			return nil, fieldProblem("password", "weak", err.Error())
 		}
-		hash, err := auth.HashPassword(in.Body.Password)
+		hash, err := auth.HashPassword(from(ctx), in.Body.Password)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

@@ -20,7 +20,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
-	"sync/atomic"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 
@@ -113,46 +113,74 @@ var ErrBusy = errors.New("too many password checks at once; try again in a momen
 // gate caps the password hashes that run at once. Each takes argonMemory, so a burst of
 // sign-ins, made up or real, would otherwise take as much memory as it has requests: 300 at
 // once took a machine with 1 GiB down. A few run, as many as the server has processors for (at
-// most 8); up to 64 more wait their turn, and the rest are turned away at once.
-var gate = newGate(min(max(2, runtime.GOMAXPROCS(0)), 8), 64)
+// most 8); up to 64 more wait their turn, and the rest are turned away at once. Of those running
+// and waiting, 8 at most are of one address: more than people behind one address sign in with at
+// the same moment, and few enough that a script at one address leaves the queue to the others.
+var gate = newGate(min(max(2, runtime.GOMAXPROCS(0)), 8), 64, 8)
 
-// passGate lets a bounded number of callers through at once and a bounded number wait.
+// Address is where the request came from that a password is hashed for, which the places at the
+// gate are shared out by; empty for dcimsum's own commands, which have no share to keep to. It is
+// a type of its own so that a password is not passed in its place.
+type Address string
+
+// passGate lets a bounded number of callers through at once and a bounded number wait, of which a
+// smaller number may come from one place.
 type passGate struct {
-	slots   chan struct{}
-	waiting atomic.Int64
-	queue   int64
+	slots chan struct{}
+	// queue is how many may wait, and share how many of one place may run or wait.
+	queue, share int
+	mu           sync.Mutex
+	waiting      int
+	// from is how many of each place run or wait; a place with none is not in it.
+	from map[string]int
 }
 
-func newGate(slots, queue int) *passGate {
-	return &passGate{slots: make(chan struct{}, slots), queue: int64(queue)}
+func newGate(slots, queue, share int) *passGate {
+	return &passGate{slots: make(chan struct{}, slots), queue: queue, share: share, from: map[string]int{}}
 }
 
-// enter waits for a free place, or answers ErrBusy at once when the queue is full.
-func (g *passGate) enter() error {
-	if g.waiting.Add(1) > g.queue {
-		g.waiting.Add(-1)
+// enter waits for a free place, or answers ErrBusy at once when the queue is full or a has its
+// share of it.
+func (g *passGate) enter(a Address) error {
+	k := Place(string(a))
+	g.mu.Lock()
+	if g.waiting >= g.queue || k != "" && g.from[k] >= g.share {
+		g.mu.Unlock()
 		return ErrBusy
 	}
+	g.waiting++
+	g.from[k]++
+	g.mu.Unlock()
 	g.slots <- struct{}{}
-	g.waiting.Add(-1)
+	g.mu.Lock()
+	g.waiting--
+	g.mu.Unlock()
 	return nil
 }
 
 // leave gives the place back.
-func (g *passGate) leave() { <-g.slots }
+func (g *passGate) leave(a Address) {
+	<-g.slots
+	k := Place(string(a))
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.from[k]--; g.from[k] <= 0 {
+		delete(g.from, k)
+	}
+}
 
 // derive is argon2id through the gate.
-func derive(pw string, salt []byte, t, m uint32, p uint8, n uint32) ([]byte, error) {
-	if err := gate.enter(); err != nil {
+func derive(from Address, pw string, salt []byte, t, m uint32, p uint8, n uint32) ([]byte, error) {
+	if err := gate.enter(from); err != nil {
 		return nil, err
 	}
-	defer gate.leave()
+	defer gate.leave(from)
 	return argon2.IDKey([]byte(pw), salt, t, m, p, n), nil
 }
 
 // HashPassword hashes a password into the PHC string form that names its settings, so that
 // changing the settings later does not break the hashes made before.
-func HashPassword(pw string) (string, error) {
+func HashPassword(from Address, pw string) (string, error) {
 	if len(pw) > MaxPassword {
 		return "", ErrWeakPassword
 	}
@@ -160,7 +188,7 @@ func HashPassword(pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key, err := derive(pw, salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key, err := derive(from, pw, salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	if err != nil {
 		return "", err
 	}
@@ -171,7 +199,7 @@ func HashPassword(pw string) (string, error) {
 
 // VerifyPassword tells whether pw matches a hash HashPassword made, in time that does not tell
 // how much of it matched. The error is ErrBusy only, when the check could not run.
-func VerifyPassword(hash, pw string) (bool, error) {
+func VerifyPassword(from Address, hash, pw string) (bool, error) {
 	if len(pw) > MaxPassword {
 		return false, nil
 	}
@@ -197,7 +225,7 @@ func VerifyPassword(hash, pw string) (bool, error) {
 	if err != nil || len(want) == 0 {
 		return false, nil
 	}
-	got, err := derive(pw, salt, t, m, p, uint32(len(want)))
+	got, err := derive(from, pw, salt, t, m, p, uint32(len(want)))
 	if err != nil {
 		return false, err
 	}
@@ -206,11 +234,11 @@ func VerifyPassword(hash, pw string) (bool, error) {
 
 // dummyHash is checked against when a username is unknown, so that an unknown name takes as long
 // as a wrong password and the timing does not tell which names exist.
-var dummyHash, _ = HashPassword("this-password-is-never-used-for-anything")
+var dummyHash, _ = HashPassword("", "this-password-is-never-used-for-anything")
 
 // VerifyNobody spends the time of one password check. The error is ErrBusy only.
-func VerifyNobody(pw string) error {
-	_, err := VerifyPassword(dummyHash, pw)
+func VerifyNobody(from Address, pw string) error {
+	_, err := VerifyPassword(from, dummyHash, pw)
 	return err
 }
 

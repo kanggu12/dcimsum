@@ -106,6 +106,8 @@ type Server struct {
 	backups  *backup.Keeper
 	log      *slog.Logger
 	limiter  *auth.Limiter
+	// refusals writes the sign-ins that were refused to the log.
+	refusals *refusals
 	// guesses slows down guessing the current password when changing it, by user: a stolen
 	// session must not be a way to find out the password itself at the speed of the hash.
 	guesses *auth.Limiter
@@ -146,7 +148,7 @@ type Server struct {
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, scans: d.Scans, started: time.Now(),
-		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
+		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		present: presence{tabs: map[tab]seen{}, now: time.Now},

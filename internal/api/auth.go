@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -264,10 +265,19 @@ type TokenWithText struct {
 
 func (s *Server) registerAuth(api huma.API) {
 	huma.Register(api, op("login", http.MethodPost, "/auth/login", public, "Sign in", "Sign-in"),
-		func(ctx context.Context, in *LoginInput) (*SessionOutput, error) {
+		func(ctx context.Context, in *LoginInput) (_ *SessionOutput, err error) {
 			ip := request(ctx).IP
 			name := in.Body.Username
-			if wait := s.limiter.Wait(name, ip); wait > 0 {
+			// Whichever way it is refused below, the log hears of it.
+			defer func() {
+				var p *Problem
+				if errors.As(err, &p) && slices.Contains([]string{"bad_login", "too_many_attempts", "busy"}, p.Code) {
+					s.refusals.add(name, ip, p.Code)
+				}
+			}()
+			// Counted as a wrong one from here on, so that those sent at the same moment count too.
+			wait, undo := s.limiter.Try(name, ip)
+			if wait > 0 {
 				return nil, tooMany(wait)
 			}
 			u, err := s.store.UserByName(ctx, s.store.Read(), name)
@@ -275,12 +285,15 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				// An unknown name costs as much time as a wrong password, so that timing does
 				// not tell which names exist.
-				if berr := auth.VerifyNobody(in.Body.Password); berr != nil {
+				if berr := auth.VerifyNobody(from(ctx), in.Body.Password); berr != nil {
+					// Not looked at, so not a wrong one.
+					undo()
 					return nil, busy()
 				}
 			} else {
 				var berr error
-				if right, berr = auth.VerifyPassword(u.PasswordHash, in.Body.Password); berr != nil {
+				if right, berr = auth.VerifyPassword(from(ctx), u.PasswordHash, in.Body.Password); berr != nil {
+					undo()
 					return nil, busy()
 				}
 			}
@@ -288,7 +301,6 @@ func (s *Server) registerAuth(api huma.API) {
 				if wait := s.limiter.Fail(name, ip); wait > 0 {
 					return nil, tooMany(wait)
 				}
-				s.log.Info("failed sign-in", "username", name, "ip", ip)
 				return nil, problem(http.StatusUnauthorized, "bad_login", "The username or password is wrong, or the account is disabled.")
 			}
 			s.limiter.Succeed(name, ip)
@@ -381,11 +393,14 @@ func (s *Server) registerAuth(api huma.API) {
 		}
 		// Wrong current passwords wait as wrong sign-ins do, counted by user whatever the
 		// session or address they come from.
-		if wait := s.guesses.Wait(u.Username, ""); wait > 0 {
+		wait, undo := s.guesses.Try(u.Username, "")
+		if wait > 0 {
 			return nil, tooManyGuesses(wait)
 		}
-		right, err := auth.VerifyPassword(u.PasswordHash, in.Body.Current)
+		right, err := auth.VerifyPassword(from(ctx), u.PasswordHash, in.Body.Current)
 		if err != nil {
+			// The check could not run, so nothing was guessed.
+			undo()
 			return nil, s.fail(ctx, err)
 		}
 		if !right {
@@ -395,7 +410,7 @@ func (s *Server) registerAuth(api huma.API) {
 			return nil, fieldProblem("current", "wrong", "The current password is wrong.")
 		}
 		s.guesses.Succeed(u.Username, "")
-		hash, err := auth.HashPassword(in.Body.New)
+		hash, err := auth.HashPassword(from(ctx), in.Body.New)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
@@ -532,6 +547,9 @@ func (s *Server) registerAuth(api huma.API) {
 
 	s.registerUsers(api)
 }
+
+// from is the address a request came from, for the share it has of the password checks.
+func from(ctx context.Context) auth.Address { return auth.Address(request(ctx).IP) }
 
 // tooMany is the answer to a sign-in tried too soon after failures.
 func tooMany(wait time.Duration) *Problem {

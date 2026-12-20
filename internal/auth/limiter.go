@@ -88,34 +88,28 @@ func NewLimiter() *Limiter {
 // any address in its /64, and keyed by the whole address every new one would bring two free
 // tries. IPv4 addresses, and IPv4 written as IPv6, stay one by one.
 func key(username, ip string) string {
-	if a, err := netip.ParseAddr(ip); err == nil {
-		a = a.Unmap()
-		if a.Is6() {
-			p, _ := a.WithZone("").Prefix(64)
-			ip = p.String()
-		} else {
-			ip = a.String()
-		}
-	}
-	return strings.ToLower(username) + "\x00" + ip
+	return strings.ToLower(username) + "\x00" + Place(ip)
 }
 
-// Wait is how long until the next try is allowed; zero when it is allowed now.
-func (l *Limiter) Wait(username, ip string) time.Duration {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	t, ok := l.tries[key(username, ip)]
-	if !ok {
-		return 0
+// Place is what counts as one place among addresses: the /64 of an IPv6 address, and an IPv4
+// address itself. Text that is no address stands for itself.
+func Place(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
 	}
-	if d := t.until.Sub(l.now()); d > 0 {
-		return d
+	if a = a.Unmap(); a.Is4() {
+		return a.String()
 	}
-	return 0
+	p, _ := a.WithZone("").Prefix(64)
+	return p.String()
 }
 
-// Fail counts a failed try and returns the wait before the next.
-func (l *Limiter) Fail(username, ip string) time.Duration {
+// Try lets a try through, or says how long to wait. One let through is counted as failed at once,
+// in the same step: a password takes a moment to check, and tries sent at the same moment all
+// passed while none had failed yet. Succeed takes the count away again, Fail leaves it, and undo is
+// for a try that was not looked at after all.
+func (l *Limiter) Try(username, ip string) (wait time.Duration, undo func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -126,21 +120,14 @@ func (l *Limiter) Fail(username, ip string) time.Duration {
 		t = &tries{key: k}
 		l.tries[k] = t
 	}
+	if d := t.until.Sub(now); d > 0 {
+		return d, func() {}
+	}
+	before := t.until
 	t.failures++
-	// The first two failures cost nothing (typing mistakes); then 1s, 2s, 4s, ... 15 min.
-	wait := time.Duration(0)
-	if t.failures > 2 {
-		wait = time.Second << min(t.failures-3, 10)
-		wait = min(wait, 15*time.Minute)
-	}
-	t.until, t.last = now.Add(wait), now
-	// Moved to the newest end of its list, so that each list stays in the order of last failures.
-	t.remove()
-	if wait > 0 {
-		l.held.push(t)
-	} else {
-		l.free.push(t)
-	}
+	t.until = now.Add(t.wait())
+	until := t.until
+	l.file(t, now)
 	for len(l.tries) > l.max {
 		old := l.free.oldest
 		if old == nil {
@@ -148,7 +135,59 @@ func (l *Limiter) Fail(username, ip string) time.Duration {
 		}
 		l.drop(old)
 	}
-	return wait
+	return 0, func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		// Forgotten meanwhile: a right password cleared it, or there was no room for it.
+		if l.tries[k] != t {
+			return
+		}
+		if t.failures--; t.failures == 0 {
+			l.drop(t)
+			return
+		}
+		// The wait of another try that failed meanwhile stays.
+		if t.until.Equal(until) {
+			t.until = before
+		}
+		l.file(t, l.now())
+	}
+}
+
+// Fail says that a try let through did fail, and returns the wait before the next. The wait counts
+// from now and not from when the try was let in, or a server slow to check would make it shorter.
+func (l *Limiter) Fail(username, ip string) time.Duration {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t, ok := l.tries[key(username, ip)]
+	if !ok {
+		return 0
+	}
+	now := l.now()
+	t.until = now.Add(t.wait())
+	l.file(t, now)
+	return t.wait()
+}
+
+// wait is how long the failures so far cost. The first two cost nothing (typing mistakes); then
+// 1s, 2s, 4s, ... 15 min.
+func (t *tries) wait() time.Duration {
+	if t.failures <= 2 {
+		return 0
+	}
+	return min(time.Second<<min(t.failures-3, 10), 15*time.Minute)
+}
+
+// file puts an entry at the newest end of the list it belongs on, so that each list stays in the
+// order of last failures.
+func (l *Limiter) file(t *tries, now time.Time) {
+	t.last = now
+	t.remove()
+	if t.wait() > 0 {
+		l.held.push(t)
+	} else {
+		l.free.push(t)
+	}
 }
 
 // Succeed clears the failures of a username from an address.

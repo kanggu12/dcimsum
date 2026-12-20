@@ -142,7 +142,8 @@ func (s *Server) registerSetup(api huma.API) {
 		func(ctx context.Context, in *AdminInput) (*SessionOutput, error) {
 			ip := request(ctx).IP
 			// The code is guessed at like a password, so it is slowed down like one.
-			if wait := s.limiter.Wait("\x00setup", ip); wait > 0 {
+			wait, undo := s.limiter.Try("\x00setup", ip)
+			if wait > 0 {
 				return nil, tooMany(wait)
 			}
 			s.mu.Lock()
@@ -153,15 +154,18 @@ func (s *Server) registerSetup(api huma.API) {
 			if code == "" || !auth.SameHash(auth.NormalizeCode(in.Body.Code), auth.NormalizeCode(code)) {
 				st, _ := s.step(ctx, s.store.Read())
 				if st != "admin" {
+					// Nothing was guessed at.
+					undo()
 					return nil, problem(http.StatusGone, "setup_done", "This installation already has an admin; sign in instead.")
 				}
 				s.limiter.Fail("\x00setup", ip)
 				return nil, fieldProblem("code", "setup_code", "The setup code is wrong. It is printed in the server log and kept in the setup-code file in the data folder.")
 			}
+			s.limiter.Succeed("\x00setup", ip)
 			if err := auth.CheckPassword(in.Body.Password); err != nil {
 				return nil, fieldProblem("password", "weak", err.Error())
 			}
-			hash, err := auth.HashPassword(in.Body.Password)
+			hash, err := auth.HashPassword(from(ctx), in.Body.Password)
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}

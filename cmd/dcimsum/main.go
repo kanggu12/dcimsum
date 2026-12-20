@@ -589,7 +589,7 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if err := auth.CheckPassword(pw); err != nil {
 		return err
 	}
-	hash, err := auth.HashPassword(pw)
+	hash, err := auth.HashPassword("", pw)
 	if err != nil {
 		return err
 	}
