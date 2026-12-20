@@ -1,0 +1,166 @@
+# Architecture
+
+How dcimsum is built and why: for whoever decides whether it fits their network, runs it, or changes it. How to use
+it is in [What dcimsum does](features.md), and the folders of the code are in
+[Contributing](../.github/CONTRIBUTING.md#how-it-fits-together).
+
+- [The parts](#the-parts)
+- [One read of a device](#one-read-of-a-device)
+- [What the record is and what was seen](#what-the-record-is-and-what-was-seen)
+- [The ways in](#the-ways-in)
+- [What is kept, and where](#what-is-kept-and-where)
+- [Trust and secrets](#trust-and-secrets)
+- [Size and load](#size-and-load)
+- [Availability](#availability)
+- [Design decisions](#design-decisions)
+
+## The parts
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
+  <img alt="A browser, the command line and scripts, agents and editors, and Prometheus reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="assets/how-it-works-light.png" width="100%">
+</picture>
+
+dcimsum is one program, written in Go, that is the whole server: the pages, the API, collection, alerts and the
+database. It listens on one port and keeps everything in one folder. There is no second service to run, no agent to
+install on the devices, and nothing is loaded from the internet.
+
+| Part | What it does |
+|:---|:---|
+| Pages | A React app, built ahead and served from inside the program. It uses the API and nothing else. |
+| API | Every operation, described in OpenAPI 3.1. The pages, the command line, the MCP tools and scripts all go through it, so a role or a check is in one place. |
+| Scheduler and collectors | Decide when each device is due, and read it over SSH, Redfish, IPMI or SNMP. |
+| Health and alerts | Turn what was read into issues, and tell the channels that want to know. |
+| Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders. |
+| Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
+| Store | One SQLite file, with one writer and many readers. |
+| Vault | Seals passwords and keys with a key that is not in the database. |
+
+## One read of a device
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/one-read-dark.png">
+  <img alt="Five steps. Due: every device has its own time. Credential: the first rule that fits, and only to an address an admin has set or confirmed; after three refusals it is not tried again until someone collects by hand. Identity: the host key or certificate is the one seen the first time; with another key no password is sent until an admin has looked. Read: one script over SSH, or Redfish, IPMI and SNMP, with limits of time and size; with no answer the last facts stay. Store: facts, changes and readings in one write, from which come drift, issues, pages, graphs and metrics." src="assets/one-read-light.png" width="100%">
+</picture>
+
+1. **Due.** Every device and every way to it (SSH, BMC, SNMP) has its own time. Up to 32 of each way are read at once and
+   the others wait their turn, so a thousand devices are not a thousand connections. A full read that could not reach
+   the device is tried again after half an hour.
+2. **Credential.** A device has a credential of its own, or rules decide: by role, tag, room, name or network. A
+   password goes only to an address that an admin has set or confirmed, so an operator cannot point a device at a
+   machine of their own and receive it.
+3. **Identity.** The host key or the BMC's certificate has to be the one seen the first time. With another one, nothing
+   is sent until an admin has compared the two.
+4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh`. It changes
+   nothing on the server and leaves no file there. Its output goes back as it is and is parsed in dcimsum. Each part of it and the whole have a limit of time
+   and size, so a device that hangs or pours out data holds up only itself.
+5. **Store.** Facts, what changed since the last time, and the readings for the graphs go in as one write. Drift and
+   issues are worked out from them in the same step.
+
+After three refused sign-ins in a row the pair of device and credential rests until someone collects by hand, because
+many BMCs and servers lock an account that fails too often.
+
+## What the record is and what was seen
+
+Two things are kept apart that other tools mix:
+
+- **The record** is what people say: this server is `cn042`, stands in rack B07 at U12, has this serial. Only a person,
+  an import or an API call changes it.
+- **The facts** are what the device said: its serial, its disks, its addresses, each with the time it was seen and
+  which way. Only a collection changes them.
+
+Drift is where the two disagree. Collection never overwrites the record, so a wrong cable, a swapped node or a typing
+mistake shows up instead of being papered over, and a person decides which of the two is right.
+
+A device that stops answering keeps its last facts, with their time. "Not seen since Tuesday" is a fact too, and
+different from "has no disks".
+
+## The ways in
+
+| Way | For | How it is let in |
+|:---|:---|:---|
+| `/` | People, in a browser | A session cookie, after a password or [an identity provider](sign-in.md) |
+| `/api/v1/` | Scripts, the command line, the pages | The session, or an API token with a role |
+| `/mcp` | Agents and editors, over [MCP](mcp.md) | An API token |
+| `/metrics` | [Prometheus](install.md#prometheus) | An API token |
+| `/api/v1/health` | Load balancers, Docker, Kubernetes | Open; it says only whether the server works |
+
+There are three roles. A viewer reads, an operator also changes the record and collects, and an admin also manages
+users, credentials, connections and settings. Power control is for admins, or for operators too when a setting says so.
+A token has its own role, never above the one of its user.
+
+## What is kept, and where
+
+Everything is in the data folder:
+
+| File | What it is |
+|:---|:---|
+| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor. |
+| `secret.key` | The key the credentials are sealed with. It can come from `DCIMSUM_SECRET_KEY` instead. |
+| `backups/` | A whole copy of the database every day, 7 of them by default. |
+
+The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
+has about fifty readings, which are packed into one row. Changes of facts stay for a year and the audit log for two.
+Each of these times is a setting.
+
+## Trust and secrets
+
+- **Passwords and keys of devices** are sealed with AES-256-GCM, each bound to its own row. They go in through the API
+  and never come out: not in an answer, an export, the audit log or the server's log. A backup without `secret.key` does
+  not open them.
+- **Passwords of people** are hashed with argon2id. Session and token values are stored as hashes.
+- **Host keys and BMC certificates** are pinned the first time they are seen.
+- **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
+  text.
+- **Addresses people type in** (a webhook, an identity provider, a NetBox) cannot be link-local ones, such as a cloud's
+  metadata service, nor this machine itself unless the server is started with `--allow-this-host`.
+- **The first admin** is made with a setup code that only the server's own output and data folder have.
+
+[Security](../.github/SECURITY.md) says what counts as a vulnerability and how to report one.
+
+## Size and load
+
+The figures are from one machine with the numbers of CPUs and memory given, and from a made-up record.
+
+| What | Measured |
+|:---|:---|
+| A record with 20,200 devices in 800 racks, 4 CPUs | Front page data 163 ms, a page of 50 devices 7 ms, a search 131 ms |
+| A hall with 320 racks and 3,200 devices in 3D, on a discrete GPU | Opens in 0.34 s and turns at 240 frames a second |
+| 1,000 open pages while 20,000 changes go out, 2 CPUs and 1 GiB | Every page gets all of them; the server takes 151 MiB |
+| 300 sign-ins in the same moment, 2 CPUs and 1 GiB | 68 are checked, 232 are asked to try again; 134 MiB |
+| 1,600 writes at once, 2 CPUs and 1 GiB | 2,292 a second |
+| The server killed in the middle of writes | Every write it had confirmed is there after the start |
+| A full disk | Pages and reads go on, a write says that the disk is full, and it goes on when there is room |
+
+`scripts/load.sh` repeats the last five of them in a container.
+
+## Availability
+
+One process has the data folder to itself. A second one on the same folder waits half a minute for it and then ends
+with a message, because two of them would collect from every device twice.
+
+What that means when something fails:
+
+| What fails | What happens |
+|:---|:---|
+| The process | systemd, Docker or Kubernetes starts it again, in a second or two. Jobs that were cut off are marked as such; collection goes on where it was due. |
+| The machine, under Kubernetes | The pod starts on another node with the same volume, once the volume is free there. |
+| The machine, elsewhere | The last backup and `secret.key` are [put back](install.md#backup-and-restore) on another one. What changed since the backup is missing. |
+| The disk is full | Nothing is lost that was confirmed. The health check fails, so a monitor sees it. |
+| A device or a whole network | Its devices are shown as not answering, with their last facts. The rest goes on. |
+
+The servers in the racks do not depend on dcimsum: while it is down, they lose nothing but its readings. There is no
+second, standby server with the same data. That needs a database that several servers can share, and PostgreSQL for it
+is planned for the next release.
+
+## Design decisions
+
+| Decision | Why | What it costs |
+|:---|:---|:---|
+| One program with everything inside | A server room's record is often kept by one or two people. One file to copy, one folder to back up, and it runs in a network without internet access. | The parts cannot be scaled one by one. |
+| SQLite | No database server to install, secure and back up. The whole state is one file, and a backup is a copy of it. | One server at a time; see [Availability](#availability). |
+| No agent on the devices | Nothing to roll out to a thousand servers, nothing that breaks with an update of theirs, and a BMC cannot have one. | An account on each server, and readings every few minutes and not every second. |
+| The script only reads | It can run on a production server without a change window. | dcimsum configures nothing on a server. Through the BMC it turns power on and off, sets the next boot device and switches the identify light. |
+| Seen and recorded kept apart | A record that follows the device silently hides the very mistakes it is there to find. | Someone has to accept a difference, or many at once. |
+| Pinning on first use | Most BMCs have certificates they signed themselves, and SSH host keys are rarely in a directory. | The first connection is taken on trust. The fingerprints are on the page to compare. |
+| The pages use only the public API | What a person can do, a script and an MCP client can do, with the same checks. | Every feature needs its operation described first. |
