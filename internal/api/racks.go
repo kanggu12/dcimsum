@@ -56,6 +56,7 @@ func (s *Server) registerRacks(api huma.API) {
 	}
 	type ImageOutput struct {
 		ContentType string `header:"Content-Type"`
+		Policy      string `header:"Content-Security-Policy"`
 		Body        []byte
 	}
 	huma.Register(api, op("getRackImage", http.MethodGet, "/racks/{id}/image", viewer, "A drawing of a rack and its devices, as SVG", "Places"),
@@ -77,7 +78,7 @@ func (s *Server) registerRacks(api huma.API) {
 			for _, v := range roles {
 				colours[v.ID] = v.Color
 			}
-			return &ImageOutput{ContentType: "image/svg+xml; charset=utf-8",
+			return &ImageOutput{ContentType: "image/svg+xml; charset=utf-8", Policy: drawingPolicy,
 				Body: elevation.SVG(r, devices, elevation.Options{Face: in.Face, Lang: in.Lang, NoName: !in.Name, Colours: colours})}, nil
 		})
 

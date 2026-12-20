@@ -25,7 +25,6 @@ func (s *Server) registerPlanDraw(api huma.API) {
 		ContentType        string `header:"Content-Type"`
 		ContentDisposition string `header:"Content-Disposition"`
 		Policy             string `header:"Content-Security-Policy"`
-		Sniff              string `header:"X-Content-Type-Options"`
 		Body               []byte
 	}
 	draw := op("drawRoomPlan", http.MethodGet, "/rooms/{id}/plan.svg", viewer, "The plan of a room as an SVG picture, with its names and legend", "Places")
@@ -68,10 +67,8 @@ func (s *Server) registerPlanDraw(api huma.API) {
 			ContentType: "image/svg+xml",
 			// A name of other letters than the Latin ones is written as RFC 8187 has it.
 			ContentDisposition: "inline; filename*=UTF-8''" + url.PathEscape(plandraw.FileName(p.Room.Name)) + ".svg",
-			// Opened by itself it is a page of this server: it may run and load nothing.
-			Policy: "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox",
-			Sniff:  "nosniff",
-			Body:   plandraw.Draw(p),
+			Policy:             drawingPolicy,
+			Body:               plandraw.Draw(p),
 		}, nil
 	})
 }

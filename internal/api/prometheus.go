@@ -28,7 +28,7 @@ type Counter interface {
 // server has, and it takes an API token and nothing else: the one who asks is a program, and a
 // browser that is signed in has the pages.
 func (s *Server) Metrics() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return asDeclared(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -63,7 +63,7 @@ func (s *Server) Metrics() http.Handler {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 		w.Write(body)
-	})
+	}))
 }
 
 // exposition writes the text format of Prometheus.

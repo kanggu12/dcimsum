@@ -202,8 +202,23 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerPower(api)
 	s.registerAlerts(api)
 	s.registerIdentity(api)
-	return s, mux
+	return s, asDeclared(mux)
 }
+
+// asDeclared has a browser take every answer of h for what its Content-Type says. Names, notes and
+// files of people are in the answers, and a browser that looks into one and finds markup could show
+// it as a page of this server. It stands before h and not among the middlewares of the operations,
+// so that the answers no operation gives have it too: the description, and a path that is not there.
+func asDeclared(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h.ServeHTTP(w, r)
+	})
+}
+
+// drawingPolicy is the Content-Security-Policy of a drawing. An SVG opened by itself is a page of
+// this server: it may run and load nothing, and has its own styles and the pictures inside it.
+const drawingPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
 // API is the huma API, for writing the OpenAPI description.
 func (s *Server) API() huma.API { return s.api }

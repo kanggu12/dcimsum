@@ -308,6 +308,22 @@ export default async function (t) {
       const [file] = await Promise.all([page.waitForEvent("download", { timeout: 8000 }), choose(`Save as image (${kind})`)]);
       await t.check(`rack: the drawing is saved as ${kind}`, file.suggestedFilename() === `R1-RK2.${kind.toLowerCase()}`, file.suggestedFilename());
     }
+    // By its address too, as a page takes it into an image: what the server lets a drawing load is
+    // no less than it needs. Looked at in a canvas, where one that was not drawn is all one colour.
+    for (const path of [`/racks/${moves.id}/image`, `/rooms/${moves.room_id}/plan.svg`]) {
+      const colours = await page.evaluate(async (src) => {
+        const img = new Image();
+        img.src = src;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const g = c.getContext("2d");
+        g.drawImage(img, 0, 0);
+        return new Set(new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer)).size;
+      }, `/api/v1${path}`).catch((e) => String(e));
+      await t.check(`rack: ${path.split("/").pop()} is drawn as an image of a page`, colours > 20, `${colours} colours`);
+    }
     await page.evaluate(() => (window.print = () => (window.printed = document.querySelector(".print-sheet tbody")?.rows.length)));
     await choose("Print");
     await t.check("rack: the printed sheet lists its devices", await waitFor(() => page.evaluate(() => window.printed === 4)), String(await page.evaluate(() => window.printed)));

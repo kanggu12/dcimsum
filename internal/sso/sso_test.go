@@ -274,11 +274,23 @@ func TestDirectoryCertificate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		here, there := net.Pipe()
-		go tls.Server(there, &tls.Config{Certificates: []tls.Certificate{tc.shown}}).Handshake()
-		err = tls.Client(here, pinned(conf, tc.trusted, "dc1.example.com")).HandshakeContext(t.Context())
-		here.Close()
-		there.Close()
+		l, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{tc.shown}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			if c, err := l.Accept(); err == nil {
+				c.(*tls.Conn).Handshake()
+				c.Close()
+			}
+		}()
+		c, err := net.Dial("tcp", l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = tls.Client(c, pinned(conf, tc.trusted, "dc1.example.com")).HandshakeContext(t.Context())
+		c.Close()
+		l.Close()
 		if (err == nil) != tc.ok {
 			t.Errorf("a certificate %s: %v", what, err)
 		}

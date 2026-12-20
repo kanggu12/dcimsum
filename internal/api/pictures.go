@@ -41,7 +41,6 @@ func (s *Server) registerPictures(api huma.API) {
 		ContentType  string `header:"Content-Type"`
 		CacheControl string `header:"Cache-Control"`
 		Policy       string `header:"Content-Security-Policy"`
-		Sniff        string `header:"X-Content-Type-Options"`
 		Body         []byte
 	}
 	get := op("getRoomPicture", http.MethodGet, "/rooms/{id}/picture", viewer, "The picture under a room's plan, the file itself", "Places")
@@ -57,9 +56,8 @@ func (s *Server) registerPictures(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		// A file of someone's, so a browser is to take it for nothing but the picture it was read
-		// as, also when it is opened by itself.
-		out := &FileOutput{ContentType: kind, CacheControl: "private, no-cache", Policy: "default-src 'none'; sandbox", Sniff: "nosniff", Body: data}
+		// A file of someone's: opened by itself, it may run and load nothing.
+		out := &FileOutput{ContentType: kind, CacheControl: "private, no-cache", Policy: "default-src 'none'; sandbox", Body: data}
 		if in.Hash == store.PictureHash(data) {
 			out.CacheControl = "private, max-age=31536000, immutable"
 		}

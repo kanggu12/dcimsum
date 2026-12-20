@@ -4029,7 +4029,7 @@
             "type": "string"
           },
           "ca": {
-            "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own.",
+            "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own; for ldap also a server's own certificate.",
             "maxLength": 65536,
             "type": "string"
           },
@@ -4197,7 +4197,7 @@
             "type": "string"
           },
           "ca": {
-            "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own.",
+            "description": "Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own; for ldap also a server's own certificate.",
             "maxLength": 65536,
             "type": "string"
           },
@@ -20039,6 +20039,11 @@
             },
             "description": "OK",
             "headers": {
+              "Content-Security-Policy": {
+                "schema": {
+                  "type": "string"
+                }
+              },
               "Content-Type": {
                 "schema": {
                   "type": "string"
@@ -21473,11 +21478,6 @@
                 "schema": {
                   "type": "string"
                 }
-              },
-              "X-Content-Type-Options": {
-                "schema": {
-                  "type": "string"
-                }
               }
             }
           },
@@ -21679,11 +21679,6 @@
                 }
               },
               "Content-Type": {
-                "schema": {
-                  "type": "string"
-                }
-              },
-              "X-Content-Type-Options": {
                 "schema": {
                   "type": "string"
                 }
