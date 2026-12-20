@@ -1,0 +1,52 @@
+# dcimsum with Docker Compose. This file is all it needs:
+#
+#   docker compose up -d
+#   docker compose logs dcimsum        the link that sets it up
+#
+# The variables below come from the shell or from a file named .env beside this one. One that is
+# not set is not passed on:
+#
+#   DCIMSUM_VERSION=0.1.0                             the release, without a v; latest by default
+#   DCIMSUM_PUBLIC_URL=https://dcim.example.com       the address people open
+#   DCIMSUM_TRUSTED_PROXIES=192.0.2.10                the reverse proxy in front of it
+#   DCIMSUM_SECRET_KEY=...                            from `openssl rand -base64 32`
+#
+# With the source beside it, `docker compose up -d --build` runs what the source says instead of
+# a release. docs/install.md has the rest: every setting, updates, backups and restoring one.
+
+# The name the volume and the container get, whatever the folder this file is in is called.
+name: dcimsum
+
+services:
+  dcimsum:
+    image: ghcr.io/kanggu12/dcimsum:${DCIMSUM_VERSION:-latest}
+    # Used only with --build, or when the image is nowhere to be had.
+    build: .
+    ports:
+      # 127.0.0.1:8740:8740 behind a reverse proxy on this machine: Docker opens a port to every
+      # network otherwise, past the rules of most host firewalls.
+      - "8740:8740"
+    environment:
+      DCIMSUM_PUBLIC_URL:
+      DCIMSUM_TRUSTED_PROXIES:
+      # The key that the stored passwords are sealed with. Without one dcimsum makes its own and
+      # keeps it in the volume, beside the database. Set it before the first start: later it has
+      # to be the key in /data/secret.key, or the server refuses to start.
+      DCIMSUM_SECRET_KEY:
+    volumes:
+      - data:/data
+    restart: unless-stopped
+    # The server ends running work within 15 seconds of being told to stop. Docker kills a
+    # container after 10 when nothing says otherwise.
+    stop_grace_period: 30s
+    # It writes to its volume and nowhere else, as a user without rights.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # But for this: the database sorts what is too large for its memory in a temporary file, and
+    # on a site of many devices it has to be able to make one.
+    tmpfs:
+      - /tmp
+
+volumes:
+  data:
