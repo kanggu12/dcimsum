@@ -1,0 +1,38 @@
+{{- if .Values.serviceMonitor.enabled }}
+{{- if not .Values.serviceMonitor.tokenSecret.name }}
+{{- fail "serviceMonitor.enabled needs serviceMonitor.tokenSecret.name: a Secret with an API token of the role viewer, as /metrics answers nobody without one" }}
+{{- end }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+    {{- with .Values.serviceMonitor.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "dcimsum.selectorLabels" . | nindent 6 }}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: {{ .Values.serviceMonitor.interval }}
+      {{- with .Values.serviceMonitor.scrapeTimeout }}
+      scrapeTimeout: {{ . }}
+      {{- end }}
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ .Values.serviceMonitor.tokenSecret.name }}
+          key: {{ .Values.serviceMonitor.tokenSecret.key }}
+      {{- with .Values.serviceMonitor.relabelings }}
+      relabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.serviceMonitor.metricRelabelings }}
+      metricRelabelings:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -1,0 +1,16 @@
+apiVersion: v2
+name: dcimsum
+description: A console for server rooms, with the floor plan, the racks and what every device in them is and does.
+type: application
+# The chart and dcimsum are released together, with the same number. The release workflow sets both
+# from the tag when it packs the chart; these are for an install from this folder.
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/kanggu12/dcimsum
+icon: https://raw.githubusercontent.com/kanggu12/dcimsum/main/docs/assets/icon.svg
+sources:
+  - https://github.com/kanggu12/dcimsum
+keywords: [dcim, data center, racks, servers, monitoring]
+annotations:
+  artifacthub.io/license: MIT

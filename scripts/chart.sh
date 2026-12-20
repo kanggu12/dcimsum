@@ -1,0 +1,77 @@
+#!/bin/sh
+# Check the Helm chart (deploy/helm/dcimsum): lint it, render it with each file of values in its ci
+# folder and with none, and hold what comes out against the schemas of Kubernetes and of the
+# Prometheus Operator. Then look that the values it must refuse are refused, and that the packed
+# chart has the dashboard itself in it. Helm and kubeconform run in throwaway containers, which get
+# a copy of the deploy folder; no cluster is asked for anything.
+#
+#   scripts/chart.sh
+#
+# The oldest Helm the chart is for, and the newest of each major version. The oldest Kubernetes it
+# is for, and a new one.
+set -eu
+cd "$(dirname "$0")/.."
+helms="3.14.4 3.22.2 4.3.3"
+kubernetes="1.25.0 1.34.0"
+# The operator's schemas, by the commit that was looked at.
+crds=3b743852b824013b4c6f16fbe7668882adb3e9af
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+for helm in $helms; do
+  echo "chart: Helm $helm" >&2
+  mkdir "$work/$helm"
+  git ls-files -co --exclude-standard deploy | tar -c -T - | docker run --rm -i --network none \
+    --security-opt no-new-privileges --entrypoint sh "alpine/helm:$helm" -c '
+      set -eu
+      mkdir /src /out && cd /src && tar -x
+      chart=deploy/helm/dcimsum
+      # Every run says that the dashboard is a link, which it is on purpose.
+      quiet() { "$@" 2>/tmp/err || { cat /tmp/err >&2; return 1; }; }
+      for values in "" "$chart"/ci/*.yaml; do
+        name=$(basename "${values:-defaults}" .yaml)
+        quiet helm lint --strict "$chart" ${values:+--values "$values"} >/tmp/lint || { cat /tmp/lint >&2; exit 1; }
+        quiet helm template dcimsum "$chart" --namespace dcim ${values:+--values "$values"} >"/out/$name.yaml"
+      done
+      # refused WORDS OPTIONS...: the chart does not render with the options, and says WORDS.
+      refused() {
+        words=$1
+        shift
+        if helm template dcimsum "$chart" "$@" >/dev/null 2>/tmp/err; then echo "taken, and should not be: $*" >&2; exit 1; fi
+        grep -q "$words" /tmp/err || { echo "refused in other words: $*" >&2; cat /tmp/err >&2; exit 1; }
+      }
+      refused replicaCount --set replicaCount=2
+      refused publicUrl --set publicUrl=https://example.com/dcim
+      refused "ingress.hosts" --set ingress.enabled=true
+      refused "tokenSecret.name" --set serviceMonitor.enabled=true
+      refused "needs serviceMonitor.enabled" --set prometheusRule.enabled=true
+      refused "32 bytes of base64" --set secretKey.value=c2hvcnQ=
+      # The packed chart stands alone: the file and not a link to one, and nothing of the checks.
+      quiet helm package "$chart" --version 9.8.7 --app-version 9.8.7 --destination /tmp >/dev/null
+      mkdir /tmp/packed && tar -xzf /tmp/dcimsum-9.8.7.tgz -C /tmp/packed
+      cmp deploy/grafana/dcimsum.json /tmp/packed/dcimsum/files/dcimsum.json
+      [ ! -L /tmp/packed/dcimsum/files/dcimsum.json ] && [ ! -e /tmp/packed/dcimsum/ci ]
+      helm template dcimsum /tmp/dcimsum-9.8.7.tgz | grep -q "image: ghcr.io/kanggu12/dcimsum:9.8.7"
+      tar -c -C /out .
+    ' | tar -x -C "$work/$helm"
+done
+
+# All of them make the same of it, but for the empty lines between the parts.
+for helm in $helms; do diff -rB "$work/${helms%% *}" "$work/$helm"; done
+
+# The server is one, and its probes do not ask the address that fails on a nearly full volume.
+for f in "$work/${helms%% *}"/*.yaml; do
+  [ "$(grep -c '^  replicas: 1$' "$f")" = 1 ]
+  [ "$(grep -c 'path: /api/v1/info$' "$f")" = 3 ]
+  if grep -q 'path: /api/v1/health' "$f"; then echo "chart: a probe asks /api/v1/health in $f" >&2; exit 1; fi
+done
+
+for version in $kubernetes; do
+  echo "chart: Kubernetes $version" >&2
+  for f in "$work/${helms%% *}"/*.yaml; do
+    docker run --rm -i --security-opt no-new-privileges ghcr.io/yannh/kubeconform:v0.8.0 \
+      -strict -summary -kubernetes-version "$version" -schema-location default \
+      -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" <"$f"
+  done
+done
+echo "chart: passed" >&2

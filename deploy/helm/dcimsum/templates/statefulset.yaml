@@ -1,0 +1,168 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+spec:
+  # One, and not a value: the database is a SQLite file, which one server has open. A second one on
+  # the same volume would wait half a minute for the first to stop and then end, and on a volume of
+  # its own it would be another installation.
+  # A StatefulSet and not a Deployment, as it never starts a pod before the one it replaces is gone.
+  replicas: 1
+  # With one pod there is no order to keep. The other policy waits for a pod to be ready before it
+  # goes on, so one that cannot start, as after a mistyped setting, would never be replaced by the
+  # one of the upgrade that corrects it.
+  podManagementPolicy: Parallel
+  serviceName: {{ include "dcimsum.fullname" . }}
+  selector:
+    matchLabels:
+      {{- include "dcimsum.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dcimsum.labels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- $ownSecret := and .Values.secretKey.value (not .Values.secretKey.existingSecret) }}
+      {{- if or .Values.podAnnotations $ownSecret }}
+      annotations:
+        {{- if $ownSecret }}
+        # The server reads its key at the start, so another key is another pod.
+        checksum/secret-key: {{ .Values.secretKey.value | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "dcimsum.serviceAccountName" . }}
+      # dcimsum does not talk to Kubernetes, so it gets no token for it.
+      automountServiceAccountToken: false
+      # Kubernetes would describe every Service of the namespace in variables, those of one named
+      # dcimsum as DCIMSUM_PORT and DCIMSUM_SERVICE_HOST. The server takes a DCIMSUM_ variable it
+      # does not know for a mistyped setting and does not start.
+      enableServiceLinks: false
+      # The server ends running work and closes the database within 15 seconds of being told to.
+      terminationGracePeriodSeconds: 30
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: dcimsum
+          image: {{ include "dcimsum.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args:
+            - serve
+            {{- with .Values.extraArgs }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with include "dcimsum.env" . | trim }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: 8740
+              protocol: TCP
+          # /api/v1/info reads the database, so a server that hangs or cannot read fails all three.
+          # They do not ask /api/v1/health, which is for a monitor: it also says 503 when the volume
+          # is nearly full. A restart frees no space, and there is no other replica to send people
+          # to, so the probes would only hide the pages from the admin who can delete old backups.
+          startupProbe:
+            httpGet:
+              path: /api/v1/info
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+            # Ten minutes: the first start of a new release brings the database up to date before it
+            # answers, which takes a while on a large one.
+            failureThreshold: 120
+          livenessProbe:
+            httpGet:
+              path: /api/v1/info
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 4
+          readinessProbe:
+            httpGet:
+              path: /api/v1/info
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            # The file system of the image is read-only, and the database sorts what is too large
+            # for its memory in a temporary file.
+            - name: tmp
+              mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if not .Values.persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- else if .Values.persistence.existingClaim }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim }}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if and .Values.persistence.enabled (not .Values.persistence.existingClaim) }}
+  # Kubernetes keeps the claim when the release is removed, and with it the data.
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+        # Without the version: this part of a StatefulSet cannot be changed by an upgrade.
+        labels:
+          {{- include "dcimsum.selectorLabels" . | nindent 10 }}
+        {{- with .Values.persistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.persistence.accessModes | nindent 10 }}
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ ternary "" . (eq . "-") | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

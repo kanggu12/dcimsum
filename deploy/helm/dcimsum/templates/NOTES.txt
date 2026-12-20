@@ -1,0 +1,32 @@
+{{- $name := include "dcimsum.fullname" . -}}
+{{- $url := include "dcimsum.publicUrl" . -}}
+dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $name }} in the namespace {{ .Release.Namespace }}.
+
+1. Wait until it runs:
+
+     kubectl rollout status -n {{ .Release.Namespace }} statefulset/{{ $name }}
+
+{{ if $url -}}
+2. The first start prints a link that sets it up. Open it as it is, at {{ $url }}:
+{{- else -}}
+2. Make a way to it from this machine, and leave this running:
+
+     kubectl port-forward -n {{ .Release.Namespace }} service/{{ $name }} 8740:{{ .Values.service.port }}
+
+   The first start prints a link that sets it up, at http://localhost:8740. Open it as it is:
+{{- end }}
+
+     kubectl logs -n {{ .Release.Namespace }} statefulset/{{ $name }}
+
+   Once the first admin is made there is no link, and the page asks for a name and a password.
+{{- if not .Values.persistence.enabled }}
+
+persistence.enabled is false: the data goes with the pod.
+{{- else if not .Values.persistence.existingClaim }}
+
+The data is in the volume claim data-{{ $name }}-0. `helm uninstall` leaves it there.
+{{- end }}
+{{- if and .Values.ingress.enabled (not .Values.trustedProxies) }}
+
+trustedProxies is empty: the log shows the Ingress controller's address in place of every client's.
+{{- end }}

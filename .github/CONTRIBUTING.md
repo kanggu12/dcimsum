@@ -44,6 +44,7 @@ inside the binary.
 | `internal/webui` | Serves the built pages, which `web/` makes. |
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `examples` | The example installation a first run can start with. |
+| `deploy` | The Helm chart and the Grafana dashboard, one file that the chart has in it too. |
 | `lab` | Pretend equipment in Docker (SSH hosts, Redfish and IPMI BMCs) for tests and for trying dcimsum out. |
 | `test` | Tests of the whole: the first run through the API, the installer, screenshots of the pages. |
 
@@ -65,6 +66,7 @@ scripts/ssotest.sh                          # sign-in against a real Keycloak, O
 scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser (after web.sh build)
 scripts/e2e.sh out                          # the first run to a collection, in a browser, against the lab
+scripts/chart.sh                            # the Helm chart, with several versions of Helm
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 

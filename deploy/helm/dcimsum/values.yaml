@@ -1,0 +1,166 @@
+# The values of the chart, with what each is when nothing is set. Every setting of dcimsum itself is
+# in https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings.
+#
+# There is no number of replicas here. dcimsum keeps its data in SQLite, a file that one server has
+# open, so the chart runs exactly one.
+
+image:
+  repository: ghcr.io/kanggu12/dcimsum
+  # The release; empty is the one the chart came with.
+  tag: ""
+  # sha256:..., to pin the image itself. It wins over the tag.
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+nameOverride: ""
+fullnameOverride: ""
+
+# The address people open, such as https://dcim.example.com, for the links dcimsum makes and the
+# sign-in cookie. Empty, it is that of the first host of the Ingress, when there is one.
+publicUrl: ""
+
+# The addresses or networks of the proxies in front of dcimsum, whose X-Forwarded-For names the
+# client: behind an Ingress, the network its controller's pods are in. Empty, the log shows the
+# controller's address for everyone, and wrong passwords are counted for everyone together.
+trustedProxies: []
+#  - 10.244.0.0/16
+
+# The time zone of the times in the log, such as Asia/Seoul; UTC when empty. The one the pages use is
+# asked for when dcimsum is set up.
+timeZone: ""
+
+# The key that the stored passwords are sealed with, 32 bytes in base64 as `openssl rand -base64 32`
+# gives. With neither of these dcimsum makes its own and keeps it in the volume, beside the database.
+# Choose before the first start: later it has to be the key that is in use.
+secretKey:
+  # A Secret that is there already.
+  existingSecret: ""
+  # The key in that Secret, or in the one the chart makes of `value`.
+  key: secret-key
+  # The key itself. It is then in the values of the release too, so a Secret of your own is better
+  # where others may read those.
+  value: ""
+
+# More settings, as DCIMSUM_ variables or any other.
+extraEnv: []
+#  - name: DCIMSUM_LOG_FORMAT
+#    value: json
+#  - name: HTTPS_PROXY
+#    value: http://proxy.example.com:3128
+
+# More flags of `dcimsum serve`. The Service and the probes speak http, so TLS is the Ingress's.
+extraArgs: []
+#  - --log-level=debug
+
+# More volumes of the pod and where they are in the container, as for the certificate of a private
+# authority that SSL_CERT_FILE names.
+extraVolumes: []
+extraVolumeMounts: []
+
+persistence:
+  # Off, the data is in a folder that goes with the pod: for a look at dcimsum, not for use.
+  enabled: true
+  # A claim that is there already, instead of one the chart makes.
+  existingClaim: ""
+  size: 10Gi
+  # Empty is the cluster's default class, and "-" a volume without a class.
+  # A disk and not a file share: SQLite needs the locks of a local file system.
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 8740
+  # With the type NodePort or LoadBalancer; empty lets Kubernetes choose.
+  nodePort: null
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  # dcimsum takes files of up to 64 MiB, and a controller may allow less: ingress-nginx takes 1 MiB
+  # without the annotation below.
+  annotations: {}
+  #  nginx.ingress.kubernetes.io/proxy-body-size: 64m
+  # Names alone. There is no path: dcimsum is served at the root of its address.
+  hosts: []
+  #  - dcim.example.com
+  tls: []
+  #  - secretName: dcim-example-com-tls
+  #    hosts: [dcim.example.com]
+
+# Needs the Prometheus Operator. /metrics takes an API token with the role viewer, made on dcimsum's
+# Account page once it is set up, and Prometheus gets it from a Secret in this namespace:
+#
+#   kubectl create secret generic dcimsum-metrics --from-literal=token=dcs_...
+serviceMonitor:
+  enabled: false
+  tokenSecret:
+    name: ""
+    key: token
+  interval: 1m
+  scrapeTimeout: ""
+  # Labels the operator picks its monitors by, such as `release: kube-prometheus-stack`.
+  labels: {}
+  relabelings: []
+  metricRelabelings: []
+
+# What Prometheus can tell that dcimsum's own alerts do not: that dcimsum is silent, that it stopped
+# collecting, that its alerts do not get through, and that a rack draws more than it may. Issues of
+# the devices are sent by dcimsum itself. Needs the ServiceMonitor above.
+prometheusRule:
+  enabled: false
+  # How long no device may have been read before it counts as stopped. A device is read every five
+  # minutes by default; with those short reads turned off or made rarer, this has to be longer than
+  # the time between two reads.
+  noReadingSeconds: 3600
+  labels: {}
+
+# A ConfigMap with the dashboard, for the Grafana sidecar that loads those with this label.
+grafanaDashboard:
+  enabled: false
+  labels:
+    grafana_dashboard: "1"
+  # Such as `grafana_folder: Infrastructure`.
+  annotations: {}
+
+serviceAccount:
+  create: true
+  # Empty is the chart's own name, or "default" when none is made.
+  name: ""
+  annotations: {}
+
+# A site of a hundred devices takes about 100 MiB of memory. There is no limit by default: a server
+# that is ended in the middle of a large import has to begin it again.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits: {}
+
+podAnnotations: {}
+podLabels: {}
+
+# The pod has to reach what it collects from. Where only some nodes have a way to the management
+# network, choose them here.
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+# The user of the image, 65532. The group gets the volume, which a storage driver may hand over as
+# root's. Its files are gone through once and not at every start.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]

@@ -1,0 +1,85 @@
+# The dcimsum chart
+
+[dcimsum](https://github.com/kanggu12/dcimsum) is a console for server rooms: where every device stands, what it
+really is, and how it is doing. This chart runs it on Kubernetes 1.25 or newer, with Helm 3.14 or newer or Helm 4.
+
+```sh
+helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z
+kubectl logs statefulset/dcimsum
+```
+
+The log has the link that sets dcimsum up. Without an Ingress, `kubectl port-forward service/dcimsum 8740:8740` makes
+the link work from your machine as it is printed.
+
+[Installing dcimsum](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#kubernetes) goes on from here: the
+Ingress, the key for the stored passwords, Prometheus, updates, backups and removal.
+
+## One copy
+
+The chart runs one server, and has no value for more. dcimsum keeps its data in SQLite, a file on one volume that one
+server has open. When the pod ends, Kubernetes starts it again on the same volume, and dcimsum does not answer until
+it has. There is no mode with two servers that stand in for each other.
+
+## Values
+
+| Value | Default | What it sets |
+|:---|:---|:---|
+| `image.repository` | `ghcr.io/kanggu12/dcimsum` | The image. |
+| `image.tag` | | The release; empty is the one the chart came with. |
+| `image.digest` | | `sha256:...` of the image, which wins over the tag. |
+| `image.pullPolicy` | `IfNotPresent` | When the image is pulled. |
+| `imagePullSecrets` | `[]` | For a registry that asks for a sign-in. |
+| `nameOverride` | | In place of `dcimsum` in the names and labels. |
+| `fullnameOverride` | | The whole name of everything the chart makes. |
+| `publicUrl` | | The address people open. Empty is the first host of the Ingress. |
+| `trustedProxies` | `[]` | Addresses or networks of the proxies in front, such as those of the Ingress controller's pods. |
+| `timeZone` | | The time zone of the times in the log; UTC when empty. |
+| `secretKey.existingSecret` | | A Secret with the key that stored passwords are sealed with. |
+| `secretKey.key` | `secret-key` | The key in that Secret. |
+| `secretKey.value` | | The key itself, for which the chart makes a Secret. With neither, dcimsum makes a key and keeps it in the volume. |
+| `extraEnv` | `[]` | More variables, as in a pod: every [setting](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings) has one. |
+| `extraArgs` | `[]` | More flags of `dcimsum serve`. |
+| `extraVolumes` | `[]` | More volumes of the pod. |
+| `extraVolumeMounts` | `[]` | Where they are in the container. |
+| `persistence.enabled` | `true` | Off, the data goes with the pod. |
+| `persistence.existingClaim` | | A volume claim that is there already. |
+| `persistence.size` | `10Gi` | The size of the volume. |
+| `persistence.storageClass` | | Empty is the cluster's default, `-` none. |
+| `persistence.accessModes` | `[ReadWriteOnce]` | How the volume is mounted. |
+| `persistence.annotations` | `{}` | Annotations of the claim. |
+| `service.type` | `ClusterIP` | `ClusterIP`, `NodePort` or `LoadBalancer`. |
+| `service.port` | `8740` | The port of the Service. |
+| `service.nodePort` | | The port on the nodes; Kubernetes chooses one when it is empty. |
+| `service.annotations` | `{}` | Annotations of the Service. |
+| `ingress.enabled` | `false` | Make an Ingress. |
+| `ingress.className` | | The class of the controller. |
+| `ingress.annotations` | `{}` | Annotations for the controller. |
+| `ingress.hosts` | `[]` | The names it answers to. |
+| `ingress.tls` | `[]` | The certificates, as in an Ingress. |
+| `serviceMonitor.enabled` | `false` | Make a ServiceMonitor for the Prometheus Operator. |
+| `serviceMonitor.tokenSecret.name` | | The Secret with an API token of the role viewer. |
+| `serviceMonitor.tokenSecret.key` | `token` | The key in that Secret. |
+| `serviceMonitor.interval` | `1m` | How often Prometheus asks. |
+| `serviceMonitor.scrapeTimeout` | | How long it waits. |
+| `serviceMonitor.labels` | `{}` | Labels the operator picks its monitors by. |
+| `serviceMonitor.relabelings` | `[]` | Changes of the target's labels. |
+| `serviceMonitor.metricRelabelings` | `[]` | Changes of the metrics' labels. |
+| `prometheusRule.enabled` | `false` | Alert when dcimsum is silent, reads nothing or cannot send its alerts, and when a rack draws more than its limit. |
+| `prometheusRule.noReadingSeconds` | `3600` | How long no device may have been read before it alerts. |
+| `prometheusRule.labels` | `{}` | Labels the operator picks its rules by. |
+| `grafanaDashboard.enabled` | `false` | Make a ConfigMap with the Grafana dashboard. |
+| `grafanaDashboard.labels` | `grafana_dashboard: "1"` | The label that Grafana's sidecar looks for. |
+| `grafanaDashboard.annotations` | `{}` | Such as `grafana_folder`. |
+| `serviceAccount.create` | `true` | Make a service account. It gets no token. |
+| `serviceAccount.name` | | Its name. |
+| `serviceAccount.annotations` | `{}` | Annotations of it. |
+| `resources` | 50m and 128Mi requested | The processor and memory of the pod. |
+| `podAnnotations` | `{}` | Annotations of the pod. |
+| `podLabels` | `{}` | Labels of the pod. |
+| `nodeSelector` | `{}` | The nodes it may run on, such as those that reach the management network. |
+| `tolerations` | `[]` | The taints it may run in spite of. |
+| `affinity` | `{}` | Where it runs rather than elsewhere. |
+| `podSecurityContext` | user, group and volume group 65532, the runtime's seccomp profile | The rights of the pod. |
+| `securityContext` | no capabilities, a read-only file system | The rights of the container. |
+
+A value that the chart does not know is refused.

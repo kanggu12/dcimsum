@@ -1,0 +1,6 @@
+# As little as there can be: no volume, and the rights of the pod left to the cluster.
+persistence:
+  enabled: false
+resources: {}
+podSecurityContext: null
+securityContext: null

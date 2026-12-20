@@ -1,0 +1,67 @@
+{{- if .Values.prometheusRule.enabled }}
+{{- if not .Values.serviceMonitor.enabled }}
+{{- fail "prometheusRule.enabled needs serviceMonitor.enabled: the rules are about what it collects" }}
+{{- end }}
+{{- $of := printf "namespace=%q,job=%q" .Release.Namespace (include "dcimsum.fullname" .) }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+    {{- with .Values.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    # Nothing here is about the issues of single devices: dcimsum sends those itself, with the
+    # maintenance windows taken into account.
+    - name: dcimsum
+      rules:
+        - alert: DcimsumSilent
+          expr: absent(dcimsum_build_info{ {{- $of -}} })
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: dcimsum gives no metrics.
+            description: >-
+              Prometheus has had nothing from dcimsum in {{ .Release.Namespace }} for 10 minutes. It does not run, or
+              its token for /metrics was revoked or has expired. While it does not run it sends no alerts.
+        - alert: DcimsumNotCollecting
+          {{- /* A server that was never told of a device has read nothing and is left out, as there
+                 is no time of a last read then. */}}
+          expr: time() - max(dcimsum_device_read_timestamp_seconds{ {{- $of -}} }) > {{ int64 .Values.prometheusRule.noReadingSeconds }}
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: dcimsum has read no device for {{ "{{ $value | humanizeDuration }}" }}.
+            description: >-
+              Not one device has answered over SSH, a BMC or SNMP. The server has lost its way to the devices, or
+              collection is turned off.
+        - alert: DcimsumAlertsNotSent
+          expr: dcimsum_alerts_waiting{ {{- $of -}} } > 0 or increase(dcimsum_alerts_total{ {{- $of -}} ,outcome="failed"}[1h]) > 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: Alerts of dcimsum do not get through.
+            description: >-
+              Messages to a channel have waited for 30 minutes, or were given up in the last hour. The Alerts page has
+              the reason for each.
+        - alert: DcimsumRackOverPowerLimit
+          expr: |-
+            sum by (site, room, rack) (
+              dcimsum_device_power_watts{ {{- $of -}} }
+              * on (instance, device) group_left (site, room, rack) dcimsum_device_info{ {{- $of -}} }
+            )
+            > on (site, room, rack) max by (site, room, rack) (dcimsum_rack_power_limit_watts{ {{- $of -}} })
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Rack {{ "{{ $labels.rack }}" }} in {{ "{{ $labels.room }}" }} draws more power than it may.
+            description: >-
+              The devices of the rack draw {{ "{{ $value | humanize }}" }} W together, more than the limit that is recorded for it.
+{{- end }}

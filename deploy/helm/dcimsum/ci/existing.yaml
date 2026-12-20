@@ -1,0 +1,21 @@
+# What is there already in place of what the chart makes: the claim, the key, the service account and
+# the image of another registry.
+fullnameOverride: dcim
+image:
+  repository: registry.example.com/dcimsum
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+imagePullSecrets:
+  - name: registry
+secretKey:
+  existingSecret: dcimsum-key
+  key: key
+persistence:
+  existingClaim: dcimsum-data
+service:
+  type: NodePort
+  nodePort: 30740
+ingress:
+  enabled: true
+  hosts: [dcim.example.com]
+serviceAccount:
+  create: false

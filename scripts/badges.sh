@@ -1,9 +1,9 @@
 #!/bin/sh
 # Write the README's badges into docs/assets/badges/, and put the newest release into the
-# README's install commands (docs/install.md says X.Y.Z). GitHub shows an image from another site
-# through a proxy that gives up after a few seconds, and shields.io often takes longer, so a
-# badge linked from there can show as a broken image; a file in the repository has no such
-# wait. Run it once a release's section is in CHANGELOG.md:
+# README's install commands (docs/install.md says X.Y.Z) and the Helm chart. GitHub shows an
+# image from another site through a proxy that gives up after a few seconds, and shields.io
+# often takes longer, so a badge linked from there can show as a broken image; a file in the
+# repository has no such wait. Run it once a release's section is in CHANGELOG.md:
 #
 #   make badges
 set -eu
@@ -53,7 +53,11 @@ edit_readme -e "s/alt=\"Release v[0-9][0-9.]*\"/alt=\"Release v$version\"/"
 edit_readme -E \
   -e "s|dcimsum/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/|dcimsum/releases/download/v$version/|g" \
   -e "s|dcimsum-[0-9]+\.[0-9]+\.[0-9]+-|dcimsum-$version-|g" \
-  -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g"
+  -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g" \
+  -e "s|(charts/dcimsum --version )[0-9]+\.[0-9]+\.[0-9]+|\1$version|g"
 # The lab's guide starts the image of a release too.
 edit_file lab/README.md -E -e "s|ghcr\.io/kanggu12/dcimsum:[0-9]+\.[0-9]+\.[0-9]+|ghcr.io/kanggu12/dcimsum:$version|g"
-echo "wrote $dir: release v$version; the README's install commands name v$version"
+# The chart's own number and the release it runs, for an install from the repository; the release
+# workflow packs the published chart with the number of its tag.
+edit_file deploy/helm/dcimsum/Chart.yaml -E -e "s|^version: .*|version: $version|" -e "s|^appVersion: .*|appVersion: \"$version\"|"
+echo "wrote $dir: release v$version; the README's install commands and the chart name v$version"

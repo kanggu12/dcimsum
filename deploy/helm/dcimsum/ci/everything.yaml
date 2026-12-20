@@ -1,0 +1,87 @@
+# Every part of the chart at once.
+publicUrl: https://dcim.example.com
+trustedProxies: [10.244.0.0/16, "2001:db8::/32", 192.0.2.10]
+timeZone: Asia/Seoul
+secretKey:
+  # A key of the checks: 32 bytes of nought.
+  value: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+extraEnv:
+  - name: DCIMSUM_LOG_FORMAT
+    value: json
+  - name: SSL_CERT_FILE
+    value: /etc/dcimsum/ca.pem
+extraArgs: [--log-level=debug]
+extraVolumes:
+  - name: ca
+    configMap:
+      name: private-ca
+extraVolumeMounts:
+  - name: ca
+    mountPath: /etc/dcimsum
+    readOnly: true
+persistence:
+  size: 20Gi
+  storageClass: fast
+  accessModes: [ReadWriteOncePod]
+  annotations:
+    example.com/backup: daily
+service:
+  type: LoadBalancer
+  port: 80
+  annotations:
+    example.com/internal: "true"
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m
+  hosts: [dcim.example.com, racks.example.com]
+  tls:
+    - secretName: dcim-example-com-tls
+      hosts: [dcim.example.com, racks.example.com]
+serviceMonitor:
+  enabled: true
+  tokenSecret:
+    name: dcimsum-metrics
+  scrapeTimeout: 20s
+  labels:
+    release: kube-prometheus-stack
+  relabelings:
+    - action: labeldrop
+      regex: pod
+  metricRelabelings:
+    - action: labeldrop
+      regex: id
+prometheusRule:
+  enabled: true
+  labels:
+    release: kube-prometheus-stack
+grafanaDashboard:
+  enabled: true
+  annotations:
+    grafana_folder: Infrastructure
+serviceAccount:
+  annotations:
+    example.com/team: infrastructure
+resources:
+  limits:
+    memory: 1Gi
+podAnnotations:
+  example.com/note: checks
+podLabels:
+  example.com/team: infrastructure
+nodeSelector:
+  example.com/management-network: "true"
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 1
+        preference:
+          matchExpressions:
+            - key: topology.kubernetes.io/zone
+              operator: In
+              values: [a]
