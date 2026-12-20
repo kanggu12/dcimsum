@@ -860,14 +860,18 @@ func RoleRank(role string) int {
 // User is a person who signs in. The password hash stays in the store.
 type User struct {
 	Meta
-	Username     string  `db:"username" json:"username"`
-	DisplayName  string  `db:"display_name" json:"display_name"`
-	PasswordHash string  `db:"password_hash" json:"-"`
-	Role         string  `db:"role" json:"role" enum:"viewer,operator,admin"`
-	Locale       string  `db:"locale" json:"locale"`
-	Theme        string  `db:"theme" json:"theme" enum:",light,dark"`
-	Disabled     bool    `db:"disabled" json:"disabled"`
-	LastLoginAt  *Millis `db:"last_login_at" json:"last_login_at"`
+	Username     string `db:"username" json:"username"`
+	DisplayName  string `db:"display_name" json:"display_name"`
+	PasswordHash string `db:"password_hash" json:"-"`
+	Role         string `db:"role" json:"role" enum:"viewer,operator,admin"`
+	Locale       string `db:"locale" json:"locale"`
+	Theme        string `db:"theme" json:"theme" enum:",light,dark"`
+	Disabled     bool   `db:"disabled" json:"disabled"`
+	// ProviderID is the identity provider the user signs in with; Subject is what that one calls
+	// the person.
+	ProviderID  *int64  `db:"provider_id" json:"provider_id" doc:"The identity provider the user signs in with; null for one with a password here."`
+	Subject     string  `db:"subject" json:"-"`
+	LastLoginAt *Millis `db:"last_login_at" json:"last_login_at"`
 }
 
 // Token is a token for scripts, without its secret.

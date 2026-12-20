@@ -72,6 +72,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"alert_channels":     typeFor[model.AlertChannel](),
 		"alert_sends":        typeFor[AlertMessage](),
 		"quiet_times":        typeFor[model.QuietTime](),
+		"identity_providers": typeFor[model.IdentityProvider](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{
@@ -90,6 +91,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"device_now":          "read by fillNow, written by noteSeen",
 		"issues":              "read by ListIssues and fillNow, written by recomputeIssues",
 		"alert_secrets":       "the address and secret never go into a type that the API could send",
+		"identity_secrets":    "the secret never goes into a type that the API could send",
 		"alert_channel_rooms": "ids only, read by fillAlertChannels, written by writeChannelRooms",
 		"alert_told":          "ids only, read by AlertsDue, written by SettleAlerts and QueueAlert",
 		"sample_series":       "read by seriesNames, written by seriesIDs",

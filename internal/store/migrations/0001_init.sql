@@ -29,6 +29,46 @@ CREATE TABLE example_items (
 ) STRICT, WITHOUT ROWID;
 
 -- People who sign in. The role decides what they may do; a token never gets more than it.
+-- Where people are known who sign in with an account they have already: an OpenID Connect provider
+-- such as Keycloak or Entra ID, or a directory over LDAP such as Active Directory. The groups say
+-- which role their members have.
+CREATE TABLE identity_providers (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  name            TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+  kind            TEXT    NOT NULL CHECK (kind IN ('oidc', 'ldap')),
+  enabled         INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+  admin_groups    TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(admin_groups) AND json_type(admin_groups) = 'array'),
+  operator_groups TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(operator_groups) AND json_type(operator_groups) = 'array'),
+  viewer_groups   TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(viewer_groups) AND json_type(viewer_groups) = 'array'),
+  default_role    TEXT    NOT NULL DEFAULT 'none' CHECK (default_role IN ('none', 'viewer', 'operator')),
+  ca              TEXT    NOT NULL DEFAULT '',
+  issuer          TEXT    NOT NULL DEFAULT '',
+  client_id       TEXT    NOT NULL DEFAULT '',
+  scopes          TEXT    NOT NULL DEFAULT '',
+  username_claim  TEXT    NOT NULL DEFAULT '',
+  groups_claim    TEXT    NOT NULL DEFAULT '',
+  servers         TEXT    NOT NULL DEFAULT '[]' CHECK (json_valid(servers) AND json_type(servers) = 'array'),
+  security        TEXT    NOT NULL DEFAULT 'tls' CHECK (security IN ('tls', 'starttls', 'none')),
+  bind_dn         TEXT    NOT NULL DEFAULT '',
+  base_dn         TEXT    NOT NULL DEFAULT '',
+  user_filter     TEXT    NOT NULL DEFAULT '',
+  username_attr   TEXT    NOT NULL DEFAULT '',
+  group_base_dn   TEXT    NOT NULL DEFAULT '',
+  group_filter    TEXT    NOT NULL DEFAULT '',
+  has_secret      INTEGER NOT NULL DEFAULT 0 CHECK (has_secret IN (0, 1)),
+  version         INTEGER NOT NULL DEFAULT 1,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL
+) STRICT;
+
+-- The client secret or the password of a provider, sealed (internal/vault).
+CREATE TABLE identity_secrets (
+  provider_id INTEGER PRIMARY KEY REFERENCES identity_providers (id) ON DELETE CASCADE,
+  sealed      BLOB    NOT NULL
+) STRICT;
+
+-- A user with a provider signs in there and has no password here; subject is what the provider
+-- calls the person, which stays when the name changes.
 CREATE TABLE users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   username      TEXT    NOT NULL COLLATE NOCASE UNIQUE,
@@ -38,11 +78,15 @@ CREATE TABLE users (
   locale        TEXT    NOT NULL DEFAULT '',
   theme         TEXT    NOT NULL DEFAULT '' CHECK (theme IN ('', 'light', 'dark')),
   disabled      INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1)),
+  provider_id   INTEGER REFERENCES identity_providers (id) ON DELETE CASCADE,
+  subject       TEXT    NOT NULL DEFAULT '',
   version       INTEGER NOT NULL DEFAULT 1,
   created_at    INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL,
-  last_login_at INTEGER
+  last_login_at INTEGER,
+  CHECK ((provider_id IS NULL) = (subject = ''))
 ) STRICT;
+CREATE UNIQUE INDEX users_subject ON users (provider_id, subject) WHERE provider_id IS NOT NULL;
 
 -- Browser sessions. Only a hash of the cookie is kept, so a copy of the database signs nobody in.
 CREATE TABLE sessions (

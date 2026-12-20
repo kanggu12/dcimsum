@@ -209,6 +209,23 @@ func (v *Vault) OpenChannel(id int64, sealed []byte) (ChannelSecret, error) {
 	return s, err
 }
 
+// providerAAD binds a sealed secret to its identity provider.
+func providerAAD(id int64) []byte { return append([]byte("identity provider "), aad(id)...) }
+
+// SealProvider seals an identity provider's client secret or password for storing.
+func (v *Vault) SealProvider(id int64, secret string) ([]byte, error) {
+	return v.seal(providerAAD(id), []byte(secret))
+}
+
+// OpenProvider opens what SealProvider sealed. An empty stored value is a provider without one.
+func (v *Vault) OpenProvider(id int64, sealed []byte) (string, error) {
+	if len(sealed) == 0 {
+		return "", nil
+	}
+	b, err := v.open(providerAAD(id), sealed)
+	return string(b), err
+}
+
 // checkText is what the key check seals. Credential ids start at 1, so the check, sealed for id
 // 0, can never be taken for a credential's secret or the other way round.
 var checkText = []byte("dcimsum secret key check")

@@ -18,27 +18,38 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 	return id, sealed, err == nil, err
 }
 
-// ForgetSecrets empties every credential's secret and every alert channel's address and secret,
-// for when the key they were sealed with is lost: the credentials keep their names, kinds and
-// users and the channels their rules, and each needs its secret again. It returns how many
-// credentials and how many channels had one.
-func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (credentials, channels int64, err error) {
+// ForgetSecrets empties every credential's secret, every alert channel's address and secret and
+// every identity provider's secret, for when the key they were sealed with is lost: the
+// credentials keep their names, kinds and users, the channels their rules and the providers the
+// rest, and each needs its secret again. It returns how many of each had one.
+func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (credentials, channels, providers int64, err error) {
 	now := model.Now()
 	r, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = x'', version = version + 1, updated_at = ? WHERE length(secret) > 0", now)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	if credentials, err = r.RowsAffected(); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	r, err = tx.ExecContext(ctx, `UPDATE alert_channels SET address_hint = '', has_secret = 0, version = version + 1, updated_at = ?
 		WHERE id IN (SELECT channel_id FROM alert_secrets)`, now)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	if channels, err = r.RowsAffected(); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM alert_secrets")
-	return credentials, channels, err
+	if _, err = tx.ExecContext(ctx, "DELETE FROM alert_secrets"); err != nil {
+		return 0, 0, 0, err
+	}
+	r, err = tx.ExecContext(ctx, `UPDATE identity_providers SET has_secret = 0, version = version + 1, updated_at = ?
+		WHERE id IN (SELECT provider_id FROM identity_secrets)`, now)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if providers, err = r.RowsAffected(); err != nil {
+		return 0, 0, 0, err
+	}
+	_, err = tx.ExecContext(ctx, "DELETE FROM identity_secrets")
+	return credentials, channels, providers, err
 }

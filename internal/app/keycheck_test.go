@@ -83,7 +83,7 @@ func TestCheckKey(t *testing.T) {
 		t.Fatal("no check kept")
 	}
 	// Now the check alone tells, with no secret to try: the credential's is emptied.
-	if err := st.Write(ctx, func(tx *sql.Tx) error { _, _, err := st.ForgetSecrets(ctx, tx); return err }); err != nil {
+	if err := st.Write(ctx, func(tx *sql.Tx) error { _, _, _, err := st.ForgetSecrets(ctx, tx); return err }); err != nil {
 		t.Fatal(err)
 	}
 	st, v = open(t, dir, other)

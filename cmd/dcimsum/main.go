@@ -1,3 +1,7 @@
+// BMCs and domain controllers make certificates by themselves, some with a serial number below
+// zero, which the library refuses to read before anyone can say whether to trust it.
+//go:debug x509negativeserial=1
+
 // Command dcimsum is a console for server rooms: where every device stands, what it really is,
 // and how to reach it.
 package main
@@ -42,9 +46,9 @@ Usage:
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
-                                        empty every stored secret (the credentials' and the alert
-                                        channels'), when the secret key they were sealed with is
-                                        lost; with the server stopped
+                                        empty every stored secret (of the credentials, the alert
+                                        channels and the identity providers), when the secret key
+                                        they were sealed with is lost; with the server stopped
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
 
@@ -508,16 +512,16 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var n, channels int64
+	var n, channels, providers int64
 	err = st.Write(ctx, func(tx *sql.Tx) (err error) {
-		if n, channels, err = st.ForgetSecrets(ctx, tx); err != nil {
+		if n, channels, providers, err = st.ForgetSecrets(ctx, tx); err != nil {
 			return err
 		}
 		if err := app.SaveKeyCheck(ctx, st, v, tx); err != nil {
 			return err
 		}
 		return st.AddAudit(ctx, tx, &model.AuditEntry{Action: "credential.forget_secrets", Entity: "credential",
-			Summary: fmt.Sprintf("%d secrets emptied", n+channels), Actor: "command line (" + currentUser() + ")"})
+			Summary: fmt.Sprintf("%d secrets emptied", n+channels+providers), Actor: "command line (" + currentUser() + ")"})
 	})
 	if err != nil {
 		return err
@@ -525,6 +529,9 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "%d credentials have no secret now; give each its secret again on the access page.\n", n)
 	if channels > 0 {
 		fmt.Fprintf(stdout, "%d alert channels have no address or secret now; give each its own again on the alerts page.\n", channels)
+	}
+	if providers > 0 {
+		fmt.Fprintf(stdout, "%d identity providers have no secret now; give each its own again on the users page.\n", providers)
 	}
 	return nil
 }
@@ -548,9 +555,9 @@ const adminUsage = `Usage:
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
-                                        empty every stored secret (the credentials' and the alert
-                                        channels'), when the secret key they were sealed with is
-                                        lost; with the server stopped
+                                        empty every stored secret (of the credentials, the alert
+                                        channels and the identity providers), when the secret key
+                                        they were sealed with is lost; with the server stopped
 `
 
 // adminCmd is the admin commands that work on the data folder directly, for when nobody can
@@ -602,6 +609,9 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	u, err := st.UserByName(ctx, st.Read(), name)
 	if err != nil {
 		return fmt.Errorf("there is no user %q", name)
+	}
+	if u.ProviderID != nil {
+		return fmt.Errorf("%s signs in with an identity provider and has no password here", u.Username)
 	}
 	err = st.Write(ctx, func(tx *sql.Tx) error {
 		// Every session of the user ends and every token of theirs is revoked: whoever had the

@@ -32,10 +32,11 @@ func (s *Store) CountUsers(ctx context.Context, q querier) (int64, error) {
 	return n, err
 }
 
-// CountAdmins counts the admins who can sign in, so that the last one cannot be removed.
+// CountAdmins counts the admins who can sign in with a password here, so that the last one cannot
+// be removed. Those of an identity provider do not count: with that one gone nobody could sign in.
 func (s *Store) CountAdmins(ctx context.Context, q querier) (int64, error) {
 	var n int64
-	err := q.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND disabled = 0").Scan(&n)
+	err := q.QueryRowContext(ctx, "SELECT count(*) FROM users WHERE role = 'admin' AND disabled = 0 AND provider_id IS NULL").Scan(&n)
 	return n, err
 }
 
@@ -46,6 +47,9 @@ type NewUser struct {
 	PasswordHash string `db:"password_hash"`
 	Role         string `db:"role"`
 	Locale       string `db:"locale"`
+	// ProviderID and Subject are for a user of an identity provider, who has no password.
+	ProviderID *int64 `db:"provider_id"`
+	Subject    string `db:"subject"`
 }
 
 // CreateUser adds a user.
