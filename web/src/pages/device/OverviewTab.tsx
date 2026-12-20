@@ -428,7 +428,8 @@ function About({ wide = false }: { wide?: boolean }) {
         <dd title={formatTime(ctx, d.updated_at, "long")}>
           <Since at={d.updated_at} />
         </dd>
-        <dt className="text-ink-3">{t("device.description")}</dt>
+        {/* On a line of its own: after an odd number of facts its text came under its name. */}
+        <dt className={`text-ink-3 ${wide ? "md:col-start-1" : ""}`}>{t("device.description")}</dt>
         <dd className={`break-words whitespace-pre-wrap ${wide ? "md:col-span-3" : ""}`}>{d.description || <Dash />}</dd>
       </dl>
     </section>

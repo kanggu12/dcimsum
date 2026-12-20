@@ -207,7 +207,8 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   const busy = !!jobs.data?.items.some((j) => j.state === "queued" || j.state === "running");
   const items = more.filter((i) => !i.role || can(me, i.role));
   const under = (to: string) => pathname === to || pathname.startsWith(to + "/");
-  const isCurrent = (i: Item) => (i.to === "/" ? pathname === "/" : under(i.to));
+  // The photos have no word of their own in the menu: they are reached from the racks.
+  const isCurrent = (i: Item) => (i.to === "/" ? pathname === "/" : under(i.to) || (i.to === "/racks" && under("/photos")));
 
   // Where toasts may go: the bar's free room, between the name and the account button.
   const bar = useRef<HTMLElement>(null);

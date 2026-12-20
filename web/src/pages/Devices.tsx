@@ -649,14 +649,14 @@ export function Devices({ me }: { me: S["Me"] }) {
 
       {/* With devices selected, their actions are a bar across the foot of the window. The list
           passes under it as it passes under the header; a box floating over the list would lie
-          across the edges of its rows. On a phone the count and the clear button are one row
-          and the actions a grid of two columns under it, a last one alone taking both: in one
-          row they ran off the window. */}
+          across the edges of its rows. Up to the width that holds all of it in one row the count
+          and the clear button are one and the actions stand under them, on a phone as a grid of
+          two columns, a last one alone taking both. */}
       {selected.size > 0 && (
         <FootBar>
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
-            <span className="mr-2 font-medium">{t("devices.selected", { n: selected.size })}</span>
-            <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto sm:items-center [&>:last-child:nth-child(odd)]:col-span-2">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
+            <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: selected.size })}</span>
+            <div className="order-2 grid w-full grid-cols-2 gap-2 sm:flex sm:items-center lg:order-1 lg:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
               {operator && (
                 <>
                   <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
@@ -686,7 +686,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 </button>
               )}
             </div>
-            <button className="btn btn-quiet btn-icon order-1 ml-auto sm:order-2" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+            <button className="btn btn-quiet btn-icon order-1 ml-auto lg:order-2" onClick={() => setSelected(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
               <X size={16} />
             </button>
           </div>

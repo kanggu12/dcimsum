@@ -70,14 +70,18 @@ export function gaugeRange(r: Row): { lo: number; hi: number; marks: { at: numbe
   return { lo: Math.min(lo, v), hi: Math.max(hi, v), marks, past };
 }
 
+// The width of the gauge's line. With a longer one the last limit was past the edge of a tablet held
+// upright.
+const GAUGE = 92;
+
 function Gauge({ row }: { row: Row }) {
   const g = gaugeRange(row);
   if (!g) return <span className="text-ink-3">-</span>;
-  const x = (v: number) => 4 + ((v - g.lo) / (g.hi - g.lo)) * 112;
+  const x = (v: number) => 4 + ((v - g.lo) / (g.hi - g.lo)) * GAUGE;
   const colour = g.past === "critical" ? "var(--bad-dot)" : g.past === "warning" ? "var(--warn-dot)" : "var(--data)";
   return (
-    <svg data-drawing width={120} height={16} className="block" aria-hidden="true">
-      <line x1={4} x2={116} y1={8} y2={8} stroke="var(--line-2)" strokeWidth={2} />
+    <svg data-drawing width={GAUGE + 8} height={16} className="block" aria-hidden="true">
+      <line x1={4} x2={GAUGE + 4} y1={8} y2={8} stroke="var(--line-2)" strokeWidth={2} />
       {g.marks.map((m, i) => (
         <line key={i} x1={Math.round(x(m.at)) + 0.5} x2={Math.round(x(m.at)) + 0.5} y1={3} y2={13} stroke={m.critical ? "var(--bad-dot)" : "var(--warn-dot)"} strokeWidth={1.5} />
       ))}

@@ -73,7 +73,9 @@ export function Legend({
       className={`flex items-center gap-2 text-left whitespace-nowrap text-ink-2 hover:text-ink aria-pressed:text-ink ${aside ? "-mx-2 h-8 px-2 hover:bg-[var(--hover)] aria-pressed:bg-[var(--press)]" : "h-7 aria-pressed:underline aria-pressed:decoration-2 aria-pressed:underline-offset-4"}`}
       aria-pressed={pinned === r.key}
       onClick={() => onPin(r.key)}
-      onPointerEnter={(e) => e.pointerType === "mouse" && onPoint(r.key)}
+      // By a pointer that moves: one that rests where the list over it has just closed points at
+      // nothing, and the plan went dim.
+      onPointerMove={(e) => e.pointerType === "mouse" && (e.movementX !== 0 || e.movementY !== 0) && onPoint(r.key)}
       onPointerLeave={() => onPoint(null)}
       onFocus={(e) => e.currentTarget.matches(":focus-visible") && onPoint(r.key)}
       onBlur={() => onPoint(null)}
