@@ -52,7 +52,7 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
 		}
 	}
-	if err := activate(ctx, c, suite, force); err != nil {
+	if err := activate(ctx, c, suite, force, lastNumber); err != nil {
 		closeBMC()
 		return nil, err
 	}
@@ -64,7 +64,9 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 	go s.feed()
 	go func() {
 		defer close(s.done)
-		err := s.run(life, func(ctx context.Context) error { return activate(ctx, c, suite, false) })
+		err := s.run(life, func(ctx context.Context, number uint8) error {
+			return activate(ctx, c, suite, false, number)
+		})
 		s.showing.CloseWithError(err)
 		s.typed.CloseWithError(err)
 		// Given back to the BMC, or the next one is told that the port is in use.
@@ -88,7 +90,7 @@ const lostLine = "\r\n\x1b[0m[the BMC lost some of the output here]\r\n"
 // as many do while a machine starts and prints faster than they send, so the port is opened again
 // and the console goes on. A break goes the same way: the library has no way to put one between
 // the packets that its stream counts, and one with a wrong number would be taken for a repetition.
-func (s *serial) run(life context.Context, open func(context.Context) error) error {
+func (s *serial) run(life context.Context, open func(context.Context, uint8) error) error {
 	var again []time.Time
 	for {
 		in, typing := io.Pipe()
@@ -97,7 +99,7 @@ func (s *serial) run(life context.Context, open func(context.Context) error) err
 		s.mu.Lock()
 		s.stop = stop
 		s.mu.Unlock()
-		err := s.c.SOLStream(ctx, in, s.showing)
+		err := s.c.SOLStream(ctx, in, screen{s})
 		stop()
 		in.CloseWithError(errAgain)
 		// One that nobody took is of no use any more.
@@ -130,7 +132,7 @@ func (s *serial) run(life context.Context, open func(context.Context) error) err
 var errAgain = errors.New("the serial port is opened again")
 
 // reopen opens the port again after the stream ended with err, or to send a break.
-func (s *serial) reopen(life context.Context, err error, broke chan error, again *[]time.Time, open func(context.Context) error) error {
+func (s *serial) reopen(life context.Context, err error, broke chan error, again *[]time.Time, open func(context.Context, uint8) error) error {
 	ended := &collect.Error{Class: collect.Unreachable, Detail: "the serial console ended", Err: errors.New(oneLine(err))}
 	ctx, cancel := context.WithTimeout(life, 2*closeTimeout)
 	defer cancel()
@@ -147,24 +149,43 @@ func (s *serial) reopen(life context.Context, err error, broke chan error, again
 	if !taken {
 		_ = deactivate(ctx, s.c)
 	}
-	if oerr := open(ctx); oerr != nil {
+	// With a break to send, it is the packet before the stream's first.
+	number := uint8(lastNumber)
+	if broke != nil {
+		number--
+	}
+	if oerr := open(ctx, number); oerr != nil {
 		if collect.ClassOf(oerr) == collect.InUse {
 			return collect.Errorf(collect.InUse, "another program took the serial port")
 		}
 		return ended
 	}
 	if broke != nil {
-		// The last number of the circle: the stream begins at the first, which follows it.
-		_, err := s.c.SOLPayload(ctx, &types.SOLPayloadRequest{SOLPayloadPacket: types.SOLPayloadPacket{SequenceNumber: 15, ControlByte: breakBit}})
+		_, err := s.c.SOLPayload(ctx, &types.SOLPayloadRequest{SOLPayloadPacket: types.SOLPayloadPacket{SequenceNumber: lastNumber, ControlByte: breakBit}})
 		if err != nil {
 			return ended
 		}
+		return nil
+	}
+	// What a machine printed before anyone looked is not missed.
+	if !s.said.Load() {
 		return nil
 	}
 	if _, err := io.WriteString(s.showing, lostLine); err != nil {
 		return io.EOF
 	}
 	return nil
+}
+
+// screen is what the stream writes to: the reader of the console, and a note that there was
+// something.
+type screen struct{ s *serial }
+
+func (w screen) Write(b []byte) (int, error) {
+	if len(b) > 0 {
+		w.s.said.Store(true)
+	}
+	return w.s.showing.Write(b)
 }
 
 // feed hands what is typed to the stream there is.
@@ -199,8 +220,8 @@ func deactivate(ctx context.Context, c *client.Client) error {
 }
 
 // activate asks for the serial port, and once more after ending the session that holds it when
-// force is set.
-func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, force bool) error {
+// force is set. number is for greet.
+func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, force bool, number uint8) error {
 	// Suite 1 has neither encryption nor a check of what is changed on the way, and a BMC refuses
 	// to be asked for what the session has not got.
 	guarded := suite != 1
@@ -218,6 +239,7 @@ func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, 
 		err = ask()
 	}
 	if err == nil {
+		greet(ctx, c, number)
 		return nil
 	}
 	switch code(err) {
@@ -237,6 +259,24 @@ func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, 
 	}
 	return &collect.Error{Class: collect.Protocol, Detail: "the BMC did not open the serial port", Err: errors.New(oneLine(err))}
 }
+
+// greetTime is how long a BMC has to answer greet.
+const greetTime = 2 * time.Second
+
+// greet sends a packet with nothing in it, under the number that comes before the next packet's.
+// The numbers of each session begin at 1, and a BMC that remembers the last one of the session
+// before takes a first packet with the same number for a repetition: what was typed would be lost,
+// and its answer, which counts the characters of the packet it remembers, would end the stream. A
+// BMC that does not answer an empty packet loses nothing by it.
+func greet(ctx context.Context, c *client.Client, number uint8) {
+	ctx, cancel := context.WithTimeout(ctx, greetTime)
+	defer cancel()
+	_, _ = c.SOLPayload(ctx, &types.SOLPayloadRequest{SOLPayloadPacket: types.SOLPayloadPacket{SequenceNumber: number}})
+}
+
+// lastNumber is the last of the numbers that packets go under, after which comes 1 again: a packet
+// with it is followed by the first of a stream.
+const lastNumber = 15
 
 // code is the completion code a BMC refused with, or 0 when it was something else.
 func code(err error) types.CompletionCode {
@@ -267,8 +307,8 @@ type serial struct {
 	// stop ends the stream there is, and broke is told when the break is sent that it was ended for.
 	stop  context.CancelFunc
 	broke chan error
-	// lost says that the BMC stopped answering.
-	lost atomic.Bool
+	// lost says that the BMC stopped answering, and said that the port has printed something.
+	lost, said atomic.Bool
 }
 
 func (s *serial) Read(p []byte) (int, error)  { return s.shown.Read(p) }

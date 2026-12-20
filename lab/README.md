@@ -65,6 +65,9 @@ is gone for a few seconds when the BMC itself is restarted. The machine of `bmc-
 request to shut down, so only forcing it off works. Both are on again after `scripts/lab.sh down`
 and `up`.
 
+`bmc-ipmi1` and `bmc-ipmi2` have a serial port, with a login on it that takes any name and repeats it
+(`bmc/ipmi/serial`).
+
 `bmc-ipmi1` answers IPMI only. Its sensors, FRU and event log are set in `bmc/ipmi`: FAN2 runs
 under its warning line, so its health is a warning.
 

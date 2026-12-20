@@ -1,0 +1,7 @@
+#!/bin/sh
+# What the pretend machine says on its serial port: a login that takes any name and repeats it.
+while :; do
+  printf '\r\nls-1u-2 login: '
+  read -r name || exit 0
+  printf 'Login of %s noted.\r\n' "$name"
+done

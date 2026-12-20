@@ -7,11 +7,12 @@ COPY fru.py /fru.py
 RUN python /fru.py /fru.bin
 
 FROM debian:12-slim
-# openipmi has ipmi_sim and sdrcomp; iproute2 lets lan-control read the container's address.
+# openipmi has ipmi_sim and sdrcomp; iproute2 lets lan-control read the container's address;
+# socat joins the serial port to a terminal.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends openipmi iproute2 \
+ && apt-get install -y --no-install-recommends openipmi iproute2 socat \
  && rm -rf /var/lib/apt/lists/*
-COPY lan.conf lab.emu lab.sdrs lab.sel chassis-control lan-control start.sh /etc/ipmi-lab/
+COPY lan.conf lab.emu lab.sdrs lab.sel chassis-control lan-control serial start.sh /etc/ipmi-lab/
 COPY --from=fru /fru.bin /etc/ipmi-lab/fru.bin
 # The SDRs are compiled once here; start.sh puts them where ipmi_sim reads them. -8 writes the
 # names as plain 8-bit ASCII, as real BMCs do; without it sdrcomp packs short names into 6-bit

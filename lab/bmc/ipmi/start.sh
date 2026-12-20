@@ -21,5 +21,7 @@ up=$(cut -d. -f1 /proc/uptime)
     echo
   done
 } > "$dir/sel.20"
+# The machine's serial port: a terminal with the program serial on it, begun again when it ends.
+socat TCP-LISTEN:9002,bind=127.0.0.1,reuseaddr,fork EXEC:/etc/ipmi-lab/serial,pty,setsid,ctty,stderr,echo=1,icanon=1 &
 # -n: no console on standard input, which a container does not have.
 exec ipmi_sim -n -c /etc/ipmi-lab/lan.conf -f /etc/ipmi-lab/lab.emu -s /run/ipmi-sim

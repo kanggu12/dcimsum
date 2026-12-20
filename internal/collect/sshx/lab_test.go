@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"strconv"
@@ -216,6 +217,78 @@ func labPhase1(t *testing.T, l lab) {
 			}
 			if bytes.Contains(res.Raw, []byte(l.pass)) {
 				t.Fatalf("%s: the password is in the output", tg.Name)
+			}
+		}
+	})
+
+	// A console: a login shell of a real OpenSSH, with a terminal, behind the jump host.
+	t.Run("shell", func(t *testing.T) {
+		term, err := c.Shell(labCtx(t), l.behind("probe-none", "none"), tr, collect.Size{Cols: 101, Rows: 31}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer term.Close()
+		// What it said, until it has said want.
+		said := make(chan string)
+		go func() {
+			defer close(said)
+			b := make([]byte, 4096)
+			for {
+				n, err := term.Read(b)
+				if n > 0 {
+					said <- string(b[:n])
+				}
+				if err != nil {
+					return
+				}
+			}
+		}()
+		var all string
+		until := func(want string) {
+			t.Helper()
+			late := time.After(20 * time.Second)
+			for !strings.Contains(all, want) {
+				select {
+				case s, ok := <-said:
+					if !ok {
+						t.Fatalf("ended before %q: %q", want, all)
+					}
+					all += s
+				case <-late:
+					t.Fatalf("waiting for %q: %q", want, all)
+				}
+			}
+		}
+		say := func(s string) {
+			t.Helper()
+			if _, err := io.WriteString(term, s); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Asked in two halves, so that the echo of the question is not taken for the answer.
+		say("echo who=$(id -un) at=$(hostname) term=$TERM size=$(stty size | tr ' ' x)\n")
+		until("who=probe-none at=lab-target term=xterm-256color size=31x101")
+		if err := term.Resize(133, 44); err != nil {
+			t.Fatal(err)
+		}
+		say("echo now=$(stty size | tr ' ' x)\n")
+		until("now=44x133")
+		// Ctrl-C reaches the program that runs.
+		say("sleep 60; echo slept=$?\n")
+		time.Sleep(300 * time.Millisecond)
+		say("\x03")
+		say("echo after=$((40+2))\n")
+		until("after=42")
+		say("exit\n")
+		late := time.After(20 * time.Second)
+		for {
+			select {
+			case _, ok := <-said:
+				if !ok {
+					return
+				}
+			case <-late:
+				t.Fatal("the shell was left and the console stays open")
 			}
 		}
 	})
