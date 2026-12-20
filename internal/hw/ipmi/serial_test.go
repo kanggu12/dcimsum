@@ -2,8 +2,10 @@ package ipmi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -152,6 +154,105 @@ func TestSerialBreaksInARow(t *testing.T) {
 	defer cancel()
 	if err := sr.Break(ctx); err == nil || sr.broke != nil {
 		t.Errorf("a break that was given up: %v, still to be sent: %v", err, sr.broke != nil)
+	}
+}
+
+// later is an address whose answers are those of another, each some time later.
+func later(t *testing.T, to string, by time.Duration) string {
+	in, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := net.Dial("udp", to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { in.Close(); out.Close() })
+	var who atomic.Value
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, from, err := in.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			who.Store(from)
+			out.Write(b[:n])
+		}
+	}()
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, err := out.Read(b)
+			if err != nil {
+				return
+			}
+			said := append([]byte(nil), b[:n]...)
+			time.AfterFunc(by, func() { in.WriteTo(said, who.Load().(net.Addr)) })
+		}
+	}()
+	return in.LocalAddr().String()
+}
+
+// Only the loop that reads for an open stream is told now and then that nothing came. An exchange
+// after it, which sets a deadline of its own, waits for its answer.
+func TestPacedOnlyInTheLoop(t *testing.T) {
+	other, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	c, err := pacedDialer{}.Dial("udp", other.LocalAddr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	b := make([]byte, 16)
+	c.SetReadDeadline(time.Now().Add(loopTick))
+	if _, err := c.Read(b); !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Errorf("the loop's read: %v", err)
+	}
+	time.Sleep(loopTick + 50*time.Millisecond)
+	c.SetDeadline(time.Now().Add(10 * time.Second))
+	time.AfterFunc(50*time.Millisecond, func() { other.WriteTo([]byte("answer"), c.LocalAddr()) })
+	if n, err := c.Read(b); err != nil || string(b[:n]) != "answer" {
+		t.Errorf("the exchange read %q, %v", b[:n], err)
+	}
+}
+
+// A BMC takes its time to answer: the port is opened again all the same.
+func TestSerialBreakOnASlowBMC(t *testing.T) {
+	s, machine := port(t)
+	to := s.target()
+	to.Address = later(t, to.Address, 400*time.Millisecond)
+	term, err := New(nil).Serial(t.Context(), to, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	printed, _ := listen(term)
+	machine.FeedRX([]byte("login: "))
+	until(t, "the login is shown", func() bool { return printed() == "login: " })
+	for range 2 {
+		if err := term.Break(t.Context()); err != nil {
+			t.Fatal("a break:", err)
+		}
+	}
+	if n := machine.breaks.Load(); n != 2 {
+		t.Errorf("the machine got %d breaks of 2", n)
+	}
+	// One that its asker gave up leaves the console as it was, and says nothing of lost output.
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if err := term.Break(ctx); err == nil {
+		t.Error("a break was sent sooner than the BMC answers")
+	}
+	io.WriteString(term, "root\r")
+	until(t, "what is typed after it arrives", func() bool { return machine.TXString() == "root\r" })
+	machine.FeedRX([]byte("Password: "))
+	until(t, "what is printed after it is shown", func() bool { return strings.HasSuffix(printed(), "Password: ") })
+	if got := printed(); got != "login: Password: " {
+		t.Errorf("shown: %q", got)
 	}
 }
 

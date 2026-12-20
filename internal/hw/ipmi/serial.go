@@ -100,6 +100,7 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 		s.stop = stop
 		if s.broke != nil {
 			// Asked for while the port was being opened, when there was no stream to end for it.
+			s.cut = true
 			stop()
 		}
 		s.mu.Unlock()
@@ -112,16 +113,16 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 		default:
 		}
 		s.mu.Lock()
-		broke := s.broke
-		s.broke = nil
+		broke, cut := s.broke, s.cut
+		s.broke, s.cut = nil, false
 		s.mu.Unlock()
 		switch {
 		case s.lost.Load():
 			err = collect.Errorf(collect.Unreachable, "the BMC stopped answering")
-		case life.Err() != nil || err == nil && broke == nil:
+		case life.Err() != nil || err == nil && !cut:
 			err = io.EOF
 		default:
-			err = s.reopen(life, err, broke, &again, open)
+			err = s.reopen(life, err, cut, broke, &again, open)
 		}
 		if broke != nil {
 			broke <- err
@@ -135,19 +136,22 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 // errAgain is what the stream before hears when it is replaced.
 var errAgain = errors.New("the serial port is opened again")
 
-// reopen opens the port again after the stream ended with err, or to send a break.
-func (s *serial) reopen(life context.Context, err error, broke chan error, again *[]time.Time, open func(context.Context, uint8) error) error {
-	ended := &collect.Error{Class: collect.Unreachable, Detail: "the serial console ended", Err: errors.New(oneLine(err))}
+// reopen opens the port again after the stream ended with err, or was cut to send a break, which
+// may have been given up since.
+func (s *serial) reopen(life context.Context, err error, cut bool, broke chan error, again *[]time.Time, open func(context.Context, uint8) error) error {
+	ended := func(err error) error {
+		return &collect.Error{Class: collect.Unreachable, Detail: "the serial console ended", Err: errors.New(oneLine(err))}
+	}
 	ctx, cancel := context.WithTimeout(life, 2*closeTimeout)
 	defer cancel()
 	// The library has no kind for it, only the words.
-	taken := strings.Contains(err.Error(), "SOL deactivation")
-	if broke == nil {
+	taken := err != nil && strings.Contains(err.Error(), "SOL deactivation")
+	if !cut {
 		// Not for ever: a BMC that fails each time is left alone.
 		now := time.Now()
 		*again = append(*again, now)
 		if n := len(*again); n > maxAgain && now.Sub((*again)[n-1-maxAgain]) < time.Minute {
-			return ended
+			return ended(err)
 		}
 	}
 	if !taken {
@@ -162,17 +166,18 @@ func (s *serial) reopen(life context.Context, err error, broke chan error, again
 		if collect.ClassOf(oerr) == collect.InUse {
 			return collect.Errorf(collect.InUse, "another program took the serial port")
 		}
-		return ended
+		return ended(oerr)
 	}
 	if broke != nil {
 		_, err := s.c.SOLPayload(ctx, &types.SOLPayloadRequest{SOLPayloadPacket: types.SOLPayloadPacket{SequenceNumber: lastNumber, ControlByte: breakBit}})
 		if err != nil {
-			return ended
+			return ended(err)
 		}
 		return nil
 	}
-	// What a machine printed before anyone looked is not missed.
-	if !s.said.Load() {
+	// What a machine printed before anyone looked is not missed, and nothing was lost when the
+	// stream was cut from here.
+	if cut || !s.said.Load() {
 		return nil
 	}
 	if _, err := io.WriteString(s.showing, lostLine); err != nil {
@@ -308,8 +313,10 @@ type serial struct {
 	once  sync.Once
 	done  chan struct{}
 	mu    sync.Mutex
-	// stop ends the stream there is, and broke is told when the break is sent that it was ended for.
+	// stop ends the stream there is, cut says that it was ended to send a break, and broke is told
+	// when that is sent.
 	stop  context.CancelFunc
+	cut   bool
 	broke chan error
 	// lost says that the BMC stopped answering, and said that the port has printed something.
 	lost, said atomic.Bool
@@ -330,6 +337,7 @@ func (s *serial) Break(ctx context.Context) error {
 	}
 	s.broke = sent
 	if s.stop != nil {
+		s.cut = true
 		s.stop()
 	}
 	s.mu.Unlock()
@@ -418,10 +426,22 @@ type pacedConn struct {
 const loopTick = 200 * time.Millisecond
 
 func (c *pacedConn) SetReadDeadline(t time.Time) error {
+	c.until(t)
+	return c.Conn.SetReadDeadline(t)
+}
+
+// SetDeadline is what an exchange sets when no stream is open, as while the port is opened again.
+// Without it the deadline of the stream before counted on: the exchange was told that nothing came,
+// and a BMC that takes longer than a tick to answer was given up.
+func (c *pacedConn) SetDeadline(t time.Time) error {
+	c.until(t)
+	return c.Conn.SetDeadline(t)
+}
+
+func (c *pacedConn) until(t time.Time) {
 	c.mu.Lock()
 	c.short = !t.IsZero() && time.Until(t) <= loopTick
 	c.mu.Unlock()
-	return c.Conn.SetReadDeadline(t)
 }
 
 func (c *pacedConn) Read(b []byte) (int, error) {
