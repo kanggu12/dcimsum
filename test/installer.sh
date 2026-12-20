@@ -286,6 +286,17 @@ other_shell() {
   as_root su -l "$user" -c "env DCIMSUM_BASE_URL=$base sh $q/linux-installer.sh" >"$q/out" 2>&1 || fail "the second install as $user: $(cat "$q/out")"
   lines=$(as_root grep -c '^# dcimsum$' "$(eval echo "~$user")/$conf") || true
   [ "$lines" = 1 ] || fail "after a second install $user ($shell) has $lines PATH lines in ~/$conf, not 1"
+  case $shell in
+    */fish)
+      # Who keeps the settings in another folder has fish read its files there. The PATH is as it
+      # was before the first install.
+      as_root su -l "$user" -c "env PATH=/usr/bin:/bin XDG_CONFIG_HOME=$(eval echo "~$user")/kept DCIMSUM_BASE_URL=$base sh $q/linux-installer.sh" >"$q/out" 2>&1 || fail "the install as $user with XDG_CONFIG_HOME: $(cat "$q/out")"
+      grep -q '^added .* in ~/kept/fish/conf.d/dcimsum.fish,' "$q/out" || fail "the install as $user with XDG_CONFIG_HOME does not write there: $(cat "$q/out")"
+      # shellcheck disable=SC2016 # expanded by the user's shell
+      found=$(as_root su -l "$user" -c 'env PATH=/usr/bin:/bin XDG_CONFIG_HOME="$HOME/kept" "$SHELL" -l -c "command -v dcimsum"' 2>&1) || true
+      case $found in */.local/bin/dcimsum) ;; *) fail "fish with XDG_CONFIG_HOME does not find dcimsum: $found" ;; esac
+      ;;
+  esac
   echo "ok   a new terminal of a user with $shell finds dcimsum"
 }
 readme=$(cd "$(dirname "$0")/.." && pwd)/README.md

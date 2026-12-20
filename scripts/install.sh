@@ -84,23 +84,27 @@ add_to_path() {
     printf ' ~/%s' "$f"
   done
   # fish and csh read none of the files above, and say it their own way. fish reads every file
-  # in conf.d; tcsh reads ~/.tcshrc when there is one, and ~/.cshrc otherwise.
+  # in conf.d of its folder, which is in XDG_CONFIG_HOME where that is set; tcsh reads ~/.tcshrc
+  # when there is one, and ~/.cshrc otherwise.
   case ${SHELL:-} in
     */fish)
-      f=.config/fish/conf.d/dcimsum.fish
+      f=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/dcimsum.fish
       line="contains -- \"$1\" \$PATH; or set -gx PATH \"$1\" \$PATH"
       ;;
     */csh | */tcsh)
-      f=.cshrc
-      [ ! -e "$HOME/.tcshrc" ] || f=.tcshrc
+      f=$HOME/.cshrc
+      [ ! -e "$HOME/.tcshrc" ] || f=$HOME/.tcshrc
       line="echo \":\${PATH}:\" | grep -qF \":$1:\" || setenv PATH \"$1:\${PATH}\""
       ;;
     *) return 0 ;;
   esac
-  grep -qsxF "$line" "$HOME/$f" && return 0
-  mkdir -p "$(dirname "$HOME/$f")" 2>/dev/null
-  printf '\n# dcimsum\n%s\n' "$line" >>"$HOME/$f" || return 0
-  printf ' ~/%s' "$f"
+  grep -qsxF "$line" "$f" && return 0
+  mkdir -p "$(dirname "$f")" 2>/dev/null
+  printf '\n# dcimsum\n%s\n' "$line" >>"$f" || return 0
+  case $f in
+    "$HOME"/*) printf ' ~/%s' "${f#"$HOME"/}" ;;
+    *) printf ' %s' "$f" ;;
+  esac
 }
 
 # path_now is the command that puts a folder on the PATH of the terminal the script runs in,

@@ -40,9 +40,9 @@ The script downloads the archive for the processor, checks it against the releas
 downloaded and checked, and leaves it as it was when the disk is full. It starts nothing: its last lines name the
 commands that do. When the folder is not on the PATH, the script adds it for terminals opened from now on, in the
 start-up files of the user's shell: `~/.profile` (and `~/.bash_profile` when there is one), with `~/.bashrc` for bash,
-`~/.zshenv` and `~/.zprofile` for zsh, `~/.config/fish/conf.d/dcimsum.fish` for fish, `~/.cshrc` or `~/.tcshrc` for csh.
-Each line starts with a `# dcimsum` line above it. In the terminal it ran in, `export PATH="$HOME/.local/bin:$PATH"`
-does it (for csh the script prints it with setenv).
+`~/.zshenv` and `~/.zprofile` for zsh, `~/.config/fish/conf.d/dcimsum.fish` for fish (in `$XDG_CONFIG_HOME` where that
+is set), `~/.cshrc` or `~/.tcshrc` for csh. Each line starts with a `# dcimsum` line above it. In the terminal it ran in,
+`export PATH="$HOME/.local/bin:$PATH"` does it (for csh the script prints it with setenv).
 
 | Variable | What it sets |
 |:---|:---|
