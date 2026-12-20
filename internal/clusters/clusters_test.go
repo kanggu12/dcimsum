@@ -236,6 +236,7 @@ func TestKubernetesConditionsOfOthers(t *testing.T) {
 		`{"type":"KernelDeadlock","status":"True","reason":"DockerHung","message":"task docker:7 blocked for more than 300 seconds."}`:                        "a ready Ready (KernelDeadlock: task docker:7 blocked for more than 300 seconds)",
 		`{"type":"NetworkUnavailable","status":"True","reason":"NoRouteCreated","message":"the route is not there"}`:                                          "a ready Ready (NetworkUnavailable: the route is not there)",
 		`{"type":"NetworkUnavailable","status":"False","reason":"RouteCreated","message":"the route is there"},{"type":"Custom","status":"True","reason":""}`: "a ready Ready",
+		`{"type":"StorageNotReady","status":"False","reason":"VolumesAttached","message":"all volumes are there"}`:                                            "a ready Ready",
 	} {
 		var n k8sNode
 		if err := json.Unmarshal([]byte(`{"metadata":{"name":"a"},"status":{"conditions":[`+conditions+`,{"type":"Ready","status":"True"}]}}`), &n); err != nil {

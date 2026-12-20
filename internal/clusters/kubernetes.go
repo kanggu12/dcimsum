@@ -255,7 +255,7 @@ func (n *k8sNode) fields(now time.Time) model.NodeFields {
 		case v.Status == "True" && trouble(v.Type):
 			about.Pressure = append(about.Pressure, v.Type)
 			pressure = append(pressure, reason(v.Type, v.Message))
-		case v.Status == "False" && strings.HasSuffix(v.Type, "Ready"):
+		case v.Status == "False" && strings.HasSuffix(v.Type, "Ready") && !strings.HasSuffix(v.Type, "NotReady"):
 			// A part that is not ready: its reason is the word for what is wrong.
 			about.Pressure = append(about.Pressure, v.Type)
 			pressure = append(pressure, reason(cmp.Or(v.Reason, v.Type), v.Message))
