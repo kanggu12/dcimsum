@@ -568,15 +568,12 @@ func ready(ctx context.Context, path, src, dst, actor string, out *Restored) err
 		return fmt.Errorf("%s: %w", src, err)
 	}
 	out.Devices = n
-	// An older one is brought up to date by the server; nothing is written into it here, as its
-	// tables may be other ones.
-	if st.CheckSchema(ctx) != nil {
-		return nil
-	}
 	if store.KindOf(dst) != store.SQLite {
 		// Said in the database it goes into (see Replace).
 		return nil
 	}
+	// Also in one of an older version, which the server brings up to date when it starts: the two
+	// tables that this writes into are the same in all of them.
 	return st.SignOutRestored(ctx, restoredEntry(src, actor))
 }
 

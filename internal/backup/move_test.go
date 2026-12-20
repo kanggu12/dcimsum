@@ -154,6 +154,48 @@ func TestNamesThatAreOne(t *testing.T) {
 // goneSite is the id of the last site in filled, which is deleted again.
 const goneSite = 2
 
+// A backup that an older version made is put back like any other: nobody is signed in by it, also not
+// who had signed out since, and the audit log says that it was done.
+func TestRestoresAnOlderVersion(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	old := filepath.Join(dir, "old.db")
+	first, err := os.ReadFile("../store/migrations/sqlite/0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{string(first), "PRAGMA user_version = 1",
+		"INSERT INTO users (id, username, role, password_hash, created_at, updated_at) VALUES (1, 'admin', 'admin', 'x', 1, 1)",
+		"INSERT INTO sessions (token_hash, user_id, csrf, created_at, last_seen_at, expires_at) VALUES ('h', 1, 'c', 1, 1, 9999999999999)"} {
+		if _, err := db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	at := storetest.Where(t, filepath.Join(dir, "dcimsum.db"))
+	if _, err := Restore(ctx, old, dir, at, "ops"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(ctx, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	var users, sessions, said int
+	if err := st.Read().QueryRowContext(ctx, "SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions), (SELECT count(*) FROM audit WHERE action = 'backup.restore' AND actor = 'ops')").Scan(&users, &sessions, &said); err != nil {
+		t.Fatal(err)
+	}
+	if users != 1 || sessions != 0 || said != 1 {
+		t.Errorf("%d users, %d sessions, %d entries of the restore; want 1, 0 and 1", users, sessions, said)
+	}
+}
+
 // filled is a database in a file with something in nearly every table.
 func filled(t *testing.T) *store.Store {
 	t.Helper()
@@ -212,6 +254,32 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO alert_sends (channel_id, kind, key, title, content, state, created_at) VALUES (1, 'test', 'k', 'line\nand line', '', 'sent', 1)", nil},
 			{"INSERT INTO quiet_times (device_id, starts_at, ends_at, reason, created_at, updated_at) VALUES (1, 1, 2, 'trailing  ', 1, 1)", nil},
 			{"INSERT INTO photos (device_id, caption, type, w_px, h_px, bytes, hash, created_at, updated_at, thumb, data) VALUES (1, '앞면', 'image/jpeg', 4, 3, 256, 'h', 1, 1, ?, ?)", []any{[]byte{}, every}},
+			{"INSERT INTO meta (key, value) VALUES ('example', '1')", nil},
+			{"INSERT INTO example_items (entity, id, version) VALUES ('device', 1, 3)", nil},
+			{"INSERT INTO device_credentials (device_id, purpose, credential_id) VALUES (1, 'ssh', 1)", nil},
+			{"INSERT INTO auth_strikes (device_id, credential_id, failures, last_at) VALUES (1, 1, 2, 1)", nil},
+			{"INSERT INTO host_keys (address, port, key_type, fingerprint, public_key, first_seen_at, last_seen_at, state, offered_key) VALUES ('2001:db8::1', 22, 'ssh-ed25519', 'SHA256:x', ?, 1, 2, 'changed', ?)", []any{every, every}},
+			{"INSERT INTO tls_pins (address, port, fingerprint, subject, first_seen_at, last_seen_at) VALUES ('192.0.2.1', 443, 'x', 'CN=bmc, O=서버', 1, 2)", nil},
+			{"INSERT INTO identity_providers (id, name, kind, admin_groups, bind_dn, has_secret, created_at, updated_at) VALUES (1, 'AD', 'ldap', '[\"CN=Admins,DC=example\"]', 'CN=bind\\, er', 1, 1, 1)", nil},
+			{"INSERT INTO identity_secrets (provider_id, sealed) VALUES (1, ?)", []any{every}},
+			{"INSERT INTO alert_secrets (channel_id, sealed) VALUES (1, ?)", []any{every}},
+			{"INSERT INTO alert_channel_rooms (channel_id, room_id) VALUES (1, 1)", nil},
+			{"INSERT INTO alert_told (channel_id, issue_id, level, told) SELECT 1, min(id), 'critical', 1 FROM issues", nil},
+			{"INSERT INTO jobs (id, kind, state, created_by, actor, created_at, params, summary) VALUES (1, 'scan', 'done', 1, 'Kim', 1, '{\"n\":1e3}', '{}')", nil},
+			{"INSERT INTO power_actions (device_id, job_id, action, state, error_detail, created_at) VALUES (1, 1, 'restart', 'failed', 'a \t tab', 1)", nil},
+			{"INSERT INTO scans (id, job_id, targets, addresses, ssh, bmc) VALUES (1, 1, '192.0.2.0/24', 254, 1, 0)", nil},
+			{"INSERT INTO scan_finds (scan_id, side, address, port, public_key) VALUES (1, 'ssh', '192.0.2.9', 22, ?)", []any{every}},
+			{"INSERT INTO room_pictures (id, type, w_px, h_px, hash, x_mm, y_mm, width_mm, created_at, updated_at, data) VALUES (1, 'image/png', 2, 2, 'h', -600, 0, 6000, 1, 1, ?)", []any{every}},
+			{"INSERT INTO calendar_keys (user_id, key_hash, locale, created_at) VALUES (1, 'k', 'ko', 1)", nil},
+			{"INSERT INTO saved_views (user_id, page, name, query, shared, created_at, updated_at) VALUES (1, 'devices', '내 서버 ', 'q=gpu&sort=-name', 1, 1, 1)", nil},
+			{"INSERT INTO clusters (id, name, kind, url, labels, device_id, has_secret, created_at, updated_at) VALUES (1, 'prod', 'kubernetes', 'https://k8s.example:6443', '[\"role\"]', 1, 1, 1, 1)", nil},
+			{"INSERT INTO cluster_secrets (cluster_id, sealed) VALUES (1, ?)", []any{every}},
+			{"INSERT INTO cluster_nodes (cluster_id, name, addresses, device_id, matched, state, since, reason, about) VALUES (1, 'cn001', '[\"192.0.2.1\"]', 1, 'name', 'drained', 1, 'PSU 교체', '{\"cpus\":128}')", nil},
+			{"INSERT INTO cluster_picks (cluster_id, node, device_id) VALUES (1, 'CN001 ', NULL)", nil},
+			{"INSERT INTO netboxes (id, name, url, has_secret, created_at, updated_at) VALUES (1, 'NetBox', 'https://netbox.example', 1, 1, 1)", nil},
+			{"INSERT INTO netbox_secrets (netbox_id, sealed) VALUES (1, ?)", []any{every}},
+			{"INSERT INTO netbox_items (netbox_id, ref, entity, item_id, name, source, version, fields) VALUES (1, 'dcim.device:1', 'device', 1, 'cn001', 'x', 1, '{\"position_u\":3}')", nil},
+			{"INSERT INTO netbox_runs (netbox_id, job_id, started_at, finished_at, outcome, report) VALUES (1, 1, 1, 2, 'partly', '{\"items\":[]}')", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
@@ -231,11 +299,11 @@ func sameRows(t *testing.T, a, b *store.Store) {
 	if len(one) < 40 || len(one) != len(other) {
 		t.Fatalf("%d tables and %d", len(one), len(other))
 	}
-	empty := 0
+	var empty []string
 	for table, want := range one {
 		got := other[table]
 		if len(want) == 0 {
-			empty++
+			empty = append(empty, table)
 		}
 		for _, r := range want {
 			if !slices.Contains(got, r) {
@@ -247,8 +315,8 @@ func sameRows(t *testing.T, a, b *store.Store) {
 			t.Errorf("%s: %d rows and %d", table, len(want), len(got))
 		}
 	}
-	if empty > 16 {
-		t.Errorf("%d tables have nothing in them to compare", empty)
+	if slices.Sort(empty); len(empty) > 0 {
+		t.Errorf("nothing in them to compare: %s", strings.Join(empty, ", "))
 	}
 }
 
