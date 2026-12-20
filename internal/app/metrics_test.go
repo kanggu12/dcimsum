@@ -13,8 +13,9 @@ import (
 	"github.com/kanggu12/dcimsum/internal/config"
 )
 
-// /metrics is the server's own path and asks for a token, where an unknown path is the web app.
-func TestMetricsIsServed(t *testing.T) {
+// /metrics and /mcp are the server's own paths and ask for a token, where an unknown path is the
+// web app.
+func TestOwnPathsAreServed(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -43,6 +44,26 @@ func TestMetricsIsServed(t *testing.T) {
 		if res.StatusCode != http.StatusUnauthorized || !strings.Contains(string(b), "API token") {
 			t.Fatalf("%d %s", res.StatusCode, b)
 		}
-		return
+		break
+	}
+	for _, c := range []struct {
+		method, path string
+		status       int
+	}{
+		{"POST", "/mcp", 401},
+		{"GET", "/mcp", 405},
+		// Where a client refused at /mcp looks for a place to sign in: there is none.
+		{"GET", "/.well-known/oauth-protected-resource/mcp", 404},
+		{"GET", "/mcp-is-not-here", 200},
+	} {
+		req, _ := http.NewRequest(c.method, "http://"+addr+c.path, strings.NewReader("{}"))
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != c.status {
+			t.Errorf("%s %s: %d, want %d", c.method, c.path, res.StatusCode, c.status)
+		}
 	}
 }

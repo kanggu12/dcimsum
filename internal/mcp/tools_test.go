@@ -1,0 +1,221 @@
+package mcp
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/pretend"
+)
+
+// Every tool, against a real server, each with the role it says it needs. What the tools did is
+// looked up with other tools, as a client would.
+func TestTools(t *testing.T) {
+	l := livingLab(t)
+	doc := l.doc()
+	used := map[string]string{}
+	// do calls a tool that works as the role it says, and keeps the highest role among the
+	// operations it took.
+	do := func(name string, args obj, wants ...string) string {
+		t.Helper()
+		tool := l.mcp.byName[name]
+		if tool == nil {
+			t.Fatalf("there is no tool %s", name)
+		}
+		l.mu.Lock()
+		l.asked = nil
+		l.mu.Unlock()
+		text := l.works(tool.role, name, args, wants...)
+		for _, a := range l.asked {
+			if r := doc.roleOf(t, a[0], a[1]); rank(r) > rank(used[name]) {
+				used[name] = r
+			}
+		}
+		if _, ok := used[name]; !ok {
+			used[name] = viewer
+		}
+		return text
+	}
+
+	do("get_overview", nil, `"name":"Lab"`, `"room":"Hall A"`)
+	do("search", obj{"query": "cn001"}, `"name":"cn001"`)
+	do("search", obj{"query": "198.51.100.250"}, `reserved_addresses`)
+
+	// Devices.
+	text := do("list_devices", obj{"rack": "A01", "kind": "server", "limit": 3}, `"total":`, `"next":{"offset":3}`, `"rack":"A01"`)
+	if strings.Contains(text, `null`) || strings.Contains(text, `""`) {
+		t.Errorf("empty fields were not left out: %s", text)
+	}
+	do("get_device", obj{"device": "CN001"}, `"cn001"`, `"fact_kinds"`)
+	do("add_devices", obj{"items": []obj{{"name": "gpu-new", "model": "EX-2200", "manufacturer": "Example Systems", "host_ip": "198.51.100.230",
+		"bmc_address": "192.0.2.230", "tags": []string{"lab"}}}}, `"gpu-new"`)
+	do("update_devices", obj{"devices": []string{"gpu-new"}, "serial": "EX-9", "description": "spare", "tags_add": []string{"spare"}}, `"gpu-new"`)
+	do("get_device", obj{"device": "gpu-new"}, `"EX-9"`, `"spare"`, `"lab"`)
+	do("update_devices", obj{"devices": []string{"gpu-new", "cn-new1"}, "status": "staged", "tags_add": []string{"batch"}, "role": "Compute"}, `"staged"`)
+	free := do("find_free_space", obj{"height_u": 2, "room": "Hall A"}, `"rack"`)
+	do("find_free_space", obj{"height_u": 1, "shallow": true, "face": "rear"})
+	rack := in(t, free, "items", 0, "rack").(string)
+	do("move_devices", obj{"items": []obj{{"device": "gpu-new", "rack": rack, "position_u": 1}}, "force": true}, `"gpu-new"`)
+	do("get_rack", obj{"rack": rack}, `"gpu-new"`)
+	do("move_devices", obj{"items": []obj{{"device": "gpu-new", "out": true}}}, `"gpu-new"`)
+	do("list_devices", obj{"unplaced": true, "query": "gpu-new"}, `"total":1`)
+
+	// Places.
+	do("list_racks", obj{"room": "Hall A", "sort": "used"}, `"rack":"A01"`)
+	do("add_racks", obj{"room": "Hall B", "names": []string{"N90", "N91"}, "height_u": 47}, `"N90"`, `"N91"`)
+	do("update_racks", obj{"racks": []string{"N90", "N91"}, "power_budget_w": 9000, "tags_add": []string{"new"}}, `"N91"`)
+	do("update_racks", obj{"racks": []string{"N91"}, "name": "N92"}, `"N92"`)
+	do("get_rack", obj{"rack": "Hall B/N92"}, `"N92"`, `9000`)
+
+	// The network.
+	do("list_cables", obj{"device": "cn001"}, `"leaf-a01 Ethernet1"`)
+	do("trace_cables", obj{"device": "cn001", "port": "eth0"}, `"leaf-a01 Ethernet1"`)
+	do("trace_cables", obj{"device": "cn001", "to": "cn002"}, `"cn001 eth0"`, `"leaf-a01 Ethernet2"`)
+	text = do("add_cables", obj{"items": []obj{{"a_device": "gpu-new", "a_port": "eth0", "label": "spare-1"}}}, `"gpu-new eth0"`)
+	do("list_cables", obj{"query": "spare-1"}, `"total":1`)
+	do("delete_cables", obj{"cables": []any{in(t, text, "items", 0, "id")}})
+	do("list_cables", obj{"query": "spare-1"}, `"total":0`)
+	do("list_addresses", nil, `"198.51.100.0/24"`)
+	do("list_addresses", obj{"network": "Hosts", "query": "cn001"}, `"198.51.100.11"`)
+	do("reserve_address", obj{"address": "198.51.100.99", "name": "test"}, `198.51.100.99`)
+	do("reserve_address", obj{"network": "198.51.100.0/24", "name": "next free", "device": "gpu-new"}, `"address":"198.51.100.`, `"device_name":"gpu-new"`)
+	do("release_address", obj{"address": "198.51.100.99"}, `198.51.100.99`)
+
+	// Collection: the machines of the example answer at once.
+	do("update_devices", obj{"devices": []string{"cn001", "cn002"}, "collect_enabled": true})
+	do("collect_now", obj{"devices": []string{"cn001"}}, `"state":"done"`, `"failed":0`)
+	do("collect_now", obj{"rack": "A01", "sources": []string{"ssh"}}, `"state":"done"`, `"failed_runs"`, `"device":"cn007"`)
+	do("get_job", nil, `"items"`)
+	do("get_job", obj{"job": 1}, `"job"`)
+	do("get_device", obj{"device": "cn001", "facts": []string{"system"}}, `system.`)
+	// Everything that was seen of a machine fits one answer, long tables cut.
+	if text, _ := l.tool(viewer, "get_device", obj{"device": "gpu01", "facts": []string{"all"}}); len(text) > maxAnswer+300 {
+		t.Errorf("a whole device has %d bytes", len(text))
+	}
+	do("get_metrics", obj{"device": "cn001"}, `cpu.busy`)
+	do("get_metrics", obj{"device": "cn001", "metrics": []string{"cpu.busy"}, "hours": 1}, `"points"`)
+	do("get_metrics", obj{"rack": "A01"}, `power`)
+	do("get_metrics", nil)
+	do("check_connection", obj{"device": "cn001"}, `"tried"`)
+
+	// What was seen and what is on record.
+	do("list_drift", obj{"kind": "identity"}, `"cn041"`, `"recorded":"EX001392"`)
+	do("get_device", obj{"device": "cn041"}, `"drift":[`)
+	do("accept_drift", obj{"devices": []string{"cn041", "cn001"}, "fields": []string{"serial"}}, `"accepted_on":1`, `"without_drift":["cn001"]`)
+	if text := do("get_device", obj{"device": "cn041"}, `"recorded_serial":"EX009417"`); strings.Contains(text, `"drift":[`) {
+		t.Errorf("the value was not taken: %s", text)
+	}
+	l.fails(operator, "accept_drift", obj{"devices": []string{"cn001"}}, "None of these devices has drift")
+
+	// Faults.
+	text = do("list_issues", nil, `"items"`)
+	id := in(t, text, "items", 0, "id")
+	do("acknowledge_issues", obj{"issues": []any{id}, "note": "ordered a part"}, `"ordered a part"`)
+	do("list_issues", obj{"acknowledged": "yes"}, `"total":1`)
+	do("acknowledge_issues", obj{"issues": []any{id}, "undo": true})
+	text = do("add_maintenance", obj{"rack": "A01", "until": "2h", "reason": "new switch"}, `"new switch"`)
+	do("list_maintenance", obj{"device": "cn001"}, `"new switch"`)
+	do("end_maintenance", obj{"id": in(t, text, "added", "id")}, `"ended"`)
+	do("add_maintenance", obj{"everything": true, "from": "1d", "until": "2h"}, `"state":"coming"`)
+
+	got := make(chan bool, 1)
+	in1 := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { got <- true }))
+	defer in1.Close()
+	l.api("POST", "/alert-channels", obj{"name": "Night shift", "kind": "webhook", "enabled": true, "tell_ended": true, "address": in1.URL})
+	do("test_alert_channel", obj{"channel": "night shift"}, `"sent"`)
+	<-got
+	do("list_alerts", nil, `"Night shift"`, `"items"`)
+	do("list_alerts", obj{"channel": "Night shift", "state": "sent"}, `"sent"`)
+
+	// Power. Who may give orders is a setting, which holds at once: admins, until they say otherwise.
+	l.fails(operator, "set_power", obj{"devices": []string{"cn001"}, "action": "on"}, `"status":403`, `admin role`)
+	do("update_settings", obj{"values": obj{"power.role": "operator"}}, `"power.role":"operator"`)
+	do("get_power", obj{"device": "cn001"}, `"power":"on"`)
+	do("set_power", obj{"devices": []string{"cn001"}, "action": "force_off"}, `"action":"force_off"`, `"power_after":"off"`)
+	do("get_power", obj{"device": "cn001"}, `"power":"off"`, `"last_orders"`)
+	do("set_power", obj{"rack": "A01", "action": "on"}, `"cn001"`)
+	do("set_boot_device", obj{"devices": []string{"cn001"}, "boot_device": "network"}, `"network"`)
+	do("set_identify_light", obj{"devices": []string{"cn001"}, "on": true}, `"identify_on"`)
+	do("set_identify_light", obj{"devices": []string{"cn001"}, "on": false}, `"identify_off"`)
+
+	// Discovery, on the loopback of this container.
+	for i, h := range []string{"127.0.5.1", "127.0.5.2"} {
+		s, err := pretend.SSH(h+":20022", pretend.Machine{Hostname: []string{"found1", "found2"}[i], Serial: "F" + h, User: "root", Password: "right"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer s.Close()
+	}
+	l.api("POST", "/credentials", obj{"name": "rack root", "kind": "ssh_password", "username": "root", "secret": "right"})
+	do("start_scan", obj{"targets": "192.0.2.0/24", "dry_run": true}, `"addresses":254`)
+	do("start_scan", obj{"targets": "127.0.5.1-3", "ssh": true, "ssh_port": 20022, "ssh_credential": "Rack root"}, `"found1"`, `"found2"`, `"total":2`)
+	text = do("get_scan", obj{"state": "new"}, `"total":2`)
+	do("add_found", obj{"items": []obj{{"ssh": in(t, text, "items", 0, "ssh", "id"), "name": "first"}}, "dry_run": true}, `"dry_run":true`)
+	do("add_found", obj{"all_new": true, "tags": []string{"found"}, "role": "Compute"}, `"added":2`)
+	do("list_devices", obj{"tag": "found"}, `"found1"`, `"found2"`)
+
+	// The installation.
+	do("list_audit", obj{"query": "gpu-new", "since": "1d"}, `"gpu-new`)
+	do("list_audit", obj{"user": "the.operator", "entity": "device", "limit": 2}, `"the.operator (token test)"`, `"next":{"before":`)
+	do("list_users", nil, `"the.viewer"`)
+	do("get_settings", obj{"query": "power"}, `"power.role"`)
+	do("make_backup", nil, `"made"`)
+	do("list_backups", nil, `"total":1`)
+
+	do("delete_devices", obj{"devices": []string{"gpu-new"}})
+	l.fails(viewer, "get_device", obj{"device": "gpu-new"}, `gpu-new`)
+
+	// The general ones.
+	do("api_search", obj{"query": "room picture"}, `"getRoomPicture"`)
+	do("api_describe", obj{"operation": "createDevice"}, `"position_u"`, `"role":"operator"`)
+	do("api_call", obj{"operation": "listSites"}, `"Example campus"`)
+
+	for _, tool := range l.mcp.tools {
+		if _, ok := used[tool.Name]; !ok {
+			t.Errorf("%s was not tried", tool.Name)
+		} else if used[tool.Name] != tool.role {
+			t.Errorf("%s says it needs the %s role, and its operations need %s", tool.Name, tool.role, used[tool.Name])
+		}
+	}
+}
+
+// inPath is a value in the path of an operation.
+var inPath = regexp.MustCompile(`\{[^}]+\}`)
+
+// rank orders the roles.
+func rank(role string) int { return map[string]int{viewer: 1, operator: 2, admin: 3}[role] }
+
+// doc is the description of the API as the tools read it.
+func (l *lab) doc() *apiDoc {
+	l.t.Helper()
+	doc, err := (&catalog{}).load(l.t.Context(), &call{api: l.remote(admin)})
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return doc
+}
+
+// roleOf finds the operation of a request and gives the role it needs.
+func (d *apiDoc) roleOf(t *testing.T, method, path string) string {
+	t.Helper()
+	best := ""
+	role := ""
+	for _, o := range d.ops {
+		if o.Method != method {
+			continue
+		}
+		if o.Path == path {
+			return o.Role
+		}
+		p := inPath.ReplaceAllString(o.Path, "[^/]+")
+		if regexp.MustCompile("^"+p+"$").MatchString(path) && len(o.Path) > len(best) {
+			best, role = o.Path, o.Role
+		}
+	}
+	if best == "" && path != "/openapi.json" {
+		t.Errorf("no operation is %s %s", method, path)
+	}
+	return role
+}

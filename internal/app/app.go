@@ -28,6 +28,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/mcp"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -171,6 +172,11 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// An unknown API path is an API 404, not the web app's page.
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/metrics", apiServer.Metrics())
+	// The same operations as tools for an MCP client, made of requests to the API.
+	mux.Handle("/mcp", mcp.New(version.String(), log).Handler(apiHandler, c.PublicURL))
+	// A client refused at /mcp looks here for where to get a token. There is nothing, which the
+	// web app's page, answered with a 200, would not say.
+	mux.Handle("/.well-known/", http.NotFoundHandler())
 	mux.Handle("/", webui.Handler())
 	srv := newServer(log, mux)
 	addr := publicAddress(c, ln.Addr())
