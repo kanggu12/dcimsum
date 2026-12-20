@@ -45,7 +45,7 @@ var langs = map[string]words{
 		"plan.paint.empty": "장비 없음", "plan.paint.idle": "미운영", "health.critical": "심각", "health.warning": "주의", "health.ok": "이상 없음", "health.unknown": "확인 안 됨",
 		"plan.paint.no_role": "역할 없음", "plan.paint.over": "예산 초과",
 		"plan.paint.on": "모두 켜짐", "plan.paint.some_off": "일부 꺼짐", "plan.paint.off": "모두 꺼짐", "plan.paint.no_reading": "측정값 없음",
-		"plan.paint.hot": "{n} °C 이상", "plan.paint.warm": "{from} to {to} °C", "plan.paint.cool": "{n} °C 미만",
+		"plan.paint.hot": "{n} °C 이상", "plan.paint.warm": "{from}~{to} °C", "plan.paint.cool": "{n} °C 미만",
 		"plan.paint.differs": "불일치 있음", "plan.paint.same": "일치",
 		"plan.paint.full": "90% 이상", "plan.paint.part": "90% 미만",
 		"plan.legend.level.budget": "측면 막대: 예산 대비 전력", "plan.legend.level.most": "측면 막대: 최댓값 {kw} kW 대비 전력",
