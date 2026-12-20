@@ -272,12 +272,17 @@ func TestTakeFoundAddresses(t *testing.T) {
 		t.Fatalf("%v", m)
 	}
 	// One of two that changed places cannot go alone, and a device that did not move is none.
-	a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1}}).want(t, 409, "taken")
-	a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1, 2, 3}}).want(t, 409, "not_moved")
+	a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1}, "other_keys": true}).want(t, 409, "taken")
+	// The first shows another key than the one trusted for it: a serial number anyone can say.
+	if found["hS1"]["trusted"] != "SHA256:old" || found["hS2"]["trusted"] != nil {
+		t.Errorf("trusted: %v, %v", found["hS1"]["trusted"], found["hS2"]["trusted"])
+	}
+	a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1, 2}}).want(t, 409, "other_key")
+	a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1, 2, 3}, "other_keys": true}).want(t, 409, "not_moved")
 	if d := a.do("GET", "/devices/1", nil); d.body["host_ip"] != "192.0.2.1" {
 		t.Fatalf("a refused change left %v", d.body["host_ip"])
 	}
-	r := a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1, 2}}).want(t, 200)
+	r := a.do("POST", "/scan/addresses", map[string]any{"device_ids": []int{1, 2}, "other_keys": true}).want(t, 200)
 	for i, want := range []string{"192.0.2.2", "192.0.2.1"} {
 		if d := r.body["items"].([]any)[i].(map[string]any); d["host_ip"] != want || d["reach_unconfirmed"] != false {
 			t.Errorf("%v", d)

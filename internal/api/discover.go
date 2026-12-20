@@ -167,6 +167,7 @@ func (s *Server) registerDiscover(api huma.API) {
 	type ScanMoveInput struct {
 		Body struct {
 			DeviceIDs []int64 `json:"device_ids" minItems:"1" maxItems:"4096" nullable:"false" doc:"Devices of the last scan whose state is moved."`
+			OtherKeys bool    `json:"other_keys,omitempty" doc:"Also take machines that showed another host key or certificate than the one trusted for their device (trusted in the scan)."`
 		}
 	}
 	sm := op("takeFoundAddresses", http.MethodPost, "/scan/addresses", operator, "Put the addresses machines were found at into their devices", "Devices")
@@ -186,6 +187,11 @@ func (s *Server) registerDiscover(api huma.API) {
 				m := moves[id]
 				if m == nil {
 					return nil, problem(http.StatusConflict, "not_moved", "The last scan does not show a new address for one of these devices. Nothing was changed.")
+				}
+				if m.Trusted != "" && !in.Body.OtherKeys {
+					p := problem(http.StatusConflict, "other_key", "One of these machines showed another host key or certificate than the one trusted for its device. Nothing was changed.")
+					p.Blockers = []store.Ref{*m.Device}
+					return nil, p
 				}
 				if before[i], err = s.store.GetDevice(ctx, tx, id); err != nil {
 					return nil, err

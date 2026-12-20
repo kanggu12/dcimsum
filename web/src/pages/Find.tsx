@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
-import { Segmented } from "../components/Fields";
+import { Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
@@ -36,6 +36,8 @@ export default function Find({ me }: { me: S["Me"] }) {
   const [look, setLook] = useState<Machine | null>(null);
   const [adding, setAdding] = useState<Machine[] | null>(null);
   const [fixing, setFixing] = useState<Machine[] | null>(null);
+  // Whether machines that showed another key than the trusted one are updated too.
+  const [otherKeys, setOtherKeys] = useState(false);
 
   const res = useQuery({
     queryKey: ["scan"],
@@ -82,7 +84,13 @@ export default function Find({ me }: { me: S["Me"] }) {
     });
 
   const fix = useMutation({
-    mutationFn: (ids: number[]) => call(api.POST("/scan/addresses", { body: { device_ids: ids } })),
+    mutationFn: (list: Machine[]) => {
+      // Without the switch, those that showed another key stay out. When there are no others the
+      // server says why nothing was changed.
+      const same = list.filter((m) => !m.trusted);
+      const some = otherKeys || same.length === 0 ? list : same;
+      return call(api.POST("/scan/addresses", { body: { device_ids: some.flatMap((m) => (m.device ? [m.device.id] : [])), other_keys: otherKeys } }));
+    },
     onSuccess: (r) => {
       const wait = r.items.some((d) => d.reach_unconfirmed);
       toast(`${t("find.fix.done", { n: r.items.length })}${wait ? ` ${t("find.wait")}` : ""}`, wait ? "warn" : "ok");
@@ -189,7 +197,7 @@ export default function Find({ me }: { me: S["Me"] }) {
                 </button>
               )}
               {moved.length > 0 && (
-                <button className={`btn ${fresh.length > 0 ? "" : "btn-primary"}`} onClick={() => setFixing(moved)}>
+                <button className={`btn ${fresh.length > 0 ? "" : "btn-primary"}`} onClick={() => (setOtherKeys(false), setFixing(moved))}>
                   <MapPinned size={15} /> {t("find.fix", { n: moved.length })}
                 </button>
               )}
@@ -207,9 +215,10 @@ export default function Find({ me }: { me: S["Me"] }) {
         <Confirm
           danger={false}
           title={t("find.fix.title", { n: fixing.length })}
-          body={<Fixes machines={fixing} wait={!admin} />}
+          body={<Fixes machines={fixing} wait={!admin} otherKeys={otherKeys} onOtherKeys={setOtherKeys} />}
           action={t("find.fix.do")}
-          onConfirm={() => fix.mutateAsync(fixing.flatMap((m) => (m.device ? [m.device.id] : [])))}
+          again={otherKeys}
+          onConfirm={() => fix.mutateAsync(fixing)}
           onClose={() => setFixing(null)}
         />
       )}
@@ -253,9 +262,10 @@ function Progress({ scan, found, waiting }: { scan: S["Scan"]; found: number; wa
 }
 
 // Fixes lists what each device's record will say, a line each.
-function Fixes({ machines, wait }: { machines: Machine[]; wait: boolean }) {
+function Fixes({ machines, wait, otherKeys, onOtherKeys }: { machines: Machine[]; wait: boolean; otherKeys: boolean; onOtherKeys: (v: boolean) => void }) {
   const { t } = useT();
   const shown = machines.slice(0, 8);
+  const other = machines.filter((m) => m.trusted);
   return (
     <>
       <ul className="flex flex-col gap-1">
@@ -271,6 +281,12 @@ function Fixes({ machines, wait }: { machines: Machine[]; wait: boolean }) {
         ))}
         {machines.length > shown.length && <li>{t("find.fix.more", { n: machines.length - shown.length })}</li>}
       </ul>
+      {other.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2 border-t border-line pt-3">
+          <p>{t("find.fix.other", { n: other.length, names: other.slice(0, 8).map((m) => m.device?.name).join(", ") })}</p>
+          <Toggle checked={otherKeys} onChange={onOtherKeys} label={t("find.fix.other.take")} />
+        </div>
+      )}
       {wait && <p className="mt-3">{t("find.wait")}</p>}
     </>
   );

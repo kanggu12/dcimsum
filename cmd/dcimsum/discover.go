@@ -33,6 +33,7 @@ type found struct {
 	Model        string `json:"model"`
 	Serial       string `json:"serial"`
 	State        string `json:"state"`
+	Trusted      string `json:"trusted"`
 	Device       *struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
@@ -112,6 +113,7 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 	last := l.Bool("last", false, "show what the last scan found, without another one")
 	add := l.Bool("add", false, "record the new machines as devices, and collect from them")
 	fix := l.Bool("fix-addresses", false, "put the new addresses of recorded machines into their devices")
+	otherKeys := l.Bool("other-keys", false, "with --fix-addresses: also machines that show another host key or certificate than the trusted one")
 	prefix := l.String("prefix", "", "with --add: name the devices by this and a number, not by their hostnames")
 	kind := l.String("kind", "server", "with --add: server, switch, storage, pdu, patch_panel or other")
 	role := l.String("role", "", "with --add: give the devices this role")
@@ -189,7 +191,7 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 		return addFound(c, machines, *dry, map[string]any{"kind": *kind, "role_id": roleID, "tags": words(*tag), "collect": true, "dry_run": *dry}, *prefix, stdout, stderr)
 	}
 	if *fix {
-		return fixAddresses(c, machines, stdout)
+		return fixAddresses(c, machines, *otherKeys, stdout)
 	}
 	if *l.asJSON {
 		return l.json(r.Machines)
@@ -433,22 +435,28 @@ func addFound(c *apiClient, machines []found, dry bool, body map[string]any, pre
 }
 
 // fixAddresses puts the addresses machines were found at into their devices.
-func fixAddresses(c *apiClient, machines []found, stdout io.Writer) error {
-	ids := []int64{}
+func fixAddresses(c *apiClient, machines []found, otherKeys bool, stdout io.Writer) error {
+	ids, other := []int64{}, 0
+	take := func(m found) bool { return m.State == "moved" && m.Device != nil && (m.Trusted == "" || otherKeys) }
 	for _, m := range machines {
-		if m.State == "moved" && m.Device != nil {
+		if take(m) {
 			ids = append(ids, m.Device.ID)
+		} else if m.Trusted != "" && m.Device != nil {
+			other++
+			fmt.Fprintf(stdout, "%s: shows another host key or certificate than the trusted one; --other-keys takes it too\n", visible(m.Device.Name))
 		}
 	}
 	if len(ids) == 0 {
-		fmt.Fprintln(stdout, "No recorded machine was found at another address.")
+		if other == 0 {
+			fmt.Fprintln(stdout, "No recorded machine was found at another address.")
+		}
 		return nil
 	}
-	if _, err := c.do(http.MethodPost, "/scan/addresses", map[string]any{"device_ids": ids}, nil); err != nil {
+	if _, err := c.do(http.MethodPost, "/scan/addresses", map[string]any{"device_ids": ids, "other_keys": otherKeys}, nil); err != nil {
 		return err
 	}
 	for _, m := range machines {
-		if m.State != "moved" || m.Device == nil {
+		if !take(m) {
 			continue
 		}
 		for _, ch := range m.Changes {

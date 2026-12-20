@@ -59,6 +59,9 @@ type Machine struct {
 	Device  *store.Ref `json:"device" required:"false" doc:"The device it is."`
 	By      string     `json:"by" enum:",address,uuid,serial,mac,key" doc:"How that was told."`
 	Changes []Change   `json:"changes" nullable:"false" doc:"What the device's record would have to change."`
+	// Trusted is set when the machine says it is the device and shows another key: who it is was
+	// then told by words anyone can say.
+	Trusted string `json:"trusted,omitempty" doc:"The fingerprint of the host key or certificate that is trusted at the device's recorded address, when this machine showed another one: a new installation, or another machine that says it is this one. POST /scan/addresses then needs other_keys."`
 	// Twins are devices with its serial number that are found elsewhere, so it is none of them.
 	Twins []store.Ref `json:"twins" nullable:"false" doc:"Recorded devices with the same serial number, which were found at their own addresses."`
 }
@@ -110,6 +113,8 @@ type side struct {
 	byAddress, byIdentity *store.Known
 	how                   string
 	twins                 []store.Ref
+	// trusted is the key expected of byIdentity, when none of the finds showed it.
+	trusted string
 }
 
 func (s *side) first() *model.ScanFind { return s.finds[0] }
@@ -295,10 +300,12 @@ func (b *book) recognize(sides []*side, records map[string]*store.Known, trusted
 		}
 	}
 	owners := index{}
+	expected := map[*store.Known][]string{}
 	for _, k := range trusted {
 		if k.Via == b.scan.Via {
 			if d := records[plain(k.Address)]; d != nil {
 				owners.add(k.Fingerprint, d)
+				expected[d] = append(expected[d], k.Fingerprint)
 			}
 		}
 	}
@@ -327,6 +334,9 @@ func (b *book) recognize(sides []*side, records map[string]*store.Known, trusted
 		}
 		if s.byAddress != nil && (s.byIdentity == nil || s.byIdentity == s.byAddress) {
 			s.how = ByAddress
+		} else if keys := expected[s.byIdentity]; len(keys) > 0 &&
+			!slices.ContainsFunc(s.finds, func(f *model.ScanFind) bool { return slices.Contains(keys, f.Fingerprint) }) {
+			s.trusted = keys[0]
 		}
 	}
 }
@@ -463,6 +473,12 @@ func (b *book) machine(o, m *side) Machine {
 	}
 	if len(out.Changes) > 0 {
 		out.State = StateMoved
+		// Only of a side whose address would change: the other stays as it is.
+		for _, c := range out.Changes {
+			if s := map[string]*side{"host_ip": o, "bmc_address": m}[c.Field]; s.trusted != "" {
+				out.Trusted = s.trusted
+			}
+		}
 	}
 	return out
 }

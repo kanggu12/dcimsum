@@ -29,6 +29,7 @@ export function MachineSheet({ machine: m, onClose }: { machine: Machine; onClos
       [t("device.model"), m.model],
       [t("device.serial"), mono(m.serial)],
       [t("find.detail.uuid"), mono(ssh?.uuid || bmc?.uuid)],
+      [t("find.detail.trusted"), m.trusted && mono(m.trusted)],
     ],
     [
       [t("find.col.host"), ssh && mono(`${ssh.address}${ssh.port === 22 ? "" : `:${ssh.port}`}`)],
