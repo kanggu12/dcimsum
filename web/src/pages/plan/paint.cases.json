@@ -15,19 +15,20 @@
   {"id": 7, "status": "active", "used_u": 42, "height_u": 42, "power_budget_w": null, "max_weight_kg": null}
  ],
  "devices": [
-  {"id": 1, "rack_id": 1, "status": "active", "health": "ok", "height_u": 4, "weight_kg": 30.5, "role_id": 1, "drift_count": 0, "observed": {"last_ssh_at": "2026-12-01T00:00:00Z", "power_state": "on", "power_watts": 1500.0, "inlet_c": 24.5}},
-  {"id": 2, "rack_id": 1, "status": "failed", "health": "unknown", "height_u": 2, "weight_kg": 80, "role_id": 2, "drift_count": 0, "observed": {"power_state": "on", "power_watts": 800.0, "inlet_c": 33.1}},
-  {"id": 3, "rack_id": 2, "status": "active", "health": "warning", "height_u": 8, "weight_kg": 640, "role_id": 2, "drift_count": 2, "observed": {"last_ssh_at": "2026-12-01T00:00:00Z", "power_state": "on", "power_watts": 10400.0, "inlet_c": 28.0}},
-  {"id": 4, "rack_id": 2, "status": "staged", "health": "unknown", "height_u": 4, "weight_kg": null, "role_id": 1, "drift_count": 0, "observed": {"power_state": "off", "power_watts": null, "inlet_c": null}},
-  {"id": 5, "rack_id": 5, "status": "active", "health": "ok", "height_u": 1, "weight_kg": 950, "role_id": null, "drift_count": 0, "observed": {"last_bmc_at": "2026-12-01T00:00:00Z", "power_state": "off", "power_watts": null, "inlet_c": 12.0}},
-  {"id": 6, "rack_id": 6, "status": "offline", "health": "unknown", "height_u": 1, "weight_kg": null, "role_id": null, "drift_count": 1, "observed": {"power_state": "off", "power_watts": 40.0, "inlet_c": null}},
-  {"id": 7, "rack_id": 7, "status": "active", "health": "ok", "height_u": 1, "weight_kg": null, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": null, "inlet_c": null}},
-  {"id": 8, "rack_id": null, "status": "failed", "health": "critical", "height_u": 1, "weight_kg": 12, "role_id": null, "drift_count": 0, "observed": {"power_state": "", "power_watts": 99.0, "inlet_c": null}}
+  {"id": 1, "rack_id": 1, "status": "active", "health": "ok", "height_u": 4, "weight_kg": 30.5, "role_id": 1, "drift_count": 0, "nodes": [{"state": "ready"}], "observed": {"last_ssh_at": "2026-12-01T00:00:00Z", "power_state": "on", "power_watts": 1500.0, "inlet_c": 24.5}},
+  {"id": 2, "rack_id": 1, "status": "failed", "health": "unknown", "height_u": 2, "weight_kg": 80, "role_id": 2, "drift_count": 0, "nodes": [{"state": "drained"}, {"state": "down"}], "observed": {"power_state": "on", "power_watts": 800.0, "inlet_c": 33.1}},
+  {"id": 3, "rack_id": 2, "status": "active", "health": "warning", "height_u": 8, "weight_kg": 640, "role_id": 2, "drift_count": 2, "nodes": [{"state": "drained"}], "observed": {"last_ssh_at": "2026-12-01T00:00:00Z", "power_state": "on", "power_watts": 10400.0, "inlet_c": 28.0}},
+  {"id": 4, "rack_id": 2, "status": "staged", "health": "unknown", "height_u": 4, "weight_kg": null, "role_id": 1, "drift_count": 0, "nodes": [{"state": "ready"}], "observed": {"power_state": "off", "power_watts": null, "inlet_c": null}},
+  {"id": 5, "rack_id": 5, "status": "active", "health": "ok", "height_u": 1, "weight_kg": 950, "role_id": null, "drift_count": 0, "nodes": [{"state": "down", "stale": true}], "observed": {"last_bmc_at": "2026-12-01T00:00:00Z", "power_state": "off", "power_watts": null, "inlet_c": 12.0}},
+  {"id": 6, "rack_id": 6, "status": "offline", "health": "unknown", "height_u": 1, "weight_kg": null, "role_id": null, "drift_count": 1, "nodes": [{"state": "firing"}], "observed": {"power_state": "off", "power_watts": 40.0, "inlet_c": null}},
+  {"id": 7, "rack_id": 7, "status": "active", "health": "ok", "height_u": 1, "weight_kg": null, "role_id": null, "drift_count": 0, "nodes": [{"state": "ready"}], "observed": {"power_state": "", "power_watts": null, "inlet_c": null}},
+  {"id": 8, "rack_id": null, "status": "failed", "health": "critical", "height_u": 1, "weight_kg": 12, "role_id": null, "drift_count": 0, "nodes": [], "observed": {"power_state": "", "power_watts": 99.0, "inlet_c": null}}
  ],
  "tints": {
   "health": ["fine", "bad", "warn", "off", "fine", "off", "fine", "bad"],
   "status": ["fine", "bad", "fine", "teal", "fine", "off", "fine", "bad"],
-  "drift": ["fine", "off", "warn", "off", "fine", "warn", "off", "off"]
+  "drift": ["fine", "off", "warn", "off", "fine", "warn", "off", "off"],
+  "cluster": ["fine", "bad", "aside", "fine", "off", "warn", "fine", "bare"]
  },
  "want": {
   "health": {
@@ -113,6 +114,18 @@
     "7": {"ring": false, "dashed": false, "dashes": true, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false}
    },
    "legend": [{"key": "drift", "count": 2}, {"key": "same", "count": 2}, {"key": "unknown", "count": 1}, {"key": "planned", "count": 1}, {"key": "empty", "count": 1}]
+  },
+  "cluster": {
+   "looks": {
+    "1": {"ring": true, "dashed": false, "key": "down", "note": "1", "tone": "bad", "gauge": 0, "plain": false},
+    "2": {"ring": false, "dashed": false, "key": "drained", "note": "1", "tone": "", "gauge": 0, "plain": false},
+    "3": {"ring": false, "dashed": false, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "4": {"ring": false, "dashed": true, "key": "planned", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "5": {"ring": false, "dashed": false, "dashes": true, "key": "unknown", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "6": {"ring": true, "dashed": false, "key": "firing", "note": "1", "tone": "warn", "gauge": 0, "plain": false},
+    "7": {"ring": false, "dashed": false, "key": "ready", "note": "", "tone": "", "gauge": 0, "plain": false}
+   },
+   "legend": [{"key": "down", "count": 1}, {"key": "firing", "count": 1}, {"key": "drained", "count": 1}, {"key": "unknown", "count": 1}, {"key": "ready", "count": 1}, {"key": "planned", "count": 1}, {"key": "none", "count": 1}]
   },
   "fill": {
    "looks": {

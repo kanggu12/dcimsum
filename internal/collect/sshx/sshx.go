@@ -6,6 +6,7 @@ package sshx
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -114,6 +115,43 @@ func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys colle
 	}
 	defer client.Close()
 	return runProbe(ctx, client, t)
+}
+
+// Run runs a script of dcimsum's own on a device with sh and gives what it printed, at most most
+// bytes: more is an error. It is for what reads, and is given no secret.
+func (c *Collector) Run(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys, script string, most int) ([]byte, error) {
+	client, err := c.signIn(ctx, t, keys, false)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	// As in runProbe: the end of the time closes the connection, whatever waits on it.
+	stop := context.AfterFunc(ctx, func() { client.Close() })
+	defer stop()
+	sess, err := client.NewSession()
+	if err != nil {
+		return nil, classify(cmp.Or(ctx.Err(), err), stageRun)
+	}
+	defer sess.Close()
+	out := &capWriter{max: most, onCut: func() { sess.Close() }}
+	stderr := &capWriter{max: maxStderr}
+	sess.Stdin, sess.Stdout, sess.Stderr = strings.NewReader(script), out, stderr
+	err = sess.Run("sh -s")
+	raw, cut := out.bytes()
+	var exit *ssh.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return nil, classify(ctx.Err(), stageRun)
+	case cut:
+		return nil, collect.Errorf(collect.Protocol, "the output passed %d MiB and was cut", most>>20)
+	case errors.As(err, &exit) && len(raw) == 0:
+		// No shell, or one that refuses commands.
+		msg, _ := stderr.bytes()
+		return nil, &collect.Error{Class: collect.Protocol, Detail: "the shell did not run the script: " + strings.TrimSpace(string(msg[:min(len(msg), 500)])), Err: err}
+	case err != nil && exit == nil:
+		return nil, classify(err, stageRun)
+	}
+	return raw, nil
 }
 
 // Stages of a connection, for telling what a timeout means.

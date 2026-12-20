@@ -14,14 +14,14 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "power_off", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
+  "ssh", "bmc", "snmp", "power_off", "cluster_node", "cluster_alert", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
   "service", "certificate", "clock",
 ] as const;
 
-// The tab of a device that shows what a fault is about.
+// The tab of a device that shows what a fault is about. What a cluster says of it stands on the first.
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
-  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware",
+  bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
 };
 // A switch or a PDU has no BMC: what one would say of its fans and temperatures it says over SNMP,
 // and that stands with its hardware.
@@ -47,13 +47,16 @@ const rowsOfFaults: Record<string, string[]> = {
   "services.failed": ["service"],
   "tls.certificates": ["certificate"],
 };
-// The graphs that show the readings faults are about.
-const graphs: Record<string, string> = { memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat" };
+// The parts of a tab that show what faults are about: the graphs of their readings, and what the
+// clusters say.
+const parts: Record<string, string> = { memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes" };
 
 // issuePath is where a fault is seen: the tab of its device, and on it the row of the very part.
 export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "detail">, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string {
-  const path = `/devices/${device}/${tabOf(i.code, d)}`;
-  if (graphs[i.code]) return `${path}#${graphs[i.code]}`;
+  // The first tab has no name of its own in the address.
+  const tab = tabOf(i.code, d);
+  const path = `/devices/${device}${tab === "overview" ? "" : `/${tab}`}`;
+  if (parts[i.code]) return `${path}#${parts[i.code]}`;
   const part = i.code === "gpu_lost" ? i.detail : i.subject;
   return part ? `${path}#${i.code}/${encodeURIComponent(part)}` : path;
 }

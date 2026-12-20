@@ -76,6 +76,17 @@ jobs:
       - name: scripts/sshtest.sh
         run: sh scripts/sshtest.sh
 
+  clusters:
+    name: a real Slurm, Prometheus and Alertmanager
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Kubernetes of the same script takes a kind cluster of three nodes and is left to a hand.
+      - name: scripts/clustertest.sh slurm prometheus
+        run: sh scripts/clustertest.sh slurm prometheus
+
   service:
     name: systemd service on a real machine
     runs-on: ubuntu-latest

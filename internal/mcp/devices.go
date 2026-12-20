@@ -51,18 +51,20 @@ type listDevicesInput struct {
 	Health      string   `json:"health,omitempty" enum:"ok,warning,critical,unknown"`
 	Issue       string   `json:"issue,omitempty" doc:"Only devices with an open issue of this code, as in list_issues."`
 	Power       string   `json:"power,omitempty" enum:"on,off,unknown"`
+	Cluster     string   `json:"cluster,omitempty" doc:"Only nodes of this cluster, by name or id."`
+	Node        string   `json:"node,omitempty" enum:"down,firing,drained,unknown,ready,none" doc:"Only devices that a cluster says are in this state; none is those that are no node of any."`
 	Drift       bool     `json:"drift,omitempty" doc:"Only devices whose record disagrees with what collection saw."`
 	Failing     bool     `json:"failing,omitempty" doc:"Only devices whose last collection failed."`
 	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were."`
 	Unconfirmed bool     `json:"unconfirmed,omitempty" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	Unplaced    bool     `json:"unplaced,omitempty" doc:"Only devices in no rack."`
-	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, cpu, memory, disk, gpu, power, inlet, health or seen; with - in front for the other way, as -power."`
+	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, cpu, memory, disk, gpu, power, inlet, health, cluster or seen; with - in front for the other way, as -power."`
 	Pages
 }
 
 func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error) {
 	q := query("q", in.Query, "status", strings.Join(in.Status, ","), "kind", strings.Join(in.Kind, ","), "tag", in.Tag, "health", in.Health,
-		"issue", in.Issue, "power", in.Power, "drift", yes(in.Drift), "failing", yes(in.Failing), "never", yes(in.Never),
+		"issue", in.Issue, "node", in.Node, "power", in.Power, "drift", yes(in.Drift), "failing", yes(in.Failing), "never", yes(in.Never),
 		"unconfirmed", yes(in.Unconfirmed), "unplaced", yes(in.Unplaced), "sort", in.Sort, "limit", num(in.size()), "offset", num(in.Offset))
 	if in.Role != "" {
 		r, err := c.role(ctx, "role", in.Role)
@@ -70,6 +72,11 @@ func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error
 			return nil, err
 		}
 		q.Set("role", num(r.ID))
+	}
+	if cluster, err := c.cluster(ctx, in.Cluster); err != nil {
+		return nil, err
+	} else if cluster > 0 {
+		q.Set("cluster", num(cluster))
 	}
 	at := Scope{Rack: in.Rack, Room: in.Room}
 	_, rack, room, err := at.ids(ctx, c)

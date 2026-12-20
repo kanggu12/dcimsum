@@ -55,12 +55,22 @@ type Overview struct {
 	// ReachUnconfirmed counts devices whose way of being reached waits for an admin to confirm
 	// it: collection sends them nothing until then, so they belong with what needs a look.
 	ReachUnconfirmed int64 `json:"reach_unconfirmed"`
+	// Clusters counts the clusters that are read, and ClustersFailing those that did not answer the last
+	// time. Nodes are their nodes by state, every state present, and NodesUnmatched those that no
+	// device was found for.
+	Clusters        int64            `json:"clusters"`
+	ClustersFailing int64            `json:"clusters_failing"`
+	Nodes           map[string]int64 `json:"nodes"`
+	NodesUnmatched  int64            `json:"nodes_unmatched"`
 }
 
 // GetOverview counts.
 func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	o := &Overview{ByStatus: map[string]int64{}, ByKind: map[string]int64{}, Power: map[string]int64{"on": 0, "off": 0, "unknown": 0},
-		Health: map[string]int64{"critical": 0, "warning": 0, "ok": 0, "unknown": 0}, Issues: map[string]int64{}}
+		Health: map[string]int64{"critical": 0, "warning": 0, "ok": 0, "unknown": 0}, Issues: map[string]int64{}, Nodes: map[string]int64{}}
+	for _, st := range model.NodeStates {
+		o.Nodes[st] = 0
+	}
 	for _, st := range []string{"active", "planned", "staged", "offline", "decommissioning", "failed"} {
 		o.ByStatus[st] = 0
 	}
@@ -77,6 +87,9 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	// each device's row of facts instead took 215 ms of the page's 360 for 20,000 devices.
 	if err := groupCount(ctx, q, `SELECT CASE value WHEN '"on"' THEN 'on' ELSE 'off' END, count(*)
 		FROM facts WHERE key = 'bmc.power_state' AND value IN ('"on"', '"off"') AND device_id IN (`+powerKnown+`) GROUP BY 1`, o.Power, seenSince()); err != nil {
+		return nil, err
+	}
+	if err := groupCount(ctx, q, "SELECT n.state, count(*) FROM "+readNodes+" GROUP BY n.state", o.Nodes); err != nil {
 		return nil, err
 	}
 	if err := groupCount(ctx, q, "SELECT code, count(*) FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY code", o.Issues); err != nil {
@@ -124,6 +137,9 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		{&o.Rooms, "SELECT count(*) FROM rooms"},
 		{&o.KeysChanged, "SELECT (SELECT count(*) FROM host_keys WHERE state = 'changed') + (SELECT count(*) FROM tls_pins WHERE state = 'changed')"},
 		{&o.ReachUnconfirmed, "SELECT count(*) FROM devices WHERE reach_unconfirmed = 1"},
+		{&o.Clusters, "SELECT count(*) FROM clusters WHERE enabled = 1"},
+		{&o.ClustersFailing, "SELECT count(*) FROM clusters WHERE enabled = 1 AND error <> ''"},
+		{&o.NodesUnmatched, "SELECT count(*) FROM " + readNodes + " AND n.matched IN ('', 'many')"},
 	} {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err

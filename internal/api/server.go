@@ -89,6 +89,8 @@ type Deps struct {
 	Events    *events.Broker
 	Collector Collector
 	Alerts    Alerter
+	// Clusters reads the clusters; nil on a server that reads nothing.
+	Clusters ClusterReader
 	// Scans looks for machines on the network; nil when nothing may be sent to any.
 	Scans    *discover.Manager
 	Settings *settings.Cache
@@ -107,6 +109,7 @@ type Server struct {
 	collect  Collector
 	scans    *discover.Manager
 	alerts   Alerter
+	clusters ClusterReader
 	settings *settings.Cache
 	backups  *backup.Keeper
 	log      *slog.Logger
@@ -161,7 +164,7 @@ type Server struct {
 // New makes the API and returns its handler, to be served under /api/v1.
 func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, scans: d.Scans, started: time.Now(),
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -213,6 +216,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerConsoles(api)
 	s.registerAlerts(api)
 	s.registerViews(api)
+	s.registerClusters(api)
 	s.registerIdentity(api)
 	return s, asDeclared(mux)
 }

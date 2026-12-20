@@ -72,6 +72,15 @@ func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float6
 		case o.LastSSHAt != nil || o.LastBMCAt != nil:
 			return fine
 		}
+	case "cluster":
+		switch state := model.NodeStateOf(d.Nodes); state {
+		case "":
+			// What is no node is dimmer than any of them, as the paint says nothing of it.
+			return bareTint
+		case model.NodeUnknown:
+		default:
+			return nodeLights[state].Mark
+		}
 	case "fill":
 		return roomTint
 	default:

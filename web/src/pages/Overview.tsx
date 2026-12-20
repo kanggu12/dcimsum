@@ -16,6 +16,7 @@ import { PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { useWall, Wall, WallKey } from "../components/Wall";
 import { ago, formatNumber, useT } from "../i18n";
+import { nodePaint, nodeStates } from "../lib/cluster";
 import { kwText } from "../lib/facts";
 import { codes, faultLine, faultName, issuePath } from "../lib/health";
 import { useHeat } from "../lib/heat";
@@ -103,9 +104,11 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.over_weight, "overview.over_weight", "/racks?show=heavy&sort=-weight"],
       [d.drift, "overview.drift", "/drift"],
       [d.keys_changed, "overview.keys", "/access/keys"],
+      [d.clusters_failing, "overview.clusters_failing", "/clusters"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
       [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],
+      [d.nodes_unmatched, "overview.nodes_unmatched", "/clusters?state=unmatched"],
       // Not a fault, a choice: grey, last, so that a device left off is not forgotten.
       [d.collect_off, "overview.collect_off", "/devices?collect_off=1"],
     ] as [number, string, string][]
@@ -116,7 +119,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   // it was not so.
   const kindsOfFault = codes.filter((c) => (d.issues[c] ?? 0) > 0).sort((a, b) => (d.issues[b] ?? 0) - (d.issues[a] ?? 0));
   const nothingSeen = d.collected === 0 && d.failing === 0;
-  const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off");
+  const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off" || key === "overview.nodes_unmatched");
 
   const rackList = racks.data?.items ?? [];
   const roomList = rooms.data?.items ?? [];
@@ -261,28 +264,49 @@ export function Overview({ me }: { me: S["Me"] }) {
                   ))}
               </ul>
             </Part>
-            <Part title={t("overview.power")} to="/devices?power=off">
-              <Parts
-                parts={[
-                  { key: "on", value: d.power.on ?? 0, label: t("power.on"), colour: "var(--fine)" },
-                  { key: "off", value: d.power.off ?? 0, label: t("power.off"), colour: "var(--ink-2)" },
-                  { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), colour: "var(--off-dot)", hollow: true },
-                ]}
-              />
-              {/* One column on a phone, as the status legend: three did not hold "Unknown"
-                  and its count. */}
-              <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
-                {(["on", "off", "unknown"] as const).map((p) => (
-                  <li key={p}>
-                    <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
-                      <Slat colour={p === "on" ? "var(--fine)" : p === "off" ? "var(--ink-2)" : "var(--off-dot)"} hollow={p === "unknown"} />
-                      <span className="flex-1">{t(`power.${p}`)}</span>
-                      <span className="font-medium text-ink tabular-nums">{number(d.power[p] ?? 0)}</span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </Part>
+            {/* One row of the two tiles for both: what the racks have beside it is as tall as the two. */}
+            <div>
+              <Part title={t("overview.power")} to="/devices?power=off">
+                <Parts
+                  parts={[
+                    { key: "on", value: d.power.on ?? 0, label: t("power.on"), colour: "var(--fine)" },
+                    { key: "off", value: d.power.off ?? 0, label: t("power.off"), colour: "var(--ink-2)" },
+                    { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), colour: "var(--off-dot)", hollow: true },
+                  ]}
+                />
+                {/* One column on a phone, as the status legend: three did not hold "Unknown"
+                    and its count. */}
+                <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
+                  {(["on", "off", "unknown"] as const).map((p) => (
+                    <li key={p}>
+                      <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                        <Slat colour={p === "on" ? "var(--fine)" : p === "off" ? "var(--ink-2)" : "var(--off-dot)"} hollow={p === "unknown"} />
+                        <span className="flex-1">{t(`power.${p}`)}</span>
+                        <span className="font-medium text-ink tabular-nums">{number(d.power[p] ?? 0)}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Part>
+              {d.clusters > 0 && (
+                <Part title={t("overview.nodes")} to="/clusters">
+                  <Parts parts={nodeStates.map((s) => ({ key: s, value: d.nodes[s] ?? 0, label: t(`node.state.${s}`), ...nodePaint[s] }))} />
+                  <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
+                    {nodeStates
+                      .filter((s) => (d.nodes[s] ?? 0) > 0)
+                      .map((s) => (
+                        <li key={s}>
+                          <Link to={`/clusters?state=${s}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                            <Slat {...nodePaint[s]} />
+                            <span className="flex-1">{t(`node.state.${s}`)}</span>
+                            <span className="font-medium text-ink tabular-nums">{number(d.nodes[s] ?? 0)}</span>
+                          </Link>
+                        </li>
+                      ))}
+                  </ul>
+                </Part>
+              )}
+            </div>
           </Tile>
           <RackTile racks={rackList} many={roomList.length > 1} unplaced={d.unplaced} />
         </div>
@@ -715,7 +739,7 @@ function OverviewSkeleton() {
 // tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
 // has not happened yet, grey what was chosen.
 const tone = (key: string) =>
-  key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : ["overview.drift", "overview.over_budget", "overview.over_weight", "overview.reach", "overview.keys"].includes(key) ? "dot-warn" : "dot-bad";
+  key === "overview.collect_off" ? "" : key === "overview.never" || key === "overview.nodes_unmatched" ? "dot-info" : ["overview.drift", "overview.over_budget", "overview.over_weight", "overview.reach", "overview.keys"].includes(key) ? "dot-warn" : "dot-bad";
 
 type Rack = S["Rack"];
 

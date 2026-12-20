@@ -24,7 +24,7 @@ type Item struct {
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
 // others goes first.
-var removeOrder = []string{"reservation", "prefix", "cable", "device", "credential_rule", "access_path",
+var removeOrder = []string{"cluster", "reservation", "prefix", "cable", "device", "credential_rule", "access_path",
 	"credential", "room_object", "rack", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
@@ -173,6 +173,13 @@ func (r *remover) remove(it Item) error {
 func (r *remover) find(entity string, id int64) (thing, func(version int64) error, error) {
 	ctx, tx, st := r.ctx, r.tx, r.st
 	switch entity {
+	case "cluster":
+		x, err := st.GetCluster(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		// Its nodes are read again every minute, and which device each is goes with it.
+		return thing{x.Version, x.Name, x.ClusterFields}, func(v int64) error { _, err := st.DeleteCluster(ctx, tx, id, v); return err }, nil
 	case "reservation":
 		x, err := st.GetReservation(ctx, tx, id)
 		if err != nil {

@@ -154,6 +154,8 @@ type deviceRow struct {
 	Tags       []string `json:"tags"`
 	Health     string   `json:"health"`
 	Issues     []string `json:"issues"`
+	// Nodes are what the clusters say of it, as "hpc down", with the node's name where that is another.
+	Nodes []string `json:"nodes"`
 	// Drift is how many fields of the record disagree with what collection saw.
 	Drift      int64    `json:"drift,omitempty"`
 	Power      string   `json:"power"`
@@ -178,6 +180,13 @@ func deviceRows(devs []device) []deviceRow {
 			if !is.Acked {
 				r.Issues = append(r.Issues, strings.TrimSpace(is.Level+" "+is.Code+" "+is.Subject))
 			}
+		}
+		for _, n := range d.Nodes {
+			name := ""
+			if !same(n.Node, d.Name) {
+				name = n.Node
+			}
+			r.Nodes = append(r.Nodes, strings.Join(strings.Fields(n.Cluster+" "+name+" "+n.State), " "))
 		}
 		out[i] = r
 	}

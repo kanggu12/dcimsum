@@ -131,11 +131,11 @@ func (d *Directory) dial(ctx context.Context, server string) (*ldap.Conn, error)
 	if err != nil {
 		return nil, err
 	}
-	conf, err := tlsConfig(d.Fields.CA, host)
+	conf, err := outbound.Trust(d.Fields.CA, host)
 	if err != nil {
 		return nil, err
 	}
-	conf = pinned(conf, d.Fields.CA, host)
+	conf = outbound.Pinned(conf, d.Fields.CA, host)
 	ctx, cancel := context.WithTimeout(ctx, answerTime)
 	defer cancel()
 	raw, err := outbound.Dialer(d.ThisHost).DialContext(ctx, "tcp", net.JoinHostPort(host, port))

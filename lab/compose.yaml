@@ -9,3 +9,4 @@ include:
   - ssh/compose.yaml
   - bmc/compose.yaml
   - snmp/compose.yaml
+  - slurm/compose.yaml

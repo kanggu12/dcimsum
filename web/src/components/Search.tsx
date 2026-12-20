@@ -2,7 +2,7 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Cable, Columns3, GitCompare, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -38,6 +38,7 @@ const icons: Record<string, LucideIcon> = {
   "/ip": Network,
   "/drift": GitCompare,
   "/jobs": ListChecks,
+  "/clusters": Boxes,
   "/access": KeyRound,
   "/audit": ScrollText,
   "/import": ArrowLeftRight,
@@ -87,6 +88,7 @@ export function whyOf(q: string, d: S["Device"]): { key?: string; value: string 
     ["device.asset_tag", d.asset_tag],
     ["device.model", d.recorded_model],
     ["device.model", o.model],
+    ...d.nodes.flatMap((n): [string, string][] => [["clusters.col.node", n.node], ["clusters.col.cluster", n.cluster]]),
     ...(d.tags ?? []).map((t): [undefined, string] => [undefined, t]),
   ];
   const hit = fields.find(([, v]) => v?.toLowerCase().includes(word));

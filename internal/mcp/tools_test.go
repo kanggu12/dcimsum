@@ -133,6 +133,19 @@ func TestTools(t *testing.T) {
 	do("list_alerts", nil, `"Night shift"`, `"items"`)
 	do("list_alerts", obj{"channel": "Night shift", "state": "sent"}, `"sent"`)
 
+	// What the clusters say.
+	do("list_clusters", nil, `"k8s-gpu"`, `"slurm-cn"`, `"total":2`)
+	do("list_cluster_nodes", obj{"state": "down"}, `"total":3`, `"cn007"`, `"DOWN+DRAIN+NOT_RESPONDING"`)
+	do("list_cluster_nodes", obj{"device": "gpu03"}, `"total":1`, `"drained"`, `"cluster_name":"k8s-gpu"`)
+	do("list_cluster_nodes", obj{"unmatched": true}, `"k8s-cp01"`)
+	do("list_devices", obj{"cluster": "slurm-cn", "node": "drained"}, `"total":2`, `"cn009"`, `"nodes":["slurm-cn drained"]`)
+	do("match_cluster_node", obj{"cluster": "k8s-gpu", "node": "k8s-cp01", "device": "bastion"}, `"device_name":"bastion"`, `"matched":"picked"`)
+	do("get_device", obj{"device": "bastion"}, `"k8s-cp01"`)
+	do("match_cluster_node", obj{"cluster": "k8s-gpu", "node": "k8s-cp01", "none": true}, `"matched":"none"`)
+	do("match_cluster_node", obj{"cluster": "k8s-gpu", "node": "k8s-cp01"}, `"k8s-cp01"`)
+	l.fails(operator, "match_cluster_node", obj{"cluster": "k8s-gpu", "node": "nobody"}, "There is no node")
+	l.fails(viewer, "match_cluster_node", obj{"cluster": "k8s-gpu", "node": "k8s-cp01", "none": true}, "only reads")
+
 	// Power. Who may give orders is a setting, which holds at once: admins, until they say otherwise.
 	l.fails(operator, "set_power", obj{"devices": []string{"cn001"}, "action": "on"}, `"status":403`, `admin role`)
 	do("update_settings", obj{"values": obj{"power.role": "operator"}}, `"power.role":"operator"`)

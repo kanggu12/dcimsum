@@ -230,6 +230,12 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if err := closeRows(rows); err != nil {
 		return err
 	}
+	// Only of the clusters whose word is an issue.
+	nodes, err := deviceNodes(ctx, tx, "n.device_id = ? AND c.issues = 1", deviceID)
+	if err != nil {
+		return err
+	}
+	in.Nodes = nodes[deviceID]
 	open := map[string]openIssue{}
 	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, unit, detail FROM issues WHERE device_id = ? AND closed_at IS NULL", deviceID)
 	if err != nil {

@@ -47,7 +47,7 @@ type listIssuesInput struct {
 	Scope
 	State string `json:"state,omitempty" enum:"open,closed,all" default:"open"`
 	Level string `json:"level,omitempty" enum:"warning,critical"`
-	Code  string `json:"code,omitempty" doc:"ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, certificate or clock."`
+	Code  string `json:"code,omitempty" doc:"ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, certificate, clock, cluster_node (a cluster says the node is down) or cluster_alert (an alert of a Prometheus fires for it)."`
 	Known string `json:"acknowledged,omitempty" enum:"yes,no" doc:"Only issues that someone said they know of, or only the others."`
 	Pages
 }

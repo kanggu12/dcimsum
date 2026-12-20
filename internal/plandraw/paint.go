@@ -18,7 +18,7 @@ import (
 )
 
 // Paints are the ways to paint racks, the first when none is asked for.
-var Paints = []string{"health", "status", "role", "power", "weight", "temp", "drift", "fill"}
+var Paints = []string{"health", "status", "role", "power", "weight", "temp", "drift", "fill", "cluster"}
 
 // The inlet temperature a level starts at, and the share past which a level is nearly full. See
 // paint.ts for where they come from.
@@ -54,6 +54,9 @@ const (
 	tealDot = "#42a3fd"
 	offDot  = "#7a7a7a"
 	unsaid  = "#a3a3a3"
+	// A node that was set aside, and a device that is a node of no cluster.
+	asideDot = "#c4c4c4"
+	bareTint = "#424242"
 	// The levels, by what they are of: units, power, weight, and air from cold to mild.
 	roomTint = "#589cf6"
 	wattTint = "#efe360"
@@ -84,6 +87,8 @@ type stats struct {
 	// What the devices whose weight is recorded weigh together, and how many others there are.
 	kg        *float64
 	unweighed int
+	// nodes are the devices that a cluster has as a node, by the state it says they are in.
+	nodes map[string]int
 }
 
 // statsOf reads the devices of a room, by rack.
@@ -121,6 +126,12 @@ func statsOf(devices []model.Device) map[int64]*stats {
 		}
 		if d.DriftCount > 0 {
 			s.drift++
+		}
+		if state := model.NodeStateOf(d.Nodes); state != "" {
+			if s.nodes == nil {
+				s.nodes = map[string]int{}
+			}
+			s.nodes[state]++
 		}
 		if d.Observed.LastSSHAt != nil || d.Observed.LastBMCAt != nil {
 			s.read++
@@ -213,6 +224,16 @@ var conditions = map[string]look{
 	"unknown":  {Mark: unsaid, Dashes: true},
 	"idle":     {Mark: offDot},
 	"planned":  {Dashed: true},
+}
+
+// nodeLights are the lights of what the clusters say of their nodes. One that was set aside is no
+// fault: its light is a plain white, and no outline takes it.
+var nodeLights = map[string]look{
+	model.NodeDown:    {Mark: badDot, Ring: true, Tone: "bad"},
+	model.NodeFiring:  {Mark: warnDot, Ring: true, Tone: "warn"},
+	model.NodeDrained: {Mark: asideDot},
+	model.NodeUnknown: {Mark: unsaid, Dashes: true},
+	model.NodeReady:   {Mark: fine},
 }
 
 // rackHealth is how the devices of a rack are doing together: the worst of them. A rack out of
@@ -398,6 +419,24 @@ func byPaint(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc
 			return look{Mark: unsaid, Dashes: true, Key: "unknown"}
 		}
 		return look{Mark: fine, Key: "same"}
+	case "cluster":
+		// The worst state a node of the rack is in, and how many are in it where that is one to look at.
+		for _, state := range model.NodeStates {
+			n := 0
+			if s != nil {
+				n = s.nodes[state]
+			}
+			if n == 0 {
+				continue
+			}
+			l := nodeLights[state]
+			l.Key = state
+			if state != model.NodeReady && state != model.NodeUnknown {
+				l.Note = strconv.Itoa(n)
+			}
+			return l
+		}
+		return look{Key: "none"}
 	case "fill":
 		share := 0.0
 		if r.HeightU > 0 {
@@ -509,13 +548,20 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 	case "fill":
 		add("full", w["plan.paint.full"], 1)
 		add("part", w["plan.paint.part"], 0.5)
+	case "cluster":
+		for _, k := range model.NodeStates {
+			add(k, w["node.state."+k], 0)
+		}
 	default:
 		for _, s := range model.WorstFirst {
 			add(s, w["status."+s], 0)
 		}
 	}
-	if slices.Contains([]string{"role", "power", "weight", "temp", "drift", "fill"}, paint) {
+	if slices.Contains([]string{"role", "power", "weight", "temp", "drift", "fill", "cluster"}, paint) {
 		add("planned", w["status.planned"], 0)
+	}
+	if paint == "cluster" {
+		add("none", w["plan.paint.no_node"], 0)
 	}
 	add("empty", w["plan.paint.empty"], 0)
 	return out
@@ -540,7 +586,7 @@ func notes(paint string, looks map[int64]look, sc *scale, w words, heat Heat) []
 		out = append(out, w["plan.legend.level.limit"])
 	case paint == "weight" && sc != nil:
 		out = append(out, w.of("plan.legend.level.heaviest", "kg", int(math.Floor(sc.most+0.5))))
-	case (paint == "health" || paint == "status" || paint == "drift") && number:
+	case (paint == "health" || paint == "status" || paint == "drift" || paint == "cluster") && number:
 		out = append(out, w["plan.legend.note."+paint])
 	}
 	return out

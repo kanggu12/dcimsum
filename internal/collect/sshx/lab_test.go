@@ -142,6 +142,31 @@ func labPhase1(t *testing.T, l lab) {
 		}
 	})
 
+	// A script of dcimsum's own, as a Slurm is asked with on one of its machines.
+	t.Run("script", func(t *testing.T) {
+		on := l.behind("probe-none", "none")
+		out, err := c.Run(labCtx(t), on, tr, "hostname\necho second line\necho not this >&2\n", 1<<20)
+		if err != nil || string(out) != "lab-target\nsecond line\n" {
+			t.Errorf("%q, %v", out, err)
+		}
+		// A command that fails after it printed is the reader's to judge, by what it printed.
+		if out, err := c.Run(labCtx(t), on, tr, "echo before\nexit 3\n", 1<<20); err != nil || string(out) != "before\n" {
+			t.Errorf("%q, %v", out, err)
+		}
+		if _, err := c.Run(labCtx(t), on, tr, "echo no such thing >&2\nexit 127\n", 1<<20); collect.ClassOf(err) != collect.Protocol || !strings.Contains(err.Error(), "no such thing") {
+			t.Errorf("nothing printed: %v", err)
+		}
+		if _, err := c.Run(labCtx(t), on, tr, "while :; do echo more; done\n", 1<<20); collect.ClassOf(err) != collect.Protocol {
+			t.Errorf("without an end: %v", err)
+		}
+		// The end of the time ends it, whatever it waits for.
+		short, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := c.Run(short, on, tr, "sleep 60\n", 1<<20); collect.ClassOf(err) != collect.Timeout {
+			t.Errorf("too slow: %v", err)
+		}
+	})
+
 	// A look around the network: what the server shows to anyone, then one sign-in that reads
 	// which machine it is, as root where the account may.
 	t.Run("look and identify", func(t *testing.T) {

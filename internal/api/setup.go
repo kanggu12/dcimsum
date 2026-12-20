@@ -12,6 +12,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -92,7 +93,12 @@ func (s *Server) loadExample(ctx context.Context) error {
 	}
 	// The version of each, once all is loaded: a thing at another version when the example is
 	// taken out was changed by someone since, and is not taken with it.
-	env.Finish = func(tx *sql.Tx) error { return s.store.SealExampleItems(ctx, tx) }
+	env.Finish = func(tx *sql.Tx) error {
+		if err := s.exampleClusters(ctx, tx, env.Audit); err != nil {
+			return err
+		}
+		return s.store.SealExampleItems(ctx, tx)
+	}
 	res, err := s.runImportWith(ctx, env, &d, importer.Options{Mode: "create"}, nil)
 	if err != nil {
 		return err
@@ -103,12 +109,44 @@ func (s *Server) loadExample(ctx context.Context) error {
 	return nil
 }
 
+// exampleClusters adds the clusters that the example's machines are nodes of. The file of an
+// installation has no clusters in it, so they are not in the example's either.
+func (s *Server) exampleClusters(ctx context.Context, tx *sql.Tx, note func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error) error {
+	if s.cfg.Machines == nil {
+		return nil
+	}
+	login, err := s.store.DeviceIDByName(ctx, tx, "bastion")
+	if err != nil && err != store.ErrNotFound {
+		return err
+	}
+	for _, c := range example.Clusters(login) {
+		id, err := s.store.CreateCluster(ctx, tx, &c)
+		if err != nil {
+			return err
+		}
+		if err := note(tx, "cluster", "create", id, c.Name, nil, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // startMachines has the example's machines say how they are and how they were over the last weeks.
 // Setup is done by then: without it the pages fill as the schedule reads the machines, so a
 // failure here is told in the log and stops nobody.
 func (s *Server) startMachines(ctx context.Context) {
 	if s.cfg.Machines == nil {
 		return
+	}
+	var made []model.Cluster
+	if s.clusters != nil {
+		// Before the machines, whose faults are given the times they would have begun.
+		made, _ = s.store.ListClusters(ctx, s.store.Read())
+	}
+	for _, c := range made {
+		if err := s.clusters.ReadNow(ctx, c.ID); err != nil {
+			s.log.Error("reading the example's clusters", "error", err)
+		}
 	}
 	devices, _, err := s.store.ListDevices(ctx, s.store.Read(), store.DeviceFilter{})
 	if err == nil {

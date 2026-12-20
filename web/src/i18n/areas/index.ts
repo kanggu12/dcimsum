@@ -20,6 +20,7 @@ import power from "./power";
 import users from "./users";
 import consoles from "./console";
 import views from "./views";
+import clusters from "./clusters";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -43,4 +44,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   users,
   consoles,
   views,
+  clusters,
 ];

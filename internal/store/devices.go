@@ -31,6 +31,10 @@ type DeviceFilter struct {
 	// open fault of a code.
 	Health string
 	Issue  string
+	// Cluster is devices that are nodes of a cluster, and Node devices that some cluster says are in
+	// a state, or with none devices that are no node of any.
+	Cluster int64
+	Node    string
 	// Never is devices that are set to be collected and never were.
 	Never bool
 	// Unconfirmed is devices whose way of being reached waits for an admin to confirm it.
@@ -70,8 +74,17 @@ var sortColumns = map[string][]string{
 	// What is wrong with it, the worst first with "-". One that has nothing wrong, or nothing that
 	// is not acknowledged, comes last either way.
 	"health": {"iif(d.status = 'failed', 2, (SELECT max(iif(i.level = 'critical', 2, 1)) FROM issues i WHERE i.device_id = d.id AND i.closed_at IS NULL AND i.acked_at IS NULL))"},
-	"seen":   {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
+	// What the clusters say, the worst of it: one in no cluster comes last either way.
+	"cluster": {"iif(1 = 1, (SELECT max(CASE " + nodeNow + " WHEN 'down' THEN 5 WHEN 'firing' THEN 4 WHEN 'drained' THEN 3 WHEN 'unknown' THEN 2 ELSE 1 END) FROM " + readNodes + " AND n.device_id = d.id), NULL)"},
+	"seen":    {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
 }
+
+// readNodes are the nodes of the clusters that are read, for what follows with AND.
+const readNodes = "cluster_nodes n JOIN clusters c ON c.id = n.cluster_id WHERE c.enabled = 1"
+
+// nodeNow is the state of one of them in a list of devices, as model.NodeStateOf has it: what a
+// cluster said before it stopped answering is not known to be so now.
+const nodeNow = "CASE WHEN c.error <> '' THEN 'unknown' ELSE n.state END"
 
 // sometimes are the columns of these that a device can be without, which puts it last either way.
 var sometimes = []string{"r.name", "d.position_u", "d.host_ip"}
@@ -124,8 +137,9 @@ func (f DeviceFilter) where() (string, []any) {
 				OR d.recorded_serial LIKE ? ESCAPE '\' OR d.recorded_hostname LIKE ? ESCAPE '\' OR d.recorded_model LIKE ? ESCAPE '\'
 				OR d.asset_tag LIKE ? ESCAPE '\' OR d.description LIKE ? ESCAPE '\' OR d.tags LIKE ? ESCAPE '\'
 				OR d.id IN (SELECT f.device_id FROM facts f WHERE f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
-				OR d.id IN (SELECT o.device_id FROM observed_addresses o WHERE o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\'))`)
-			for range 13 {
+				OR d.id IN (SELECT o.device_id FROM observed_addresses o WHERE o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\')
+				OR d.id IN (SELECT k.device_id FROM cluster_nodes k WHERE k.device_id IS NOT NULL AND k.name LIKE ? ESCAPE '\'))`)
+			for range 14 {
 				args = append(args, like)
 			}
 		}
@@ -181,6 +195,18 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	if f.Issue != "" {
 		conds, args = append(conds, "d.id IN (SELECT device_id FROM issues WHERE closed_at IS NULL AND code = ?)"), append(args, f.Issue)
+	}
+	if f.Cluster != 0 {
+		conds, args = append(conds, "d.id IN (SELECT n.device_id FROM cluster_nodes n WHERE n.cluster_id = ? AND n.device_id IS NOT NULL)"), append(args, f.Cluster)
+	}
+	switch f.Node {
+	case "":
+		// Only the cluster, as above.
+	case "none":
+		conds = append(conds, "d.id NOT IN (SELECT n.device_id FROM "+readNodes+" AND n.device_id IS NOT NULL)")
+	default:
+		// With a cluster asked for as well it is that one's state: another may say something else.
+		conds, args = append(conds, "d.id IN (SELECT n.device_id FROM "+readNodes+" AND n.device_id IS NOT NULL AND "+nodeNow+" = ? AND (? = 0 OR n.cluster_id = ?))"), append(args, f.Node, f.Cluster, f.Cluster)
 	}
 	if f.CollectOff {
 		conds = append(conds, "d.collect_enabled = 0")
@@ -443,6 +469,15 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	}
 	for id, n := range drift {
 		devs[pos[id]].DriftCount = n
+	}
+	nodes, err := deviceNodes(ctx, q, "n.device_id IN "+in, ids...)
+	if err != nil {
+		return err
+	}
+	for i := range devs {
+		if devs[i].Nodes = nodes[devs[i].ID]; devs[i].Nodes == nil {
+			devs[i].Nodes = []model.DeviceNode{}
+		}
 	}
 	return fillNow(ctx, q, devs, pos, in, ids)
 }

@@ -55,8 +55,9 @@ Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
-                                        channels and the identity providers), when the secret key
-                                        they were sealed with is lost; with the server stopped
+                                        channels, the identity providers and the clusters), when
+                                        the secret key they were sealed with is lost; with the
+                                        server stopped
                                         These four take --database-url-file and --secret-key-file
                                         when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
@@ -69,7 +70,7 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
 
 Devices and how they are doing:
   dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
-                  [--view NAME] [--json]
+                  [--cluster C] [--node STATE] [--view NAME] [--json]
                                         list devices, all of them, those that match TEXT, or those
                                         of a saved view; issues, racks and audit take --view too
   dcimsum views list | save NAME ADDRESS | set NAME | delete NAME
@@ -86,6 +87,9 @@ Devices and how they are doing:
                                         where issues are told, a test message, and what was sent
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
                                         or anything (dcimsum quiet -h for how to add one)
+  dcimsum clusters list | nodes [TEXT] | add | set | read | match | remove
+                                        the Kubernetes, Slurm and Prometheus whose nodes are devices,
+                                        and what they say of them (dcimsum clusters -h for the flags)
   dcimsum collect NAME... | --rack R | --all [--only ssh|bmc|snmp]
                                         collect from devices now
   dcimsum check NAME...                 try the connections to devices, without signing in
@@ -246,6 +250,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = discoverCmd(args[1:], stdout, stderr)
 	case "alerts":
 		err = alertsCmd(args[1:], stdout, stderr)
+	case "clusters":
+		err = clustersCmd(args[1:], stdin, stdout, stderr)
 	case "quiet":
 		err = quietCmd(args[1:], stdout, stderr)
 	case "ports":
@@ -625,26 +631,29 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var n, channels, providers int64
+	var n store.Forgotten
 	err = st.Write(ctx, func(tx *sql.Tx) (err error) {
-		if n, channels, providers, err = st.ForgetSecrets(ctx, tx); err != nil {
+		if n, err = st.ForgetSecrets(ctx, tx); err != nil {
 			return err
 		}
 		if err := app.SaveKeyCheck(ctx, st, v, tx); err != nil {
 			return err
 		}
 		return st.AddAudit(ctx, tx, &model.AuditEntry{Action: "credential.forget_secrets", Entity: "credential",
-			Summary: fmt.Sprintf("%d secrets emptied", n+channels+providers), Actor: "command line (" + currentUser() + ")"})
+			Summary: fmt.Sprintf("%d secrets emptied", n.All()), Actor: "command line (" + currentUser() + ")"})
 	})
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "%d credentials have no secret now; give each its secret again on the access page.\n", n)
-	if channels > 0 {
-		fmt.Fprintf(stdout, "%d alert channels have no address or secret now; give each its own again on the alerts page.\n", channels)
+	fmt.Fprintf(stdout, "%d credentials have no secret now; give each its secret again on the access page.\n", n.Credentials)
+	if n.Channels > 0 {
+		fmt.Fprintf(stdout, "%d alert channels have no address or secret now; give each its own again on the alerts page.\n", n.Channels)
 	}
-	if providers > 0 {
-		fmt.Fprintf(stdout, "%d identity providers have no secret now; give each its own again on the users page.\n", providers)
+	if n.Providers > 0 {
+		fmt.Fprintf(stdout, "%d identity providers have no secret now; give each its own again on the users page.\n", n.Providers)
+	}
+	if n.Clusters > 0 {
+		fmt.Fprintf(stdout, "%d clusters have no token or password now; give each its own again on the clusters page.\n", n.Clusters)
 	}
 	return nil
 }
@@ -669,8 +678,9 @@ const adminUsage = `Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
-                                        channels and the identity providers), when the secret key
-                                        they were sealed with is lost; with the server stopped
+                                        channels, the identity providers and the clusters), when
+                                        the secret key they were sealed with is lost; with the
+                                        server stopped
 `
 
 // adminCmd is the admin commands that work on the data folder directly, for when nobody can

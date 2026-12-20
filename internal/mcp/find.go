@@ -50,6 +50,11 @@ type device struct {
 		Subject string `json:"subject"`
 		Acked   bool   `json:"acked"`
 	} `json:"issues"`
+	Nodes []struct {
+		Cluster string `json:"cluster"`
+		Node    string `json:"node"`
+		State   string `json:"state"`
+	} `json:"nodes"`
 	Observed struct {
 		Manufacturer string   `json:"manufacturer"`
 		Model        string   `json:"model"`

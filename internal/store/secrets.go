@@ -18,38 +18,47 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 	return id, sealed, err == nil, err
 }
 
-// ForgetSecrets empties every credential's secret, every alert channel's address and secret and
-// every identity provider's secret, for when the key they were sealed with is lost: the
-// credentials keep their names, kinds and users, the channels their rules and the providers the
-// rest, and each needs its secret again. It returns how many of each had one.
-func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (credentials, channels, providers int64, err error) {
+// Forgotten is how many of each kind of thing had a secret that ForgetSecrets emptied.
+type Forgotten struct{ Credentials, Channels, Providers, Clusters int64 }
+
+// All is how many there were together.
+func (f Forgotten) All() int64 { return f.Credentials + f.Channels + f.Providers + f.Clusters }
+
+// ForgetSecrets empties every credential's secret, every alert channel's address and secret and the
+// secret of every identity provider and cluster, for when the key they were sealed with is lost: the
+// credentials keep their names, kinds and users, the channels their rules and the others the rest,
+// and each needs its secret again.
+func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error) {
+	var out Forgotten
 	now := model.Now()
-	r, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ?, version = version + 1, updated_at = ? WHERE length(secret) > 0", []byte{}, now)
-	if err != nil {
-		return 0, 0, 0, err
+	for _, c := range []struct {
+		n *int64
+		// update changes the things that have a secret, and forget deletes the secrets where they are
+		// in a table of their own.
+		update, forget string
+		args           []any
+	}{
+		{&out.Credentials, "UPDATE credentials SET secret = ?, version = version + 1, updated_at = ? WHERE length(secret) > 0", "", []any{[]byte{}, now}},
+		{&out.Channels, "UPDATE alert_channels SET address_hint = '', has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT channel_id FROM alert_secrets)",
+			"DELETE FROM alert_secrets", []any{now}},
+		{&out.Providers, "UPDATE identity_providers SET has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT provider_id FROM identity_secrets)",
+			"DELETE FROM identity_secrets", []any{now}},
+		{&out.Clusters, "UPDATE clusters SET has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT cluster_id FROM cluster_secrets)",
+			"DELETE FROM cluster_secrets", []any{now}},
+	} {
+		r, err := tx.ExecContext(ctx, c.update, c.args...)
+		if err != nil {
+			return out, err
+		}
+		if *c.n, err = r.RowsAffected(); err != nil {
+			return out, err
+		}
+		if c.forget == "" {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, c.forget); err != nil {
+			return out, err
+		}
 	}
-	if credentials, err = r.RowsAffected(); err != nil {
-		return 0, 0, 0, err
-	}
-	r, err = tx.ExecContext(ctx, `UPDATE alert_channels SET address_hint = '', has_secret = 0, version = version + 1, updated_at = ?
-		WHERE id IN (SELECT channel_id FROM alert_secrets)`, now)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	if channels, err = r.RowsAffected(); err != nil {
-		return 0, 0, 0, err
-	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM alert_secrets"); err != nil {
-		return 0, 0, 0, err
-	}
-	r, err = tx.ExecContext(ctx, `UPDATE identity_providers SET has_secret = 0, version = version + 1, updated_at = ?
-		WHERE id IN (SELECT provider_id FROM identity_secrets)`, now)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	if providers, err = r.RowsAffected(); err != nil {
-		return 0, 0, 0, err
-	}
-	_, err = tx.ExecContext(ctx, "DELETE FROM identity_secrets")
-	return credentials, channels, providers, err
+	return out, nil
 }

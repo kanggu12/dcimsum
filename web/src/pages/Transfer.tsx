@@ -21,7 +21,7 @@ type Preview = S["TablePreview"];
 type Mode = "create" | "update";
 
 // The kinds of things in the order an import goes through them, for listing counts.
-const entities = ["site", "room", "room_object", "room_picture", "role", "rack", "credential", "access_path", "credential_rule", "device", "cable", "prefix", "reservation"];
+const entities = ["site", "room", "room_object", "room_picture", "role", "rack", "credential", "access_path", "credential_rule", "device", "cluster", "cable", "prefix", "reservation"];
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();

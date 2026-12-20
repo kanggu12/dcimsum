@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -126,6 +127,14 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	clusters, err := s.store.ListClusters(ctx, s.store.Read())
+	if err != nil {
+		return nil, err
+	}
+	nodes, _, err := s.store.ListClusterNodes(ctx, s.store.Read(), store.NodeFilter{})
+	if err != nil {
+		return nil, err
+	}
 	// About 600 bytes a device and 250 a rack, so that a large site does not grow the buffer a
 	// dozen times.
 	e := &exposition{b: make([]byte, 0, 4096+700*len(devices)+300*len(racks))}
@@ -220,6 +229,33 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	for i := range racks {
 		r := &racks[i]
 		e.sample("dcimsum_rack_devices_without_weight", float64(r.Without), "site", r.Site, "room", r.Room, "rack", r.Rack)
+	}
+	// Only what is read: one that is turned off says nothing.
+	clusters = slices.DeleteFunc(clusters, func(c model.Cluster) bool { return !c.Enabled })
+	e.family("dcimsum_cluster_up", "gauge", "Whether a cluster answered the last time it was read: 1 or 0.")
+	for i := range clusters {
+		up := 0.0
+		if c := &clusters[i]; c.Error == "" && c.AnsweredAt != nil {
+			up = 1
+		}
+		e.sample("dcimsum_cluster_up", up, "cluster", clusters[i].Name, "kind", clusters[i].Kind)
+	}
+	e.family("dcimsum_cluster_nodes", "gauge", "Nodes of a cluster by state, as of the last time it answered.")
+	for i := range clusters {
+		n := clusters[i].Nodes
+		for _, v := range []struct {
+			state string
+			n     int64
+		}{{model.NodeReady, n.Ready}, {model.NodeDrained, n.Drained}, {model.NodeDown, n.Down}, {model.NodeUnknown, n.Unknown}, {model.NodeFiring, n.Firing}} {
+			e.sample("dcimsum_cluster_nodes", float64(v.n), "cluster", clusters[i].Name, "state", v.state)
+		}
+	}
+	e.family("dcimsum_device_node", "gauge", "What a cluster says of a device, in the label state. Always 1.")
+	for i := range nodes {
+		// An old word of a cluster that is silent now would go on as if it still said so.
+		if n := &nodes[i]; n.DeviceID != nil && !n.Stale {
+			e.sample("dcimsum_device_node", 1, "device", n.DeviceName, "cluster", n.ClusterName, "node", n.Name, "state", n.State)
+		}
 	}
 
 	e.family("dcimsum_issues", "gauge", "Open issues by kind and level.")

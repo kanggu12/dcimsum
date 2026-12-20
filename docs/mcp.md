@@ -119,7 +119,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_overview` | viewer | counts of the whole installation, its sites and rooms |
 | `search` | viewer | a text in devices, racks, rooms, networks and reserved addresses |
 | **Devices** | | |
-| `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue or power, sorted |
+| `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue, power or cluster, sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
 | `get_metrics` | viewer | readings over time of a device, a rack, a room or everything |
 | `add_devices` | operator | adds devices |
@@ -150,6 +150,10 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `end_maintenance` | operator | ends one |
 | `list_alerts` | admin | the alert channels and the messages sent |
 | `test_alert_channel` | admin | sends a test message |
+| **Clusters** | | |
+| `list_clusters` | viewer | the Kubernetes, Slurm and Prometheus that are read, and how their nodes are |
+| `list_cluster_nodes` | viewer | their nodes with the device each is, the state, since when and why |
+| `match_cluster_node` | operator | says which device a node is, or that it is none |
 | **Collection and discovery** | | |
 | `collect_now` | operator | reads devices now |
 | `get_job` | viewer | how a collection, a scan or a power order goes |

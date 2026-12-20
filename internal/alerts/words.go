@@ -20,6 +20,7 @@ var faultNames = map[string]map[string]string{
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
 		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "memory": "Low memory",
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
+		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert",
 	},
 	"ko": {
 		"ssh": "SSH 응답 없음", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
@@ -27,6 +28,7 @@ var faultNames = map[string]map[string]string{
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
+		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림",
 	},
 }
 

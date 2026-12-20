@@ -4,18 +4,14 @@
 package sso
 
 import (
-	"bytes"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/pem"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 )
 
 // Identity is a person as their provider knows them.
@@ -46,60 +42,9 @@ const (
 	maxGroups = 5000
 )
 
-// tlsConfig trusts the system's authorities, and those of ca in PEM beside them.
-func tlsConfig(ca, name string) (*tls.Config, error) {
-	c := &tls.Config{ServerName: name, MinVersion: tls.VersionTLS12}
-	if ca == "" {
-		return c, nil
-	}
-	pool, err := x509.SystemCertPool()
-	if err != nil {
-		pool = x509.NewCertPool()
-	}
-	if !pool.AppendCertsFromPEM([]byte(ca)) {
-		return nil, errors.New("there is no certificate in PEM in what is to be trusted")
-	}
-	c.RootCAs = pool
-	return c, nil
-}
-
-// pinned is c for one server, whose own certificate may be what is trusted: domain controllers have
-// often made theirs by themselves, with no name in it that a certificate is checked by. One that is
-// not exactly among those of ca has to be in order as any other.
-func pinned(c *tls.Config, ca, host string) *tls.Config {
-	var own [][]byte
-	for rest := []byte(ca); ; {
-		var b *pem.Block
-		if b, rest = pem.Decode(rest); b == nil {
-			break
-		}
-		own = append(own, b.Bytes)
-	}
-	// What the library would check is checked below.
-	c.InsecureSkipVerify = true
-	c.VerifyConnection = func(cs tls.ConnectionState) error {
-		if len(cs.PeerCertificates) == 0 {
-			return errors.New("the server shows no certificate")
-		}
-		leaf := cs.PeerCertificates[0]
-		if slices.ContainsFunc(own, func(b []byte) bool { return bytes.Equal(b, leaf.Raw) }) {
-			return nil
-		}
-		between := x509.NewCertPool()
-		for _, v := range cs.PeerCertificates[1:] {
-			between.AddCert(v)
-		}
-		if _, err := leaf.Verify(x509.VerifyOptions{DNSName: host, Roots: c.RootCAs, Intermediates: between}); err != nil {
-			return &tls.CertificateVerificationError{UnverifiedCertificates: cs.PeerCertificates, Err: err}
-		}
-		return nil
-	}
-	return c
-}
-
 // CheckCA says whether ca has certificates in PEM; empty is fine.
 func CheckCA(ca string) error {
-	_, err := tlsConfig(ca, "")
+	_, err := outbound.Trust(ca, "")
 	return err
 }
 

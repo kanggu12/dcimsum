@@ -18,6 +18,7 @@ import (
 	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/api"
+	"github.com/kanggu12/dcimsum/internal/clusters"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/discover"
@@ -128,8 +129,14 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 	// Alerts go to this machine, where a test's own receiver is. The queue stands still, as with
 	// --no-collect: only tests are sent.
 	alerter := alerts.New(alerts.Options{Store: st, Vault: v, Settings: sc, Log: log, Sender: &alerts.Sender{ThisHost: true}})
+	// Clusters are read when that is asked for, also on this machine, where a test's own are.
+	reader := clusters.Options{Store: st, Vault: v, Log: log, ThisHost: true}
+	if world != nil {
+		world.Know(st)
+		reader.Standin = world
+	}
 	_, h := api.New(api.Config{AllowThisHost: true, Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter,
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter, Clusters: clusters.New(reader),
 			Scans: discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", h))

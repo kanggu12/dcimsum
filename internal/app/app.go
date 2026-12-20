@@ -201,6 +201,9 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	alerter, stopAlerts := startAlerts(ctx, c, st, v, ev, sc, log)
 	defer stopAlerts()
 	deps.Alerts = alerter
+	reader, stopClusters := startClusters(ctx, c, st, v, ev, world, deps.Collector, log)
+	defer stopClusters()
+	deps.Clusters = reader
 	apiServer, apiHandler := api.New(apiCfg, deps)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiHandler))
@@ -242,6 +245,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	var ended error
 	select {
 	case err := <-errc:
+		stopClusters()
 		stopCollect()
 		stopAlerts()
 		jm.Shutdown(context.Background())
@@ -263,6 +267,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	// and the audit log.
 	apiServer.CloseConsoles()
 	srv.Shutdown(stopCtx)
+	stopClusters()
 	stopCollect()
 	stopAlerts()
 	select {

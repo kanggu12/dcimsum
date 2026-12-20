@@ -433,9 +433,9 @@ func TestAlertSecrets(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	write(t, s, func(tx *sql.Tx) error {
-		creds, channels, _, err := s.ForgetSecrets(ctx, tx)
-		if creds != 0 || channels != 1 {
-			t.Errorf("%d credentials and %d channels", creds, channels)
+		n, err := s.ForgetSecrets(ctx, tx)
+		if n != (Forgotten{Channels: 1}) {
+			t.Errorf("forgotten: %+v", n)
 		}
 		return err
 	})

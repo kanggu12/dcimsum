@@ -33,6 +33,7 @@ var ages = map[string]time.Duration{
 	health.Service:        27 * time.Hour,
 	health.Certificate:    8 * 24 * time.Hour,
 	health.Clock:          5 * 24 * time.Hour,
+	health.ClusterNode:    50 * time.Minute,
 }
 
 // since is when a fault of a machine began: up to a third sooner or later than its kind says, each

@@ -1,16 +1,17 @@
 // What a rack on the plan is painted by. Each way reads the devices in the rack as the device
 // list has them, so the plan needs no API of its own: health, status, role, power, weight, inlet
-// temperature, drift and units used. A rack stays graphite whatever it is painted by, and says it with a light:
+// temperature, drift, units used and what the clusters say of them. A rack stays graphite whatever it is painted by, and says it with a light:
 // a strip along its front in the colour at full strength, and its outline too where something is
 // wrong. Mixed into the graphite, the status colours went to mud (red to brick, yellow to olive
 // and brass), and matched nothing else in the app.
 import type { S } from "../../api/client";
+import { nodeState, nodeStates, type NodeState } from "../../lib/cluster";
 import { toneOf, usualHeat, type Heat } from "../../lib/heat";
 import { heatOf, shadeOf } from "../../lib/hues";
 import { plateOf } from "../../lib/rackfit";
 import { kilos } from "../../lib/weight";
 
-export const paints = ["health", "status", "role", "power", "weight", "temp", "drift", "fill"] as const;
+export const paints = ["health", "status", "role", "power", "weight", "temp", "drift", "fill", "cluster"] as const;
 export type Paint = (typeof paints)[number];
 
 // The worst status first: a rack shows the worst of its devices.
@@ -48,6 +49,8 @@ export type RackStats = {
   unweighed: number;
   // The role whose devices take the most units, and its id; null when no device has a role.
   role: number | null;
+  // How many are a node of a cluster, by the state it says they are in.
+  nodes: Partial<Record<NodeState, number>>;
 };
 
 // rackHealth is how the devices of a rack are doing together: the worst of them. A rack out of
@@ -77,7 +80,7 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     if (d.rack_id == null) continue;
     let s = out.get(d.rack_id);
     if (!s) {
-      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, read: 0, on: 0, off: 0, watts: null, inlet: null, kg: null, unweighed: 0, role: null };
+      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, read: 0, on: 0, off: 0, watts: null, inlet: null, kg: null, unweighed: 0, role: null, nodes: {} };
       out.set(d.rack_id, s);
     }
     s.devices.push(d);
@@ -89,6 +92,8 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     else if (d.health === "ok") s.ok++;
     else if (st === "active") s.unknown++;
     if (d.drift_count > 0) s.drift++;
+    const said = nodeState(d.nodes);
+    if (said) s.nodes[said] = (s.nodes[said] ?? 0) + 1;
     if (d.observed.last_ssh_at || d.observed.last_bmc_at) s.read++;
     if (d.observed.power_state === "on") s.on++;
     if (d.observed.power_state === "off") s.off++;
@@ -246,6 +251,13 @@ function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles:
       if (s.read === 0) return { ...unsaid, key: "unknown" };
       return { ...lit("--fine"), key: "same" };
     }
+    case "cluster": {
+      // The worst state a node of the rack is in, and how many are in it where that is one to look at.
+      const state = nodeStates.find((x) => s?.nodes[x]);
+      if (!state) return { key: "none" };
+      const note = state === "ready" || state === "unknown" ? undefined : String(s!.nodes[state]);
+      return { ...nodeLights[state], key: state, note, noteTone: state === "down" ? "bad" : state === "firing" ? "warn" : undefined };
+    }
     case "fill": {
       const share = rack.height_u > 0 ? Math.min(1, rack.used_u / rack.height_u) : 0;
       const full = share >= FULL;
@@ -283,6 +295,16 @@ export const conditionLight: Record<Health, { mark?: string; ring?: boolean }> =
   idle: lit("--off-dot"),
   planned: {},
   empty: {},
+};
+
+// The lights of what the clusters say of their nodes. One that was set aside is no fault: its light is
+// a plain white, and no outline takes it.
+const nodeLights: Record<NodeState, { mark?: string; ring?: boolean; dashes?: boolean }> = {
+  down: lit("--bad-dot", true),
+  firing: lit("--warn-dot", true),
+  drained: lit("--ink-2"),
+  unknown: unsaid,
+  ready: lit("--fine"),
 };
 
 // LegendRow is one line of the legend: a swatch like the racks it counts (its light, dashed for
@@ -368,6 +390,9 @@ export function legend(
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
+    case "cluster":
+      rows = [...nodeStates.map((k) => ({ key: k, label: t(`node.state.${k}`), ...nodeLights[k] })), { key: "none", label: t("plan.paint.no_node") }];
+      break;
     case "fill":
       rows = [
         { key: "full", label: t("plan.paint.full"), gauge: 1, tint: "var(--room)" },
@@ -409,6 +434,11 @@ export function deviceTint(paint: Paint, d: S["Device"], roles: S["DeviceRole"][
       return o.inlet_c == null || o.power_stale ? grey : heatOf(o.inlet_c, { low: COLD, ...heat }).css;
     case "drift":
       return d.drift_count > 0 ? "var(--warn-dot)" : o.last_ssh_at || o.last_bmc_at ? "var(--fine)" : grey;
+    case "cluster": {
+      const state = nodeState(d.nodes);
+      // What is no node is dimmer than any of them, as the paint says nothing of it.
+      return !state ? "var(--line-2)" : state === "unknown" ? grey : nodeLights[state].mark!;
+    }
     case "fill":
       return "var(--room)";
   }

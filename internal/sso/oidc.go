@@ -52,7 +52,7 @@ func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 
 // NewOpenID reads what the provider says of itself at its issuer's address.
 func NewOpenID(ctx context.Context, f *model.IdentityProviderFields, secret string, thisHost bool) (*OpenID, error) {
-	conf, err := tlsConfig(f.CA, "")
+	conf, err := outbound.Trust(f.CA, "")
 	if err != nil {
 		return nil, err
 	}

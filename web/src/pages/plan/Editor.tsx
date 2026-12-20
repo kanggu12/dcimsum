@@ -2247,7 +2247,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               ...(levelSays && !in3d ? [levelSays] : []),
               // What the bare number under a rack's name counts; the kW of a narrow rack stand
               // there without their unit.
-              ...((paint === "health" || paint === "status" || paint === "drift" || paint === "power" || paint === "weight") && numbers ? [t(`plan.legend.note.${paint}`)] : []),
+              ...((paint === "health" || paint === "status" || paint === "drift" || paint === "cluster" || paint === "power" || paint === "weight") && numbers ? [t(`plan.legend.note.${paint}`)] : []),
             ]}
             heat={heat}
             densest={dense}

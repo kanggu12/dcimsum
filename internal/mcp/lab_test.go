@@ -19,6 +19,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/backup"
+	"github.com/kanggu12/dcimsum/internal/clusters"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/discover"
@@ -99,9 +100,15 @@ func labOf(t *testing.T, living bool) *lab {
 	// Alerts go to this machine, where a test's own receiver is, and scans look only at the
 	// loopback of the container the test runs in.
 	alerter := alerts.New(alerts.Options{Store: st, Vault: v, Settings: sc, Log: log, Sender: &alerts.Sender{ThisHost: true}})
+	// Read when it is asked for, so that a test knows what it finds.
+	reader := clusters.Options{Store: st, Vault: v, Log: log}
+	if world != nil {
+		world.Know(st)
+		reader.Standin = world
+	}
 	_, h := api.New(api.Config{Version: "test", SetupCode: labCode, Example: examples.Example, Machines: world,
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: m, Alerts: alerter,
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: m, Alerts: alerter, Clusters: clusters.New(reader),
 			Scans: discover.New(st, jm, ev, m, bmcs, log), Backups: backup.NewKeeper(st, dir, "", sc, log, func() {})})
 
 	l := &lab{t: t, tokens: map[string]string{}, mcp: New("test", log)}

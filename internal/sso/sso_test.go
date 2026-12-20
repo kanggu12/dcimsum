@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 	"github.com/kanggu12/dcimsum/internal/sso/ssotest"
 )
 
@@ -270,7 +271,7 @@ func TestDirectoryCertificate(t *testing.T) {
 		"another than the server's own":  {other, text(nameless), false},
 		"its own with no name, unpinned": {certificate("", &ca, false), text(ca), false},
 	} {
-		conf, err := tlsConfig(tc.trusted, "dc1.example.com")
+		conf, err := outbound.Trust(tc.trusted, "dc1.example.com")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +289,7 @@ func TestDirectoryCertificate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = tls.Client(c, pinned(conf, tc.trusted, "dc1.example.com")).HandshakeContext(t.Context())
+		err = tls.Client(c, outbound.Pinned(conf, tc.trusted, "dc1.example.com")).HandshakeContext(t.Context())
 		c.Close()
 		l.Close()
 		if (err == nil) != tc.ok {

@@ -18,12 +18,14 @@ import { can } from "../components/Header";
 import { HealthDot, HealthWord } from "../components/Health";
 import { KindIcon } from "../components/KindIcon";
 import { Sheet, useToast } from "../components/Layer";
+import { DeviceNodes, NodeWord } from "../components/NodeState";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
 import { ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
 import { useAdding } from "../lib/adding";
+import { joinFilter, nodeStates, splitFilter } from "../lib/cluster";
 import { withUnit } from "../lib/facts";
 import { lastSeen } from "../lib/format";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
@@ -72,6 +74,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const power = one("power", ["on", "off", "unknown"]);
   const health = one("health", healths);
   const issue = one("issue", codes);
+  // What the clusters say: a state, a cluster, or a state in a cluster.
+  const cluster = joinFilter(get("cluster"), get("node"));
   // "Show" narrows to one kind of trouble; it is one of these at a time.
   const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
   const flags = {
@@ -116,6 +120,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     power: power || undefined,
     health: health || undefined,
     issue: issue || undefined,
+    cluster: Number(get("cluster")) || undefined,
+    node: ([...nodeStates, "none"] as const).find((s) => s === get("node")),
     drift: flags.drift || undefined,
     failing: flags.failing || undefined,
     never: flags.never || undefined,
@@ -133,6 +139,13 @@ export function Devices({ me }: { me: S["Me"] }) {
     placeholderData: keepPreviousData,
   });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  // The column and the filter for what clusters say are there once there is a cluster to say it.
+  const clusters = useQuery({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }).data?.items ?? [];
+  const clustered = clusters.length > 0;
+  // The watts and the model make room for it on a narrower window: with all of them when the last
+  // collection was stood outside the list.
+  const modelAt = clustered ? "hidden min-[1640px]:table-cell" : "hidden min-[1400px]:table-cell";
+  const wattsAt = clustered ? "hidden min-[1400px]:table-cell" : "hidden xl:table-cell";
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
@@ -144,7 +157,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     const shown = new Set(list.data.items.map((d) => d.id));
     setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
   }, [list.data, list.isPlaceholderData]);
-  const filtered = !!(q || status || kind || room || power || health || issue || show);
+  const filtered = !!(q || status || kind || room || power || health || issue || show || cluster);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -276,6 +289,32 @@ export function Devices({ me }: { me: S["Me"] }) {
         />
       ),
     },
+    ...(clustered
+      ? [
+          {
+            key: "cluster",
+            label: t("devices.filter.cluster"),
+            width: "xl:flex-[1_1_118px]",
+            combo: (id?: string) => (
+              <Combo
+                id={id}
+                value={cluster}
+                onChange={(v) => update(splitFilter(v))}
+                options={[
+                  { value: "", label: t("devices.any_node") },
+                  ...nodeStates.map((s) => ({ value: s as string, label: <NodeWord state={s} />, text: t(`node.state.${s}`) })),
+                  { value: "none", label: t("node.none"), text: t("node.none") },
+                  ...(clusters.length > 1 || (get("cluster") && !get("node")) ? clusters.map((c) => ({ value: joinFilter(String(c.id), ""), label: c.name, text: c.name, hint: t(`clusters.kind.${c.kind}`) })) : []),
+                  // Both at once come only with a link.
+                  ...(get("cluster") && get("node")
+                    ? [{ value: cluster, label: `${clusters.find((c) => String(c.id) === get("cluster"))?.name ?? ""} ${t(get("node") === "none" ? "node.none" : `node.state.${get("node")}`)}` }]
+                    : []),
+                ]}
+              />
+            ),
+          },
+        ]
+      : []),
     {
       key: "show",
       label: t("devices.filter.show"),
@@ -294,7 +333,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     },
   ];
   // How many of them are set, on the phone's button.
-  const chosen = [status, kind, room, power, health || issue, show].filter(Boolean).length;
+  const chosen = [status, kind, room, power, health || issue, cluster, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
     setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
@@ -429,6 +468,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th col="status" className="hidden md:table-cell">
                     {t("device.status")}
                   </Th>
+                  {clustered && (
+                    <Th col="cluster" high className="hidden lg:table-cell">
+                      {t("devices.col.node")}
+                    </Th>
+                  )}
                   <Th col="kind" className="hidden 2xl:table-cell">
                     {t("devices.col.kind")}
                   </Th>
@@ -436,7 +480,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th col="host_ip" className="hidden lg:table-cell">
                     {t("devices.col.ip")}
                   </Th>
-                  <Th className="hidden min-[1400px]:table-cell">{t("devices.col.model")}</Th>
+                  <Th className={modelAt}>{t("devices.col.model")}</Th>
                   {/* How busy, full and hot it is, each a column to sort by: the busiest first. */}
                   <Th col="cpu" high className="num hidden xl:table-cell">
                     {t("devices.col.cpu")}
@@ -450,7 +494,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   <Th col="gpu" high className="num hidden 2xl:table-cell">
                     {t("devices.col.gpu")}
                   </Th>
-                  <Th col="power" high className="num hidden xl:table-cell">
+                  <Th col="power" high className={`num ${wattsAt}`}>
                     {t("devices.col.watts")}
                   </Th>
                   <Th col="inlet" high className="num hidden 2xl:table-cell">
@@ -467,7 +511,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-0", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", "hidden 2xl:table-cell", "", "hidden lg:table-cell", "hidden min-[1400px]:table-cell", ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", "num hidden xl:table-cell", "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
+                    cols={["!pr-0", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden lg:table-cell"] : []), "hidden 2xl:table-cell", "", "hidden lg:table-cell", modelAt, ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -503,6 +547,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
                       <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>{t(`status.${d.status}`)}</td>
+                      {clustered && (
+                        <td className="hidden lg:table-cell">
+                          <DeviceNodes nodes={d.nodes} />
+                        </td>
+                      )}
                       <td className="hidden text-ink-2 2xl:table-cell">{t(`kind.${d.kind}`)}</td>
                       <td>
                         {d.rack_name ? (
@@ -519,12 +568,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                         )}
                       </td>
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
-                      <td className="hidden max-w-[200px] truncate text-ink-2 min-[1400px]:table-cell">{d.observed.model || d.recorded_model}</td>
+                      <td className={`${modelAt} max-w-[200px] truncate text-ink-2`}>{d.observed.model || d.recorded_model}</td>
                       <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className="hidden 2xl:table-cell" />
-                      <Read v={d.observed.power_stale ? null : d.observed.power_watts} unit="watts" className="hidden xl:table-cell" />
+                      <Read v={d.observed.power_stale ? null : d.observed.power_watts} unit="watts" className={wattsAt} />
                       <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className="hidden 2xl:table-cell" />
                       <td className="text-center">
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed

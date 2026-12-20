@@ -15,6 +15,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // Levels of a fault. Critical is something that is down or about to take something with it;
@@ -57,10 +59,15 @@ const (
 	Clock  = "clock"
 	// Certificate: one a service here answers with that has run out or is about to.
 	Certificate = "certificate"
+	// ClusterNode: a cluster says that its node here is down, or short of something. Subject is the
+	// cluster.
+	ClusterNode = "cluster_node"
+	// ClusterAlert: an alert of a Prometheus fires for the device. Subject is the alert's name.
+	ClusterAlert = "cluster_alert"
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, ClusterNode, ClusterAlert, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {
@@ -104,6 +111,8 @@ type Input struct {
 	BMCRestarting bool
 	// Facts are the last seen values as JSON, by key.
 	Facts map[string]json.RawMessage
+	// Nodes are what clusters say of it: those whose word is an issue.
+	Nodes []model.DeviceNode
 	// Wired are the ports with a cable recorded.
 	Wired []string
 	// Open are the faults found before, by Key: a failure seen twice in a row weighs more than
@@ -149,6 +158,7 @@ func Check(in Input) []Issue {
 	c.gpus()
 	c.ports()
 	c.system()
+	c.clusters()
 	slices.SortStableFunc(c.out, compare)
 	// Cut after the sorting, so that the ones left out are the least of their kind: the one critical
 	// sensor after twelve warnings was not there, and the device looked less ill than it was.
@@ -249,6 +259,47 @@ func (c *checker) reach() {
 	var state string
 	if c.in.Status == "active" && !c.in.TurnedOff && !c.in.Starting && c.read("bmc.power_state", &state) && state == "off" {
 		c.add(Issue{Code: PoweredOff, Level: Critical})
+	}
+}
+
+// clusters are the nodes that are down and the alerts that fire. A node that someone set aside is as
+// they want it, and is no fault while it works; one that is down besides is only worth a look.
+func (c *checker) clusters() {
+	if !c.inUse() {
+		return
+	}
+	for _, n := range c.in.Nodes {
+		if n.State == model.NodeDown || n.State != model.NodeFiring && len(n.About.Pressure) > 0 {
+			// Turned off or restarted from here, it cannot answer its cluster either.
+			if n.State == model.NodeDown && (c.in.TurnedOff || c.in.Starting) {
+				continue
+			}
+			i := Issue{Code: ClusterNode, Subject: n.Cluster, Level: Warning, Detail: n.Says}
+			if n.Reason != "" {
+				i.Detail += ": " + n.Reason
+			}
+			if n.State == model.NodeDown && !n.About.Drained {
+				i.Level = Critical
+			}
+			c.add(i)
+		}
+		// One issue for all alerts of one name, as for a full disk and another full disk, told by the
+		// worst of them, which is the first.
+		named := map[string]int{}
+		for _, a := range n.About.Alerts {
+			named[a.Name]++
+		}
+		for _, a := range n.About.Alerts {
+			// An info is for looking at.
+			if a.Level == "" {
+				continue
+			}
+			i := Issue{Code: ClusterAlert, Subject: a.Name, Level: a.Level, Detail: a.Summary}
+			if more := named[a.Name] - 1; more > 0 {
+				i.Detail = strings.TrimSpace(fmt.Sprintf("%s (+%d)", a.Summary, more))
+			}
+			c.add(i)
+		}
 	}
 }
 

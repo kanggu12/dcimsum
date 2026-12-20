@@ -20,6 +20,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/facts"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // World is the machines of the example and the cables between them.
@@ -38,6 +39,8 @@ type World struct {
 	behind map[string][]string
 	// orders are what the machines were told since the server started.
 	orders orders
+	// st is the installation it is in, for the clusters; nil until Know.
+	st *store.Store
 }
 
 // unrecorded are cables no one has put on record, and that LLDP does not tell of either: what is

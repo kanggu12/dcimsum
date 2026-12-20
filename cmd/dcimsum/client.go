@@ -418,9 +418,11 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 	role := fs.String("role", "", "only devices of this role")
 	in := fs.String("room", "", "only what is in this server room, as ROOM or SITE/ROOM")
 	tag := fs.String("tag", "", "only devices with this tag")
+	of := fs.String("cluster", "", "only devices that are nodes of this cluster")
+	node := fs.String("node", "", "only devices a cluster says are down, firing, drained, unknown or ready; none is those that are no node")
 	return func(c *apiClient) (url.Values, error) {
 		q := url.Values{}
-		for k, v := range map[string]string{"status": *status, "kind": *kind, "tag": *tag} {
+		for k, v := range map[string]string{"status": *status, "kind": *kind, "tag": *tag, "node": *node} {
 			if v != "" {
 				q.Set(k, v)
 			}
@@ -431,6 +433,13 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 				return nil, err
 			}
 			q.Set("room", strconv.FormatInt(r.ID, 10))
+		}
+		if *of != "" {
+			one, err := c.clusterNamed(*of)
+			if err != nil {
+				return nil, err
+			}
+			q.Set("cluster", strconv.FormatInt(one.ID, 10))
 		}
 		if *role != "" {
 			roles, _, err := listOf[struct {

@@ -11,7 +11,7 @@ describe("faults in words", () => {
   it("has a name and a tab for every kind", () => {
     for (const c of codes) {
       expect(words[`issue.${c}`], c).toBeTruthy();
-      expect(tabOf(c), c).not.toBe("overview");
+      expect(tabOf(c) === "overview", c).toBe(c.startsWith("cluster_"));
     }
   });
   it("writes a kind it does not know as its code", () => {
@@ -34,6 +34,7 @@ describe("faults in words", () => {
     expect(issuePath(7, fault({ code: "psu", subject: "PSU 2" }))).toBe("/devices/7/hardware#psu/PSU%202");
     expect(issuePath(7, fault({ code: "filesystem", subject: "/scratch" }))).toBe("/devices/7/trends#memory");
     expect(issuePath(7, fault({ code: "gpu_lost", value: 2 }))).toBe("/devices/7/hardware");
+    expect(issuePath(7, fault({ code: "cluster_node", subject: "hpc" }))).toBe("/devices/7#nodes");
     expect(rowAt("#drive/%E0%A4%A", "storage.smart", "name")).toBeNull();
   });
   it("tells which part and how bad", () => {

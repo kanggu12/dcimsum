@@ -1,0 +1,19 @@
+# The Slurm side of the lab: a cluster of four nodes to ask over SSH. Account: ops / Lab-Slurm-Pass1
+# (lab-only, made up).
+#
+#   lab1   idle
+#   lab2   drained, with a reason
+#   lab3   is not there, and nobody has said a word about it
+#   lab4   is not there, and was set down with a reason
+
+networks:
+  mgmt:
+    name: dcimsum-lab-mgmt
+    external: true
+
+services:
+  slurm:
+    build: .
+    image: dcimsum-lab-slurm
+    hostname: slurm
+    networks: [mgmt]

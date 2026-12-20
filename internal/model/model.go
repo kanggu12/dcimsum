@@ -431,6 +431,8 @@ type Device struct {
 	// status is failed is critical whatever is read of it.
 	Health string        `db:"-" json:"health" enum:"ok,warning,critical,unknown"`
 	Issues []DeviceIssue `db:"-" json:"issues" nullable:"false"`
+	// Nodes are what the clusters say of it, the worst first.
+	Nodes []DeviceNode `db:"-" json:"nodes" nullable:"false" doc:"What the clusters that are read say of it, the worst first."`
 }
 
 // Glance is what collection saw of a device, the few values a list shows.

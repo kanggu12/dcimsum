@@ -1,0 +1,5 @@
+dcimsum-slurm begin
+slurm-wlm 24.11.5
+dcimsum-slurm nodes
+slurm_load_node error: Unable to contact slurm controller (connect failure)
+dcimsum-slurm end 1

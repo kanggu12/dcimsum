@@ -226,6 +226,23 @@ func (v *Vault) OpenProvider(id int64, sealed []byte) (string, error) {
 	return string(b), err
 }
 
+// clusterAAD binds a sealed secret to its cluster.
+func clusterAAD(id int64) []byte { return append([]byte("cluster "), aad(id)...) }
+
+// SealCluster seals a cluster's token or password for storing.
+func (v *Vault) SealCluster(id int64, secret string) ([]byte, error) {
+	return v.seal(clusterAAD(id), []byte(secret))
+}
+
+// OpenCluster opens what SealCluster sealed. An empty stored value is a cluster without one.
+func (v *Vault) OpenCluster(id int64, sealed []byte) (string, error) {
+	if len(sealed) == 0 {
+		return "", nil
+	}
+	b, err := v.open(clusterAAD(id), sealed)
+	return string(b), err
+}
+
 // checkText is what the key check seals. Credential ids start at 1, so the check, sealed for id
 // 0, can never be taken for a credential's secret or the other way round.
 var checkText = []byte("dcimsum secret key check")

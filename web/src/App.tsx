@@ -40,6 +40,7 @@ const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
 const Issues = later<Mine>(() => import("./pages/Issues"));
+const Clusters = later<Mine>(() => import("./pages/Clusters"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
 const Access = later<Mine>(() => import("./pages/Access"));
 const Audit = later<Mine>(() => import("./pages/Audit"));
@@ -59,6 +60,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   ip: Addresses,
   drift: Drift,
   issues: Issues,
+  clusters: Clusters,
   jobs: Jobs,
   access: Access,
   audit: Audit,
@@ -240,6 +242,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/drift" element={<Drift me={me} />} />
               <Route path="/issues" element={<Issues me={me} />} />
               <Route path="/drift/:part" element={<Drift me={me} />} />
+              <Route path="/clusters" element={<Clusters me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />
               {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}

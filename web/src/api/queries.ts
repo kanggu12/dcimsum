@@ -90,7 +90,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes"],
   rack: ["racks", "rack", "rooms", "devices", "cables", "overview"],
   room: ["rooms", "room", "racks", "overview"],
   room_object: ["room-objects"],
@@ -122,6 +122,9 @@ export const affects: Record<string, string[]> = {
   // A console that was opened or has ended, or whose keyboard somebody else has now.
   console: ["consoles"],
   job: ["jobs"],
+  // A cluster that was read, and a node that was said to be a device.
+  cluster: ["clusters", "cluster-nodes", "overview"],
+  cluster_node: ["cluster-nodes", "clusters"],
   // The look around the network: what it found so far, and how far it is.
   scan: ["scan"],
   // Sent once for each entry written to the audit log.

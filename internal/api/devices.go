@@ -31,6 +31,8 @@ type DeviceFilters struct {
 	Health  string   `query:"health" enum:",ok,warning,critical,unknown" doc:"Only devices in one state of health; unknown is those nothing was read of in the last day."`
 	Issue   string   `query:"issue" maxLength:"40" doc:"Only devices with an open fault of this kind, by its code in /issues."`
 	Never   bool     `query:"never" doc:"Only devices set to be collected that never were."`
+	Cluster int64    `query:"cluster" minimum:"0" doc:"Only devices that are nodes of this cluster."`
+	Node    string   `query:"node" enum:",down,firing,drained,unknown,ready,none" doc:"Only devices that a cluster says are in this state; none is those that are no node of any."`
 	// Unconfirmed is the list an admin works through: the devices collection sends nothing to.
 	Unconfirmed bool    `query:"unconfirmed" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	CollectOff  bool    `query:"collect_off" doc:"Only devices that are not collected on the schedule."`
@@ -38,12 +40,12 @@ type DeviceFilters struct {
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	Mounted     bool    `query:"mounted" doc:"Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
-	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, seen."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen."`
 }
 
 func (in *DeviceFilters) filter() store.DeviceFilter {
 	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
-		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
+		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
 		Sort: in.Sort}
 }
 

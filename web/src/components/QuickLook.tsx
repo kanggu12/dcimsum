@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
-import { formatTime, useT } from "../i18n";
+import { ago, formatTime, useT } from "../i18n";
 import { withUnit } from "../lib/facts";
 import { bytes } from "../lib/format";
 import { issuePath } from "../lib/health";
@@ -20,6 +20,7 @@ import { Meter } from "./Front";
 import { can } from "./Header";
 import { FaultText, HealthDot, HealthWord } from "./Health";
 import { Sheet } from "./Layer";
+import { NodeReason, NodeWord } from "./NodeState";
 import { ShellCopy } from "./ShellCopy";
 
 // more is another action for its foot, beside Edit.
@@ -74,6 +75,23 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
     [t("device.snmp_address"), d.snmp_enabled && d.snmp_address && <Copyable className="mono" text={d.snmp_address} />],
     [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],
     [t("device.serial"), (o.serial || d.recorded_serial) && <Copyable className="mono" text={(o.serial || d.recorded_serial)!} />],
+    [
+      t("detail.nodes"),
+      d.nodes.length > 0 && (
+        <ul className="grid gap-y-1">
+          {d.nodes.map((n) => (
+            <li key={`${n.cluster_id} ${n.node}`}>
+              <span className="flex flex-wrap items-baseline gap-x-3">
+                <span>{n.cluster}</span>
+                <NodeWord state={n.state} className={n.stale ? "opacity-60" : "text-ink-2"} />
+                {n.stale && <span className="text-ink-3">{t("detail.node.stale", { at: ago(ctx, n.answered_at) })}</span>}
+              </span>
+              <NodeReason node={n} className="block text-ink-3" />
+            </li>
+          ))}
+        </ul>
+      ),
+    ],
     [t("device.os"), o.os],
     [t("device.cpu"), o.cpu],
     [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],

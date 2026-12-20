@@ -90,7 +90,7 @@ func TestPaintsAsThePageDoes(t *testing.T) {
 // And each device in its rack has the same colour in both.
 func TestDevicesHaveThePagesColours(t *testing.T) {
 	c := readCases(t)
-	names := map[string]string{fine: "fine", badDot: "bad", warnDot: "warn", offDot: "off", tealDot: "teal"}
+	names := map[string]string{fine: "fine", badDot: "bad", warnDot: "warn", offDot: "off", tealDot: "teal", asideDot: "aside", bareTint: "bare"}
 	for paint, want := range c.Tints {
 		for i := range c.Devices {
 			if got := names[tintOf(paint, &c.Devices[i], nil, 1, c.Heat)]; got != want[i] {
@@ -103,7 +103,7 @@ func TestDevicesHaveThePagesColours(t *testing.T) {
 // The words of the picture are the page's.
 func TestWordsAreThePages(t *testing.T) {
 	page := ""
-	for _, f := range []string{"plan", "common", "health"} {
+	for _, f := range []string{"plan", "common", "health", "clusters"} {
 		raw, err := os.ReadFile("../../web/src/i18n/areas/" + f + ".ts")
 		if err != nil {
 			t.Fatal(err)

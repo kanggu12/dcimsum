@@ -18,6 +18,7 @@ stand by.
 - [The database](#the-database)
 - [A server that stands by](#a-server-that-stands-by)
 - [Alerts](#alerts)
+- [Clusters](#clusters)
 - [Prometheus](#prometheus)
 - [MCP clients](#mcp-clients)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
@@ -584,8 +585,8 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
-| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device and send no alerts but tests, for a copy of a database. |
-| `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider or a NetBox be there. |
+| `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, read no cluster and send no alerts but tests, for a copy of a database. |
+| `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider, a NetBox or a cluster be there. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
 deletes the history of collected values after 365 days, the record of collection runs after 90 (but for the last run
@@ -755,6 +756,94 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
     want = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return hmac.compare_digest(want, headers["X-Dcimsum-Signature"])
 ```
+
+## Clusters
+
+A Kubernetes, a Slurm or a Prometheus says how its nodes are, and dcimsum puts that beside the devices that the nodes
+are. An admin adds one on the Clusters page or with `dcimsum clusters add`. It is read every minute, and nothing is
+changed in it. A node is found to be a device by its name, its hostname or its address; the page lists those that are
+none of them, for someone to say which device each is. A node that is down, and an alert that fires, is an issue of its
+device and is told like any other; that can be turned off for each cluster. A node that someone cordoned or drained
+shows as such and is no issue.
+
+### A Kubernetes
+
+The address is that of the API server, such as `https://203.0.113.10:6443`, with the certificate of its authority and
+a token. The token needs to read nodes, and pods for their number on each node:
+
+```yaml
+# dcimsum-reader.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dcimsum-reader
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dcimsum-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dcimsum-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dcimsum-reader
+subjects:
+  - kind: ServiceAccount
+    name: dcimsum-reader
+    namespace: kube-system
+---
+# A token that lasts until this Secret is deleted.
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/service-account-token
+metadata:
+  name: dcimsum-reader
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: dcimsum-reader
+```
+
+```sh
+kubectl apply -f dcimsum-reader.yaml
+kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+kubectl -n kube-system get secret dcimsum-reader -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
+kubectl -n kube-system get secret dcimsum-reader -o jsonpath='{.data.token}' | base64 -d > token
+dcimsum clusters add gpu --kind kubernetes --address https://203.0.113.10:6443 --ca-file ca.crt --secret-file token
+```
+
+### A Slurm
+
+A Slurm is asked with `scontrol show nodes` on one of its machines, such as a login node, over SSH. The machine is a
+device on record, and is reached with the credential and the jump hosts that collection uses for it. Its account needs
+no rights in Slurm, and what is run does not use sudo.
+
+```sh
+dcimsum clusters add hpc --kind slurm --device login01
+```
+
+### A Prometheus
+
+The address is that of a Prometheus, or of an Alertmanager, which leaves out what is silenced there. An alert that
+fires is put on the device that its label `instance` names, with or without a port; other labels, such as `node`, can be
+given instead. Basic auth, a bearer token and the certificate of a private authority are optional. An alert with the
+severity `critical`, `page`, `error` or the like is a critical issue, `info` and `none` are no issue, and the rest are
+warnings.
+
+```sh
+dcimsum clusters add alerts --kind prometheus --address https://prometheus.example.com
+```
+
+Addresses on private networks are allowed, and loopback addresses with `--allow-this-host`. A redirect is not followed,
+so the address is the one that answers.
 
 ## Prometheus
 

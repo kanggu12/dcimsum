@@ -50,6 +50,9 @@ const (
 	// NoUDP: the device is behind jump hosts, and what it speaks goes over UDP, which no SSH host
 	// passes on. Nothing was sent.
 	NoUDP = "udp_through_jump_host"
+	// Certificate: what answers at a cluster's address shows a certificate that nothing here trusts,
+	// or one for another name.
+	Certificate = "certificate"
 )
 
 // Error is a failure with its class.
@@ -229,6 +232,12 @@ func (s Scope) String() string {
 // SSHCollector collects from a device over SSH.
 type SSHCollector interface {
 	Collect(ctx context.Context, t SSHTarget, keys HostKeys) (*Result, error)
+}
+
+// ScriptRunner is an SSHCollector that also runs a script on a device and gives what it printed, for
+// what a device is asked that is not about itself. Not every collector can, such as those of tests.
+type ScriptRunner interface {
+	Run(ctx context.Context, t SSHTarget, keys HostKeys, script string, most int) ([]byte, error)
 }
 
 // BMCReader reads a device's BMC. The source it used (redfish or ipmi) comes back with the

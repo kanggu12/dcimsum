@@ -29,6 +29,7 @@ export const main: Item[] = [
   { to: "/jobs", key: "nav.jobs" },
 ];
 export const more: Item[] = [
+  { to: "/clusters", key: "nav.clusters" },
   { to: "/access", key: "nav.access", role: "operator" },
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
@@ -267,7 +268,13 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
               {t(i.key)}
             </NavLink>
           ))}
-          {items.length > 0 && (
+          {/* One page alone, as a viewer has it, needs no menu to be found in. */}
+          {items.length === 1 && (
+            <NavLink to={items[0]!.to} className={link({ isActive: isCurrent(items[0]!) })} data-current={isCurrent(items[0]!) || undefined}>
+              {t(items[0]!.key)}
+            </NavLink>
+          )}
+          {items.length > 1 && (
             <MenuSheet
               label={t("nav.manage")}
               width={208}

@@ -49,6 +49,7 @@ Names resolve on the lab networks. All accounts are made up and only exist in th
 | `bmc-ipmi2` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | The simulator of `bmc-ipmi1`, and takes orders |
 | `sw1` | mgmt | SNMP, UDP 161 | below | A switch of 24 ports with PoE, serial LSX24000301, with two devices in its MAC table and one over LLDP |
 | `pdu1` | mgmt | SNMP, UDP 161 | below | An APC rack PDU of three phases, serial LSX24000302, with 8 outlets that are measured |
+| `slurm` | mgmt | SSH 22 | `ops` / `Lab-Slurm-Pass1` | A Slurm cluster in one container: `lab1` is idle, `lab2` drained, and `lab3` and `lab4` do not exist |
 
 `sw1` and `pdu1` answer version 2c with the community `lab-community`, and version 3 to the user
 `labreader`, signed with SHA-256 and `Lab-Snmp-Sign1` and encrypted with AES-128 and

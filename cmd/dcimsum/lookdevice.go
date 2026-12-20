@@ -142,6 +142,11 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 		AssetTag     string   `json:"asset_tag"`
 		Tags         []string `json:"tags"`
 		Description  string   `json:"description"`
+		Nodes        []struct {
+			Cluster string `json:"cluster"`
+			clusterNode
+			Node string `json:"node"`
+		} `json:"nodes"`
 	}
 	if err := json.Unmarshal(record, &d); err != nil {
 		return err
@@ -216,6 +221,21 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		if err := l.table([]string{"RECORD", ""}, rows); err != nil {
 			return err
+		}
+		if len(d.Nodes) > 0 {
+			rows = rows[:0]
+			for _, n := range d.Nodes {
+				said := n.State
+				if n.Stale {
+					// The cluster does not answer, so this is how it was.
+					said += " (old)"
+				}
+				rows = append(rows, []string{n.Cluster, n.Node, said, when(n.Since), n.why()})
+			}
+			fmt.Fprintln(stdout)
+			if err := l.table([]string{"CLUSTER", "NODE", "STATE", "SINCE", "WHY"}, rows); err != nil {
+				return err
+			}
 		}
 		if len(f.Drift) > 0 {
 			rows = rows[:0]

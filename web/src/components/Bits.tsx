@@ -165,6 +165,9 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/devices/${id}`;
     case "rack":
       return `/racks/${id}`;
+    case "cluster":
+      // Its nodes, under the line with the cluster itself.
+      return `/clusters?cluster=${id}`;
     case "room":
       return `/plan/${id}`;
     case "prefix":

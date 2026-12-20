@@ -4,7 +4,7 @@ import cases from "./paint.cases.json";
 import { degrees, densest, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
-const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
+const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, nodes: [], observed: {} }) as unknown as S["Device"];
 
 test("a rack shows the worst of itself and its devices", () => {
   expect(rackState("failed", "active")).toBe("failed");
@@ -35,7 +35,7 @@ test("a rack is as well as the worst of its devices in service", () => {
 });
 
 test("power stands as high as its share of the budget, or of the most a rack draws", () => {
-  const read = (rack_id: number, power_watts: number, inlet_c: number) => ({ rack_id, status: "active", drift_count: 0, height_u: 1, observed: { power_state: "on", power_watts, inlet_c } }) as unknown as S["Device"];
+  const read = (rack_id: number, power_watts: number, inlet_c: number) => ({ rack_id, status: "active", drift_count: 0, height_u: 1, nodes: [], observed: { power_state: "on", power_watts, inlet_c } }) as unknown as S["Device"];
   const stats = rackStats([read(1, 4000, 20), read(2, 9500, 25), read(3, 12000, 40)]);
   const of = (budgets: (number | null)[]) => budgets.map((power_budget_w, i) => ({ ...rack(i + 1, "active"), power_budget_w }) as S["Rack"]);
   const gauges = (racks: S["Rack"][]) => racks.map((r) => look("power", r, stats.get(r.id), [], scaleOf("power", racks, stats)));
@@ -110,8 +110,10 @@ test.each(paints)("painted by %s, the racks look as the picture of the plan has 
 });
 
 // And each device in its rack has the same colour in both.
-test.each(["health", "status", "drift"] as const)("painted by %s, a device has the colour it has in the picture", (paint) => {
-  const tints = (cases.devices as unknown as S["Device"][]).map((d) => deviceTint(paint, d, [], 1).replace(/^var\(--(\w+?)(-dot)?\)$/, "$1"));
+test.each(["health", "status", "drift", "cluster"] as const)("painted by %s, a device has the colour it has in the picture", (paint) => {
+  // The two greys of the cabinet that are no light's are named for what they say.
+  const named = (css: string) => ({ "var(--ink-2)": "aside", "var(--line-2)": "bare" })[css] ?? css.replace(/^var\(--(\w+?)(-dot)?\)$/, "$1");
+  const tints = (cases.devices as unknown as S["Device"][]).map((d) => named(deviceTint(paint, d, [], 1)));
   expect(tints).toEqual(cases.tints[paint]);
 });
 

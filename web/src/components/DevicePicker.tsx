@@ -20,6 +20,7 @@ export function DevicePicker({
   placeholder,
   invalid,
   clearable,
+  openNow,
   className = "",
 }: {
   id?: string;
@@ -30,10 +31,12 @@ export function DevicePicker({
   placeholder?: string;
   invalid?: boolean;
   clearable?: boolean;
+  // openNow opens the list with the form, where picking a device is all the form was opened for.
+  openNow?: boolean;
   className?: string;
 }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!openNow);
   const [text, setText] = useState("");
   const [active, setActive] = useState(0);
   const q = useDebounced(text.trim(), 150);

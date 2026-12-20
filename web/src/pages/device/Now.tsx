@@ -3,12 +3,13 @@
 // GPU, a scale with its limits for the air.
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Warm } from "../../components/Mini";
+import { NodeDot, NodeReason } from "../../components/NodeState";
 import { ago, useT } from "../../i18n";
 import { faultLine, issuePath } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
@@ -63,6 +64,40 @@ function Issues() {
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+// Nodes is what the clusters say of the device: a line for each, with its state, why, who said so
+// and since when. One that stopped answering says what it said last, and when that was.
+function Nodes() {
+  const ctx = useT();
+  const { t } = ctx;
+  const { device: d } = useDevice();
+  const { hash } = useLocation();
+  const list = useRef<HTMLUListElement>(null);
+  // A fault a cluster reported leads here.
+  useEffect(() => {
+    if (hash === "#nodes") list.current?.scrollIntoView({ block: "center" });
+  }, [hash]);
+  if (d.nodes.length === 0) return null;
+  return (
+    <ul ref={list} id="nodes" className="border-t border-line-soft" aria-label={t("detail.nodes")}>
+      {d.nodes.map((n) => (
+        <li key={`${n.cluster_id} ${n.node}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line-soft px-5 py-3 first:border-t-0">
+          <NodeDot state={n.state} />
+          <span className="min-w-0 flex-1">
+            <Link to={`/clusters?cluster=${n.cluster_id}&q=${encodeURIComponent(n.node)}`} className="font-medium hover:underline">
+              {n.cluster}
+            </Link>
+            {/* The node has a name of its own only where it is not the device's. */}
+            {n.node !== d.name && <span className="ml-2 text-ink-3">{t("detail.node.as", { node: n.node })}</span>}
+            <span className={`ml-2 ${n.stale ? "text-ink-2" : n.state === "down" ? "text-bad" : n.state === "firing" ? "text-warn" : ""}`}>{t(`node.state.${n.state}`)}</span>
+            <NodeReason node={n} className="ml-2 text-ink-2 max-sm:ml-0 max-sm:block" />
+          </span>
+          <span className="flex-none text-ink-3">{n.stale ? <span className="text-warn">{t("detail.node.stale", { at: ago(ctx, n.answered_at) })}</span> : <Since at={n.since} />}</span>
+        </li>
+      ))}
     </ul>
   );
 }
@@ -257,7 +292,7 @@ export function Now() {
   // One that never answered had none.
   const silent = [o.reading_stale && "SSH", o.power_stale && "BMC", o.snmp_stale && "SNMP"].filter(Boolean).join(", ");
   const seen = { ssh: o.ssh_seen_at, bmc: o.bmc_seen_at, snmp: o.snmp_seen_at };
-  if (cells.length === 0 && d.issues.length === 0 && !silent) return null;
+  if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent) return null;
   return (
     <section className="panel mb-4 overflow-hidden">
       <div className="pane-head flex-wrap gap-x-4 gap-y-0">
@@ -268,6 +303,7 @@ export function Now() {
         </span>
       </div>
       <Issues />
+      <Nodes />
       {/* Cells of one ruled grid: each draws the line at its right and its foot, and the last ones'
           fall outside the pane and are cut. */}
       <ul hidden={cells.length === 0} className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-12">

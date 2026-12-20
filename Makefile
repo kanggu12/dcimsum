@@ -43,7 +43,7 @@ lint:
 	GOBIN=$(CURDIR)/build/tools go install $(STATICCHECK)
 	build/tools/staticcheck ./...
 	build/tools/staticcheck -tags $(TAGS) ./...
-	shellcheck scripts/*.sh test/*.sh lab/bmc/ipmi/*.sh
+	shellcheck scripts/*.sh test/*.sh lab/bmc/ipmi/*.sh lab/slurm/*.sh
 
 # SQLite itself, which is C made into Go, goes without the race detector: it is not for the tests here to
 # look into, and takes four fifths of their time with it.

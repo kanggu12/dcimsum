@@ -22,7 +22,7 @@ var exampleTables = map[string]string{
 	"site": "sites", "room": "rooms", "room_object": "room_objects", "role": "device_roles",
 	"rack": "racks", "credential": "credentials", "access_path": "access_paths",
 	"credential_rule": "credential_rules", "device": "devices", "cable": "cables",
-	"prefix": "prefixes", "reservation": "ip_reservations",
+	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters",
 }
 
 // AddExampleItem records one thing the example created, in the write that created it.
@@ -100,7 +100,16 @@ func (s *Store) ListDeviceCredentials(ctx context.Context, q querier) ([]DeviceC
 
 // MadeByExample tells whether a device is one the example created.
 func (s *Store) MadeByExample(ctx context.Context, deviceID int64) bool {
+	return s.ofExample(ctx, "device", deviceID)
+}
+
+// MadeClusterByExample is MadeByExample for a cluster.
+func (s *Store) MadeClusterByExample(ctx context.Context, clusterID int64) bool {
+	return s.ofExample(ctx, "cluster", clusterID)
+}
+
+func (s *Store) ofExample(ctx context.Context, entity string, id int64) bool {
 	var yes bool
-	err := s.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM example_items WHERE entity = 'device' AND id = ?)", deviceID).Scan(&yes)
+	err := s.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM example_items WHERE entity = ? AND id = ?)", entity, id).Scan(&yes)
 	return err == nil && yes
 }
