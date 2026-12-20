@@ -26,7 +26,7 @@ does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes thr
   many, and the devices unlike the others of their role and model.
 - Cables recorded from LLDP and the MAC tables of switches, or by hand, with a diagram of them by switch and rack.
 - Readings of load, memory, disks, GPUs, network, power and temperatures for up to 180 days, and `/metrics` for
-  Prometheus.
+  Prometheus, with the units and the power limit of every rack.
 - Issues found in what was collected, sent to webhooks, Slack, Microsoft Teams and mail, with maintenance windows.
 - Power control through the BMC, for one device or many: on, shut down, restart, force off, force restart, the next
   boot device and the identify light. Each order says what the BMC showed afterwards.
@@ -43,4 +43,5 @@ does](https://github.com/kanggu12/dcimsum/blob/v0.1.0/docs/features.md) goes thr
 - A setup in the browser or the terminal, pages in English and Korean that need no internet access, and an example data
   center to try.
 - Archives for Linux on x64 and arm64, an install script that can be followed by `dcimsum service install` for systemd, a
-  container image, a Docker Compose file, a Helm chart and a Grafana dashboard.
+  container image, a Docker Compose file, a Helm chart and a Grafana dashboard. Archives, image and chart have signed
+  build records, which `gh attestation verify` checks.

@@ -57,7 +57,7 @@ docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12
 docker logs dcimsum
 ```
 
-In Kubernetes, with Helm:
+`docker compose up -d` with [compose.yaml](compose.yaml) does the same. In Kubernetes, with Helm:
 
 ```bash
 helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.1.0

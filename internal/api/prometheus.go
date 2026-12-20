@@ -214,7 +214,13 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		counts := c.Counts()
 		e.family("dcimsum_collections_total", "counter", "Reads of devices since the server started, by way and outcome.")
 		for _, k := range slices.SortedFunc(maps.Keys(counts), pairs) {
-			e.sample("dcimsum_collections_total", float64(counts[k]), "source", k[0], "outcome", k[1])
+			// The source is the way, named as in the time of the last read; a BMC is read in one of two
+			// protocols, which have a label of their own.
+			source := k[0]
+			if source == "redfish" || source == "ipmi" {
+				source = "bmc"
+			}
+			e.sample("dcimsum_collections_total", float64(counts[k]), "source", source, "protocol", k[0], "outcome", k[1])
 		}
 	}
 	e.family("dcimsum_alerts_waiting", "gauge", "Alerts that are still to be sent.")

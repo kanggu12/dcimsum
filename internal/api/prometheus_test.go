@@ -140,6 +140,33 @@ func TestMetricsForPrometheus(t *testing.T) {
 	}
 }
 
+// counted is a collector that has read devices.
+type counted struct{ Collector }
+
+func (counted) Counts() map[[2]string]int64 {
+	return map[[2]string]int64{{"ssh", "ok"}: 5, {"redfish", "ok"}: 3, {"ipmi", "ok"}: 2}
+}
+
+// Both protocols of a BMC count under the source that the time of the last read has for it.
+func TestCollectionsAreCountedBySource(t *testing.T) {
+	e := newEnv(t)
+	e.srv.collect = counted{}
+	b, err := e.srv.metricsText(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkExposition(t, string(b))
+	for _, want := range []string{
+		`dcimsum_collections_total{source="ssh",protocol="ssh",outcome="ok"} 5`,
+		`dcimsum_collections_total{source="bmc",protocol="redfish",outcome="ok"} 3`,
+		`dcimsum_collections_total{source="bmc",protocol="ipmi",outcome="ok"} 2`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("no %s in\n%s", want, b)
+		}
+	}
+}
+
 // checkExposition holds a text against the rules of the format that a scraper trips over: every
 // sample under its own family, and no series twice.
 func checkExposition(t *testing.T, body string) {
