@@ -271,7 +271,7 @@ export default {
     "action.take_theirs": "새 내용 불러오기",
     "action.more": "더 보기",
 
-    "status.active": "정상",
+    "status.active": "운영 중",
     "status.planned": "계획",
     "status.staged": "준비",
     "status.offline": "오프라인",

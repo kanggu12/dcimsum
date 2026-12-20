@@ -45,6 +45,8 @@ var All = []Metric{
 	{Key: "temp.cpu", Unit: "celsius", Group: "temperature"},
 	{Key: "temp.sensor", Unit: "celsius", Group: "temperature", PerPart: true},
 	{Key: "fan.speed", Unit: "", Group: "fan", PerPart: true},
+	// A BMC that gives a fan's speed as a share of its most.
+	{Key: "fan.duty", Unit: "percent", Group: "fan", PerPart: true},
 }
 
 // Lookup is the metric with a key.
@@ -134,7 +136,11 @@ func From(facts map[string]any) []Reading {
 		case "temperature":
 			add("temp.sensor", text(s["name"]), v)
 		case "fan":
-			add("fan.speed", text(s["name"]), v)
+			if text(s["unit"]) == "percent" {
+				add("fan.duty", text(s["name"]), v)
+			} else {
+				add("fan.speed", text(s["name"]), v)
+			}
 		}
 	}
 	// The ports come last: a switch with more of them than are kept still has its sensors.

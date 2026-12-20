@@ -762,7 +762,7 @@
                     "type": "value",
                     "options": {
                       "ssh": {
-                        "text": "No SSH response",
+                        "text": "SSH collection failed",
                         "index": 0
                       },
                       "bmc": {

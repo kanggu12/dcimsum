@@ -29,7 +29,7 @@ type Range = (typeof ranges)[number];
 // Every metric with a graph here, for the one question that fetches them all.
 const metrics = [
   "cpu.busy", "cpu.iowait", "load.1m", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "disk.read", "disk.write", "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power",
-  "power.draw", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed",
+  "power.draw", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
 ] as const;
 
 type Raw = S["Line"];
@@ -132,7 +132,7 @@ export function TrendsTab() {
   const warmthOf = (r: Raw): Warmth => ({ ...insideWarmth, ...told.get(r.label) });
   const fanMost = Math.max(1, ...(by.get("fan.speed") ?? []).flatMap((r) => r.avg.map((v) => v ?? 0)));
   // The fans and the temperatures stand one under the other.
-  const heatNames = nameW([...(by.get("fan.speed") ?? []).map((r) => r.label), ...heatLines.map((r) => r.label || t(`trends.line.${r.metric}`))]);
+  const heatNames = nameW([...[...(by.get("fan.speed") ?? []), ...(by.get("fan.duty") ?? [])].map((r) => r.label), ...heatLines.map((r) => r.label || t(`trends.line.${r.metric}`))]);
   const gpuRow = { name: (r: Raw) => gpuName(r.label), picked: oneGpu, onPick: setGpu };
 
   // Each measure has the kind of graph that fits what it is (Chart.tsx says which): parts of one
@@ -193,6 +193,8 @@ export function TrendsTab() {
           node: <Many key="air" {...common} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("health.inlet_warning_c", "health.inlet_critical_c", "celsius")} />,
         },
         by.has("fan.speed") && { node: <Rows key="fan" {...common} title={t("trends.fan")} raw={by.get("fan.speed")!} name={(r) => r.label} format={rpm} bare names={heatNames} shade={(v) => shadeOf("air", v / fanMost)} span={[0, fanMost]} /> },
+        // Given as a share of its most by some BMCs, which is no speed.
+        by.has("fan.duty") && { node: <Rows key="duty" {...common} title={t("trends.fan_duty")} raw={by.get("fan.duty")!} name={(r) => r.label} format={pct} bare names={heatNames} shade={(v) => shadeOf("air", v / 100)} span={[0, 100]} /> },
         // One sensor is a line of its own: a strip tells many apart, and of one it was a bar of a
         // single blue.
         heatLines.length === 1 && {

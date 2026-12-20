@@ -87,7 +87,7 @@ func TestPlainWebhook(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.bodies[0]), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["version"] != 1.0 || body["id"] != "key-1" || body["title"] != "cn001: No SSH response" || body["opened_count"] != 1.0 || len(body["ended"].([]any)) != 0 ||
+	if body["version"] != 1.0 || body["id"] != "key-1" || body["title"] != "cn001: SSH collection failed" || body["opened_count"] != 1.0 || len(body["ended"].([]any)) != 0 ||
 		body["opened"].([]any)[0].(map[string]any)["opened_at"] != "2027-03-04T05:06:00.000Z" {
 		t.Errorf("%s", r.bodies[0])
 	}
@@ -107,7 +107,7 @@ func TestSlackAndTeamsShapes(t *testing.T) {
 		}
 	}
 	var sl struct{ Text string }
-	if err := json.Unmarshal([]byte(r.bodies[0]), &sl); err != nil || sl.Text != "*Lab: cn001: No SSH response*\n*Critical*  cn001: No SSH response\n_Room A / A01, since Mar 4 05:06_\n<https://dcim.example/issues|Open dcimsum>" {
+	if err := json.Unmarshal([]byte(r.bodies[0]), &sl); err != nil || sl.Text != "*Lab: cn001: SSH collection failed*\n*Critical*  cn001: SSH collection failed\n_Room A / A01, since Mar 4 05:06_\n<https://dcim.example/issues|Open dcimsum>" {
 		t.Errorf("%v %q", err, sl.Text)
 	}
 	var te struct {
@@ -431,7 +431,7 @@ func TestMail(t *testing.T) {
 		}
 		head, body, _ := strings.Cut(letters[0], "\n\n")
 		text, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(strings.TrimSpace(body), "\n", ""))
-		if err != nil || !strings.Contains(string(text), "[심각] cn001: SSH 응답 없음") {
+		if err != nil || !strings.Contains(string(text), "[심각] cn001: SSH 수집 실패") {
 			t.Errorf("%s: %v %s", name, err, text)
 		}
 		if !strings.Contains(head, "Message-ID: <key-1@example.com>") || !strings.Contains(head, "Auto-Submitted: auto-generated") || !strings.Contains(head, "\"Bee\" <b@example.com>") {
@@ -439,7 +439,7 @@ func TestMail(t *testing.T) {
 		}
 		for _, l := range strings.Split(head, "\n") {
 			if v, ok := strings.CutPrefix(l, "Subject: "); ok {
-				if got, err := new(mime.WordDecoder).DecodeHeader(v); err != nil || got != "[Lab] cn001: SSH 응답 없음" {
+				if got, err := new(mime.WordDecoder).DecodeHeader(v); err != nil || got != "[Lab] cn001: SSH 수집 실패" {
 					t.Errorf("%s: subject %q %v", name, got, err)
 				}
 			}

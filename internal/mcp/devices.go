@@ -341,7 +341,7 @@ func runRows(runs []run) []runRow {
 
 type metricsInput struct {
 	Scope
-	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, power.draw, temp.inlet, temp.cpu, temp.sensor, fan.speed."`
+	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, power.draw, temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty."`
 	Hours   float64  `json:"hours,omitempty" minimum:"0" maximum:"87600" default:"24" doc:"The last so many hours."`
 	From    string   `json:"from,omitempty" doc:"The start instead of hours, as 2026-12-01T18:00:00Z, 2026-12-01 or 7d."`
 	To      string   `json:"to,omitempty" doc:"The end; now when left out."`

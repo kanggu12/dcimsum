@@ -15,7 +15,7 @@ import (
 // faultNames are the kinds of fault, by language.
 var faultNames = map[string]map[string]string{
 	"en": {
-		"ssh": "No SSH response", "bmc": "BMC collection failed", "snmp": "No SNMP response", "power_off": "Powered off", "drive": "Disk fault",
+		"ssh": "SSH collection failed", "bmc": "BMC collection failed", "snmp": "No SNMP response", "power_off": "Powered off", "drive": "Disk fault",
 		"array": "RAID degraded", "raid_controller": "RAID controller fault", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
 		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "memory": "Low memory",
@@ -23,7 +23,7 @@ var faultNames = map[string]map[string]string{
 		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert",
 	},
 	"ko": {
-		"ssh": "SSH 응답 없음", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
+		"ssh": "SSH 수집 실패", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
 		"array": "RAID 이상", "raid_controller": "RAID 컨트롤러 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",

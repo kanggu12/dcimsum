@@ -17,6 +17,7 @@ func TestFromGivesKnownMetrics(t *testing.T) {
 		"bmc.power_watts":     512.0, "bmc.inlet_temp_c": 24.0,
 		"bmc.sensors": []any{
 			map[string]any{"name": "Fan 1", "kind": "fan", "value": 5400.0},
+			map[string]any{"name": "Fan 2", "kind": "fan", "unit": "percent", "value": 45.0},
 			map[string]any{"name": "CPU1 Temp", "kind": "temperature", "value": 55.0},
 			map[string]any{"name": "12V", "kind": "voltage", "value": 12.1},
 			map[string]any{"name": "No reading", "kind": "temperature", "value": nil},
@@ -29,13 +30,13 @@ func TestFromGivesKnownMetrics(t *testing.T) {
 		}
 		got[r.Series] = r.Value
 	}
-	for s, v := range map[Series]float64{{"memory.used", ""}: 75, {"filesystem.used", "/"}: 90, {"gpu.memory", "3"}: 25, {"gpu.busy", "3"}: 99, {"net.tx", "eno1"}: 20, {"fan.speed", "Fan 1"}: 5400, {"temp.sensor", "CPU1 Temp"}: 55, {"power.draw", ""}: 512} {
+	for s, v := range map[Series]float64{{"memory.used", ""}: 75, {"filesystem.used", "/"}: 90, {"gpu.memory", "3"}: 25, {"gpu.busy", "3"}: 99, {"net.tx", "eno1"}: 20, {"fan.speed", "Fan 1"}: 5400, {"fan.duty", "Fan 2"}: 45, {"temp.sensor", "CPU1 Temp"}: 55, {"power.draw", ""}: 512} {
 		if got[s] != v {
 			t.Errorf("%v is %v, want %v", s, got[s], v)
 		}
 	}
 	// A machine with no swap has no share of it in use, and a voltage is not kept.
-	if _, ok := got[Series{"memory.swap", ""}]; ok || len(got) != 18 {
+	if _, ok := got[Series{"memory.swap", ""}]; ok || len(got) != 19 {
 		t.Errorf("%d readings: %v", len(got), got)
 	}
 }

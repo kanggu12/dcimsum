@@ -142,8 +142,8 @@ export const looks: Record<string, Look> = {
   "net.traffic": {
     hide: ["rx_bytes_per_sec", "tx_bytes_per_sec"],
     extra: [
-      { key: "rx", after: "name", numeric: true, label: (t) => t("now.in"), cell: (r) => <Speed v={r.rx_bytes_per_sec} />, sort: (r) => num(r.rx_bytes_per_sec) ?? -1 },
-      { key: "tx", after: "name", numeric: true, label: (t) => t("now.out"), cell: (r) => <Speed v={r.tx_bytes_per_sec} />, sort: (r) => num(r.tx_bytes_per_sec) ?? -1 },
+      { key: "rx", after: "name", numeric: true, label: (t) => t("now.in_head"), cell: (r) => <Speed v={r.rx_bytes_per_sec} />, sort: (r) => num(r.rx_bytes_per_sec) ?? -1 },
+      { key: "tx", after: "name", numeric: true, label: (t) => t("now.out_head"), cell: (r) => <Speed v={r.tx_bytes_per_sec} />, sort: (r) => num(r.tx_bytes_per_sec) ?? -1 },
     ],
   },
   "memory.dimms": { none: (r) => !num(r.size_bytes) },

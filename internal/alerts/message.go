@@ -255,7 +255,7 @@ func (f *Fault) line(lang string, zone *time.Location) line {
 	return line{Level: levelNames[lang][f.Level], What: what, Where: joined(place(f.Room, f.Rack), when(lang, f.OpenedAt, f.EndedAt, zone))}
 }
 
-// line is many faults of one kind: "No SSH response: 24 devices (cn001, cn002 and 22 more)".
+// line is many faults of one kind: "SSH collection failed: 24 devices (cn001, cn002 and 22 more)".
 func (g *group) line(lang string, zone *time.Location) line {
 	const named = 6
 	names := g.devices()
