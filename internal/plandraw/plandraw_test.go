@@ -193,6 +193,33 @@ func TestDraw(t *testing.T) {
 }
 
 // The picture under the plan goes into the file, which then needs nothing beside it.
+// A wall drawn inside the room is open where a door is in it, and whole without one.
+func TestDoorOpensAnInnerWall(t *testing.T) {
+	put := func(kind string, x, y, w, d, turn int64) model.RoomObject {
+		return model.RoomObject{RoomObjectInput: model.RoomObjectInput{Kind: kind, XMM: x, YMM: y, WMM: w, DMM: d, Rotation: turn}}
+	}
+	count := func(objects ...model.RoomObject) int {
+		svg := Draw(Plan{Room: &model.Room{RoomInput: model.RoomInput{Name: "R", WidthMM: 9000, DepthMM: 6000, TileMM: 600}}, Objects: objects})
+		return strings.Count(string(svg), `fill="`+paper+`"`)
+	}
+	level, upright := put("wall", 1000, 3000, 6000, 150, 0), put("wall", 4000, 1000, 150, 4000, 0)
+	for _, c := range []struct {
+		name string
+		in   []model.RoomObject
+		more int
+	}{
+		{"over it", []model.RoomObject{level, put("door", 2000, 2100, 900, 900, 0)}, 1},
+		{"under it, drawn first", []model.RoomObject{put("door", 2000, 3150, 900, 900, 180), level}, 1},
+		{"beside an upright one", []model.RoomObject{upright, put("door", 4150, 2000, 900, 900, 90)}, 1},
+		{"out on the floor", []model.RoomObject{level, put("door", 2000, 1000, 900, 900, 0)}, 0},
+		{"past its end", []model.RoomObject{level, put("door", 7500, 2100, 900, 900, 0)}, 0},
+	} {
+		if got := count(c.in...) - count(); got != c.more {
+			t.Errorf("a door %s: %d openings, want %d", c.name, got, c.more)
+		}
+	}
+}
+
 func TestDrawWithPicture(t *testing.T) {
 	p := hall()
 	p.Room.Picture = &model.RoomPicture{RoomPictureInput: model.RoomPictureInput{XMM: -600, YMM: 0, WidthMM: 4000, Opacity: 40}, Type: "image/png", WPx: 200, HPx: 100}

@@ -41,7 +41,7 @@ const (
 // words are the drawing's own words.
 var words = map[string]map[string]string{
 	"en": {"front": "Front", "rear": "Rear", "used": "%d of %d U used", "unitless": "In the rack without a unit"},
-	"ko": {"front": "앞면", "rear": "뒷면", "used": "%[2]dU 중 %[1]dU 사용", "unitless": "유닛 없이 랙에 있는 장비"},
+	"ko": {"front": "앞면", "rear": "뒷면", "used": "%[2]dU 중 %[1]dU 사용", "unitless": "랙 유닛을 차지하지 않는 장비(0U)"},
 }
 
 // plate is a device as drawn on a face: its units, and the part of the width it takes, as a

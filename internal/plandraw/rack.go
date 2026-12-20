@@ -383,5 +383,30 @@ func (p *page) walls(r *model.Room, objects []model.RoomObject, w, d float64) fl
 	return t
 }
 
+// openings opens a wall drawn inside the room where a door's front edge lies on it.
+func (p *page) openings(w *model.RoomObject, objects []model.RoomObject) {
+	f := foot(w.XMM, w.YMM, w.WMM, w.DMM, w.Rotation)
+	level := f.w >= f.d
+	for i := range objects {
+		o := &objects[i]
+		if o.Kind != "door" || (o.Rotation%180 == 0) != level {
+			continue
+		}
+		b := foot(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation)
+		front := map[int]float64{0: b.y + b.d, 90: b.x, 180: b.y, 270: b.x + b.w}[int(o.Rotation)]
+		if level {
+			from, to := math.Max(b.x, f.x), math.Min(b.x+b.w, f.x+f.w)
+			if front >= f.y-60 && front <= f.y+f.d+60 && to-from >= 1 {
+				p.rect(box{p.x(from), p.y(f.y) - 1, (to - from) * p.s, f.d*p.s + 2}, paper, "none", "")
+			}
+			continue
+		}
+		from, to := math.Max(b.y, f.y), math.Min(b.y+b.d, f.y+f.d)
+		if front >= f.x-60 && front <= f.x+f.w+60 && to-from >= 1 {
+			p.rect(box{p.x(f.x) - 1, p.y(from), f.w*p.s + 2, (to - from) * p.s}, paper, "none", "")
+		}
+	}
+}
+
 // wall is how thick the room's walls are drawn.
 func (p *page) wall() float64 { return math.Max(4, math.Min(12, 130*p.s)) }

@@ -27,7 +27,7 @@ func TestPlanAsPicture(t *testing.T) {
 		t.Errorf("policy %q", got)
 	}
 	svg := string(r.raw)
-	for _, want := range []string{"서버룸 A/1", ">A01<", "U 사용", "&lt;script&gt;"} {
+	for _, want := range []string{"서버룸 A/1", ">A01<", "공간 사용률", "&lt;script&gt;"} {
 		if !strings.Contains(svg, want) {
 			t.Errorf("the picture has no %q", want)
 		}

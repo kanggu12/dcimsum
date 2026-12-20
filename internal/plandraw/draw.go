@@ -169,6 +169,7 @@ func Draw(in Plan) []byte {
 		name  func()
 	}
 	var things []thing
+	walls := 0
 	p.floor = box{p.x0, p.y0, floorW, floorD}
 	for i := range in.Objects {
 		o := &in.Objects[i]
@@ -187,6 +188,12 @@ func Draw(in Plan) []byte {
 		if o.Kind == "tray" {
 			b := foot(o.XMM, o.YMM, o.WMM, o.DMM, o.Rotation)
 			p.trays = append(p.trays, box{p.x(b.x), p.y(b.y), b.w * s, b.d * s})
+		}
+		if o.Kind == "wall" {
+			// Under the doors in it, and open where they are.
+			things = slices.Insert(things, walls, thing{level, func() { p.object(o); p.openings(o, in.Objects) }, func() { p.objectName(o) }})
+			walls++
+			continue
 		}
 		things = append(things, thing{level, func() { p.object(o) }, func() { p.objectName(o) }})
 	}

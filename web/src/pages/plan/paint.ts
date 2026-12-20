@@ -169,6 +169,14 @@ export type Look = { mark?: string; half?: boolean; dashes?: boolean; ring?: boo
 export const levels = (l: Look) => ({ base: Math.min(l.gauge ?? 0, l.plain ? 1 : FULL), over: l.plain ? 0 : Math.max(0, (l.gauge ?? 0) - FULL) });
 
 export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null = null, heat: Heat = usualHeat): Look {
+  const l = painted(paint, rack, s, roles, scale, heat);
+  // A planned rack with nothing to be painted by is the dashed outline of a plan whatever the room
+  // is painted by: by power or by role it was drawn like one that stands there empty.
+  const bare = ["empty", "unknown", "none"].includes(l.key);
+  return bare && paint !== "health" && rackState(rack.status, s?.worst) === "planned" ? { key: "planned", dashed: true, note: l.note } : l;
+}
+
+function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null, heat: Heat): Look {
   switch (paint) {
     case "health": {
       const key = rackHealth(rack.status, s);
@@ -339,6 +347,7 @@ export function legend(
       ];
       break;
   }
+  if (paint !== "health" && paint !== "status") rows.splice(-1, 0, { key: "planned", label: t("status.planned"), dashed: true });
   return rows.map((r) => ({ ...r, count: counts.get(r.key) ?? 0 })).filter((r) => r.count > 0);
 }
 

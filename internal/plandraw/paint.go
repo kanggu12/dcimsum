@@ -250,8 +250,27 @@ func scaleOf(racks []model.Rack, of map[int64]*stats) *scale {
 	return &out
 }
 
-// lookOf is how one rack is drawn when racks are painted by paint.
+// rackState is the status a rack shows: the worst of its devices, or its own where that is trouble
+// and worse.
+func rackState(own string, s *stats) string {
+	if s == nil || rank(own) <= rank("offline") && rank(own) < rank(s.worst) {
+		return own
+	}
+	return s.worst
+}
+
+// lookOf is how one rack is drawn when racks are painted by paint. A planned one with nothing to be
+// painted by is the dashed outline of a plan whatever that is.
 func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc *scale, heat Heat) look {
+	l := byPaint(paint, r, s, roles, sc, heat)
+	bare := l.Key == "empty" || l.Key == "unknown" || l.Key == "none"
+	if bare && paint != "health" && rackState(r.Status, s) == "planned" {
+		return look{Key: "planned", Dashed: true, Note: l.Note}
+	}
+	return l
+}
+
+func byPaint(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc *scale, heat Heat) look {
 	light := func(l look, key, note, tone string) look {
 		l.Key, l.Note, l.Tone = key, note, tone
 		return l
@@ -352,10 +371,7 @@ func lookOf(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc 
 	if s == nil && r.Status == "active" {
 		return look{Key: "empty"}
 	}
-	status := r.Status
-	if s != nil && !(rank(r.Status) <= rank("offline") && rank(r.Status) < rank(s.worst)) {
-		status = s.worst
-	}
+	status := rackState(r.Status, s)
 	note := ""
 	if s != nil && s.failed > 0 {
 		note = strconv.Itoa(s.failed)
@@ -438,6 +454,9 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 		for _, s := range model.WorstFirst {
 			add(s, w["status."+s], 0)
 		}
+	}
+	if slices.Contains([]string{"role", "power", "temp", "drift", "fill"}, paint) {
+		add("planned", w["status.planned"], 0)
 	}
 	add("empty", w["plan.paint.empty"], 0)
 	return out
