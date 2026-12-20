@@ -1536,8 +1536,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   useEffect(() => {
     // A slider takes the arrows alone, which theirs says.
     const typing = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input:not([type=range]), textarea, [contenteditable], [role=listbox]");
-    // Where the arrows are the control's own: the side panel, a menu, a field of choices.
-    const theirs = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]");
+    // Where the arrows are the control's own: the side panel, a menu, a field of choices, and what
+    // any of them has opened, which hangs at the end of the page and not under its button.
+    const theirs = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.(".drop, aside, select, [role=combobox], [role=menu], [aria-haspopup], [aria-expanded=true]");
     const overlay = () => !!document.querySelector('[aria-modal="true"]');
     const down = (e: KeyboardEvent) => {
       if (overlay()) return;
@@ -1695,8 +1696,8 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       }
       const arrows: Record<string, [number, number]> = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] };
       const a = arrows[k];
-      // Not from a field of choices, which they open.
-      if (a && selected.size && !(e.target as HTMLElement)?.closest?.("[aria-haspopup], [role=menu]")) {
+      // Not from a field of choices, which they open, nor in what it has opened.
+      if (a && selected.size && !(e.target as HTMLElement)?.closest?.(".drop, [aria-haspopup], [role=menu]")) {
         e.preventDefault();
         // Arrows step half a tile; with Shift two tiles, and with Alt 10 mm, for what does not sit
         // on the grid.

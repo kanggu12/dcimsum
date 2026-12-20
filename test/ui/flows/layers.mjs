@@ -1,7 +1,7 @@
 // Sheets, dialogs and the search over the page: where the keyboard is when one opens, that Tab
 // stays in it, where the keyboard goes after it closes, and which one Escape closes. Lists of a
 // combo close when the keyboard leaves them, also the ones put at the end of <body>.
-import { device, focusInfo, sleep } from "./lib.mjs";
+import { device, focusInfo, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -319,5 +319,38 @@ export default async function (t) {
     }
     await t.check("Tab stays in the device search", out === 0, `${out} of 3 presses left it; focus ${(await focusInfo(page)).desc}`);
     await page.keyboard.press("Escape");
+  });
+
+  // What a button of the plan opens hangs at the end of the page: the arrows in it are its own, and
+  // not those that move a picked rack or go to the next one.
+  await t.step("panels of the plan", async () => {
+    const racks = (await api.get(`/racks?room_id=${rooms[0].id}`)).items;
+    const [first, second] = [racks.find((r) => r.name === "RK00"), racks.find((r) => r.name === "RK01")];
+    await page.goto(`${t.base}/plan/${rooms[0].id}`);
+    const it = page.locator(`[data-key="rack:${second.id}"]`);
+    await it.click();
+    const side = page.locator("aside").first();
+    await waitFor(async () => (await side.innerText()).startsWith("RK01"));
+    const open = async (name) => {
+      await page.locator("button[aria-haspopup=dialog]").filter({ hasText: name }).first().focus();
+      await page.keyboard.press("Enter");
+      await page.locator(".drop[role=dialog]").waitFor();
+    };
+    await open("Export");
+    await page.keyboard.press("ArrowLeft");
+    await sleep(300);
+    await t.check("ArrowLeft in the open Export panel does not pick another rack", (await side.innerText()).startsWith("RK01"), (await side.innerText()).slice(0, 40));
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Edit plan" }).click();
+    await sleep(500);
+    await it.click();
+    await open("Show");
+    const at = await it.boundingBox();
+    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+    await sleep(300);
+    const now = await it.boundingBox();
+    await t.check("the arrows in the open Show panel leave the picked rack where it is", Math.abs(now.x - at.x) < 1, `${at.x} to ${now.x}`);
+    await page.keyboard.press("Escape");
+    await t.check("and neither rack has moved", JSON.stringify((await api.get(`/racks?room_id=${rooms[0].id}`)).items.filter((r) => [first.id, second.id].includes(r.id)).map((r) => r.x_mm)) === JSON.stringify([first.x_mm, second.x_mm]));
   });
 }
