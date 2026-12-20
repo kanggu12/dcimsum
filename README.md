@@ -76,20 +76,24 @@ backups and upgrades.
 Rooms are drawn to scale, with tools for rows of racks, walls, doors, cooling and power, over a picture of the building
 if there is one. The same room is there in 3D, and both are colored by health, power, inlet temperature or free space.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan-dark.png">
-  <img alt="The floor plan of a room being edited. Two rows of racks stand between two cooling units, each drawn with the devices in it, with a column, a UPS and the door of the room. The tool for racks is in hand: a third row of six racks, named C01 to C06, is being drawn with its size under it. The drawing tools are at the left, and the panel at the right holds the first name, the size of the racks, the aisle and which side the front is on." src="docs/assets/screen-plan-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-plan-dark.png">
+    <img alt="The floor plan of a room being edited. Two rows of racks stand between two cooling units, each drawn with the devices in it, with a column, a UPS and the door of the room. The tool for racks is in hand: a third row of six racks, named C01 to C06, is being drawn with its size under it. The drawing tools are at the left, and the panel at the right holds the first name, the size of the racks, the aisle and which side the front is on." src="docs/assets/screen-plan-light.png" width="100%">
+  </picture>
+</p>
 
 ### Fill the racks
 
 Front and rear, down to the drive bays. Devices are dragged to other units or sent to another rack, many at a time, and
 a move can be undone. Beside the rack are the units taken, the power drawn and the warmest inlet.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-rack-dark.png">
-  <img alt="Rack A05 from the front and the rear, each device with its drive bays, name, model and power light, and beside it the units taken, the power drawn and the warmest inlet." src="docs/assets/screen-rack-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-rack-dark.png">
+    <img alt="Rack A05 from the front and the rear, each device with its drive bays, name, model and power light, and beside it the units taken, the power drawn and the warmest inlet." src="docs/assets/screen-rack-light.png" width="100%">
+  </picture>
+</p>
 
 ### See where the record is wrong
 
@@ -97,10 +101,12 @@ Collection never overwrites what people wrote down. Where the two disagree, both
 the one that was seen goes into the record with a press, for one device or for many. Cables are compared the same way,
 from LLDP and the MAC tables of the switches.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-drift-dark.png">
-  <img alt="The Drift page with three devices: one whose cable goes to another switch port than recorded, one whose serial is another than recorded, and one that still has the host name of a template. Each row has the recorded value, the collected one, since when, and a button that updates the record." src="docs/assets/screen-drift-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-drift-dark.png">
+    <img alt="The Drift page with three devices: one whose cable goes to another switch port than recorded, one whose serial is another than recorded, and one that still has the host name of a template. Each row has the recorded value, the collected one, since when, and a button that updates the record." src="docs/assets/screen-drift-light.png" width="100%">
+  </picture>
+</p>
 
 ### Watch the machines
 
@@ -111,17 +117,13 @@ down or restarted through their BMC, one or a rack at a time, and each order end
 <p>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-device-dark.png">
-    <img alt="A GPU server now: a dial for the processors, blocks for the memory, bars for the filesystems, traffic in and out, a column and a strip of time for each GPU, watts, and a scale with the inlet temperature." src="docs/assets/screen-device-light.png" width="49%">
-  </picture>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screen-trends-dark.png">
-    <img alt="The last 24 hours of the same server: processors, load, memory with its warning line, and filesystems." src="docs/assets/screen-trends-light.png" width="49%">
+    <img alt="A GPU server now: a dial for the processors, blocks for the memory, bars for the filesystems, traffic in and out, a column and a strip of time for each GPU, watts, and a scale with the inlet temperature." src="docs/assets/screen-device-light.png" width="100%">
   </picture>
 </p>
 
 ### Connect what you have
 
-| | |
+| For | There is |
 |:---|:---|
 | **Sign-in** | Keycloak or another OpenID Connect provider, Active Directory, OpenLDAP or another LDAP directory, with [roles by group](docs/sign-in.md) |
 | **Monitoring** | `/metrics` for Prometheus, a Grafana dashboard, a health check for load balancers |
@@ -174,7 +176,7 @@ a switch and a PDU.
 
 ## Documentation
 
-| | |
+| Page | What is in it |
 |:---|:---|
 | [What dcimsum does](docs/features.md) | Every part, from the floor plan to the alerts |
 | [Installing and running](docs/install.md) | The script, Docker, Compose, Helm, systemd, HTTPS, backups, upgrades, removal |

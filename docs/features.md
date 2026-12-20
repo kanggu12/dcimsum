@@ -9,10 +9,12 @@ the example data center it offers has all of this to try.
 - [Monitoring and power](#monitoring-and-power)
 - [Data and access](#data-and-access)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screen-overview-dark.png">
-  <img alt="The overview of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health. Below, what needs a look and the open issues with the device, rack and unit of each." src="assets/screen-overview-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screen-overview-dark.png">
+    <img alt="The overview of the example data center. Along the top the devices, the power they draw, the warmest inlet and the rack space, each with its own small drawing. Under it every rack of both rooms with each device in its units, colored by health. Below, what needs a look and the open issues with the device, rack and unit of each." src="assets/screen-overview-light.png" width="100%">
+  </picture>
+</p>
 
 ## Rooms and racks
 
@@ -22,10 +24,12 @@ Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their 
 rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
 each rack, or in 3D, and colored by health, power, inlet temperature or space.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screen-plan3d-dark.png">
-  <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screen-plan3d-dark.png">
+    <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-light.png" width="100%">
+  </picture>
+</p>
 
 ### Drawing the plan
 
@@ -97,6 +101,13 @@ temperatures become issues like those of a server.
 Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180 days, each drawn in the form that
 fits it: a GPU server has a strip of time for each card. A rack adds up what its devices draw, and the front page
 shows every device of every rack by health, load, power or inlet temperature.
+
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/screen-trends-dark.png">
+    <img alt="The last 24 hours of the same server: processors, load, memory with its warning line, and filesystems." src="assets/screen-trends-light.png" width="100%">
+  </picture>
+</p>
 
 ### Issues and alerts
 

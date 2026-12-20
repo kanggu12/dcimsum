@@ -16,10 +16,12 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
 
 ## The parts
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
-  <img alt="A browser, the command line and scripts, agents and editors, and Prometheus reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="assets/how-it-works-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
+    <img alt="A browser, the command line and scripts, agents and editors, and Prometheus reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, and switches and PDUs over SNMP." src="assets/how-it-works-light.png" width="100%">
+  </picture>
+</p>
 
 dcimsum is one program, written in Go, that is the whole server: the pages, the API, collection, alerts and the
 database. It listens on one port and keeps everything in one folder. There is no second service to run, no agent to
@@ -38,10 +40,12 @@ install on the devices, and nothing is loaded from the internet.
 
 ## One read of a device
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/one-read-dark.png">
-  <img alt="Five steps. Due: every device has its own time. Credential: the first rule that fits, and only to an address an admin has set or confirmed; after three refusals it is not tried again until someone collects by hand. Identity: the host key or certificate is the one seen the first time; with another key no password is sent until an admin has looked. Read: one script over SSH, or Redfish, IPMI and SNMP, with limits of time and size; with no answer the last facts stay. Store: facts, changes and readings in one write, from which come drift, issues, pages, graphs and metrics." src="assets/one-read-light.png" width="100%">
-</picture>
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/one-read-dark.png">
+    <img alt="Five steps. Due: every device has its own time. Credential: the first rule that fits, and only to an address an admin has set or confirmed; after three refusals it is not tried again until someone collects by hand. Identity: the host key or certificate is the one seen the first time; with another key no password is sent until an admin has looked. Read: one script over SSH, or Redfish, IPMI and SNMP, with limits of time and size; with no answer the last facts stay. Store: facts, changes and readings in one write, from which come drift, issues, pages, graphs and metrics." src="assets/one-read-light.png" width="100%">
+  </picture>
+</p>
 
 1. **Due.** Every device and every way to it (SSH, BMC, SNMP) has its own time. Up to 32 of each way are read at once and
    the others wait their turn, so a thousand devices are not a thousand connections. A full read that could not reach
