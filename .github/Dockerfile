@@ -4,6 +4,10 @@
 #   docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum
 #   docker logs dcimsum        the link that sets it up
 #
+# The Dockerfile at the top of the repository makes the same image from the source, pages and all,
+# and is the one for `docker build .`. This one compiles nothing: the image of a release has the
+# very binaries of its archives in it. Their last stages are the same and are kept so.
+#
 # The bases are pinned by digest, as the actions in the workflows are by commit: a release is
 # built from what was looked at.
 

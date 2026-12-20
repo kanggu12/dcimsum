@@ -1,0 +1,19 @@
+# What the Dockerfile builds from, and nothing else: the rest of the repository, a data folder
+# made beside it and an .env file with a key in it never reach the builder.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!examples/
+!web/
+
+# Tests are not in the binary, so a change of one builds nothing again.
+**/*_test.go
+**/testdata/
+web/src/**/*.test.ts
+web/src/**/*.test.tsx
+# The packages and the pages are made in the image's own stages.
+web/node_modules/
+web/dist/
+internal/webui/dist/
