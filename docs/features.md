@@ -114,7 +114,7 @@ shows every device of every rack by health, load, power or inlet temperature.
 Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. A rack that
 loses its power is one message and not thirty, a message that does not get through is tried again for a day, and a
 maintenance window keeps a device, a rack or a room silent while someone works on it. The health and the last readings
-of every device are at `/metrics` for Prometheus.
+of every device and the units and the power limit of every rack are at `/metrics` for Prometheus.
 
 ### Power control
 

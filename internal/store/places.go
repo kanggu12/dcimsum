@@ -239,28 +239,8 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
-	// Units in use: a full-depth device takes its units on both faces, a half-depth one on one
-	// face; a unit counts as used when either face has something in it.
-	used := map[int64]int64{}
-	rows, err := q.QueryContext(ctx, `SELECT rack_id, position_u, height_u FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0`+only, args...)
+	used, err := unitsUsed(ctx, q, only, args...)
 	if err != nil {
-		return err
-	}
-	seen := map[[2]int64]bool{}
-	for rows.Next() {
-		var rack, pos, h int64
-		if err := rows.Scan(&rack, &pos, &h); err != nil {
-			rows.Close()
-			return err
-		}
-		for u := pos; u < pos+h; u++ {
-			if k := [2]int64{rack, u}; !seen[k] {
-				seen[k] = true
-				used[rack]++
-			}
-		}
-	}
-	if err := closeRows(rows); err != nil {
 		return err
 	}
 	for i := range racks {
@@ -271,6 +251,31 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].WorstHealth = ill[racks[i].ID]
 	}
 	return nil
+}
+
+// unitsUsed is how many units of each rack are in use: a full-depth device takes its units on both
+// faces, a half-depth one on one face; a unit counts as used when either face has something in it.
+func unitsUsed(ctx context.Context, q querier, only string, args ...any) (map[int64]int64, error) {
+	rows, err := q.QueryContext(ctx, `SELECT rack_id, position_u, height_u FROM devices WHERE rack_id IS NOT NULL AND position_u IS NOT NULL AND height_u > 0`+only, args...)
+	if err != nil {
+		return nil, err
+	}
+	used := map[int64]int64{}
+	seen := map[[2]int64]bool{}
+	for rows.Next() {
+		var rack, pos, h int64
+		if err := rows.Scan(&rack, &pos, &h); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		for u := pos; u < pos+h; u++ {
+			if k := [2]int64{rack, u}; !seen[k] {
+				seen[k] = true
+				used[rack]++
+			}
+		}
+	}
+	return used, closeRows(rows)
 }
 
 // worstStatuses is the worst status of the devices of each rack that has any.

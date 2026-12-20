@@ -7,14 +7,16 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
-// Reads for /metrics: every device in one pass, and the few numbers about the server itself.
+// Reads for /metrics: every device in one pass, every rack, and the few numbers about the server
+// itself.
 
 // DeviceMetrics is a device as /metrics gives it. A reading is nil when there is none, and when
 // the way it comes by failed the last time or is a day old: a graph of a machine that is gone
 // would otherwise go on as a straight line at its last value.
 type DeviceMetrics struct {
-	ID                             int64
-	Name, Kind, Status, Room, Rack string
+	ID                 int64
+	Name, Kind, Status string
+	Site, Room, Rack   string
 	// Health is ok, warning, critical or unknown, as the lists show it; Issues counts the open
 	// faults, acknowledged or not.
 	Health                 string
@@ -48,9 +50,10 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
+	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(s.name, ''), ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
 		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, n.cpu_temp, n.gpu_busy, n.gpu_memory, n.gpu_temp, n.power_watts, n.inlet_temp
-		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id ORDER BY d.name`)
+		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id
+		LEFT JOIN sites s ON s.id = m.site_id ORDER BY d.name`)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +63,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	for rows.Next() {
 		var d DeviceMetrics
 		var ssh, bmc bool
-		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Status, &d.Room, &d.Rack, &d.SSHSeenAt, &d.BMCSeenAt, &d.SNMPSeenAt, &ssh, &bmc,
+		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Status, &d.Site, &d.Room, &d.Rack, &d.SSHSeenAt, &d.BMCSeenAt, &d.SNMPSeenAt, &ssh, &bmc,
 			&d.CPUBusy, &d.Load, &d.Memory, &d.Disk, &d.CPUTemp, &d.GPUBusy, &d.GPUMemory, &d.GPUTemp, &d.Watts, &d.InletC); err != nil {
 			rows.Close()
 			return nil, err
@@ -82,6 +85,40 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 		}
 		d.Health = health.Worst(levels, recent(d.SSHSeenAt) || recent(d.BMCSeenAt) || recent(d.SNMPSeenAt), d.Status == "failed")
 		out = append(out, d)
+	}
+	return out, closeRows(rows)
+}
+
+// RackMetrics is a rack as /metrics gives it.
+type RackMetrics struct {
+	Site, Room, Rack string
+	// LimitW is the power it may draw, nil when nobody has said.
+	LimitW *int64
+	// Units is its height and Used how many of them are in use, counted as the rack list does.
+	Units, Used int64
+}
+
+// AllRackMetrics is every rack for /metrics, by site, room and name.
+func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, error) {
+	used, err := unitsUsed(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT r.id, s.name, m.name, r.name, r.power_budget_w, r.height_u
+		FROM racks r JOIN rooms m ON m.id = r.room_id JOIN sites s ON s.id = m.site_id ORDER BY s.name, m.name, r.name`)
+	if err != nil {
+		return nil, err
+	}
+	out := []RackMetrics{}
+	for rows.Next() {
+		var id int64
+		var r RackMetrics
+		if err := rows.Scan(&id, &r.Site, &r.Room, &r.Rack, &r.LimitW, &r.Units); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		r.Used = used[id]
+		out = append(out, r)
 	}
 	return out, closeRows(rows)
 }

@@ -23,8 +23,8 @@ type Counter interface {
 	Counts() map[[2]string]int64
 }
 
-// Metrics is /metrics: how the devices are and what they last read, and the server's own state,
-// in the text format of Prometheus. It is not under /api as its path is one that every such
+// Metrics is /metrics: how the devices are and what they last read, how full the racks are, and
+// the server's own state, in the text format of Prometheus. It is not under /api as its path is one that every such
 // server has, and it takes an API token and nothing else: the one who asks is a program, and a
 // browser that is signed in has the pages.
 func (s *Server) Metrics() http.Handler {
@@ -118,20 +118,25 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	racks, err := s.store.AllRackMetrics(ctx, s.store.Read())
+	if err != nil {
+		return nil, err
+	}
 	own, err := s.store.GetServerMetrics(ctx, s.store.Read())
 	if err != nil {
 		return nil, err
 	}
-	// About 600 bytes a device, so that a large site does not grow the buffer a dozen times.
-	e := &exposition{b: make([]byte, 0, 4096+700*len(devices))}
+	// About 600 bytes a device and 250 a rack, so that a large site does not grow the buffer a
+	// dozen times.
+	e := &exposition{b: make([]byte, 0, 4096+700*len(devices)+300*len(racks))}
 
 	// Where a device is stands in one metric of its own: in the labels of every other, a device
 	// moved to another rack would end all of its series and begin new ones. A query joins them:
-	// dcimsum_device_power_watts * on (device) group_left (rack) dcimsum_device_info
+	// dcimsum_device_power_watts * on (device) group_left (site, room, rack) dcimsum_device_info
 	e.family("dcimsum_device_info", "gauge", "A device, with where it is. Always 1.")
 	for i := range devices {
 		d := &devices[i]
-		e.sample("dcimsum_device_info", 1, "device", d.Name, "id", strconv.FormatInt(d.ID, 10), "kind", d.Kind, "status", d.Status, "room", d.Room, "rack", d.Rack)
+		e.sample("dcimsum_device_info", 1, "device", d.Name, "id", strconv.FormatInt(d.ID, 10), "kind", d.Kind, "status", d.Status, "site", d.Site, "room", d.Room, "rack", d.Rack)
 	}
 	e.family("dcimsum_device_health", "gauge", "How a device is: 0 healthy, 1 warning, 2 critical, -1 not known.")
 	for i := range devices {
@@ -178,6 +183,24 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 				e.sample(name, *v/g.scale, "device", devices[i].Name)
 			}
 		}
+	}
+
+	// A room is named once in its site and a rack once in its room, so a rack is all three.
+	e.family("dcimsum_rack_power_limit_watts", "gauge", "Power a rack may draw, for the racks that have a limit.")
+	for i := range racks {
+		if r := &racks[i]; r.LimitW != nil {
+			e.sample("dcimsum_rack_power_limit_watts", float64(*r.LimitW), "site", r.Site, "room", r.Room, "rack", r.Rack)
+		}
+	}
+	e.family("dcimsum_rack_units", "gauge", "Height of a rack in units.")
+	for i := range racks {
+		r := &racks[i]
+		e.sample("dcimsum_rack_units", float64(r.Units), "site", r.Site, "room", r.Room, "rack", r.Rack)
+	}
+	e.family("dcimsum_rack_units_used", "gauge", "Units of a rack that have a device in them, on either face.")
+	for i := range racks {
+		r := &racks[i]
+		e.sample("dcimsum_rack_units_used", float64(r.Used), "site", r.Site, "room", r.Room, "rack", r.Rack)
 	}
 
 	e.family("dcimsum_issues", "gauge", "Open issues by kind and level.")

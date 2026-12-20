@@ -219,8 +219,9 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
 
 ## Prometheus
 
-`/metrics` has the health, the open issues and the last readings of every device, and the state of the server itself,
-in Prometheus' text format. It takes an API token with the role viewer, made on the Account page:
+`/metrics` has the health, the open issues and the last readings of every device, the height, the units in use and the
+power limit of every rack, and the state of the server itself, in Prometheus' text format. It takes an API token with
+the role viewer, made on the Account page:
 
 ```yaml
 scrape_configs:
@@ -234,11 +235,19 @@ scrape_configs:
 ```
 
 A reading is left out once the device did not answer the last time or the reading is a day old, so a graph ends where
-the machine stopped answering. `dcimsum_device_info` names the room, the rack and the kind of each device:
+the machine stopped answering. `dcimsum_device_info` names the site, the room, the rack and the kind of each device,
+and the metrics of a rack have the same three names:
 
 ```promql
 # The power of each rack, in kilowatts.
-sum by (room, rack) (dcimsum_device_power_watts * on (device) group_left (room, rack) dcimsum_device_info) / 1000
+sum by (site, room, rack) (dcimsum_device_power_watts * on (device) group_left (site, room, rack) dcimsum_device_info) / 1000
+
+# The same as a share of the power the rack may draw.
+sum by (site, room, rack) (dcimsum_device_power_watts * on (device) group_left (site, room, rack) dcimsum_device_info)
+  / on (site, room, rack) dcimsum_rack_power_limit_watts
+
+# The units of each rack that are free.
+dcimsum_rack_units - dcimsum_rack_units_used
 ```
 
 ## MCP clients

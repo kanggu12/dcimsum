@@ -48,6 +48,19 @@ func TestMetricsForPrometheus(t *testing.T) {
 	dev = int64(a.do("POST", "/devices", map[string]any{"name": "leaf-1", "kind": "switch", "host_ip": "192.0.2.3", "snmp_enabled": true}).want(t, 201).body["id"].(float64))
 	run("snmp", "ok", "", map[string]any{"uptime.seconds": 5})
 	dev = id
+	// A room and a rack of the same names in another site, this rack with a power limit. Two
+	// devices of half depth share a unit, one on each face, and a third takes two units.
+	a.do("POST", "/sites", map[string]any{"name": "Annex"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 2, "name": `Hall "A"`, "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 2, "name": "A01", "x_mm": 0, "y_mm": 0, "height_u": 24, "power_budget_w": 6000}).want(t, 201)
+	for _, d := range []map[string]any{
+		{"name": "front-half", "position_u": 3, "face": "front", "full_depth": false},
+		{"name": "rear-half", "position_u": 3, "face": "rear", "full_depth": false},
+		{"name": "two-units", "position_u": 10, "height_u": 2},
+	} {
+		d["kind"], d["rack_id"] = "server", 2
+		a.do("POST", "/devices", d).want(t, 201)
+	}
 
 	ts := httptest.NewServer(e.srv.Metrics())
 	defer ts.Close()
@@ -85,7 +98,11 @@ func TestMetricsForPrometheus(t *testing.T) {
 		t.Fatalf("%d %v %s", code, h, body)
 	}
 	for _, l := range []string{
-		`dcimsum_device_info{device="node-1",id="1",kind="server",status="active",room="Hall \"A\"",rack="A01"} 1`,
+		`dcimsum_device_info{device="node-1",id="1",kind="server",status="active",site="Main",room="Hall \"A\"",rack="A01"} 1`,
+		`dcimsum_device_info{device="never-read",id="2",kind="server",status="active",site="",room="",rack=""} 1`,
+		`dcimsum_rack_units{site="Main",room="Hall \"A\"",rack="A01"} 42`, `dcimsum_rack_units_used{site="Main",room="Hall \"A\"",rack="A01"} 1`,
+		`dcimsum_rack_power_limit_watts{site="Annex",room="Hall \"A\"",rack="A01"} 6000`,
+		`dcimsum_rack_units{site="Annex",room="Hall \"A\"",rack="A01"} 24`, `dcimsum_rack_units_used{site="Annex",room="Hall \"A\"",rack="A01"} 3`,
 		`dcimsum_device_health{device="node-1"} 1`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 1`,
 		`dcimsum_device_power_watts{device="node-1"} 412.5`, `dcimsum_device_inlet_temperature_celsius{device="node-1"} 34`,
 		`dcimsum_device_cpu_usage_ratio{device="node-1"} 0.31`, `dcimsum_device_load1{device="node-1"} 2.5`,
@@ -96,6 +113,14 @@ func TestMetricsForPrometheus(t *testing.T) {
 		}
 	}
 	checkExposition(t, body)
+	// A rack nobody gave a limit has no line for one: nought would say that it may draw nothing.
+	if strings.Contains(body, `power_limit_watts{site="Main"`) {
+		t.Errorf("a limit for a rack without one:\n%s", body)
+	}
+	// The same count as the rack list and the pages show.
+	if used := a.do("GET", "/racks/2", nil).want(t, 200).body["used_u"]; used != 3.0 {
+		t.Errorf("the rack itself says %v units are used", used)
+	}
 
 	// A switch that only SNMP reads is as healthy as one read over SSH.
 	if !strings.Contains(body, `read_timestamp_seconds{device="leaf-1",source="snmp"}`) || !strings.Contains(body, `dcimsum_device_health{device="leaf-1"} 0`) {
