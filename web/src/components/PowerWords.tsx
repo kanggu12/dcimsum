@@ -74,7 +74,7 @@ export function usePowerEnd() {
         const reason = o.state === "failed" || (o.state === "sent" && o.error_class !== "not_seen") ? why(o.error_class) : "";
         const end = `${what(o)}. ${t(`power.end.${o.state}`)}${reason ? `: ${reason}` : ""}`;
         const one = o.state === "failed" || o.state === "interrupted" ? "bad" : o.state === "sent" || o.state === "canceled" ? "warn" : "ok";
-        return { text: who.name ? `${who.name}. ${end}` : end, tone: one };
+        return { text: who.name ? `${who.name}: ${end}` : end, tone: one };
       }
     }
     if (tone === "ok") return { text: t("power.all_done", { n: who.n }), tone };

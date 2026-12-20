@@ -41,7 +41,7 @@ export default async function (t) {
     await (await pick(page, "Shut down")).getByRole("button", { name: "Shut down" }).click();
     const going = page.getByRole("button", { name: "Shut down in progress" });
     await t.check("shut down: the button says what is under way and cannot be pressed", (await waitFor(() => going.isVisible(), 5000)) && (await going.isDisabled()));
-    const told = await waitFor(() => page.getByText("cn001. Shut down. Done, confirmed by the BMC").first().isVisible(), 40000);
+    const told = await waitFor(() => page.getByText("cn001: Shut down. Done, confirmed by the BMC").first().isVisible(), 40000);
     await t.check("shut down: its end is told once the BMC shows it", told);
     await t.check("shut down: the head says who turned it off", await waitFor(() => page.getByText(/Powered off by admin/).isVisible(), 10000));
     const issues = (await api.get(`/issues?device=${id("cn001")}`)).items.map((i) => i.code);
@@ -64,7 +64,7 @@ export default async function (t) {
   await t.step("already so", async () => {
     const { page } = await t.open("admin", `/devices/${id("cn003")}`);
     await (await pick(page, "Power on")).getByRole("button", { name: "Power on" }).click();
-    await t.check("power on: a device that is on says so, and gets nothing", await waitFor(() => page.getByText("cn003. Power on. Already in that state").first().isVisible(), 20000));
+    await t.check("power on: a device that is on says so, and gets nothing", await waitFor(() => page.getByText("cn003: Power on. Already in that state").first().isVisible(), 20000));
     await t.check("power on: nothing was sent", (await orders(`device_id=${id("cn003")}`))[0]?.sent_at == null);
   });
 
