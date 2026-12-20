@@ -529,7 +529,7 @@ func (a *applier) racks(d *Document) error {
 		// them (a sheet, NetBox) must not undo it.
 		in := model.RackInput{RoomID: roomID, Name: k.Name, RowLabel: deref(k.RowLabel), Rotation: deref(k.Rotation),
 			WidthMM: orInt(k.WidthMM, 600), DepthMM: orInt(k.DepthMM, 1200), HeightU: orInt(k.HeightU, 42),
-			Status: orStr(k.Status, "active"), PowerBudgetW: budget(k.PowerBudgetW), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
+			Status: orStr(k.Status, "active"), PowerBudgetW: limit(k.PowerBudgetW), MaxWeightKG: limit(k.MaxWeightKG), Description: k.Description, Tags: orTags(k.Tags), Locked: deref(k.Locked)}
 		stored, err := a.st.RackIDByName(a.ctx, a.tx, k.Site, k.Room, k.Name)
 		switch {
 		case err == nil:
@@ -546,6 +546,9 @@ func (a *applier) racks(d *Document) error {
 			}
 			if k.PowerBudgetW == nil {
 				in.PowerBudgetW = v.PowerBudgetW
+			}
+			if k.MaxWeightKG == nil {
+				in.MaxWeightKG = v.MaxWeightKG
 			}
 			in.WidthMM, in.DepthMM, in.HeightU = orInt(k.WidthMM, v.WidthMM), orInt(k.DepthMM, v.DepthMM), orInt(k.HeightU, v.HeightU)
 			in.Status = orStr(k.Status, v.Status)
@@ -974,6 +977,9 @@ func (a *applier) device(v Device) error {
 	if (has("bay") || has("bays")) && (v.Bays != 0 || v.Bay != 0) {
 		in.Bays, in.Bay = max(v.Bays, 1), max(v.Bay, 1)
 	}
+	if has("weight_kg") {
+		in.WeightKG = v.WeightKG
+	}
 	if has("host_ip") {
 		in.HostIP = orNil(v.HostIP)
 	}
@@ -1338,10 +1344,10 @@ func deref[T any](p *T) T {
 	return v
 }
 
-// budget is a file's power budget for the store: 0 says the rack has none.
-func budget(w *int64) *int64 {
-	if w == nil || *w == 0 {
+// limit is a file's limit of a rack, of power or of weight, for the store: 0 says the rack has none.
+func limit[T int64 | float64](v *T) *T {
+	if v == nil || *v == 0 {
 		return nil
 	}
-	return w
+	return v
 }

@@ -376,6 +376,8 @@ export function measure() {
     const s = cs(e);
     if (!(s.overflowX === "auto" || s.overflowX === "scroll") || e.scrollWidth <= e.clientWidth + 1 || dimmed(e)) continue;
     scrolls.push({ what: path(e), width: e.clientWidth, content: e.scrollWidth, of: [...e.querySelectorAll("th")].map(said).filter(Boolean).slice(0, 6).join(", ") });
+    // A row of racks stands on the page itself, as the one rack does, and scrolls where it stands.
+    if (e.hasAttribute("data-strip")) continue;
     let p = e;
     while (p && p !== document.body && !pane(p) && !p.classList.contains("panel")) p = p.parentElement;
     if (!p || p === document.body) add("scroll-x", path(e), `scrolls sideways (${e.scrollWidth} px in ${e.clientWidth}) outside any pane`);

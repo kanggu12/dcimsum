@@ -17,7 +17,7 @@ import (
 func (s *Server) registerPlanDraw(api huma.API) {
 	type DrawInput struct {
 		ID    int64    `path:"id" minimum:"1"`
-		Paint string   `query:"paint" enum:"health,status,role,power,temp,drift,fill" default:"health" doc:"What the racks are painted by: the health, status, role, power, inlet temperature or drift of their devices, or the units used."`
+		Paint string   `query:"paint" enum:"health,status,role,power,weight,temp,drift,fill" default:"health" doc:"What the racks are painted by: the health, status, role, power, weight, inlet temperature or drift of their devices, or the units used."`
 		Lang  string   `query:"lang" enum:"en,ko" default:"en" doc:"The language of the legend."`
 		Hide  []string `query:"hide" enum:"racks,walls,units,trays,words,picture" doc:"What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan."`
 	}

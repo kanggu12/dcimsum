@@ -96,6 +96,10 @@ type RackMetrics struct {
 	LimitW *int64
 	// Units is its height and Used how many of them are in use, counted as the rack list does.
 	Units, Used int64
+	// MaxKG is the weight it may hold, nil when nobody has said, and KG what the devices in it with a
+	// weight weigh together, nil when none has one. Without counts the devices that have none.
+	MaxKG, KG *float64
+	Without   int64
 }
 
 // AllRackMetrics is every rack for /metrics, by site, room and name.
@@ -104,7 +108,11 @@ func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, e
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.QueryContext(ctx, `SELECT r.id, s.name, m.name, r.name, r.power_budget_w, r.height_u
+	heavy, err := rackWeights(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT r.id, s.name, m.name, r.name, r.power_budget_w, r.height_u, r.max_weight_kg
 		FROM racks r JOIN rooms m ON m.id = r.room_id JOIN sites s ON s.id = m.site_id ORDER BY s.name, m.name, r.name`)
 	if err != nil {
 		return nil, err
@@ -113,11 +121,11 @@ func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, e
 	for rows.Next() {
 		var id int64
 		var r RackMetrics
-		if err := rows.Scan(&id, &r.Site, &r.Room, &r.Rack, &r.LimitW, &r.Units); err != nil {
+		if err := rows.Scan(&id, &r.Site, &r.Room, &r.Rack, &r.LimitW, &r.Units, &r.MaxKG); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		r.Used = used[id]
+		r.Used, r.KG, r.Without = used[id], heavy[id].kg, heavy[id].without
 		out = append(out, r)
 	}
 	return out, closeRows(rows)

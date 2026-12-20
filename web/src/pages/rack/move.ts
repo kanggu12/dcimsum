@@ -8,6 +8,7 @@ import type { Grip, Moving } from "../../components/Elevation";
 import { useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { blockers, inWay, keepIn, shifted, type Mount, type Shift } from "../../lib/rackfit";
+import { kgText, tooHeavy, weigh } from "../../lib/weight";
 
 type Device = S["Device"];
 
@@ -45,11 +46,11 @@ async function asTheyAre(places: Place[]): Promise<Map<number, Device>> {
   return new Map(lists.flat().map((d) => [d.id, d]));
 }
 
-export type Move = (devices: Device[], to: Place[], opts?: { rack?: string; force?: boolean; overlapped?: boolean }) => Promise<void>;
+export type Move = (devices: Device[], to: Place[], opts?: { rack?: string; note?: string; force?: boolean; overlapped?: boolean }) => Promise<void>;
 
 // useMoves moves devices and says so, with a button that moves them back, and keeps what was done
 // on this page, to be taken back and done again one after another. rack is where they went, when
-// it is another rack than the page is about.
+// it is another rack than they were in, and note what is to be said of it there.
 export function useMoves() {
   const { t } = useT();
   const toast = useToast();
@@ -113,9 +114,11 @@ export function useMoves() {
             : t("rack.moved.in", { name: one.name, rack: opts.rack })
           : one && u
             ? t("rack.moved", { name: one.name, u: (one.bays ?? 1) > 1 ? `${u} (${to[0]!.bay}/${to[0]!.bays})` : u })
-            : t("rack.moved.n", { n: to.length });
+            : opts.rack
+              ? t("rack.moved.n_to", { n: to.length, rack: opts.rack })
+              : t("rack.moved.n", { n: to.length });
     // Pressed after the step was taken back by the keys, the button has nothing left to do.
-    toast(text, "ok", { action: { label: t("rack.undo"), run: () => void (now.current.steps.past.includes(step) && take(step, true)) } });
+    toast(opts.note ? `${text} ${opts.note}` : text, "ok", { action: { label: t("rack.undo"), run: () => void (now.current.steps.past.includes(step) && take(step, true)) } });
   };
   const last = (list: Step[]) => list[list.length - 1];
   return {
@@ -126,44 +129,65 @@ export function useMoves() {
   };
 }
 
+// Stand is a rack devices are moved in, or to: the one the page is about, or each of its row.
+export type Stand = { id: number; name: string; height: number; devices: Device[]; limit?: number | null };
+
 // Refused is a move the server did not make: what was asked, why not, and the same again with
 // force, when only other devices were in the way.
-// bad is what was in the way, and ghosts where the devices would have stood, to be drawn until
-// the person has chosen.
-export type Refused = { error: unknown; names: string[]; devices: Device[]; to: Place[]; bad: Set<number>; ghosts: (Mount & { name: string })[] };
+// rack is where they were to go, bad is what was in the way there, and ghosts where the devices
+// would have stood, to be drawn until the person has chosen.
+export type Refused = { error: unknown; rack: Stand; names: string[]; devices: Device[]; to: Place[]; force: () => void; bad: Set<number>; ghosts: Device[] };
 
-// useMover holds a move under way in the drawing. What is picked moves along with the device that
-// is held; everything that would be in the way is marked before it is put down.
-export function useMover(rackId: number, height: number, devices: Device[], picked: Set<number>, move: Move) {
-  const [state, setState] = useState<{ shift: Shift; sent: boolean } | null>(null);
+// Drawn is what a move puts in the drawing of one rack.
+export type Drawn = { moving: Moving | null; ghosts?: Device[] };
+
+// Over is the rack a pointer is over, and for a device that takes a part of the width the bay of
+// it there. The page tells it, as it knows where its racks are drawn.
+export type Over = (x: number, d: Device) => { rack: number; bay?: number } | null;
+
+// Going is a move under way: the devices that go, the one that is held first, from a rack to the
+// same or another one, and whether the keys carry them.
+type Going = Shift & { from: number; to: number; keys?: boolean };
+
+const still: Drawn = { moving: null };
+
+// useMover holds a move under way in the drawing. What is picked in the same rack moves along with
+// the device that is held; everything that would be in the way is marked before it is put down.
+// With several racks beside each other a device goes from one to another as it is carried there, or
+// by the left and right arrows.
+export function useMover(stands: Stand[], picked: Set<number>, move: Move, over?: Over) {
+  const { t, locale } = useT();
+  const [state, setState] = useState<{ shift: Going; sent: boolean } | null>(null);
   const [refused, setRefused] = useState<Refused | null>(null);
   // The drawing puts a device down in the same breath as it last moved it: the newest shift and
   // devices are read from here, not from the last render.
-  const now = useRef<Shift | null>(null);
-  const seen = useRef({ devices, picked, sending: false });
-  seen.current.devices = devices;
-  seen.current.picked = picked;
-  const mover = useRef(move);
-  mover.current = move;
+  const now = useRef<Going | null>(null);
+  const seen = useRef({ stands, picked, over, move, t, locale, sending: false });
+  Object.assign(seen.current, { stands, picked, over, move, t, locale });
 
-  const set = (s: Shift | null, sent = false) => {
+  const set = (s: Going | null, sent = false) => {
     now.current = s;
     setState(s && { shift: s, sent });
   };
-  const send = async (to: Place[], force: boolean) => {
-    const all = seen.current.devices;
-    const ids = new Set(to.map((p) => p.id));
-    const going = all.filter((d) => ids.has(d.id));
-    const rest = all.filter((d) => !ids.has(d.id));
+  const standOf = (id: number) => seen.current.stands.find((s) => s.id === id);
+  const send = async (from: Stand, to: Stand, places: Place[], force: boolean) => {
+    const { t, locale } = seen.current;
+    const ids = new Set(places.map((p) => p.id));
+    const going = from.devices.filter((d) => ids.has(d.id));
+    const rest = to.devices.filter((d) => !ids.has(d.id));
+    const there = from.id !== to.id;
+    // Another rack may hold less than it would now: said with the move, which is made all the same.
+    const { kg } = weigh([...rest, ...going]);
+    const note = there && tooHeavy(kg, to.limit) ? t("rack.weight.over", { rack: to.name, now: kgText(locale, kg!), limit: kgText(locale, to.limit!) }) : undefined;
     seen.current.sending = true;
     setRefused(null);
     try {
-      await mover.current(going, to, { force, overlapped: going.some((d) => inWay(all, d).length > 0) });
+      await seen.current.move(going, places, { rack: there ? to.name : undefined, note, force, overlapped: going.some((d) => inWay(from.devices, d).length > 0) });
     } catch (error) {
-      const at = new Map(to.map((p) => [p.id, p]));
+      const at = new Map(places.map((p) => [p.id, p]));
       const ghosts = going.map((d) => ({ ...d, ...at.get(d.id)! }));
       const inTheWay = blockers(rest, ghosts);
-      setRefused({ error, names: inTheWay.map((d) => d.name), devices: going, to, bad: new Set(inTheWay.map((d) => d.id)), ghosts });
+      setRefused({ error, rack: to, names: inTheWay.map((d) => d.name), devices: going, to: places, force: () => void send(from, to, places, true), bad: new Set(inTheWay.map((d) => d.id)), ghosts });
     } finally {
       seen.current.sending = false;
       set(null);
@@ -172,51 +196,85 @@ export function useMover(rackId: number, height: number, devices: Device[], pick
   const grip = useMemo<Grip>(() => {
     // The devices that go together: those picked when the one held is one of them, it first.
     const going = (d: Device) => {
-      const { picked, devices } = seen.current;
+      const { picked } = seen.current;
       if (!picked.has(d.id)) return [d.id];
-      return [d.id, ...devices.filter((x) => x.id !== d.id && picked.has(x.id) && x.position_u != null && x.height_u > 0).map((x) => x.id)];
+      return [d.id, ...(standOf(d.rack_id!)?.devices ?? []).filter((x) => x.id !== d.id && picked.has(x.id) && x.position_u != null && x.height_u > 0).map((x) => x.id)];
     };
-    const to = (d: Device, ids: number[], du: number, bay?: number) => {
-      if (seen.current.sending) return;
-      const next: Shift = { ids, du: keepIn(height, seen.current.devices, ids, du), ...(ids.length === 1 && bay ? { bay } : {}) };
+    const to = (d: Device, ids: number[], rack: number, du: number, bay?: number, keys = false) => {
+      const [from, there] = [standOf(d.rack_id!), standOf(rack)];
+      if (seen.current.sending || !from || !there) return;
+      const next: Going = { ids, from: from.id, to: there.id, du: keepIn(there.height, from.devices, ids, du, from !== there), keys, ...(ids.length === 1 && bay ? { bay } : {}) };
       const was = now.current;
-      if (was && was.ids[0] === d.id && was.du === next.du && was.bay === next.bay) return;
+      if (was && was.ids[0] === d.id && was.du === next.du && was.bay === next.bay && was.to === next.to) return;
       setRefused(null);
       set(next);
     };
     return {
-      move: (d, du, bay) => to(d, going(d), du, bay),
-      step: (d, du, dbay) => {
-        const was = now.current?.ids[0] === d.id ? now.current : { ids: going(d), du: 0, bay: d.bay };
-        to(d, was.ids, was.du + du, Math.min(d.bays, Math.max(1, (was.bay ?? d.bay) + dbay)));
+      // The racks stand on one floor and have units of one height, so a unit is at the same height
+      // in all of them, and the units a device has come count in each.
+      move: (d, du, bay, x) => {
+        const at = seen.current.over?.(x, d);
+        to(d, going(d), at?.rack ?? d.rack_id!, du, at && at.rack !== d.rack_id ? at.bay : bay);
+      },
+      step: (d, du, dx, face) => {
+        const was = now.current?.ids[0] === d.id ? now.current : { ids: going(d), from: d.rack_id!, to: d.rack_id!, du: 0, bay: d.bay };
+        // Left and right are the reader's; from behind, the bays run the other way.
+        const way = face === "rear" ? -dx : dx;
+        const bay = (was.bay ?? d.bay) + (was.ids.length === 1 ? way : 0);
+        if (d.bays > 1 && was.ids.length === 1 && bay >= 1 && bay <= d.bays) return to(d, was.ids, was.to, was.du + du, bay, true);
+        // Past the last bay, or as wide as the rack: to the one beside it, whose nearest bay it is.
+        const list = seen.current.stands;
+        const next = dx ? list[list.findIndex((s) => s.id === was.to) + dx] : undefined;
+        to(d, was.ids, next?.id ?? was.to, was.du + du, next ? (way > 0 ? 1 : d.bays) : was.bay, true);
       },
       cancel: () => !seen.current.sending && set(null),
       drop: () => {
         const s = now.current;
         if (!s || seen.current.sending) return;
-        const held = seen.current.devices.find((d) => d.id === s.ids[0]);
+        const [from, there] = [standOf(s.from), standOf(s.to)];
+        const held = from?.devices.find((d) => d.id === s.ids[0]);
         // Put down where it was: nothing to ask the server.
-        if (!held || (s.du === 0 && (!s.bay || s.bay === held.bay))) return set(null);
+        if (!from || !there || !held || (from === there && s.du === 0 && (!s.bay || s.bay === held.bay))) return set(null);
         set(s, true);
         void send(
-          shifted(seen.current.devices, s).map((m) => ({ ...placeOf(m), rack_id: rackId })),
+          from,
+          there,
+          shifted(from.devices, s).map((m) => ({ ...placeOf(m), rack_id: there.id })),
           false,
         );
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rackId, height]);
+  }, []);
 
-  const moving = useMemo<Moving | null>(() => {
-    if (!state) return null;
-    const at = shifted(devices, state.shift);
-    // The one that is held first: its unit is the one written beside the pointer.
-    at.sort((a, b) => Number(b.id === state.shift.ids[0]) - Number(a.id === state.shift.ids[0]));
-    return { at: new Map(at.map((m) => [m.id, m])), bad: new Set(blockers(devices, at).map((d) => d.id)), sent: state.sent };
-  }, [state, devices]);
+  // What is on the move and where it would stand, the one that is held first: its unit is the one
+  // written beside the pointer.
+  const held = useMemo(() => {
+    const [from, to] = [stands.find((s) => s.id === state?.shift.from), stands.find((s) => s.id === state?.shift.to)];
+    if (!state || !from || !to) return null;
+    const at = shifted(from.devices, state.shift).sort((a, b) => Number(b.id === state.shift.ids[0]) - Number(a.id === state.shift.ids[0]));
+    return at.length ? { from, to, at, bad: blockers(to.devices, at), sent: state.sent, keys: !!state.shift.keys } : null;
+  }, [state, stands]);
 
-  // A refused move stays drawn, what was in the way in red, while the person decides.
-  const asked = useMemo<Moving | null>(() => (refused?.bad.size ? { at: new Map(), bad: refused.bad } : null), [refused]);
+  // in is what is drawn of it in a rack. A rack it has nothing to do with gets the same nothing
+  // each time, so that a row of them is not drawn anew with every step.
+  const drawn = useMemo(() => {
+    const out = new Map<number, Drawn>();
+    if (held) {
+      const { from, to, at, sent } = held;
+      const bad = new Set(held.bad.map((d) => d.id));
+      const places = new Map(at.map((m) => [m.id, m]));
+      if (from === to) out.set(to.id, { moving: { at: places, bad, sent } });
+      else {
+        out.set(from.id, { moving: { at: new Map(), away: new Set(places.keys()), bad: new Set(), sent } });
+        out.set(to.id, { moving: { at: places, bad, sent }, ghosts: at });
+      }
+    } else if (refused?.bad.size) {
+      // A refused move stays drawn, what was in the way in red, while the person decides.
+      out.set(refused.rack.id, { moving: { at: new Map(), bad: refused.bad }, ghosts: refused.ghosts });
+    }
+    return out;
+  }, [held, refused]);
 
-  return { moving: moving ?? asked, ghosts: moving || !asked ? undefined : refused!.ghosts, grip, refused, drop: () => setRefused(null), force: () => refused && void send(refused.to, true) };
+  return { held, drawn: (rack: number) => drawn.get(rack) ?? still, grip, refused, drop: () => setRefused(null), force: () => refused?.force() };
 }

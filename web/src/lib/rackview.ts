@@ -4,6 +4,7 @@ import type { S } from "../api/client";
 import { faultName } from "./health";
 import { toneOf, usualHeat, type Heat } from "./heat";
 import { heatOf } from "./hues";
+import { kilos } from "./weight";
 
 type Device = S["Device"];
 
@@ -37,10 +38,14 @@ export type RackSum = {
   warning: number;
   // The most one device draws, which the bars of the power view are measured by.
   most: number;
+  // What those whose weight is recorded weigh, how many others there are, and the heaviest.
+  kg: number | null;
+  unweighed: number;
+  heaviest: number;
 };
 
 export function sumUp(devices: Device[]): RackSum {
-  const s: RackSum = { watts: null, read: 0, inlet: null, drift: 0, critical: 0, warning: 0, most: 0 };
+  const s: RackSum = { watts: null, read: 0, inlet: null, drift: 0, critical: 0, warning: 0, most: 0, kg: null, unweighed: 0, heaviest: 0 };
   for (const d of devices) {
     // What a BMC said before it stopped answering is not what is now.
     const { power_watts: w, inlet_c: c } = d.observed.power_stale ? { power_watts: null, inlet_c: null } : d.observed;
@@ -50,6 +55,11 @@ export function sumUp(devices: Device[]): RackSum {
       s.most = Math.max(s.most, w);
     }
     if (c != null) s.inlet = Math.max(s.inlet ?? -Infinity, c);
+    if (d.weight_kg == null) s.unweighed++;
+    else {
+      s.kg = kilos((s.kg ?? 0) + d.weight_kg);
+      s.heaviest = Math.max(s.heaviest, d.weight_kg);
+    }
     if (d.drift_count > 0) s.drift++;
     const trouble = condition(d).trouble;
     if (trouble) s[trouble]++;
@@ -61,7 +71,7 @@ export function sumUp(devices: Device[]): RackSum {
 const COLD = 15;
 
 // The views of a rack: what its plates say beside their names.
-export const views = ["model", "issues", "load", "power", "temp", "role", "drift"] as const;
+export const views = ["model", "issues", "load", "power", "temp", "weight", "role", "drift"] as const;
 export type View = (typeof views)[number];
 
 // watts writes a power: a device's in watts, a kilowatt and more in kilowatts.
@@ -70,7 +80,7 @@ export const wattsOf = (w: number): string => (w >= 1000 ? `${(w / 1000).toFixed
 // Said is what a view puts on one plate: the words, their tone, whether they are a measure (which
 // stand in a column at the right, where words follow the name), and for a measure the share of its
 // scale and the colour of its nature, drawn as a row of slats where the plate's front would be: of
-// power the share of the rack's largest, of air how far it is up to the limit of the settings.
+// power and of weight the share of the rack's largest, of air how far it is up to the limit of the settings.
 // Nothing known is an empty text.
 export type Said = { text: string; tone?: "warn" | "bad"; measure?: boolean; share?: number; colour?: string };
 
@@ -100,6 +110,9 @@ export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?
     case "temp":
       if (o.inlet_c == null || o.power_stale) return { text: "", measure: true };
       return { text: `${Math.round(o.inlet_c)} °C`, measure: true, tone: toneOf(o.inlet_c, heat), share: Math.min(1, Math.max(0.02, (o.inlet_c - COLD) / (heat.hot + 5 - COLD))), colour: heatOf(o.inlet_c, { low: COLD, ...heat }).css };
+    case "weight":
+      if (d.weight_kg == null) return { text: "", measure: true };
+      return { text: `${Math.round(d.weight_kg * 10) / 10} kg`, measure: true, share: sum.heaviest > 0 ? d.weight_kg / sum.heaviest : 0, colour: "var(--steel)" };
     case "role":
       return { text: d.role_name ?? "" };
     case "drift":

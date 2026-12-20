@@ -398,3 +398,92 @@ func TestDeviceModels(t *testing.T) {
 		t.Fatalf("%v %v", got, err)
 	}
 }
+
+// A rack says what its devices weigh together, how many of them have no weight, and whether that is
+// more than it may hold.
+func TestRackWeight(t *testing.T) {
+	s := open(t)
+	ctx := t.Context()
+	_, _, rack := fixture(t, s)
+	limit := func(kg *float64) {
+		write(t, s, func(tx *sql.Tx) error {
+			r, err := s.GetRack(ctx, tx, rack)
+			if err != nil {
+				return err
+			}
+			r.MaxWeightKG = kg
+			return s.UpdateRack(ctx, tx, rack, r.Version, &r.RackInput)
+		})
+	}
+	add := func(name string, u int64, kg *float64) {
+		write(t, s, func(tx *sql.Tx) error {
+			in := device(name)
+			in.RackID, in.PositionU, in.WeightKG, in.RecordedModel = &rack, &u, kg, "R760"
+			_, err := s.CreateDevice(ctx, tx, &in, false)
+			return err
+		})
+	}
+	over := func() int64 {
+		o, err := s.GetOverview(ctx, s.Read())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o.OverWeight
+	}
+	kg := func(v float64) *float64 { return &v }
+	look := func(want *float64, without int64) {
+		t.Helper()
+		r, err := s.GetRack(ctx, s.Read(), rack)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Unweighed != without || (r.WeightKG == nil) != (want == nil) || want != nil && *r.WeightKG != *want {
+			t.Errorf("%v kg and %d without, want %v and %d", r.WeightKG, r.Unweighed, want, without)
+		}
+	}
+	look(nil, 0)
+	add("plain", 1, nil)
+	look(nil, 1)
+	// Three times 0.1 is a hair over 0.3 in a computer, and is not over a limit of 0.3 kg.
+	limit(kg(0.3))
+	for i := range int64(3) {
+		add(fmt.Sprintf("light-%d", i), 2+i, kg(0.1))
+	}
+	look(kg(0.3), 1)
+	if n := over(); n != 0 {
+		t.Errorf("%d racks over at their limit", n)
+	}
+	add("heavy", 10, kg(0.001))
+	if n := over(); n != 1 {
+		t.Errorf("%d racks over, a gram over the limit", n)
+	}
+	limit(nil)
+	if n := over(); n != 0 {
+		t.Errorf("%d racks over without a limit", n)
+	}
+	// A new one of the model is offered the weight that most of them have.
+	models, err := s.DeviceModels(ctx, s.Read())
+	if err != nil || len(models) != 1 || models[0].WeightKG == nil || *models[0].WeightKG != 0.1 {
+		t.Errorf("%+v, %v", models, err)
+	}
+	// And a copy of the rack weighs the same.
+	write(t, s, func(tx *sql.Tx) error {
+		list, _, err := s.ListDevices(ctx, tx, DeviceFilter{RackID: rack, Limit: 10})
+		if err != nil {
+			return err
+		}
+		copies := []DeviceCopy{}
+		for _, d := range list {
+			copies = append(copies, DeviceCopy{ID: d.ID, Name: d.Name + "-b"})
+		}
+		id, _, err := s.CopyRack(ctx, tx, rack, "A02", copies)
+		if err != nil {
+			return err
+		}
+		r, err := s.GetRack(ctx, tx, id)
+		if err != nil || r.WeightKG == nil || *r.WeightKG != 0.301 {
+			return fmt.Errorf("the copy weighs %v, %w", r.WeightKG, err)
+		}
+		return nil
+	})
+}

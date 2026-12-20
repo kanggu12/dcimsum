@@ -22,7 +22,7 @@ export type Item = {
 
 // Look is what the drawing can change of a thing: its place, its size, its name (a floor
 // object's words), whether it is locked, and of a rack its row, its height in units, its status,
-// its power budget (0 for none) and its tags. A floor object has the empty ones of those, and the
+// its power budget and the weight it may hold (0 for none) and its tags. A floor object has the empty ones of those, and the
 // size its words are drawn in.
 export type Look = {
   x: number;
@@ -36,6 +36,7 @@ export type Look = {
   height: number;
   status: string;
   budget: number;
+  maxWeight: number;
   tags: readonly string[];
   text: TextSize;
 };
@@ -76,15 +77,16 @@ export function lookOf(i: { rack?: S["Rack"] | S["RackInput"]; obj?: S["RoomObje
       height: r.height_u ?? 42,
       status: r.status ?? "active",
       budget: r.power_budget_w ?? 0,
+      maxWeight: r.max_weight_kg ?? 0,
       tags: r.tags ?? [],
       text: "normal",
     };
   }
   const o = i.obj!;
-  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", locked: o.locked ?? false, row: "", height: 0, status: "", budget: 0, tags: [], text: o.text_size ?? "normal" };
+  return { x: o.x_mm, y: o.y_mm, rotation: o.rotation ?? 0, w: o.w_mm, d: o.d_mm, name: o.label ?? "", locked: o.locked ?? false, row: "", height: 0, status: "", budget: 0, maxWeight: 0, tags: [], text: o.text_size ?? "normal" };
 }
 
-const fields = ["x", "y", "rotation", "w", "d", "name", "locked", "row", "height", "status", "budget", "tags", "text"] as const;
+const fields = ["x", "y", "rotation", "w", "d", "name", "locked", "row", "height", "status", "budget", "maxWeight", "tags", "text"] as const;
 // Two looks are told apart by what they say: a list of tags is a new one each time it is read.
 const said = (l: Look, f: (typeof fields)[number]) => (f === "tags" ? JSON.stringify(l.tags) : l[f]);
 const alike = (a: Look, b: Look) => fields.every((f) => said(a, f) === said(b, f));
@@ -107,6 +109,8 @@ const rackWith = <R extends S["RackInput"]>(r: R, l: Look): R => ({
   height_u: l.height,
   status: l.status as State,
   power_budget_w: l.budget || null,
+  // A drawing kept by an earlier version knows nothing of it: the rack's own stays then.
+  max_weight_kg: (l.maxWeight ?? r.max_weight_kg) || null,
   tags: [...l.tags],
 });
 const objectWith = <O extends S["RoomObjectInput"]>(o: O, l: Look): O => ({ ...o, x_mm: l.x, y_mm: l.y, rotation: l.rotation as Turn, w_mm: l.w, d_mm: l.d, label: l.name, locked: l.locked, text_size: l.text });
@@ -124,6 +128,7 @@ export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
   height_u: r.height_u,
   status: r.status,
   power_budget_w: r.power_budget_w ?? null,
+  max_weight_kg: r.max_weight_kg ?? null,
   description: r.description ?? "",
   tags: r.tags ?? [],
   locked: r.locked,
@@ -280,7 +285,7 @@ export function changeOf(e: Edit): ChangeWord[] {
   // Made larger by one edge it has another corner, and has not been moved.
   if (differs("w", "d")) out.push("sized");
   else if (differs("x", "y")) out.push("moved");
-  if (differs("locked", "row", "height", "status", "budget", "tags", "text")) out.push("other");
+  if (differs("locked", "row", "height", "status", "budget", "maxWeight", "tags", "text")) out.push("other");
   return out;
 }
 
@@ -396,6 +401,7 @@ export function request(d: Draft) {
     ...(e.now.height !== e.base.height ? { height_u: e.now.height } : {}),
     ...(e.now.status !== e.base.status ? { status: e.now.status as State } : {}),
     ...(e.now.budget !== e.base.budget ? { power_budget_w: e.now.budget } : {}),
+    ...(e.now.maxWeight !== e.base.maxWeight ? { max_weight_kg: e.now.maxWeight } : {}),
     ...(said(e.now, "tags") !== said(e.base, "tags") ? { tags: [...e.now.tags] } : {}),
     ...(e.now.text !== e.base.text ? { text_size: e.now.text } : {}),
   }));

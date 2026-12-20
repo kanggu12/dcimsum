@@ -772,21 +772,23 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   }, [items, racksNow]);
 
   const stats = useMemo(() => rackStats(devices), [devices]);
-  const scale = useMemo(() => scaleOf(racksNow, stats), [racksNow, stats]);
+  const scale = useMemo(() => scaleOf(paint, racksNow, stats), [paint, racksNow, stats]);
   const heat = useHeat();
   const looks = useMemo(() => new Map(racksNow.map((r) => [r.id, lookOf(paint, r, stats.get(r.id), roles, scale, heat)])), [racksNow, paint, stats, roles, scale, heat]);
   // The devices in the racks, where they stand and in their colours.
-  const dense = useMemo(() => densest(devices), [devices]);
+  const dense = useMemo(() => densest(paint, devices), [paint, devices]);
   const slats = useMemo(() => {
     return new Map(racksNow.map((r) => [r.id, slatsOf(paint, r.height_u, stats.get(r.id)?.devices ?? [], roles, dense, heat)]));
   }, [racksNow, paint, stats, dense, roles, heat]);
   // What the height of a rack's level says, for the legend.
   const levelSays =
-    paint === "power" && scale
-      ? scale.by === "budget"
-        ? t("plan.legend.level.budget")
-        : t("plan.legend.level.most", { kw: kwText(ctx.locale, scale.watts) })
-      : null;
+    !scale || (paint !== "power" && paint !== "weight")
+      ? null
+      : scale.by === "limit"
+        ? t(paint === "power" ? "plan.legend.level.budget" : "plan.legend.level.limit")
+        : paint === "power"
+          ? t("plan.legend.level.most", { kw: kwText(ctx.locale, scale.most) })
+          : t("plan.legend.level.heaviest", { kg: Math.round(scale.most) });
   const legendRows = useMemo(() => legend(paint, racksNow, stats, roles, t, heat), [paint, racksNow, stats, roles, t, heat]);
   // The line of the legend the racks are looked at by: the one the pointer is on, or else the one
   // pressed, for as long as there are such racks.
@@ -2245,7 +2247,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               ...(levelSays && !in3d ? [levelSays] : []),
               // What the bare number under a rack's name counts; the kW of a narrow rack stand
               // there without their unit.
-              ...((paint === "health" || paint === "status" || paint === "drift" || paint === "power") && numbers ? [t(`plan.legend.note.${paint}`)] : []),
+              ...((paint === "health" || paint === "status" || paint === "drift" || paint === "power" || paint === "weight") && numbers ? [t(`plan.legend.note.${paint}`)] : []),
             ]}
             heat={heat}
             densest={dense}

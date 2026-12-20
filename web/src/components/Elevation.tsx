@@ -4,7 +4,8 @@
 // dragged or moved with the arrow keys to other units or another bay, and free units are pressed
 // or swept over to add a device there; small and still in the plan's side panel; and in between in
 // the sheets that give devices a place, where they are drawn as they would stand. On a phone the
-// long runs of free units fold.
+// long runs of free units fold. Held against an edge of the window or of a row of racks, a plate
+// scrolls it.
 import { ChevronsUpDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { S } from "../api/client";
@@ -19,16 +20,19 @@ import { KindIcon } from "./KindIcon";
 // it is beside other devices.
 export type Spot = { position_u: number; height_u: number; face: Face; bays: number; bay: number };
 
-// Moving is a move under way: where the devices on the move would stand, what is in their way,
-// and whether it was sent and the server has yet to answer.
-export type Moving = { at: Map<number, Mount>; bad: Set<number>; sent?: boolean };
+// Moving is a move under way: where the devices on the move would stand in this rack, what is in
+// their way, whether it was sent and the server has yet to answer, and the devices of this rack
+// that are on their way to another one.
+export type Moving = { at: Map<number, Mount>; bad: Set<number>; sent?: boolean; away?: Set<number> };
 
-// Grip is what the page does with a plate that is held: how many units it has come, and the bay
-// under the pointer for a device that has one.
+// Grip is what the page does with a plate that is held: how many units it has come, the bay under
+// the pointer for a device that has one, and where in the window the pointer is, for another rack
+// that is there.
 export type Grip = {
-  move: (d: S["Device"], du: number, bay?: number) => void;
-  // step is a move by the keys, on from where the last one came to.
-  step: (d: S["Device"], du: number, dbay: number) => void;
+  move: (d: S["Device"], du: number, bay: number | undefined, x: number) => void;
+  // step is a move by the keys, on from where the last one came to: units up, and steps to the
+  // reader's right on the face it is done on.
+  step: (d: S["Device"], du: number, dx: number, face: Face) => void;
   drop: () => void;
   cancel: () => void;
 };
@@ -37,6 +41,16 @@ export type Grip = {
 // not yet a move (a finger's is larger than a mouse's).
 const HOLD = 350;
 const WOBBLE = { touch: 10, mouse: 4 };
+
+// Held this close to an edge, in pixels, a plate scrolls what goes on past it: the row of racks to
+// its sides, and the window up and down, under its bar of HEAD pixels. At the edge itself by so
+// many pixels a frame.
+const EDGE = 48;
+const HEAD = 48;
+const FASTEST = 14;
+
+// pull is how far to scroll in one frame for a pointer at p between the edges a and b.
+const pull = (p: number, a: number, b: number) => (p < a + EDGE ? -1 : p > b - EDGE ? 1 : 0) * Math.ceil(FASTEST * Math.min(1, Math.max(a + EDGE - p, p - b + EDGE) / EDGE));
 
 // Held is the press under way: on a plate, or on a free unit being swept over.
 type Held = {
@@ -51,6 +65,16 @@ type Held = {
   up: boolean;
   moved: boolean;
   timer?: number;
+  // at is where the pointer is now, and frame the next step of a scroll it holds at an edge.
+  at: { x: number; y: number };
+  frame?: number;
+};
+
+// bayAt is the bay at x pixels of the window of a device's split, counted from the left of the
+// front, in units that are drawn in a box.
+export const bayAt = (box: DOMRect, x: number, bays: number, face: Face) => {
+  const n = Math.min(bays, Math.max(1, Math.floor(((x - box.left) / Math.max(1, box.width)) * bays) + 1));
+  return face === "rear" ? bays + 1 - n : n;
 };
 
 // The plate's right end, which holds the power light and the unit's number, and the column a
@@ -173,14 +197,8 @@ export function Elevation({
     return -Math.floor((y - rows.h) / uh);
   };
   const box = () => rails.current?.getBoundingClientRect() ?? new DOMRect();
-  // pointerY is where the pointer is, from the top of the units.
-  const pointerY = (e: ReactPointerEvent) => e.clientY - box().top;
-  // bayAt is the bay under the pointer of a device's split, counted from the left of the front.
-  const bayAt = (e: ReactPointerEvent, bays: number) => {
-    const b = box();
-    const n = Math.min(bays, Math.max(1, Math.floor(((e.clientX - b.left) / Math.max(1, b.width)) * bays) + 1));
-    return face === "rear" ? bays + 1 - n : n;
-  };
+  // pointerY is where a point of the window is, from the top of the units.
+  const pointerY = (y: number) => y - box().top;
   const h = rows.h;
   // Unit numbers on every unit when there is room, else every fifth.
   const every = uh >= 13 ? 1 : 5;
@@ -207,10 +225,17 @@ export function Elevation({
     return () => el.removeEventListener("touchmove", stop);
   }, [grip, onAdd]);
   // A press that the drawing goes away under ends with it.
-  useEffect(() => () => window.clearTimeout(held.current?.timer), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(held.current?.timer);
+      cancelAnimationFrame(held.current?.frame ?? 0);
+    },
+    [],
+  );
 
   const letGo = () => {
     window.clearTimeout(held.current?.timer);
+    cancelAnimationFrame(held.current?.frame ?? 0);
     held.current = null;
     setLifted(null);
     setSweep(null);
@@ -220,8 +245,8 @@ export function Elevation({
     const touch = e.pointerType === "touch";
     const p = what.plate;
     // A plate's own units are never folded, so the row under the pointer is one of them.
-    const grab = p ? Math.max(0, Math.min(p.top - p.bottom, p.top - unitAt(pointerY(e)))) : 0;
-    const now: Held = { ...what, x: e.clientX, y: e.clientY, touch, grab, up: !touch, moved: false };
+    const grab = p ? Math.max(0, Math.min(p.top - p.bottom, p.top - unitAt(pointerY(e.clientY)))) : 0;
+    const now: Held = { ...what, x: e.clientX, y: e.clientY, touch, grab, up: !touch, moved: false, at: { x: e.clientX, y: e.clientY } };
     held.current = now;
     const el = e.currentTarget as HTMLElement;
     if (touch) {
@@ -248,10 +273,39 @@ export function Elevation({
     }
     if (!now.moved && !far) return;
     now.moved = true;
+    now.at = { x: e.clientX, y: e.clientY };
+    follow.current();
+    creep();
+  };
+  // creep scrolls while the pointer is held at an edge, and takes what it holds along: the row of
+  // racks the drawing stands in, and the window where the rack goes on past it.
+  const creep = () => {
+    const now = held.current;
+    if (!now || now.frame || (now.plate && !grip)) return;
+    const b = box();
+    const strip = rails.current?.closest<HTMLElement>("[data-strip]");
+    const s = strip?.getBoundingClientRect();
+    const dx = s && !now.spot ? pull(now.at.x, s.left, s.right) : 0;
+    const dy = pull(now.at.y, HEAD, window.innerHeight);
+    const [was, top] = [strip?.scrollLeft, window.scrollY];
+    if (dx) strip!.scrollLeft += dx;
+    if (dy > 0 ? b.bottom > window.innerHeight : b.top < HEAD) window.scrollBy(0, dy);
+    if (strip?.scrollLeft === was && window.scrollY === top) return;
+    follow.current();
+    now.frame = requestAnimationFrame(() => {
+      now.frame = undefined;
+      if (held.current === now) creepOn.current();
+    });
+  };
+  // follow puts what is held where the pointer is now.
+  const followNow = () => {
+    const now = held.current;
+    if (!now) return;
+    const at = unitAt(pointerY(now.at.y));
     if (now.spot) {
       // Over free units, from the one pressed as far as they are free without a break.
       const from = now.spot.position_u;
-      const want = Math.min(height, Math.max(1, unitAt(pointerY(e))));
+      const want = Math.min(height, Math.max(1, at));
       let to = from;
       while (to !== want && free.has(to + Math.sign(want - to)) && !folded(to + Math.sign(want - to))) to += Math.sign(want - to);
       setSweep({ from, to });
@@ -264,8 +318,14 @@ export function Elevation({
     // same unit as when it was picked up. Counting pixels as units moved the plate half as far as
     // the pointer once a folded run (one row for many units) was between them, and dropped it
     // where it had not been drawn.
-    grip.move(d, unitAt(pointerY(e)) + now.grab - p.top, d.bays > 1 ? bayAt(e, d.bays) : undefined);
+    grip.move(d, at + now.grab - p.top, d.bays > 1 ? bayAt(box(), now.at.x, d.bays, face) : undefined, now.at.x);
   };
+  // The steps of a scroll come from a frame on, when the drawing was drawn anew: they go by the
+  // rows as they are then.
+  const follow = useRef(followNow);
+  follow.current = followNow;
+  const creepOn = useRef(creep);
+  creepOn.current = creep;
   const release = (e: ReactPointerEvent) => {
     const now = held.current;
     const swept = sweep;
@@ -291,13 +351,12 @@ export function Elevation({
   // The keys on a plate: the arrows move it, Enter and Space put it down there or, with nothing
   // on the move, open it.
   const keys = (e: ReactKeyboardEvent, d: S["Device"], p: Plate) => {
-    const on = moving?.at.has(d.id) && !moving.sent;
+    const on = (moving?.at.has(d.id) || moving?.away?.has(d.id)) && !moving.sent;
     const step = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowRight: [0, 1], ArrowLeft: [0, -1] }[e.key];
     if (step) {
       if (!grip || !p.mounted || d.position_u == null) return;
       e.preventDefault();
-      // Left and right are the reader's; from behind, the bays run the other way.
-      grip.step(d, step[0]!, d.bays > 1 ? step[1]! * (face === "rear" ? -1 : 1) : 0);
+      grip.step(d, step[0]!, step[1]!, face);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (on) grip?.drop();
@@ -353,7 +412,7 @@ export function Elevation({
     const to = m && p.mounted ? plateOf(m, face, height) : null;
     // The far end goes along with a device moved on the other face.
     const far = m && !p.mounted ? plateOf(m, face, height) : null;
-    return { p: to ?? far ?? p, from: p, onMove: !!m };
+    return { p: to ?? far ?? p, from: p, onMove: !!m, away: !!moving?.away?.has(p.id) };
   });
 
   // data-drawing: the rack drawn to scale; each device stands where its units put it, so the
@@ -381,6 +440,7 @@ export function Elevation({
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
         <div
           ref={rails}
+          data-units=""
           className="relative border-x border-black/50"
           style={{
             height: h,
@@ -448,7 +508,7 @@ export function Elevation({
               </span>
             </div>
           )}
-          {drawn.map(({ p, from, onMove }) => {
+          {drawn.map(({ p, from, onMove, away }) => {
             const d = devices.get(p.id);
             if (!d) return null;
             const r = plateRect(p, height, uh, 100);
@@ -484,6 +544,7 @@ export function Elevation({
             return (
               <div
                 key={`${p.id}-${from.mounted}`}
+                data-plate={from.mounted ? p.id : undefined}
                 role={live ? "button" : undefined}
                 tabIndex={live ? 0 : undefined}
                 aria-pressed={live && picked?.size ? picked.has(p.id) : undefined}
@@ -502,7 +563,7 @@ export function Elevation({
                   // What is in the way lies over what comes: a plate of the same size hid it, and
                   // with it which device it is. The one that comes keeps its outline round it.
                   bad ? "z-[11]" : onMove || lifted === p.id ? "z-10 cursor-grabbing" : marked ? "z-[3]" : ""
-                } ${onMove && moving?.sent ? "opacity-70" : dim?.(d) ? "opacity-25" : ""}`}
+                } ${onMove && moving?.sent ? "opacity-70" : away ? "opacity-40" : dim?.(d) ? "opacity-25" : ""}`}
                 style={{
                   left: `${r.x}%`,
                   width: `${r.w}%`,
@@ -520,7 +581,7 @@ export function Elevation({
                 onContextMenu={live ? (e) => held.current?.touch && e.preventDefault() : undefined}
                 onKeyDown={live ? (e) => keys(e, d, from) : undefined}
                 // Left with the keyboard, a move that was not put down is not made.
-                onBlur={onMove && !moving?.sent ? () => !held.current && grip?.cancel() : undefined}
+                onBlur={(onMove || away) && !moving?.sent ? () => !held.current && grip?.cancel() : undefined}
               >
                 {/* What the device is for, as a strip down its edge; and for a measure how
                     far up its scale it is, as a meter. */}
@@ -600,7 +661,7 @@ export function Elevation({
                   style={{ top: yOf(p.top) + 2 }}
                 >
                   {/* Under what is in the way its own name is not seen. */}
-                  {moving.bad.size > 0 && `${devices.get(m.id)?.name} `}U{m.position_u}
+                  {moving.bad.size > 0 && `${(devices.get(m.id) ?? ghosts?.find((g) => g.id === m.id))?.name} `}U{m.position_u}
                   {(m.bays ?? 1) > 1 && ` ${m.bay}/${m.bays}`}
                 </div>
               );
@@ -620,7 +681,8 @@ export function Elevation({
                   backgroundColor: "color-mix(in oklab, var(--accent) 22%, var(--face))",
                 }}
               >
-                {p.mounted && uh >= 11 && (
+                {/* Under what is in the way only the edge of its name would be seen. */}
+                {p.mounted && uh >= 11 && !(ghosts.length === 1 && moving?.bad.size) && (
                   <span className="flex min-w-0 text-[11px] leading-[14px] text-ink">
                     <Name of={g.name} />
                   </span>

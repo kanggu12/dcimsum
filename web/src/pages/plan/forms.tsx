@@ -81,6 +81,8 @@ function useFieldError(err: ApiError | null, form: "site" | "room" | "rack") {
         return t("field.range", { min: 1, max: 100 });
       case "power_budget_w":
         return t("field.min", { min: 1 });
+      case "max_weight_kg":
+        return t("field.range", { min: 1, max: 100000 });
     }
     return undefined;
   });
@@ -579,8 +581,8 @@ export function RackForm({
   // over a newer version the place is the stored one, as for any field not changed here.
   const save = (version = base, v = f) =>
     s.run(async () => {
-      // No budget and one of 0 are the same.
-      const body = { ...v, name: v.name.trim(), power_budget_w: v.power_budget_w || null };
+      // No limit and one of 0 are the same.
+      const body = { ...v, name: v.name.trim(), power_budget_w: v.power_budget_w || null, max_weight_kg: v.max_weight_kg || null };
       if (!rack) {
         onDraft?.(body);
         return onClose();
@@ -642,8 +644,11 @@ export function RackForm({
             {(id) => <Combo id={id} value={f.room_id} onChange={(v) => set("room_id", v)} options={rooms.map((r) => ({ value: r.id, label: manySites ? `${r.site_name} / ${r.name}` : r.name }))} />}
           </Field>
         )}
-        <Field label={t("plan.rack.status")} className="col-span-2">
+        <Field label={t("plan.rack.status")}>
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />}
+        </Field>
+        <Field label={t("plan.rack.height")} error={out.height}>
+          {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!out.height} />}
         </Field>
         <Field label={t("plan.rack.width")} error={out.width}>
           {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.width_mm} onChange={(v) => set("width_mm", v ?? 0)} invalid={!!out.width} />}
@@ -651,11 +656,11 @@ export function RackForm({
         <Field label={t("plan.rack.depth")} error={out.depth}>
           {(id) => <NumberIn id={id} unit="mm" min={100} max={3000} step={10} value={f.depth_mm} onChange={(v) => set("depth_mm", v ?? 0)} invalid={!!out.depth} />}
         </Field>
-        <Field label={t("plan.rack.height")} error={out.height}>
-          {(id) => <NumberIn id={id} unit="U" min={1} max={100} value={f.height_u} onChange={(v) => set("height_u", v ?? 0)} invalid={!!out.height} />}
-        </Field>
         <Field label={t("plan.rack.budget")} optional hint={t("plan.rack.budget.hint")} error={fe("power_budget_w")}>
           {(id) => <NumberIn id={id} unit="W" min={0} step={100} value={f.power_budget_w ?? null} onChange={(v) => set("power_budget_w", v)} invalid={!!fe("power_budget_w")} />}
+        </Field>
+        <Field label={t("plan.rack.max_weight")} optional hint={t("plan.rack.max_weight.hint")} error={fe("max_weight_kg")}>
+          {(id) => <NumberIn id={id} unit="kg" min={0} step={10} value={f.max_weight_kg ?? null} onChange={(v) => set("max_weight_kg", v)} invalid={!!fe("max_weight_kg")} />}
         </Field>
         <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")} className="col-span-2">
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}

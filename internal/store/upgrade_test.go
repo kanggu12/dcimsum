@@ -1,0 +1,175 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/kanggu12/dcimsum/internal/store/dialect"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
+)
+
+// What becomes of a database that an earlier release made.
+
+// first is a database at the schema of the first release, with nothing after it.
+func first(t *testing.T) (*Store, []migration) {
+	t.Helper()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "dcimsum.db")
+	if !storetest.Server() {
+		// An empty file is a database at schema 0.
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s, err := OpenAsIs(ctx, storetest.Where(t, path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	ms, err := loadMigrations(s.folder())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if storetest.Server() {
+		err = s.migrateServer(ctx, ms[:1])
+	} else {
+		err = s.migrateWith(ctx, ms[:1])
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, ms
+}
+
+// everything is the rows of each table as text, by column, in an order of their own.
+func everything(t *testing.T, s *Store, tables map[string][]schemaColumn) map[string][]map[string]string {
+	t.Helper()
+	out := map[string][]map[string]string{}
+	for table, columns := range tables {
+		// By name: one added since is not asked for, and PostgreSQL does not answer a SELECT * that
+		// it kept from before a column came.
+		names := make([]string, len(columns))
+		for i, c := range columns {
+			names[i] = c.name
+		}
+		rows, err := s.Read().QueryContext(context.Background(), "SELECT "+strings.Join(names, ", ")+" FROM "+table)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			values, into := make([]any, len(names)), make([]any, len(names))
+			for i := range values {
+				into[i] = &values[i]
+			}
+			if err := rows.Scan(into...); err != nil {
+				t.Fatal(err)
+			}
+			row := map[string]string{}
+			for i, name := range names {
+				v := values[i]
+				if b, ok := v.([]byte); ok {
+					v = hex.EncodeToString(b)
+				}
+				row[name] = fmt.Sprint(v)
+			}
+			out[table] = append(out[table], row)
+		}
+		if err := closeRows(rows); err != nil {
+			t.Fatal(err)
+		}
+		slices.SortFunc(out[table], func(a, b map[string]string) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	}
+	return out
+}
+
+// A database of the first release comes up to date with every row it had, and what is new in it is
+// empty.
+func TestUpgradeKeepsEverything(t *testing.T) {
+	ctx := context.Background()
+	s, _ := first(t)
+	// Written as the first release wrote them, by the columns there were.
+	write(t, s, func(tx *sql.Tx) error {
+		for _, st := range []string{
+			"INSERT INTO sites (id, name, description, created_at, updated_at) VALUES (1, 'Main', 'the first', 1, 2)",
+			"INSERT INTO rooms (id, site_id, name, width_mm, depth_mm, tile_mm, created_at, updated_at) VALUES (3, 1, 'Hall A', 12000, 9000, 600, 1, 2)",
+			"INSERT INTO racks (id, room_id, name, x_mm, y_mm, height_u, power_budget_w, tags, created_at, updated_at) VALUES (5, 3, 'A01', 600, 1200, 47, 12000, '[\"gpu\"]', 1, 2)",
+			"INSERT INTO racks (id, room_id, name, x_mm, y_mm, created_at, updated_at) VALUES (6, 3, 'A02', 1200, 1200, 1, 2)",
+			"INSERT INTO device_roles (id, name, color, created_at, updated_at) VALUES (2, 'GPU node', '#32a0c5', 1, 2)",
+			"INSERT INTO devices (id, name, kind, role_id, rack_id, position_u, height_u, host_ip, recorded_model, tags, created_at, updated_at) VALUES (9, 'gpu-01', 'server', 2, 5, 1, 8, '192.0.2.9', 'XE9680', '[]', 1, 2)",
+			"INSERT INTO devices (id, name, kind, rack_id, height_u, created_at, updated_at) VALUES (10, 'pdu-a', 'pdu', 5, 0, 1, 2)",
+		} {
+			if _, err := tx.ExecContext(ctx, st); err != nil {
+				return fmt.Errorf("%s: %w", st, err)
+			}
+		}
+		_, err := tx.ExecContext(ctx, "INSERT INTO room_pictures (id, type, w_px, h_px, hash, x_mm, y_mm, width_mm, created_at, updated_at, data) VALUES (3, 'image/png', 2, 1, 'abc', 0, 0, 5000, 1, 2, ?)", []byte("\x89PNG\r\n\x1a\n\x00\xff"))
+		return err
+	})
+	had := schemaOf(t, s)
+	before := everything(t, s, had)
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after := everything(t, s, had)
+	// The number of the schema is a row of meta on a server, and is another one now.
+	delete(before, "meta")
+	delete(after, "meta")
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("was\n%v\nand is\n%v", before, after)
+	}
+	if len(before["devices"]) != 2 || len(before["room_pictures"]) != 1 {
+		t.Fatalf("the rows were not read: %v", before)
+	}
+	// And is worked with as it was.
+	rack, err := s.GetRack(ctx, s.Read(), 5)
+	if err != nil || rack.Devices != 2 || rack.MaxWeightKG != nil || rack.WeightKG != nil || rack.Unweighed != 2 {
+		t.Errorf("%+v, %v", rack, err)
+	}
+}
+
+// MySQL keeps each statement of a migration as it comes. One that was cut off after the last of them,
+// before its number was noted, is run again from the first, and passes over all that is there.
+func TestUpgradeAfterACut(t *testing.T) {
+	ctx := context.Background()
+	if !storetest.Server() {
+		t.Skip("a file is changed in one transaction")
+	}
+	s, ms := first(t)
+	if s.kind == Postgres {
+		t.Skip("PostgreSQL changes the tables in one transaction")
+	}
+	for _, m := range ms[1:] {
+		for _, st := range s.statements(m) {
+			if _, err := s.w.ExecContext(ctx, dialect.Own+st); err != nil {
+				t.Fatalf("%s: %v", m.name, err)
+			}
+		}
+	}
+	if err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.SchemaVersion(ctx); err != nil || n != ms[len(ms)-1].n {
+		t.Errorf("at schema %d, %v", n, err)
+	}
+}
+
+// The table and column of a statement that adds one, which is how it is known whether it was run.
+func TestAddedColumn(t *testing.T) {
+	for st, want := range map[string][2]string{
+		"ALTER TABLE devices ADD COLUMN weight_kg DOUBLE CHECK (weight_kg > 0)": {"devices", "weight_kg"},
+		"CREATE TABLE IF NOT EXISTS photos (\n  id BIGINT\n)":                   {},
+		"ALTER TABLE devices DROP COLUMN bay":                                   {},
+	} {
+		if table, column := added(st); table != want[0] || column != want[1] {
+			t.Errorf("%s: %q %q", st, table, column)
+		}
+	}
+}

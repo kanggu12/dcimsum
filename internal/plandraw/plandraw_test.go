@@ -57,7 +57,7 @@ func readCases(t *testing.T) cases {
 
 func paintedBy(paint string, c cases) painted {
 	of := statsOf(c.Devices)
-	sc := scaleOf(c.Racks, of)
+	sc := scaleOf(paint, c.Racks, of)
 	out := painted{Looks: map[int64]look{}}
 	for i := range c.Racks {
 		l := lookOf(paint, &c.Racks[i], of[c.Racks[i].ID], c.Roles, sc, c.Heat)

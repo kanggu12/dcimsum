@@ -787,6 +787,10 @@ sum by (site, room, rack) (dcimsum_device_power_watts * on (device) group_left (
 
 # The units of each rack that are free.
 dcimsum_rack_units - dcimsum_rack_units_used
+
+# What each rack can still carry, in kilograms, where the weight of all its devices is recorded.
+(dcimsum_rack_weight_limit_kilograms - dcimsum_rack_weight_kilograms)
+  and on (site, room, rack) dcimsum_rack_devices_without_weight == 0
 ```
 
 [deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,

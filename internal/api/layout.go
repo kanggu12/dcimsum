@@ -34,6 +34,7 @@ type LayoutMove struct {
 	HeightU      *int64     `json:"height_u,omitempty" minimum:"1" maximum:"100" doc:"A rack's height in units. Left out, it stays."`
 	Status       *string    `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"A rack's status. Left out, it stays."`
 	PowerBudgetW *int64     `json:"power_budget_w,omitempty" minimum:"0" doc:"The power a rack may draw, in watts; 0 takes the budget away. Left out, it stays."`
+	MaxWeightKG  *float64   `json:"max_weight_kg,omitempty" minimum:"0" maximum:"100000" doc:"What the devices in a rack may weigh together, in kilograms; 0 takes the limit away. Left out, it stays."`
 	Tags         model.Tags `json:"tags,omitempty" nullable:"false" maxItems:"50" doc:"All the tags of a rack; an empty list takes them away. Left out, they stay."`
 }
 
@@ -320,10 +321,10 @@ func (w *layoutWrite) move(ctx context.Context, tx *sql.Tx, was any, m LayoutMov
 			in.Status = *m.Status
 		}
 		if m.PowerBudgetW != nil {
-			in.PowerBudgetW = nil
-			if *m.PowerBudgetW > 0 {
-				in.PowerBudgetW = m.PowerBudgetW
-			}
+			in.PowerBudgetW = zeroNil(*m.PowerBudgetW)
+		}
+		if m.MaxWeightKG != nil {
+			in.MaxWeightKG = zeroNil(*m.MaxWeightKG)
 		}
 		if m.Tags != nil {
 			in.Tags = m.Tags

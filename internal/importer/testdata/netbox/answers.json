@@ -8056,7 +8056,7 @@
    }
   ]
  },
- "/api/dcim/device-types/?fields=id%2Cslug%2Cmodel%2Cmanufacturer%2Cu_height%2Cis_full_depth&limit=50": {
+ "/api/dcim/device-types/?fields=id%2Cslug%2Cmodel%2Cmanufacturer%2Cu_height%2Cis_full_depth%2Cweight%2Cweight_unit&limit=50": {
   "count": 16,
   "next": null,
   "previous": null,
@@ -8074,7 +8074,9 @@
     },
     "model": "AP7901",
     "slug": "ap7901",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 16,
@@ -8089,7 +8091,9 @@
     },
     "model": "Half-U cable shelf",
     "slug": "half-u-cable-shelf",
-    "u_height": 0.5
+    "u_height": 0.5,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 7,
@@ -8104,7 +8108,9 @@
     },
     "model": "C9200-48P",
     "slug": "c9200-48p",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 6,
@@ -8119,7 +8125,9 @@
     },
     "model": "ISR 1111-8P",
     "slug": "isr1111",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 11,
@@ -8134,7 +8142,9 @@
     },
     "model": "48-Pair Fiber Panel",
     "slug": "48-pair-fiber-panel",
-    "u_height": 2.0
+    "u_height": 2.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 4,
@@ -8149,7 +8159,9 @@
     },
     "model": "EX4200-48T",
     "slug": "ex4200-48t",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 3,
@@ -8164,7 +8176,9 @@
     },
     "model": "EX9214",
     "slug": "ex9214",
-    "u_height": 16.0
+    "u_height": 16.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 1,
@@ -8179,7 +8193,9 @@
     },
     "model": "MX480",
     "slug": "mx480",
-    "u_height": 8.0
+    "u_height": 8.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 2,
@@ -8194,7 +8210,9 @@
     },
     "model": "MX80",
     "slug": "mx80",
-    "u_height": 2.0
+    "u_height": 2.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 13,
@@ -8209,7 +8227,9 @@
     },
     "model": "QFX10002-36Q",
     "slug": "qfx10002-36q",
-    "u_height": 2.0
+    "u_height": 2.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 5,
@@ -8224,7 +8244,9 @@
     },
     "model": "QFX5100-48T-6Q",
     "slug": "qfx5100-48t-6q",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 12,
@@ -8239,7 +8261,9 @@
     },
     "model": "QFX5110-48S-4C",
     "slug": "qfx5110-48s-4c",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 14,
@@ -8254,7 +8278,9 @@
     },
     "model": "Flex system",
     "slug": "flex-system",
-    "u_height": 10.0
+    "u_height": 10.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 15,
@@ -8269,7 +8295,9 @@
     },
     "model": "ThinkSystem SR630",
     "slug": "thinksystem-sr630",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 9,
@@ -8284,7 +8312,9 @@
     },
     "model": "24-Port Patch Panel",
     "slug": "24-port-patch-panel",
-    "u_height": 1.0
+    "u_height": 1.0,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "id": 10,
@@ -8299,7 +8329,9 @@
     },
     "model": "48-Port Patch Panel",
     "slug": "48-port-patch-panel",
-    "u_height": 2.0
+    "u_height": 2.0,
+    "weight": null,
+    "weight_unit": null
    }
   ]
  },
@@ -13361,7 +13393,7 @@
    }
   ]
  },
- "/api/dcim/racks/?fields=id%2Cname%2Csite%2Clocation%2Cstatus%2Cu_height%2Cstarting_unit%2Cdesc_units%2Cdescription%2Ctags&limit=50": {
+ "/api/dcim/racks/?fields=id%2Cname%2Csite%2Clocation%2Cstatus%2Cu_height%2Cstarting_unit%2Cdesc_units%2Cweight%2Cmax_weight%2Cweight_unit%2Cdescription%2Ctags&limit=50": {
   "count": 43,
   "next": null,
   "previous": null,
@@ -13371,6 +13403,7 @@
     "description": "",
     "id": 39,
     "location": null,
+    "max_weight": null,
     "name": "IDF128",
     "site": {
      "description": "",
@@ -13386,13 +13419,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 42
+    "u_height": 42,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 40,
     "location": null,
+    "max_weight": null,
     "name": "IDF117",
     "site": {
      "description": "",
@@ -13408,13 +13444,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 42
+    "u_height": 42,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 1,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13430,13 +13469,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 2,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13452,13 +13494,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 3,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13474,13 +13519,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 4,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13496,13 +13544,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 5,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13518,13 +13569,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 6,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13540,13 +13594,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 7,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13562,13 +13619,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 8,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13584,13 +13644,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 9,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13606,13 +13669,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 10,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13628,13 +13694,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 11,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13650,13 +13719,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 12,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13672,13 +13744,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 13,
     "location": null,
+    "max_weight": null,
     "name": "Comms closet",
     "site": {
      "description": "",
@@ -13694,13 +13769,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 12
+    "u_height": 12,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "Units numbered from 3",
     "id": 43,
     "location": null,
+    "max_weight": null,
     "name": "Bench rack",
     "site": {
      "description": "",
@@ -13716,13 +13794,16 @@
      "value": "planned"
     },
     "tags": [],
-    "u_height": 10
+    "u_height": 10,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 38,
     "location": null,
+    "max_weight": null,
     "name": "IDF118",
     "site": {
      "description": "",
@@ -13738,7 +13819,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 42
+    "u_height": 42,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13754,6 +13837,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R101",
     "site": {
      "description": "Main Distribution Frame",
@@ -13769,7 +13853,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13785,6 +13871,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R102",
     "site": {
      "description": "Main Distribution Frame",
@@ -13800,7 +13887,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13816,6 +13905,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R103",
     "site": {
      "description": "Main Distribution Frame",
@@ -13831,7 +13921,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13847,6 +13939,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R104",
     "site": {
      "description": "Main Distribution Frame",
@@ -13862,7 +13955,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13878,6 +13973,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R105",
     "site": {
      "description": "Main Distribution Frame",
@@ -13893,7 +13989,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13909,6 +14007,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R106",
     "site": {
      "description": "Main Distribution Frame",
@@ -13924,7 +14023,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13940,6 +14041,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R107",
     "site": {
      "description": "Main Distribution Frame",
@@ -13955,7 +14057,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -13971,6 +14075,7 @@
      "slug": "row-1",
      "url": "http://netbox.example/api/dcim/locations/1/"
     },
+    "max_weight": null,
     "name": "R108",
     "site": {
      "description": "Main Distribution Frame",
@@ -13986,7 +14091,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14002,6 +14109,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R201",
     "site": {
      "description": "Main Distribution Frame",
@@ -14017,7 +14125,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14033,6 +14143,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R202",
     "site": {
      "description": "Main Distribution Frame",
@@ -14048,7 +14159,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14064,6 +14177,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R203",
     "site": {
      "description": "Main Distribution Frame",
@@ -14079,7 +14193,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14095,6 +14211,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R204",
     "site": {
      "description": "Main Distribution Frame",
@@ -14110,7 +14227,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14126,6 +14245,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R205",
     "site": {
      "description": "Main Distribution Frame",
@@ -14141,7 +14261,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14157,6 +14279,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R206",
     "site": {
      "description": "Main Distribution Frame",
@@ -14172,7 +14295,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14188,6 +14313,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R207",
     "site": {
      "description": "Main Distribution Frame",
@@ -14203,7 +14329,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14219,6 +14347,7 @@
      "slug": "row-2",
      "url": "http://netbox.example/api/dcim/locations/2/"
     },
+    "max_weight": null,
     "name": "R208",
     "site": {
      "description": "Main Distribution Frame",
@@ -14234,7 +14363,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14250,6 +14381,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R301",
     "site": {
      "description": "Main Distribution Frame",
@@ -14265,7 +14397,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14281,6 +14415,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R302",
     "site": {
      "description": "Main Distribution Frame",
@@ -14296,7 +14431,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14312,6 +14449,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R303",
     "site": {
      "description": "Main Distribution Frame",
@@ -14327,7 +14465,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14343,6 +14483,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R304",
     "site": {
      "description": "Main Distribution Frame",
@@ -14358,7 +14499,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14374,6 +14517,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R305",
     "site": {
      "description": "Main Distribution Frame",
@@ -14389,7 +14533,9 @@
      "value": "available"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14405,6 +14551,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R306",
     "site": {
      "description": "Main Distribution Frame",
@@ -14420,7 +14567,9 @@
      "value": "available"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14436,6 +14585,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R307",
     "site": {
      "description": "Main Distribution Frame",
@@ -14451,7 +14601,9 @@
      "value": "available"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
@@ -14467,6 +14619,7 @@
      "slug": "row-3",
      "url": "http://netbox.example/api/dcim/locations/3/"
     },
+    "max_weight": null,
     "name": "R308",
     "site": {
      "description": "Main Distribution Frame",
@@ -14482,13 +14635,16 @@
      "value": "available"
     },
     "tags": [],
-    "u_height": 48
+    "u_height": 48,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 41,
     "location": null,
+    "max_weight": null,
     "name": "Plant 1",
     "site": {
      "description": "Main Distribution Frame",
@@ -14504,13 +14660,16 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 42
+    "u_height": 42,
+    "weight": null,
+    "weight_unit": null
    },
    {
     "desc_units": false,
     "description": "",
     "id": 42,
     "location": null,
+    "max_weight": null,
     "name": "Plant 2",
     "site": {
      "description": "Main Distribution Frame",
@@ -14526,7 +14685,9 @@
      "value": "active"
     },
     "tags": [],
-    "u_height": 42
+    "u_height": 42,
+    "weight": null,
+    "weight_unit": null
    }
   ]
  },

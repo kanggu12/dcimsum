@@ -184,6 +184,7 @@ func setRacksCmd(args []string, stdout, stderr io.Writer) error {
 	fs.String("row", "", "the row they stand in")
 	fs.Int64("height", 0, "their height in units")
 	fs.Int64("budget", 0, "the power each may draw, in watts; 0 takes the budget away")
+	fs.Float64("max-weight", 0, "the weight each may hold, in kilograms; 0 takes the limit away")
 	fs.Int64("width", 0, "their width in mm")
 	fs.Int64("depth", 0, "their depth in mm")
 	fs.String("tags", "", "all their tags, with commas between; an empty text takes them away")
@@ -196,7 +197,7 @@ func setRacksCmd(args []string, stdout, stderr io.Writer) error {
 		return errors.New(`name the racks; "A*" is every rack whose name starts with A`)
 	}
 	// Only what was given changes. The flags have the words of a person, the API its own.
-	field := map[string]string{"status": "status", "row": "row_label", "height": "height_u", "budget": "power_budget_w",
+	field := map[string]string{"status": "status", "row": "row_label", "height": "height_u", "budget": "power_budget_w", "max-weight": "max_weight_kg",
 		"width": "w_mm", "depth": "d_mm", "tags": "tags", "lock": "locked"}
 	set := map[string]any{}
 	fs.Visit(func(f *flag.Flag) {

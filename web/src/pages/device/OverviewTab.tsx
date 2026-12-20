@@ -13,6 +13,7 @@ import { formatTime, useT } from "../../i18n";
 import { bytes } from "../../lib/format";
 import { driftWhat } from "../../lib/drift";
 import { duration, isData, rowsOf } from "../../lib/facts";
+import { kgText } from "../../lib/weight";
 import { hasWay, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { webPage } from "./BmcControl";
 import { Knock } from "./Knock";
@@ -405,6 +406,12 @@ function About({ wide = false }: { wide?: boolean }) {
           <>
             <dt className="text-ink-3">{t("detail.mounting")}</dt>
             <dd>{place}</dd>
+          </>
+        )}
+        {d.weight_kg != null && (
+          <>
+            <dt className="text-ink-3">{t("device.weight")}</dt>
+            <dd>{kgText(ctx.locale, d.weight_kg, 3)} kg</dd>
           </>
         )}
         <dt className="text-ink-3">{t("detail.edited")}</dt>

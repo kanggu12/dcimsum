@@ -22,6 +22,7 @@ import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
 import { inOrder } from "../lib/text";
 import { measures, type Measure } from "../lib/wall";
+import { tooHeavy, weightText } from "../lib/weight";
 import { Guide } from "./Guide";
 import { FirstRoom, Floor } from "./plan/FirstRoom";
 import { rackTrouble } from "./plan/paint";
@@ -99,6 +100,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.health.critical ?? 0, "overview.critical", "/devices?health=critical&sort=name"],
       [d.health.warning ?? 0, "overview.warning", "/devices?health=warning&sort=name"],
       [d.over_budget, "overview.over_budget", "/racks?show=over&sort=-power"],
+      [d.over_weight, "overview.over_weight", "/racks?show=heavy&sort=-weight"],
       [d.drift, "overview.drift", "/drift"],
       [d.keys_changed, "overview.keys", "/access/keys"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
@@ -499,8 +501,8 @@ function DayOfPower({ many, racks }: { many: boolean; racks: Rack[] }) {
   );
 }
 
-// RackTile is what is to be had of the racks and what they run out of: units, and power against
-// what each is allowed.
+// RackTile is what is to be had of the racks and what they run out of: units, and power and weight
+// against what each is allowed.
 function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unplaced: number }) {
   const { t, locale } = useT();
   const fullest = racks
@@ -515,6 +517,12 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
     .sort((a, b) => near(b) - near(a) || watts.get(b.id)! - watts.get(a.id)!)
     .slice(0, 4);
   const most = Math.max(1, ...heavy.map((r) => watts.get(r.id)!));
+  // By weight only those with a limit: what the others weigh says nothing of what they run out of.
+  const load = (r: Rack) => (r.weight_kg ?? 0) / r.max_weight_kg!;
+  const loaded = racks
+    .filter((r) => r.max_weight_kg && r.weight_kg)
+    .sort((a, b) => load(b) - load(a) || inOrder(a.name, b.name))
+    .slice(0, 4);
   const share = (r: Rack) => r.used_u / Math.max(1, r.height_u);
   const fills = [
     { key: "full", n: racks.filter((r) => share(r) >= 0.9).length, colour: "var(--warn-dot)" },
@@ -604,6 +612,24 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
               </ul>
             </Part>
           )}
+          {loaded.length > 0 && (
+            <Part title={t("overview.loaded")} to="/racks?sort=-weight">
+              <ul className={bars}>
+                {loaded.map((r) => {
+                  const over = tooHeavy(r.weight_kg, r.max_weight_kg);
+                  return (
+                    <li key={r.id} className="contents">
+                      <Link to={`/racks/${r.id}`} className={bar}>
+                        {name(r)}
+                        <Bar share={100 * load(r)} hue="steel" over={over} />
+                        <span className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{weightText(locale, { kg: r.weight_kg ?? null, unweighed: r.unweighed }, r.max_weight_kg)}</span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Part>
+          )}
         </>
       )}
     </Tile>
@@ -616,7 +642,7 @@ const bar = "col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:tex
 
 // Bar is a share as a row of slats: golden past a limit, and red all along when it is over what is
 // allowed.
-function Bar({ share, hue, limit, over }: { share: number; hue: "room" | "watt"; limit?: number; over?: boolean }) {
+function Bar({ share, hue, limit, over }: { share: number; hue: "room" | "watt" | "steel"; limit?: number; over?: boolean }) {
   const full = Math.min(100, share);
   const calm = limit === undefined ? full : Math.min(full, limit);
   return (
@@ -689,7 +715,7 @@ function OverviewSkeleton() {
 // tone is the light of a kind of attention: red what failed, amber what waits on someone, blue what
 // has not happened yet, grey what was chosen.
 const tone = (key: string) =>
-  key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : ["overview.drift", "overview.over_budget", "overview.reach", "overview.keys"].includes(key) ? "dot-warn" : "dot-bad";
+  key === "overview.collect_off" ? "" : key === "overview.never" ? "dot-info" : ["overview.drift", "overview.over_budget", "overview.over_weight", "overview.reach", "overview.keys"].includes(key) ? "dot-warn" : "dot-bad";
 
 type Rack = S["Rack"];
 

@@ -1,9 +1,8 @@
 // The colours of what is measured. Each nature of a number has one, wherever it is drawn: work
-// (a processor in use), room (what fills up), power, the air that fans move, what goes in and
-// out, and heat. A shade is
-// always of one colour, from little to much; heat goes from cold over mild and takes the colours
+// (a processor in use), room (what fills up), power, weight, the air that fans move, what goes in
+// and out, and heat. A shade is always of one colour, from little to much; heat goes from cold over mild and takes the colours
 // of a warning and of trouble exactly where the settings have their limits.
-export type Hue = "load" | "room" | "watt" | "air" | "heat";
+export type Hue = "load" | "room" | "watt" | "steel" | "air" | "heat";
 
 // How many steps a shade is cut into: few enough that cells of one step can be drawn as one
 // shape, and enough that the steps are not seen.

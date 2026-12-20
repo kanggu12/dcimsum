@@ -97,7 +97,7 @@ func sample() *Document {
 		RoomObjects: []RoomObject{{Site: "North", Room: "Hall A", Kind: "cooling", Label: "CRAH 1", XMM: 0, YMM: 0, WMM: 1200, DMM: 900}},
 		Roles:       []Role{{Name: "Compute", Color: "#336699"}},
 		Racks: []Rack{
-			{Site: "North", Room: "Hall A", Name: "A01", XMM: ptr(int64(1200)), YMM: ptr(int64(1800))},
+			{Site: "North", Room: "Hall A", Name: "A01", XMM: ptr(int64(1200)), YMM: ptr(int64(1800)), MaxWeightKG: ptr(1200.5)},
 			{Site: "South", Room: "Hall A", Name: "A01", XMM: ptr(int64(600)), YMM: ptr(int64(600)), HeightU: 48, Tags: []string{"lab"}},
 		},
 		Credentials: []Credential{
@@ -108,7 +108,7 @@ func sample() *Document {
 		AccessPaths:     []AccessPath{{Name: "via bastion", Hops: []Hop{{Host: "192.0.2.1", Credential: "ops"}}}},
 		CredentialRules: []CredentialRule{{Credential: "ops", Purpose: "ssh", Match: "role", Value: "Compute", Priority: 5}, {Credential: "bmc", Purpose: "bmc", Match: "room", Value: "North/Hall A"}},
 		Devices: []Device{
-			{Name: "cn01", Role: "Compute", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(1)), HeightU: ptr(int64(2)),
+			{Name: "cn01", Role: "Compute", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(1)), HeightU: ptr(int64(2)), WeightKG: ptr(32.45),
 				HostIP: "198.51.100.1", BMCAddress: "192.0.2.101", AccessPath: "via bastion", Serial: "S1", Tags: []string{"gpu"},
 				Credentials: map[string]string{"bmc": "bmc"}},
 			{Name: "cn02", Site: "North", Room: "Hall A", Rack: "A01", PositionU: ptr(int64(3)), HeightU: ptr(int64(2)), HostIP: "198.51.100.2"},
@@ -312,7 +312,7 @@ func TestHandWrittenFile(t *testing.T) {
 	// saying there is none.
 	label, turn, none := "A", int64(90), int64(0)
 	drawn := &Document{Format: Format, Version: Version, Rooms: []Room{{Name: "Hall A", TileMM: 500}},
-		Racks: []Rack{{Name: "R01", RowLabel: &label, Rotation: &turn, WidthMM: 800, PowerBudgetW: ptr(int64(5000))}}}
+		Racks: []Rack{{Name: "R01", RowLabel: &label, Rotation: &turn, WidthMM: 800, PowerBudgetW: ptr(int64(5000)), MaxWeightKG: ptr(907.2)}}}
 	if res := run(t, s, drawn, Options{Mode: "update"}); !res.Applied || res.Counts["rack"].Updated != 1 || res.Counts["room"].Updated != 1 {
 		t.Fatalf("%s", asJSON(t, res))
 	}
@@ -328,18 +328,18 @@ func TestHandWrittenFile(t *testing.T) {
 		t.Fatal("no R01")
 		return Rack{}
 	}
-	if k := r01(); *k.RowLabel != "A" || *k.Rotation != 90 || k.WidthMM != 800 || k.PowerBudgetW == nil || *k.PowerBudgetW != 5000 {
+	if k := r01(); *k.RowLabel != "A" || *k.Rotation != 90 || k.WidthMM != 800 || k.PowerBudgetW == nil || *k.PowerBudgetW != 5000 || k.MaxWeightKG == nil || *k.MaxWeightKG != 907.2 {
 		t.Fatalf("%+v", k)
 	}
 	if export(t, s).Rooms[0].TileMM != 500 {
 		t.Fatal("the room's tiles")
 	}
 	empty := ""
-	drawn.Racks[0].RowLabel, drawn.Racks[0].Rotation, drawn.Racks[0].PowerBudgetW = &empty, &none, &none
+	drawn.Racks[0].RowLabel, drawn.Racks[0].Rotation, drawn.Racks[0].PowerBudgetW, drawn.Racks[0].MaxWeightKG = &empty, &none, &none, ptr(0.0)
 	if res := run(t, s, drawn, Options{Mode: "update"}); !res.Applied {
 		t.Fatalf("%s", asJSON(t, res))
 	}
-	if k := r01(); *k.RowLabel != "" || *k.Rotation != 0 || *k.PowerBudgetW != 0 {
+	if k := r01(); *k.RowLabel != "" || *k.Rotation != 0 || *k.PowerBudgetW != 0 || *k.MaxWeightKG != 0 {
 		t.Fatalf("said in the file: %+v", k)
 	}
 	// A rack added later to the room that exists goes behind the others, and the room grows.

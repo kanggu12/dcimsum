@@ -15,6 +15,8 @@ import (
 
 	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/transform"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // Table is a sheet of a spreadsheet: a row of column names, then the rows.
@@ -305,6 +307,7 @@ var TableFields = []Field{
 	{"height_u", []string{"height", "u height", "size", "size u", "units", "높이", "크기", "크기(u)", "u 수", "높이(u)"}},
 	{"bay", []string{"bay", "slot", "node slot", "chassis slot", "칸", "가로 칸", "슬롯", "좌우"}},
 	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
+	{"weight_kg", []string{"weight", "weight kg", "mass", "무게", "무게(kg)", "중량", "중량(kg)", "장비 무게", "장비 중량"}},
 	{"host_ip", []string{"ip", "host ip", "ip address", "os ip", "address", "host address", "주소", "ip 주소", "호스트 ip", "호스트 주소"}},
 	{"bmc_address", []string{"bmc", "bmc ip", "bmc address", "ipmi", "ipmi ip", "idrac", "idrac ip", "ilo", "ilo ip", "imm", "xcc", "oob", "oob ip", "out of band", "bmc 주소", "관리 ip"}},
 	{"snmp", []string{"snmp", "snmp ip", "snmp address", "snmp host", "snmp 주소", "snmp 수집"}},
@@ -431,6 +434,33 @@ func number(s string) (int64, bool) {
 	return n, err == nil
 }
 
+// grams is what one of each unit of weight is in grams, as NetBox counts them too
+// (netbox/utilities/conversion.py).
+var grams = map[string]float64{"kg": 1000, "g": 1, "lb": 453.592, "oz": 28.3495}
+
+// unitWords are the ways a sheet writes a unit of weight.
+var unitWords = map[string]string{"": "kg", "kg": "kg", "kgs": "kg", "킬로그램": "kg", "g": "g", "lb": "lb", "lbs": "lb", "oz": "oz"}
+
+// kilograms reads a weight: a number, with a unit after it when it is not in kilograms. A comma is
+// either between thousands or, as some countries write it, before the part after the point.
+func kilograms(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	at := strings.IndexFunc(s, func(r rune) bool { return (r < '0' || r > '9') && r != '.' && r != ',' })
+	if at < 0 {
+		at = len(s)
+	}
+	unit, ok := unitWords[strings.ToLower(strings.Trim(s[at:], " ."))]
+	if !ok {
+		return 0, false
+	}
+	n := s[:at]
+	if whole, part, one := strings.Cut(n, ","); one && !strings.ContainsAny(part, ",.") && len(part) != 3 {
+		n = whole + "." + part
+	}
+	v, err := strconv.ParseFloat(strings.ReplaceAll(n, ",", ""), 64)
+	return model.Kilos(v * grams[unit] / 1000), err == nil
+}
+
 // Place is the site and room for the racks of rows that do not name them.
 type Place struct {
 	Site string `json:"site,omitempty" doc:"The site of the racks the rows name, for rows with no site; may be left out when there is one."`
@@ -532,6 +562,19 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				return false
 			}
 			v.HeightU = &n
+			return true
+		})
+		set("weight_kg", func(s string) bool {
+			kg, ok := kilograms(s)
+			if !ok {
+				bad("weight_kg", s, fmt.Sprintf("%s is not a weight: a number of kilograms, or with its unit as 70 lb", short(s)))
+				return false
+			}
+			// Nothing weighs nothing: a sheet has 0 where nobody knows.
+			if kg == 0 {
+				return false
+			}
+			v.WeightKG = &kg
 			return true
 		})
 		// On or off, or where it answers when that is not the host's address.

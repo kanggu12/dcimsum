@@ -146,6 +146,7 @@ type deviceRow struct {
 	Rack       string   `json:"rack"`
 	PositionU  *int64   `json:"position_u"`
 	HeightU    int64    `json:"height_u"`
+	WeightKG   *float64 `json:"weight_kg"`
 	Model      string   `json:"model"`
 	OS         string   `json:"os"`
 	HostIP     *string  `json:"host_ip"`
@@ -166,7 +167,7 @@ func deviceRows(devs []device) []deviceRow {
 	out := make([]deviceRow, len(devs))
 	for i, d := range devs {
 		r := deviceRow{ID: d.ID, Name: d.Name, Kind: d.Kind, Status: d.Status, Role: d.RoleName, Room: d.RoomName, Rack: d.RackName,
-			PositionU: d.PositionU, HeightU: d.HeightU, OS: d.Observed.OS, HostIP: d.HostIP, BMCAddress: d.BMCAddress, Tags: d.Tags,
+			PositionU: d.PositionU, HeightU: d.HeightU, WeightKG: d.WeightKG, OS: d.Observed.OS, HostIP: d.HostIP, BMCAddress: d.BMCAddress, Tags: d.Tags,
 			Health: d.Health, Drift: d.DriftCount, Power: d.Observed.PowerState, PowerW: rounded(d.Observed.PowerWatts),
 			CPUBusy: rounded(d.Observed.CPUBusy), MemoryUsed: rounded(d.Observed.MemoryUsed), InletC: rounded(d.Observed.InletC)}
 		// What was recorded is what people call it; what was seen stands in for a gap.

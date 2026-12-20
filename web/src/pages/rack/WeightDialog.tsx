@@ -1,0 +1,104 @@
+// WeightDialog asks what the devices of a rack that have no weight weigh: once for each model, as
+// devices of one model weigh the same, and by its name for a device without one. A model that has
+// a weight elsewhere comes with it.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { api, call, type S } from "../../api/client";
+import { ErrorNote } from "../../components/Bits";
+import { Dialog, useToast } from "../../components/Layer";
+import { useT } from "../../i18n";
+import { inOrder } from "../../lib/text";
+import { rackKeys } from "./move";
+
+type Device = S["Device"];
+type Group = { key: string; name: string; devices: Device[]; known: number | null };
+
+// groupsOf puts devices without a weight together by their model, those of the most devices first.
+export function groupsOf(devices: readonly Device[], models: readonly S["DeviceModel"][]): Group[] {
+  const out = new Map<string, Group>();
+  for (const d of devices) {
+    if (d.weight_kg != null) continue;
+    const model = d.recorded_model || d.observed.model || "";
+    const maker = d.recorded_model ? d.recorded_manufacturer : d.observed.manufacturer;
+    // Two makers may each have a "5000"; a device of no known model is asked for alone.
+    const key = model ? `${maker ?? ""}\n${model}`.toLowerCase() : `#${d.id}`;
+    const g = out.get(key);
+    if (g) g.devices.push(d);
+    else {
+      const same = models.find((m) => m.model.toLowerCase() === model.toLowerCase() && (!maker || !m.manufacturer || m.manufacturer.toLowerCase() === maker.toLowerCase()));
+      out.set(key, { key, name: model ? [maker, model].filter(Boolean).join(" ") : d.name, devices: [d], known: (model && same?.weight_kg) || null });
+    }
+  }
+  return [...out.values()].sort((a, b) => b.devices.length - a.devices.length || inOrder(a.name, b.name));
+}
+
+export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const models = useQuery({ queryKey: ["device-models"], queryFn: () => call(api.GET("/device-models")) });
+  // As they were when this was opened: a list that is read again meanwhile does not move a field
+  // away from under the one who types in it.
+  const [those] = useState(devices);
+  const groups = useMemo(() => groupsOf(those, models.data?.items ?? []), [those, models.data]);
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const valueOf = (g: Group) => typed[g.key] ?? (g.known != null ? String(g.known) : "");
+  const given = groups.flatMap((g) => (Number(valueOf(g)) > 0 ? [{ devices: g.devices, kg: Number(valueOf(g)) }] : []));
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      let n = 0;
+      for (const g of given) {
+        const r = await call(api.POST("/devices/bulk", { body: { items: g.devices.map((d) => ({ id: d.id, version: d.version })), set: { weight_kg: g.kg } } }));
+        n += r.items.length;
+      }
+      toast(t("rack.weigh.done", { n }));
+      onClose();
+    } catch (e) {
+      setErr(e);
+      setBusy(false);
+    } finally {
+      // Also after one of several was refused: those before it are saved.
+      for (const k of [...rackKeys, "device-models"]) void qc.invalidateQueries({ queryKey: [k] });
+    }
+  };
+  return (
+    <Dialog
+      title={t("rack.weigh.title")}
+      onClose={onClose}
+      actions={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" onClick={save} disabled={busy || !given.length}>
+            {t("action.save")}
+          </button>
+        </>
+      }
+    >
+      {err != null && (
+        <div className="mb-4">
+          <ErrorNote error={err} />
+        </div>
+      )}
+      <ul className="-mx-1 max-h-[420px] overflow-y-auto px-1">
+        {groups.map((g, i) => (
+          <li key={g.key} className="flex min-h-12 items-center gap-3 border-b border-line-soft py-1.5">
+            <label htmlFor={`weigh-${i}`} className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+              {g.name}
+              <span className="ml-2 text-ink-3">{t("rack.weigh.count", { n: g.devices.length })}</span>
+            </label>
+            <div className="with-unit w-[120px] flex-none">
+              <input id={`weigh-${i}`} className="field mono" type="number" min={0} max={10_000} step="any" autoFocus={i === 0} value={valueOf(g)} onChange={(e) => setTyped((x) => ({ ...x, [g.key]: e.target.value }))} />
+              <span className="unit">kg</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Dialog>
+  );
+}

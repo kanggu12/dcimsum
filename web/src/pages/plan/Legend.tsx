@@ -7,7 +7,7 @@ import type { Ref } from "react";
 import { Combo } from "../../components/Fields";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { withUnit } from "../../lib/facts";
+import { numberText, withUnit } from "../../lib/facts";
 import type { Heat } from "../../lib/heat";
 import { heatOf, shadeOf } from "../../lib/hues";
 import { LayerSwitch } from "./Layers";
@@ -143,14 +143,15 @@ export function Legend({
 }
 
 // Scale is the colours of a measure from its least to its most, as the slats of the racks have
-// them: of the air up to where it is critical, and of power up to the densest machine of the room.
+// them: of the air up to where it is critical, and of power and weight up to the densest machine of
+// the room.
 function Scale({ paint, heat, densest, wide }: { paint: Paint; heat: Heat; densest: number; wide: boolean }) {
   const { t, locale } = useT();
-  if (paint !== "temp" && (paint !== "power" || densest <= 0)) return null;
+  if (paint !== "temp" && ((paint !== "power" && paint !== "weight") || densest <= 0)) return null;
   const n = wide ? 24 : 14;
   const top = topOf(heat);
-  const css = (k: number) => (paint === "temp" ? heatOf(COLD + ((top - COLD) * k) / (n - 1), { low: COLD, ...heat }).css : shadeOf("watt", k / (n - 1)).css);
-  const [from, to] = paint === "temp" ? [withUnit(locale, COLD, "celsius"), withUnit(locale, top, "celsius")] : ["0", t("plan.legend.per_u", { n: Math.round(densest) })];
+  const css = (k: number) => (paint === "temp" ? heatOf(COLD + ((top - COLD) * k) / (n - 1), { low: COLD, ...heat }).css : shadeOf(paint === "weight" ? "steel" : "watt", k / (n - 1)).css);
+  const [from, to] = paint === "temp" ? [withUnit(locale, COLD, "celsius"), withUnit(locale, top, "celsius")] : ["0", paint === "weight" ? t("plan.legend.kg_per_u", { n: numberText(locale, densest, 1) }) : t("plan.legend.per_u", { n: Math.round(densest) })];
   const cells = (
     <svg width={wide ? "100%" : 84} height={10} viewBox={`0 0 ${n * 4 - 1} 10`} preserveAspectRatio="none" className="cabinet" aria-hidden="true">
       {Array.from({ length: n }, (_, k) => (

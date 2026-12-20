@@ -60,8 +60,9 @@ type device struct {
 		PowerWatts   *float64 `json:"power_watts"`
 		InletC       *float64 `json:"inlet_c"`
 	} `json:"observed"`
-	RecordedManufacturer string `json:"recorded_manufacturer"`
-	RecordedModel        string `json:"recorded_model"`
+	RecordedManufacturer string   `json:"recorded_manufacturer"`
+	RecordedModel        string   `json:"recorded_model"`
+	WeightKG             *float64 `json:"weight_kg"`
 }
 
 // device finds one device by its name or id.
@@ -211,6 +212,9 @@ type rack struct {
 	UsedU        int64    `json:"used_u"`
 	Devices      int64    `json:"devices"`
 	PowerBudgetW *int64   `json:"power_budget_w"`
+	WeightKG     *float64 `json:"weight_kg"`
+	Unweighed    int64    `json:"unweighed"`
+	MaxWeightKG  *float64 `json:"max_weight_kg"`
 	WorstHealth  string   `json:"worst_health"`
 	Description  string   `json:"description"`
 	Tags         []string `json:"tags"`

@@ -615,25 +615,33 @@ func TestNetBoxKeepsTheKindSetHere(t *testing.T) {
 // desc_units makes them, and gives their heights.
 func fromTheTop(t *testing.T, names ...string) (string, map[string]int64) {
 	t.Helper()
-	nb := netboxtest.Serve(t)
 	heights := map[string]int64{}
+	return changed(t, func(path string, k map[string]any) {
+		if path != "/api/dcim/racks/" {
+			return
+		}
+		// Only a rack whose answer has the field is changed: a reader that does not ask for it
+		// does not get it.
+		if _, ok := k["desc_units"]; ok && slices.Contains(names, k["name"].(string)) {
+			k["desc_units"] = true
+		}
+		heights[k["name"].(string)] = int64(k["u_height"].(float64))
+	}), heights
+}
+
+// changed serves the recorded NetBox with its objects changed, each as its list at a path has it.
+func changed(t *testing.T, change func(path string, object map[string]any)) string {
+	t.Helper()
+	nb := netboxtest.Serve(t)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := httptest.NewRecorder()
 		nb.Config.Handler.ServeHTTP(rec, r)
 		body := rec.Body.Bytes()
-		if r.URL.Path == "/api/dcim/racks/" && rec.Code == http.StatusOK {
-			var page map[string]any
-			if err := json.Unmarshal(body, &page); err != nil {
-				t.Error(err)
-			}
-			for _, k := range page["results"].([]any) {
-				k := k.(map[string]any)
-				// Only a rack whose answer has the field is changed: a reader that does not ask
-				// for it does not get it.
-				if _, ok := k["desc_units"]; ok && slices.Contains(names, k["name"].(string)) {
-					k["desc_units"] = true
-				}
-				heights[k["name"].(string)] = int64(k["u_height"].(float64))
+		var page map[string]any
+		if rec.Code == http.StatusOK && json.Unmarshal(body, &page) == nil {
+			list, _ := page["results"].([]any)
+			for _, k := range list {
+				change(r.URL.Path, k.(map[string]any))
 			}
 			body, _ = json.Marshal(page)
 		}
@@ -641,7 +649,66 @@ func fromTheTop(t *testing.T, names ...string) (string, map[string]int64) {
 		w.Write(body)
 	}))
 	t.Cleanup(s.Close)
-	return s.URL, heights
+	return s.URL
+}
+
+// The weight of a device comes from its type and a rack's limit from the rack, in kilograms whatever
+// they are in there. The demo data has neither, so they are put in here as NetBox 4.7.7 writes them:
+// a weight and a maximum weight as numbers, and their unit as {"value": "lb", "label": "Pounds"}
+// (netbox/dcim/api/serializers_/racks.py and devicetypes.py, netbox/netbox/choices.py).
+func TestNetBoxWeights(t *testing.T) {
+	unit := func(value, label string) map[string]any { return map[string]any{"value": value, "label": label} }
+	racks := map[string]map[string]any{
+		// The limit has the rack itself in it (docs/models/dcim/racktype.md, "Maximum Weight").
+		"Comms closet": {"weight": 120.5, "max_weight": 1000, "weight_unit": unit("kg", "Kilograms")},
+		"Bench rack":   {"weight": nil, "max_weight": 2000, "weight_unit": unit("lb", "Pounds")},
+		// A rack heavier than what it carries is a slip of the pen, and no limit.
+		"IDF128": {"weight": 300, "max_weight": 200, "weight_unit": unit("kg", "Kilograms")},
+	}
+	types := map[string]map[string]any{
+		"thinksystem-sr630":  {"weight": 35.5, "weight_unit": unit("lb", "Pounds")},
+		"half-u-cable-shelf": {"weight": 850, "weight_unit": unit("g", "Grams")},
+		"ap7901":             {"weight": 12, "weight_unit": unit("oz", "Ounces")},
+	}
+	url := changed(t, func(path string, o map[string]any) {
+		var with map[string]any
+		switch path {
+		case "/api/dcim/racks/":
+			with = racks[o["name"].(string)]
+		case "/api/dcim/device-types/":
+			with = types[o["slug"].(string)]
+		}
+		for k, v := range with {
+			if _, asked := o[k]; asked {
+				o[k] = v
+			}
+		}
+	})
+	read, err := ReadNetBox(context.Background(), NetBoxSource{ThisHost: true, URL: url, Token: netboxtest.Token, PageSize: netboxtest.PageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	limits := map[string]*float64{}
+	for _, k := range read.Document.Racks {
+		limits[k.Name] = k.MaxWeightKG
+	}
+	for name, want := range map[string]float64{"Comms closet": 879.5, "Bench rack": 907.184, "IDF128": 0, "IDF117": 0} {
+		if got := limits[name]; (got == nil) != (want == 0) || got != nil && *got != want {
+			t.Errorf("%s holds %s kg, want %v", name, asJSON(t, got), want)
+		}
+	}
+	for _, v := range read.Document.Devices {
+		want := map[string]float64{"ThinkSystem SR630": 16.103, "Half-U cable shelf": 0.85, "AP7901": 0.34}[v.Model]
+		if (v.WeightKG == nil) != (want == 0) || v.WeightKG != nil && *v.WeightKG != want || v.Has["weight_kg"] != (want != 0) {
+			t.Errorf("%s weighs %s kg, want %v", v.Name, asJSON(t, v.WeightKG), want)
+		}
+	}
+	if notes := asJSON(t, read.Notes); !strings.Contains(notes, "1000 kg includes the rack itself, 120.5 kg; the limit here is for its devices, 879.5 kg") {
+		t.Errorf("%s", notes)
+	}
+	if res := run(t, openStore(t), read.Document, Options{}); !res.Applied || len(res.Problems) != 0 {
+		t.Fatalf("%s", asJSON(t, res.Problems))
+	}
 }
 
 // A rack NetBox numbers from the top has its devices at the same height here, where units are

@@ -107,6 +107,37 @@ func TestRackCommands(t *testing.T) {
 	}
 	refused("say what to change", "set", "nx01")
 
+	// A weight for many at once, what a rack holds of its limit, and the word when that is too much.
+	ok("set", "nx01", "nx02", "--weight", "12.5")
+	if out := ok("device", "nx01"); !strings.Contains(out, "12.5 kg") {
+		t.Errorf("%s", out)
+	}
+	ok("set-racks", "A01", "--max-weight", "350.5")
+	// Ten servers of 28.6, a switch of 10.2, two power strips of 5.9 and the two nodes.
+	if out := ok("rack", "A01"); !strings.Contains(out, "Weight: 333 of 350.5 kg\n") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("racks", "A01"); !strings.Contains(out, "KG") || !strings.Contains(out, "333 of 350.5") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("add", "heavy1", "--rack", "A01", "--u", "35", "--weight", "18"); !strings.Contains(out, "A01 holds 351 of 350.5 kg.") {
+		t.Errorf("%s", out)
+	}
+	// Of a model there is, it weighs what the others of it do.
+	if out := ok("add", "heavy2", "--rack", "B04", "--model", "ex-2200"); strings.Contains(out, "holds") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("rack", "B04"); !strings.Contains(out, "28.6") {
+		t.Errorf("%s", out)
+	}
+	ok("set", "heavy1", "--weight", "0")
+	if out := ok("rack", "A01"); !strings.Contains(out, "Weight: 333 of 350.5 kg, without 1 device that has no weight recorded") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("move", "heavy2", "--rack", "B01"); !strings.Contains(out, "B01 holds 342.1 of 300 kg.") {
+		t.Errorf("%s", out)
+	}
+
 	if out := ok("copy-rack", "B03", "B09", "--devices"); !strings.Contains(out, "B09 is in Hall A with 4 devices") {
 		t.Errorf("%s", out)
 	}

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
 import cases from "./paint.cases.json";
-import { degrees, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
+import { degrees, densest, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, observed: {} }) as unknown as S["Device"];
@@ -38,7 +38,7 @@ test("power stands as high as its share of the budget, or of the most a rack dra
   const read = (rack_id: number, power_watts: number, inlet_c: number) => ({ rack_id, status: "active", drift_count: 0, height_u: 1, observed: { power_state: "on", power_watts, inlet_c } }) as unknown as S["Device"];
   const stats = rackStats([read(1, 4000, 20), read(2, 9500, 25), read(3, 12000, 40)]);
   const of = (budgets: (number | null)[]) => budgets.map((power_budget_w, i) => ({ ...rack(i + 1, "active"), power_budget_w }) as S["Rack"]);
-  const gauges = (racks: S["Rack"][]) => racks.map((r) => look("power", r, stats.get(r.id), [], scaleOf(racks, stats)));
+  const gauges = (racks: S["Rack"][]) => racks.map((r) => look("power", r, stats.get(r.id), [], scaleOf("power", racks, stats)));
   // Every rack has a budget: each against its own, golden past nine tenths of it.
   const own = gauges(of([10000, 10000, 10000]));
   expect(own.map((l) => l.gauge)).toEqual([0.4, 0.95, 1]);
@@ -50,7 +50,31 @@ test("power stands as high as its share of the budget, or of the most a rack dra
   expect(levels(most[2]!)).toEqual({ base: 1, over: 0 });
   // Temperatures stand on one scale in every room, full where one is critical.
   expect(of([null, null, null]).map((r) => look("temp", r, stats.get(r.id), []).gauge)).toEqual([0.2, 0.4, 1]);
-  expect(scaleOf(of([null]), new Map())).toBe(null);
+  expect(scaleOf("power", of([null]), new Map())).toBe(null);
+});
+
+test("weight stands as high as its share of the limit, and says when a part of it is not known", () => {
+  const of = (rack_id: number, weight_kg: number | null) => ({ ...device(rack_id, "active"), height_u: 2, weight_kg }) as unknown as S["Device"];
+  const devices = [of(1, 600), of(2, 300), of(2, null), of(3, 1200), of(3, 0.5)];
+  const stats = rackStats(devices);
+  const racks = (limits: (number | null)[]) => limits.map((max_weight_kg, i) => ({ ...rack(i + 1, "active"), max_weight_kg }) as S["Rack"]);
+  const looks = (list: S["Rack"][]) => list.map((r) => look("weight", r, stats.get(r.id), [], scaleOf("weight", list, stats)));
+  expect(looks(racks([1200, 1200, 1200])).map((l) => [l.key, l.gauge, l.note])).toEqual([
+    ["weighed", 0.5, "600 kg"],
+    ["some", 0.25, "300 kg"],
+    ["over", 1, "1201 kg"],
+  ]);
+  // One without a limit: all against the heaviest rack of the room, which is no trouble by that.
+  const most = looks(racks([null, 1200, 2000]));
+  expect(most.map((l) => [l.key, +l.gauge!.toFixed(2), l.plain])).toEqual([
+    ["weighed", 0.5, true],
+    ["some", 0.25, true],
+    ["weighed", 1, true],
+  ]);
+  // A device's shade is by what it weighs for each unit it takes.
+  expect(densest("weight", devices)).toBe(600);
+  expect(deviceTint("weight", devices[0]!, [], 600)).toContain("--steel-hi) 50%");
+  expect(deviceTint("weight", devices[2]!, [], 600)).toBe("var(--off-dot)");
 });
 
 test("an empty rack is counted in the legend as it is drawn", () => {
@@ -73,7 +97,7 @@ test.each(paints)("painted by %s, the racks look as the picture of the plan has 
   const racks = cases.racks as unknown as S["Rack"][];
   const roles = cases.roles as unknown as S["DeviceRole"][];
   const stats = rackStats(cases.devices as unknown as S["Device"][]);
-  const scale = scaleOf(racks, stats);
+  const scale = scaleOf(paint, racks, stats);
   const want = cases.want[paint];
   const looks = Object.fromEntries(
     racks.map((r) => {

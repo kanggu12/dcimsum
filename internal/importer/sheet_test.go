@@ -37,6 +37,7 @@ func sheetDevices() []model.Device {
 			d.Observed.MemoryBytes, d.Observed.PowerWatts = 549755813888-40<<20, &watts
 			d.DriftCount = 2
 			d.Bays, d.Bay = 4, 2
+			d.WeightKG = ptr(6.35)
 		}),
 	}
 }
@@ -72,7 +73,7 @@ func TestWriteDevicesReadsBack(t *testing.T) {
 		if a.Name != "=HYPERLINK(\"http://x\")" || a.AssetTag != "@SUM(A1)" || a.Serial != "+82" || !strings.HasPrefix(a.Description, "-2+3 <b>&") || !strings.Contains(a.Description, "두 줄") {
 			t.Errorf("%s: %+v", format, a)
 		}
-		if c.Name != "서버 01" || c.Site != "North" || c.Room != "Hall A" || c.Rack != "A01" || *c.PositionU != 7 || c.Bays != 4 || c.Bay != 2 || c.Serial != "00123" || len(c.Tags) != 2 || c.HostIP != "198.51.100.11" ||
+		if c.Name != "서버 01" || c.Site != "North" || c.Room != "Hall A" || c.Rack != "A01" || *c.PositionU != 7 || c.Bays != 4 || c.Bay != 2 || c.WeightKG == nil || *c.WeightKG != 6.35 || a.Has["weight_kg"] || c.Serial != "00123" || len(c.Tags) != 2 || c.HostIP != "198.51.100.11" ||
 			c.SNMPEnabled == nil || !*c.SNMPEnabled || c.Has["snmp_address"] || a.SNMPEnabled != nil {
 			t.Errorf("%s: %+v", format, c)
 		}

@@ -18,7 +18,7 @@ import (
 )
 
 // Paints are the ways to paint racks, the first when none is asked for.
-var Paints = []string{"health", "status", "role", "power", "temp", "drift", "fill"}
+var Paints = []string{"health", "status", "role", "power", "weight", "temp", "drift", "fill"}
 
 // The inlet temperature a level starts at, and the share past which a level is nearly full. See
 // paint.ts for where they come from.
@@ -54,11 +54,14 @@ const (
 	tealDot = "#42a3fd"
 	offDot  = "#7a7a7a"
 	unsaid  = "#a3a3a3"
-	// The levels, by what they are of: units, power, and air from cold to mild.
+	// The levels, by what they are of: units, power, weight, and air from cold to mild.
 	roomTint = "#589cf6"
 	wattTint = "#efe360"
 	wattLow  = "#433e1d"
 	wattHigh = "#f8ed60"
+	massTint = "#c3c9cd"
+	massLow  = "#3a3e41"
+	massHigh = "#d5dadd"
 	coldTint = "#24648b"
 	mildTint = "#eae8dd"
 )
@@ -78,6 +81,9 @@ type stats struct {
 	watts                          *float64
 	inlet                          *float64
 	role                           int64
+	// What the devices whose weight is recorded weigh together, and how many others there are.
+	kg        *float64
+	unweighed int
 }
 
 // statsOf reads the devices of a room, by rack.
@@ -135,6 +141,15 @@ func statsOf(devices []model.Device) map[int64]*stats {
 		}
 		if c := d.Observed.InletC; c != nil && !d.Observed.PowerStale && (s.inlet == nil || *c > *s.inlet) {
 			s.inlet = c
+		}
+		if d.WeightKG == nil {
+			s.unweighed++
+		} else {
+			sum := *d.WeightKG
+			if s.kg != nil {
+				sum = model.Kilos(sum + *s.kg)
+			}
+			s.kg = &sum
 		}
 		if d.RoleID != nil {
 			if units[*d.RackID] == nil {
@@ -225,24 +240,40 @@ func rackHealth(own string, s *stats) string {
 	return "idle"
 }
 
-// scale is what the level of a rack's power is of: its budget when every rack with a reading has
-// one, or else the most that a rack of the room draws.
+// scale is what the level of a rack's power or weight is of: its own limit when every rack with a
+// value has one, or else the most that a rack of the room has.
 type scale struct {
-	budget bool
-	watts  float64
+	own  bool
+	most float64
 }
 
-func scaleOf(racks []model.Rack, of map[int64]*stats) *scale {
-	out := scale{budget: true, watts: 1}
+// limited is what a paint with a level measures of a rack, and the rack's own limit of it.
+func limited(paint string, r *model.Rack, s *stats) (value, limit *float64) {
+	if paint == "weight" {
+		return s.kg, r.MaxWeightKG
+	}
+	if r.PowerBudgetW != nil {
+		w := float64(*r.PowerBudgetW)
+		limit = &w
+	}
+	return s.watts, limit
+}
+
+func scaleOf(paint string, racks []model.Rack, of map[int64]*stats) *scale {
+	out := scale{own: true, most: 1}
 	read := 0
 	for i := range racks {
 		s := of[racks[i].ID]
-		if s == nil || s.watts == nil {
+		if s == nil {
+			continue
+		}
+		value, limit := limited(paint, &racks[i], s)
+		if value == nil {
 			continue
 		}
 		read++
-		out.budget = out.budget && racks[i].PowerBudgetW != nil
-		out.watts = max(out.watts, *s.watts)
+		out.own = out.own && limit != nil
+		out.most = max(out.most, *value)
 	}
 	if read == 0 {
 		return nil
@@ -291,24 +322,40 @@ func byPaint(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc
 			return look{Mark: unsaid, Dashes: true, Key: "none"}
 		}
 		return look{Mark: roleColour(roles, s.role), Key: fmt.Sprintf("role-%d", s.role)}
-	case "power":
+	case "power", "weight":
 		if s == nil {
 			return look{Key: "empty"}
 		}
 		var l look
 		note := ""
-		if s.watts != nil {
-			note = kilowatts(*s.watts)
-			of := sc.watts
-			if sc.budget {
-				of = float64(*r.PowerBudgetW)
+		value, limit := limited(paint, r, s)
+		if value != nil {
+			of := sc.most
+			if sc.own {
+				of = *limit
 			}
-			l.Gauge, l.Tint, l.Plain = math.Min(1, *s.watts/of), wattTint, !sc.budget
+			l.Gauge, l.Plain = math.Min(1, *value/of), !sc.own
+			if note, l.Tint = kilowatts(*value), wattTint; paint == "weight" {
+				note, l.Tint = kilograms(*value), massTint
+			}
 		}
-		switch {
-		case s.watts != nil && r.PowerBudgetW != nil && *s.watts > float64(*r.PowerBudgetW):
+		if value != nil && limit != nil && *value > *limit {
 			l.Mark, l.Ring = badDot, true
 			return light(l, "over", note, "bad")
+		}
+		if paint == "weight" {
+			switch {
+			case value == nil:
+				l.Mark, l.Dashes = unsaid, true
+				return light(l, "unknown", note, "")
+			case s.unweighed > 0:
+				l.Mark, l.Half = fine, true
+				return light(l, "some", note, "")
+			}
+			l.Mark = fine
+			return light(l, "weighed", note, "")
+		}
+		switch {
 		case s.on == 0 && s.off == 0:
 			l.Mark, l.Dashes = unsaid, true
 			return light(l, "unknown", note, "")
@@ -396,6 +443,14 @@ func kilowatts(w float64) string {
 	return fmt.Sprintf("%d kW", int(math.Floor(kw+0.5)))
 }
 
+// kilograms is a weight as it is written on a rack.
+func kilograms(kg float64) string {
+	if kg < 10 {
+		return strconv.FormatFloat(math.Floor(kg*10+0.5)/10, 'f', 1, 64) + " kg"
+	}
+	return fmt.Sprintf("%d kg", int(math.Floor(kg+0.5)))
+}
+
 // row is one line of the legend: a swatch like the racks it counts, its words and their number.
 type row struct {
 	look
@@ -438,6 +493,10 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 		for _, k := range [][2]string{{"over", "over"}, {"on", "on"}, {"some", "some_off"}, {"off", "off"}, {"unknown", "no_reading"}} {
 			add(k[0], w["plan.paint."+k[1]], 0)
 		}
+	case "weight":
+		for _, k := range [][2]string{{"over", "over_weight"}, {"weighed", "weighed"}, {"some", "some_unweighed"}, {"unknown", "unweighed"}} {
+			add(k[0], w["plan.paint."+k[1]], 0)
+		}
 	case "temp":
 		add("hot", w.of("plan.paint.hot", "n", int(heat.Hot)), 0)
 		add("warm", w.of("plan.paint.warm", "from", int(heat.Warm), "to", int(heat.Hot)), 0)
@@ -455,7 +514,7 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 			add(s, w["status."+s], 0)
 		}
 	}
-	if slices.Contains([]string{"role", "power", "temp", "drift", "fill"}, paint) {
+	if slices.Contains([]string{"role", "power", "weight", "temp", "drift", "fill"}, paint) {
 		add("planned", w["status.planned"], 0)
 	}
 	add("empty", w["plan.paint.empty"], 0)
@@ -473,10 +532,14 @@ func notes(paint string, looks map[int64]look, sc *scale, w words, heat Heat) []
 	switch {
 	case paint == "temp" && level:
 		out = append(out, w.of("plan.legend.level.temp", "from", coldest, "to", int(heat.top())))
-	case paint == "power" && sc != nil && sc.budget:
+	case paint == "power" && sc != nil && sc.own:
 		out = append(out, w["plan.legend.level.budget"])
 	case paint == "power" && sc != nil:
-		out = append(out, w.of("plan.legend.level.most", "kw", fmt.Sprintf("%.1f", sc.watts/1000)))
+		out = append(out, w.of("plan.legend.level.most", "kw", fmt.Sprintf("%.1f", sc.most/1000)))
+	case paint == "weight" && sc != nil && sc.own:
+		out = append(out, w["plan.legend.level.limit"])
+	case paint == "weight" && sc != nil:
+		out = append(out, w.of("plan.legend.level.heaviest", "kg", int(math.Floor(sc.most+0.5))))
 	case (paint == "health" || paint == "status" || paint == "drift") && number:
 		out = append(out, w["plan.legend.note."+paint])
 	}

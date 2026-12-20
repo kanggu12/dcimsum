@@ -243,8 +243,9 @@ export function shifted<M extends Mount>(devices: M[], s: Shift): M[] {
     .map((d) => ({ ...d, position_u: d.position_u! + s.du, bay: (s.ids.length === 1 && s.bay) || d.bay }));
 }
 
-// keepIn is how far devices can move of the way asked for, with all of them still in the rack.
-export function keepIn(height: number, devices: Mount[], ids: number[], du: number): number {
+// keepIn is how far devices can move of the way asked for, with all of them still in a rack of so
+// many units: their own, or another one, which may be lower than theirs.
+export function keepIn(height: number, devices: Mount[], ids: number[], du: number, other = false): number {
   let down = -Infinity;
   let up = Infinity;
   for (const d of devices) {
@@ -252,8 +253,9 @@ export function keepIn(height: number, devices: Mount[], ids: number[], du: numb
     down = Math.max(down, 1 - d.position_u);
     up = Math.min(up, height - (d.position_u + d.height_u - 1));
   }
-  // One that reaches above the rack already may stay or come down.
-  return Math.max(down, Math.min(Math.max(up, 0), du));
+  // One that reaches above its rack already may stay or come down. Higher than another rack is,
+  // it stands on that one's floor and reaches out of it.
+  return Math.max(down, Math.min(other ? up : Math.max(up, 0), du));
 }
 
 // blockers are the devices that stay and are in the way of those that move.

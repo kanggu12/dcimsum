@@ -569,6 +569,22 @@ func TestDevicesAndLayout(t *testing.T) {
 	if r := a.do("GET", "/devices?tag=gpu&status=offline", nil).want(t, 200); r.body["total"].(float64) != 2 {
 		t.Fatalf("after bulk: %s", r.raw)
 	}
+	// What many of one model weigh is given once, and 0 takes it away again.
+	for _, kg := range []float64{28.6, 0} {
+		items := []map[string]any{}
+		for _, d := range a.do("GET", "/devices?tag=gpu", nil).want(t, 200).body["items"].([]any) {
+			items = append(items, map[string]any{"id": d.(map[string]any)["id"], "version": d.(map[string]any)["version"]})
+		}
+		a.do("POST", "/devices/bulk", map[string]any{"items": items, "set": map[string]any{"weight_kg": kg}}).want(t, 200)
+		got := a.do("GET", "/devices/1", nil).want(t, 200).body["weight_kg"]
+		if kg > 0 && got != kg || kg == 0 && got != nil {
+			t.Errorf("a weight of %v for many is %v", kg, got)
+		}
+	}
+	// A device weighs something, and no more than a lorry does.
+	for _, kg := range []float64{0, -1, 10001} {
+		a.do("POST", "/devices", map[string]any{"name": "odd", "kind": "server", "weight_kg": kg}).want(t, 422, "invalid")
+	}
 }
 
 func TestCredentials(t *testing.T) {

@@ -183,6 +183,29 @@ func TestTableProblems(t *testing.T) {
 	}
 }
 
+// A weight is in kilograms, or in the unit that is written after it. A cell with nought in it says
+// as little as an empty one.
+func TestTableWeight(t *testing.T) {
+	for s, want := range map[string]float64{"31.5": 31.5, "31,5": 31.5, "31.5 kg": 31.5, "70 lb": 31.751, "70lbs.": 31.751, "1,250.5": 1250.5, "1,250": 1250, "850 g": 0.85, "12 oz": 0.34, "0": 0} {
+		if kg, ok := kilograms(s); !ok || kg != want {
+			t.Errorf("%q: %v %v, want %v", s, kg, ok, want)
+		}
+	}
+	for _, s := range []string{"heavy", "kg", "-3", "3 stone", "1.2.3"} {
+		if kg, ok := kilograms(s); ok {
+			t.Errorf("%q is read as %v", s, kg)
+		}
+	}
+	tbl := &Table{Columns: []string{"별명", "무게 (kg)"}, FirstRow: 2, Rows: [][]string{{"a", "21.4"}, {"b", "0"}, {"c", "two"}}}
+	d, problems := FromTable(tbl, GuessMapping(tbl.Columns), Place{})
+	if len(problems) != 1 || problems[0].Field != "weight_kg" || problems[0].Key != "row 4" {
+		t.Errorf("%+v", problems)
+	}
+	if a := d.Devices[0]; a.WeightKG == nil || *a.WeightKG != 21.4 || !a.Has["weight_kg"] || d.Devices[1].Has["weight_kg"] {
+		t.Errorf("%+v", d.Devices)
+	}
+}
+
 // A column of SNMP says on or off, or where a device answers it; an empty cell says nothing.
 func TestTableSNMP(t *testing.T) {
 	tbl := &Table{Columns: []string{"별명", "SNMP 주소"}, FirstRow: 2, Rows: [][]string{{"a", "켬"}, {"b", "OFF"}, {"c", "198.51.100.7:1161"}, {"d", ""}}}

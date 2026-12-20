@@ -301,7 +301,7 @@ export function SkeletonRackList({ rows = 8 }: { rows?: number }) {
 
 // What the plates of a rack can say (views in lib/rackview.ts, which the first download does not
 // need).
-const rackViews = ["model", "issues", "load", "power", "temp", "role", "drift"] as const satisfies readonly View[];
+const rackViews = ["model", "issues", "load", "power", "temp", "weight", "role", "drift"] as const satisfies readonly View[];
 
 // SkeletonRack is a rack's page before the rack is read: its head, the front and the rear as
 // tall as a rack of `height` units, and the list of devices beside them.
@@ -319,6 +319,14 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
           {rackViews.map((v) => (
             <span key={v} className="flex h-7 items-center justify-center border-b-2 border-transparent px-0.5">
               {t(`rack.view.${v}`)}
+            </span>
+          ))}
+        </div>
+        {/* This rack or its row: which of the two comes with the rack. */}
+        <div className="flex items-center text-ink-3 max-sm:w-full">
+          {(["one", "row"] as const).map((s) => (
+            <span key={s} className="btn btn-quiet">
+              {t(`rack.scope.${s}`)}
             </span>
           ))}
         </div>

@@ -84,6 +84,7 @@ export type RackChoice = {
   count: number;
   status: S["RackInput"]["status"];
   power: number | null;
+  maxWeight: number | null;
 };
 // ThingChoice is the same for a floor object: its words as typed (null until then), size and turn.
 export type ThingChoice = { label: string | null; size: Size; rotation: Rotation };
@@ -104,6 +105,7 @@ export function choicesFor(racks: S["Rack"][]): Choices {
       count: 10,
       status: "active",
       power: like?.power_budget_w ?? null,
+      maxWeight: like?.max_weight_kg ?? null,
     },
     things: Object.fromEntries(objectKinds.map((k) => [k, { label: null, size: objectSizes[k], rotation: 0 }])) as Choices["things"],
   };
@@ -245,6 +247,7 @@ export function things(g: Ghost, room: number, c: RackChoice): Added[] {
         height_u: c.height,
         status: c.status,
         power_budget_w: c.power,
+        max_weight_kg: c.maxWeight,
         description: "",
         tags: [],
       },

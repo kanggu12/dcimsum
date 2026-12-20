@@ -7,6 +7,7 @@ import { useT } from "../../i18n";
 import { kwText } from "../../lib/facts";
 import type { Item } from "../../lib/draft";
 import { inkOf, toneOf, useHeat } from "../../lib/heat";
+import { tooHeavy, weightText } from "../../lib/weight";
 import { nameOf } from "./Drawing";
 import { rackState, type RackStats } from "./paint";
 
@@ -105,6 +106,16 @@ export function About({ item, stats }: { item: Item; stats?: RackStats }) {
             </span>
           ) : null,
         ],
+        [
+          t("rack.weight"),
+          // Where some have no weight the number is the least it can be, and is written so.
+          stats?.kg != null ? (
+            <span className={tooHeavy(stats.kg, r.max_weight_kg) ? "text-bad" : undefined}>
+              {weightText(locale, stats, r.max_weight_kg)}
+            </span>
+          ) : null,
+        ],
+        [t("plan.rack.unweighed"), stats?.kg != null && stats.unweighed > 0 ? stats.unweighed : null],
         [t("plan.rack.inlet"), stats?.inlet != null ? <span className={inkOf(toneOf(stats.inlet, heat))}>{Math.round(stats.inlet)} °C</span> : null],
       ]
     : [[t("plan.size"), t("plan.mm", { w: item.size.w, d: item.size.d })]];

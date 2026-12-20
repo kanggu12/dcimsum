@@ -38,6 +38,19 @@ export function Shortcuts({ me, onClose }: { me: S["Me"]; onClose: () => void })
         [["?"], t("keys.plan.all")],
       ],
     ],
+    // Devices are moved by those who may change them.
+    ...(can(me, "operator")
+      ? ([
+          [
+            t("nav.racks"),
+            [
+              [[arrows], t("keys.rack.move")],
+              [["Enter"], t("keys.rack.drop")],
+              [["Ctrl+Z"], t("keys.rack.undo")],
+            ],
+          ],
+        ] as [string, [string[], ReactNode][]][])
+      : []),
   ];
   return (
     <Dialog

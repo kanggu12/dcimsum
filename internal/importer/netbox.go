@@ -16,7 +16,9 @@ package importer
 //     new rack in rows of ten behind the room's racks, in the order people number them, at the
 //     common size, and leaves a rack there already where it is. Rooms come without a size, so a
 //     new one grows to hold its racks and one there already keeps its own. Rack status: reserved
-//     is planned, available is active, deprecated is decommissioning.
+//     is planned, available is active, deprecated is decommissioning. Its maximum weight comes over
+//     in kilograms, less the weight of the rack itself, which NetBox counts in it: dcimsum's limit
+//     is for the devices alone.
 //   - A device role is a role, its colour written #rrggbb.
 //   - A device is a device: name, role, status, rack and unit, face, the manufacturer and model of
 //     its device type, serial, asset tag, description and tags. The primary IPv4 address (else
@@ -24,8 +26,8 @@ package importer
 //     address is the BMC's. Status inventory is staged; the others have the same names. The kind
 //     is guessed from the role's slug, then the device type's: switch and router are switch, pdu
 //     is pdu, patch is patch_panel, storage, nas and san are storage, anything else is server.
-//     The guess is a new device's kind; a device there already keeps its own. The height and
-//     full depth come from the device type.
+//     The guess is a new device's kind; a device there already keeps its own. The height, the
+//     full depth and the weight come from the device type.
 //   - A chassis and the devices in its device bays: dcimsum has no chassis, and the nodes are
 //     devices of their own that share its units side by side, in the order of the bays. The
 //     chassis stays in the rack with no units of its own, and a note says so.
@@ -369,9 +371,9 @@ func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T
 const (
 	siteFields       = "id,name,description"
 	locationFields   = "id,name,site,parent,description"
-	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,description,tags"
+	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags"
 	roleFields       = "id,name,slug,color,description"
-	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth"
+	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth,weight,weight_unit"
 	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags"
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
@@ -419,9 +421,14 @@ type nbRack struct {
 	UHeight      int64    `json:"u_height"`
 	StartingUnit int64    `json:"starting_unit"`
 	// DescUnits is a rack numbered from the top: its unit 1 (or starting_unit) is the highest.
-	DescUnits   bool    `json:"desc_units"`
-	Description string  `json:"description"`
-	Tags        []nbTag `json:"tags"`
+	DescUnits bool `json:"desc_units"`
+	// Weight is the rack's own and MaxWeight what it carries with its own weight in it, both in
+	// WeightUnit.
+	Weight      *float64  `json:"weight"`
+	MaxWeight   *float64  `json:"max_weight"`
+	WeightUnit  *nbChoice `json:"weight_unit"`
+	Description string    `json:"description"`
+	Tags        []nbTag   `json:"tags"`
 }
 
 type nbRole struct {
@@ -439,6 +446,9 @@ type nbDeviceType struct {
 	Manufacturer nbRef   `json:"manufacturer"`
 	UHeight      float64 `json:"u_height"`
 	IsFullDepth  bool    `json:"is_full_depth"`
+	// Weight is of one device of the type, in WeightUnit: kg, g, lb or oz.
+	Weight     *float64  `json:"weight"`
+	WeightUnit *nbChoice `json:"weight_unit"`
 }
 
 // nbIP is an address nested in a device: "192.0.2.10/24".
@@ -887,7 +897,7 @@ func (c *converter) racks() {
 			// No place and no size: NetBox knows neither, so a new rack goes in a row behind the
 			// room's racks at dcimsum's common size, and a rack there already stays where it is.
 			c.doc.Racks = append(c.doc.Racks, Rack{Site: room.Site, Room: room.Name, Name: k.Name, HeightU: k.UHeight, Status: status,
-				Description: k.Description, Tags: tagNames(k.Tags)})
+				MaxWeightKG: c.carries(key, k), Description: k.Description, Tags: tagNames(k.Tags)})
 			// A NetBox before starting_unit existed sends none: its racks start at 1.
 			start := max(k.StartingUnit, 1)
 			switch {
@@ -901,6 +911,39 @@ func (c *converter) racks() {
 		}
 		c.doc.Rooms = append(c.doc.Rooms, room)
 	}
+}
+
+// weightIn is a weight of NetBox's in kilograms, nil where it has none: a weight of no unit, or of
+// 0, is none.
+func weightIn(w *float64, unit *nbChoice) *float64 {
+	if w == nil || unit == nil || *w <= 0 {
+		return nil
+	}
+	per, ok := grams[unit.Value]
+	if !ok {
+		return nil
+	}
+	kg := model.Kilos(*w * per / 1000)
+	if kg <= 0 {
+		return nil
+	}
+	return &kg
+}
+
+// carries is what the devices of a rack may weigh together, nil where NetBox does not say. NetBox's
+// limit has the rack itself in it, so its own weight is taken off, and that is said.
+func (c *converter) carries(key string, k nbRack) *float64 {
+	most, own := weightIn(k.MaxWeight, k.WeightUnit), weightIn(k.Weight, k.WeightUnit)
+	if most == nil || own == nil {
+		return most
+	}
+	left := model.Kilos(*most - *own)
+	if left <= 0 {
+		c.note(key, fmt.Sprintf("NetBox's maximum weight of %s kg is no more than the rack itself weighs, %s kg; the rack has no limit here", num(*most), num(*own)))
+		return nil
+	}
+	c.note(key, fmt.Sprintf("NetBox's maximum weight of %s kg includes the rack itself, %s kg; the limit here is for its devices, %s kg", num(*most), num(*own), num(left)))
+	return &left
 }
 
 // roles carries the device roles over, and keeps the device types for the devices' heights.
@@ -1057,6 +1100,9 @@ func (c *converter) devices() {
 		}
 		height := int64(math.Ceil(t.UHeight))
 		out.HeightU, out.FullDepth = &height, &t.IsFullDepth
+		if kg := weightIn(t.Weight, t.WeightUnit); kg != nil {
+			out.WeightKG, out.Has["weight_kg"] = kg, true
+		}
 		if v.Rack != nil {
 			at, ok := c.rackAt[v.Rack.ID]
 			if !ok {

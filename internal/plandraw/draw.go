@@ -155,7 +155,7 @@ func Draw(in Plan) []byte {
 		racks = nil
 	}
 	of := statsOf(in.Devices)
-	sc := scaleOf(racks, of)
+	sc := scaleOf(in.Paint, racks, of)
 	looks := make(map[int64]look, len(racks))
 	for i := range racks {
 		looks[racks[i].ID] = lookOf(in.Paint, &racks[i], of[racks[i].ID], in.Roles, sc, in.Heat)

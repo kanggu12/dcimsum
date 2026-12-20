@@ -11,6 +11,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -229,20 +230,21 @@ type RoomObject struct {
 // RackInput is a rack on a floor. x and y are the corner with the smallest values, before the
 // rack is turned; rotation turns it about its middle.
 type RackInput struct {
-	RoomID       int64  `db:"room_id" json:"room_id" minimum:"1"`
-	Name         string `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	RowLabel     string `db:"row_label" json:"row_label,omitempty" maxLength:"50"`
-	XMM          int64  `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
-	YMM          int64  `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`
-	Rotation     int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
-	WidthMM      int64  `db:"width_mm" json:"width_mm,omitempty" minimum:"100" maximum:"3000" default:"600"`
-	DepthMM      int64  `db:"depth_mm" json:"depth_mm,omitempty" minimum:"100" maximum:"3000" default:"1200"`
-	HeightU      int64  `db:"height_u" json:"height_u,omitempty" minimum:"1" maximum:"100" default:"42"`
-	Status       string `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
-	PowerBudgetW *int64 `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
-	Description  string `db:"description" json:"description,omitempty" maxLength:"2000"`
-	Tags         Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
-	Locked       bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
+	RoomID       int64    `db:"room_id" json:"room_id" minimum:"1"`
+	Name         string   `db:"name" json:"name" minLength:"1" maxLength:"100"`
+	RowLabel     string   `db:"row_label" json:"row_label,omitempty" maxLength:"50"`
+	XMM          int64    `db:"x_mm" json:"x_mm" minimum:"-1000000" maximum:"2000000"`
+	YMM          int64    `db:"y_mm" json:"y_mm" minimum:"-1000000" maximum:"2000000"`
+	Rotation     int64    `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
+	WidthMM      int64    `db:"width_mm" json:"width_mm,omitempty" minimum:"100" maximum:"3000" default:"600"`
+	DepthMM      int64    `db:"depth_mm" json:"depth_mm,omitempty" minimum:"100" maximum:"3000" default:"1200"`
+	HeightU      int64    `db:"height_u" json:"height_u,omitempty" minimum:"1" maximum:"100" default:"42"`
+	Status       string   `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
+	PowerBudgetW *int64   `db:"power_budget_w" json:"power_budget_w" required:"false" minimum:"1" doc:"Power the rack may draw, in watts; null when nobody has said."`
+	MaxWeightKG  *float64 `db:"max_weight_kg" json:"max_weight_kg" required:"false" exclusiveMinimum:"0" maximum:"100000" doc:"What the devices in the rack may weigh together, in kilograms; null when nobody has said."`
+	Description  string   `db:"description" json:"description,omitempty" maxLength:"2000"`
+	Tags         Tags     `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
+	Locked       bool     `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 }
 
 // Rack is a stored rack.
@@ -253,6 +255,10 @@ type Rack struct {
 	// UsedU is how many units mounted devices take, counting a unit once on each face.
 	UsedU   int64 `db:"-" json:"used_u"`
 	Devices int64 `db:"-" json:"devices"`
+	// WeightKG is a sum over those of its devices whose weight is recorded, so it comes with how many
+	// are left out of it.
+	WeightKG  *float64 `db:"-" json:"weight_kg" required:"false" doc:"What the devices in it weigh together, in kilograms, of those whose weight is recorded; null when none is."`
+	Unweighed int64    `db:"-" json:"unweighed" doc:"How many devices in it have no weight recorded."`
 	// WorstStatus is the worst status of its devices, the rack's own left out.
 	WorstStatus string `db:"-" json:"worst_status" doc:"The worst status of the devices in it; empty for a rack without any."`
 	// WorstHealth is the worst that is open on its devices and nobody has said they know of.
@@ -364,6 +370,8 @@ type DeviceInput struct {
 	// half-width gear. A device as wide as the rack is in bay 1 of 1.
 	Bays int64 `db:"bays" json:"bays,omitempty" minimum:"1" maximum:"24" default:"1" doc:"Into how many bays its units are split across; 1 for a device as wide as the rack."`
 	Bay  int64 `db:"bay" json:"bay,omitempty" minimum:"1" maximum:"24" default:"1" doc:"Which of those bays it is in, 1 the leftmost seen from the front of the rack."`
+	// WeightKG is the device as it stands in the rack, with what is in it.
+	WeightKG *float64 `db:"weight_kg" json:"weight_kg" required:"false" exclusiveMinimum:"0" maximum:"10000" doc:"What it weighs, in kilograms; null when nobody has said."`
 
 	HostIP          *string `db:"host_ip" json:"host_ip" required:"false" format:"ip" doc:"The address to reach the device's operating system over SSH."`
 	SSHPort         int64   `db:"ssh_port" json:"ssh_port,omitempty" minimum:"1" maximum:"65535" default:"22"`
@@ -972,11 +980,16 @@ func (l *MACLink) Interface() string {
 // DeviceModel is a model that devices here are recorded with, and how the most of them are
 // mounted, so that another one can start from that.
 type DeviceModel struct {
-	Manufacturer string `json:"manufacturer"`
-	Model        string `json:"model"`
-	Kind         string `json:"kind"`
-	HeightU      int64  `json:"height_u"`
-	FullDepth    bool   `json:"full_depth"`
-	Bays         int64  `json:"bays"`
-	Devices      int64  `json:"devices" doc:"How many devices are of this model."`
+	Manufacturer string   `json:"manufacturer"`
+	Model        string   `json:"model"`
+	Kind         string   `json:"kind"`
+	HeightU      int64    `json:"height_u"`
+	FullDepth    bool     `json:"full_depth"`
+	Bays         int64    `json:"bays"`
+	Devices      int64    `json:"devices" doc:"How many devices are of this model."`
+	WeightKG     *float64 `json:"weight_kg" required:"false" doc:"What most of those with a weight weigh, in kilograms; null when none has one."`
 }
+
+// Kilos is a sum of weights to the gram: tenths of a kilogram added up are a hair more or less than
+// what they come to on paper, and a rack loaded to its limit exactly is not over it.
+func Kilos(sum float64) float64 { return math.Round(sum*1000) / 1000 }

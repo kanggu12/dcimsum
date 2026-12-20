@@ -3,7 +3,7 @@ import type { S } from "../api/client";
 import { add, again, asAdded, blank, bySide, carry, change, changeOf, countOf, drawn, drop, keptOf, rebase, redo, remove, request, settle, started, step, through, undo, type Added, type Draft, type Item } from "./draft";
 
 const rack = (id: number, name: string, x: number, more: object = {}) =>
-  ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, ...more }) as unknown as S["Rack"];
+  ({ id, version: 1, room_id: 1, room_name: "Hall", name, row_label: "A", x_mm: x, y_mm: 0, rotation: 0, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active", used_u: 3, devices: 2, tags: [], power_budget_w: null, max_weight_kg: null, ...more }) as unknown as S["Rack"];
 const column = { id: 1, version: 4, room_id: 1, kind: "column", label: "", x_mm: 3000, y_mm: 3000, w_mm: 600, d_mm: 600, rotation: 0 } as unknown as S["RoomObject"];
 const racks = [rack(1, "A01", 0), rack(2, "A02", 600)];
 const map = (d: Draft) => new Map<string, Item>(drawn(racks, [column], d).map((i) => [i.key, i]));
@@ -52,13 +52,13 @@ describe("a plan being drawn", () => {
   });
 
   it("changes what many racks have alike, and sends it", () => {
-    const all = { height: 48, status: "planned", budget: 12000, tags: ["gpu"], locked: true };
-    const d = change(blank, map(blank), { "rack:1": all, "rack:2": { tags: [], budget: 0 } });
-    // The second one had neither tags nor a budget: no change of it.
+    const all = { height: 48, status: "planned", budget: 12000, maxWeight: 1200, tags: ["gpu"], locked: true };
+    const d = change(blank, map(blank), { "rack:1": all, "rack:2": { tags: [], budget: 0, maxWeight: 0 } });
+    // The second one had neither tags nor a limit: no change of it.
     expect(Object.keys(d.edits)).toEqual(["rack:1"]);
-    expect(map(d).get("rack:1")!.rack).toMatchObject({ height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] });
-    expect(request(d).body.moves).toEqual([{ entity: "rack", id: 1, version: 1, x_mm: 0, y_mm: 0, rotation: 0, locked: true, height_u: 48, status: "planned", power_budget_w: 12000, tags: ["gpu"] }]);
-    expect(countOf(change(d, map(d), { "rack:1": { height: 42, status: "active", budget: 0, tags: [], locked: false } }))).toBe(0);
+    expect(map(d).get("rack:1")!.rack).toMatchObject({ height_u: 48, status: "planned", power_budget_w: 12000, max_weight_kg: 1200, tags: ["gpu"] });
+    expect(request(d).body.moves).toEqual([{ entity: "rack", id: 1, version: 1, x_mm: 0, y_mm: 0, rotation: 0, locked: true, height_u: 48, status: "planned", power_budget_w: 12000, max_weight_kg: 1200, tags: ["gpu"] }]);
+    expect(countOf(change(d, map(d), { "rack:1": { height: 42, status: "active", budget: 0, maxWeight: 0, tags: [], locked: false } }))).toBe(0);
     // A copy of a locked rack is to be put somewhere, and is not locked.
     expect(asAdded(map(d).get("rack:1")!)).toMatchObject({ rack: { height_u: 48, locked: false } });
   });

@@ -1,10 +1,11 @@
 // A rack's page: its front and rear side by side (one above the other on a narrow screen), the
 // devices in it listed beside them, where its network goes under them, and in the head what it
-// holds: units, power, the warmest inlet and what needs a look. A press on a device shows it
+// holds: units, power, weight, the warmest inlet and what needs a look. A press on a device shows it
 // beside the rack, without leaving. An operator adds devices by pressing or sweeping free units,
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
+// The same page shows the racks of its row beside each other, between which devices are carried.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2 } from "lucide-react";
+import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -33,26 +34,30 @@ import { inOrder } from "../lib/text";
 import { idOf, notThere } from "../lib/route";
 import { useGone, useSeen } from "../lib/recent";
 import { useUnit } from "../lib/unit";
+import { kgText, tooHeavy, weightText } from "../lib/weight";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
 import { CopyRack } from "./rack/CopyRack";
 import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";
+import { overIn, RackRow, standsOf, useRoomRacks, useRow } from "./rack/Row";
 import { SelectBar } from "./rack/SelectBar";
 import { PrintRack, QrDialog, useRackImage } from "./rack/Share";
 import { Uplinks } from "./rack/Uplinks";
 import { RackVitals } from "./rack/Vitals";
-import { useMover, useMoves } from "./rack/move";
+import { WeightDialog } from "./rack/WeightDialog";
+import { useMover, useMoves, type Over } from "./rack/move";
 
 const none: S["Device"][] = [];
 
 // unitOf is where a device is mounted, as the list writes it: its unit, and the node's place in it.
 const unitOf = (d: S["Device"]) => (d.position_u == null ? "" : `U${d.position_u}${d.bays > 1 ? ` ${d.bay}/${d.bays}` : ""}`);
 
-// Along steps to the racks before and after this one in its room, keeping what the plates say: to
-// walk down a row without going back to a list for each rack.
-function Along({ rack, view }: { rack: S["Rack"]; view: View }) {
+// Along steps to the racks before and after this one in its room, keeping what the plates say and
+// whether the row is shown (look, of the address): to walk down a row without going back to a list
+// for each rack.
+function Along({ rack, look }: { rack: S["Rack"]; look: string }) {
   const { t } = useT();
-  const all = useQuery({ queryKey: ["racks", { room: rack.room_id }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: rack.room_id } } })) }).data?.items ?? [];
+  const all = useRoomRacks(rack.room_id) ?? [];
   const row = [...all].sort((a, b) => inOrder(a.name, b.name));
   const i = row.findIndex((r) => r.id === rack.id);
   if (row.length < 2 || i < 0) return null;
@@ -60,7 +65,7 @@ function Along({ rack, view }: { rack: S["Rack"]; view: View }) {
     const Icon = way === "prev" ? ChevronLeft : ChevronRight;
     const words = to ? t(`rack.${way}`, { name: to.name }) : t(`rack.${way}.none`);
     return to ? (
-      <Link to={`/racks/${to.id}${view === "model" ? "" : `?view=${view}`}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
+      <Link to={`/racks/${to.id}${look}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
         <Icon size={15} />
       </Link>
     ) : (
@@ -107,20 +112,23 @@ function RackView({ me }: { me: S["Me"] }) {
   // What the plates say is in the address, so that a rack can be sent as it is looked at.
   const [params, setParams] = useSearchParams();
   const view = views.find((v) => v === params.get("view")) ?? "model";
-  const setView = (v: View) => {
+  // row is the face the rack's row is drawn from, and null while the page shows the one rack.
+  const row = params.get("row") === "rear" ? "rear" : params.has("row") ? "front" : null;
+  const set = (name: string, v: string | null) => {
     const next = new URLSearchParams(params);
-    if (v === "model") next.delete("view");
-    else next.set("view", v);
+    if (v === null) next.delete(name);
+    else next.set(name, v);
     setParams(next, { replace: true });
   };
+  const setView = (v: View) => set("view", v === "model" ? null : v);
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [hot, setHot] = useState<number | null>(null);
   const [peek, setPeek] = useState<S["Device"] | null>(null);
-  const [adding, setAdding] = useState<{ spot: Spot | null; mode: AddMode } | null>(null);
+  const [adding, setAdding] = useState<{ spot: Spot | null; mode: AddMode; rack: number } | null>(null);
   const [sending, setSending] = useState<S["Device"][] | null>(null);
   const [editing, setEditing] = useState(false);
-  const [open, setOpen] = useState<"copy" | "qr" | "print" | "quiet" | null>(null);
+  const [open, setOpen] = useState<"copy" | "qr" | "print" | "quiet" | "weigh" | null>(null);
   // Below the width where front and rear stand side by side each face folds its long runs of
   // free units.
   const narrow = useMatch("(max-width: 1023.98px)");
@@ -129,16 +137,24 @@ function RackView({ me }: { me: S["Me"] }) {
 
   const devices = devsQ.data?.items ?? none;
   const height = rack?.height_u ?? 42;
-  const uh = useUnit(height);
+  const q = text.trim();
+  const beside = useRow(rack, !!row, !!q);
+  // Every device that is drawn: those of this rack, or of its row.
+  const shownAll = useMemo(() => (row ? beside.beside.flatMap((b) => b.devices ?? none) : devices), [row, beside.beside, devices]);
+  const uh = useUnit(row ? Math.max(height, ...beside.beside.map((b) => b.rack.height_u)) : height);
   // Remembered for the search to offer; one that was deleted is no longer offered.
   useSeen(rack ? { kind: "rack", id: rack.id, name: rack.name, where: rack.room_name } : null);
   useGone("rack", id, lost(rackQ));
   const fit = useMemo(() => fitRack(height, devices), [height, devices]);
-  const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
+  const byId = useMemo(() => new Map(shownAll.map((d) => [d.id, d])), [shownAll]);
   const sum = useMemo(() => sumUp(devices), [devices]);
   const heat = useHeat();
   const moves = useMoves();
-  const mover = useMover(id, height, devices, picked, moves.move);
+  // The racks a device can be carried between: this one, or all of its row.
+  const stands = useMemo(() => (row ? standsOf(beside.beside) : [{ id, name: "", height, devices }]), [row, beside.beside, id, height, devices]);
+  const strip = useRef<HTMLDivElement>(null);
+  const rackUnder = useCallback<Over>((x, d) => (row ? overIn(strip.current, row)(x, d) : null), [row]);
+  const mover = useMover(stands, picked, moves.move, rackUnder);
   // The last move taken back and done again by the keys, as on the plan. Not while a form is open
   // or something is typed, whose own undo the keys are.
   const keys = useRef(moves);
@@ -157,18 +173,21 @@ function RackView({ me }: { me: S["Me"] }) {
   }, []);
   // A device that left the rack leaves the selection with it.
   useEffect(() => setPicked((s) => ([...s].every((x) => byId.has(x)) ? s : new Set([...s].filter((x) => byId.has(x))))), [byId]);
-  const toggle = (d: S["Device"]) =>
-    setPicked((s) => {
-      const n = new Set(s);
-      if (!n.delete(d.id)) n.add(d.id);
-      return n;
-    });
-  const q = text.trim();
-  const hits = useMemo(() => (q ? new Set(devices.filter((d) => finds(d, q)).map((d) => d.id)) : null), [devices, q]);
+  const toggle = useCallback(
+    (d: S["Device"]) =>
+      setPicked((s) => {
+        const n = new Set(s);
+        if (!n.delete(d.id)) n.add(d.id);
+        return n;
+      }),
+    [],
+  );
+  const addAt = useCallback((rack: number, spot: Spot | null) => setAdding({ spot, mode: "new", rack }), []);
+  const hits = useMemo(() => (q ? new Set(shownAll.filter((d) => finds(d, q)).map((d) => d.id)) : null), [shownAll, q]);
   const roles = rolesQ.data?.items;
   const say = useCallback((d: S["Device"]) => said(view, d, sum, t, heat), [view, sum, t, heat]);
-  const strip = useCallback((d: S["Device"]) => (d.role_id && roles ? roleColour(roles, d.role_id) : undefined), [roles]);
-  const blank = devices.length > 0 && devices.every((d) => !said(view, d, sum, t).text);
+  const edge = useCallback((d: S["Device"]) => (d.role_id && roles ? roleColour(roles, d.role_id) : undefined), [roles]);
+  const blank = shownAll.length > 0 && shownAll.every((d) => !said(view, d, sum, t).text);
   const dim = useMemo(() => (hits ? (d: S["Device"]) => !hits.has(d.id) : undefined), [hits]);
 
   const collect = useMutation({
@@ -199,6 +218,9 @@ function RackView({ me }: { me: S["Me"] }) {
   // takes the page's place, the form keeps its place by its key, and the rack field says the
   // rack is not there when it is saved.
   const spot = adding?.spot;
+  // The rack it is added to: this one, or one of the row whose free unit was pressed.
+  const into = beside.beside.find((b) => b.rack.id === adding?.rack);
+  const inInto = into?.devices ?? devices;
   const onMode = (mode: AddMode) => setAdding((a) => a && { ...a, mode });
   const addForm = adding?.mode === "new" && (
     <DeviceForm
@@ -206,8 +228,8 @@ function RackView({ me }: { me: S["Me"] }) {
       initial={
         spot
           ? // As deep as the rack where the other face is free there too, else as deep as its half.
-            { rack_id: id, ...spot, full_depth: inWay(devices, { id: 0, ...spot, full_depth: true }).length === 0 }
-          : { rack_id: id }
+            { rack_id: adding.rack, ...spot, full_depth: inWay(inInto, { id: 0, ...spot, full_depth: true }).length === 0 }
+          : { rack_id: adding.rack }
       }
       head={(leave) => <AddModes mode="new" onMode={(m) => leave(() => onMode(m))} />}
       onClose={() => setAdding((a) => (a?.mode === "new" ? null : a))}
@@ -242,8 +264,8 @@ function RackView({ me }: { me: S["Me"] }) {
   const shown = (list: S["Device"][]) => (hits ? list.filter((d) => hits.has(d.id)) : list);
   // With nodes of a chassis in the list the units are written "U3 1/4", and all stand in one column.
   const split = Math.max(3, ...devices.map((d) => unitOf(d).length));
-  const chosen = devices.filter((d) => picked.has(d.id));
-  const row = (d: S["Device"]) => (
+  const chosen = shownAll.filter((d) => picked.has(d.id));
+  const line = (d: S["Device"]) => (
     <DeviceRow
       key={d.id}
       d={d}
@@ -255,8 +277,12 @@ function RackView({ me }: { me: S["Me"] }) {
       onPeek={() => setPeek(d)}
     />
   );
-  const held = mover.moving && !mover.moving.sent ? [...mover.moving.at.values()][0] : undefined;
+  const going = mover.held && !mover.held.sent ? mover.held : null;
+  const held = going?.at[0];
   const refused = mover.refused;
+  const { moving, ghosts } = mover.drawn(id);
+  // Its row is known once the racks of the room are; a rack that stands alone has none to show.
+  const alone = !row && beside.known && beside.beside.length < 2;
   const trouble = rack.status === "failed" ? null : sum.critical > 0 ? "critical" : sum.warning > 0 ? "warning" : null;
   const taken = refused?.error instanceof ApiError && !!refused.error.problem.fields?.some((f) => f.code === "overlap");
 
@@ -267,7 +293,7 @@ function RackView({ me }: { me: S["Me"] }) {
           <span className="flex items-center gap-3">
             <RackDot trouble={trouble} rack={rack} />
             <span className="min-w-0 [overflow-wrap:anywhere]">{rack.name}</span>
-            <Along rack={rack} view={view} />
+            <Along rack={rack} look={params.size ? `?${params}` : ""} />
           </span>
         }
         facts={
@@ -301,6 +327,7 @@ function RackView({ me }: { me: S["Me"] }) {
                     : t("plan.rack.budget_only", { kw: kwText(locale, rack.power_budget_w!) })}
               </span>
             )}
+            {(sum.kg != null || rack.max_weight_kg) && <span className={tooHeavy(sum.kg, rack.max_weight_kg) ? "text-bad" : ""}>{sum.kg != null ? weightText(locale, sum, rack.max_weight_kg) : t("rack.weight_limit", { kg: kgText(locale, rack.max_weight_kg!) })}</span>}
             {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: numberText(locale, sum.inlet, 1) })}</span>}
             {/* What needs a look, and only when something does. */}
             {sum.critical > 0 && (
@@ -330,6 +357,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 // A phone's row has room for two buttons beside this one.
                 ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
                 ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
+                ...(operator && sum.unweighed > 0 ? [{ label: t("rack.weigh.title"), icon: Weight, run: () => setOpen("weigh") }] : []),
                 ...(operator ? [{ label: t("quiet.title"), icon: BellOff, run: () => setOpen("quiet") }] : []),
                 { label: t("rack.image.svg"), icon: FileImage, run: () => void image("svg") },
                 { label: t("rack.image.png"), icon: ImageIcon, run: () => void image("png") },
@@ -348,7 +376,7 @@ function RackView({ me }: { me: S["Me"] }) {
               </button>
             )}
             {operator && (
-              <button className="btn btn-primary" onClick={() => setAdding({ spot: null, mode: "new" })}>
+              <button className="btn btn-primary" onClick={() => addAt(id, null)}>
                 <Plus size={15} /> {t("devices.add")}
               </button>
             )}
@@ -364,7 +392,28 @@ function RackView({ me }: { me: S["Me"] }) {
               models, which is how the page opens. */}
           {blank && view !== "model" && <span className="pb-0.5 text-ink-3">{t(`rack.view.none.${view}`)}</span>}
         </div>
+        {/* This rack alone from both sides, or its row from one: two words, the chosen one on a
+            lighter face, as 2D and 3D on the plan. */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 max-sm:w-full">
+          <div className="flex items-center" role="group" aria-label={t("rack.scope")}>
+            {(["one", "row"] as const).map((s) => (
+              <button
+                key={s}
+                className={`btn btn-quiet ${(s === "row") === !!row ? "!bg-[var(--press)] text-ink" : "text-ink-2"}`}
+                aria-pressed={(s === "row") === !!row}
+                disabled={s === "row" && alone}
+                title={s === "row" && alone ? t("rack.scope.alone") : undefined}
+                onClick={() => set("row", s === "row" ? "front" : null)}
+              >
+                {t(`rack.scope.${s}`)}
+              </button>
+            ))}
+          </div>
+          {row && <Segmented label={t("rack.faces")} value={row} onChange={(f) => set("row", f)} options={(["front", "rear"] as const).map((f) => ({ value: f, label: t(`rack.${f}`) }))} />}
+        </div>
         <div className="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
+          {/* Beside one rack its list says it. */}
+          {row && hits && <span className="mr-2 whitespace-nowrap text-ink-3">{t("rack.found", { n: hits.size })}</span>}
           {operator && (
             <>
               <button className="btn btn-quiet btn-icon" disabled={!moves.undo || moves.busy} onClick={moves.undo} title={t("rack.undo")} aria-label={t("rack.undo")}>
@@ -377,7 +426,7 @@ function RackView({ me }: { me: S["Me"] }) {
           )}
           <div className="relative min-w-0 flex-1 sm:w-[300px] sm:flex-none">
             <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
-            <input className="field pl-8" value={text} placeholder={t("rack.find.fields")} aria-label={t("rack.find")} onChange={(e) => setText(e.target.value)} />
+            <input className="field pl-8" value={text} placeholder={t("rack.find.fields")} aria-label={t(row ? "rack.find.row" : "rack.find")} onChange={(e) => setText(e.target.value)} />
           </div>
         </div>
       </div>
@@ -389,7 +438,8 @@ function RackView({ me }: { me: S["Me"] }) {
             (held.bays ?? 1) > 1
               ? t("rack.moving.bay", { name: byId.get(held.id)?.name ?? "", u: held.position_u ?? "", n: held.bay ?? 1, of: held.bays ?? 1 })
               : t("rack.moving", { name: byId.get(held.id)?.name ?? "", u: held.position_u ?? "" }),
-            mover.moving!.bad.size > 0 && t("rack.moving.bad", { names: [...mover.moving!.bad].map((x) => byId.get(x)?.name).join(", ") }),
+            going!.to !== going!.from && t("rack.moving.to", { rack: going!.to.name }),
+            going!.bad.length > 0 && t("rack.moving.bad", { names: going!.bad.map((d) => d.name).join(", ") }),
           ]
             .filter(Boolean)
             .join(", ")}
@@ -400,110 +450,133 @@ function RackView({ me }: { me: S["Me"] }) {
         </div>
       )}
 
-      <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
-        {(["front", "rear"] as const).map((face) => (
-          <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
-            <div className="mb-2 flex items-baseline gap-3 pl-7">
-              <h2>{t(`rack.${face}`)}</h2>
-              {/* How much is free is known once the devices are. */}
-              {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: fit.free[face].size })}</span>}
+      {row ? (
+        <RackRow
+          beside={beside.beside}
+          current={id}
+          face={row}
+          view={view}
+          uh={uh}
+          strip={strip}
+          strips={edge}
+          picked={picked}
+          hits={hits}
+          drawn={mover.drawn}
+          carried={going?.keys && held ? { id: held.id, rack: going.to.id } : undefined}
+          see={beside.see}
+          again={beside.again}
+          onPick={setPeek}
+          onToggle={operator ? toggle : undefined}
+          onAdd={operator ? addAt : undefined}
+          grip={operator ? mover.grip : undefined}
+        />
+      ) : (
+        <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+          {(["front", "rear"] as const).map((face) => (
+            <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
+              <div className="mb-2 flex items-baseline gap-3 pl-7">
+                <h2>{t(`rack.${face}`)}</h2>
+                {/* How much is free is known once the devices are. */}
+                {devicesWaiting ? <SkText w={56} /> : <span className={`text-ink-3 ${arrive}`}>{t("rack.free", { n: fit.free[face].size })}</span>}
+              </div>
+              {devicesWaiting ? (
+                // As tall as this rack's drawing will be. On a phone, where empty runs fold, a
+                // guess from what the rack says it holds: its units taken, a row of free units
+                // beside each device, and the folded row over them.
+                <SkeletonElevation height={rack.height_u} folded={rack.used_u + rack.devices + 1} />
+              ) : (
+                // In a box of its own, to fade in where the block stood.
+                <div className={arrive}>
+                  <Elevation
+                    height={rack.height_u}
+                    fit={fit}
+                    devices={byId}
+                    face={face}
+                    uh={uh}
+                    fold={narrow}
+                    say={say}
+                    strip={edge}
+                    picked={picked}
+                    dim={dim}
+                    hot={hot}
+                    moving={moving}
+                    ghosts={ghosts}
+                    onPick={setPeek}
+                    onToggle={operator ? toggle : undefined}
+                    onAdd={operator ? (s) => addAt(id, s) : undefined}
+                    grip={operator ? mover.grip : undefined}
+                  />
+                </div>
+              )}
+            </section>
+          ))}
+
+          {/* Beside the drawings the list ends where they end: of no height of its own there
+              (contain: size), it stretches to theirs and scrolls inside, where a long list ran
+              25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
+              it showed one row. Stacked on a narrower window it is as tall as it is. */}
+          <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
+            {!devicesWaiting && devices.length > 0 && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
+            <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
+              {operator && devices.length > 0 && (
+                <input
+                  type="checkbox"
+                  className="check"
+                  ref={(el) => {
+                    if (el) el.indeterminate = picked.size > 0 && picked.size < devices.length;
+                  }}
+                  checked={picked.size > 0 && picked.size === devices.length}
+                  onChange={() => setPicked(picked.size ? new Set() : new Set(shown(devices).map((d) => d.id)))}
+                  aria-label={t("rack.select_all")}
+                />
+              )}
+              <h2 className="flex-1">
+                {t("rack.list")}
+                {/* The list may go on under its foot. */}
+                {!devicesWaiting && devices.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{devices.length}</span>}
+              </h2>
+              {hits && <span className="text-ink-3">{t("rack.found", { n: hits.size })}</span>}
             </div>
             {devicesWaiting ? (
-              // As tall as this rack's drawing will be. On a phone, where empty runs fold, a
-              // guess from what the rack says it holds: its units taken, a row of free units
-              // beside each device, and the folded row over them.
-              <SkeletonElevation height={rack.height_u} folded={rack.used_u + rack.devices + 1} />
+              <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
+            ) : devices.length === 0 ? (
+              <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
             ) : (
-              // In a box of its own, to fade in where the block stood.
-              <div className={arrive}>
-                <Elevation
-                  height={rack.height_u}
-                  fit={fit}
-                  devices={byId}
-                  face={face}
-                  uh={uh}
-                  fold={narrow}
-                  say={say}
-                  strip={strip}
-                  picked={picked}
-                  dim={dim}
-                  hot={hot}
-                  moving={mover.moving}
-                  ghosts={mover.ghosts}
-                  onPick={setPeek}
-                  onToggle={operator ? toggle : undefined}
-                  onAdd={operator ? (s) => setAdding({ spot: s, mode: "new" }) : undefined}
-                  grip={operator ? mover.grip : undefined}
+              <ul ref={more} className={`more min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
+                {shown(listed).map(line)}
+                {shown(unitless).length > 0 && (
+                  <>
+                    <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.unitless")}</li>
+                    {shown(unitless).map(line)}
+                  </>
+                )}
+              </ul>
+            )}
+            {/* At the foot of the pane, however short the list is. */}
+            <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 pt-3 pb-4 text-xs text-ink-3 sm:px-5">
+              <span className="flex items-center gap-1.5">
+                <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-[var(--behind)] bg-[var(--bay)]" />
+                {t("rack.legend.behind")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="cabinet inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)] bg-[var(--bay)]" />
+                {t("rack.legend.overlap")}
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className="cabinet inline-block h-3 w-4 rounded-[1px] border border-black/50 bg-[var(--bay)]"
+                  style={{ backgroundImage: "linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3))", backgroundSize: "100% 1px", backgroundPosition: "0 50%", backgroundRepeat: "no-repeat" }}
                 />
-              </div>
-            )}
-          </section>
-        ))}
+                {t("rack.legend.free")}
+              </span>
+            </div>
+          </aside>
+        </div>
+      )}
 
-        {/* Beside the drawings the list ends where they end: of no height of its own there
-            (contain: size), it stretches to theirs and scrolls inside, where a long list ran
-            25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
-            it showed one row. Stacked on a narrower window it is as tall as it is. */}
-        <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
-          {!devicesWaiting && devices.length > 0 && <RackVitals rack={rack} sum={sum} />}
-          <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
-            {operator && devices.length > 0 && (
-              <input
-                type="checkbox"
-                className="check"
-                ref={(el) => {
-                  if (el) el.indeterminate = picked.size > 0 && picked.size < devices.length;
-                }}
-                checked={picked.size > 0 && picked.size === devices.length}
-                onChange={() => setPicked(picked.size ? new Set() : new Set(shown(devices).map((d) => d.id)))}
-                aria-label={t("rack.select_all")}
-              />
-            )}
-            <h2 className="flex-1">
-              {t("rack.list")}
-              {/* The list may go on under its foot. */}
-              {!devicesWaiting && devices.length > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{devices.length}</span>}
-            </h2>
-            {hits && <span className="text-ink-3">{t("rack.found", { n: hits.size })}</span>}
-          </div>
-          {devicesWaiting ? (
-            <SkeletonRackList rows={Math.min(8, Math.max(1, rack.devices))} />
-          ) : devices.length === 0 ? (
-            <p className={`px-4 pb-4 text-ink-3 sm:px-5 ${arrive}`}>{t("rack.empty")}</p>
-          ) : (
-            <ul ref={more} className={`more min-h-0 flex-1 overflow-y-auto pb-3 ${arrive}`}>
-              {shown(listed).map(row)}
-              {shown(unitless).length > 0 && (
-                <>
-                  <li className="px-4 pt-3 pb-1 text-ink-3 sm:px-5">{t("rack.unitless")}</li>
-                  {shown(unitless).map(row)}
-                </>
-              )}
-            </ul>
-          )}
-          {/* At the foot of the pane, however short the list is. */}
-          <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1.5 border-t border-line px-4 pt-3 pb-4 text-xs text-ink-3 sm:px-5">
-            <span className="flex items-center gap-1.5">
-              <span className="cabinet inline-block h-3 w-4 rounded-[1px] border border-dashed border-[var(--behind)] bg-[var(--bay)]" />
-              {t("rack.legend.behind")}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span className="cabinet inline-block h-3 w-4 rounded-[1px] border-[1.5px] border-[var(--bad-dot)] bg-[var(--bay)]" />
-              {t("rack.legend.overlap")}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <span
-                className="cabinet inline-block h-3 w-4 rounded-[1px] border border-black/50 bg-[var(--bay)]"
-                style={{ backgroundImage: "linear-gradient(rgb(255 255 255 / 0.3), rgb(255 255 255 / 0.3))", backgroundSize: "100% 1px", backgroundPosition: "0 50%", backgroundRepeat: "no-repeat" }}
-              />
-              {t("rack.legend.free")}
-            </span>
-          </div>
-        </aside>
-      </div>
-
-      <TrendPanel place={{ rack: id }} className="mt-8" />
-      <Uplinks rack={id} />
+      {/* Of this rack alone, so not under its row. */}
+      {!row && <TrendPanel place={{ rack: id }} className="mt-8" />}
+      {!row && <Uplinks rack={id} />}
       {/* The bar over the foot of the window must not hide the page's last rows. */}
       {(chosen.length > 0 || refused) && <div className="h-28 sm:h-12" aria-hidden="true" />}
 
@@ -521,7 +594,7 @@ function RackView({ me }: { me: S["Me"] }) {
               {!taken || !refused.names.length
                 ? problem(refused.error)
                 : refused.to.length === 1
-                  ? t("rack.taken", { name: refused.devices[0]!.name, u: refused.to[0]!.position_u ?? "", names: refused.names.join(", ") })
+                  ? t(refused.rack.id === refused.devices[0]!.rack_id ? "rack.taken" : "rack.taken.in", { name: refused.devices[0]!.name, rack: refused.rack.name, u: refused.to[0]!.position_u ?? "", names: refused.names.join(", ") })
                   : t("rack.taken.n", { n: refused.to.length, names: refused.names.join(", ") })}
             </span>
             <span className="flex gap-2">
@@ -538,9 +611,9 @@ function RackView({ me }: { me: S["Me"] }) {
         </div>
       )}
       {addForm}
-      {adding?.mode === "outside" && <MountSheet rack={rack} inRack={devices} spot={adding.spot} mode="outside" move={moves.move} onMode={onMode} onClose={() => setAdding(null)} />}
-      {adding?.mode === "many" && <ManySheet rack={rack} inRack={devices} spot={adding.spot} mode="many" onMode={onMode} onClose={() => setAdding(null)} />}
-      {sending && <SendSheet devices={sending} from={rack} move={moves.move} onClose={() => setSending(null)} onDone={() => setPicked(new Set())} />}
+      {adding?.mode === "outside" && <MountSheet rack={into?.rack ?? rack} inRack={inInto} spot={adding.spot} mode="outside" move={moves.move} onMode={onMode} onClose={() => setAdding(null)} />}
+      {adding?.mode === "many" && <ManySheet rack={into?.rack ?? rack} inRack={inInto} spot={adding.spot} mode="many" onMode={onMode} onClose={() => setAdding(null)} />}
+      {sending && <SendSheet devices={sending} from={sending.every((d) => d.rack_id === sending[0]!.rack_id) ? { id: sending[0]!.rack_id! } : undefined} move={moves.move} onClose={() => setSending(null)} onDone={() => setPicked(new Set())} />}
       {peek && (
         <QuickLook
           device={peek}
@@ -564,6 +637,7 @@ function RackView({ me }: { me: S["Me"] }) {
       )}
       {editing && <RackForm me={me} rack={rack} onClose={() => setEditing(false)} onDeleted={() => nav(`/plan/${rack.room_id}`)} />}
       {open === "copy" && <CopyRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}
+      {open === "weigh" && <WeightDialog devices={devices} onClose={() => setOpen(null)} />}
       {open === "quiet" && <QuietSheet about={{ scope: "rack", id: rack.id, name: rack.name, place: { rack: rack.id, room: rack.room_id } }} operator={operator} onClose={() => setOpen(null)} />}
       {open === "qr" && <QrDialog rack={rack} onClose={() => setOpen(null)} />}
       {open === "print" && <PrintRack rack={rack} devices={devices} onClose={() => setOpen(null)} />}

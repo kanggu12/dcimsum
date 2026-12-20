@@ -98,15 +98,19 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, k := range racks {
 		p := roomOf[k.RoomID]
 		rackOf[k.ID] = rackPlace{p.site, p.room, k.Name}
-		// Every floor field is written, a power budget of none as 0: a file read back into an
+		// Every floor field is written, a limit of none as 0: a file read back into an
 		// installation that has the rack sets each of them, where one left out would be kept.
 		budget := k.PowerBudgetW
 		if budget == nil {
 			budget = new(int64)
 		}
+		most := k.MaxWeightKG
+		if most == nil {
+			most = new(float64)
+		}
 		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: &k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
 			Rotation: &k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
-			PowerBudgetW: budget, Description: k.Description, Tags: k.Tags, Locked: &k.Locked})
+			PowerBudgetW: budget, MaxWeightKG: most, Description: k.Description, Tags: k.Tags, Locked: &k.Locked})
 	}
 
 	creds, err := st.ListCredentials(ctx, q)
@@ -179,7 +183,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bays: v.Bays, Bay: v.Bay, SSHPort: v.SSHPort,
 			BMCProtocol: v.BMCProtocol, BMCTLS: v.BMCTLS, Hostname: v.RecordedHostname, Manufacturer: v.RecordedManufacturer,
 			Model: v.RecordedModel, Serial: v.RecordedSerial, AssetTag: v.AssetTag, Description: v.Description, Tags: v.Tags,
-			PositionU: v.PositionU, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID]}
+			PositionU: v.PositionU, WeightKG: v.WeightKG, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID]}
 		h, fd, ce := v.HeightU, v.FullDepth, v.CollectEnabled
 		dev.HeightU, dev.FullDepth, dev.CollectEnabled = &h, &fd, &ce
 		// A server has no rating, and its file does not say it has one phase.

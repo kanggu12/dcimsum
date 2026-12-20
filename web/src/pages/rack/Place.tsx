@@ -14,6 +14,7 @@ import { Combo, Field, Segmented, Toggle, useDebounced, type Option } from "../.
 import { KindIcon } from "../../components/KindIcon";
 import { Sheet, useToast } from "../../components/Layer";
 import { ModelField } from "../../components/ModelField";
+import { RackLoad } from "../../components/RackLoad";
 import { useT } from "../../i18n";
 import { addressesFrom } from "../../lib/ip";
 import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
@@ -23,13 +24,12 @@ import { rackKeys, type Move, type Place } from "./move";
 type Device = S["Device"];
 type Ghost = Mount & { name: string };
 
-// The rack's devices, under the key the rack's own page asks with.
-export const useRackDevices = (id: number | null) =>
-  useQuery({
-    queryKey: ["devices", { rack: id, limit: 5000 }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { rack: id!, limit: 5000, sort: "name" } } })),
-    enabled: !!id,
-  });
+// The rack's devices, under the one key every page asks for them with.
+export const rackDevices = (id: number | null) => ({
+  queryKey: ["devices", { rack: id, limit: 5000 }],
+  queryFn: () => call(api.GET("/devices", { params: { query: { rack: id!, limit: 5000, sort: "name" } } })),
+});
+export const useRackDevices = (id: number | null) => useQuery({ ...rackDevices(id), enabled: !!id });
 
 // PlaceDrawing is the rack with the devices drawn where they would stand. A free unit pressed is
 // where they start.
@@ -94,7 +94,7 @@ function StartField({ value, onChange, max }: { value: number | null; onChange: 
 const reaches = (placed: Mount[], height: number) => placed.some((d) => d.position_u != null && d.height_u > 0 && d.position_u + d.height_u - 1 > height);
 
 // SendSheet moves devices of a rack to another one, to other units of theirs, or out of it. Without
-// from they are in no rack yet.
+// from they are in no rack yet, or in several.
 export function SendSheet({ devices, from, move, onClose, onDone }: { devices: Device[]; from?: Pick<S["Rack"], "id">; move: Move; onClose: () => void; onDone: () => void }) {
   const { t } = useT();
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
@@ -118,16 +118,19 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   // The bay pressed, for one device that takes a part of the width.
   const [bay, setBay] = useState<number | null>(null);
   const turned = useMemo(() => devices.map((d) => ({ ...d, face: face ?? d.face, bay: (devices.length === 1 && bay) || d.bay })), [devices, face, bay]);
-  const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, true) : null), [rack, there.data, stays, turned]);
+  // Those of one rack keep the way they stand to each other; of several they may stand at the same
+  // units, and go one over the other.
+  const together = devices.every((d) => d.rack_id === devices[0]!.rack_id);
+  const first = useMemo(() => (rack && there.data ? roomFor(rack.height_u, stays, turned, together) : null), [rack, there.data, stays, turned, together]);
   // In their own rack they start where they are, so that nothing moves until a unit is chosen.
   const own = from && to === from.id ? Math.min(...devices.map((d) => (d.height_u > 0 && d.position_u) || Infinity)) : Infinity;
   const at = start === undefined ? (Number.isFinite(own) ? own : first) : start;
-  const placed = useMemo(() => (at ? placeAll(turned, at, true) : []), [turned, at]);
+  const placed = useMemo(() => (at ? placeAll(turned, at, together) : []), [turned, at, together]);
   const same = !out && !!from && to === from.id && placed.every((p) => devices.some((d) => d.id === p.id && (d.position_u ?? null) === (p.position_u ?? null) && d.face === p.face && d.bay === p.bay));
   const bad = useMemo(() => blockers(stays, placed).map((d) => d.name), [stays, placed]);
   const above = !!rack && reaches(placed, rack.height_u);
   const options: Option<number>[] = [
-    ...(from ? [{ value: 0, label: t("rack.place.out"), text: t("rack.place.out") }] : []),
+    ...(devices.some((d) => d.rack_id != null) ? [{ value: 0, label: t("rack.place.out"), text: t("rack.place.out") }] : []),
     ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
   ];
   const go = async () => {
@@ -191,6 +194,7 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
               </div>
             )}
             {rack && there.data && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            {rack && there.data && rack.id !== from?.id && <RackLoad rack={rack} devices={[...stays, ...devices]} />}
             <DeviceNames devices={devices} placed={placed} />
           </>
         }
@@ -341,6 +345,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
               <Field label={t("device.face")}>{() => <Segmented value={face} onChange={setFace} options={faces(t)} />}</Field>
             </div>
             {chosen.length > 0 && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
+            {chosen.some((d) => d.rack_id !== rack.id) && <RackLoad rack={rack} devices={[...stays, ...chosen]} />}
           </>
         }
         drawing={
@@ -385,6 +390,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const [host, setHost] = useState("");
   const [bmc, setBmc] = useState("");
   const [height, setHeight] = useState<number | null>(spot?.height_u ?? 1);
+  const [weight, setWeight] = useState<number | null>(null);
   const [bays, setBays] = useState(spot?.bays ?? 1);
   const [bay, setBay] = useState(spot?.bay ?? 1);
   const [deep, setDeep] = useState(true);
@@ -421,7 +427,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const asks = { host: kind !== "patch_panel", bmc: ["server", "storage", "other"].includes(kind) };
   const hosts = asks.host && host.trim() ? addressesFrom(host, n) : [];
   const bmcs = asks.bmc && bmc.trim() ? addressesFrom(bmc, n) : [];
-  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), host.trim(), bmc.trim(), height, step]);
+  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), host.trim(), bmc.trim(), height, weight, step]);
   const [blank] = useState(typed);
   const { hold, close, swap, question } = useUnsaved(typed !== blank, busy, onClose);
   const bad = blockers(inRack, row).map((d) => d.name);
@@ -443,6 +449,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
       bmc_address: bmcs?.[i] ?? null,
       recorded_manufacturer: maker.trim(),
       recorded_model: model.trim(),
+      weight_kg: weight || null,
     }));
     setSent(items);
     try {
@@ -522,6 +529,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                       setMaker(m.manufacturer);
                       setKind(m.kind as typeof kind);
                       setHeight(m.height_u);
+                      setWeight(m.weight_kg ?? weight);
                       setDeep(m.full_depth);
                       setBays(m.bays);
                       setBay(1);
@@ -529,10 +537,19 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                   />
                 )}
               </Field>
-              <Field label={t("device.role")} className={standing ? "col-span-2" : ""}>
+              <Field label={t("device.role")} className={standing ? "" : "col-span-2"}>
                 {(id) => <Combo id={id} value={role} onChange={setRole} options={[{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name }))]} />}
               </Field>
               {!standing && <Field label={t("device.height")}>{number(height, setHeight, 0, rack.height_u, "1")}</Field>}
+              <Field label={t("device.weight")} optional>
+                {(id) => (
+                  <div className="with-unit">
+                    <input id={id} className="field mono" type="number" min={0} max={10_000} step="any" value={weight ?? ""} onChange={(e) => setWeight(e.target.value === "" ? null : Number(e.target.value))} />
+                    <span className="unit">kg</span>
+                  </div>
+                )}
+              </Field>
+              <RackLoad className="col-span-2" rack={rack} devices={[...inRack, ...Array.from({ length: n }, () => ({ weight_kg: weight || null }))]} />
               {asks.host && address(host, setHost, hosts, t("rack.many.host"))}
               {asks.bmc && address(bmc, setBmc, bmcs, t("rack.many.bmc"))}
               {(kind === "pdu" || standing) && (

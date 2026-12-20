@@ -196,6 +196,9 @@ describe("moving devices", () => {
     // One that reaches above the rack comes down, and goes no higher.
     expect(keepIn(6, [dev(1, 6, 2)], [1], 3)).toBe(0);
     expect(keepIn(6, [dev(1, 6, 2)], [1], -1)).toBe(-1);
+    // Into a lower rack it comes down as far as it must; one higher than that rack to its floor.
+    expect(keepIn(12, [dev(1, 30, 2)], [1], 0, true)).toBe(-19);
+    expect(keepIn(2, [dev(1, 30, 4)], [1], 3, true)).toBe(-29);
   });
 
   it("names what stays in the way", () => {

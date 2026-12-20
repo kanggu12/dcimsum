@@ -487,7 +487,7 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 			return 0, nil, inDevice(i, &FieldError{Code: "invalid", Field: "id", Detail: d.Name + " is not in the rack"})
 		}
 		n := model.DeviceInput{Name: c.Name, Kind: d.Kind, RoleID: d.RoleID, Status: "planned", RackID: &rack, PositionU: d.PositionU,
-			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay, SSHPort: d.SSHPort,
+			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay, WeightKG: d.WeightKG, SSHPort: d.SSHPort,
 			BMCProtocol: d.BMCProtocol, BMCTLS: d.BMCTLS, RecordedManufacturer: d.RecordedManufacturer, RecordedModel: d.RecordedModel,
 			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets}
 		// Two devices the first rack holds in one place on purpose are in one place in the copy.
@@ -703,6 +703,41 @@ func (s *Store) DeviceModels(ctx context.Context, q querier) ([]model.DeviceMode
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// Closed here: the weights are asked for on the same connection where this is a write.
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := modelWeights(ctx, q, func(maker, name string) *model.DeviceModel {
+		if i, ok := at[strings.ToLower(maker+"\x00"+name)]; ok {
+			return &out[i]
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Devices > out[j].Devices })
 	return out, nil
+}
+
+// modelWeights gives each model the weight that most of its devices with one have. Not all of them
+// have one, so it is counted apart from how they are mounted.
+func modelWeights(ctx context.Context, q querier, find func(maker, name string) *model.DeviceModel) error {
+	rows, err := q.QueryContext(ctx, `SELECT recorded_manufacturer, recorded_model, weight_kg, count(*) AS n
+		FROM devices WHERE recorded_model <> '' AND weight_kg IS NOT NULL GROUP BY 1, 2, 3 ORDER BY n DESC, 2, 1, 3`)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var maker, name string
+		var kg float64
+		var n int64
+		if err := rows.Scan(&maker, &name, &kg, &n); err != nil {
+			rows.Close()
+			return err
+		}
+		if m := find(maker, name); m != nil && m.WeightKG == nil {
+			m.WeightKG = &kg
+		}
+	}
+	return closeRows(rows)
 }

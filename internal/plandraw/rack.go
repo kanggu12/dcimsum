@@ -35,7 +35,7 @@ type slat struct {
 }
 
 // tintOf is the colour of one device by what the racks are painted by. most is the most watts a
-// device of the room draws for each of its units.
+// device of the room draws for each of its units, or the most kilograms it has for each.
 func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float64, heat Heat) string {
 	o := &d.Observed
 	switch paint {
@@ -56,6 +56,10 @@ func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float6
 		if o.PowerState != "off" && o.PowerWatts != nil && !o.PowerStale {
 			share := *o.PowerWatts / float64(max(1, d.HeightU)) / math.Max(1, most)
 			return mix(wattLow, wattHigh, math.Max(0, math.Min(1, share)))
+		}
+	case "weight":
+		if d.WeightKG != nil && most > 0 {
+			return mix(massLow, massHigh, math.Min(1, *d.WeightKG/float64(max(1, d.HeightU))/most))
 		}
 	case "temp":
 		if o.InletC != nil && !o.PowerStale {
@@ -78,12 +82,20 @@ func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float6
 	return offDot
 }
 
-// densest is the most watts a device of these draws for each unit it takes.
-func densest(devices []model.Device) float64 {
+// densest is the most watts a device of these draws for each unit it takes, or the most kilograms
+// it has for each when racks are painted by weight.
+func densest(paint string, devices []model.Device) float64 {
 	most := 0.0
 	for i := range devices {
-		if w := devices[i].Observed.PowerWatts; w != nil && !devices[i].Observed.PowerStale && devices[i].HeightU > 0 {
-			most = math.Max(most, *w/float64(devices[i].HeightU))
+		d := &devices[i]
+		v := d.WeightKG
+		if paint != "weight" {
+			if v = d.Observed.PowerWatts; d.Observed.PowerStale {
+				v = nil
+			}
+		}
+		if v != nil && d.HeightU > 0 {
+			most = math.Max(most, *v/float64(d.HeightU))
 		}
 	}
 	return most
@@ -95,7 +107,7 @@ func slatsOf(in Plan) map[int64][]slat {
 	for i := range in.Racks {
 		high[in.Racks[i].ID] = float64(in.Racks[i].HeightU)
 	}
-	most := densest(in.Devices)
+	most := densest(in.Paint, in.Devices)
 	out := map[int64][]slat{}
 	for i := range in.Devices {
 		d := &in.Devices[i]
@@ -211,9 +223,9 @@ func (p *page) rack(r *model.Rack, l look, slats []slat, paint string) {
 			}
 			p.f(`<path d="%s" stroke="%s" stroke-width=".6"/>`, d.String(), unit)
 		}
-		// The level of its power or its units, beside what it is of. Of the temperature the devices
+		// The level of its power or its weight, beside what it is of. Of the temperature the devices
 		// and the floor are the level.
-		if l.Gauge > 0 && paint == "power" {
+		if l.Gauge > 0 && (paint == "power" || paint == "weight") {
 			thick := math.Max(2.5, math.Min(14, bay.w*0.14))
 			base := l.Gauge
 			if !l.Plain {

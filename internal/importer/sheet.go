@@ -71,6 +71,7 @@ var deviceColumns = []deviceColumn{
 		}
 		return fmt.Sprintf("%d of %d", d.Bay, d.Bays)
 	}},
+	{"weight_kg", 10, func(d *model.Device, _ string) any { return floatOf(d.WeightKG) }},
 	{"host_ip", 18, func(d *model.Device, _ string) any { return textOf(d.HostIP) }},
 	{"bmc_address", 18, func(d *model.Device, _ string) any { return textOf(d.BMCAddress) }},
 	// On is SNMP at the host's address; nothing is SNMP turned off.

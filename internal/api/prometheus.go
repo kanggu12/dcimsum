@@ -203,6 +203,25 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		e.sample("dcimsum_rack_units_used", float64(r.Used), "site", r.Site, "room", r.Room, "rack", r.Rack)
 	}
 
+	e.family("dcimsum_rack_weight_limit_kilograms", "gauge", "Weight a rack may hold, for the racks that have a limit.")
+	for i := range racks {
+		if r := &racks[i]; r.MaxKG != nil {
+			e.sample("dcimsum_rack_weight_limit_kilograms", *r.MaxKG, "site", r.Site, "room", r.Room, "rack", r.Rack)
+		}
+	}
+	// No line for a rack of which no weight is known: nought would say that its devices weigh nothing.
+	e.family("dcimsum_rack_weight_kilograms", "gauge", "Weight of the devices in a rack, of those whose weight is recorded.")
+	for i := range racks {
+		if r := &racks[i]; r.KG != nil {
+			e.sample("dcimsum_rack_weight_kilograms", *r.KG, "site", r.Site, "room", r.Room, "rack", r.Rack)
+		}
+	}
+	e.family("dcimsum_rack_devices_without_weight", "gauge", "Devices in a rack whose weight is not recorded.")
+	for i := range racks {
+		r := &racks[i]
+		e.sample("dcimsum_rack_devices_without_weight", float64(r.Without), "site", r.Site, "room", r.Room, "rack", r.Rack)
+	}
+
 	e.family("dcimsum_issues", "gauge", "Open issues by kind and level.")
 	for _, k := range slices.SortedFunc(maps.Keys(own.Issues), pairs) {
 		e.sample("dcimsum_issues", float64(own.Issues[k]), "code", k[0], "level", k[1])

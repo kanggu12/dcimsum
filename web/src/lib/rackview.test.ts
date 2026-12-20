@@ -12,11 +12,11 @@ describe("the sums of a rack", () => {
     const none = sumUp([dev({}), dev({})]);
     expect([none.watts, none.inlet, none.read]).toEqual([null, null, 0]);
     const s = sumUp([
-      dev({ drift_count: 2 }, { power_watts: 300, inlet_c: 24 }),
-      dev({ status: "failed" }, { power_watts: 500, inlet_c: 31 }),
-      dev({ health: "warning" }),
+      dev({ drift_count: 2, weight_kg: 28.6 }, { power_watts: 300, inlet_c: 24 }),
+      dev({ status: "failed", weight_kg: 10.2 }, { power_watts: 500, inlet_c: 31 }),
+      dev({ health: "warning", weight_kg: null }),
     ]);
-    expect(s).toEqual({ watts: 800, read: 2, inlet: 31, drift: 1, critical: 1, warning: 1, most: 500 });
+    expect(s).toEqual({ watts: 800, read: 2, inlet: 31, drift: 1, critical: 1, warning: 1, most: 500, kg: 38.8, unweighed: 1, heaviest: 28.6 });
   });
 
   it("does not add up what a BMC said before it stopped answering", () => {

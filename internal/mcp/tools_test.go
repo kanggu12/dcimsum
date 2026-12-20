@@ -51,11 +51,14 @@ func TestTools(t *testing.T) {
 	do("get_device", obj{"device": "CN001"}, `"cn001"`, `"fact_kinds"`)
 	do("add_devices", obj{"items": []obj{{"name": "gpu-new", "model": "EX-2200", "manufacturer": "Example Systems", "host_ip": "198.51.100.230",
 		"bmc_address": "192.0.2.230", "tags": []string{"lab"}}}}, `"gpu-new"`)
-	do("update_devices", obj{"devices": []string{"gpu-new"}, "serial": "EX-9", "description": "spare", "tags_add": []string{"spare"}}, `"gpu-new"`)
-	do("get_device", obj{"device": "gpu-new"}, `"EX-9"`, `"spare"`, `"lab"`)
+	do("update_devices", obj{"devices": []string{"gpu-new"}, "serial": "EX-9", "weight_kg": 30.5, "description": "spare", "tags_add": []string{"spare"}}, `"gpu-new"`)
+	do("get_device", obj{"device": "gpu-new"}, `"EX-9"`, `"spare"`, `"lab"`, `30.5`)
 	do("update_devices", obj{"devices": []string{"gpu-new", "cn-new1"}, "status": "staged", "tags_add": []string{"batch"}, "role": "Compute"}, `"staged"`)
 	free := do("find_free_space", obj{"height_u": 2, "room": "Hall A"}, `"rack"`)
 	do("find_free_space", obj{"height_u": 1, "shallow": true, "face": "rear"})
+	// Only racks that still hold that much, and none holds five tonnes.
+	do("find_free_space", obj{"height_u": 2, "weight_kg": 100, "room": "Hall A"}, `"rack"`, `"weight_left_kg"`)
+	do("find_free_space", obj{"height_u": 2, "weight_kg": 5000}, `"total":0`)
 	rack := in(t, free, "items", 0, "rack").(string)
 	do("move_devices", obj{"items": []obj{{"device": "gpu-new", "rack": rack, "position_u": 1}}, "force": true}, `"gpu-new"`)
 	do("get_rack", obj{"rack": rack}, `"gpu-new"`)
@@ -65,9 +68,10 @@ func TestTools(t *testing.T) {
 	// Places.
 	do("list_racks", obj{"room": "Hall A", "sort": "used"}, `"rack":"A01"`)
 	do("add_racks", obj{"room": "Hall B", "names": []string{"N90", "N91"}, "height_u": 47}, `"N90"`, `"N91"`)
-	do("update_racks", obj{"racks": []string{"N90", "N91"}, "power_budget_w": 9000, "tags_add": []string{"new"}}, `"N91"`)
+	do("update_racks", obj{"racks": []string{"N90", "N91"}, "power_budget_w": 9000, "max_weight_kg": 750, "tags_add": []string{"new"}}, `"N91"`)
 	do("update_racks", obj{"racks": []string{"N91"}, "name": "N92"}, `"N92"`)
-	do("get_rack", obj{"rack": "Hall B/N92"}, `"N92"`, `9000`)
+	do("get_rack", obj{"rack": "Hall B/N92"}, `"N92"`, `9000`, `750`)
+	do("list_racks", obj{"room": "Hall A", "sort": "weight", "limit": 1}, `"rack":"B01"`, `"max_weight_kg":300`)
 
 	// The network.
 	do("list_cables", obj{"device": "cn001"}, `"leaf-a01 Ethernet1"`)

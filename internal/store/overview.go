@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // Overview is the counts the front page shows, read in one go: the page must not fetch every
@@ -42,6 +44,8 @@ type Overview struct {
 	Racks      int64 `json:"racks"`
 	// OverBudget counts racks whose devices draw more now than the rack is allowed.
 	OverBudget int64 `json:"over_budget"`
+	// OverWeight counts racks whose devices weigh more together than the rack may hold.
+	OverWeight int64 `json:"over_weight"`
 	// UnitsUsed and UnitsTotal are rack units taken and there are, over all racks.
 	UnitsUsed  int64 `json:"units_used"`
 	UnitsTotal int64 `json:"units_total"`
@@ -125,13 +129,38 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 			return nil, err
 		}
 	}
-	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM racks r WHERE r.power_budget_w > 0 AND r.power_budget_w < (
-		SELECT sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id WHERE d.rack_id = r.id AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?)`, seenSince()).Scan(&o.OverBudget); err != nil {
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM racks r WHERE r.power_budget_w > 0 AND r.power_budget_w < (
+		SELECT sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id WHERE d.rack_id = r.id AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?)`, seenSince()).Scan(&o.OverBudget)
+	if err != nil {
+		return nil, err
+	}
+	if o.OverWeight, err = racksOverWeight(ctx, q); err != nil {
 		return nil, err
 	}
 	o.Power["unknown"] = o.Devices - o.Power["on"] - o.Power["off"]
 	o.Health["unknown"] = o.Devices - o.Health["critical"] - o.Health["warning"] - o.Health["ok"]
 	return o, nil
+}
+
+// racksOverWeight counts the racks that hold more than they may. The sums are compared here and not by
+// the database, so that they are rounded as the rack itself has them (model.Kilos).
+func racksOverWeight(ctx context.Context, q querier) (n int64, err error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.max_weight_kg, sum(d.weight_kg) FROM racks r JOIN devices d ON d.rack_id = r.id
+		WHERE r.max_weight_kg IS NOT NULL AND d.weight_kg IS NOT NULL GROUP BY r.id, r.max_weight_kg`)
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var most, sum float64
+		if err := rows.Scan(&most, &sum); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if model.Kilos(sum) > most {
+			n++
+		}
+	}
+	return n, closeRows(rows)
 }
 
 // groupCount adds the rows of a two-column count query to a map.

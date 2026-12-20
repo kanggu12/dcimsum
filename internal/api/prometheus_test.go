@@ -49,14 +49,14 @@ func TestMetricsForPrometheus(t *testing.T) {
 	dev = int64(a.do("POST", "/devices", map[string]any{"name": "leaf-1", "kind": "switch", "host_ip": "192.0.2.3", "snmp_enabled": true}).want(t, 201).body["id"].(float64))
 	run("snmp", "ok", "", map[string]any{"uptime.seconds": 5})
 	dev = id
-	// A room and a rack of the same names in another site, this rack with a power limit. Two
+	// A room and a rack of the same names in another site, this rack with limits. Two
 	// devices of half depth share a unit, one on each face, and a third takes two units.
 	a.do("POST", "/sites", map[string]any{"name": "Annex"}).want(t, 201)
 	a.do("POST", "/rooms", map[string]any{"site_id": 2, "name": `Hall "A"`, "width_mm": 10000, "depth_mm": 8000}).want(t, 201)
-	a.do("POST", "/racks", map[string]any{"room_id": 2, "name": "A01", "x_mm": 0, "y_mm": 0, "height_u": 24, "power_budget_w": 6000}).want(t, 201)
+	a.do("POST", "/racks", map[string]any{"room_id": 2, "name": "A01", "x_mm": 0, "y_mm": 0, "height_u": 24, "power_budget_w": 6000, "max_weight_kg": 900.5}).want(t, 201)
 	for _, d := range []map[string]any{
-		{"name": "front-half", "position_u": 3, "face": "front", "full_depth": false},
-		{"name": "rear-half", "position_u": 3, "face": "rear", "full_depth": false},
+		{"name": "front-half", "position_u": 3, "face": "front", "full_depth": false, "weight_kg": 9.1},
+		{"name": "rear-half", "position_u": 3, "face": "rear", "full_depth": false, "weight_kg": 12.4},
 		{"name": "two-units", "position_u": 10, "height_u": 2},
 	} {
 		d["kind"], d["rack_id"] = "server", 2
@@ -104,6 +104,8 @@ func TestMetricsForPrometheus(t *testing.T) {
 		`dcimsum_rack_units{site="Main",room="Hall \"A\"",rack="A01"} 42`, `dcimsum_rack_units_used{site="Main",room="Hall \"A\"",rack="A01"} 1`,
 		`dcimsum_rack_power_limit_watts{site="Annex",room="Hall \"A\"",rack="A01"} 6000`,
 		`dcimsum_rack_units{site="Annex",room="Hall \"A\"",rack="A01"} 24`, `dcimsum_rack_units_used{site="Annex",room="Hall \"A\"",rack="A01"} 3`,
+		`dcimsum_rack_weight_limit_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 900.5`, `dcimsum_rack_weight_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 21.5`,
+		`dcimsum_rack_devices_without_weight{site="Annex",room="Hall \"A\"",rack="A01"} 1`, `dcimsum_rack_devices_without_weight{site="Main",room="Hall \"A\"",rack="A01"} 1`,
 		`dcimsum_device_health{device="node-1"} 1`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 1`,
 		`dcimsum_device_power_watts{device="node-1"} 412.5`, `dcimsum_device_inlet_temperature_celsius{device="node-1"} 34`,
 		`dcimsum_device_cpu_usage_ratio{device="node-1"} 0.31`, `dcimsum_device_load1{device="node-1"} 2.5`,
@@ -118,6 +120,10 @@ func TestMetricsForPrometheus(t *testing.T) {
 	// A rack nobody gave a limit has no line for one: nought would say that it may draw nothing.
 	if strings.Contains(body, `power_limit_watts{site="Main"`) {
 		t.Errorf("a limit for a rack without one:\n%s", body)
+	}
+	// Nor one for a weight that nobody has said.
+	if strings.Contains(body, `kilograms{site="Main"`) {
+		t.Errorf("a weight for a rack without one:\n%s", body)
 	}
 	// The same count as the rack list and the pages show.
 	if used := a.do("GET", "/racks/2", nil).want(t, 200).body["used_u"]; used != 3.0 {

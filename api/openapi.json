@@ -1238,6 +1238,13 @@
               "array",
               "null"
             ]
+          },
+          "weight_kg": {
+            "description": "What each weighs, in kilograms; 0 takes the weight away.",
+            "format": "double",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "number"
           }
         },
         "type": "object"
@@ -2601,6 +2608,16 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "weight_kg": {
+            "description": "What it weighs, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 10000,
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2908,6 +2925,16 @@
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "weight_kg": {
+            "description": "What it weighs, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 10000,
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2998,6 +3025,14 @@
           },
           "model": {
             "type": "string"
+          },
+          "weight_kg": {
+            "description": "What most of those with a weight weigh, in kilograms; null when none has one.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4728,6 +4763,11 @@
               "array",
               "null"
             ]
+          },
+          "weight_kg": {
+            "description": "In kilograms.",
+            "format": "double",
+            "type": "number"
           }
         },
         "required": [
@@ -5009,6 +5049,11 @@
             "description": "Held where it is in the plan editor. Left out, a rack there already stays as it is.",
             "type": "boolean"
           },
+          "max_weight_kg": {
+            "description": "What the devices in it may weigh together, in kilograms; 0 says the rack has no limit.",
+            "format": "double",
+            "type": "number"
+          },
           "name": {
             "type": "string"
           },
@@ -5025,7 +5070,7 @@
             "type": "integer"
           },
           "row_label": {
-            "description": "Left out, as are rotation, width, depth, height, status and power budget, a rack there already keeps its own, and a new rack gets none, 0, 600, 1200, 42, active and none.",
+            "description": "Left out, as are rotation, width, depth, height, status, power budget and weight limit, a rack there already keeps its own, and a new rack gets none, 0, 600, 1200, 42, active, none and none.",
             "type": "string"
           },
           "site": {
@@ -5639,6 +5684,13 @@
           "locked": {
             "description": "Whether the plan editor holds it where it is. Left out, it stays as it is.",
             "type": "boolean"
+          },
+          "max_weight_kg": {
+            "description": "What the devices in a rack may weigh together, in kilograms; 0 takes the limit away. Left out, it stays.",
+            "format": "double",
+            "maximum": 100000,
+            "minimum": 0,
+            "type": "number"
           },
           "name": {
             "description": "A rack's name, or the words on a floor object. Left out, it stays.",
@@ -6721,6 +6773,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "over_weight": {
+            "format": "int64",
+            "type": "integer"
+          },
           "power": {
             "additionalProperties": {
               "format": "int64",
@@ -6778,6 +6834,7 @@
           "unplaced",
           "racks",
           "over_budget",
+          "over_weight",
           "units_used",
           "units_total",
           "rooms",
@@ -8590,6 +8647,16 @@
             "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
             "type": "boolean"
           },
+          "max_weight_kg": {
+            "description": "What the devices in the rack may weigh together, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 100000,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "name": {
             "maxLength": 100,
             "minLength": 1,
@@ -8649,6 +8716,11 @@
             "maxItems": 50,
             "type": "array"
           },
+          "unweighed": {
+            "description": "How many devices in it have no weight recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -8660,6 +8732,14 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "weight_kg": {
+            "description": "What the devices in it weigh together, in kilograms, of those whose weight is recorded; null when none is.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "width_mm": {
             "default": 600,
@@ -8693,6 +8773,7 @@
           "room_name",
           "used_u",
           "devices",
+          "unweighed",
           "worst_status",
           "worst_health",
           "id",
@@ -8765,6 +8846,16 @@
           "locked": {
             "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
             "type": "boolean"
+          },
+          "max_weight_kg": {
+            "description": "What the devices in the rack may weigh together, in kilograms; null when nobody has said.",
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "maximum": 100000,
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "name": {
             "maxLength": 100,
@@ -21989,18 +22080,19 @@
             }
           },
           {
-            "description": "What the racks are painted by: the health, status, role, power, inlet temperature or drift of their devices, or the units used.",
+            "description": "What the racks are painted by: the health, status, role, power, weight, inlet temperature or drift of their devices, or the units used.",
             "explode": false,
             "in": "query",
             "name": "paint",
             "schema": {
               "default": "health",
-              "description": "What the racks are painted by: the health, status, role, power, inlet temperature or drift of their devices, or the units used.",
+              "description": "What the racks are painted by: the health, status, role, power, weight, inlet temperature or drift of their devices, or the units used.",
               "enum": [
                 "health",
                 "status",
                 "role",
                 "power",
+                "weight",
                 "temp",
                 "drift",
                 "fill"

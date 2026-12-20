@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -132,6 +133,27 @@ func made(statement string) string {
 	return name
 }
 
+// added is the table and the column that a statement adds one to, or empty.
+func added(statement string) (table, column string) {
+	words := strings.Fields(statement)
+	if len(words) < 6 || !slices.Equal(words[:2], []string{"ALTER", "TABLE"}) || !slices.Equal(words[3:5], []string{"ADD", "COLUMN"}) {
+		return "", ""
+	}
+	return words[2], words[5]
+}
+
+// done is whether a statement is one of a migration that was cut off before, as far as the statement
+// cannot say it itself: MySQL makes a table or an index only where there is none, and has no such
+// words for a column.
+func (s *Store) done(ctx context.Context, tx *sql.Tx, statement string) (yes bool, err error) {
+	table, column := added(statement)
+	if s.kind == Postgres || table == "" {
+		return false, nil
+	}
+	err = tx.QueryRowContext(ctx, "SELECT count(*) > 0 FROM information_schema.columns WHERE table_name = ? AND column_name = ? AND table_schema = "+s.here(), table, column).Scan(&yes)
+	return yes, err
+}
+
 // statements are those of a migration, without the comments before them.
 func (s *Store) statements(m migration) []string {
 	var out []string
@@ -162,6 +184,11 @@ func (s *Store) migrateOne(ctx context.Context, conn *sql.Conn, m migration) err
 	}
 	defer tx.Rollback()
 	for _, st := range s.statements(m) {
+		if over, err := s.done(ctx, tx, st); err != nil {
+			return err
+		} else if over {
+			continue
+		}
 		if _, err := tx.ExecContext(ctx, dialect.Own+st); err != nil {
 			return err
 		}

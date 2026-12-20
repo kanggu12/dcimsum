@@ -418,8 +418,9 @@ function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: ()
           <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
         </Held>
         <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={r.height_u} onSet={(height) => acts.all({ height })} />
-        <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={r.power_budget_w ?? 0} onSet={(budget) => acts.all({ budget })} />
         <RackState value={r.status} onSet={(status) => acts.all({ status })} />
+        <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={r.power_budget_w ?? 0} onSet={(budget) => acts.all({ budget })} />
+        <NumField label={t("plan.rack.max_weight")} unit="kg" min={0} max={100_000} step={50} digits={1} none={t("plan.rack.budget.none")} value={r.max_weight_kg ?? 0} onSet={(maxWeight) => acts.all({ maxWeight })} />
       </div>
       <Held locked={isLocked(item)}>
         <Facing label={t("plan.face")} value={item.pos.rotation} onSet={acts.face} />
@@ -573,9 +574,10 @@ function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
       <div className="col-span-2 text-ink-2">{t("plan.many.racks", { n: racks.length })}</div>
       <RackState value={status} onSet={(status) => acts.all({ status })} />
       <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={same((r) => r.height_u)} onSet={(height) => acts.all({ height })} />
-      <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={same((r) => r.power_budget_w ?? 0)} onSet={(budget) => acts.all({ budget })} />
       <NumField label={t("plan.rack.width")} min={100} max={3000} value={same((r) => r.width_mm)} onSet={(w) => acts.all({ w })} />
       <NumField label={t("plan.rack.depth")} min={100} max={3000} value={same((r) => r.depth_mm)} onSet={(d) => acts.all({ d })} />
+      <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={same((r) => r.power_budget_w ?? 0)} onSet={(budget) => acts.all({ budget })} />
+      <NumField label={t("plan.rack.max_weight")} unit="kg" min={0} max={100_000} step={50} digits={1} none={t("plan.rack.budget.none")} value={same((r) => r.max_weight_kg ?? 0)} onSet={(maxWeight) => acts.all({ maxWeight })} />
       <WordField className="col-span-2" label={t("plan.rack.row")} optional max={50} value={row ?? ""} placeholder={row === null ? mixed : undefined} onSet={(v) => acts.all({ row: v })} />
       <Field label={t("device.tags")} className="col-span-2" hint={some.length ? t("plan.many.tags_some", { tags: some.slice(0, 8).join(", ") }) : t("device.tags.hint")}>
         {(id) => <TagInput id={id} value={tags} onChange={(to) => acts.tag(to.filter((x) => !tags.includes(x)), tags.filter((x) => !to.includes(x)))} />}
@@ -670,7 +672,7 @@ function RackBody({ rack, stats, devices, links, editing, onPick }: { rack: S["R
   const drift = stats?.drift ?? 0;
   return (
     <>
-      <RackVitals rack={rack} sum={{ watts: stats?.watts ?? null, inlet: stats?.inlet ?? null }} plain />
+      <RackVitals rack={rack} sum={{ watts: stats?.watts ?? null, inlet: stats?.inlet ?? null, kg: stats?.kg ?? null, unweighed: stats?.unweighed ?? 0 }} plain />
       {!editing && <Unwell devices={mine} />}
       {!editing && drift > 0 && (
         <p className="mt-4 text-ink-2">

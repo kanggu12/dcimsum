@@ -245,7 +245,13 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
+	heavy, err := rackWeights(ctx, q, only, args...)
+	if err != nil {
+		return err
+	}
 	for i := range racks {
+		w := heavy[racks[i].ID]
+		racks[i].WeightKG, racks[i].Unweighed = w.kg, w.without
 		racks[i].RoomName = rooms[racks[i].RoomID]
 		racks[i].Devices = counts[racks[i].ID]
 		racks[i].UsedU = used[racks[i].ID]
@@ -253,6 +259,36 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].WorstHealth = ill[racks[i].ID]
 	}
 	return nil
+}
+
+// rackWeight is what the devices of a rack weigh together, nil when no weight is recorded, and how
+// many of them have none.
+type rackWeight struct {
+	kg      *float64
+	without int64
+}
+
+// rackWeights adds up the weights of the devices of each rack. Those that are planned count too: what
+// is to come has to be carried as well.
+func rackWeights(ctx context.Context, q querier, only string, args ...any) (map[int64]rackWeight, error) {
+	rows, err := q.QueryContext(ctx, `SELECT rack_id, sum(weight_kg), count(*) - count(weight_kg) FROM devices WHERE rack_id IS NOT NULL`+only+" GROUP BY rack_id", args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]rackWeight{}
+	for rows.Next() {
+		var rack int64
+		var w rackWeight
+		if err := rows.Scan(&rack, &w.kg, &w.without); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if w.kg != nil {
+			*w.kg = model.Kilos(*w.kg)
+		}
+		out[rack] = w
+	}
+	return out, closeRows(rows)
 }
 
 // unitsUsed is how many units of each rack are in use: a full-depth device takes its units on both

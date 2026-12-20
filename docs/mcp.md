@@ -127,9 +127,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |
 | `delete_devices` | operator | deletes them |
 | **Racks** | | |
-| `list_racks` | viewer | racks with their space, power, warmest inlet and health |
+| `list_racks` | viewer | racks with their space, power, weight, warmest inlet and health |
 | `get_rack` | viewer | what is in a rack, its free units and the links out of it |
-| `find_free_space` | viewer | racks with room, and power left, for a device of a given height |
+| `find_free_space` | viewer | racks with room, power and weight left for a device of a given height |
 | `add_racks` | operator | adds racks to a room |
 | `update_racks` | operator | changes racks |
 | **Network** | | |

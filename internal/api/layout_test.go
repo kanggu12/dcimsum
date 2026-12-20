@@ -85,20 +85,20 @@ func TestLayoutChangesManyRacks(t *testing.T) {
 		list, _ := r["tags"].([]any)
 		return len(list)
 	}
-	all := map[string]any{"height_u": 48, "status": "planned", "power_budget_w": 12000, "tags": []string{"gpu", "row a"}, "locked": true}
+	all := map[string]any{"height_u": 48, "status": "planned", "power_budget_w": 12000, "max_weight_kg": 1200.5, "tags": []string{"gpu", "row a"}, "locked": true}
 	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 1, all), move(2, 1, all)}}).want(t, 200)
 	for id := 1; id <= 2; id++ {
-		if r := rackNow(id); r["height_u"] != float64(48) || r["status"] != "planned" || r["power_budget_w"] != float64(12000) || tags(r) != 2 || r["locked"] != true {
+		if r := rackNow(id); r["height_u"] != float64(48) || r["status"] != "planned" || r["power_budget_w"] != float64(12000) || r["max_weight_kg"] != 1200.5 || tags(r) != 2 || r["locked"] != true {
 			t.Errorf("rack %d after the save: %v", id, r)
 		}
 	}
-	// Moved alone, the rest stays; a budget of 0 and an empty list take theirs away.
-	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 2, nil), move(2, 2, map[string]any{"power_budget_w": 0, "tags": []string{}})}}).want(t, 200)
-	if r := rackNow(1); r["height_u"] != float64(48) || r["power_budget_w"] != float64(12000) || tags(r) != 2 || r["locked"] != true {
+	// Moved alone, the rest stays; a limit of 0 and an empty list take theirs away.
+	a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 2, nil), move(2, 2, map[string]any{"power_budget_w": 0, "max_weight_kg": 0, "tags": []string{}})}}).want(t, 200)
+	if r := rackNow(1); r["height_u"] != float64(48) || r["power_budget_w"] != float64(12000) || r["max_weight_kg"] != 1200.5 || tags(r) != 2 || r["locked"] != true {
 		t.Errorf("a rack only moved: %v", r)
 	}
-	if r := rackNow(2); r["power_budget_w"] != nil || tags(r) != 0 || r["status"] != "planned" {
-		t.Errorf("a rack without its budget and tags: %v", r)
+	if r := rackNow(2); r["power_budget_w"] != nil || r["max_weight_kg"] != nil || tags(r) != 0 || r["status"] != "planned" {
+		t.Errorf("a rack without its limits and tags: %v", r)
 	}
 	a.do("POST", "/devices", map[string]any{"name": "node01", "kind": "server", "rack_id": 2, "position_u": 45, "height_u": 2}).want(t, 201)
 	p := a.do("POST", "/rooms/1/layout", map[string]any{"moves": []map[string]any{move(1, 3, map[string]any{"height_u": 42}), move(2, 3, map[string]any{"height_u": 42})}}).want(t, 422)

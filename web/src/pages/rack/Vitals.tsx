@@ -1,5 +1,5 @@
-// What a rack has left, over the list of its devices: its units one by one, the power against what
-// it is allowed, and its warmest air on the scale of the limits.
+// What a rack has left, over the list of its devices: its units one by one, the power and the weight
+// against what it is allowed, and its warmest air on the scale of the limits.
 import type { ReactNode } from "react";
 import type { S } from "../../api/client";
 import { Meter } from "../../components/Front";
@@ -8,14 +8,18 @@ import { useT } from "../../i18n";
 import { kwText, numberText } from "../../lib/facts";
 import { inkOf, toneOf, useHeat } from "../../lib/heat";
 import type { RackSum } from "../../lib/rackview";
+import { kgText, tooHeavy } from "../../lib/weight";
 
-// plain is without the padding and the line under it, for a panel that has its own.
-export function RackVitals({ rack, sum, plain = false }: { rack: S["Rack"]; sum: Pick<RackSum, "watts" | "inlet">; plain?: boolean }) {
+// plain is without the padding and the line under it, for a panel that has its own. onWeigh opens
+// the sheet that asks what the devices without a weight weigh.
+export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rack"]; sum: Pick<RackSum, "watts" | "inlet" | "kg" | "unweighed">; plain?: boolean; onWeigh?: () => void }) {
   const { t, locale } = useT();
   const heat = useHeat();
   const budget = rack.power_budget_w;
   const over = sum.watts != null && !!budget && sum.watts > budget;
   const kw = (w: number) => kwText(locale, w);
+  const limit = rack.max_weight_kg;
+  const heavy = tooHeavy(sum.kg, limit);
   const free = Math.max(0, rack.height_u - rack.used_u);
   return (
     <div className={`grid flex-none gap-4 ${plain ? "" : "border-b border-line px-4 pt-3.5 pb-4 sm:px-5"}`}>
@@ -33,6 +37,23 @@ export function RackVitals({ rack, sum, plain = false }: { rack: S["Rack"]; sum:
         <Row label={t("place.power")} tone={over ? "text-bad" : ""} value={budget ? t("racks.power_of", { now: kw(sum.watts), budget: kw(budget) }) : t("racks.kw", { now: kw(sum.watts) })}>
           {/* Only against what it is allowed is there a share to draw. */}
           {budget ? <Meter share={Math.min(1, sum.watts / budget)} colour={over ? "var(--bad-dot)" : "var(--watt)"} /> : null}
+        </Row>
+      )}
+      {(sum.kg != null || limit) && (
+        <Row label={t("rack.weight")} tone={heavy ? "text-bad" : ""} value={limit ? t("rack.weight_of", { now: kgText(locale, sum.kg ?? 0), limit: kgText(locale, limit) }) : t("rack.weight_is", { now: kgText(locale, sum.kg ?? 0) })}>
+          {limit ? <Meter share={Math.min(1, (sum.kg ?? 0) / limit)} colour={heavy ? "var(--bad-dot)" : "var(--steel)"} /> : null}
+          {/* The sum is of those alone whose weight is known: how many it leaves out is said with it. */}
+          {sum.unweighed > 0 && (
+            <p className="mt-1.5 text-ink-2" data-unweighed={sum.unweighed}>
+              {onWeigh ? (
+                <button type="button" className="text-left underline decoration-line underline-offset-4 hover:text-ink hover:decoration-current" onClick={onWeigh}>
+                  {t("rack.unweighed", { n: sum.unweighed })}
+                </button>
+              ) : (
+                t("rack.unweighed", { n: sum.unweighed })
+              )}
+            </p>
+          )}
         </Row>
       )}
       {sum.inlet != null && (

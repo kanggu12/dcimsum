@@ -137,6 +137,7 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 		Hostname     string   `json:"recorded_hostname"`
 		Manufacturer string   `json:"recorded_manufacturer"`
 		Model        string   `json:"recorded_model"`
+		WeightKG     *float64 `json:"weight_kg"`
 		Serial       string   `json:"recorded_serial"`
 		AssetTag     string   `json:"asset_tag"`
 		Tags         []string `json:"tags"`
@@ -198,12 +199,16 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 				snmp = "at the host address"
 			}
 		}
+		weight := ""
+		if d.WeightKG != nil {
+			weight = kg(d.WeightKG) + " kg"
+		}
 		rows := [][]string{}
 		for _, r := range [][]string{
 			{"name", d.Name}, {"kind", d.Kind}, {"status", d.Status}, {"role", d.RoleName}, {"place", where},
 			{"host", via(d.HostIP, d.Via)}, {"bmc", via(d.BMC, d.BMCVia)}, {"snmp", snmp}, {"hostname", d.Hostname},
 			{"model", strings.TrimSpace(d.Manufacturer + " " + d.Model)}, {"serial", d.Serial}, {"asset tag", d.AssetTag},
-			{"tags", strings.Join(d.Tags, ", ")}, {"description", d.Description},
+			{"weight", weight}, {"tags", strings.Join(d.Tags, ", ")}, {"description", d.Description},
 		} {
 			if r[1] != "" {
 				rows = append(rows, r)

@@ -33,7 +33,11 @@ type rackRow struct {
 	UsedU    int64  `json:"used_u"`
 	Devices  int64  `json:"devices"`
 	Budget   *int64 `json:"power_budget_w"`
-	Stats    *struct {
+	// WeightKG is of the devices whose weight is recorded, and Unweighed counts the others.
+	WeightKG    *float64 `json:"weight_kg"`
+	Unweighed   int64    `json:"unweighed"`
+	MaxWeightKG *float64 `json:"max_weight_kg"`
+	Stats       *struct {
 		PowerW   *float64 `json:"power_w"`
 		InletC   *float64 `json:"inlet_max_c"`
 		Critical int64    `json:"critical"`
@@ -53,6 +57,7 @@ type mounted struct {
 	Bays      int64    `json:"bays"`
 	Bay       int64    `json:"bay"`
 	Model     string   `json:"recorded_model"`
+	WeightKG  *float64 `json:"weight_kg"`
 	RoleID    *int64   `json:"role_id"`
 	Tags      []string `json:"tags"`
 	// BMCAddress is where orders go.
@@ -146,6 +151,36 @@ func kw(w *float64) string {
 	return strconv.FormatFloat(*w/1000, 'f', 1, 64)
 }
 
+// kg writes a weight, and nothing for one that nobody has said.
+func kg(v *float64) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*v, 'f', -1, 64)
+}
+
+// weight is what a rack holds and of how much, and empty when neither is known.
+func (r *rackRow) weight() string {
+	holds := kg(r.WeightKG)
+	if r.MaxWeightKG != nil {
+		holds = strings.TrimSpace(holds + " of " + kg(r.MaxWeightKG))
+	}
+	return holds
+}
+
+// tooHeavy says of a rack that devices were put into that it holds more than it may, and nothing
+// otherwise.
+func (c *apiClient) tooHeavy(w io.Writer, id int64) error {
+	var r rackRow
+	if _, err := c.do(http.MethodGet, "/racks/"+strconv.FormatInt(id, 10), nil, &r); err != nil {
+		return err
+	}
+	if r.WeightKG != nil && r.MaxWeightKG != nil && *r.WeightKG > *r.MaxWeightKG {
+		fmt.Fprintf(w, "%s holds %s kg.\n", visible(r.Name), r.weight())
+	}
+	return nil
+}
+
 // some writes a number, and nothing for 0: a column of zeros hides the one that is not.
 func some(n int64) string {
 	if n == 0 {
@@ -188,7 +223,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		return printItems(stdout, raw)
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tDEVICES\tKW\tINLET C\tCRITICAL\tWARNING\tDRIFT")
+	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tDEVICES\tKW\tKG\tINLET C\tCRITICAL\tWARNING\tDRIFT")
 	for _, r := range list {
 		power, inlet, critical, warning, drift := "", "", "", "", ""
 		if s := r.Stats; s != nil {
@@ -201,7 +236,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 			b := float64(*r.Budget)
 			power = strings.TrimSpace(power + " of " + kw(&b))
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, r.Devices, power, inlet, critical, warning, drift)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, r.Devices, power, r.weight(), inlet, critical, warning, drift)
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -287,9 +322,18 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 	if *asJSON {
 		return printJSON(stdout, map[string]any{"rack": r, "devices": devices, "uplinks": links.Items})
 	}
-	fmt.Fprintf(stdout, "%s in %s: %d of %d units used by %d devices\n\n", visible(r.Name), visible(r.RoomName), r.UsedU, r.HeightU, len(devices))
+	fmt.Fprintf(stdout, "%s in %s: %d of %d units used by %d devices\n", visible(r.Name), visible(r.RoomName), r.UsedU, r.HeightU, len(devices))
+	if holds := r.weight(); holds != "" {
+		without := ""
+		// The sum is not the whole where a device has no weight.
+		if r.Unweighed > 0 {
+			without = fmt.Sprintf(", without %d %s that %s no weight recorded", r.Unweighed, plural(int(r.Unweighed), "device"), map[bool]string{true: "has", false: "have"}[r.Unweighed == 1])
+		}
+		fmt.Fprintf(stdout, "Weight: %s kg%s\n", holds, without)
+	}
+	fmt.Fprintln(stdout)
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "U\tBAY\tFACE\tNAME\tKIND\tSTATUS\tMODEL\tHOST IP")
+	fmt.Fprintln(w, "U\tBAY\tFACE\tNAME\tKIND\tSTATUS\tMODEL\tKG\tHOST IP")
 	for _, d := range devices {
 		u, bay, ip := "", "", ""
 		if d.Position != nil {
@@ -304,7 +348,7 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 		if d.HostIP != nil {
 			ip = *d.HostIP
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", u, bay, visible(d.Face), visible(d.Name), visible(d.Kind), visible(d.Status), visible(d.Model), visible(ip))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", u, bay, visible(d.Face), visible(d.Name), visible(d.Kind), visible(d.Status), visible(d.Model), kg(d.WeightKG), visible(ip))
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -422,6 +466,9 @@ func moveCmd(args []string, stdout, stderr io.Writer) error {
 		where = "to " + visible(to.Name)
 	}
 	fmt.Fprintf(stdout, "Moved %d %s %s.\n", len(devices), plural(len(devices), "device"), where)
+	if to != nil {
+		return c.tooHeavy(stdout, to.ID)
+	}
 	return nil
 }
 
@@ -533,6 +580,7 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	status := fs.String("status", "planned", "active, planned, staged, offline, decommissioning or failed")
 	maker := fs.String("manufacturer", "", "who makes them")
 	model := fs.String("model", "", "their model")
+	weight := fs.Float64("weight", 0, "what each weighs, in kilograms; as others of the --model do when not given")
 	role := fs.String("role", "", "their role, by its name")
 	host := fs.String("host-ip", "", "the host address of the first; those after it have the ones that follow")
 	bmc := fs.String("bmc", "", "the BMC address of the first; those after it have the ones that follow")
@@ -586,21 +634,27 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 			if !given["manufacturer"] {
 				*maker = like.Manufacturer
 			}
+			if !given["weight"] && like.WeightKG != nil {
+				*weight = *like.WeightKG
+			}
 		}
 	}
 	in := map[string]any{"kind": *kind, "status": *status, "height_u": *height, "face": *face, "full_depth": !*half, "bays": *bays,
 		"recorded_manufacturer": *maker, "recorded_model": *model}
+	if *weight != 0 {
+		in["weight_kg"] = *weight
+	}
 	if *role != "" {
 		if in["role_id"], err = c.roleNamed(*role); err != nil {
 			return err
 		}
 	}
+	var to *rackRow
 	if *rack != "" {
-		r, err := c.rackNamed(*rack, *room)
-		if err != nil {
+		if to, err = c.rackNamed(*rack, *room); err != nil {
 			return err
 		}
-		in["rack_id"] = r.ID
+		in["rack_id"] = to.ID
 	} else if *unit > 0 {
 		return errors.New("a unit needs a rack: give --rack")
 	}
@@ -627,9 +681,12 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if *n == 1 {
 		fmt.Fprintf(stdout, "Added %s.\n", visible(names[0]))
-		return nil
+	} else {
+		fmt.Fprintf(stdout, "Added %d devices, %s to %s.\n", *n, visible(items[0]["name"].(string)), visible(items[*n-1]["name"].(string)))
 	}
-	fmt.Fprintf(stdout, "Added %d devices, %s to %s.\n", *n, visible(items[0]["name"].(string)), visible(items[*n-1]["name"].(string)))
+	if to != nil {
+		return c.tooHeavy(stdout, to.ID)
+	}
 	return nil
 }
 
@@ -679,6 +736,8 @@ type deviceModel struct {
 	HeightU      int64  `json:"height_u"`
 	FullDepth    bool   `json:"full_depth"`
 	Bays         int64  `json:"bays"`
+	// WeightKG is nil when none of them has a weight.
+	WeightKG *float64 `json:"weight_kg"`
 }
 
 // modelNamed is how the devices of a model are mounted, or nil when there is none of it yet.
@@ -703,7 +762,7 @@ type wordsFlag []string
 func (w *wordsFlag) String() string     { return strings.Join(*w, ",") }
 func (w *wordsFlag) Set(v string) error { *w = append(*w, v); return nil }
 
-// setCmd changes the status, role, tags or collection of many devices at once.
+// setCmd changes the status, role, weight, tags or collection of many devices at once.
 func setCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum set", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -713,6 +772,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	role := fs.String("role", "", "a role by its name, or none")
 	collect := fs.String("collect", "", "on or off: whether the schedule collects from them")
 	snmp := fs.String("snmp", "", "on or off: whether they are read over SNMP too")
+	weight := fs.Float64("weight", -1, "what each of them weighs, in kilograms; 0 takes the weight away")
 	var tag, untag wordsFlag
 	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
 	fs.Var(&untag, "untag", "a tag to take away; may be given more than once")
@@ -743,8 +803,11 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("%s is on or off, not %q", f.name, f.value)
 		}
 	}
+	if *weight >= 0 {
+		set["weight_kg"] = *weight
+	}
 	if len(set) == 0 && *role == "" {
-		return errors.New("say what to change: --status, --role, --tag, --untag, --collect or --snmp")
+		return errors.New("say what to change: --status, --role, --weight, --tag, --untag, --collect or --snmp")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -789,9 +852,9 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 		return nil
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tSTATUS\tTAGS\tCOLLECTED")
+	fmt.Fprintln(w, "NAME\tSTATUS\tKG\tTAGS\tCOLLECTED")
 	for _, r := range res.Items {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%t\n", visible(r.Name), visible(r.After.Status), visible(strings.Join(r.After.Tags, ", ")), r.After.Collect)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%t\n", visible(r.Name), visible(r.After.Status), kg(r.After.WeightKG), visible(strings.Join(r.After.Tags, ", ")), r.After.Collect)
 	}
 	if err := w.Flush(); err != nil {
 		return err

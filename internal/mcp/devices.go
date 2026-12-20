@@ -424,28 +424,29 @@ func joinPoints(v []*float64, n int) []*float64 {
 // DeviceFields are the fields of a device's record that a tool can give. The same are taken for a
 // new device and for a change; a pointer tells what was left out from what was emptied.
 type DeviceFields struct {
-	Status       *string `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"active when left out on a new device."`
-	Role         *string `json:"role,omitempty" doc:"Role, by name or id."`
-	HostIP       *string `json:"host_ip,omitempty" doc:"The address its operating system is reached at over SSH."`
-	SSHPort      *int64  `json:"ssh_port,omitempty" minimum:"1" maximum:"65535"`
-	AccessPath   *string `json:"access_path,omitempty" doc:"The hosts to go through to host_ip, by the path's name or id."`
-	BMCAddress   *string `json:"bmc_address,omitempty" doc:"The BMC's address: an IP or a name, with :port for an unusual one."`
-	BMCProtocol  *string `json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none"`
-	SNMPEnabled  *bool   `json:"snmp_enabled,omitempty" doc:"Read it over SNMP, as switches and PDUs are."`
-	SNMPAddress  *string `json:"snmp_address,omitempty" doc:"Where it answers SNMP when that is not host_ip."`
-	Hostname     *string `json:"hostname,omitempty"`
-	Manufacturer *string `json:"manufacturer,omitempty"`
-	Model        *string `json:"model,omitempty"`
-	Serial       *string `json:"serial,omitempty"`
-	AssetTag     *string `json:"asset_tag,omitempty"`
-	Description  *string `json:"description,omitempty"`
-	HeightU      *int64  `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"How many units it is high; 0 for a PDU along the side."`
-	FullDepth    *bool   `json:"full_depth,omitempty" doc:"Whether it takes its units on both faces of the rack."`
-	Collect      *bool   `json:"collect_enabled,omitempty" doc:"Whether it is collected from on the schedule."`
-	PDUVolts     *int64  `json:"pdu_volts,omitempty" minimum:"1" doc:"For a PDU."`
-	PDUAmps      *int64  `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
-	PDUPhases    *int64  `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
-	PDUOutlets   *int64  `json:"pdu_outlets,omitempty" minimum:"1" doc:"For a PDU."`
+	Status       *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"active when left out on a new device."`
+	Role         *string  `json:"role,omitempty" doc:"Role, by name or id."`
+	HostIP       *string  `json:"host_ip,omitempty" doc:"The address its operating system is reached at over SSH."`
+	SSHPort      *int64   `json:"ssh_port,omitempty" minimum:"1" maximum:"65535"`
+	AccessPath   *string  `json:"access_path,omitempty" doc:"The hosts to go through to host_ip, by the path's name or id."`
+	BMCAddress   *string  `json:"bmc_address,omitempty" doc:"The BMC's address: an IP or a name, with :port for an unusual one."`
+	BMCProtocol  *string  `json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none"`
+	SNMPEnabled  *bool    `json:"snmp_enabled,omitempty" doc:"Read it over SNMP, as switches and PDUs are."`
+	SNMPAddress  *string  `json:"snmp_address,omitempty" doc:"Where it answers SNMP when that is not host_ip."`
+	Hostname     *string  `json:"hostname,omitempty"`
+	Manufacturer *string  `json:"manufacturer,omitempty"`
+	Model        *string  `json:"model,omitempty"`
+	Serial       *string  `json:"serial,omitempty"`
+	AssetTag     *string  `json:"asset_tag,omitempty"`
+	Description  *string  `json:"description,omitempty"`
+	HeightU      *int64   `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"How many units it is high; 0 for a PDU along the side."`
+	FullDepth    *bool    `json:"full_depth,omitempty" doc:"Whether it takes its units on both faces of the rack."`
+	WeightKG     *float64 `json:"weight_kg,omitempty" minimum:"0" doc:"What it weighs, in kilograms; 0 for none on record."`
+	Collect      *bool    `json:"collect_enabled,omitempty" doc:"Whether it is collected from on the schedule."`
+	PDUVolts     *int64   `json:"pdu_volts,omitempty" minimum:"1" doc:"For a PDU."`
+	PDUAmps      *int64   `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
+	PDUPhases    *int64   `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
+	PDUOutlets   *int64   `json:"pdu_outlets,omitempty" minimum:"1" doc:"For a PDU."`
 }
 
 // put writes the fields given into a record as the API has it. Finding the role and the access
@@ -473,6 +474,12 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 	} {
 		if v != nil {
 			record[name] = *v
+		}
+	}
+	if f.WeightKG != nil {
+		record["weight_kg"] = *f.WeightKG
+		if *f.WeightKG == 0 {
+			record["weight_kg"] = nil
 		}
 	}
 	for name, v := range map[string]*bool{"snmp_enabled": f.SNMPEnabled, "full_depth": f.FullDepth, "collect_enabled": f.Collect} {
@@ -514,12 +521,13 @@ type newDevice struct {
 
 // deviceModel is a model devices are recorded with, and how they are mounted.
 type deviceModel struct {
-	Manufacturer string `json:"manufacturer"`
-	Model        string `json:"model"`
-	Kind         string `json:"kind"`
-	HeightU      int64  `json:"height_u"`
-	FullDepth    bool   `json:"full_depth"`
-	Bays         int64  `json:"bays"`
+	Manufacturer string   `json:"manufacturer"`
+	Model        string   `json:"model"`
+	Kind         string   `json:"kind"`
+	HeightU      int64    `json:"height_u"`
+	FullDepth    bool     `json:"full_depth"`
+	Bays         int64    `json:"bays"`
+	WeightKG     *float64 `json:"weight_kg"`
 }
 
 type addDevicesInput struct {
@@ -547,6 +555,9 @@ func addDevices(ctx context.Context, c *call, in *addDevicesInput) (any, error) 
 					it["kind"], it["height_u"], it["full_depth"], it["recorded_manufacturer"] = m.Kind, m.HeightU, m.FullDepth, m.Manufacturer
 					if m.Bays > 1 && d.Bays == 0 {
 						it["bays"] = m.Bays
+					}
+					if m.WeightKG != nil {
+						it["weight_kg"] = *m.WeightKG
 					}
 					break
 				}

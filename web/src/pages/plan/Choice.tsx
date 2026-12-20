@@ -20,6 +20,7 @@ export function NumField({
   min,
   max,
   step = 10,
+  digits = 0,
   none,
   placeholder,
   className,
@@ -31,6 +32,8 @@ export function NumField({
   min?: number;
   max?: number;
   step?: number;
+  // digits is how many the value has after its point.
+  digits?: number;
   none?: string;
   // placeholder stands in an empty field in place of the word for mixed ones.
   placeholder?: string;
@@ -41,16 +44,17 @@ export function NumField({
   const dropped = useRef(false);
   // Let go of when something else changes the value (a drag, an undo): the field shows that.
   useEffect(() => setText(null), [value]);
+  const round = (v: number) => Math.round(v * 10 ** digits) / 10 ** digits;
   const take = (v: number) => {
     setText(null);
     if (!Number.isFinite(v)) return;
-    const to = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, Math.round(v)));
+    const to = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, round(v)));
     if (to !== value) onSet(to);
   };
   // As people write them too: "1,200" and "1200 mm" were dropped without a word.
   const plain = (text ?? "").replace(/[,\s]/g, "").replace(new RegExp(`${unit}$`, "i"), "");
   const typed = text === null ? NaN : plain === "" ? (none === undefined ? NaN : 0) : Number(plain);
-  const shown = value === null || (none !== undefined && value === 0) ? "" : String(Math.round(value));
+  const shown = value === null || (none !== undefined && value === 0) ? "" : String(round(value));
   return (
     <Field label={label} className={className}>
       {(id) => (

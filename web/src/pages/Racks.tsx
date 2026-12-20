@@ -22,12 +22,16 @@ import { useAdding } from "../lib/adding";
 import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
+import { tooHeavy, weightText } from "../lib/weight";
 
 type RackRow = S["Rack"];
 
 // drawn is the power a rack draws as far as it is known: one with nothing in it draws none, and it
 // is the first to look for when there is something to put up.
 const drawn = (r: RackRow) => r.stats?.power_w ?? (r.devices === 0 ? 0 : undefined);
+
+// weighs is what its devices weigh as far as that was entered, and nothing in an empty one.
+const weighs = (r: RackRow) => r.weight_kg ?? (r.devices === 0 ? 0 : undefined);
 
 // What each column sorts by. A rack that does not say (no BMC read in it) goes last in either
 // direction, so it is undefined here and not zero.
@@ -37,6 +41,7 @@ const by = {
   units: (r: RackRow) => r.used_u / r.height_u,
   devices: (r: RackRow) => r.devices,
   power: (r: RackRow) => drawn(r),
+  weight: (r: RackRow) => weighs(r),
   inlet: (r: RackRow) => r.stats?.inlet_max_c ?? undefined,
   drift: (r: RackRow) => r.stats?.drift ?? 0,
   // One critical device comes before any number of those with a warning.
@@ -71,10 +76,11 @@ export function matching(racks: RackRow[], text: string): RackRow[] {
 }
 
 // What the list can be cut down to, and whether a rack is of it.
-const shows = ["issues", "over", "free"] as const;
+const shows = ["issues", "over", "heavy", "free"] as const;
 const shown: Record<(typeof shows)[number], (r: RackRow) => boolean> = {
   issues: (r) => (r.stats?.critical ?? 0) + (r.stats?.warning ?? 0) > 0,
   over: (r) => !!r.power_budget_w && (r.stats?.power_w ?? 0) > r.power_budget_w,
+  heavy: (r) => tooHeavy(r.weight_kg, r.max_weight_kg),
   free: (r) => r.used_u < r.height_u,
 };
 
@@ -215,6 +221,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="power" className="num">
                     {t("racks.col.power")}
                   </Th>
+                  <Th col="weight" className="num hidden lg:table-cell">
+                    {t("racks.col.weight")}
+                  </Th>
                   <Th col="inlet" className="num hidden sm:table-cell">
                     {t("racks.col.inlet")}
                   </Th>
@@ -225,7 +234,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden sm:table-cell", "num hidden md:table-cell"]} />
+                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell"]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -295,6 +304,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         )}
                         </span>
                        </span>
+                      </td>
+                      <td className={`num hidden lg:table-cell ${tooHeavy(r.weight_kg, r.max_weight_kg) ? "text-bad" : ""}`} title={r.weight_kg != null && r.unweighed > 0 ? t("rack.unweighed", { n: r.unweighed }) : undefined}>
+                        {r.weight_kg != null || r.max_weight_kg ? weightText(locale, { kg: weighs(r) ?? null, unweighed: r.unweighed }, r.max_weight_kg) : <span className="text-ink-3">-</span>}
                       </td>
                       <td className={`num hidden sm:table-cell ${tone === "bad" ? "text-bad" : tone === "warn" ? "text-warn" : ""}`}>
                         {s?.inlet_max_c != null ? (

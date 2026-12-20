@@ -12,6 +12,7 @@ import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
 import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
+import { RackLoad } from "./RackLoad";
 import { useUnsaved } from "./Unsaved";
 import { ModelField } from "./ModelField";
 
@@ -33,6 +34,7 @@ export const blankDevice = (): In => ({
   rack_id: null,
   position_u: null,
   height_u: 1,
+  weight_kg: null,
   face: "front",
   full_depth: true,
   bays: 1,
@@ -77,6 +79,8 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
       return t("field.range", { min: 1, max: 100 });
     case "height_u":
       return t("field.range", { min: 0, max: 100 });
+    case "weight_kg":
+      return t("device.error.weight");
     case "pdu_volts":
     case "pdu_amps":
       return t("field.range", { min: 1, max: 1000 });
@@ -222,7 +226,7 @@ export function DeviceForm({
     setBusy(true);
     setErr(null);
     try {
-      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null };
+      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null, weight_kg: v.weight_kg || null };
       let id: number;
       if (device) {
         await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
@@ -268,6 +272,23 @@ export function DeviceForm({
   // What is in the way (the devices in those units) is named at the top, as links: under the
   // field there is room for its words only, and the names were not shown at all.
   const named = !!err?.problem.fields?.length && !!err.problem.blockers?.length;
+
+  // The weight stands beside the face, and alone where the device is in no unit. A rack that would
+  // hold more than it may is said when this changes what it holds.
+  const heavier = !device || device.rack_id !== f.rack_id || (device.weight_kg ?? 0) < (f.weight_kg ?? 0);
+  const weight = (
+    <>
+      <Field label={t("device.weight")} optional error={fe("weight_kg")}>
+        {(id) => (
+          <div className="with-unit">
+            <input id={id} className="field mono" type="number" min={0} step="any" value={f.weight_kg ?? ""} onChange={num("weight_kg")} aria-invalid={!!fe("weight_kg")} />
+            <span className="unit">kg</span>
+          </div>
+        )}
+      </Field>
+      {rack && there.data && heavier && <RackLoad rack={rack} devices={[...inRack, f]} className="col-span-2" />}
+    </>
+  );
 
   return (
     <Sheet
@@ -339,6 +360,8 @@ export function DeviceForm({
                   recorded_model: m.model,
                   recorded_manufacturer: m.manufacturer || x.recorded_manufacturer,
                   ...(device ? {} : { kind: m.kind as In["kind"], height_u: m.height_u, full_depth: m.full_depth, bays: m.bays, bay: m.bays === x.bays ? x.bay : 1 }),
+                  // Its weight is that of its model, also when the device is there already and has none.
+                  ...(device && x.weight_kg != null ? {} : { weight_kg: m.weight_kg ?? x.weight_kg }),
                 }));
                 setFilled(!device);
               }}
@@ -418,6 +441,7 @@ export function DeviceForm({
             <Field label={t("device.face")}>
               {() => <Segmented value={f.face} onChange={(v) => set("face", v)} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`device.face.${v}`) }))} />}
             </Field>
+            {weight}
             <Field label={t("device.bays")} hint={t("device.bays.hint")} error={fe("bay") ?? fe("bays")} className="col-span-2">
               {(id) => <BayField id={id} bays={f.bays} bay={f.bay} onChange={(bays, bay) => {
                 // A bay picked by hand is the person's own, as a unit typed is: looked for again, it
@@ -431,6 +455,7 @@ export function DeviceForm({
             </Field>
           </>
         )}
+        {standing && weight}
       </Section>
 
       {/* Only a PDU has these; a device changed to another kind keeps them out of sight. */}

@@ -1,6 +1,6 @@
 // What a rack on the plan is painted by. Each way reads the devices in the rack as the device
-// list has them, so the plan needs no API of its own: health, status, role, power, inlet temperature,
-// drift and units used. A rack stays graphite whatever it is painted by, and says it with a light:
+// list has them, so the plan needs no API of its own: health, status, role, power, weight, inlet
+// temperature, drift and units used. A rack stays graphite whatever it is painted by, and says it with a light:
 // a strip along its front in the colour at full strength, and its outline too where something is
 // wrong. Mixed into the graphite, the status colours went to mud (red to brick, yellow to olive
 // and brass), and matched nothing else in the app.
@@ -8,8 +8,9 @@ import type { S } from "../../api/client";
 import { toneOf, usualHeat, type Heat } from "../../lib/heat";
 import { heatOf, shadeOf } from "../../lib/hues";
 import { plateOf } from "../../lib/rackfit";
+import { kilos } from "../../lib/weight";
 
-export const paints = ["health", "status", "role", "power", "temp", "drift", "fill"] as const;
+export const paints = ["health", "status", "role", "power", "weight", "temp", "drift", "fill"] as const;
 export type Paint = (typeof paints)[number];
 
 // The worst status first: a rack shows the worst of its devices.
@@ -42,6 +43,9 @@ export type RackStats = {
   off: number;
   watts: number | null;
   inlet: number | null;
+  // What those whose weight is recorded weigh together, and how many others there are.
+  kg: number | null;
+  unweighed: number;
   // The role whose devices take the most units, and its id; null when no device has a role.
   role: number | null;
 };
@@ -73,7 +77,7 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     if (d.rack_id == null) continue;
     let s = out.get(d.rack_id);
     if (!s) {
-      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, read: 0, on: 0, off: 0, watts: null, inlet: null, role: null };
+      s = { devices: [], worst: null, failed: 0, critical: 0, warning: 0, ok: 0, unknown: 0, drift: 0, read: 0, on: 0, off: 0, watts: null, inlet: null, kg: null, unweighed: 0, role: null };
       out.set(d.rack_id, s);
     }
     s.devices.push(d);
@@ -91,6 +95,8 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
     // What a BMC said before it stopped answering is not what is drawn now.
     if (d.observed.power_watts != null && !d.observed.power_stale) s.watts = (s.watts ?? 0) + d.observed.power_watts;
     if (d.observed.inlet_c != null && !d.observed.power_stale) s.inlet = Math.max(s.inlet ?? -Infinity, d.observed.inlet_c);
+    if (d.weight_kg == null) s.unweighed++;
+    else s.kg = kilos((s.kg ?? 0) + d.weight_kg);
     if (d.role_id != null) {
       const m = units.get(d.rack_id) ?? new Map<number, number>();
       m.set(d.role_id, (m.get(d.role_id) ?? 0) + Math.max(1, d.height_u));
@@ -120,7 +126,7 @@ const unsaid = { mark: "var(--ink-3)", dashes: true };
 export const OFF_HALF = "var(--off-dot)";
 const some = { ...lit("--fine"), half: true };
 // The level of a measure stands at the side of a rack in the colour of what it is: units in clear
-// blue, power in lemon, air in the colour of its degrees. The part past 90 % of what there is
+// blue, power in lemon, weight in steel, air in the colour of its degrees. The part past 90 % of what there is
 // to be had is golden yellow.
 export const FULL = 0.9;
 
@@ -137,15 +143,19 @@ export function roleColour(roles: S["DeviceRole"][], id: number): string {
   return own ? own : spare[Math.max(0, i) % spare.length]!;
 }
 
-// Scale is what the level of a rack's power is of: its own budget when every rack with a reading
-// has one, or else the most that a rack of the room draws. Some racks filled to their budget and
-// others to the room's most could not be told apart by eye.
-export type Scale = { by: "budget" } | { by: "most"; watts: number };
-export function scaleOf(racks: S["Rack"][], stats: Map<number, RackStats>): Scale | null {
-  const read = racks.filter((r) => stats.get(r.id)?.watts != null);
+// What a paint with a level measures of a rack, and the rack's own limit of it.
+const limited = (paint: Paint, rack: S["Rack"], s: RackStats | undefined) =>
+  paint === "weight" ? { value: s?.kg ?? null, limit: rack.max_weight_kg || null } : { value: s?.watts ?? null, limit: rack.power_budget_w || null };
+
+// Scale is what the level of a rack's power or weight is of: its own limit when every rack with a
+// value has one, or else the most that a rack of the room has. Some racks filled to their limit
+// and others to the room's most could not be told apart by eye.
+export type Scale = { by: "limit" } | { by: "most"; most: number };
+export function scaleOf(paint: Paint, racks: S["Rack"][], stats: Map<number, RackStats>): Scale | null {
+  const read = racks.map((r) => limited(paint, r, stats.get(r.id))).filter((x) => x.value !== null);
   if (!read.length) return null;
-  if (read.every((r) => r.power_budget_w)) return { by: "budget" };
-  return { by: "most", watts: Math.max(1, ...read.map((r) => stats.get(r.id)!.watts!)) };
+  if (read.every((x) => x.limit)) return { by: "limit" };
+  return { by: "most", most: Math.max(1, ...read.map((x) => x.value!)) };
 }
 
 // The level of an inlet temperature runs from the coldest air a room's racks are likely to take in
@@ -201,13 +211,19 @@ function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles:
       if (s.role === null) return { ...unsaid, key: "none" };
       return { mark: roleColour(roles, s.role), key: `role-${s.role}` };
     }
-    case "power": {
+    case "power":
+    case "weight": {
       if (!s || s.devices.length === 0) return { key: "empty" };
-      const kw = s.watts != null ? s.watts / 1000 : null;
-      const note = kw != null ? `${kw < 10 ? kw.toFixed(1) : Math.round(kw)} kW` : undefined;
-      const full = scale?.by === "budget" ? rack.power_budget_w : scale?.watts;
-      const level = s.watts != null && full ? { gauge: Math.min(1, s.watts / full), tint: "var(--watt)", plain: scale?.by === "most" } : {};
-      if (s.watts != null && rack.power_budget_w && s.watts > rack.power_budget_w) return { ...lit("--bad-dot", true), ...level, key: "over", note, noteTone: "bad" };
+      const { value, limit } = limited(paint, rack, s);
+      const note = value === null ? undefined : paint === "weight" ? kgNote(value) : kwNote(value);
+      const full = scale?.by === "limit" ? limit : scale?.most;
+      const level = value !== null && full ? { gauge: Math.min(1, value / full), tint: paint === "weight" ? "var(--steel)" : "var(--watt)", plain: scale?.by === "most" } : {};
+      if (value !== null && limit && value > limit) return { ...lit("--bad-dot", true), ...level, key: "over", note, noteTone: "bad" };
+      if (paint === "weight") {
+        if (value === null) return { ...unsaid, key: "unknown" };
+        // Half a light where the sum is of a part of the devices alone.
+        return s.unweighed > 0 ? { ...some, ...level, key: "some", note } : { ...lit("--fine"), ...level, key: "weighed", note };
+      }
       if (s.on === 0 && s.off === 0) return { ...unsaid, ...level, key: "unknown", note };
       if (s.off === 0) return { ...lit("--fine"), ...level, key: "on", note };
       if (s.on === 0) return { ...lit("--off-dot", true), ...level, key: "off", note };
@@ -243,6 +259,10 @@ function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles:
     }
   }
 }
+
+// What is written on a rack of its power and of its weight.
+const kwNote = (w: number) => `${w < 10_000 ? (w / 1000).toFixed(1) : Math.round(w / 1000)} kW`;
+const kgNote = (kg: number) => `${kg < 10 ? (Math.round(kg * 10) / 10).toFixed(1) : Math.round(kg)} kg`;
 
 // The lights of the statuses, trouble outlined.
 export const statusLight: Record<string, { mark?: string; ring?: boolean }> = {
@@ -322,6 +342,15 @@ export function legend(
         { key: "empty", label: t("plan.paint.empty") },
       ];
       break;
+    case "weight":
+      rows = [
+        { key: "over", label: t("plan.paint.over_weight"), ...lit("--bad-dot", true) },
+        { key: "weighed", label: t("plan.paint.weighed"), ...lit("--fine") },
+        { key: "some", label: t("plan.paint.some_unweighed"), ...some },
+        { key: "unknown", label: t("plan.paint.unweighed"), ...unsaid },
+        { key: "empty", label: t("plan.paint.empty") },
+      ];
+      break;
     case "temp":
       rows = [
         { key: "hot", label: t("plan.paint.hot", { n: heat.hot }), ...lit("--bad-dot", true) },
@@ -374,6 +403,8 @@ export function deviceTint(paint: Paint, d: S["Device"], roles: S["DeviceRole"][
     case "power":
       if (o.power_state === "off" || o.power_watts == null || o.power_stale) return grey;
       return shadeOf("watt", o.power_watts / Math.max(1, d.height_u) / Math.max(1, most)).css;
+    case "weight":
+      return d.weight_kg == null || most <= 0 ? grey : shadeOf("steel", d.weight_kg / Math.max(1, d.height_u) / most).css;
     case "temp":
       return o.inlet_c == null || o.power_stale ? grey : heatOf(o.inlet_c, { low: COLD, ...heat }).css;
     case "drift":
@@ -391,16 +422,24 @@ export function degrees(v: number, heat: Heat): string {
   return [heat.warm, heat.hot].some((l) => l !== undefined && v >= l !== whole >= l) ? (Math.floor(v * 10) / 10).toFixed(1) : String(whole);
 }
 
+// ownShare is what is written at the end of a machine's slat close by: its own part of what the
+// racks are painted by.
+function ownShare(paint: Paint, d: S["Device"], heat: Heat): string | undefined {
+  const o = d.observed;
+  if (paint === "weight") return d.weight_kg == null ? undefined : kgNote(d.weight_kg);
+  if (o.power_stale) return undefined;
+  if (paint === "power" && o.power_watts != null) return `${Math.round(o.power_watts)} W`;
+  return paint === "temp" && o.inlet_c != null ? `${degrees(o.inlet_c, heat)} °C` : undefined;
+}
+
 // slatsOf is the devices of a rack on its front and on its rear. most is the most watts that a
-// device of the room draws for each of its units.
+// device of the room draws for each of its units, or the most kilograms it has for each.
 export function slatsOf(paint: Paint, height: number, devices: S["Device"][], roles: S["DeviceRole"][], most: number, heat: Heat = usualHeat): { front: Slat[]; rear: Slat[] } {
   const out: { front: Slat[]; rear: Slat[] } = { front: [], rear: [] };
   for (const d of devices) {
     if (d.position_u == null || d.height_u < 1) continue;
     const css = deviceTint(paint, d, roles, most, heat);
-    const o = d.observed;
-    // What is written at the end of a machine's slat close by: its own share of what is painted.
-    const says = o.power_stale ? undefined : paint === "power" && o.power_watts != null ? `${Math.round(o.power_watts)} W` : paint === "temp" && o.inlet_c != null ? `${degrees(o.inlet_c, heat)} °C` : undefined;
+    const says = ownShare(paint, d, heat);
     for (const face of ["front", "rear"] as const) {
       const p = plateOf(d, face, height);
       if (p) out[face].push({ id: d.id, name: d.name, says, lo: (p.bottom - 1) / height, hi: Math.min(1, p.top / height), x: p.x, w: p.w, css, behind: !p.mounted });
@@ -409,6 +448,10 @@ export function slatsOf(paint: Paint, height: number, devices: S["Device"][], ro
   return out;
 }
 
-// densest is the most watts a device of these draws for each unit it takes.
-export const densest = (devices: readonly S["Device"][]): number =>
-  devices.reduce((a, d) => (d.observed.power_watts != null && !d.observed.power_stale && d.height_u > 0 ? Math.max(a, d.observed.power_watts / d.height_u) : a), 0);
+// densest is the most watts a device of these draws for each unit it takes, or the most kilograms it
+// has for each when racks are painted by weight.
+export const densest = (paint: Paint, devices: readonly S["Device"][]): number =>
+  devices.reduce((most, d) => {
+    const v = paint === "weight" ? d.weight_kg : d.observed.power_stale ? null : d.observed.power_watts;
+    return v != null && d.height_u > 0 ? Math.max(most, v / d.height_u) : most;
+  }, 0);

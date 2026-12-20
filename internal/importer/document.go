@@ -99,7 +99,7 @@ type Rack struct {
 	Site         string     `json:"site,omitempty"`
 	Room         string     `json:"room,omitempty"`
 	Name         string     `json:"name"`
-	RowLabel     *string    `json:"row_label,omitempty" doc:"Left out, as are rotation, width, depth, height, status and power budget, a rack there already keeps its own, and a new rack gets none, 0, 600, 1200, 42, active and none."`
+	RowLabel     *string    `json:"row_label,omitempty" doc:"Left out, as are rotation, width, depth, height, status, power budget and weight limit, a rack there already keeps its own, and a new rack gets none, 0, 600, 1200, 42, active, none and none."`
 	XMM          *int64     `json:"x_mm,omitempty" doc:"Where the rack stands. Left out, a new rack goes in the next free place of a row behind the room's racks, and a rack there already stays where it is."`
 	YMM          *int64     `json:"y_mm,omitempty"`
 	Rotation     *int64     `json:"rotation,omitempty"`
@@ -108,6 +108,7 @@ type Rack struct {
 	HeightU      int64      `json:"height_u,omitempty"`
 	Status       string     `json:"status,omitempty"`
 	PowerBudgetW *int64     `json:"power_budget_w,omitempty" doc:"In watts; 0 says the rack has none."`
+	MaxWeightKG  *float64   `json:"max_weight_kg,omitempty" doc:"What the devices in it may weigh together, in kilograms; 0 says the rack has no limit."`
 	Description  string     `json:"description,omitempty"`
 	Tags         model.Tags `json:"tags,omitempty"`
 	Locked       *bool      `json:"locked,omitempty" doc:"Held where it is in the plan editor. Left out, a rack there already stays as it is."`
@@ -171,6 +172,8 @@ type Device struct {
 	// nodes side by side.
 	Bays int64 `json:"bays,omitempty" doc:"Into how many bays its units are split across; left out, a new device is as wide as the rack."`
 	Bay  int64 `json:"bay,omitempty" doc:"Which of those bays it is in, 1 the leftmost seen from the front."`
+	// WeightKG is left out of an export where nobody has said.
+	WeightKG *float64 `json:"weight_kg,omitempty" doc:"In kilograms."`
 	// Force mounts the device even where a device before it in the file is: an export says so
 	// of a device that was mounted that way on purpose.
 	Force bool `json:"force,omitempty" doc:"Mount the device even where a device before it in the file is."`
