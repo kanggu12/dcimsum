@@ -80,6 +80,10 @@ func TestCheck(t *testing.T) {
 		{"a sensor", in("bmc.sensors", `[{"name":"Fan 3","status":"critical","value":0,"unit":"rpm"},{"name":"Fan 4","status":"ok","value":5000}]`), "critical sensor Fan 3 0"},
 		{"disks", in("storage.smart", `[{"name":"sda","health":"critical"},{"name":"sdb","health":"ok","pending":8},{"name":"nvme0n1","health":"ok","wear_percent":95},{"name":"sdc","health":"ok"}]`),
 			"critical drive sda (smart); warning drive nvme0n1 95 (wear); warning drive sdb 8 (pending)"},
+		{"one disk, said by both", in("storage.disks", `[{"name":"sda","serial":"S1"},{"name":"sdb","serial":"S2"}]`,
+			"storage.smart", `[{"name":"sda","health":"ok","pending":8},{"name":"sdb","health":"ok"}]`,
+			"bmc.health", `"critical"`, "bmc.drives", `[{"name":"Bay 0","serial":"S1","health":"critical","model":"M"},{"name":"Bay 1","serial":"S2","health":"warning","model":"M"},{"name":"Bay 2","serial":"","health":"warning","model":"M"}]`),
+			"critical drive sda 8 (pending); warning drive Bay 1 (M); warning drive Bay 2 (M)"},
 		{"arrays", in("storage.arrays", `[{"name":"md0","state":"degraded"},{"name":"md1","state":"rebuilding","rebuild_percent":40},{"name":"md2","state":"ok"}]`),
 			"critical array md0 (degraded); warning array md1 40 (rebuilding)"},
 		// 91 of 100 that users can have, though df's own size holds 5 more for root.
@@ -89,6 +93,10 @@ func TestCheck(t *testing.T) {
 		{"hot air", in("bmc.inlet_temp_c", `41`), "critical inlet 41"},
 		{"a GPU gone from the driver", in("gpu.state", `[{"index":0,"temperature_c":50,"pcie_width":16,"pcie_width_max":16}]`,
 			"pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0680"},{"vendor_id":"1a03","class_id":"0300"}]`), "critical gpu_lost 1"},
+		{"which GPU is gone", in("gpu.state", `[{"index":0,"uuid":"a"},{"index":1,"uuid":"c"}]`,
+			"gpu.devices", `[{"uuid":"a","pci_slot":"0000:1b:00.0"},{"uuid":"b","pci_slot":"0000:43:00.0"},{"uuid":"c","pci_slot":"0000:91:00.0"}]`,
+			"pci.devices", `[{"slot":"0000:1b:00.0","vendor_id":"10de","class_id":"0302"},{"slot":"0000:43:00.0","vendor_id":"10de","class_id":"0302"},{"slot":"0000:91:00.0","vendor_id":"10de","class_id":"0302"}]`),
+			"critical gpu_lost 1 (0000:43:00.0)"},
 		{"every GPU gone, seen once", in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), "warning gpu_lost 2"},
 		{"every GPU gone, seen twice", with(in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), func(i *Input) {
 			i.Open = map[string]bool{Issue{Code: GPULost}.Key(): true}

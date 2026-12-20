@@ -280,23 +280,49 @@ func (c *checker) hardware() {
 			c.add(Issue{Code: PSU, Subject: text(p, "name"), Level: l})
 		}
 	}
+	// One disk is one fault, also when the operating system and the BMC both say it: the serial
+	// tells that they speak of the same one. The operating system's name for it stays, with what
+	// SMART says, at the worse of the two levels.
+	serial := map[string]string{}
+	for _, d := range c.rows("storage.disks") {
+		serial[text(d, "name")] = text(d, "serial")
+	}
+	said := map[string]string{}
 	for _, d := range c.rows("bmc.drives") {
-		if l := levelOf(text(d, "health")); l != "" {
-			named = true
-			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: l, Detail: text(d, "model")})
+		if l := levelOf(text(d, "health")); l != "" && text(d, "serial") != "" {
+			said[text(d, "serial")] = l
 		}
 	}
+	told := map[string]bool{}
 	for _, d := range c.rows("storage.smart") {
+		i := Issue{Code: Drive, Subject: text(d, "name"), Level: Warning}
 		switch {
 		case text(d, "health") == "critical":
-			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: Critical, Detail: "smart"})
+			i.Level, i.Detail = Critical, "smart"
 		case num(d, "pending") > 0:
 			// Sectors the disk could not read and waits to write again.
 			v := num(d, "pending")
-			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: Warning, Value: &v, Detail: "pending"})
+			i.Value, i.Detail = &v, "pending"
 		case num(d, "wear_percent") >= 90:
 			v := num(d, "wear_percent")
-			c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: Warning, Value: &v, Unit: "percent", Detail: "wear"})
+			i.Value, i.Unit, i.Detail = &v, "percent", "wear"
+		default:
+			continue
+		}
+		if sn := serial[i.Subject]; said[sn] != "" {
+			told[sn] = true
+			if said[sn] == Critical {
+				i.Level = Critical
+			}
+		}
+		c.add(i)
+	}
+	for _, d := range c.rows("bmc.drives") {
+		if l := levelOf(text(d, "health")); l != "" {
+			named = true
+			if !told[text(d, "serial")] {
+				c.add(Issue{Code: Drive, Subject: text(d, "name"), Level: l, Detail: text(d, "model")})
+			}
 		}
 	}
 	for _, a := range c.rows("storage.arrays") {
@@ -380,18 +406,20 @@ func (c *checker) gpus() {
 	// Cards on the bus that the driver does not list. Where it lists none they count when it did
 	// before (gpu.count is what it said last): a driver that was never installed is no fault, and
 	// the facts say so, but one that stopped answering takes every card with it.
-	onBus := 0
+	var onBus []string
 	for _, d := range c.rows("pci.devices") {
 		if text(d, "vendor_id") == "10de" && strings.HasPrefix(text(d, "class_id"), "03") {
-			onBus++
+			onBus = append(onBus, text(d, "slot"))
 		}
 	}
 	var before float64
 	c.read("gpu.count", &before)
-	v := float64(onBus - len(state))
+	v := float64(len(onBus) - len(state))
 	switch i := (Issue{Code: GPULost, Level: Critical, Value: &v}); {
-	case onBus <= len(state):
+	case len(onBus) <= len(state):
 	case len(state) > 0:
+		// Which: whoever goes to the machine has to know the card to pull.
+		i.Detail = strings.Join(c.unlisted(onBus, state), ", ")
 		c.add(i)
 	case before > 0:
 		// Once may be a command that took too long.
@@ -400,6 +428,30 @@ func (c *checker) gpus() {
 		}
 		c.add(i)
 	}
+}
+
+// unlisted are the slots on the bus of the cards the driver does not list, or none when it cannot
+// be told of every card it lists in which slot it is.
+func (c *checker) unlisted(onBus []string, state []map[string]any) []string {
+	slots := map[string]string{}
+	for _, g := range c.rows("gpu.devices") {
+		slots[text(g, "uuid")] = text(g, "pci_slot")
+	}
+	listed := map[string]bool{}
+	for _, g := range state {
+		s := slots[text(g, "uuid")]
+		if !slices.Contains(onBus, s) {
+			return nil
+		}
+		listed[s] = true
+	}
+	var out []string
+	for _, s := range onBus {
+		if s != "" && !listed[s] {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // ports are links that should be up.
