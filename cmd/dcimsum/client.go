@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,6 +21,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -94,11 +94,41 @@ func newAPIClient(server, token string) (*apiClient, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, fmt.Errorf("%q is not a server address like https://dcim.example.net", server)
 	}
-	jar, _ := cookiejar.New(nil)
-	return &apiClient{base: u.String() + "/api/v1", token: token, http: &http.Client{Jar: jar, Timeout: 5 * time.Minute,
+	return &apiClient{base: u.String() + "/api/v1", token: token, http: &http.Client{Jar: &serverJar{}, Timeout: 5 * time.Minute,
 		// Not followed: the request carries a token or a password, and Go sends both along to
 		// another address of the same host, http after https as well.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+}
+
+// serverJar keeps the cookies of the one server a client talks to, and sends them back to it. Go's
+// own jar keeps those that are for https from a server asked over http, which is right for a
+// browser and not here: a server whose public address is https marks its cookies so, and on the
+// machine it runs on it is asked at http://127.0.0.1. The password went the same way before the
+// cookie came back.
+type serverJar struct {
+	mu      sync.Mutex
+	cookies map[string]string
+}
+
+func (j *serverJar) SetCookies(_ *url.URL, cookies []*http.Cookie) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.cookies == nil {
+		j.cookies = map[string]string{}
+	}
+	for _, c := range cookies {
+		j.cookies[c.Name] = c.Value
+	}
+}
+
+func (j *serverJar) Cookies(*url.URL) []*http.Cookie {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var out []*http.Cookie
+	for name, value := range j.cookies {
+		out = append(out, &http.Cookie{Name: name, Value: value})
+	}
+	return out
 }
 
 // apiError is a Problem the server answered with.
