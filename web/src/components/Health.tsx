@@ -2,7 +2,7 @@
 // healthy is round, a warning a triangle, critical a diamond, and not known an empty ring.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Undo2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { faultDetail, faultName, type Fault, type Health } from "../lib/health";
@@ -41,17 +41,37 @@ export function HealthWord({ state }: { state: Health | string }) {
   );
 }
 
-// FaultText is a fault: what kind, the part it is of, and how bad. line keeps it to one line on a
-// wide page, where the end of a long one is cut.
-export function FaultText({ fault, line }: { fault: Fault; line?: boolean }) {
+// FaultText is a fault: what kind, the part it is of, and how bad.
+export function FaultText({ fault }: { fault: Fault }) {
   const { t, locale } = useT();
   const d = faultDetail(t, locale, fault);
   return (
     // Where one line is too short the parts go to the next one whole: "88" and "°C" stay together.
-    <span className={`flex min-w-0 items-baseline gap-x-2 ${line ? "max-lg:flex-wrap" : "flex-wrap"}`}>
-      <span className={`font-medium ${line ? "lg:flex-none" : ""}`}>{faultName(t, fault.code)}</span>
-      {d.subject && <span className={`mono [overflow-wrap:anywhere] ${line ? "min-w-0 lg:truncate" : ""}`}>{d.subject}</span>}
-      {d.text && <span className={`text-ink-2 ${line ? "min-w-0 lg:shrink-[99] lg:truncate" : ""}`}>{d.text}</span>}
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <span className="font-medium">{faultName(t, fault.code)}</span>
+      {d.subject && <span className="mono [overflow-wrap:anywhere]">{d.subject}</span>}
+      {d.text && <span className="text-ink-2">{d.text}</span>}
+    </span>
+  );
+}
+
+// FaultLine is FaultText on one line of a wide page. How bad it is gets the room the part leaves:
+// the end of a sentence is cut there, and a value with no room for all of it goes to the second
+// line, which is out of sight, since "8…" for 88 °C would be another value.
+export function FaultLine({ fault }: { fault: Fault }) {
+  const { t, locale } = useT();
+  const d = faultDetail(t, locale, fault);
+  return (
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 lg:max-h-5 lg:overflow-hidden">
+      <span className="flex min-w-0 max-w-full items-baseline gap-x-2 max-lg:contents">
+        <span className="font-medium lg:flex-none">{faultName(t, fault.code)}</span>
+        {d.subject && <span className="mono min-w-0 [overflow-wrap:anywhere] lg:truncate">{d.subject}</span>}
+      </span>
+      {d.text && (
+        <span style={{ "--least": `${Math.min(d.text.length, 10)}ch` } as CSSProperties} className="text-ink-2 lg:min-w-[var(--least)] lg:flex-1 lg:basis-0 lg:truncate">
+          {d.text}
+        </span>
+      )}
     </span>
   );
 }

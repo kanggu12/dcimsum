@@ -9,7 +9,7 @@ import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo, Segmented } from "../components/Fields";
 import { can } from "../components/Header";
-import { FaultText, HealthDot } from "../components/Health";
+import { FaultLine, HealthDot } from "../components/Health";
 import { useNavigateHere } from "../components/Leave";
 import { Blocks, Day, Figure, Parts, Warm } from "../components/Mini";
 import { PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
@@ -461,7 +461,7 @@ function OpenIssues({ wide, failed }: { wide: boolean; failed: number }) {
                 {/* Beside the other pane a row has one line, so that the lines of both run on: what is
                     cut there is in the hint and on the device's page. */}
                 <span title={faultLine(t, ctx.locale, i)} className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2">
-                  <FaultText fault={i} line />
+                  <FaultLine fault={i} />
                 </span>
                 <span className="text-ink-3">{ago(ctx, i.opened_at)}</span>
               </Link>
