@@ -206,6 +206,10 @@ func text(v gosnmp.SnmpPDU) string {
 	if !ok {
 		return ""
 	}
+	// The standard's texts have 255 characters at most; some devices go a little over that.
+	if len(b) > maxText {
+		b = b[:maxText]
+	}
 	s := strings.TrimSpace(strings.TrimRight(string(b), "\x00"))
 	if !utf8.ValidString(s) {
 		s = strings.ToValidUTF8(s, "\uFFFD")
@@ -275,9 +279,13 @@ func ranges(list []int64) string {
 	return strings.Join(out, ",")
 }
 
-// portSet are the ports in a PortList: eight to a byte, the first port in the highest bit.
+// maxText is the most of a text that is kept.
+const maxText = 1024
+
+// portSet are the ports in a PortList: eight to a byte, the first port in the highest bit. Ports
+// past the most a device is read with are left out, however long the list is.
 func portSet(b []byte, f func(port uint32)) {
-	for i, o := range b {
+	for i, o := range b[:min(len(b), maxPorts/8)] {
 		for bit := range 8 {
 			if o&(0x80>>bit) != 0 {
 				f(uint32(i*8 + bit + 1))

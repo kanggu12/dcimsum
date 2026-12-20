@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/hw/bmc"
 )
@@ -34,8 +35,8 @@ const (
 	// maxBody is the most one reply may hold. A sensors collection of a large server is a
 	// few hundred KiB; anything near this is not a BMC answering.
 	maxBody = 8 << 20
-	// maxObjects is the most JSON objects one reply may hold, and maxAllObjects all the replies
-	// of one read. Read into gofish's types an object can take kilobytes whatever it holds, so
+	// maxObjects is the most JSON objects and values in lists one reply may hold (bound.Items),
+	// and maxAllObjects all the replies of one read. Read into gofish's types an object can take kilobytes whatever it holds, so
 	// 8 MiB of "{}" took all the memory of the machine. A page of a long log is a few thousand.
 	maxObjects    = 10_000
 	maxAllObjects = 60_000
@@ -542,7 +543,7 @@ func (r *rawLog) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	// Counted before anything is made of it.
-	n := bytes.Count(data, []byte("{"))
+	n := bound.Items(data, maxObjects+1)
 	r.mu.Lock()
 	r.replies++
 	r.objects += n

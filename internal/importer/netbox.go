@@ -72,6 +72,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kanggu12/dcimsum/internal/bound"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -132,6 +133,9 @@ const (
 	// maxNetBoxObjects bounds one list, so that a NetBox whose links go round in a circle cannot
 	// fill the memory.
 	maxNetBoxObjects = 1000000
+	// maxNetBoxItems bounds the objects and the values in lists of one page, counted before
+	// anything is made of it: a thousand cables have some 10,000.
+	maxNetBoxItems = 200000
 )
 
 // ReadNetBox reads a NetBox and turns what it has into a dcimsum file.
@@ -272,6 +276,9 @@ func (c *netboxClient) get(ctx context.Context, uri string, out any) error {
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("%s has no %s; give the address NetBox's pages open at", c.where(), strings.SplitN(uri, "?", 2)[0])}
 	case res.StatusCode >= 300:
 		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s answered %s to %s%s", c.where(), res.Status, strings.SplitN(uri, "?", 2)[0], detailOf(body))}
+	}
+	if bound.Items(body, maxNetBoxItems+1) > maxNetBoxItems {
+		return &NetBoxError{Field: "url", Msg: fmt.Sprintf("NetBox at %s sent more than %d objects for one page", c.where(), maxNetBoxItems)}
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		// A login page or a proxy's error page instead of JSON: the address is not the API's.

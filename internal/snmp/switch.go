@@ -309,6 +309,11 @@ func (r *run) vlans() error {
 			names[last(ix)] = ""
 		}
 		portSet(b, func(p uint32) {
+			// A bit for a port the bridge does not have says nothing, and 64 KB of them in
+			// every VLAN took gigabytes.
+			if _, ok := r.base[p]; !ok {
+				return
+			}
 			if in[p] == nil {
 				in[p] = map[int64]bool{}
 			}

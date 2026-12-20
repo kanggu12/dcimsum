@@ -250,6 +250,9 @@ type lldpNeighbor struct {
 	local, via, chassisID, name, descr, portID, portDescr, mgmt string
 }
 
+// maxNeighbors is the most neighbors a device may tell of, as over SNMP.
+const maxNeighbors = 4096
+
 // parseLLDP reads lldpcli -f json0, or -f json from lldpd before 0.9.
 func parseLLDP(r *run) {
 	var ns []lldpNeighbor
@@ -265,6 +268,11 @@ func parseLLDP(r *run) {
 	if err != nil {
 		r.miss(Failed, true, "lldp.neighbors")
 		return
+	}
+	// Each neighbor is looked for among the devices when it is stored, with the database's one
+	// writer held: 100,000 of them, from a machine that makes them up, took 3 seconds.
+	if len(ns) > maxNeighbors {
+		ns = ns[:maxNeighbors]
 	}
 	sort.SliceStable(ns, func(i, j int) bool { return ns[i].local < ns[j].local })
 	rows := table{}

@@ -226,11 +226,24 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	return recheck(ctx, tx, deviceID)
 }
 
+// What a device may have stored, whatever it answers. The largest facts of real machines, the
+// processes of a busy server or the addresses a core switch has learned, are a few hundred KB.
+const (
+	// maxFact is the most one fact may take, as JSON.
+	maxFact = 4 << 20
+	// maxChange is the most the two sides of a change in the history may take together.
+	maxChange = 1 << 20
+	// maxSeen is the most addresses, and the most neighbors, of one run.
+	maxSeen = 10000
+)
+
 // saveObservation writes the facts, history, missing list, indexes and raw output of a run.
 // source is the run's (ssh, redfish, ipmi or snmp); what it saw is kept under facts.SourceOf it, and
 // the raw output, whose form differs by protocol, under the run's own.
 func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID int64, runSource string, obs *Observation, now model.Millis) error {
 	source := facts.SourceOf(runSource)
+	obs.Addresses = obs.Addresses[:min(len(obs.Addresses), maxSeen)]
+	obs.Neighbors = obs.Neighbors[:min(len(obs.Neighbors), maxSeen)]
 	// What is stored now, to compare with: this source's facts, and those that another source may
 	// have told before it.
 	old := map[string]string{}
@@ -270,6 +283,14 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if err != nil {
 			return err
 		}
+		if len(b) > maxFact {
+			// What was known stays, and the fact is said to be unread.
+			if obs.Missing == nil {
+				obs.Missing = map[string]string{}
+			}
+			obs.Missing[k] = "error"
+			continue
+		}
 		v := string(b)
 		prev, had := old[k]
 		if had && sameJSON(prev, v) {
@@ -291,9 +312,13 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		if had {
 			oldV = prev
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, ?, ?, ?, ?)",
-			deviceID, k, oldV, v, runID, now); err != nil {
-			return err
+		// The history keeps both sides of a change, for a year. A large table that is another at
+		// every run would fill the disk with them.
+		if len(prev)+len(v) <= maxChange {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO fact_changes (device_id, key, old_value, new_value, run_id, at) VALUES (?, ?, ?, ?, ?, ?)",
+				deviceID, k, oldV, v, runID, now); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (device_id, key) DO UPDATE SET value = excluded.value, source = excluded.source, run_id = excluded.run_id,

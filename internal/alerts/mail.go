@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/bound"
 )
 
 // MailPorts are the usual ports of each way of securing the connection.
@@ -38,6 +40,9 @@ func CheckMail(host, from string, to []string, thisHost bool) (field string, err
 	return "", nil
 }
 
+// maxMailAnswers is the most a mail server may say in one delivery, its certificates included.
+const maxMailAnswers = 1 << 20
+
 // mail sends a message over SMTP.
 func (s *Sender) mail(ctx context.Context, d *Delivery) outcome {
 	c := d.Channel
@@ -54,6 +59,8 @@ func (s *Sender) mail(ctx context.Context, d *Delivery) outcome {
 		return failed(err, d.Secret)
 	}
 	defer conn.Close()
+	// A mail server's answers are a few lines; one whose line never ended took 2.7 GB in 3 seconds.
+	conn = bound.Conn(conn, maxMailAnswers)
 	// Every step after this one ends with the try's own time: net/smtp knows no context.
 	if at, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(at)
