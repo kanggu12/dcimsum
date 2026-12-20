@@ -27,6 +27,10 @@ updates:
       npm:
         patterns: ["*"]
         update-types: [minor, patch]
+    ignore:
+      # openapi-typescript, which writes the API's types, takes TypeScript 5.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
 
   # The commit and the version in the comment beside it move together.
   - package-ecosystem: github-actions
