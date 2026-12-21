@@ -111,7 +111,7 @@ func TestRemoveUntouchedExample(t *testing.T) {
 // removal, each said, and nothing goes: a floor object drawn in an example room, an address set
 // aside for an example device, a credential of their own given to one, a rule for an example
 // room, a device renamed and readdressed, a spare part taken out, a model given its end of
-// support, and a check made and ended at an example rack.
+// support, and a check being done at an example rack.
 func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t)
@@ -191,13 +191,20 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		in.EndOfSupport = &day
 		return s.UpdateStoredModel(ctx, tx, kept, m.Version, &in)
 	})
-	// A check of rack A01 begun and ended here: the rack would take it and its marks along.
+	// A check of rack A01 being done here: the rack would take it and its marks along. One of A02
+	// that was ended goes with its rack, as the record of a rack that is not kept.
 	write(func(tx *sql.Tx) error {
-		var rack int64
-		if err := tx.QueryRowContext(ctx, "SELECT id FROM racks WHERE name = 'A01'").Scan(&rack); err != nil {
+		var a01, a02 int64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM racks WHERE name = 'A01'").Scan(&a01); err != nil {
 			return err
 		}
-		check, _, err := s.StartCheck(ctx, tx, rack, "someone")
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM racks WHERE name = 'A02'").Scan(&a02); err != nil {
+			return err
+		}
+		if _, _, err := s.StartCheck(ctx, tx, a01, "someone"); err != nil {
+			return err
+		}
+		check, _, err := s.StartCheck(ctx, tx, a02, "someone")
 		if err != nil {
 			return err
 		}
@@ -218,7 +225,7 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		{Entity: "room", Key: "Hall A", Code: "in_use", Message: "credential rules name this room"},
 		{Entity: "spare", Key: "Power supply 1600 W", Code: "changed"},
 		{Entity: "device_model", Key: "EN-2400", Code: "changed"},
-		{Entity: "rack_check", Key: "A01", Code: "in_use", Message: "of the example's rack A01"},
+		{Entity: "rack_check", Key: "A01", Code: "in_use", Message: "someone is checking the example's rack A01"},
 	} {
 		found := false
 		for _, p := range res.Problems {

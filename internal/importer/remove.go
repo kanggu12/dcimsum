@@ -110,15 +110,16 @@ func (r *remover) carriedAlong() error {
 			break
 		}
 	}
-	// A check goes with its rack too, marks and all; the example's own are recorded, and any other
-	// was made by someone here, being done or ended.
+	// A check goes with its rack too, marks and all. One that someone is doing at an example rack
+	// keeps the example in until it is ended; an ended one is the record of a rack that goes, and
+	// goes with it, as the example's own checks do.
 	checks, _, err := st.ListChecks(ctx, tx, store.CheckFilter{})
 	if err != nil {
 		return err
 	}
 	for _, c := range checks {
-		if ours("rack", c.RackID) && !ours("rack_check", c.ID) {
-			r.problem("rack_check", c.RackName, "in_use", "it is of the example's rack "+c.RackName+" and is not part of the example")
+		if ours("rack", c.RackID) && !ours("rack_check", c.ID) && c.EndedAt == nil {
+			r.problem("rack_check", c.RackName, "in_use", "someone is checking the example's rack "+c.RackName)
 		}
 	}
 	// A step of someone's own work order loses the device, rack or cable it is about.
