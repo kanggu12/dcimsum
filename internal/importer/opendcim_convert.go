@@ -23,18 +23,23 @@ package importer
 //     (its own, else its template's), serial, asset tag and notes. Its primary IP is its address,
 //     or its host name when it is a name. Status: Production, Test, Development and QA are active,
 //     Reserved planned, Spare offline, Disposed decommissioning; any other is active, said in a
-//     note. A device in the storage room comes over in no rack.
+//     note. A device in the storage room comes over in no rack. Its warranty's last day is the end
+//     of its warranty, the warranty's company its support contract. The days it was made and
+//     installed have no field here (dcimsum keeps the day it was bought), and a note counts them.
 //   - A chassis and the devices in its slots: the devices take its units side by side, in the
 //     order of their slots, as for NetBox; those in its rear slots face the rear and are half
 //     deep with those in front. The chassis stays in the cabinet with no units of its own.
 //   - A PDU (CDU) is a PDU: its outlets are its power ports, its current the input amperage, and
 //     its voltage and phases come from the panel it is on: on a breaker of three poles it has three
 //     phases at the panel's voltage, of two poles one phase at it, of one pole one phase at the
-//     panel's voltage over the square root of 3, as openDCIM works out what a PDU can draw.
-//     dcimsum has no power panels: the panel itself is not carried over, and a note says so.
+//     panel's voltage over the square root of 3, as openDCIM works out what a PDU can draw. The
+//     panels, their sources and the PDUs' breakers come over as in opendcim_power.go.
+//   - A patch panel's ports are pairs, as openDCIM makes them: front port n is wired to rear port
+//     n, numbered -n. It has as many pairs as ports, F1 to Fn and R1 to Rn, and a cable is followed
+//     through it; labels of their own are left out, and a note says so.
 //   - A connection between two network ports is a cable, once for the two ports that each say it.
-//     A port is named by its label, Port and its number without one; a patch panel's rear port has
-//     (rear) after its name. The cable's colour is openDCIM's colour code name, its kind comes from
+//     A port is named by its label, Port and its number without one; a rear port of a patch panel
+//     that is not paired has (rear) after its name. The cable's colour is openDCIM's colour code name, its kind comes from
 //     the connector (LC, SC and the like are fiber, RJ45 and CAT copper, DAC dac) and its
 //     description is the ports' notes.
 //   - A connection between a power supply and a PDU's outlet is a power cable from the supply,
@@ -54,6 +59,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/drift"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -172,6 +178,8 @@ type (
 	odPanel struct {
 		PanelID, NumberOfPoles, MainBreakerSize, PanelVoltage, ParentPanelID dnum
 		PanelLabel, NumberScheme, ParentBreakerName                          dtext
+		// The data center whose drawing it is on, 0 for none, and where on it.
+		MapDataCenterID, MapX1, MapX2, MapY1, MapY2 dnum
 	}
 	odColor struct {
 		ColorID dnum
@@ -270,6 +278,9 @@ type odConverter struct {
 	devName   map[int64]string
 	devGone   map[int64]string
 	devKind   map[int64]string
+	// The room each carried device in a cabinet is in, and the pairs of each paired patch panel.
+	devPlace map[int64]odRoom
+	paired   map[int64]int64
 }
 
 // problem notes an openDCIM object that cannot be carried over.
@@ -289,7 +300,8 @@ func (d *opendcimData) convert() *OpenDCIMRead {
 	c := &odConverter{in: d, doc: &Document{Format: Format, Version: Version},
 		dcName: map[int64]string{}, dcGone: map[int64]string{}, zoneRoom: map[int64]string{}, zoneDC: map[int64]int64{}, rowName: map[int64]string{},
 		rackAt: map[int64]odPlace{}, rackGone: map[int64]string{}, templates: map[int64]odTemplate{}, makers: map[int64]string{},
-		panels: map[int64]odPanel{}, devices: map[int64]odDevice{}, devName: map[int64]string{}, devGone: map[int64]string{}, devKind: map[int64]string{}}
+		panels: map[int64]odPanel{}, devices: map[int64]odDevice{}, devName: map[int64]string{}, devGone: map[int64]string{}, devKind: map[int64]string{},
+		devPlace: map[int64]odRoom{}, paired: map[int64]int64{}}
 	c.out = &OpenDCIMRead{Document: c.doc, Problems: []Problem{}, Notes: []Note{}, Counts: map[string]int{
 		"data_centers": len(d.dcs), "zones": len(d.zones), "rows": len(d.rows), "cabinets": len(d.cabinets),
 		"templates": len(d.templates), "devices": len(d.devices), "power_panels": len(d.panels),
@@ -314,7 +326,7 @@ func (d *opendcimData) convert() *OpenDCIMRead {
 	c.devicesOver()
 	c.cables()
 	c.powerCables()
-	c.panelNotes()
+	c.power()
 	return c.out
 }
 
@@ -753,6 +765,8 @@ func (c *odConverter) devicesOver() {
 	nodes, chassisNodes := c.chassis()
 	statuses := map[string]int{}
 	stored := map[int64]int{}
+	// How many carried devices have a day they were made, and one they were put in.
+	made, installed := 0, 0
 	for _, v := range byID {
 		id, key, name := v.DeviceID.int(), odDeviceKey(v), v.Label.s()
 		if name == "" {
@@ -800,6 +814,8 @@ func (c *odConverter) devicesOver() {
 			for _, f := range []string{"site", "room", "rack", "position_u"} {
 				out.Has[f] = true
 			}
+			// Where it is says where a power panel with no place of its own hangs.
+			c.devPlace[id] = odRoom{at.site, at.room}
 			// Position 0 is no unit: a device that hangs in the cabinet (a PDU), or one not placed
 			// yet. In a chassis the position is the slot, worked out below.
 			if pos := v.Position.int(); pos > 0 && v.ParentDevice <= 0 {
@@ -855,8 +871,22 @@ func (c *odConverter) devicesOver() {
 		set("serial", &out.Serial, v.SerialNo.s())
 		set("asset_tag", &out.AssetTag, v.AssetTag.s())
 		set("description", &out.Description, v.Notes.s())
+		// The warranty: its last day, and the company that gives it as the support contract, the
+		// name the device's support is known by. openDCIM has no field for a day it was bought.
+		set("warranty_ends", &out.WarrantyEnds, odDay(v.WarrantyExpire.s()))
+		set("support_contract", &out.SupportContract, v.WarrantyCo.s())
+		// The days it was made and put in have no place here; how many devices have them is said.
+		if odDay(v.MfgDate.s()) != "" {
+			made++
+		}
+		if odDay(v.InstallDate.s()) != "" {
+			installed++
+		}
 		if kind == "pdu" {
 			c.pdu(key, v, &out)
+		}
+		if kind == "patch_panel" {
+			c.pairs(key, v, &out)
 		}
 		c.devName[id], c.devKind[id] = name, kind
 		c.doc.Devices = append(c.doc.Devices, out)
@@ -880,6 +910,74 @@ func (c *odConverter) devicesOver() {
 		}
 		c.note(fmt.Sprintf("data center %s (id %d)", c.dcName[dc], dc), what)
 	}
+	// Once for all devices, by openDCIM's field: a note on each would bury the others.
+	for _, d := range []struct {
+		field, what string
+		n           int
+	}{{"MfgDate", "the day it was made", made}, {"InstallDate", "the day it was installed", installed}} {
+		if d.n == 0 {
+			continue
+		}
+		who := fmt.Sprintf("%d devices have", d.n)
+		if d.n == 1 {
+			who = "1 device has"
+		}
+		c.note(d.field, fmt.Sprintf("%s %s in openDCIM; dcimsum keeps the day a device was bought, which openDCIM does not record, so it is left out", who, d.what))
+	}
+}
+
+// odDay is a day as openDCIM writes it, 2027-03-31, or "" for none. openDCIM writes a day nobody gave
+// as the first second of 1970 in its own time zone, 1969-12-31 or 1970-01-01, which is none too.
+func odDay(s string) string {
+	t, err := time.Parse(time.DateOnly, s)
+	if err != nil || t.Before(time.Date(1970, 1, 2, 0, 0, 0, 0, time.UTC)) {
+		return ""
+	}
+	return t.Format(time.DateOnly)
+}
+
+// pairs pairs a patch panel's ports as openDCIM has them: its front port n (numbered n) is wired to
+// its rear port n (numbered -n). Its ports are then F1 to Fn and R1 to Rn, and a cable is followed
+// through it. A panel with a port of no pair, or more pairs than dcimsum keeps, keeps its names.
+func (c *odConverter) pairs(key string, v odDevice, out *Device) {
+	n := v.Ports.int()
+	if n < 1 || n > 512 {
+		return
+	}
+	labelled := 0
+	for _, p := range c.in.ports[v.DeviceID.int()] {
+		k := p.PortNumber.int()
+		if k == 0 || max(k, -k) > n {
+			return
+		}
+		if !odDefaultLabel(p.Label.s(), max(k, -k)) {
+			labelled++
+		}
+	}
+	out.PanelPorts, out.Has["panel_ports"] = &n, true
+	c.paired[v.DeviceID.int()] = n
+	if labelled > 0 {
+		which := fmt.Sprintf("%d of its ports have labels of their own", labelled)
+		if labelled == 1 {
+			which = "1 of its ports has a label of its own"
+		}
+		c.note(key, fmt.Sprintf("%s; here its ports are F1 to F%d at the front and R1 to R%d at the rear, wired in pairs as in openDCIM, and the labels are left out", which, n, n))
+	}
+}
+
+// odDefaultLabel says whether a port's label is one openDCIM gives by itself: Port and the number
+// (Port1, as it makes them, or Port 1), the number alone, or none.
+func odDefaultLabel(label string, n int64) bool {
+	l := strings.ToLower(strings.ReplaceAll(label, " ", ""))
+	return l == "" || l == strconv.FormatInt(n, 10) || l == "port"+strconv.FormatInt(n, 10)
+}
+
+// panelEnd is a paired patch panel's port by openDCIM's number: F3 for 3, R3 for -3.
+func panelEnd(n int64) string {
+	if n < 0 {
+		return "R" + strconv.FormatInt(-n, 10)
+	}
+	return "F" + strconv.FormatInt(n, 10)
 }
 
 // sortedNames are the keys of a map of names, in order.
@@ -933,18 +1031,9 @@ func (c *odConverter) pdu(key string, v odDevice, out *Device) {
 		c.note(key, "openDCIM has it on no power panel with a voltage, so its voltage is not known here and its rating has no watts")
 		return
 	}
-	var phases int64
-	switch v.BreakerSize.int() {
-	case 3:
-		// Three phases, the voltage between two of them: as dcimsum keeps it.
-		phases = 3
-	case 2:
-		// One phase between two lines of the panel, at the panel's voltage.
-		phases = 1
-	case 1:
-		// One line and neutral: the panel's voltage over the square root of 3.
-		phases, volts = 1, int64(math.Round(float64(volts)/math.Sqrt(3)))
-	default:
+	// The breaker's voltage and phases, as its circuit has them (opendcim_power.go).
+	volts, phases, ok := breakerVolts(volts, v.BreakerSize.int())
+	if !ok {
 		c.note(key, fmt.Sprintf("openDCIM has it on a breaker of %d poles, which says nothing of its phases; its voltage is left out", v.BreakerSize.int()))
 		return
 	}
@@ -953,23 +1042,6 @@ func (c *odConverter) pdu(key string, v odDevice, out *Device) {
 	}
 	out.PDUVolts, out.PDUPhases = &volts, phases
 	out.Has["pdu_volts"], out.Has["pdu_phases"] = true, true
-}
-
-// panelNotes says, for each power panel with carried PDUs on it, that the panel itself is not
-// carried over.
-func (c *odConverter) panelNotes() {
-	on := map[int64][]string{}
-	for _, v := range c.in.devices {
-		if _, ok := c.devName[v.DeviceID.int()]; ok && c.devKind[v.DeviceID.int()] == "pdu" && v.PanelID > 0 {
-			on[v.PanelID.int()] = append(on[v.PanelID.int()], c.devName[v.DeviceID.int()])
-		}
-	}
-	for _, id := range sortedKeys(on) {
-		p := c.panels[id]
-		names := on[id]
-		sort.Strings(names)
-		c.note(fmt.Sprintf("power panel %s (id %d)", p.PanelLabel.s(), id), fmt.Sprintf("dcimsum keeps no power panels; the PDUs on it (%s) come over with the voltage and phases of their breakers", strings.Join(names, ", ")))
-	}
 }
 
 // odEnd is one end of a connection: a port of a device, by their numbers.
@@ -990,6 +1062,13 @@ func (a odEnd) less(b odEnd) bool {
 // them, and a note says so.
 func (c *odConverter) portNames(device int64) map[int64]string {
 	names := map[int64]string{}
+	// A paired patch panel's ports are F1 to Fn and R1 to Rn, whatever their labels.
+	if _, ok := c.paired[device]; ok {
+		for _, p := range c.in.ports[device] {
+			names[p.PortNumber.int()] = panelEnd(p.PortNumber.int())
+		}
+		return names
+	}
 	byKey := map[string][]int64{}
 	ports := sortedBy(c.in.ports[device], func(p odPort) int64 { return p.PortNumber.int() })
 	for _, p := range ports {
@@ -1039,6 +1118,9 @@ func (c *odConverter) cables() {
 			return n
 		}
 		// A port openDCIM did not list on its device: named as one with no label.
+		if _, ok := c.paired[e.device]; ok {
+			return panelEnd(e.port)
+		}
 		return portName("", e.port)
 	}
 	byEnd := map[odEnd]odPort{}

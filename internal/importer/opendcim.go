@@ -434,16 +434,16 @@ func odList[T any](ctx context.Context, c *opendcimClient, path string, query ur
 	return out, nil
 }
 
-// The fields asked for, by list: those the import reads, and those a later part of dcimsum will
-// (power panels and breakers, a device's dates). Asking for them by name keeps a device's SNMP
-// community and passwords, which the device list has otherwise, out of the answer.
+// The fields asked for, by list: those the import reads. Asking for them by name keeps a device's
+// SNMP community and passwords, which the device list has otherwise, out of the answer. A panel's
+// Map fields are where it is on the drawing of a data center, which says the room it hangs in.
 const (
 	dcAttributes       = "DataCenterID,Name,DeliveryAddress"
 	cabinetAttributes  = "CabinetID,DataCenterID,Location,ZoneID,CabRowID,CabinetHeight,Model,MaxKW,MaxWeight,MapX1,MapY1,MapX2,MapY2,FrontEdge,Notes,U1Position"
 	templateAttributes = "TemplateID,ManufacturerID,Model,Height,Weight,DeviceType,ChassisSlots,RearChassisSlots"
 	deviceAttributes   = "DeviceID,Label,SerialNo,AssetTag,PrimaryIP,Cabinet,Position,Height,Ports,PowerSupplyCount,TemplateID,DeviceType,ChassisSlots,RearChassisSlots,ParentDevice," +
 		"Notes,Status,HalfDepth,BackSide,Weight,MfgDate,InstallDate,WarrantyCo,WarrantyExpire,PanelID,PanelPole,BreakerSize,InputAmperage,PanelID2,PanelPole2"
-	panelAttributes = "PanelID,PanelLabel,NumberOfPoles,MainBreakerSize,PanelVoltage,NumberScheme,ParentPanelID,ParentBreakerName"
+	panelAttributes = "PanelID,PanelLabel,NumberOfPoles,MainBreakerSize,PanelVoltage,NumberScheme,ParentPanelID,ParentBreakerName,MapDataCenterID,MapX1,MapX2,MapY1,MapY2"
 )
 
 // opendcimData is everything one read got.

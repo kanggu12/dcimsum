@@ -73,7 +73,7 @@ func TestOpenDCIMs(t *testing.T) {
 	// The preview stores nothing; the problem of the second device of a label stops the import.
 	r := a.do("POST", path+"/import", map[string]any{"dry_run": true}).want(t, 200)
 	res := r.body["result"].(map[string]any)
-	if res["applied"] != false || len(res["problems"].([]any)) != 1 || r.body["read"].(map[string]any)["devices"] != 19.0 || len(r.body["notes"].([]any)) != 11 {
+	if res["applied"] != false || len(res["problems"].([]any)) != 1 || r.body["read"].(map[string]any)["devices"] != 19.0 || len(r.body["notes"].([]any)) != 8 {
 		t.Fatalf("%.2000s", r.raw)
 	}
 	if p := res["problems"].([]any)[0].(map[string]any); p["entity"] != "opendcim" || p["key"] != "device NRTH-R660-01 (id 14)" {

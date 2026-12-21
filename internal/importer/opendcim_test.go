@@ -6,6 +6,7 @@ package importer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -154,11 +155,43 @@ func TestReadOpenDCIM(t *testing.T) {
 	if k := cable("NRTH-SW01", "Ethernet5", "NRTH-GPU01", "Port1"); k.Color != "Yellow" || k.Kind != "fiber" {
 		t.Fatalf("%s", asJSON(t, k))
 	}
-	// The trunk between the two patch panels' rear ports.
-	if k := cable("NRTH-PP01", "Port1 (rear)", "NRTH-PP02", "Port1 (rear)"); k.Kind != "fiber" || k.Description != "Trunk A01-B01" {
+	// The patch panels' ports are pairs, F1 to F4 and R1 to R4: the switch reaches the storage over
+	// the front of one, the trunk between their rear ports and the front of the other.
+	for _, name := range []string{"NRTH-PP01", "NRTH-PP02"} {
+		if v := dcimDevice(t, read, name); v.Kind != "patch_panel" || v.PanelPorts == nil || *v.PanelPorts != 4 || !v.Has["panel_ports"] {
+			t.Fatalf("%s", asJSON(t, v))
+		}
+	}
+	cable("NRTH-SW01", "Ethernet3", "NRTH-PP01", "F1")
+	if k := cable("NRTH-PP01", "R1", "NRTH-PP02", "R1"); k.Kind != "fiber" || k.Description != "Trunk A01-B01" {
 		t.Fatalf("%s", asJSON(t, k))
 	}
-	cable("NRTH-PP02", "Port1", "NRTH-STOR01", "Port1")
+	cable("NRTH-PP02", "F1", "NRTH-STOR01", "Port1")
+	// The panels hang where their PDUs are, and each PDU's breaker is a circuit with the PDU on it,
+	// named and numbered as openDCIM numbers its poles.
+	if len(d.PowerSources) != 0 {
+		t.Fatalf("%s", asJSON(t, d.PowerSources))
+	}
+	panels := []string{}
+	for _, p := range d.PowerPanels {
+		panels = append(panels, fmt.Sprintf("%s/%s/%s %dV %dA %d", p.Site, p.Room, p.Name, *p.Volts, *p.Amps, p.Phases))
+	}
+	if strings.Join(panels, ",") != "DC-North/Hall A/PP-N1 208V 225A 3,DC-North/Hall A/PP-N2 208V 225A 3,DC-South/Main room/PP-S1 400V 100A 3" {
+		t.Fatalf("%v", panels)
+	}
+	circuits := []string{}
+	for _, k := range d.PowerCircuits {
+		circuits = append(circuits, fmt.Sprintf("%s %s [%s] %dV %dA %d %v", k.Panel, k.Name, k.Breaker, k.Volts, k.Amps, k.Phases, k.PDUs))
+	}
+	if strings.Join(circuits, ",") != "PP-N1 1-2-3 [1,2,3] 208V 30A 3 [NRTH-PDU-A1],PP-N2 2 [2] 120V 32A 1 [NRTH-PDU-B1],PP-S1 3-4 [3,4] 400V 16A 1 [STH-PDU1]" {
+		t.Fatalf("%v", circuits)
+	}
+	// openDCIM keeps no day for these devices: it writes none as 1969-12-31, which is none here.
+	for _, v := range d.Devices {
+		if v.WarrantyEnds != "" || v.SupportContract != "" || v.Has["warranty_ends"] || v.Has["support_contract"] {
+			t.Fatalf("%s", asJSON(t, v))
+		}
+	}
 	// A power cable goes from the supply to the PDU's outlet, by its number.
 	if k := cable("NRTH-R660-01", "PSU1", "NRTH-PDU-A1", "1"); k.Kind != "power" {
 		t.Fatalf("%s", asJSON(t, k))
@@ -172,9 +205,15 @@ func TestReadOpenDCIM(t *testing.T) {
 	for _, n := range read.Notes {
 		notes = append(notes, n.Key)
 	}
-	for _, k := range []string{"cabinet A03 (id 3)", "device NRTH-MX01 (id 8)", "power panel PP-N1 (id 1)", "status Test", "zone Hall A (id 1)", "data center DC-South (id 2)"} {
+	for _, k := range []string{"cabinet A03 (id 3)", "device NRTH-MX01 (id 8)", "status Test", "zone Hall A (id 1)", "data center DC-South (id 2)"} {
 		if !slices.Contains(notes, k) {
 			t.Fatalf("no note on %s: %v", k, notes)
+		}
+	}
+	// Nothing is said of the panels, which come over whole, nor of days nobody gave.
+	for _, k := range notes {
+		if strings.HasPrefix(k, "power panel") || k == "MfgDate" || k == "InstallDate" || strings.Contains(k, "NRTH-PP0") {
+			t.Fatalf("a note on %s: %v", k, notes)
 		}
 	}
 }
@@ -217,7 +256,8 @@ func TestOpenDCIMDocumentApplies(t *testing.T) {
 	if !res.Applied || len(res.Problems) != 0 {
 		t.Fatalf("%s", asJSON(t, res))
 	}
-	for entity, n := range map[string]int{"site": 2, "room": 3, "rack": 6, "device": 18, "cable": 17} {
+	// The panels, a circuit for each PDU's breaker, and each PDU on its circuit.
+	for entity, n := range map[string]int{"site": 2, "room": 3, "rack": 6, "device": 18, "cable": 17, "power_panel": 3, "power_circuit": 3, "pdu_circuit": 3} {
 		if c := res.Counts[entity]; c == nil || c.Created != n {
 			t.Fatalf("%s: %+v", entity, c)
 		}

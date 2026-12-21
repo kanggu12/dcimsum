@@ -4,7 +4,10 @@
 keyed by the path and the query (the query sorted). `refusals.json` holds what it answered to
 requests it did not let in or did not know: a wrong password and none (the web server's sign-in), a
 wrong API key and none (openDCIM's own sign-in), a web server that asks for no sign-in, and a path
-the API does not have. Nothing in them was changed.
+the API does not have. One answer was changed by hand after the recording: the reader came to ask
+for the power panels' `MapDataCenterID`, `MapX1`, `MapX2`, `MapY1` and `MapY2` as well, and the
+answer to `/powerpanel` has them as 0 for each panel, as `fill.sh` made the panels (off every
+drawing) and as openDCIM keeps them, numbers like `ParentPanelID`. Nothing else was changed.
 
 The openDCIM ran in throwaway containers made from this folder, on a Docker network of their own,
 with nothing published on the machine that ran them:

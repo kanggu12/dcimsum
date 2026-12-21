@@ -975,11 +975,14 @@ pounds.
 A data center becomes a site and each of its zones a room. A cabinet stands in its zone's room, where the data center's
 drawing has it, turned as its front faces there, when every cabinet of the room is on the drawing; otherwise the racks
 of the room stand in rows. Devices keep their units, also in a cabinet numbered from the top, devices in a chassis take
-its bays, and a PDU gets its volts and phases from the breaker it is on. Connections between ports and power
-connections become cables. What dcimsum keeps no record of, such as power panels, is named in a note. Things are matched
-by name, and an openDCIM object that cannot come in, such as a second device with a name that is taken, is named with
-the reason; with any such object nothing is stored, unless `--skip-problems` leaves those out. `--update` also changes
-what is here to what openDCIM has. Every import is in the audit log under the openDCIM's name.
+its bays, and a PDU gets its volts and phases from the breaker it is on. Power panels hang in the room the drawing or
+their PDUs put them in, a top panel that feeds others is their power source, and a PDU's breaker is a circuit of its
+panel with the PDU on it, named by its poles as openDCIM names it. A device's warranty end and warranty company come in;
+the days it was made and installed are counted in a note. A patch panel's ports are pairs, F1 to Fn and R1 to Rn, and
+connections between ports and power connections become cables. What dcimsum keeps no record of is named in a note.
+Things are matched by name, and an openDCIM object that cannot come in, such as a second device with a name that is
+taken, is named with the reason; with any such object nothing is stored, unless `--skip-problems` leaves those out.
+`--update` also changes what is here to what openDCIM has. Every import is in the audit log under the openDCIM's name.
 
 ## Prometheus
 

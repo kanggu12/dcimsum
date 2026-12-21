@@ -299,7 +299,7 @@ func TestTools(t *testing.T) {
 	l.api("POST", "/opendcims", obj{"name": "North", "url": od.URL, "auth": "key", "user": opendcimtest.User, "secret": opendcimtest.Key})
 	do("list_opendcims", nil, `"name":"North"`, `"has_secret":true`)
 	do("preview_opendcim", nil, `"opendcim":"North"`, `"would"`, `"applied":false`, `"problems_total":1`, `NRTH-R660-01 (id 14)`, `"devices":19`)
-	do("import_opendcim", obj{"opendcim": "north", "skip_problems": true}, `"did"`, `"applied":true`, `"left_out_total":1`, `"notes_total":11`)
+	do("import_opendcim", obj{"opendcim": "north", "skip_problems": true}, `"did"`, `"applied":true`, `"left_out_total":1`, `"notes_total":8`)
 	do("get_device", obj{"device": "NRTH-SW01"}, `"rack_name":"A01"`)
 	l.fails(admin, "import_opendcim", obj{"opendcim": "other"}, "There is no stored openDCIM")
 	l.fails(operator, "list_opendcims", nil, `"status":403`)

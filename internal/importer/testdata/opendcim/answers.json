@@ -1646,7 +1646,7 @@
    }
   }
  },
- "/api/v1/powerpanel?attributes=PanelID%2CPanelLabel%2CNumberOfPoles%2CMainBreakerSize%2CPanelVoltage%2CNumberScheme%2CParentPanelID%2CParentBreakerName": {
+ "/api/v1/powerpanel?attributes=PanelID%2CPanelLabel%2CNumberOfPoles%2CMainBreakerSize%2CPanelVoltage%2CNumberScheme%2CParentPanelID%2CParentBreakerName%2CMapDataCenterID%2CMapX1%2CMapX2%2CMapY1%2CMapY2": {
   "error": false,
   "errorcode": 200,
   "powerpanel": [
@@ -1658,7 +1658,12 @@
     "PanelVoltage": 208,
     "NumberScheme": "Sequential",
     "ParentPanelID": 0,
-    "ParentBreakerName": ""
+    "ParentBreakerName": "",
+    "MapDataCenterID": 0,
+    "MapX1": 0,
+    "MapX2": 0,
+    "MapY1": 0,
+    "MapY2": 0
    },
    {
     "PanelID": 2,
@@ -1668,7 +1673,12 @@
     "PanelVoltage": 208,
     "NumberScheme": "Sequential",
     "ParentPanelID": 0,
-    "ParentBreakerName": ""
+    "ParentBreakerName": "",
+    "MapDataCenterID": 0,
+    "MapX1": 0,
+    "MapX2": 0,
+    "MapY1": 0,
+    "MapY2": 0
    },
    {
     "PanelID": 3,
@@ -1678,7 +1688,12 @@
     "PanelVoltage": 400,
     "NumberScheme": "Sequential",
     "ParentPanelID": 0,
-    "ParentBreakerName": ""
+    "ParentBreakerName": "",
+    "MapDataCenterID": 0,
+    "MapX1": 0,
+    "MapX2": 0,
+    "MapY1": 0,
+    "MapY2": 0
    }
   ]
  },
