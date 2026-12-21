@@ -133,6 +133,12 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 			// What the next id of a table will be is then what it is and not what it was (see lastID).
 			start = append(start, "SET SESSION information_schema_stats_expiry = 0")
 		}
+		if s.kind == MariaDB {
+			// A filter of row ids from a second index, read in reverse order with a limit, gave no rows
+			// on MariaDB 13.1.2: the audit log of the NetBoxes that ran, newest first, was empty while
+			// two were there. Without it the answer is right and as quick on tables of this size.
+			start = append(start, "SET SESSION optimizer_switch = 'rowid_filter=off'")
+		}
 	}
 	open := func(conns int) *sql.DB {
 		db := sql.OpenDB(&connector{Connector: raw, d: s.d, start: start})

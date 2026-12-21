@@ -268,3 +268,19 @@ func TestDialGivesUp(t *testing.T) {
 		t.Errorf("it is given up after %d ms, want %v", wait, lockWait)
 	}
 }
+
+// MariaDB answers without a filter of row ids: with it, the audit log of the NetBoxes that ran,
+// read newest first, was empty on 13.1.2 while two were there (TestFollowNetBox in internal/api).
+func TestMariaDBWithoutRowidFilter(t *testing.T) {
+	s := open(t)
+	if s.kind != MariaDB {
+		t.Skip("MariaDB only")
+	}
+	var v string
+	if err := s.Read().QueryRow("SELECT @@optimizer_switch").Scan(&v); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(v, "rowid_filter=off") {
+		t.Errorf("%s", v)
+	}
+}
