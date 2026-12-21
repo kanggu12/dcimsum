@@ -1,0 +1,2312 @@
+{
+ "/api/v1/cabinet?attributes=CabinetID%2CDataCenterID%2CLocation%2CZoneID%2CCabRowID%2CCabinetHeight%2CModel%2CMaxKW%2CMaxWeight%2CMapX1%2CMapY1%2CMapX2%2CMapY2%2CFrontEdge%2CNotes%2CU1Position": {
+  "error": false,
+  "errorcode": 200,
+  "cabinet": [
+   {
+    "CabinetID": 1,
+    "DataCenterID": 1,
+    "Location": "A01",
+    "ZoneID": 1,
+    "CabRowID": 1,
+    "CabinetHeight": 42,
+    "Model": "Rack 42U 600x1200",
+    "MaxKW": 8,
+    "MaxWeight": 1500,
+    "MapX1": 40,
+    "MapY1": 40,
+    "MapX2": 100,
+    "MapY2": 160,
+    "FrontEdge": "Top",
+    "Notes": "Network and servers",
+    "U1Position": "Bottom",
+    "DataCenterName": "DC-North"
+   },
+   {
+    "CabinetID": 2,
+    "DataCenterID": 1,
+    "Location": "A02",
+    "ZoneID": 1,
+    "CabRowID": 1,
+    "CabinetHeight": 42,
+    "Model": "",
+    "MaxKW": 12,
+    "MaxWeight": 2000,
+    "MapX1": 100,
+    "MapY1": 40,
+    "MapX2": 160,
+    "MapY2": 160,
+    "FrontEdge": "Top",
+    "Notes": "",
+    "U1Position": "Bottom",
+    "DataCenterName": "DC-North"
+   },
+   {
+    "CabinetID": 3,
+    "DataCenterID": 1,
+    "Location": "A03",
+    "ZoneID": 1,
+    "CabRowID": 1,
+    "CabinetHeight": 48,
+    "Model": "",
+    "MaxKW": 8,
+    "MaxWeight": 0,
+    "MapX1": 160,
+    "MapY1": 40,
+    "MapX2": 220,
+    "MapY2": 160,
+    "FrontEdge": "Top",
+    "Notes": "",
+    "U1Position": "Top",
+    "DataCenterName": "DC-North"
+   },
+   {
+    "CabinetID": 4,
+    "DataCenterID": 1,
+    "Location": "B01",
+    "ZoneID": 2,
+    "CabRowID": 2,
+    "CabinetHeight": 42,
+    "Model": "",
+    "MaxKW": 6,
+    "MaxWeight": 1200,
+    "MapX1": 40,
+    "MapY1": 260,
+    "MapX2": 100,
+    "MapY2": 380,
+    "FrontEdge": "Bottom",
+    "Notes": "",
+    "U1Position": "Bottom",
+    "DataCenterName": "DC-North"
+   },
+   {
+    "CabinetID": 5,
+    "DataCenterID": 2,
+    "Location": "S01",
+    "ZoneID": 0,
+    "CabRowID": 0,
+    "CabinetHeight": 24,
+    "Model": "",
+    "MaxKW": 3,
+    "MaxWeight": 800,
+    "MapX1": 0,
+    "MapY1": 0,
+    "MapX2": 0,
+    "MapY2": 0,
+    "FrontEdge": "Top",
+    "Notes": "",
+    "U1Position": "Bottom",
+    "DataCenterName": "DC-South"
+   },
+   {
+    "CabinetID": 6,
+    "DataCenterID": 2,
+    "Location": "S02",
+    "ZoneID": 0,
+    "CabRowID": 0,
+    "CabinetHeight": 42,
+    "Model": "",
+    "MaxKW": 0,
+    "MaxWeight": 0,
+    "MapX1": 0,
+    "MapY1": 0,
+    "MapX2": 0,
+    "MapY2": 0,
+    "FrontEdge": "Top",
+    "Notes": "",
+    "U1Position": "Bottom",
+    "DataCenterName": "DC-South"
+   }
+  ]
+ },
+ "/api/v1/cabrow": {
+  "error": false,
+  "errorcode": 200,
+  "cabrow": {
+   "1": {
+    "CabRowID": 1,
+    "Name": "Row A",
+    "DataCenterID": 1,
+    "ZoneID": 1
+   },
+   "2": {
+    "CabRowID": 2,
+    "Name": "Row B",
+    "DataCenterID": 1,
+    "ZoneID": 2
+   }
+  }
+ },
+ "/api/v1/colorcode": {
+  "error": false,
+  "errorcode": 200,
+  "colorcode": {
+   "1": {
+    "ColorID": 1,
+    "Name": "Blue",
+    "DefaultNote": "Servers"
+   },
+   "2": {
+    "ColorID": 2,
+    "Name": "Yellow",
+    "DefaultNote": "Uplinks"
+   }
+  }
+ },
+ "/api/v1/datacenter?attributes=DataCenterID%2CName%2CDeliveryAddress": {
+  "error": false,
+  "errorcode": 200,
+  "datacenter": [
+   {
+    "DataCenterID": 1,
+    "Name": "DC-North",
+    "DeliveryAddress": "Building 4, 1 Example Way"
+   },
+   {
+    "DataCenterID": 2,
+    "Name": "DC-South",
+    "DeliveryAddress": "2 Example Street"
+   }
+  ]
+ },
+ "/api/v1/device?attributes=DeviceID%2CLabel%2CSerialNo%2CAssetTag%2CPrimaryIP%2CCabinet%2CPosition%2CHeight%2CPorts%2CPowerSupplyCount%2CTemplateID%2CDeviceType%2CChassisSlots%2CRearChassisSlots%2CParentDevice%2CNotes%2CStatus%2CHalfDepth%2CBackSide%2CWeight%2CMfgDate%2CInstallDate%2CWarrantyCo%2CWarrantyExpire%2CPanelID%2CPanelPole%2CBreakerSize%2CInputAmperage%2CPanelID2%2CPanelPole2": {
+  "error": false,
+  "errorcode": 200,
+  "device": [
+   {
+    "DeviceID": 9,
+    "Label": "NRTH-GPU01",
+    "SerialNo": "SN-GPU-0001",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.2.31",
+    "Cabinet": 2,
+    "Position": 30,
+    "Height": 8,
+    "Ports": 2,
+    "PowerSupplyCount": 4,
+    "TemplateID": 2,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Test",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 300,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 11,
+    "Label": "NRTH-KVM01",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 3,
+    "Position": 10,
+    "Height": 1,
+    "Ports": 1,
+    "PowerSupplyCount": 1,
+    "TemplateID": 0,
+    "DeviceType": "Appliance",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 0,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 8,
+    "Label": "NRTH-MX01",
+    "SerialNo": "SN-MX-0001",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 2,
+    "Position": 20,
+    "Height": 7,
+    "Ports": 0,
+    "PowerSupplyCount": 2,
+    "TemplateID": 4,
+    "DeviceType": "Chassis",
+    "ChassisSlots": 8,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 180,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 18,
+    "Label": "NRTH-MX01-B1",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.4.1",
+    "Cabinet": 2,
+    "Position": 1,
+    "Height": 1,
+    "Ports": 2,
+    "PowerSupplyCount": 0,
+    "TemplateID": 5,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 8,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 15,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 19,
+    "Label": "NRTH-MX01-B2",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.4.2",
+    "Cabinet": 2,
+    "Position": 2,
+    "Height": 1,
+    "Ports": 2,
+    "PowerSupplyCount": 0,
+    "TemplateID": 5,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 8,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 15,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 6,
+    "Label": "NRTH-PDU-A1",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.0.21",
+    "Cabinet": 1,
+    "Position": 0,
+    "Height": 0,
+    "Ports": 0,
+    "PowerSupplyCount": 8,
+    "TemplateID": 7,
+    "DeviceType": "CDU",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 8,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31",
+    "PanelID": 1,
+    "PanelPole": "1",
+    "BreakerSize": 3,
+    "InputAmperage": 30,
+    "PanelID2": 0,
+    "PanelPole2": ""
+   },
+   {
+    "DeviceID": 7,
+    "Label": "NRTH-PDU-B1",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.0.22",
+    "Cabinet": 1,
+    "Position": 0,
+    "Height": 0,
+    "Ports": 0,
+    "PowerSupplyCount": 8,
+    "TemplateID": 7,
+    "DeviceType": "CDU",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 8,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31",
+    "PanelID": 2,
+    "PanelPole": "2",
+    "BreakerSize": 1,
+    "InputAmperage": 32,
+    "PanelID2": 0,
+    "PanelPole2": ""
+   },
+   {
+    "DeviceID": 2,
+    "Label": "NRTH-PP01",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 1,
+    "Position": 41,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 0,
+    "TemplateID": 6,
+    "DeviceType": "Patch Panel",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 2,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 12,
+    "Label": "NRTH-PP02",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 4,
+    "Position": 40,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 0,
+    "TemplateID": 6,
+    "DeviceType": "Patch Panel",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 2,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 3,
+    "Label": "NRTH-R660-01",
+    "SerialNo": "SN-R660-0001",
+    "AssetTag": "AT-1002",
+    "PrimaryIP": "10.10.1.11",
+    "Cabinet": 1,
+    "Position": 10,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 2,
+    "TemplateID": 1,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "Build server",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 42,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 14,
+    "Label": "NRTH-R660-01",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 4,
+    "Position": 20,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 2,
+    "TemplateID": 1,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 42,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 4,
+    "Label": "NRTH-R660-02",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "nrth-r660-02.example.net",
+    "Cabinet": 1,
+    "Position": 11,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 2,
+    "TemplateID": 1,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Reserved",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 42,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 10,
+    "Label": "NRTH-R660-03",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.1.13",
+    "Cabinet": 3,
+    "Position": 5,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 2,
+    "TemplateID": 1,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Development",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 42,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 5,
+    "Label": "NRTH-SHELF01",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 1,
+    "Position": 12,
+    "Height": 1,
+    "Ports": 0,
+    "PowerSupplyCount": 0,
+    "TemplateID": 0,
+    "DeviceType": "Appliance",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 1,
+    "BackSide": 1,
+    "Weight": 0,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 13,
+    "Label": "NRTH-STOR01",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "10.10.3.41",
+    "Cabinet": 4,
+    "Position": 5,
+    "Height": 2,
+    "Ports": 2,
+    "PowerSupplyCount": 2,
+    "TemplateID": 0,
+    "DeviceType": "Storage Array",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 60,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 1,
+    "Label": "NRTH-SW01",
+    "SerialNo": "SN-SW-0001",
+    "AssetTag": "AT-1001",
+    "PrimaryIP": "10.10.0.2",
+    "Cabinet": 1,
+    "Position": 42,
+    "Height": 1,
+    "Ports": 8,
+    "PowerSupplyCount": 2,
+    "TemplateID": 3,
+    "DeviceType": "Switch",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 22,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 16,
+    "Label": "STH-PDU1",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": 5,
+    "Position": 0,
+    "Height": 0,
+    "Ports": 0,
+    "PowerSupplyCount": 8,
+    "TemplateID": 7,
+    "DeviceType": "CDU",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 8,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31",
+    "PanelID": 3,
+    "PanelPole": "3",
+    "BreakerSize": 2,
+    "InputAmperage": 16,
+    "PanelID2": 0,
+    "PanelPole2": ""
+   },
+   {
+    "DeviceID": 17,
+    "Label": "STH-SPARE01",
+    "SerialNo": "",
+    "AssetTag": "",
+    "PrimaryIP": "",
+    "Cabinet": -1,
+    "Position": 2,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 2,
+    "TemplateID": 1,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Spare",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 42,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   },
+   {
+    "DeviceID": 15,
+    "Label": "STH-SRV01",
+    "SerialNo": "SN-R660-0101",
+    "AssetTag": "",
+    "PrimaryIP": "10.20.1.11",
+    "Cabinet": 5,
+    "Position": 5,
+    "Height": 1,
+    "Ports": 4,
+    "PowerSupplyCount": 2,
+    "TemplateID": 1,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0,
+    "ParentDevice": 0,
+    "Notes": "",
+    "Status": "Production",
+    "HalfDepth": 0,
+    "BackSide": 0,
+    "Weight": 42,
+    "MfgDate": "1969-12-31",
+    "InstallDate": "1969-12-31",
+    "WarrantyCo": "",
+    "WarrantyExpire": "1969-12-31"
+   }
+  ]
+ },
+ "/api/v1/deviceport/1": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 1,
+    "PortNumber": 1,
+    "Label": "Ethernet1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 1,
+    "ConnectedDeviceID": 3,
+    "ConnectedPort": 1,
+    "Notes": "Cable C-0001"
+   },
+   "2": {
+    "DeviceID": 1,
+    "PortNumber": 2,
+    "Label": "Ethernet2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 1,
+    "ConnectedDeviceID": 4,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 1,
+    "PortNumber": 3,
+    "Label": "Ethernet3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 2,
+    "ConnectedDeviceID": 2,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 1,
+    "PortNumber": 4,
+    "Label": "Ethernet4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 1,
+    "ConnectedDeviceID": 18,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "5": {
+    "DeviceID": 1,
+    "PortNumber": 5,
+    "Label": "Ethernet5",
+    "ConnectorID": 3,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 2,
+    "ConnectedDeviceID": 9,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "6": {
+    "DeviceID": 1,
+    "PortNumber": 6,
+    "Label": "Ethernet6",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "7": {
+    "DeviceID": 1,
+    "PortNumber": 7,
+    "Label": "Ethernet7",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "8": {
+    "DeviceID": 1,
+    "PortNumber": 8,
+    "Label": "Ethernet8",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": "Spare uplink"
+   }
+  }
+ },
+ "/api/v1/deviceport/10": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 10,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 10,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 10,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 10,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/11": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 11,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/12": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "-4": {
+    "DeviceID": 12,
+    "PortNumber": -4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "-3": {
+    "DeviceID": 12,
+    "PortNumber": -3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "-2": {
+    "DeviceID": 12,
+    "PortNumber": -2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "-1": {
+    "DeviceID": 12,
+    "PortNumber": -1,
+    "Label": "Port1",
+    "ConnectorID": 3,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 2,
+    "ConnectedPort": -1,
+    "Notes": "Trunk A01-B01"
+   },
+   "1": {
+    "DeviceID": 12,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 13,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 12,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 12,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 12,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/13": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 13,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 12,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 13,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/14": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 14,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 14,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 14,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 14,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/15": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 15,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 15,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 15,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 15,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/17": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 17,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 17,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 17,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 17,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/18": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 18,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 1,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 4,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 18,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/19": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 19,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 19,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/2": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "-4": {
+    "DeviceID": 2,
+    "PortNumber": -4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "-3": {
+    "DeviceID": 2,
+    "PortNumber": -3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "-2": {
+    "DeviceID": 2,
+    "PortNumber": -2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "-1": {
+    "DeviceID": 2,
+    "PortNumber": -1,
+    "Label": "Port1",
+    "ConnectorID": 3,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 12,
+    "ConnectedPort": -1,
+    "Notes": "Trunk A01-B01"
+   },
+   "1": {
+    "DeviceID": 2,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 2,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 3,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 2,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 2,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 2,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/3": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 3,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 1,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 1,
+    "Notes": "Cable C-0001"
+   },
+   "2": {
+    "DeviceID": 3,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 3,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 3,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/4": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 4,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 1,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 2,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 4,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 4,
+    "PortNumber": 3,
+    "Label": "Port3",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 4,
+    "PortNumber": 4,
+    "Label": "Port4",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/deviceport/9": {
+  "error": false,
+  "errorcode": 200,
+  "deviceport": {
+   "1": {
+    "DeviceID": 9,
+    "PortNumber": 1,
+    "Label": "Port1",
+    "ConnectorID": 3,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 2,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 5,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 9,
+    "PortNumber": 2,
+    "Label": "Port2",
+    "ConnectorID": 0,
+    "ProtocolID": 0,
+    "RateID": 0,
+    "MediaID": 0,
+    "ColorID": 0,
+    "ConnectedDeviceID": 0,
+    "ConnectedPort": 0,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/devicetemplate?attributes=TemplateID%2CManufacturerID%2CModel%2CHeight%2CWeight%2CDeviceType%2CChassisSlots%2CRearChassisSlots": {
+  "error": false,
+  "errorcode": 200,
+  "devicetemplate": [
+   {
+    "TemplateID": 7,
+    "ManufacturerID": 3,
+    "Model": "AP8941",
+    "Height": 0,
+    "Weight": 8,
+    "DeviceType": "CDU",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0
+   },
+   {
+    "TemplateID": 3,
+    "ManufacturerID": 2,
+    "Model": "DCS-7050SX3-48YC8",
+    "Height": 1,
+    "Weight": 22,
+    "DeviceType": "Switch",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0
+   },
+   {
+    "TemplateID": 4,
+    "ManufacturerID": 1,
+    "Model": "PowerEdge MX7000",
+    "Height": 7,
+    "Weight": 180,
+    "DeviceType": "Chassis",
+    "ChassisSlots": 8,
+    "RearChassisSlots": 0
+   },
+   {
+    "TemplateID": 5,
+    "ManufacturerID": 1,
+    "Model": "PowerEdge MX750c",
+    "Height": 1,
+    "Weight": 15,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0
+   },
+   {
+    "TemplateID": 1,
+    "ManufacturerID": 1,
+    "Model": "PowerEdge R660",
+    "Height": 1,
+    "Weight": 42,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0
+   },
+   {
+    "TemplateID": 6,
+    "ManufacturerID": 5,
+    "Model": "CP24BLY",
+    "Height": 1,
+    "Weight": 2,
+    "DeviceType": "Patch Panel",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0
+   },
+   {
+    "TemplateID": 2,
+    "ManufacturerID": 4,
+    "Model": "SYS-821GE-TNHR",
+    "Height": 8,
+    "Weight": 300,
+    "DeviceType": "Server",
+    "ChassisSlots": 0,
+    "RearChassisSlots": 0
+   }
+  ]
+ },
+ "/api/v1/manufacturer": {
+  "error": false,
+  "errorcode": 200,
+  "manufacturer": [
+   {
+    "ManufacturerID": 3,
+    "Name": "APC",
+    "GlobalID": 0,
+    "SubscribeToUpdates": 0
+   },
+   {
+    "ManufacturerID": 2,
+    "Name": "Arista",
+    "GlobalID": 0,
+    "SubscribeToUpdates": 0
+   },
+   {
+    "ManufacturerID": 1,
+    "Name": "Dell",
+    "GlobalID": 0,
+    "SubscribeToUpdates": 0
+   },
+   {
+    "ManufacturerID": 5,
+    "Name": "Panduit",
+    "GlobalID": 0,
+    "SubscribeToUpdates": 0
+   },
+   {
+    "ManufacturerID": 4,
+    "Name": "Supermicro",
+    "GlobalID": 0,
+    "SubscribeToUpdates": 0
+   }
+  ]
+ },
+ "/api/v1/mediaconnectors": {
+  "error": false,
+  "errorcode": 200,
+  "mediaconnectors": {
+   "1": {
+    "ConnectorID": 1,
+    "ConnectorType": "CAT5e"
+   },
+   "2": {
+    "ConnectorID": 2,
+    "ConnectorType": "CAT6"
+   },
+   "3": {
+    "ConnectorID": 3,
+    "ConnectorType": "LC"
+   },
+   "4": {
+    "ConnectorID": 4,
+    "ConnectorType": "RJ45"
+   }
+  }
+ },
+ "/api/v1/powerpanel?attributes=PanelID%2CPanelLabel%2CNumberOfPoles%2CMainBreakerSize%2CPanelVoltage%2CNumberScheme%2CParentPanelID%2CParentBreakerName": {
+  "error": false,
+  "errorcode": 200,
+  "powerpanel": [
+   {
+    "PanelID": 1,
+    "PanelLabel": "PP-N1",
+    "NumberOfPoles": 42,
+    "MainBreakerSize": 225,
+    "PanelVoltage": 208,
+    "NumberScheme": "Sequential",
+    "ParentPanelID": 0,
+    "ParentBreakerName": ""
+   },
+   {
+    "PanelID": 2,
+    "PanelLabel": "PP-N2",
+    "NumberOfPoles": 42,
+    "MainBreakerSize": 225,
+    "PanelVoltage": 208,
+    "NumberScheme": "Sequential",
+    "ParentPanelID": 0,
+    "ParentBreakerName": ""
+   },
+   {
+    "PanelID": 3,
+    "PanelLabel": "PP-S1",
+    "NumberOfPoles": 42,
+    "MainBreakerSize": 100,
+    "PanelVoltage": 400,
+    "NumberScheme": "Sequential",
+    "ParentPanelID": 0,
+    "ParentBreakerName": ""
+   }
+  ]
+ },
+ "/api/v1/powerport/1": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 1,
+    "PortNumber": 1,
+    "Label": "1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 6,
+    "ConnectedPort": 3,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 1,
+    "PortNumber": 2,
+    "Label": "2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 7,
+    "ConnectedPort": 3,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/10": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 10,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 10,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/11": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 11,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/13": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 13,
+    "PortNumber": 1,
+    "Label": "1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 6,
+    "ConnectedPort": 5,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 13,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/14": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 14,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 14,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/15": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 15,
+    "PortNumber": 1,
+    "Label": "1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 16,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 15,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/16": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 16,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 15,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 16,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 16,
+    "PortNumber": 3,
+    "Label": "Power Connection 3",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 16,
+    "PortNumber": 4,
+    "Label": "Power Connection 4",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "5": {
+    "DeviceID": 16,
+    "PortNumber": 5,
+    "Label": "Power Connection 5",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "6": {
+    "DeviceID": 16,
+    "PortNumber": 6,
+    "Label": "Power Connection 6",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "7": {
+    "DeviceID": 16,
+    "PortNumber": 7,
+    "Label": "Power Connection 7",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "8": {
+    "DeviceID": 16,
+    "PortNumber": 8,
+    "Label": "Power Connection 8",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/17": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 17,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 17,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/3": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 3,
+    "PortNumber": 1,
+    "Label": "1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 6,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 3,
+    "PortNumber": 2,
+    "Label": "2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 7,
+    "ConnectedPort": 1,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/4": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 4,
+    "PortNumber": 1,
+    "Label": "1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 6,
+    "ConnectedPort": 2,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 4,
+    "PortNumber": 2,
+    "Label": "2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 7,
+    "ConnectedPort": 2,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/6": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 6,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 3,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 6,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 4,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 6,
+    "PortNumber": 3,
+    "Label": "Power Connection 3",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 6,
+    "PortNumber": 4,
+    "Label": "Power Connection 4",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 9,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "5": {
+    "DeviceID": 6,
+    "PortNumber": 5,
+    "Label": "Power Connection 5",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 13,
+    "ConnectedPort": 1,
+    "Notes": ""
+   },
+   "6": {
+    "DeviceID": 6,
+    "PortNumber": 6,
+    "Label": "Power Connection 6",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "7": {
+    "DeviceID": 6,
+    "PortNumber": 7,
+    "Label": "Power Connection 7",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "8": {
+    "DeviceID": 6,
+    "PortNumber": 8,
+    "Label": "Power Connection 8",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/7": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 7,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 3,
+    "ConnectedPort": 2,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 7,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 4,
+    "ConnectedPort": 2,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 7,
+    "PortNumber": 3,
+    "Label": "Power Connection 3",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 1,
+    "ConnectedPort": 2,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 7,
+    "PortNumber": 4,
+    "Label": "Power Connection 4",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 9,
+    "ConnectedPort": 2,
+    "Notes": ""
+   },
+   "5": {
+    "DeviceID": 7,
+    "PortNumber": 5,
+    "Label": "Power Connection 5",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "6": {
+    "DeviceID": 7,
+    "PortNumber": 6,
+    "Label": "Power Connection 6",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "7": {
+    "DeviceID": 7,
+    "PortNumber": 7,
+    "Label": "Power Connection 7",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "8": {
+    "DeviceID": 7,
+    "PortNumber": 8,
+    "Label": "Power Connection 8",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/8": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 8,
+    "PortNumber": 1,
+    "Label": "Power Connection 1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 8,
+    "PortNumber": 2,
+    "Label": "Power Connection 2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/powerport/9": {
+  "error": false,
+  "errorcode": 200,
+  "powerport": {
+   "1": {
+    "DeviceID": 9,
+    "PortNumber": 1,
+    "Label": "1",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 6,
+    "ConnectedPort": 4,
+    "Notes": ""
+   },
+   "2": {
+    "DeviceID": 9,
+    "PortNumber": 2,
+    "Label": "2",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": 7,
+    "ConnectedPort": 4,
+    "Notes": ""
+   },
+   "3": {
+    "DeviceID": 9,
+    "PortNumber": 3,
+    "Label": "Power Connection 3",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   },
+   "4": {
+    "DeviceID": 9,
+    "PortNumber": 4,
+    "Label": "Power Connection 4",
+    "ConnectorID": 0,
+    "PhaseID": 0,
+    "VoltageID": 0,
+    "ConnectedDeviceID": null,
+    "ConnectedPort": null,
+    "Notes": ""
+   }
+  }
+ },
+ "/api/v1/zone": {
+  "error": false,
+  "errorcode": 200,
+  "zone": {
+   "1": {
+    "ZoneID": 1,
+    "DataCenterID": 1,
+    "Description": "Hall A",
+    "MapX1": 10,
+    "MapY1": 10,
+    "MapX2": 400,
+    "MapY2": 200,
+    "MapZoom": 100
+   },
+   "2": {
+    "ZoneID": 2,
+    "DataCenterID": 1,
+    "Description": "Hall B",
+    "MapX1": 10,
+    "MapY1": 220,
+    "MapX2": 400,
+    "MapY2": 400,
+    "MapZoom": 100
+   }
+  }
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "no_key": {
+  "status": 200,
+  "content_type": "text/html; charset=UTF-8",
+  "body": "Access Denied"
+ },
+ "no_password": {
+  "status": 401,
+  "content_type": "text/html; charset=iso-8859-1",
+  "body": "\u003c!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\"\u003e\n\u003chtml\u003e\u003chead\u003e\n\u003ctitle\u003e401 Unauthorized\u003c/title\u003e\n\u003c/head\u003e\u003cbody\u003e\n\u003ch1\u003eUnauthorized\u003c/h1\u003e\n\u003cp\u003eThis server could not verify that you\nare authorized to access the document\nrequested.  Either you supplied the wrong\ncredentials (e.g., bad password), or your\nbrowser doesn't understand how to supply\nthe credentials required.\u003c/p\u003e\n\u003chr\u003e\n\u003caddress\u003eApache/2.4.71 (Debian) Server at opendcim Port 80\u003c/address\u003e\n\u003c/body\u003e\u003c/html\u003e\n"
+ },
+ "no_sign_in": {
+  "status": 200,
+  "content_type": "text/html; charset=UTF-8",
+  "body": "\u003ch1\u003eYou must have some form of Authentication enabled to use openDCIM.\u003c/h1\u003e"
+ },
+ "no_such_path": {
+  "status": 404,
+  "content_type": "text/html;charset=UTF-8",
+  "body": "\u003chtml\u003e\n    \u003chead\u003e\n        \u003ctitle\u003ePage Not Found\u003c/title\u003e\n        \u003cstyle\u003e\n            body{\n                margin:0;\n                padding:30px;\n                font:12px/1.5 Helvetica,Arial,Verdana,sans-serif;\n            }\n            h1{\n                margin:0;\n                font-size:48px;\n                font-weight:normal;\n                line-height:48px;\n            }\n            strong{\n                display:inline-block;\n                width:65px;\n            }\n        \u003c/style\u003e\n    \u003c/head\u003e\n    \u003cbody\u003e\n        \u003ch1\u003ePage Not Found\u003c/h1\u003e\n        \u003cp\u003e\n            The page you are looking for could not be found. Check the address bar\n            to ensure your URL is spelled correctly. If all else fails, you can\n            visit our home page at the link below.\n        \u003c/p\u003e\n        \u003ca href='http://reader:reader-2601@opendcim/api/v1/'\u003eVisit the Home Page\u003c/a\u003e\n    \u003c/body\u003e\n\u003c/html\u003e"
+ },
+ "wrong_key": {
+  "status": 200,
+  "content_type": "text/html; charset=UTF-8",
+  "body": "Access Denied"
+ },
+ "wrong_password": {
+  "status": 401,
+  "content_type": "text/html; charset=iso-8859-1",
+  "body": "\u003c!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\"\u003e\n\u003chtml\u003e\u003chead\u003e\n\u003ctitle\u003e401 Unauthorized\u003c/title\u003e\n\u003c/head\u003e\u003cbody\u003e\n\u003ch1\u003eUnauthorized\u003c/h1\u003e\n\u003cp\u003eThis server could not verify that you\nare authorized to access the document\nrequested.  Either you supplied the wrong\ncredentials (e.g., bad password), or your\nbrowser doesn't understand how to supply\nthe credentials required.\u003c/p\u003e\n\u003chr\u003e\n\u003caddress\u003eApache/2.4.71 (Debian) Server at opendcim Port 80\u003c/address\u003e\n\u003c/body\u003e\u003c/html\u003e\n"
+ }
+}

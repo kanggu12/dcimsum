@@ -1,0 +1,76 @@
+# A throwaway openDCIM 26.01 for recording its answers; see README.md. Nothing is published on this
+# machine: everything talks over the network of its own, dcimsum-opendcim.
+name: dcimsum-opendcim
+
+x-opendcim: &opendcim
+  image: dcimsum-opendcim-web:26.01
+  depends_on:
+    db:
+      condition: service_healthy
+  networks: [opendcim]
+  environment: &env
+    OPENDCIM_DB_HOST: db
+    OPENDCIM_DB_NAME: dcim
+    OPENDCIM_DB_USER: dcim
+    OPENDCIM_DB_PASS: dcim-db-2601
+
+services:
+  db:
+    image: mariadb:11.8
+    networks: [opendcim]
+    environment:
+      MARIADB_DATABASE: dcim
+      MARIADB_USER: dcim
+      MARIADB_PASSWORD: dcim-db-2601
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 60
+
+  # openDCIM 23.04, the release before. 26.01's installer stops half way through a new database
+  # (its create.sql has PRIMARY KEY (ConnectorIDid)), so the database is made by this one and
+  # upgraded by 26.01's, which is how those who run 26.01 got it.
+  old:
+    <<: *opendcim
+    image: dcimsum-opendcim-web:23.04
+    build:
+      context: .
+      args:
+        OPENDCIM: "23.04"
+        SHA256: d1ca712167c69564894cb64aa08d6a49145db44eba4fe54db3e7e324d353bf00
+    hostname: opendcim-old
+
+  # openDCIM 26.01 with its default sign-in: the web server asks for a user and a password.
+  web:
+    <<: *opendcim
+    build: .
+    hostname: opendcim
+
+  # The same openDCIM and database with openDCIM's own sign-in (here LDAP, which no request of the
+  # API reaches): the API takes a user's API key in the UserID and APIKey headers.
+  keys:
+    <<: *opendcim
+    hostname: opendcim-keys
+    command: ["apache2-foreground", "-DKEYS"]
+    environment:
+      <<: *env
+      OPENDCIM_AUTH: LDAP
+
+  # The same openDCIM leaving sign-in to a web server that asks for none: openDCIM's answer to that
+  # is recorded too.
+  open:
+    <<: *opendcim
+    hostname: opendcim-open
+    command: ["apache2-foreground", "-DKEYS"]
+
+  # Runs fill.sh against the database through old and web.
+  fill:
+    <<: *opendcim
+    profiles: [fill]
+    depends_on: [old, web, keys, open]
+    entrypoint: ["bash", "/fill.sh"]
+
+networks:
+  opendcim:
+    name: dcimsum-opendcim
