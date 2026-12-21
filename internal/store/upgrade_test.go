@@ -95,6 +95,8 @@ func everything(t *testing.T, s *Store, tables map[string][]schemaColumn) map[st
 func TestUpgradeKeepsEverything(t *testing.T) {
 	ctx := context.Background()
 	s, _ := first(t)
+	// The id of the newest fault, which is pruned before the upgrade.
+	var pruned int64
 	// Written as the first release wrote them, by the columns there were.
 	write(t, s, func(tx *sql.Tx) error {
 		for _, st := range []string{
@@ -115,6 +117,21 @@ func TestUpgradeKeepsEverything(t *testing.T) {
 				return fmt.Errorf("%s: %w", st, err)
 			}
 		}
+		// Faults numbered by the database itself, as collection opens them, and the newest of them
+		// pruned (observe.go prunes closed ones past the retention, and a device takes its own with
+		// it): its id is in messages and webhooks sent already, and is not given again.
+		for _, code := range []string{"ssh", "bmc", "snmp"} {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, level, opened_at, closed_at) VALUES (10, ?, 'warning', 1, 2)", code); err != nil {
+				return err
+			}
+		}
+		// Asked first and deleted after: MySQL does not delete from a table that its own WHERE reads.
+		if err := tx.QueryRowContext(ctx, "SELECT max(id) FROM issues").Scan(&pruned); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM issues WHERE id = ?", pruned); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, "INSERT INTO room_pictures (id, type, w_px, h_px, hash, x_mm, y_mm, width_mm, created_at, updated_at, data) VALUES (3, 'image/png', 2, 1, 'abc', 0, 0, 5000, 1, 2, ?)", []byte("\x89PNG\r\n\x1a\n\x00\xff"))
 		return err
 	})
@@ -130,8 +147,20 @@ func TestUpgradeKeepsEverything(t *testing.T) {
 	if !reflect.DeepEqual(before, after) {
 		t.Errorf("was\n%v\nand is\n%v", before, after)
 	}
-	if len(before["devices"]) != 2 || len(before["room_pictures"]) != 1 {
+	if len(before["devices"]) != 2 || len(before["room_pictures"]) != 1 || len(before["issues"]) != 2 {
 		t.Fatalf("the rows were not read: %v", before)
+	}
+	// The faults table took faults of racks in 0007, which SQLite has by making the table again, and
+	// the servers by changing it in place: in every database the next fault goes on from the pruned one.
+	var next int64
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, level, opened_at) VALUES (10, 'ssh', 'warning', 5)"); err != nil {
+			return err
+		}
+		return tx.QueryRowContext(ctx, "SELECT max(id) FROM issues").Scan(&next)
+	})
+	if next <= pruned {
+		t.Errorf("the first fault after the upgrade has id %d, which a pruned one had (%d)", next, pruned)
 	}
 	// And is worked with as it was.
 	rack, err := s.GetRack(ctx, s.Read(), 5)

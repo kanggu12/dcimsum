@@ -141,6 +141,10 @@ CREATE TABLE issues_new (
 ) STRICT;
 INSERT INTO issues_new (id, device_id, code, subject, level, value, unit, detail, opened_at, closed_at, acked_at, acked_by, ack_note)
   SELECT id, device_id, code, subject, level, value, unit, detail, opened_at, closed_at, acked_at, acked_by, ack_note FROM issues;
+-- The next id stays where it was, also past issues deleted from the top of the list (pruned, or
+-- gone with their device), so that an id a message or a webhook already named is never given again.
+DELETE FROM sqlite_sequence WHERE name = 'issues_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'issues_new', seq FROM sqlite_sequence WHERE name = 'issues';
 DROP TABLE issues;
 ALTER TABLE issues_new RENAME TO issues;
 -- A fault is open once, of a device or of a rack.
