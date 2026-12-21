@@ -45,7 +45,7 @@ so. This is where they are.
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
-| `internal/snmp` | Reading switches and PDUs over SNMP. |
+| `internal/snmp` | Reading switches, PDUs, UPSes and cooling units over SNMP, and switching PDU outlets. |
 | `internal/discover` | The look around a network for SSH servers and BMCs. |
 | `internal/clusters` | What Kubernetes, Slurm and Prometheus say of the machines, put on the devices they are. |
 | `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
@@ -53,11 +53,13 @@ so. This is where they are.
 | `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
 | `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, the background picture of a room, and the photos, with what is not the picture taken out. |
 | `internal/console` | The consoles open on devices: who looks, who types, what was printed last, and when one ends. |
+| `internal/kvm` | The graphical consoles: a BMC's screen passed on to the browser in VNC's protocol, which the server signs in to itself. |
 | `internal/qr` | The QR code of a page, for a terminal and as a file. `web/src/lib/qr.ts` makes the same ones in the browser. |
+| `internal/labels` | Labels to print for cables, racks and devices, drawn to a size in millimeters. |
 | `internal/backup` | Copies of the database, daily and by hand, and putting one back. |
 | `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
 | `internal/drift` | Where what people recorded and what collection saw disagree, devices unlike the others of their kind, and a few devices beside each other. |
-| `internal/importer` | dcimsum's own JSON file in and out, tables, and NetBox. |
+| `internal/importer` | dcimsum's own JSON file in and out, tables, NetBox and openDCIM. |
 | `internal/netboxes` | The NetBoxes that are followed: when each is read, and the job that takes in what changed. |
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
 | `internal/example` | What the machines of the example say of themselves, made up from their names and the time. |
@@ -66,7 +68,7 @@ so. This is where they are.
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `examples` | The example installation a first run can start with. |
 | `deploy` | The Helm chart, a Compose file with PostgreSQL, and the Grafana dashboard, one file that the chart has in it too. |
-| `lab` | Pretend equipment in Docker (a jump host, Redfish and IPMI BMCs, a switch, a PDU and a Slurm cluster) for tests and for trying dcimsum out. |
+| `lab` | Pretend equipment in Docker (a jump host, Redfish and IPMI BMCs, a switch, a PDU, a UPS, a cooling unit, a BMC's screen and a Slurm cluster) for tests and for trying dcimsum out. |
 | `test` | Tests of the whole: the first run through the API, the installer, the systemd service, screenshots of the pages. |
 
 ## Build and try it
@@ -106,8 +108,9 @@ test/operators.sh dcimsum:ci                # the same with CloudNativePG and th
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 
-The tests that need the lab, real SSH servers or a NetBox are built with the tags `lab`, `ssh` and `netbox`; the first
-lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to start the lab.
+The tests that need the lab, real SSH servers, a NetBox or an openDCIM are built with the tags `lab`, `ssh`, `netbox` and
+`opendcim`; the first lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to
+start the lab.
 
 `test/service.sh` installs and removes the service on a real systemd. It changes the machine it runs on, so it is for
 CI's runners and refuses to run anywhere else.
