@@ -33,6 +33,8 @@ describe("words", () => {
       ["실패", /고장/],
       ["화면, 방향", /(?<![한양앞뒤왼위래른안깥])쪽/],
       ["방법, 이유, 위치", /꼴|까닭|자리/],
+      ["전원 케이블", /전원선/],
+      ["선택", /고르(세요|기|면)|고른|고름/],
       ["문장 부호", /\u2014/],
     ];
     const en: [string, RegExp][] = [
@@ -40,7 +42,8 @@ describe("words", () => {
       ["detected", /\bseen by\b|\bwhat is seen\b/i],
       ["place, add", /\bput down\b/i],
       ["succeeded", /\bworked\b/i],
-      ["turned on", /\bswitched (on|off)\b/i],
+      ["turned on", /\bswitch(es|ed)? (on|off)\b/i],
+      ["power cable", /\bcords?\b/i],
       ["a comma or a full stop", /\u2014/],
     ];
     const odd = (words: Record<string, string>, rules: [string, RegExp][]) => Object.entries(words).flatMap(([k, v]) => rules.filter(([, r]) => r.test(v)).map(([say]) => `${k}: "${v}" (${say})`));
