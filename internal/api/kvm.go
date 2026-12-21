@@ -42,10 +42,14 @@ func (s *Server) newScreens() *kvm.Manager {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
+		entry := &model.AuditEntry{Action: "device.kvm_close", Entity: "device", EntityID: &i.DeviceID, Summary: i.Device, After: jsonOf(screenEnded(i, why))}
+		if by != "" && by == i.OpenedBy {
+			// The opener's page closed it: theirs, though no request of theirs writes it.
+			opener := i.OpenedByID
+			entry.Actor, entry.UserID = by, &opener
+		}
 		err := s.store.Write(ctx, func(tx *sql.Tx) error {
-			return s.store.AddAudit(ctx, tx, &model.AuditEntry{
-				Action: "device.kvm_close", Entity: "device", EntityID: &i.DeviceID, Summary: i.Device, After: jsonOf(screenEnded(i, why)),
-			})
+			return s.store.AddAudit(ctx, tx, entry)
 		})
 		if err != nil {
 			s.log.Error("writing the end of a graphical console to the audit log", "device", i.Device, "error", err)

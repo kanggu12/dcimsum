@@ -18,6 +18,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/kvm"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // screens are devices with a BMC whose KVM shows one colour, served by kvm.Picture as a BMC would
@@ -199,11 +200,16 @@ func TestGraphicalConsole(t *testing.T) {
 	if _, code := ops.screen(t, id); code != 409 {
 		t.Errorf("a second page: %d", code)
 	}
-	// The page closes, and the console ends with it.
+	// The page closes, and the console ends with it, in the opener's name: no request of theirs
+	// writes it.
 	c.Close()
-	e.waitFor(t, ids[0], "device.kvm_close")
+	e.waitFor(t, ids[0], "device.kvm_close ops")
 	if n := len(ops.do("GET", "/kvm", nil).want(t, 200).body["items"].([]any)); n != 0 {
 		t.Errorf("still open: %d", n)
+	}
+	me := ops.do("GET", "/auth/me", nil).want(t, 200).body["user"].(map[string]any)
+	if last, err := e.st.ListAudit(context.Background(), e.st.Read(), store.AuditFilter{Entity: "device", EntityID: ids[0], Limit: 1}); err != nil || len(last) != 1 || last[0].Action != "device.kvm_close" || last[0].UserID == nil || float64(*last[0].UserID) != me["id"] {
+		t.Errorf("the end: %v %+v, the opener %v", err, last, me["id"])
 	}
 
 	// Another VNC port is for admins: on a host of many, as a hypervisor with virtual BMCs, it is
