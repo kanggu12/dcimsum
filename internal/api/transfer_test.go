@@ -226,6 +226,14 @@ func TestRemoveExample(t *testing.T) {
 		t.Fatalf("%s", r.raw)
 	}
 	c.do("DELETE", fmt.Sprintf("/work-orders/%v", mine.body["id"]), nil, "If-Match", `"1"`).want(t, 204)
+	// So does a check someone begins at one of its racks, which the rack would take along. The
+	// example's own checks, of that rack too, do not.
+	rack := c.do("GET", "/devices?q=cn001", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["rack_id"]
+	check := c.do("POST", "/rack-checks", map[string]any{"rack_id": rack}).want(t, 201)
+	if r := c.do("GET", "/example", nil).want(t, 200); !strings.Contains(string(r.raw), `"entity":"rack_check"`) || strings.Count(string(r.raw), `"code":"in_use"`) != 1 {
+		t.Fatalf("%s", r.raw)
+	}
+	c.do("DELETE", fmt.Sprintf("/rack-checks/%v", check.body["id"]), nil, "If-Match", `"1"`).want(t, 204)
 	r = c.do("POST", "/example/remove", nil).want(t, 200)
 	if r.body["applied"] != true {
 		t.Fatalf("%s", r.raw)

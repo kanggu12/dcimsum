@@ -110,8 +110,8 @@ func TestRemoveUntouchedExample(t *testing.T) {
 // What someone made in and around the example, and an example device they took over, stop the
 // removal, each said, and nothing goes: a floor object drawn in an example room, an address set
 // aside for an example device, a credential of their own given to one, a rule for an example
-// room, a device renamed and readdressed, a spare part taken out and a model given its end of
-// support.
+// room, a device renamed and readdressed, a spare part taken out, a model given its end of
+// support, and a check made and ended at an example rack.
 func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t)
@@ -191,6 +191,18 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		in.EndOfSupport = &day
 		return s.UpdateStoredModel(ctx, tx, kept, m.Version, &in)
 	})
+	// A check of rack A01 begun and ended here: the rack would take it and its marks along.
+	write(func(tx *sql.Tx) error {
+		var rack int64
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM racks WHERE name = 'A01'").Scan(&rack); err != nil {
+			return err
+		}
+		check, _, err := s.StartCheck(ctx, tx, rack, "someone")
+		if err != nil {
+			return err
+		}
+		return s.EndCheck(ctx, tx, check, "as_recorded", "someone")
+	})
 	res := removeExample(t, s, e)
 	if res.Applied {
 		t.Fatal("the example went with someone's own things")
@@ -206,6 +218,7 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		{Entity: "room", Key: "Hall A", Code: "in_use", Message: "credential rules name this room"},
 		{Entity: "spare", Key: "Power supply 1600 W", Code: "changed"},
 		{Entity: "device_model", Key: "EN-2400", Code: "changed"},
+		{Entity: "rack_check", Key: "A01", Code: "in_use", Message: "of the example's rack A01"},
 	} {
 		found := false
 		for _, p := range res.Problems {

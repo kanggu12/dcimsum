@@ -27,6 +27,8 @@ var exampleTables = map[string]string{
 	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits",
 	// The models' days and the spare parts, so that one someone changed stays and is named.
 	"device_model": "device_models", "spare": "spares",
+	// The checks of racks it made up, which go with their racks.
+	"rack_check": "rack_checks",
 }
 
 // AddExampleItem records one thing the example created, in the write that created it.

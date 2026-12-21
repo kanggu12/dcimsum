@@ -23,7 +23,8 @@ type Item struct {
 }
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
-// others goes first.
+// others goes first. The example's checks of racks are not in it: an ended check is the record of
+// what was found and is never deleted by itself, so those go with their racks.
 var removeOrder = []string{"work_order", "cluster", "power_circuit", "power_panel", "power_source", "reservation", "prefix", "cable", "device", "device_model", "credential_rule", "access_path",
 	"credential", "room_object", "spare", "rack", "role", "room", "site"}
 
@@ -33,7 +34,7 @@ var removeOrder = []string{"work_order", "cluster", "power_circuit", "power_pane
 // a thing not in items that uses one that is (a device in an example rack, a cable to one of
 // their own devices, a rule for an example room), and one that would go with it (a floor
 // object drawn in an example room, an address set aside for an example device, a credential of
-// their own given to an example device).
+// their own given to an example device, a photo or a check of an example rack).
 //
 // It works in tx like Apply, and returns an error only for a failure of the database.
 func Remove(ctx context.Context, env Env, tx *sql.Tx, items []Item) (*Result, error) {
@@ -107,6 +108,17 @@ func (r *remover) carriedAlong() error {
 		}
 		if from += len(photos); len(photos) == 0 || int64(from) >= total {
 			break
+		}
+	}
+	// A check goes with its rack too, marks and all; the example's own are recorded, and any other
+	// was made by someone here, being done or ended.
+	checks, _, err := st.ListChecks(ctx, tx, store.CheckFilter{})
+	if err != nil {
+		return err
+	}
+	for _, c := range checks {
+		if ours("rack", c.RackID) && !ours("rack_check", c.ID) {
+			r.problem("rack_check", c.RackName, "in_use", "it is of the example's rack "+c.RackName+" and is not part of the example")
 		}
 	}
 	// A step of someone's own work order loses the device, rack or cable it is about.

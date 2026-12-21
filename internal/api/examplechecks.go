@@ -73,6 +73,11 @@ func (s *Server) exampleChecks(ctx context.Context, tx *sql.Tx, note func(tx *sq
 		if err := s.store.DateCheck(ctx, tx, id, model.Millis(time.Date(day.Year(), day.Month(), day.Day(), c.hour, 0, 0, 0, zone).UnixMilli())); err != nil {
 			return err
 		}
+		// Recorded as the example's own: its removal takes these with their racks, and a check
+		// someone made of an example rack is told apart from them, and stops it.
+		if err := s.store.AddExampleItem(ctx, tx, "rack_check", id); err != nil {
+			return err
+		}
 		got, err := s.store.GetCheck(ctx, tx, id)
 		if err != nil {
 			return err
