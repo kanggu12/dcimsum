@@ -203,9 +203,10 @@ Prometheus.
 Devices are turned on, shut down, restarted or forced, one, several or a rack at a time, from the pages, the command
 line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with what
 the BMC then showed: done and seen, or sent and not seen. Before a machine is shut down or restarted it says who was
-signed in to it at the last collection, and what its Slurm and Kubernetes clusters run on it; where a cluster allows it,
-the node is drained or cordoned first and put back into work once the machine is on again. Several machines start a few
-seconds apart. A setting says whether admins alone may do it or operators too.
+signed in to it at the last collection, and what its Slurm and Kubernetes clusters run on it. Where a cluster allows it,
+an order can have the node drained or cordoned first, and put back into work once the machine is on again; the power
+dialog has both chosen. Several machines start a few seconds apart. A setting says whether admins alone may do it or
+operators too.
 
 A device without a BMC is switched through the PDU outlets its power cables go to, over SNMP with a write credential of
 its own, and each outlet is read back before the order is done. Every PDU of the device is reached and read before any

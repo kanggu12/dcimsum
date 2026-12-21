@@ -856,22 +856,26 @@ so the address is the one that answers.
 ### Before a device is switched off
 
 The power dialog shows what the clusters said last of each device it switches off or restarts: the node, its state, the
-jobs or pods on it, and when the cluster said so. A Kubernetes or a Slurm whose setting "Take nodes out of work" is on
-(`--drain yes`, off unless it is turned on) also lets dcimsum take the node out of work first. A Slurm node is drained
-with a reason such as `dcimsum: shutdown by alice`; a Kubernetes node is cordoned with the annotation
-`dcimsum/cordoned-by` and its pods are evicted as `kubectl drain` evicts them: those of DaemonSets and the mirrors of
-static pods stay, and the Eviction API keeps to the pods' disruption budgets. A pod that no controller manages is not
-evicted, and the order fails with its name. The device is switched once its node runs nothing more; a node that still
-runs work when the time to wait is up fails the order with `not_empty`, and the dialog asks again. A cluster that
-refuses the token or the account while dcimsum waits, as one that may cordon and not evict does, fails it at once,
-without waiting out the time. An order that ends without switching anything, so also one stopped by hand, puts back
-at once the nodes it took out, and its steps and its detail say so; only a server that stops meanwhile leaves them
-out. After a device is on again, dcimsum puts back what it took out: it resumes the Slurm node or uncordons the
-Kubernetes node, once the node answers its cluster. After an order that started the machine, only an answer of the
-machine that started counts, as a cluster goes on showing a node that went away for minutes: dcimsum waits until the
-node's boot time in Slurm or its boot id in Kubernetes is new, or until the cluster was seen to lose the node. A node
-that was not seen to start again within 20 minutes stays out of work, and its step says so. A node that someone else
-drained or cordoned stays as it is.
+jobs or pods on it, and when the cluster said so. A Kubernetes or a Slurm whose setting "Take nodes out of work before
+their devices are turned off" is on (`--drain yes`, off unless it is turned on) lets an order take the node out of work
+first. The power dialog has that chosen; `dcimsum power` asks for it with `--drain`, and the API and MCP with `drain`.
+The time to wait for the node to empty is 60 minutes, unless the order gives another with `--drain-wait MIN` or
+`drain_wait_min`. A Slurm node is drained with a reason such as `dcimsum: shutdown by alice`; a Kubernetes node is
+cordoned with the annotation `dcimsum/cordoned-by` and its pods are evicted as `kubectl drain` evicts them: those of
+DaemonSets and the mirrors of static pods stay, and the Eviction API keeps to the pods' disruption budgets. A pod that
+no controller manages is not evicted, and the order fails with its name. The device is switched once its node runs
+nothing more; a node that still runs work when the time to wait is up fails the order with `not_empty`, and the dialog
+asks again. A cluster that refuses the token or the account while dcimsum waits, as one that may cordon and not evict
+does, fails it at once, without waiting out the time. An order that ends without switching anything, so also one stopped
+by hand, puts back at once the nodes it took out, and its steps and its detail say so; only a server that stops
+meanwhile leaves them out. An order that turns the device on again puts back what dcimsum took out when it asks for
+that: the power dialog has it chosen, `dcimsum power` asks with `--put-back`, and the API and MCP with `put_back`. It
+resumes the Slurm node or uncordons the Kubernetes node, once the node answers its cluster. After an order that started
+the machine, only an answer of the machine that started counts, as a cluster goes on showing a node that went away for
+minutes: dcimsum waits until the node's boot time in Slurm or its boot id in Kubernetes is new, or until the cluster was
+seen to lose the node. A node that was not seen to start again within 20 minutes stays out of work, and its step says
+so. A node that someone else drained or cordoned stays as it is. The device's page, `dcimsum power put-back NAME` and
+MCP's `put_back_nodes` put the nodes back on their own.
 
 `kubectl uncordon` leaves annotations on the node, so dcimsum ties its mark to the one cordon it made: beside
 `dcimsum/cordoned-by` it writes `dcimsum/cordoned-at` with the time by the API server's clock, and a cordon is its own
@@ -1058,7 +1062,7 @@ also links to the BMC's own console page.
 ## Switching PDU outlets
 
 A device without a BMC is turned on, off and off and on again by switching the PDU outlets its power cables go to.
-A device with a BMC can be switched that way too, chosen in the power window, with `--outlets` of `dcimsum power`,
+A device with a BMC can be switched that way too, chosen in the power dialog, with `--outlets` of `dcimsum power`,
 or `via` of the API and of MCP's `set_power`. A PDU's page switches one of its outlets, as does `--outlet N` with the
 PDU named. The orders take the same role, confirmation and audit entries as those given to a BMC, and the
 nodes of a device can be taken out of work before them in the same way. Once the nodes are empty the power cables are
