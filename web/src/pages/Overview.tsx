@@ -211,7 +211,8 @@ export function Overview({ me }: { me: S["Me"] }) {
           {/* What is wrong, by kind, the most first: a slat for each fault, so that the kinds are
               told by length as well. Each leads to the devices that have it. */}
           {kindsOfFault.length > 0 && (
-            <ul className="grid gap-x-8 border-t border-line-soft px-5 pt-2 pb-2 sm:grid-cols-2">
+            // Its foot as far from the edge as the head's words, or its button, are from the top.
+            <ul className={`grid gap-x-8 border-t border-line-soft px-5 pt-2 sm:grid-cols-2 ${nothingSeen && admin ? "pb-[3px]" : "pb-2"}`}>
               {kindsOfFault.map((c) => (
                 <li key={c}>
                   <Link to={`/issues?code=${c}&acked=no`} className="grid h-7 grid-cols-[minmax(0,1fr)_fit-content(88px)_auto] items-center gap-x-3 text-ink-2 hover:text-ink">

@@ -48,17 +48,9 @@ export default function ApiDocs() {
   return (
     <>
       <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-2">
-        <section className="panel min-w-0 px-5 pt-4 pb-5">
-          <h2 className="mb-1">{t("apidoc.call")}</h2>
-          <p className="mb-3 text-ink-2">{t("apidoc.call.body")}</p>
-          <Command text={`curl -H "Authorization: Bearer $DCIMSUM_TOKEN" \\\n  '${server}/devices'`} />
-        </section>
+        <CommandPane title={t("apidoc.call")} body={t("apidoc.call.body")} text={`curl -H "Authorization: Bearer $DCIMSUM_TOKEN" \\\n  '${server}/devices'`} />
         {/* The same for agents and editors, whose clients take an address and the token's header. */}
-        <section className="panel min-w-0 px-5 pt-4 pb-5">
-          <h2 className="mb-1">{t("apidoc.mcp")}</h2>
-          <p className="mb-3 text-ink-2">{t("apidoc.mcp.body")}</p>
-          <Command text={`${window.location.origin}${at("/mcp")}\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
-        </section>
+        <CommandPane title={t("apidoc.mcp")} body={t("apidoc.mcp.body")} text={`${window.location.origin}${at("/mcp")}\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <SearchField label={t("apidoc.search")} text={text} setText={setText} className="w-full" />
@@ -210,5 +202,27 @@ function Command({ text }: { text: string }) {
         {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
       </button>
     </div>
+  );
+}
+
+// CommandPane is a pane with a command line to copy. Its button stands under the line, so that
+// the line has the pane's whole width: beside the line, at 1024 px, it broke the token's name in
+// two. The box grows to fill the pane, so that two panes side by side end as one.
+function CommandPane({ title, body, text }: { title: string; body: string; text: string }) {
+  const { t } = useT();
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    if (await copyText(text)) setCopied(true);
+  };
+  return (
+    <section className="panel flex min-w-0 flex-col px-5 pt-4 pb-5">
+      <h2 className="mb-1">{title}</h2>
+      <p className="mb-3 text-ink-2">{body}</p>
+      {/* A long address breaks where there is a space, and within a word only when it is longer than the line. */}
+      <pre className="field mono !h-auto flex-1 !py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{text}</pre>
+      <button className="btn mt-2 self-end" onClick={copy}>
+        {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
+      </button>
+    </section>
   );
 }

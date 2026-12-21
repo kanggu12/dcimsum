@@ -171,7 +171,9 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
       <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">
         {c ? (
           <span className="flex flex-col">
-            <span className="flex items-center gap-x-1.5 max-sm:flex-wrap">
+            {/* The cable's state goes under the device when the table has no room for it beside:
+                in full beside it, Edit cable was past the side at 744 and 1024 px. */}
+            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
               {p.peer ? (
                 <>
                   <Link to={`/devices/${p.peer.device_id}`} className="font-medium hover:underline">

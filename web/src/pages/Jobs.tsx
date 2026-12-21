@@ -114,15 +114,18 @@ function JobList({ me }: { me: S["Me"] }) {
                   <tr>
                     <th>{t("jobs.col.job")}</th>
                     <th>{t("jobs.col.state")}</th>
-                    {/* On a phone the progress goes under the state: as a column it ran off the side. */}
-                    <th className="hidden w-[34%] sm:table-cell">{t("jobs.col.progress")}</th>
+                    {/* On a phone the progress goes under the state: as a column it ran off the side.
+                        Below 1280 px it is as wide as the bar and its count, so that Stop is in sight. */}
+                    <th className="hidden sm:table-cell xl:w-[34%]">{t("jobs.col.progress")}</th>
                     {/* On a phone the state and the bar under it say enough, and the job's own page has
                         the counts and Stop; with them here the last column was cut to its "F". */}
                     <th className="num hidden sm:table-cell">{t("jobs.col.failed")}</th>
-                    {anyHeld && <th className="num hidden sm:table-cell">{t("jobs.col.held")}</th>}
+                    {/* Below 768 px the yellow of the bar and the state say that some wait. */}
+                    {anyHeld && <th className="num hidden md:table-cell">{t("jobs.col.held")}</th>}
                     <th className="hidden md:table-cell">{t("jobs.col.by")}</th>
                     <th className="hidden lg:table-cell">{t("jobs.col.started")}</th>
-                    <th className="hidden lg:table-cell">{t("jobs.col.ended")}</th>
+                    {/* The start and the duration say it too: below 1280 px Stop was past the side. */}
+                    <th className="hidden xl:table-cell">{t("jobs.col.ended")}</th>
                     <th className="num hidden sm:table-cell">{t("jobs.col.took")}</th>
                     {operator && <th className="hidden w-[60px] sm:table-cell" />}
                   </tr>
@@ -131,7 +134,7 @@ function JobList({ me }: { me: S["Me"] }) {
                   {!jobs.data && (
                     <SkeletonRows
                       rows={12}
-                      cols={["", "", "hidden sm:table-cell", "num hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "num hidden sm:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
+                      cols={["", "", "hidden sm:table-cell", "num hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "num hidden sm:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
                     />
                   )}
                   {/* The whole row opens the job; the link in it is the way there by keyboard. A
@@ -156,10 +159,10 @@ function JobList({ me }: { me: S["Me"] }) {
                         <JobProgress job={j} />
                       </td>
                       <td className={`num hidden tabular-nums sm:table-cell ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
-                      {anyHeld && <td className={`num hidden tabular-nums sm:table-cell ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
+                      {anyHeld && <td className={`num hidden tabular-nums md:table-cell ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
                       <td className="hidden text-ink-2 md:table-cell">{j.actor || t("jobs.by_server")}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
-                      <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.finished_at)}</td>
+                      <td className="hidden tabular-nums xl:table-cell">{formatTime(ctx, j.finished_at)}</td>
                       <td className="num hidden tabular-nums sm:table-cell">{took(locale, j)}</td>
                       {operator && (
                         <td className="hidden text-right sm:table-cell">
