@@ -8,6 +8,7 @@ import { useT } from "../../i18n";
 import { driftByFact } from "../../lib/drift";
 import { hardwareGroups, toneOf, useCatalog, valueText, withUnit } from "../../lib/facts";
 import { hasWay, systemWay } from "../../lib/ways";
+import { Feeds } from "../chain/parts";
 import { BmcControl } from "./BmcControl";
 import { FactSections, Toned } from "./Facts";
 import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
@@ -29,7 +30,19 @@ function useTabData() {
 // processors, memory and disks a screen down.
 const pci = ["pci.devices"];
 
+// HardwareTab is where the device's power comes from (the faults of power point there), then its
+// hardware as it was read.
 export function HardwareTab() {
+  const { device: d } = useDevice();
+  return (
+    <>
+      <Feeds device={d} />
+      <HardwareFacts />
+    </>
+  );
+}
+
+function HardwareFacts() {
   const { device: d } = useDevice();
   const { facts, runs, catalog, error, retry, arrive } = useTabData();
   if (error) return <ErrorNote error={error} retry={retry} />;

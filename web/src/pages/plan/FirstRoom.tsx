@@ -20,12 +20,17 @@ export function Floor({
   objects = [],
   height,
   tile = true,
+  marks,
 }: {
   room: { width_mm: number; depth_mm: number; tile_mm: number };
   racks: S["Rack"][];
   objects?: S["RoomObject"][];
   height: number | string;
   tile?: boolean;
+  // marks are what a failure of power does to each rack (the power page): one that goes dark is
+  // filled red and crossed, one left on one way is filled yellow over its front half, as one of
+  // its two ways is left. With marks the racks say nothing else.
+  marks?: ReadonlyMap<number, "dark" | "one_way">;
 }) {
   const W = room.width_mm;
   const D = room.depth_mm;
@@ -89,6 +94,21 @@ export function Floor({
         const light = (trouble && conditionLight[trouble].mark) || "var(--fine)";
         // Turned as it stands: its front is at the foot of its own frame.
         const [w, d] = [r.width_mm - px, r.depth_mm - px];
+        if (marks) {
+          const m = marks.get(r.id);
+          return (
+            <g key={r.id} className="cabinet" transform={`translate(${b.x + b.w / 2} ${b.y + b.d / 2}) rotate(${turn})`}>
+              <rect x={-w / 2} y={-d / 2} width={w} height={d} style={{ fill: "#0e0e0e", stroke: "#4a4a4a", strokeWidth: px * 0.7 }} />
+              {m === "dark" && (
+                <>
+                  <rect x={-w / 2} y={-d / 2} width={w} height={d} style={{ fill: "var(--bad-dot)" }} />
+                  <path d={`M${-w / 2} ${-d / 2}L${w / 2} ${d / 2}M${w / 2} ${-d / 2}L${-w / 2} ${d / 2}`} style={{ stroke: "#0e0e0e", strokeWidth: px }} />
+                </>
+              )}
+              {m === "one_way" && <rect x={-w / 2} y={0} width={w} height={d / 2} style={{ fill: "var(--warn-dot)" }} />}
+            </g>
+          );
+        }
         const full = r.height_u ? Math.min(1, r.used_u / r.height_u) * d : 0;
         return (
           <g key={r.id} className="cabinet" transform={`translate(${b.x + b.w / 2} ${b.y + b.d / 2}) rotate(${turn})`}>

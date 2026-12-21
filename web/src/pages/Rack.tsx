@@ -39,7 +39,7 @@ import { useUnit } from "../lib/unit";
 import { kgText, tooHeavy, weightText } from "../lib/weight";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
-import { CheckFact, useStartCheck } from "./rack/Checked";
+import { RackFeeds } from "./chain/parts";
 import { CopyRack } from "./rack/CopyRack";
 import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";
 import { overIn, RackRow, standsOf, useRoomRacks, useRow } from "./rack/Row";
@@ -334,6 +334,8 @@ function RackView({ me }: { me: S["Me"] }) {
                     : t("plan.rack.budget_only", { kw: kwText(locale, rack.power_budget_w!) })}
               </span>
             )}
+            {/* The circuits its PDUs are on and their sources, where a chain of power is on record. */}
+            <RackFeeds rack={rack.id} />
             {/* The + of a weight that leaves out devices of no weight says so where it is pointed at. */}
             {(sum.kg != null || rack.max_weight_kg) && <span className={tooHeavy(sum.kg, rack.max_weight_kg) ? "text-bad" : ""} title={sum.unweighed > 0 ? t("rack.unweighed", { n: sum.unweighed }) : undefined}>{sum.kg != null ? weightText(locale, sum, rack.max_weight_kg) : t("rack.weight_limit", { kg: kgText(locale, rack.max_weight_kg!) })}</span>}
             {sum.inlet != null && <span className={inkOf(toneOf(sum.inlet, heat))}>{t("rack.inlet", { c: numberText(locale, sum.inlet, 1) })}</span>}

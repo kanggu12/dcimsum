@@ -24,8 +24,8 @@ type Item struct {
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
 // others goes first.
-var removeOrder = []string{"work_order", "cluster", "reservation", "prefix", "cable", "device", "device_model", "credential_rule", "access_path",
-	"credential", "room_object", "spare", "rack", "role", "room", "site"}
+var removeOrder = []string{"cluster", "power_circuit", "power_panel", "power_source", "reservation", "prefix", "cable", "device", "credential_rule", "access_path",
+	"credential", "room_object", "rack", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
 // own things are a problem each, and the caller rolls the whole write back, as half an example
@@ -147,7 +147,7 @@ func (r *remover) carriedAlong() error {
 			r.problem("device", c.DeviceName, "in_use", fmt.Sprintf("it has the credential %s for %s, which is not part of the example", c.CredentialName, c.Purpose))
 		}
 	}
-	return nil
+	return r.powerCarried()
 }
 
 // problem adds a problem with a thing.
@@ -317,8 +317,8 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 		}
 		return thing{x.Version, x.Name, x}, func(v int64) error { return st.DeleteSite(ctx, tx, id, v) }, nil
 	}
-	// A kind removal does not know is not there to remove.
-	return thing{}, nil, store.ErrNotFound
+	// The chain of power is read in power.go; a kind removal does not know is not there to remove.
+	return r.findPower(entity, id)
 }
 
 // inUse names what is in the way, the first few of it.

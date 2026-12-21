@@ -22,7 +22,8 @@ var exampleTables = map[string]string{
 	"site": "sites", "room": "rooms", "room_object": "room_objects", "role": "device_roles",
 	"rack": "racks", "credential": "credentials", "access_path": "access_paths",
 	"credential_rule": "credential_rules", "device": "devices", "cable": "cables",
-	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters", "work_order": "work_orders",
+	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters",
+	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits",
 }
 
 // AddExampleItem records one thing the example created, in the write that created it.

@@ -187,6 +187,16 @@ Rooms and racks:
                                         putting them back (dcimsum spares -h for how)
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating and what it
                                         measures itself
+  dcimsum power-chain [--room ROOM] [--rack RACK] [--json]
+                                        the sources, panels, circuits and PDUs, what each carries
+                                        against its rating and if another part fails, and what each
+                                        rack has left of its budget
+  dcimsum power-chain fail source|panel|circuit|pdu NAME | feeds DEVICE [--json]
+                                        what goes dark when one part fails and the load that moves;
+                                        or where a device's power comes from, cord by cord
+  dcimsum power-chain add | set | remove | plug
+                                        record the sources, panels and circuits, and plug PDUs in
+                                        (dcimsum power-chain add -h for how)
   dcimsum photos [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--out FOLDER] [--json]
                                         list the photos of racks and devices, the last one added
                                         first; --out saves them into a folder
@@ -391,6 +401,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = copyRackCmd(args[1:], stdout, stderr)
 	case "pdu":
 		err = pduCmd(args[1:], stdout, stderr)
+	case "power-chain":
+		err = chainCmd(args[1:], stdout, stderr)
 	case "power":
 		err = powerCmd(args[1:], stdin, stdout, stderr)
 	case "boot":

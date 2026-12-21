@@ -64,10 +64,23 @@ const (
 	ClusterNode = "cluster_node"
 	// ClusterAlert: an alert of a Prometheus fires for the device. Subject is the alert's name.
 	ClusterAlert = "cluster_alert"
+	// PowerSingleSource: a device has two power cords or more and all of them come through one part
+	// of the chain of power, which takes all of its power with it. Subject is that part's name,
+	// Detail its level (source, panel, circuit or pdu) and Value the number of cords.
+	PowerSingleSource = "power.single_source"
+	// PowerFailoverOver: a part of the chain would carry more than its rating if another part
+	// failed. It is said on each PDU that the part feeds, and on the UPS of a source. Subject is the
+	// part's name, Value the percent of its rating and Detail the name of the part whose failure
+	// that is.
+	PowerFailoverOver = "power.failover_over"
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, ClusterNode, ClusterAlert, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, ClusterNode, ClusterAlert, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock}
+
+// ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
+// it, and not from what was read of one device: a device's own check leaves them as they are.
+var ChainCodes = []string{PowerSingleSource, PowerFailoverOver}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {

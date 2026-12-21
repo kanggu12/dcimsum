@@ -1,0 +1,969 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"math"
+	"slices"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/health"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// What follows from the chain of power: where each device's power comes from, what each part of
+// the chain carries, what goes dark and what is left on one way when a part fails, and the faults
+// of the whole of it.
+//
+// A device draws its power evenly over its power cords, as PDULoad takes it; when some of them lose
+// power, the cords left carry all of it. A PDU that measures itself carries what it measures, and
+// what moves onto it in a failure is added to that; a part above carries what the parts below it
+// carry. Devices whose BMC does not say what they draw, and whose outlets do not measure it, are
+// counted as feeds and not as load: nothing is made up for them.
+
+// powerPart is a source, a panel, a circuit, or a device that feeds others from its outlets (a PDU,
+// or a UPS of a rack).
+type powerPart struct {
+	level  string
+	id     int64
+	name   string
+	parent *powerPart
+	kids   []*powerPart
+	side   string
+	rated  *float64
+	// now is what it carries now, and measured says that this is a PDU's own reading.
+	now      float64
+	measured bool
+	// device is the device of a PDU, or the UPS of a source; 0 for none. status is that device's.
+	device   int64
+	status   string
+	roomID   *int64
+	rackID   *int64
+	rackName string
+	// outlets are what a PDU measures at each outlet, by the outlet's name in one spelling.
+	outlets map[string]float64
+	// fed are the devices with a cord through it, and read those of them whose power is known.
+	fed  map[int64]bool
+	read int64
+	// worst is the most it would carry when another part fails, and worstIf that part.
+	worst   *float64
+	worstIf *powerPart
+}
+
+// key names a part in the maps of a plan.
+func (p *powerPart) key() string { return p.level + ":" + itoa(int(p.id)) }
+
+// ref is a part as the API names it.
+func (p *powerPart) ref() *model.PowerRef {
+	if p == nil {
+		return nil
+	}
+	return &model.PowerRef{Level: p.level, ID: p.id, Name: p.name}
+}
+
+// under tells whether p is a or below it.
+func (p *powerPart) under(a *powerPart) bool {
+	for q := p; q != nil; q = q.parent {
+		if q == a {
+			return true
+		}
+	}
+	return false
+}
+
+// powerCord is a power cord of a device, and the part it is plugged into: nil when the other end
+// is not recorded, or is a device that feeds nothing that is known.
+type powerCord struct {
+	cable  int64
+	port   string
+	up     *powerPart
+	outlet string
+}
+
+// has tells whether the cord's power comes through p.
+func (c *powerCord) has(p *powerPart) bool { return c.up != nil && c.up.under(p) }
+
+// powerUser is a device with power cords.
+type powerUser struct {
+	id       int64
+	name     string
+	kind     string
+	status   string
+	rackID   *int64
+	rackName string
+	roomID   *int64
+	watts    *float64
+	cords    []*powerCord
+}
+
+// usesPower is whether the device ought to have power, as the faults of a device take it.
+func usesPower(status string) bool { return status == "active" || status == "failed" }
+
+// powerPlan is the whole chain at one moment.
+type powerPlan struct {
+	parts []*powerPart
+	byKey map[string]*powerPart
+	users map[int64]*powerUser
+	order []*powerUser
+	// through are the devices with a cord through each part.
+	through map[*powerPart][]*powerUser
+}
+
+// shared is the lowest part that every cord comes through: what takes all of the device's power
+// with it. nil when there is none, or when a cord goes where nothing is known.
+func shared(cords []*powerCord) *powerPart {
+	if len(cords) == 0 || cords[0].up == nil {
+		return nil
+	}
+	for p := cords[0].up; p != nil; p = p.parent {
+		if !slices.ContainsFunc(cords[1:], func(c *powerCord) bool { return !c.has(p) }) {
+			return p
+		}
+	}
+	return nil
+}
+
+// twoWays is whether a device's power comes two ways: two cords at least, with no part they all
+// come through.
+func twoWays(cords []*powerCord) bool { return len(cords) >= 2 && shared(cords) == nil }
+
+// loadPowerPlan reads the chain, the power cords and what is known of the power, and works out
+// what each part carries now.
+func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
+	pl := &powerPlan{byKey: map[string]*powerPart{}, users: map[int64]*powerUser{}, through: map[*powerPart][]*powerUser{}}
+	add := func(p *powerPart) {
+		p.fed = map[int64]bool{}
+		pl.parts = append(pl.parts, p)
+		pl.byKey[p.key()] = p
+	}
+	// The sources, and the devices that are theirs.
+	sources := map[int64]*powerPart{}
+	rows, err := q.QueryContext(ctx, "SELECT s.id, s.name, s.side, s.rated_w, s.device_id, ifnull(d.status, '') FROM power_sources s LEFT JOIN devices d ON d.id = s.device_id ORDER BY s.name, s.id")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		p := &powerPart{level: "source"}
+		var rated, device sql.NullInt64
+		if err := rows.Scan(&p.id, &p.name, &p.side, &rated, &device, &p.status); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if rated.Valid {
+			w := float64(rated.Int64)
+			p.rated = &w
+		}
+		p.device = device.Int64
+		if p.device != 0 {
+			sources[p.device] = p
+		}
+		add(p)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The panels, under their sources.
+	rows, err = q.QueryContext(ctx, "SELECT id, name, room_id, source_id, volts, amps, phases FROM power_panels ORDER BY name, id")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		p := &powerPart{level: "panel"}
+		var room int64
+		var source, volts, amps sql.NullInt64
+		var phases int64
+		if err := rows.Scan(&p.id, &p.name, &room, &source, &volts, &amps, &phases); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		p.roomID = &room
+		p.rated = ratedOf(nullInt(volts), nullInt(amps), phases)
+		if source.Valid {
+			p.parent = pl.byKey["source:"+itoa(int(source.Int64))]
+		}
+		add(p)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The circuits, under their panels.
+	rows, err = q.QueryContext(ctx, "SELECT id, name, panel_id, volts, amps, phases FROM power_circuits ORDER BY name, id")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		p := &powerPart{level: "circuit"}
+		var panel, volts, amps, phases int64
+		if err := rows.Scan(&p.id, &p.name, &panel, &volts, &amps, &phases); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		p.rated = ratedOf(&volts, &amps, phases)
+		p.parent = pl.byKey["panel:"+itoa(int(panel))]
+		p.roomID = p.parent.roomID
+		add(p)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The PDUs, and the UPSes of racks, under their circuits. One that is a source's own device is
+	// that source.
+	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.status, d.rack_id, ifnull(r.name, ''), r.room_id, d.pdu_volts, d.pdu_amps, d.pdu_phases, l.circuit_id
+		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN pdu_circuits l ON l.device_id = d.id
+		WHERE d.kind IN ('`+strings.Join(pduKinds, "', '")+`') OR l.circuit_id IS NOT NULL ORDER BY d.name, d.id`)
+	if err != nil {
+		return nil, err
+	}
+	pdus := map[int64]*powerPart{}
+	for rows.Next() {
+		p := &powerPart{level: "pdu"}
+		var rack, room, volts, amps, circuit sql.NullInt64
+		var phases int64
+		if err := rows.Scan(&p.id, &p.name, &p.status, &rack, &p.rackName, &room, &volts, &amps, &phases, &circuit); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if sources[p.id] != nil {
+			continue
+		}
+		p.device, p.rackID, p.roomID = p.id, nullInt(rack), nullInt(room)
+		p.rated = ratedOf(nullInt(volts), nullInt(amps), phases)
+		if circuit.Valid {
+			p.parent = pl.byKey["circuit:"+itoa(int(circuit.Int64))]
+		}
+		pdus[p.id] = p
+		add(p)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for _, p := range pl.parts {
+		if p.parent != nil {
+			p.parent.kids = append(p.parent.kids, p)
+		}
+	}
+	if err := readPDUs(ctx, q, pdus); err != nil {
+		return nil, err
+	}
+	if err := readCords(ctx, q, pl, pdus, sources); err != nil {
+		return nil, err
+	}
+	pl.weigh()
+	return pl, nil
+}
+
+// nullInt is an integer column as a pointer, nil for null.
+func nullInt(v sql.NullInt64) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	return &v.Int64
+}
+
+// readPDUs adds what each PDU measures over SNMP, while it answers, and of that what it said the
+// last time: the whole and each outlet.
+func readPDUs(ctx context.Context, q querier, pdus map[int64]*powerPart) error {
+	if len(pdus) == 0 {
+		return nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT f.device_id, f.key, f.value FROM facts f JOIN device_now n ON n.device_id = f.device_id
+		WHERE f.key IN ('pdu.power_watts', 'pdu.outlets') AND n.snmp_ok = 1 AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`, seenSince())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var key, value string
+		if err := rows.Scan(&id, &key, &value); err != nil {
+			return err
+		}
+		p := pdus[id]
+		if p == nil {
+			continue
+		}
+		switch key {
+		case "pdu.power_watts":
+			var w *float64
+			if json.Unmarshal([]byte(value), &w) == nil && w != nil {
+				p.now, p.measured = *w, true
+			}
+		case "pdu.outlets":
+			var outlets []struct {
+				Outlet string   `json:"outlet"`
+				Watts  *float64 `json:"power_watts"`
+			}
+			if json.Unmarshal([]byte(value), &outlets) != nil {
+				continue
+			}
+			p.outlets = map[string]float64{}
+			for _, o := range outlets {
+				if o.Watts != nil {
+					p.outlets[outletKey(o.Outlet)] = *o.Watts
+				}
+			}
+		}
+	}
+	return rows.Err()
+}
+
+// readCords reads every power cable that carries power (one only planned does not), as a cord of
+// the device at the end that is not a PDU or a source's UPS, plugged into the one that is. A cable
+// between two that both feed others, as one PDU plugged into another, is no cord of a device; a
+// cable with one end recorded is a cord that goes where nothing is known.
+func readCords(ctx context.Context, q querier, pl *powerPlan, pdus map[int64]*powerPart, sources map[int64]*powerPart) error {
+	rows, err := q.QueryContext(ctx, `SELECT c.id, e.device_id, e.port, o.device_id, ifnull(o.port, '') FROM cables c JOIN cable_ends e ON e.cable_id = c.id
+		LEFT JOIN cable_ends o ON o.cable_id = c.id AND o.side <> e.side WHERE c.kind = 'power' AND c.status <> 'planned' ORDER BY c.id, e.side`)
+	if err != nil {
+		return err
+	}
+	feeds := func(id int64) *powerPart {
+		if p := pdus[id]; p != nil {
+			return p
+		}
+		return sources[id]
+	}
+	var users []int64
+	for rows.Next() {
+		var cable, device int64
+		var port, outlet string
+		var other sql.NullInt64
+		if err := rows.Scan(&cable, &device, &port, &other, &outlet); err != nil {
+			rows.Close()
+			return err
+		}
+		if feeds(device) != nil {
+			// The end at the PDU, which is read from the other end.
+			continue
+		}
+		c := &powerCord{cable: cable, port: port, outlet: outlet}
+		if other.Valid {
+			if c.up = feeds(other.Int64); c.up == nil {
+				// Two devices that feed nothing known, such as a server and a wall socket recorded as a
+				// device: whose cord it is cannot be told.
+				continue
+			}
+		}
+		u := pl.users[device]
+		if u == nil {
+			u = &powerUser{id: device}
+			pl.users[device] = u
+			users = append(users, device)
+		}
+		u.cords = append(u.cords, c)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	// What is known of each of those devices, in parts as a statement takes only so many values.
+	for part := range slices.Chunk(users, 500) {
+		args := []any{seenSince()}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, ifnull(r.name, ''), r.room_id,
+			(SELECT f.value FROM facts f WHERE f.device_id = d.id AND f.key = 'bmc.power_watts' AND d.id IN (`+powerKnown+`))
+			FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE d.id IN (`+marks(len(part))+`)`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			var rack, room sql.NullInt64
+			var watts sql.NullString
+			var u powerUser
+			if err := rows.Scan(&id, &u.name, &u.kind, &u.status, &rack, &u.rackName, &room, &watts); err != nil {
+				rows.Close()
+				return err
+			}
+			at := pl.users[id]
+			at.name, at.kind, at.status, at.rackID, at.rackName, at.roomID = u.name, u.kind, u.status, nullInt(rack), u.rackName, nullInt(room)
+			if watts.Valid {
+				json.Unmarshal([]byte(watts.String), &at.watts)
+			}
+		}
+		if err := closeRows(rows); err != nil {
+			return err
+		}
+	}
+	for _, id := range users {
+		u := pl.users[id]
+		if u.watts == nil {
+			u.watts = measuredAtOutlets(u.cords)
+		}
+		pl.order = append(pl.order, u)
+	}
+	slices.SortStableFunc(pl.order, func(a, b *powerUser) int {
+		if model.NaturalLess(a.name, b.name) {
+			return -1
+		}
+		if model.NaturalLess(b.name, a.name) {
+			return 1
+		}
+		return 0
+	})
+	return nil
+}
+
+// measuredAtOutlets is what a device draws by the outlets its cords are in, when every one of them
+// measures it: a switch has no BMC to say.
+func measuredAtOutlets(cords []*powerCord) *float64 {
+	var sum float64
+	for _, c := range cords {
+		if c.up == nil || c.up.outlets == nil {
+			return nil
+		}
+		w, ok := c.up.outlets[outletKey(c.outlet)]
+		if !ok {
+			return nil
+		}
+		sum += w
+	}
+	return &sum
+}
+
+// weigh works out what each part carries now and which devices each feeds.
+func (pl *powerPlan) weigh() {
+	for _, u := range pl.order {
+		var share float64
+		if u.watts != nil {
+			share = *u.watts / float64(len(u.cords))
+		}
+		seen := map[*powerPart]bool{}
+		for _, c := range u.cords {
+			for p := c.up; p != nil; p = p.parent {
+				if !seen[p] {
+					seen[p] = true
+					p.fed[u.id] = true
+					pl.through[p] = append(pl.through[p], u)
+					if u.watts != nil {
+						p.read++
+					}
+				}
+			}
+			// The share of a cord is the load of what it is plugged into, unless that measures
+			// itself; the parts above add up the parts below.
+			if c.up != nil && !c.up.measured {
+				c.up.now += share
+			}
+		}
+	}
+	// From the bottom up: a PDU's load goes to its circuit, panel and source. A source carries
+	// besides what is plugged into its UPS straight.
+	for _, p := range pl.parts {
+		if p.level != "pdu" {
+			continue
+		}
+		for q := p.parent; q != nil; q = q.parent {
+			q.now += p.now
+		}
+	}
+}
+
+// failure is what one part's failure does: the change of the load of each part left, and, when
+// asked for, the devices that go dark and those left on one way.
+type failure struct {
+	diff   map[*powerPart]float64
+	dark   []*powerUser
+	oneWay []*powerUser
+}
+
+// fail works out what happens when f fails.
+func (pl *powerPlan) fail(f *powerPart, lists bool) failure {
+	out := failure{diff: map[*powerPart]float64{}}
+	// The change at the parts the cords left are plugged into.
+	moved := map[*powerPart]float64{}
+	for _, u := range pl.through[f] {
+		var left []*powerCord
+		for _, c := range u.cords {
+			if !c.has(f) {
+				left = append(left, c)
+			}
+		}
+		if lists {
+			switch {
+			case len(left) == 0:
+				out.dark = append(out.dark, u)
+			case twoWays(u.cords) && !twoWays(left):
+				out.oneWay = append(out.oneWay, u)
+			}
+		}
+		if u.watts == nil || len(left) == 0 {
+			continue
+		}
+		was, now := *u.watts/float64(len(u.cords)), *u.watts/float64(len(left))
+		for _, c := range left {
+			if c.up != nil {
+				moved[c.up] += now - was
+			}
+		}
+	}
+	// Up the chain: what moved onto a part is carried above it too, and the parts above the one that
+	// failed no longer carry what it did.
+	for p, d := range moved {
+		for q := p; q != nil; q = q.parent {
+			out.diff[q] += d
+		}
+	}
+	for q := f.parent; q != nil; q = q.parent {
+		out.diff[q] -= f.now
+	}
+	return out
+}
+
+// worst finds for each part the most it would carry when one other part fails.
+func (pl *powerPlan) worst() {
+	for _, f := range pl.parts {
+		for p, d := range pl.fail(f, false).diff {
+			// Less than a watt is the rounding of an even split.
+			if d < 0.5 {
+				continue
+			}
+			if after := p.now + d; p.worst == nil || after > *p.worst {
+				p.worst, p.worstIf = &after, f
+			}
+		}
+	}
+}
+
+// issues are the faults of the chain, by device: devices whose cords all come through one part,
+// and parts that would carry more than their rating when another fails.
+func (pl *powerPlan) issues() map[int64][]health.Issue {
+	out := map[int64][]health.Issue{}
+	have := map[int64]map[string]bool{}
+	put := func(device int64, i health.Issue) {
+		if have[device] == nil {
+			have[device] = map[string]bool{}
+		}
+		if have[device][i.Key()] {
+			return
+		}
+		have[device][i.Key()] = true
+		out[device] = append(out[device], i)
+	}
+	for _, u := range pl.order {
+		if !usesPower(u.status) || len(u.cords) < 2 {
+			continue
+		}
+		if p := shared(u.cords); p != nil {
+			n := float64(len(u.cords))
+			put(u.id, health.Issue{Code: health.PowerSingleSource, Subject: p.name, Level: health.Warning, Value: &n, Detail: p.level})
+		}
+	}
+	pl.worst()
+	for _, p := range pl.parts {
+		if p.rated == nil || p.worst == nil || *p.worst <= *p.rated {
+			continue
+		}
+		pct := math.Round(*p.worst / *p.rated * 100)
+		i := health.Issue{Code: health.PowerFailoverOver, Subject: p.name, Level: health.Warning, Value: &pct, Unit: "percent", Detail: p.worstIf.name}
+		// On every PDU it feeds, which is where a person looks for what is plugged in, and on the UPS
+		// of a source.
+		var tell func(q *powerPart)
+		tell = func(q *powerPart) {
+			if q.device != 0 && usesPower(q.status) {
+				put(q.device, i)
+			}
+			for _, k := range q.kids {
+				tell(k)
+			}
+		}
+		tell(p)
+	}
+	return out
+}
+
+// sideOf is the side of the source a part is under.
+func sideOf(p *powerPart) string {
+	for q := p; q != nil; q = q.parent {
+		if q.level == "source" {
+			return q.side
+		}
+	}
+	return ""
+}
+
+// node is a part as the API gives it.
+func (p *powerPart) node() model.PowerNode {
+	n := model.PowerNode{Level: p.level, ID: p.id, Name: p.name, Side: sideOf(p), RatedW: p.rated, LoadW: math.Round(p.now*10) / 10,
+		Measured: p.measured, Devices: int64(len(p.fed)), Read: p.read, RoomID: p.roomID, RackID: p.rackID, RackName: p.rackName}
+	if p.parent != nil {
+		n.ParentID = &p.parent.id
+	}
+	if p.worst != nil {
+		w := math.Round(*p.worst*10) / 10
+		n.WorstW, n.WorstIf = &w, p.worstIf.ref()
+	}
+	return n
+}
+
+// PowerChain is the chain with what each part carries and the most it would carry when another
+// fails, and what each rack has left of its budget. With a room, only the panels in it, the PDUs
+// in its racks and what is above and below them; with a rack, only its PDUs and what is above
+// them.
+func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64) (*model.PowerChain, error) {
+	pl, err := loadPowerPlan(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	pl.worst()
+	keep := map[*powerPart]bool{}
+	all := roomID == 0 && rackID == 0
+	var below func(p *powerPart)
+	below = func(p *powerPart) {
+		keep[p] = true
+		for _, k := range p.kids {
+			below(k)
+		}
+	}
+	for _, p := range pl.parts {
+		switch {
+		case all:
+			keep[p] = true
+		case rackID != 0:
+			if p.rackID != nil && *p.rackID == rackID {
+				keep[p] = true
+			}
+		case p.level == "panel" && *p.roomID == roomID:
+			below(p)
+		case p.level == "pdu" && p.roomID != nil && *p.roomID == roomID:
+			keep[p] = true
+		}
+	}
+	for p := range keep {
+		for q := p.parent; q != nil; q = q.parent {
+			keep[q] = true
+		}
+	}
+	out := &model.PowerChain{Nodes: []model.PowerNode{}, Racks: []model.RackPower{}}
+	for _, p := range pl.parts {
+		if !keep[p] {
+			continue
+		}
+		out.Nodes = append(out.Nodes, p.node())
+		if p.level == "pdu" && p.parent == nil {
+			out.Unplugged++
+		}
+	}
+	for _, u := range pl.order {
+		if !all && !(rackID != 0 && u.rackID != nil && *u.rackID == rackID || roomID != 0 && u.roomID != nil && *u.roomID == roomID) {
+			continue
+		}
+		if usesPower(u.status) && len(u.cords) >= 2 && shared(u.cords) != nil {
+			out.OneSource++
+		}
+	}
+	racks, err := rackPower(ctx, q, roomID, rackID)
+	if err != nil {
+		return nil, err
+	}
+	out.Racks = racks
+	return out, nil
+}
+
+// rackPower is what each rack draws against its budget, of one room or rack when asked.
+func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.RackPower, error) {
+	where, args := "", []any{}
+	switch {
+	case rackID != 0:
+		where, args = " WHERE r.id = ?", []any{rackID}
+	case roomID != 0:
+		where, args = " WHERE r.room_id = ?", []any{roomID}
+	}
+	rows, err := q.QueryContext(ctx, "SELECT r.id, r.name, r.room_id, m.name, r.power_budget_w FROM racks r JOIN rooms m ON m.id = r.room_id"+where+" ORDER BY m.name, r.name, r.id", args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.RackPower
+	for rows.Next() {
+		var r model.RackPower
+		var budget sql.NullInt64
+		if err := rows.Scan(&r.RackID, &r.RackName, &r.RoomID, &r.RoomName, &budget); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if budget.Valid {
+			b := float64(budget.Int64)
+			r.BudgetW = &b
+		}
+		out = append(out, r)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	stats, err := (*Store)(nil).RackStatsOf(ctx, q, rackID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		r := &out[i]
+		if st := stats[r.RackID]; st != nil && st.PowerW != nil {
+			w := math.Round(*st.PowerW*10) / 10
+			r.LoadW, r.Read = &w, st.PowerRead
+		}
+		if r.BudgetW != nil {
+			left := *r.BudgetW
+			if r.LoadW != nil {
+				left -= *r.LoadW
+			}
+			r.LeftW = &left
+		}
+	}
+	slices.SortStableFunc(out, func(a, b model.RackPower) int {
+		if a.RoomName != b.RoomName {
+			return strings.Compare(a.RoomName, b.RoomName)
+		}
+		if model.NaturalLess(a.RackName, b.RackName) {
+			return -1
+		}
+		if model.NaturalLess(b.RackName, a.RackName) {
+			return 1
+		}
+		return 0
+	})
+	if out == nil {
+		out = []model.RackPower{}
+	}
+	return out, nil
+}
+
+// PowerFailure is what happens when one part of the chain fails: level is source, panel, circuit
+// or pdu, and id its id (a PDU's is its device's).
+func (s *Store) PowerFailure(ctx context.Context, q querier, level string, id int64) (*model.PowerFailure, error) {
+	pl, err := loadPowerPlan(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	f := pl.byKey[level+":"+itoa(int(id))]
+	if f == nil {
+		return nil, ErrNotFound
+	}
+	o := pl.fail(f, true)
+	out := &model.PowerFailure{Failed: *f.ref(), Dark: []model.PowerDevice{}, OneWay: []model.PowerDevice{}, Loads: []model.PowerShift{}, Racks: []model.PowerRackHit{}}
+	hits := map[int64]*model.PowerRackHit{}
+	device := func(u *powerUser, dark bool) model.PowerDevice {
+		left := int64(0)
+		for _, c := range u.cords {
+			if !c.has(f) {
+				left++
+			}
+		}
+		if u.rackID != nil {
+			h := hits[*u.rackID]
+			if h == nil {
+				h = &model.PowerRackHit{RackID: *u.rackID, RackName: u.rackName}
+				if u.roomID != nil {
+					h.RoomID = *u.roomID
+				}
+				hits[*u.rackID] = h
+			}
+			if dark {
+				h.Dark++
+			} else {
+				h.OneWay++
+			}
+		}
+		return model.PowerDevice{ID: u.id, Name: u.name, Kind: u.kind, RackID: u.rackID, RackName: u.rackName, RoomID: u.roomID, PowerW: u.watts, Cords: int64(len(u.cords)), Left: left}
+	}
+	for _, u := range o.dark {
+		out.Dark = append(out.Dark, device(u, true))
+	}
+	for _, u := range o.oneWay {
+		out.OneWay = append(out.OneWay, device(u, false))
+	}
+	// In the order of the chain, from the sources down.
+	for _, p := range pl.parts {
+		d, ok := o.diff[p]
+		if !ok || math.Abs(d) < 0.5 {
+			continue
+		}
+		out.Loads = append(out.Loads, model.PowerShift{PowerRef: *p.ref(), BeforeW: math.Round(p.now*10) / 10, AfterW: math.Round((p.now+d)*10) / 10, RatedW: p.rated})
+	}
+	for _, h := range hits {
+		out.Racks = append(out.Racks, *h)
+	}
+	slices.SortFunc(out.Racks, func(a, b model.PowerRackHit) int {
+		if model.NaturalLess(a.RackName, b.RackName) {
+			return -1
+		}
+		if model.NaturalLess(b.RackName, a.RackName) {
+			return 1
+		}
+		return int(a.RackID - b.RackID)
+	})
+	return out, nil
+}
+
+// DeviceFeeds is where a device's power comes from, cord by cord.
+func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.DeviceFeeds, error) {
+	if ok, err := exists(ctx, q, "devices", id); err != nil || !ok {
+		if err == nil {
+			err = ErrNotFound
+		}
+		return nil, err
+	}
+	pl, err := loadPowerPlan(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.DeviceFeeds{Cords: []model.PowerCord{}}
+	u := pl.users[id]
+	if u == nil {
+		return out, nil
+	}
+	for _, c := range u.cords {
+		pc := model.PowerCord{CableID: c.cable, Port: c.port}
+		if c.up != nil {
+			pc.Side = sideOf(c.up)
+		}
+		for p := c.up; p != nil; p = p.parent {
+			switch p.level {
+			case "pdu":
+				pc.PDU, pc.Outlet = p.ref(), c.outlet
+			case "circuit":
+				pc.Circuit = p.ref()
+			case "panel":
+				pc.Panel = p.ref()
+			case "source":
+				pc.Source = p.ref()
+			}
+		}
+		out.Cords = append(out.Cords, pc)
+	}
+	slices.SortStableFunc(out.Cords, func(a, b model.PowerCord) int {
+		if model.NaturalLess(a.Port, b.Port) {
+			return -1
+		}
+		if model.NaturalLess(b.Port, a.Port) {
+			return 1
+		}
+		return 0
+	})
+	out.Shared = shared(u.cords).ref()
+	return out, nil
+}
+
+// RecheckPower works out the faults of the chain of power again, as after a reading of power or a
+// change of a cable, and opens and closes them. It reads first and writes only what changed, and
+// gives the devices whose faults did.
+func (s *Store) RecheckPower(ctx context.Context) ([]int64, error) {
+	pl, err := loadPowerPlan(ctx, s.Read())
+	if err != nil {
+		return nil, err
+	}
+	want := pl.issues()
+	var changed []int64
+	err = s.Write(ctx, func(tx *sql.Tx) error {
+		var err error
+		changed, err = syncChainIssues(ctx, tx, want)
+		return err
+	})
+	return changed, err
+}
+
+// RecheckPowerIn is RecheckPower inside a write that changes the chain itself, so that what the
+// change does to the faults is part of it.
+func (s *Store) RecheckPowerIn(ctx context.Context, tx *sql.Tx) ([]int64, error) {
+	pl, err := loadPowerPlan(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	return syncChainIssues(ctx, tx, pl.issues())
+}
+
+// syncChainIssues opens the faults of the chain that are new, changes those that are worse or
+// better, and closes those that are gone, as recomputeIssues does for a device's own.
+func syncChainIssues(ctx context.Context, tx *sql.Tx, want map[int64][]health.Issue) ([]int64, error) {
+	args := make([]any, len(health.ChainCodes))
+	for i, c := range health.ChainCodes {
+		args[i] = c
+	}
+	type stored struct {
+		openIssue
+		device int64
+	}
+	open := map[int64]map[string]stored{}
+	rows, err := tx.QueryContext(ctx, "SELECT id, device_id, code, subject, level, value, unit, detail FROM issues WHERE closed_at IS NULL AND code IN ("+marks(len(args))+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var o stored
+		var i health.Issue
+		if err := rows.Scan(&o.id, &o.device, &i.Code, &i.Subject, &o.level, &o.value, &o.unit, &o.detail); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if open[o.device] == nil {
+			open[o.device] = map[string]stored{}
+		}
+		open[o.device][i.Key()] = o
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// Devices deleted since the chain was read have no faults to open.
+	there := map[int64]bool{}
+	ids := make([]int64, 0, len(want))
+	for id := range want {
+		ids = append(ids, id)
+	}
+	for part := range slices.Chunk(ids, 500) {
+		a := make([]any, len(part))
+		for i, id := range part {
+			a[i] = id
+		}
+		found, err := countBy(ctx, tx, "SELECT id, 1 FROM devices WHERE id IN ("+marks(len(a))+")", a...)
+		if err != nil {
+			return nil, err
+		}
+		for id := range found {
+			there[id] = true
+		}
+	}
+	changed := map[int64]bool{}
+	now := model.Now()
+	for device, list := range want {
+		if !there[device] {
+			continue
+		}
+		for _, i := range list {
+			i.Subject = shortSubject(i.Subject)
+			o, was := open[device][i.Key()]
+			delete(open[device], i.Key())
+			if was {
+				if o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && o.value.Valid == (i.Value != nil) && (i.Value == nil || o.value.Float64 == *i.Value) {
+					continue
+				}
+				if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, unit = ?, detail = ? WHERE id = ?", i.Level, i.Value, i.Unit, i.Detail, o.id); err != nil {
+					return nil, err
+				}
+				changed[device] = true
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+				device, i.Code, i.Subject, i.Level, i.Value, i.Unit, i.Detail, now); err != nil {
+				return nil, err
+			}
+			changed[device] = true
+		}
+	}
+	for device, left := range open {
+		for _, o := range left {
+			if _, err := tx.ExecContext(ctx, "UPDATE issues SET closed_at = ? WHERE id = ?", now, o.id); err != nil {
+				return nil, err
+			}
+			changed[device] = true
+		}
+	}
+	out := make([]int64, 0, len(changed))
+	for id := range changed {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out, nil
+}

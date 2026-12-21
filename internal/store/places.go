@@ -142,8 +142,8 @@ func (s *Store) UpdateRoom(ctx context.Context, tx *sql.Tx, id, version int64, i
 	return updateRow(ctx, tx, "rooms", id, version, in, func() (any, error) { return s.GetRoom(ctx, tx, id) })
 }
 
-// DeleteRoom deletes a room without racks that no credential rule names; its other floor
-// objects go with it.
+// DeleteRoom deletes a room without racks or power panels that no credential rule names; its other
+// floor objects go with it.
 func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) error {
 	blockers, err := refs(ctx, tx, "rack", "SELECT id, name FROM racks WHERE room_id = ? ORDER BY name", id)
 	if err != nil {
@@ -159,13 +159,12 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err != nil {
 		return err
 	}
-	// The spare parts kept there would be gone with nobody having said where they went (life.go).
-	spares, err := refs(ctx, tx, "spare", "SELECT id, name FROM spares WHERE room_id = ? ORDER BY name", id)
+	// A panel is where it hangs, and what it feeds may be in other rooms.
+	panels, err := refs(ctx, tx, "power_panel", "SELECT id, name FROM power_panels WHERE room_id = ? ORDER BY name", id)
 	if err != nil {
 		return err
 	}
-	if err := inUseError(inUse{blockers, "the room still has racks"}, inUse{rules, "credential rules name this room"}, inUse{channels, "alert channels name this room"},
-		inUse{spares, "the room still keeps spare parts"}); err != nil {
+	if err := inUseError(inUse{blockers, "the room still has racks"}, inUse{panels, "the room still has power panels"}, inUse{rules, "credential rules name this room"}, inUse{channels, "alert channels name this room"}); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })

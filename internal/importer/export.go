@@ -262,7 +262,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, r := range reservations {
 		d.Reservations = append(d.Reservations, Reservation{Address: r.Address, Name: r.Name, Description: r.Description, Device: r.DeviceName})
 	}
-	if err := exportLife(ctx, st, q, d, o.RoomID); err != nil {
+	if err := exportPower(ctx, st, q, d, o.RoomID, func(id int64) (string, string) { return roomOf[id].site, roomOf[id].room }); err != nil {
 		return nil, err
 	}
 	if o.RoomID != 0 {

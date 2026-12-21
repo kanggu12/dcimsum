@@ -40,9 +40,10 @@ type Document struct {
 	Cables          []Cable          `json:"cables,omitempty" nullable:"false"`
 	Prefixes        []Prefix         `json:"prefixes,omitempty" nullable:"false"`
 	Reservations    []Reservation    `json:"reservations,omitempty" nullable:"false"`
-	// The days kept for models, and the spare parts of the rooms (life.go).
-	Models []Model `json:"models,omitempty" nullable:"false"`
-	Spares []Spare `json:"spares,omitempty" nullable:"false"`
+	// The chain of power above the PDUs (power.go).
+	PowerSources  []PowerSource  `json:"power_sources,omitempty" nullable:"false"`
+	PowerPanels   []PowerPanel   `json:"power_panels,omitempty" nullable:"false"`
+	PowerCircuits []PowerCircuit `json:"power_circuits,omitempty" nullable:"false"`
 }
 
 // Site is a site.
@@ -366,10 +367,5 @@ func (d *Document) tidyNames() {
 	for i := range d.Reservations {
 		trim(&d.Reservations[i].Name, &d.Reservations[i].Device)
 	}
-	for i := range d.Models {
-		trim(&d.Models[i].Manufacturer, &d.Models[i].Model)
-	}
-	for i := range d.Spares {
-		trim(&d.Spares[i].Site, &d.Spares[i].Room, &d.Spares[i].Name)
-	}
+	d.tidyPower()
 }

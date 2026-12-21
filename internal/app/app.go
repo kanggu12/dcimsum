@@ -231,6 +231,10 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 		WriteSetupLinks(out, c, port, code, "dcimsum")
 	}
 	go maintain(ctx, st, sc, last, log)
+	// A copy of a database opened to look at finds no faults, as it collects nothing.
+	if !c.NoCollect {
+		go checkPower(ctx, st, ev, log)
+	}
 	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.
 	backups := make(chan struct{})
 	go func() {

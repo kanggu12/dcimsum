@@ -78,6 +78,11 @@ func TestTools(t *testing.T) {
 	do("get_rack", obj{"rack": "Hall B/N92"}, `"N92"`, `9000`, `750`)
 	do("list_racks", obj{"room": "Hall A", "sort": "weight", "limit": 1}, `"rack":"B01"`, `"max_weight_kg":300`)
 
+	// The chain of power.
+	do("get_power_chain", obj{"room": "Hall A"}, `"name":"UPS-A"`, `"load_w"`, `"rated_w"`)
+	do("what_if_power_fails", obj{"level": "source", "name": "UPS-B"}, `"failed":"source UPS-B"`, `"left_on_one_way"`)
+	do("get_power_feeds", obj{"device": "cn001"}, `"source":"UPS-A"`, `"source":"UPS-B"`)
+
 	// Photos, and one of them as a picture.
 	p := l.api("POST", "/photos", obj{"device_id": l.api("GET", "/devices?q=gpu-new", nil)["items"].([]any)[0].(obj)["id"], "caption": "label on the back",
 		"file": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg=="})

@@ -211,6 +211,80 @@ func TestARackIsOneMessage(t *testing.T) {
 	}
 }
 
+// A fault of the chain of power is told as any other: a server whose two cords are both in one PDU
+// is said to have no second way, and when the second cord moves to another source it is resolved.
+func TestPowerFaultsAreTold(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	ids := b.devices(1)
+	b.channel("ops", r.URL)
+	ctx := context.Background()
+	var pdus [2]int64
+	var cable int64
+	b.write(func(tx *sql.Tx) error {
+		site, err := b.st.CreateSite(ctx, tx, &model.SiteInput{Name: "Main"})
+		if err != nil {
+			return err
+		}
+		room, err := b.st.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "Hall", WidthMM: 10000, DepthMM: 8000, TileMM: 600})
+		if err != nil {
+			return err
+		}
+		for i, side := range []string{"A", "B"} {
+			src, err := b.st.CreatePowerSource(ctx, tx, &model.PowerSourceInput{Name: "UPS-" + side, Kind: "ups", Side: side})
+			if err != nil {
+				return err
+			}
+			panel, err := b.st.CreatePowerPanel(ctx, tx, &model.PowerPanelInput{RoomID: room, SourceID: &src, Name: "PP-" + side, Phases: 3})
+			if err != nil {
+				return err
+			}
+			circuit, err := b.st.CreatePowerCircuit(ctx, tx, &model.PowerCircuitInput{PanelID: panel, Name: side + "-1", Volts: 230, Amps: 16, Phases: 1})
+			if err != nil {
+				return err
+			}
+			in := model.DeviceInput{Name: "pdu-" + side, Kind: "pdu", Status: "active", Face: "front", Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", Tags: model.Tags{}}
+			if pdus[i], err = b.st.CreateDevice(ctx, tx, &in, false); err != nil {
+				return err
+			}
+			if err := b.st.SetPDUCircuit(ctx, tx, pdus[i], &circuit); err != nil {
+				return err
+			}
+		}
+		for i, outlet := range []string{"1", "2"} {
+			id, err := b.st.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: ids[0], Port: fmt.Sprintf("psu%d", i+1)}, B: &model.CableEnd{DeviceID: pdus[0], Port: outlet}})
+			if err != nil {
+				return err
+			}
+			cable = id
+		}
+		_, err = b.st.RecheckPowerIn(ctx, tx)
+		return err
+	})
+	b.pass(time.Minute)
+	if p := r.posts(t); len(p) != 1 || p[0].Opened != 1 || p[0].Title != "cn001: Power not redundant" {
+		t.Fatalf("%+v", p)
+	}
+	// The second cord goes to the PDU of B.
+	b.write(func(tx *sql.Tx) error {
+		c, err := b.st.GetCable(ctx, tx, cable)
+		if err != nil {
+			return err
+		}
+		in := c.CableInput
+		in.B = &model.CableEnd{DeviceID: pdus[1], Port: "1"}
+		if err := b.st.UpdateCable(ctx, tx, cable, c.Version, &in); err != nil {
+			return err
+		}
+		_, err = b.st.RecheckPowerIn(ctx, tx)
+		return err
+	})
+	b.pass(10 * time.Minute)
+	if p := r.posts(t); len(p) != 2 || p[1].Ended != 1 {
+		t.Fatalf("%+v", p)
+	}
+}
+
 // A fault that comes and goes before its message is sent is not told at all.
 func TestOverBeforeItIsTold(t *testing.T) {
 	r := newReceiver(t, nil)

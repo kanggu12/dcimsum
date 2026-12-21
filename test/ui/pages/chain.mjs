@@ -1,0 +1,113 @@
+// The chain of power: its page with what each part carries, a failure of a source with its racks on
+// the plan, the sheet of a source, the rack's and the PDU's lines, a device's feeds, a viewer's page
+// and the empty one. They are photographed on a server of their own started with the example,
+// whose machines and PDUs exist in its memory and say what they draw, so that the loads are there.
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+
+const base = "http://127.0.0.1:8749";
+const at = {};
+let cookie = null;
+
+export async function seed() {
+  const proc = spawn("./dcimsum", ["serve", "--data", "/w/chain", "--listen", "127.0.0.1:8749", "--log-level", "warn"], { cwd: "/w", stdio: "ignore" });
+  // It ends with the walk, and does not keep the walk from ending.
+  proc.unref();
+  process.on("exit", () => proc.kill());
+  for (let i = 0; ; i++) {
+    const up = await fetch(base + "/api/v1/info").then((r) => r.ok, () => false);
+    if (up) break;
+    if (i > 100) throw new Error("the server with the example did not start");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  let signed = {};
+  const send = async (method, path, body) => {
+    const r = await fetch(base + "/api/v1" + path, { method, headers: { "Content-Type": "application/json", ...signed }, body: body && JSON.stringify(body) });
+    if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
+    return r;
+  };
+  const admin = await send("POST", "/setup/admin", { code: readFileSync("/w/chain/setup-code", "utf8").trim(), username: "admin", display_name: "Admin", password: "correct horse battery", locale: "en" });
+  const [name, value] = admin.headers.getSetCookie()[0].split(";")[0].split("=");
+  cookie = { name, value, url: base };
+  signed = { Cookie: `${name}=${value}`, "X-CSRF-Token": (await admin.json()).csrf };
+  await send("PUT", "/setup/install", { name: "Example", timezone: "Asia/Seoul" });
+  await send("POST", "/setup/finish", { start: "example" });
+  await send("POST", "/users", { username: "vera", display_name: "", password: "correct horse battery", role: "viewer", locale: "en" });
+  const get = async (path) => (await send("GET", path)).json();
+  // The loads come with the first readings of the example's machines and PDUs.
+  for (let i = 0; ; i++) {
+    const chain = await get("/power");
+    if (chain.nodes.filter((n) => n.level === "pdu" && n.load_w > 0).length >= 4) break;
+    if (i > 240) throw new Error("the example's PDUs said nothing of their load");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  const chain = await get("/power");
+  at.ups = chain.nodes.find((n) => n.level === "source" && n.name === "UPS-A").id;
+  at.pdu = chain.nodes.find((n) => n.level === "pdu" && n.name === "pdu-a02-a").id;
+  at.rack = chain.nodes.find((n) => n.level === "pdu" && n.name === "pdu-a02-a").rack_id;
+  at.lone = (await get("/devices?q=cn020")).items.find((d) => d.name === "cn020").id;
+}
+
+// A context of one person on that server, in the theme and language of the walk.
+async function signedIn(other, theme, locale, ko, as) {
+  const ctx = await other.context().browser().newContext({ viewport: other.viewportSize(), locale: ko ? "ko-KR" : "en-US", colorScheme: theme, timezoneId: "Asia/Seoul" });
+  if (as) {
+    const r = await ctx.request.post(base + "/api/v1/auth/login", { data: { username: as, password: "correct horse battery" } });
+    if (!r.ok()) throw new Error(`login ${as}: ${r.status()}`);
+  } else {
+    await ctx.addCookies([cookie]);
+  }
+  const page = await ctx.newPage();
+  const me = await (await page.request.get(base + "/api/v1/auth/me")).json();
+  await page.request.put(base + "/api/v1/auth/prefs", {
+    headers: { "X-CSRF-Token": me.csrf, "Content-Type": "application/json", "If-Match": `"${me.user.version}"` },
+    data: { display_name: me.user.display_name, locale, theme },
+  });
+  return { ctx, page };
+}
+
+export async function run({ page: other, base: own, width, theme, locale, ko, shot }) {
+  const L = (en, k) => (ko ? k : en);
+  const { ctx, page } = await signedIn(other, theme, locale, ko);
+  const take = (name, full) => shot(name, full, page);
+  const go = async (path, ready) => {
+    await page.goto(base + path);
+    await page.locator("main h1").first().waitFor();
+    await page.locator(ready).first().waitFor();
+    await page.mouse.move(0, 0);
+  };
+  await go("/power", "main tbody tr:not(.pointer-events-none)");
+  await take("chain", true);
+  await go(`/power?fail=source:${at.ups}`, "main section svg g.cabinet");
+  await take("chain-fail", true);
+  await go("/power", "main tbody tr:not(.pointer-events-none)");
+  await page.getByRole("button", { name: L("Add source", "전원 추가") }).click();
+  await page.getByRole("dialog").waitFor();
+  await take("chain-source");
+  await page.keyboard.press("Escape");
+  await go(`/power?at=pdu:${at.pdu}`, "main tbody tr[aria-current]");
+  await page.locator("main tbody tr[aria-current]").getByRole("button", { name: L("More", "더 보기") }).click();
+  await page.getByRole("menuitem").first().click();
+  await page.getByRole("alertdialog").waitFor();
+  await take("chain-move");
+  await page.keyboard.press("Escape");
+  await go(`/racks/${at.rack}`, 'main a[href^="/power?at="]');
+  await take("chain-rack");
+  await go(`/devices/${at.pdu}`, "main dd a[href^='/power?at=']");
+  await take("chain-pdu");
+  await go(`/devices/${at.lone}/hardware#feeds`, "#feeds tbody tr");
+  await take("chain-feeds");
+  await ctx.close();
+
+  // A viewer has the page to read, with nothing to change.
+  const viewer = await signedIn(other, theme, locale, ko, "vera");
+  await viewer.page.goto(base + "/power");
+  await viewer.page.locator("main tbody tr:not(.pointer-events-none)").first().waitFor();
+  await shot("chain-viewer", false, viewer.page);
+  await viewer.ctx.close();
+
+  // The walk's own server has no chain: its page is the empty one.
+  await other.goto(own + "/power");
+  await other.locator("main .panel").first().waitFor();
+  await shot("chain-empty", false, other);
+}

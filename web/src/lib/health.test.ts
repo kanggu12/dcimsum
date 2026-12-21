@@ -45,5 +45,9 @@ describe("faults in words", () => {
     expect(faultDetail(t, "en", fault({ code: "gpu_link", subject: "GPU 2", value: 8, detail: "x16" }))).toEqual({ subject: "GPU 2", text: expect.stringContaining("x8") });
     expect(faultLine(t, "en", fault({ code: "filesystem", subject: "/scratch", value: 93, unit: "percent" }))).toBe(`${words["issue.filesystem"]}: /scratch 93%`);
     expect(faultLine(t, "en", fault({ code: "power_off" }))).toBe(words["issue.power_off"]);
+    // The faults of the chain of power name the part, and the one whose failure would put it over.
+    expect(faultLine(t, "en", fault({ code: "power.failover_over", subject: "pdu-b", value: 120, unit: "percent", detail: "UPS-A" }))).toBe(`${words["issue.power.failover_over"]}: pdu-b 120% when UPS-A fails`);
+    expect(faultLine(t, "en", fault({ code: "power.single_source", subject: "pdu-a", value: 2, detail: "pdu" }))).toBe(`${words["issue.power.single_source"]}: pdu-a all 2 cords through it`);
+    expect(issuePath(7, fault({ code: "power.single_source", subject: "pdu-a" }))).toBe("/devices/7/hardware#feeds");
   });
 });

@@ -1,0 +1,391 @@
+// The chain of power: the sources (UPSes, feeds from the utility), the panels they feed, the
+// circuits of each panel and the PDUs plugged into them, as a tree with what each part carries
+// against its rating and the most it would carry if another part failed. Picking a part shows
+// what its failure does: the devices that go dark, those left on one way, the load that moves,
+// and the racks on the plan. Under the tree, what each rack has left of its power budget. The
+// room, the failing part and the part pointed at live in the address bar, so they can be sent.
+import { useQuery } from "@tanstack/react-query";
+import { Cable, Pencil, Plus, ZapOff } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router";
+import { api, call, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Combo } from "../components/Fields";
+import { can } from "../components/Header";
+import { MoreMenu, type Action } from "../components/MoreMenu";
+import { SkButton, SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { useT } from "../i18n";
+import { kwText } from "../lib/facts";
+import { Failure } from "./chain/Failure";
+import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
+import { Carry, LoadWords, UPSWords, WorstWords, below, keyOf, treeRows, useChain, type Level, type Node, type Row } from "./chain/parts";
+
+// What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
+type Open =
+  | { form: "source"; id?: number }
+  | { form: "panel"; id?: number; source?: number }
+  | { form: "circuit"; id?: number; panel?: number }
+  | { plug: { id: number; name: string } }
+  | { move: { id: number; name: string; circuit: number | null } };
+
+const levels = ["source", "panel", "circuit", "pdu"] as const;
+
+// partOf reads a part from the address: "source:3".
+function partOf(v: string | null): { level: Level; id: number } | null {
+  const m = /^(source|panel|circuit|pdu):(\d+)$/.exec(v ?? "");
+  return m ? { level: m[1] as Level, id: Number(m[2]) } : null;
+}
+
+export default function Chain({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const operator = can(me, "operator");
+  const [params, setParams] = useSearchParams();
+  const room = Number(params.get("room")) || 0;
+  const failing = partOf(params.get("fail"));
+  const at = params.get("at") ?? "";
+  // The whole chain says which rooms have one; a room's own is asked when one is picked.
+  const whole = useChain(0);
+  const mine = useChain(room, 0, room > 0);
+  const q = room ? mine : whole;
+  const data = q.data;
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const [open, setOpen] = useState<Open | null>(null);
+  const arrive = useArrive(!!data);
+  const update = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(changes)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    setParams(next, { replace: true });
+  };
+
+  const nodes = data?.nodes ?? [];
+  const count = (l: Level) => nodes.filter((n) => n.level === l).length;
+  // The rooms there is a chain in: those of its panels and of the racks of its PDUs.
+  const roomIds = useMemo(() => new Set((whole.data?.nodes ?? []).map((n) => n.room_id).filter((x): x is number => x != null)), [whole.data]);
+  const roomName = (id: number | null | undefined) => rooms.data?.items.find((r) => r.id === id)?.name ?? "";
+  const failed = failing ? nodes.find((n) => n.level === failing.level && n.id === failing.id) : undefined;
+  // PDUs alone are no chain: they are what is plugged into one, and the page says how to begin it.
+  const nothing = !!whole.data && !whole.data.nodes.some((n) => n.level !== "pdu");
+
+  const addSource = (primary: boolean) => (
+    <button className={`btn ${primary ? "btn-primary" : ""}`} onClick={() => setOpen({ form: "source" })}>
+      <Plus size={14} /> {t("chain.add.source")}
+    </button>
+  );
+  const facts = data ? (
+    <>
+      {levels.map((l) => count(l) > 0 && <span key={l}>{t(`chain.${l}s`, { n: count(l) })}</span>)}
+      {data.one_source > 0 && (
+        <Link to="/issues?code=power.single_source" className="text-warn hover:underline">
+          {t("chain.one_source", { n: data.one_source })}
+        </Link>
+      )}
+      {data.unplugged > 0 && <span>{t("chain.unplugged", { n: data.unplugged })}</span>}
+    </>
+  ) : (
+    !q.error && <SkText w={260} />
+  );
+  return (
+    <>
+      <PageHead
+        title={t("chain.title")}
+        facts={!nothing && facts}
+        // With nothing yet the empty page has the button itself.
+        actions={
+          operator &&
+          (!whole.data ? (
+            !whole.error && (
+              <>
+                <SkButton w={112} />
+                <SkButton w={112} />
+              </>
+            )
+          ) : (
+            !nothing && (
+              <>
+                <button className="btn" onClick={() => setOpen({ form: "panel" })}>
+                  <Plus size={14} /> {t("chain.add.panel")}
+                </button>
+                {addSource(true)}
+              </>
+            )
+          ))
+        }
+      />
+      {q.error && !data ? (
+        <ErrorNote error={q.error} retry={() => q.refetch()} />
+      ) : nothing ? (
+        <div className="panel">
+          <Empty
+            title={
+              <span className="flex flex-col items-center gap-1.5">
+                <span className="text-ink">{t("chain.none")}</span>
+                <span className="max-w-[560px] text-balance">{t(operator ? "chain.none.body" : "chain.none.viewer")}</span>
+              </span>
+            }
+            action={operator ? addSource(true) : undefined}
+          />
+        </div>
+      ) : (
+        <>
+          {roomIds.size > 1 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <div className="min-w-0 flex-1 sm:w-[240px] sm:flex-none">
+                <Combo<number>
+                  label={t("chain.room")}
+                  value={room}
+                  onChange={(v) => update({ room: v ? String(v) : null, fail: null })}
+                  options={[{ value: 0, label: t("chain.room.all") }, ...[...roomIds].map((id) => ({ value: id, label: roomName(id) || String(id), text: roomName(id) }))]}
+                />
+              </div>
+            </div>
+          )}
+          {failing && (failed || !data) && <Failure level={failing.level} id={failing.id} name={failed?.name ?? ""} onClose={() => update({ fail: null })} />}
+          <Tree
+            data={data}
+            arrive={arrive}
+            operator={operator}
+            failing={failing}
+            at={at}
+            roomName={roomName}
+            onFail={(n) => update({ fail: failing?.level === n.level && failing.id === n.id ? null : keyOf(n.level, n.id), at: null })}
+            onOpen={setOpen}
+            empty={room > 0 && data?.nodes.length === 0}
+          />
+          <Racks data={data} many={!room && roomIds.size > 1} />
+        </>
+      )}
+      {open && "form" in open && open.form === "source" && <SourceForm id={open.id} onClose={() => setOpen(null)} />}
+      {open && "form" in open && open.form === "panel" && <PanelForm id={open.id} source={open.source} room={room || undefined} onClose={() => setOpen(null)} />}
+      {open && "form" in open && open.form === "circuit" && <CircuitForm id={open.id} panel={open.panel} onClose={() => setOpen(null)} />}
+      {open && "plug" in open && <PlugDialog circuit={open.plug} onClose={() => setOpen(null)} />}
+      {open && "move" in open && <MoveDialog pdu={open.move} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+// The columns of the tree, from the narrowest window up: the name and the buttons always, the
+// load from a tablet, the side, place and devices from a laptop, what another failure would do
+// from a wide one.
+const cols = { side: "hidden md:table-cell", where: "hidden lg:table-cell", load: "hidden sm:table-cell", worst: "hidden xl:table-cell", devices: "hidden lg:table-cell num" };
+
+function Tree({
+  data,
+  arrive,
+  operator,
+  failing,
+  at,
+  roomName,
+  onFail,
+  onOpen,
+  empty,
+}: {
+  data?: S["PowerChain"];
+  arrive: string;
+  operator: boolean;
+  failing: { level: Level; id: number } | null;
+  at: string;
+  roomName: (id: number | null | undefined) => string;
+  onFail: (n: Node) => void;
+  onOpen: (o: Open) => void;
+  empty: boolean;
+}) {
+  const { t } = useT();
+  const tree = useMemo(() => treeRows(data?.nodes ?? []), [data]);
+  // What goes with the failing part: it and every part under it.
+  const gone = useMemo(() => (failing && data ? below(data.nodes, failing.level, failing.id) : new Set<string>()), [failing, data]);
+  const group = (title: string, rows: Row[]) =>
+    rows.length > 0 && (
+      <>
+        <tr className="pointer-events-none">
+          <td colSpan={7} className="text-ink-3">
+            {title}
+          </td>
+        </tr>
+        {rows.map((r) => line(r))}
+      </>
+    );
+  const line = (r: Row) => (
+    <Line key={keyOf(r.node.level, r.node.id)} row={r} operator={operator} gone={gone.has(keyOf(r.node.level, r.node.id))} chosen={!!failing && failing.level === r.node.level && failing.id === r.node.id} pointed={at === keyOf(r.node.level, r.node.id)} roomName={roomName} onFail={onFail} onOpen={onOpen} />
+  );
+  return (
+    <section className="panel mb-4 overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t("chain.col.name")}</th>
+              <th className={cols.side}>{t("chain.col.side")}</th>
+              <th className={cols.where}>{t("chain.col.where")}</th>
+              <th className={cols.load}>{t("chain.col.load")}</th>
+              <th className={cols.worst}>{t("chain.col.worst")}</th>
+              <th className={`${cols.devices} text-right`}>{t("chain.col.devices")}</th>
+              <th className="w-0" />
+            </tr>
+          </thead>
+          <tbody className={arrive}>
+            {!data && <SkeletonRows rows={8} cols={["", cols.side, cols.where, cols.load, cols.worst, cols.devices, { w: 0 }]} />}
+            {tree.rows.map((r) => line(r))}
+            {group(t("chain.no_source"), tree.loosePanels)}
+            {group(t("chain.unplugged.group"), tree.loosePDUs)}
+          </tbody>
+        </table>
+      </div>
+      {empty && <p className="px-5 py-8 text-center text-ink-2">{t("chain.none.room")}</p>}
+    </section>
+  );
+}
+
+// Line is one part of the tree, set in by how deep it stands.
+function Line({
+  row: { node: n, depth },
+  operator,
+  gone,
+  chosen,
+  pointed,
+  roomName,
+  onFail,
+  onOpen,
+}: {
+  row: Row;
+  operator: boolean;
+  gone: boolean;
+  chosen: boolean;
+  pointed: boolean;
+  roomName: (id: number | null | undefined) => string;
+  onFail: (n: Node) => void;
+  onOpen: (o: Open) => void;
+}) {
+  const { t } = useT();
+  const self = useRef<HTMLTableRowElement>(null);
+  // A part pointed at from a rack or a PDU is brought into sight once.
+  useEffect(() => {
+    if (pointed) self.current?.scrollIntoView({ block: "center" });
+  }, [pointed]);
+  const actions: Action[] = [];
+  if (operator) {
+    if (n.level === "source") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "source", id: n.id }) }, { label: t("chain.add.panel_of", { name: n.name }), icon: Plus, run: () => onOpen({ form: "panel", source: n.id }) });
+    if (n.level === "panel") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "panel", id: n.id }) }, { label: t("chain.add.circuit_of", { name: n.name }), icon: Plus, run: () => onOpen({ form: "circuit", panel: n.id }) });
+    if (n.level === "circuit") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "circuit", id: n.id }) }, { label: t("chain.plug_of", { name: n.name }), icon: Plus, run: () => onOpen({ plug: { id: n.id, name: n.name } }) });
+    if (n.level === "pdu") actions.push({ label: t("chain.move_of", { name: n.name }), icon: Cable, run: () => onOpen({ move: { id: n.id, name: n.name, circuit: n.parent_id ?? null } }) });
+  }
+  const name: ReactNode =
+    n.level === "pdu" ? (
+      <Link to={`/devices/${n.id}`} className="hover:underline">
+        {n.name}
+      </Link>
+    ) : (
+      n.name
+    );
+  const where = n.level === "panel" ? roomName(n.room_id) : n.level === "pdu" && n.rack_id ? <Link to={`/racks/${n.rack_id}`} className="mono hover:underline">{n.rack_name}</Link> : null;
+  return (
+    <tr ref={self} className={`${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
+      <td className="max-md:py-2">
+        {/* 20 px a level: as far as a level's word is wide in the narrowest language. */}
+        <span className="flex min-w-0 items-baseline gap-2" style={{ paddingLeft: depth * 20 }}>
+          {gone && <span className="dot dot-bad flex-none self-center" title={t("chain.fail.legend.dark")} />}
+          <span className="w-14 flex-none text-xs text-ink-3">{t(`chain.level.${n.level}`)}</span>
+          <span className={`min-w-0 [overflow-wrap:anywhere] ${n.level === "source" ? "font-semibold" : "font-medium"}`}>{name}</span>
+          {n.level === "source" && n.side && <span className="tag md:hidden">{n.side}</span>}
+        </span>
+        {n.ups && (
+          <span className="mt-0.5 flex text-xs" style={{ paddingLeft: depth * 20 + 64 }}>
+            <UPSWords ups={n.ups} />
+          </span>
+        )}
+        {/* Under the name where the window has no column for the load. */}
+        <span className="mt-0.5 flex text-xs text-ink-2 sm:hidden" style={{ paddingLeft: depth * 20 + 64 }}>
+          <LoadWords load={n.load_w} rated={n.rated_w} />
+        </span>
+      </td>
+      <td className={cols.side}>{n.side}</td>
+      <td className={`${cols.where} text-ink-2`}>{where}</td>
+      <td className={cols.load}>
+        <span className="flex items-center gap-3" title={n.measured ? t("chain.measured") : t("chain.read", { read: n.read, n: n.devices })}>
+          <span className="w-[120px] flex-none">{n.rated_w ? <Carry load={n.load_w} rated={n.rated_w} worst={n.worst_w} /> : <span className="text-xs text-ink-3">{t("chain.rated.none")}</span>}</span>
+          <LoadWords load={n.load_w} rated={n.rated_w} />
+        </span>
+      </td>
+      <td className={cols.worst}>
+        <WorstWords node={n} />
+      </td>
+      <td className={`${cols.devices} text-right tabular-nums`}>{n.devices}</td>
+      <td className="w-0">
+        <span className="flex items-center justify-end gap-1.5">
+          <button
+            className={`btn btn-sm btn-icon ${chosen ? "!bg-[var(--press)]" : ""}`}
+            onClick={() => onFail(n)}
+            aria-pressed={chosen}
+            aria-label={t("chain.fail_of", { name: n.name })}
+            title={t("chain.fail_of", { name: n.name })}
+          >
+            <ZapOff size={14} />
+          </button>
+          {actions.length > 0 && <MoreMenu bare label={t("chain.more")} actions={actions} className="btn-sm btn-icon" />}
+        </span>
+      </td>
+    </tr>
+  );
+}
+
+// Racks is what each rack draws against its power budget and what is left, the least left first.
+function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
+  const { t, locale } = useT();
+  const racks = useMemo(
+    () =>
+      [...(data?.racks ?? [])]
+        .filter((r) => r.budget_w != null || r.load_w != null)
+        .sort((a, b) => (a.left_w ?? Infinity) - (b.left_w ?? Infinity) || a.rack_name.localeCompare(b.rack_name, undefined, { numeric: true })),
+    [data],
+  );
+  if (data && racks.length === 0) return null;
+  return (
+    <section className="panel overflow-hidden">
+      <div className="pane-head">
+        <h2>{t("chain.racks")}</h2>
+      </div>
+      <div className="max-h-[560px] overflow-auto border-t border-line">
+        <table className="table">
+          <thead>
+            <tr>
+              <th>{t("chain.racks.col.rack")}</th>
+              {many && <th className="hidden md:table-cell">{t("chain.room")}</th>}
+              <th className="hidden sm:table-cell">{t("chain.racks.col.use")}</th>
+              <th className="text-right">{t("chain.racks.col.left")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {!data && <SkeletonRows rows={4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "num"]} />}
+            {racks.map((r) => (
+              <tr key={r.rack_id}>
+                <td>
+                  <Link to={`/racks/${r.rack_id}`} className="mono hover:underline">
+                    {r.rack_name}
+                  </Link>
+                </td>
+                {many && <td className="hidden text-ink-2 md:table-cell">{r.room_name}</td>}
+                <td className="hidden sm:table-cell">
+                  <span className="flex items-center gap-3" title={t("chain.racks.read", { n: r.read })}>
+                    <span className="w-[120px] flex-none">{r.budget_w ? <Carry load={r.load_w ?? 0} rated={r.budget_w} /> : <span className="text-xs text-ink-3">{t("chain.racks.no_budget")}</span>}</span>
+                    {r.load_w != null ? <LoadWords load={r.load_w} rated={r.budget_w} /> : <span className="text-ink-3">{t("chain.racks.unread")}</span>}
+                  </span>
+                </td>
+                <td className={`text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "text-bad" : ""}`}>
+                  {r.left_w == null ? (
+                    <span className="text-ink-3">{t("chain.racks.no_budget")}</span>
+                  ) : r.left_w < 0 ? (
+                    t("chain.racks.over", { kw: kwText(locale, -r.left_w) })
+                  ) : (
+                    t("chain.racks.left", { kw: kwText(locale, r.left_w) })
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

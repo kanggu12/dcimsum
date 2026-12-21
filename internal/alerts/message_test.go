@@ -87,6 +87,25 @@ func TestOneFaultInWords(t *testing.T) {
 			t.Errorf("%s: %q\n%s", lang, w.Title, got)
 		}
 	}
+	// The faults of the chain of power name the part and, for a load, the part whose failure would
+	// put it over.
+	over := fault(6, "pdu-b", "B03", "power.failover_over", "warning")
+	over.Subject, over.Value, over.Unit, over.Detail = "pdu-b", ptr(120.0), "percent", "UPS-A"
+	one := fault(7, "on-a", "B03", "power.single_source", "warning")
+	one.Subject, one.Value, one.Detail = "pdu-a", ptr(2.0), "pdu"
+	m = Message{Event: "issues", Site: "Lab", OpenedCount: 2, Opened: []Fault{over, one}}
+	for lang, want := range map[string][]string{
+		"en": {"Over rating if a feed fails, pdu-b 120% when UPS-A fails", "Power not redundant, pdu-a all 2 cords through it"},
+		"ko": {"한쪽 전원 장애 시 정격 초과, pdu-b UPS-A 장애 시 120%", "전원 이중화 안 됨, pdu-a 전원선 2개 모두 이곳을 거침"},
+	} {
+		words := m.words(lang, time.UTC)
+		got := words.plainText()
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: %q not in\n%s", lang, w, got)
+			}
+		}
+	}
 	// Over: from when to when, with the day once.
 	f.EndedAt = ptr(at + 3_600_000)
 	m = Message{Event: "issues", Site: "Lab", EndedCount: 1, Ended: []Fault{f}}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -48,5 +49,17 @@ func TestExampleImports(t *testing.T) {
 	}
 	if res.Counts["device"].Created != len(d.Devices) || res.Counts["cable"].Created != len(d.Cables) {
 		t.Fatalf("%+v", res.Counts)
+	}
+	// Every PDU is on a circuit of side A or B, and one server has both its cords in one PDU on
+	// purpose, for the power page to show.
+	if res.Counts["power_source"].Created != 2 || res.Counts["power_circuit"].Created != 12 || res.Counts["pdu_circuit"].Created != 12 {
+		t.Fatalf("%+v", res.Counts)
+	}
+	if _, err := s.RecheckPower(ctx); err != nil {
+		t.Fatal(err)
+	}
+	issues, _, err := s.ListIssues(ctx, s.Read(), store.IssueFilter{Code: health.PowerSingleSource})
+	if err != nil || len(issues) != 1 || issues[0].DeviceName != "cn020" || issues[0].Subject != "pdu-a02-a" {
+		t.Fatalf("%+v %v", issues, err)
 	}
 }

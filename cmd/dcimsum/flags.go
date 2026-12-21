@@ -81,6 +81,13 @@ var synopsis = map[string]string{
 	"dcimsum set":                  "NAME... | --rack R",
 	"dcimsum copy-rack":            "NAME NEW",
 	"dcimsum pdu":                  "NAME",
+	"dcimsum power-chain show":     "",
+	"dcimsum power-chain fail":     "source|panel|circuit|pdu NAME",
+	"dcimsum power-chain feeds":    "DEVICE",
+	"dcimsum power-chain add":      "source|panel|circuit NAME",
+	"dcimsum power-chain set":      "source|panel|circuit NAME",
+	"dcimsum power-chain remove":   "source|panel|circuit NAME",
+	"dcimsum power-chain plug":     "PDU CIRCUIT | PDU --out",
 	"dcimsum alerts test":          "CHANNEL",
 	"dcimsum alerts log":           "[CHANNEL]",
 	"dcimsum alerts resend":        "ID",
@@ -129,6 +136,13 @@ the service. Run again, it takes over what is new: this program after an update,
 flags given now. The settings not named stay as they are, and one given empty, as in
 --public-url "", goes back to its default.`,
 	"dcimsum service remove": `Stops the service and takes it out of systemd. The data, the user and the program stay.`,
+	"dcimsum power-chain add": `A panel is NAME, or ROOM/NAME where two rooms have one of that name; a circuit is added as
+PANEL/NAME. Each flag is for the parts it names:
+
+  dcimsum power-chain add source UPS-A --side A --rated 120000
+  dcimsum power-chain add panel PP-A1 --room "Hall A" --source UPS-A --volts 400 --amps 160
+  dcimsum power-chain add circuit PP-A1/A1-01 --breaker 1 --volts 230 --amps 32`,
+	"dcimsum power-chain set": `Changes only what a flag is given for. A circuit is PANEL/NAME, or NAME alone when no other has it.`,
 	"dcimsum setup": `Sets a new server up: the name of the installation, its time zone, the first admin, and
 whether it starts with the example data center. On a terminal it asks for what no flag says.
 In a script it takes the password from standard input and asks nothing:

@@ -13,6 +13,7 @@ import { Meter } from "../../components/Front";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { withUnit } from "../../lib/facts";
+import { PDUWay } from "../chain/parts";
 import { Since, useDevice } from "./parts";
 
 export function Outlets() {
@@ -83,6 +84,8 @@ function Load({ load }: { load: S["PDULoad"] }) {
             <span className="text-ink-3">{t("pdu.rated.none")}</span>
           )}
         </dd>
+        {/* The circuit it is plugged into, and the panel and source above it. */}
+        <PDUWay device={d} />
         {/* What the PDU measures is what it carries now; the sum of its devices is then one to hold
             against it, as a device nobody put on record shows in the difference. */}
         {load.measured_w != null &&

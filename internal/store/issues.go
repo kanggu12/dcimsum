@@ -251,7 +251,13 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	in.Nodes = nodes[deviceID]
 	open := map[string]openIssue{}
-	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, unit, detail FROM issues WHERE device_id = ? AND closed_at IS NULL", deviceID)
+	// The faults of the chain of power are found from all of it at once (RecheckPower), and stay as
+	// they are here.
+	args = []any{deviceID}
+	for _, c := range health.ChainCodes {
+		args = append(args, c)
+	}
+	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, unit, detail FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ChainCodes))+")", args...)
 	if err != nil {
 		return err
 	}

@@ -4285,8 +4285,8 @@
     "port": "PSU2"
    },
    "b": {
-    "device": "pdu-a02-b",
-    "port": "10"
+    "device": "pdu-a02-a",
+    "port": "12"
    }
   },
   {
@@ -4351,88 +4351,196 @@
    "description": "Kept free for the load balancer"
   }
  ],
- "models": [
+ "power_sources": [
   {
-   "manufacturer": "Example Systems",
-   "model": "EX-1100",
-   "end_of_sale": "2023-12-31",
-   "end_of_support": "2026-06-30"
+   "name": "UPS-A",
+   "side": "A",
+   "rated_w": 120000,
+   "description": "The A side of Hall A"
   },
   {
-   "manufacturer": "Example Networks",
-   "model": "EN-2400",
-   "end_of_sale": "2025-03-31",
-   "end_of_support": "2028-03-31"
-  },
-  {
-   "manufacturer": "Example Storage",
-   "model": "EX-S60",
-   "end_of_sale": "2026-09-30",
-   "end_of_support": "2029-09-30"
+   "name": "UPS-B",
+   "side": "B",
+   "rated_w": 120000,
+   "description": "The B side of Hall A"
   }
  ],
- "spares": [
+ "power_panels": [
   {
    "site": "Example campus",
    "room": "Hall A",
-   "name": "Power supply 1600 W",
-   "manufacturer": "Example Systems",
-   "part_number": "EX-PSU-1600",
-   "quantity": 4,
-   "minimum": 2,
-   "location": "Cabinet S1, shelf 2"
-  },
-  {
-   "site": "Example campus",
-   "room": "Hall A",
-   "name": "Memory 64 GB DDR5",
-   "manufacturer": "Example Systems",
-   "part_number": "EX-MEM-64G5",
-   "quantity": 12,
-   "minimum": 8,
-   "location": "Cabinet S1, shelf 1"
+   "name": "PP-A1",
+   "source": "UPS-A",
+   "volts": 400,
+   "amps": 160,
+   "phases": 3
   },
   {
    "site": "Example campus",
    "room": "Hall A",
-   "name": "NVMe drive 3.84 TB",
-   "manufacturer": "Example Storage",
-   "part_number": "EX-NV-3T8",
-   "quantity": 1,
-   "minimum": 4,
-   "location": "Cabinet S1, shelf 3",
-   "description": "For the storage nodes"
+   "name": "PP-B1",
+   "source": "UPS-B",
+   "volts": 400,
+   "amps": 160,
+   "phases": 3
+  }
+ ],
+ "power_circuits": [
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-A1",
+   "name": "A1-01",
+   "breaker": "1",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a01-a"
+   ]
   },
   {
    "site": "Example campus",
    "room": "Hall A",
-   "name": "QSFP28 100G SR4",
-   "manufacturer": "Example Networks",
-   "part_number": "EN-QSFP-100SR4",
-   "quantity": 10,
-   "minimum": 6,
-   "location": "Cabinet S2, drawer 1"
+   "panel": "PP-A1",
+   "name": "A1-02",
+   "breaker": "2",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a02-a"
+   ]
   },
   {
    "site": "Example campus",
-   "room": "Hall B",
-   "name": "SFP+ 10G SR",
-   "manufacturer": "Example Networks",
-   "part_number": "EN-SFP-10SR",
-   "quantity": 6,
-   "minimum": 4,
-   "location": "Shelf by the door"
+   "room": "Hall A",
+   "panel": "PP-A1",
+   "name": "A1-03",
+   "breaker": "3",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a03-a"
+   ]
   },
   {
    "site": "Example campus",
-   "room": "Hall B",
-   "name": "Fan module",
-   "manufacturer": "Example Networks",
-   "part_number": "EN-6400-FAN",
-   "quantity": 2,
-   "minimum": 1,
-   "location": "Shelf by the door",
-   "description": "For the spine switches"
+   "room": "Hall A",
+   "panel": "PP-A1",
+   "name": "A1-04",
+   "breaker": "4",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a04-a"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-A1",
+   "name": "A1-05",
+   "breaker": "5",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a05-a"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-A1",
+   "name": "A1-06",
+   "breaker": "6",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a06-a"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-B1",
+   "name": "B1-01",
+   "breaker": "1",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a01-b"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-B1",
+   "name": "B1-02",
+   "breaker": "2",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a02-b"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-B1",
+   "name": "B1-03",
+   "breaker": "3",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a03-b"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-B1",
+   "name": "B1-04",
+   "breaker": "4",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a04-b"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-B1",
+   "name": "B1-05",
+   "breaker": "5",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a05-b"
+   ]
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "panel": "PP-B1",
+   "name": "B1-06",
+   "breaker": "6",
+   "volts": 230,
+   "amps": 32,
+   "phases": 1,
+   "pdus": [
+    "pdu-a06-b"
+   ]
   }
  ]
 }
