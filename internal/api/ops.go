@@ -19,9 +19,9 @@ import (
 
 // OrderOptions are the parts of an order that are not for the BMC.
 type OrderOptions struct {
-	Drain        bool   `json:"drain,omitempty" doc:"For shutdown, restart, force_off and force_restart: first take the device's nodes out of work in the clusters that let dcimsum do so (a drain in Slurm, a cordon and the eviction of its pods in Kubernetes), and switch it only once they run nothing more. A node that still runs work after drain_wait_min fails the order with not_empty, and nothing is switched."`
+	Drain        bool   `json:"drain,omitempty" doc:"For shutdown, restart, force_off and force_restart: first take the device's nodes out of work in the clusters that let dcimsum do so (a drain in Slurm, a cordon and the eviction of its pods in Kubernetes), and switch it only once they run nothing more. A node that still runs work after drain_wait_min fails the order with not_empty, and nothing is switched. Not with via outlet: one outlet is the PDU's, which is a node of no cluster."`
 	DrainWaitMin int    `json:"drain_wait_min,omitempty" minimum:"1" maximum:"1440" doc:"With drain: how many minutes to wait for the nodes to empty. 60 when not given."`
-	PutBack      bool   `json:"put_back,omitempty" doc:"For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out."`
+	PutBack      bool   `json:"put_back,omitempty" doc:"For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out. Not with via outlet."`
 	Via          string `json:"via,omitempty" enum:"bmc,outlets,outlet" doc:"How the order reaches the devices. bmc, the default: through each device's BMC. outlets: through every PDU outlet that a power cable of the device goes to, switched over SNMP with the PDU's credential for switching outlets (snmp_write); for on, force_off and force_restart, which a PDU carries out as off and on again after its own wait. outlet: one outlet of one PDU, named in outlet; device_ids is then that PDU alone."`
 	Outlet       string `json:"outlet,omitempty" maxLength:"64" doc:"For via outlet: the outlet, as the PDU's port is named."`
 }
@@ -39,6 +39,12 @@ func (o OrderOptions) check(action string, devices int) (model.PowerOptions, err
 		}
 		if o.Via == model.ViaOutlet && strings.TrimSpace(o.Outlet) == "" {
 			return out, fieldProblem("outlet", "required", "Say which outlet of the PDU.")
+		}
+		// One outlet's order is the PDU's, which is a node of no cluster: drain would look at the
+		// PDU, find nothing, and cut the outlet of a node that still runs work.
+		if o.Via == model.ViaOutlet && (o.Drain || o.PutBack) {
+			field := map[bool]string{true: "drain", false: "put_back"}[o.Drain]
+			return out, fieldProblem(field, "invalid", "One outlet of a PDU is switched without taking any node out of work or putting one back. To drain a device first, order the device itself through its outlets (via outlets).")
 		}
 		out.Via = o.Via
 	}

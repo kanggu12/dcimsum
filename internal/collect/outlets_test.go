@@ -372,6 +372,22 @@ func TestOneOutlet(t *testing.T) {
 	if _, err := e.m.Power(e.ctx, []int64{e.pduA, e.pduB}, o, nil, "kim", nil); err == nil {
 		t.Error("one outlet of two PDUs was taken")
 	}
+	// Drain or put back with one outlet: the PDU has no nodes, and the device in the outlet would
+	// be cut while it runs work. Nothing is switched.
+	for _, opt := range []model.PowerOptions{
+		{Via: model.ViaOutlet, Outlet: "3", Drain: true, DrainWait: 60},
+		{Via: model.ViaOutlet, Outlet: "3", PutBack: true},
+	} {
+		action := map[bool]string{true: OrderForceOff, false: OrderForceRestart}[opt.Drain]
+		job := e.start(Order{Action: action, Options: opt}, e.pduA)
+		e.wait(job)
+		if a := e.actions(job)["pdu-a"]; a.State != PowerFailed || a.ErrorClass != NotConfigured || a.SentAt != nil || !strings.Contains(a.ErrorDetail, "order the device itself") {
+			t.Errorf("%+v: %+v", opt, a)
+		}
+	}
+	if e.p.state["192.0.2.41/3"] != "on" {
+		t.Error("outlet 3 was switched")
+	}
 	// Whether outlets can be switched, from the record.
 	list, err := e.s.PowerOutlets(e.ctx, e.s.Read(), []int64{dev})
 	if err != nil || len(list) != 1 {

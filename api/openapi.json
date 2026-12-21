@@ -9506,7 +9506,7 @@
             "type": "array"
           },
           "drain": {
-            "description": "For shutdown, restart, force_off and force_restart: first take the device's nodes out of work in the clusters that let dcimsum do so (a drain in Slurm, a cordon and the eviction of its pods in Kubernetes), and switch it only once they run nothing more. A node that still runs work after drain_wait_min fails the order with not_empty, and nothing is switched.",
+            "description": "For shutdown, restart, force_off and force_restart: first take the device's nodes out of work in the clusters that let dcimsum do so (a drain in Slurm, a cordon and the eviction of its pods in Kubernetes), and switch it only once they run nothing more. A node that still runs work after drain_wait_min fails the order with not_empty, and nothing is switched. Not with via outlet: one outlet is the PDU's, which is a node of no cluster.",
             "type": "boolean"
           },
           "drain_wait_min": {
@@ -9522,7 +9522,7 @@
             "type": "string"
           },
           "put_back": {
-            "description": "For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out.",
+            "description": "For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out. Not with via outlet.",
             "type": "boolean"
           },
           "via": {

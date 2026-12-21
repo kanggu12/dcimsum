@@ -47,6 +47,11 @@ func (f wayFlags) add(b map[string]any, devs []mounted) error {
 	if len(devs) != 1 {
 		return errors.New("--outlet is an outlet of one PDU: name that PDU alone")
 	}
+	// The order is the PDU's, which is a node of no cluster: the device in the outlet would not be
+	// drained.
+	if b["drain"] == true || b["put_back"] == true {
+		return errors.New("--outlet switches one outlet without taking any node out of work or putting one back: to drain a device first, name the device with --outlets")
+	}
 	b["via"], b["outlet"] = "outlet", strings.TrimSpace(*f.outlet)
 	return nil
 }

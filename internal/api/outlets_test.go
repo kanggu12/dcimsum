@@ -61,6 +61,17 @@ func TestOutletOrdersAPI(t *testing.T) {
 	} {
 		a.do("POST", "/power", bad).want(t, 422)
 	}
+	// One outlet of a PDU drains nothing: the PDU is a node of no cluster, and the device in the
+	// outlet is not looked for. The answer says to order the device itself.
+	for field, bad := range map[string]map[string]any{
+		"drain":    {"device_ids": []any{pdu}, "action": "force_off", "via": "outlet", "outlet": "3", "drain": true},
+		"put_back": {"device_ids": []any{pdu}, "action": "force_restart", "via": "outlet", "outlet": "3", "put_back": true},
+	} {
+		r := a.do("POST", "/power", bad).want(t, 422)
+		if !strings.Contains(string(r.raw), `"`+field+`"`) || !strings.Contains(string(r.raw), "via outlets") {
+			t.Errorf("%s with one outlet: %s", field, r.raw)
+		}
+	}
 	if bmcs.last != nil {
 		t.Fatalf("an order went out: %+v", bmcs.last)
 	}

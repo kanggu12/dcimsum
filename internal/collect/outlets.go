@@ -383,6 +383,12 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 	if order == "" {
 		return fail(Errorf(Unsupported, "an outlet is switched on, off, or off and on again; it takes no other order")), nil, nil
 	}
+	// One outlet's order is the PDU's, a node of no cluster: a drain would find nothing to take
+	// out of work and cut a node that still runs. The API refuses it; this is the same rule where
+	// the outlet is switched.
+	if a.Via == model.ViaOutlet && (a.Drain || a.PutBack) {
+		return fail(Errorf(NotConfigured, "one outlet of a PDU is switched without taking nodes out of work or putting them back: order the device itself through its outlets to drain it first; nothing was switched")), nil, nil
+	}
 	d, err := m.store.GetDevice(ctx, m.store.Read(), a.DeviceID)
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) {

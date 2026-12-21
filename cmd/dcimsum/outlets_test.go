@@ -40,10 +40,16 @@ func TestOutletCommands(t *testing.T) {
 		{"power", "restart", "leaf-a01", "--outlets"},
 		{"power", "force-off", "leaf-a01", "--outlets", "--outlet", "1"},
 		{"power", "force-off", "pdu-a01-a", "pdu-a01-b", "--outlet", "1"},
+		{"power", "force-off", "pdu-a01-a", "--outlet", "1", "--drain"},
+		{"power", "force-restart", "pdu-a01-a", "--outlet", "1", "--put-back"},
 	} {
 		if _, errs, code := cli(t, "", args...); code != 1 || !strings.HasPrefix(errs, "dcimsum: ") || strings.Contains(errs, "Go on?") {
 			t.Errorf("%v: %d %s", args, code, errs)
 		}
+	}
+	// One outlet with drain says how to drain the device in it.
+	if _, errs, _ := cli(t, "", "power", "force-off", "pdu-a01-a", "--outlet", "1", "--drain"); !strings.Contains(errs, "name the device with --outlets") {
+		t.Errorf("--outlet --drain: %s", errs)
 	}
 
 	// The outlets are said before it asks, and no answer switches nothing.
