@@ -10,29 +10,30 @@ import { Segmented } from "./Fields";
 import { Confirm } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
 import { useGive } from "./Power";
+import { lookupOf, type Lookup, type Named } from "./PowerNodes";
+import { outletOrders, type Via } from "./powerWay";
 import { Power, PowerOff, RotateCcw } from "lucide-react";
 
 type Outlet = S["PowerOutlet"];
 type Action = S["PowerAction"]["action"];
-export type Via = "bmc" | "outlets";
-
-// The orders that outlets take: an outlet cannot ask an operating system to shut down.
-export const outletOrders = new Set<Action>(["on", "force_off", "force_restart"]);
+// The orders that outlets take, and the two ways, are with what decides the way (powerWay.ts).
+export { outletOrders, type Via };
 
 // How many outlets the dialog names; the rest are counted.
 const NAMED = 8;
 
-// usePowerOutlets are the outlets of the devices. The menu asks for them already, as it offers the
+// useOutletsLookup is the outlets of the devices. The menu asks for them already, as it offers the
 // order to devices without a BMC that have them.
-export function usePowerOutlets(devices: S["Device"][], enabled = true) {
+export function useOutletsLookup(devices: Named[], enabled = true): Lookup<Outlet> {
   const ids = devices.map((d) => d.id);
+  const on = enabled && ids.length > 0;
   const q = useQuery({
     queryKey: ["power", "outlets", ids],
     queryFn: () => call(api.POST("/power/outlets", { body: { device_ids: ids } })),
-    enabled: enabled && ids.length > 0,
+    enabled: on,
     staleTime: 15_000,
   });
-  return q.data?.items;
+  return lookupOf(q, on);
 }
 
 // ViaChoice is the choice between the BMC and the outlets, where both can carry the order out.
@@ -53,7 +54,7 @@ export function ViaChoice({ value, onChange }: { value: Via; onChange: (v: Via) 
 
 // OutletList names the outlets an order switches, each with its state as its PDU said it last, and
 // says of those it cannot switch why.
-export function OutletList({ devices, outlets }: { devices: S["Device"][]; outlets: Outlet[] }) {
+export function OutletList({ devices, outlets }: { devices: Named[]; outlets: Outlet[] }) {
   const { t } = useT();
   if (outlets.length === 0) return null;
   const several = devices.length > 1;

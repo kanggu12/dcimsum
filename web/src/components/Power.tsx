@@ -7,10 +7,11 @@ import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { ago, useT } from "../i18n";
-import { Confirm, useToast } from "./Layer";
+import { Confirm, Dialog, useToast } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
-import { DrainChoice, InClusters, drainBody, minutesOk, usePowerNodes, type Drain } from "./PowerNodes";
-import { OutletList, outletOrders, usePowerOutlets, ViaChoice, type Via } from "./PowerOutlets";
+import { againKey, DrainChoice, InClusters, LookupLine, drainBody, lookupOf, minutesOk, useNodesLookup, type Drain, type Lookup, type Named } from "./PowerNodes";
+import { OutletList, useOutletsLookup, ViaChoice } from "./PowerOutlets";
+import { orderWay, outletOrders, type Via } from "./powerWay";
 import { hasBMC, useOrderWords } from "./PowerWords";
 import { useWatchJob } from "./Watch";
 
@@ -59,28 +60,32 @@ function useApart(several: boolean) {
 }
 
 // Orders that end the work of whoever is signed in.
-const ends = new Set<Action>(["shutdown", "restart", "force_off", "force_restart"]);
+export const ends = new Set<Action>(["shutdown", "restart", "force_off", "force_restart"]);
 
 // useSignedIn is who was signed in to the devices when they were last collected. The menu asks for
 // it already, as for the time between two starts.
-function useSignedIn(devices: S["Device"][]) {
+export function useSignedIn(devices: Named[], enabled = true): Lookup<S["SignedIn"]> {
   const ids = devices.map((d) => d.id);
+  const on = enabled && ids.length > 0;
   const q = useQuery({
     queryKey: ["power", "signed-in", ids],
     queryFn: () => call(api.POST("/power/signed-in", { body: { device_ids: ids } })),
-    enabled: ids.length > 0,
+    enabled: on,
     staleTime: 15_000,
   });
-  return q.data?.items;
+  return lookupOf(q, on);
 }
 
 // SignedIn says how many people an order would cut off, and who: for one device also that there is
-// nobody, for several which of them have someone.
-function SignedIn({ devices }: { devices: S["Device"][] }) {
+// nobody, for several which of them have someone. told is what was read of the devices; while it is
+// read, or where that failed, the line says so instead.
+export function SignedIn({ devices, told: read }: { devices: Named[]; told: Lookup<S["SignedIn"]> }) {
   const ctx = useT();
   const { t } = ctx;
-  const told = useSignedIn(devices);
-  if (!told?.length) return null;
+  if (!read.items) return <LookupLine of={read} reading={t("power.lookup.signed_in")} failed={t("power.lookup.signed_in.bad")} />;
+  // Only the devices the order reaches: the reading was of all those the dialog was opened for.
+  const told = read.items.filter((x) => devices.some((d) => d.id === x.device_id));
+  if (!told.length) return null;
   const at = (x: S["SignedIn"]) => ago(ctx, x.observed_at);
   const busy = told.filter((x) => x.users.length > 0);
   if (devices.length === 1) {
@@ -114,7 +119,7 @@ export function useGive() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const watch = useWatchJob();
-  return async (devices: S["Device"][], order: Order) => {
+  return async (devices: Named[], order: Order) => {
     const r = await call(api.POST("/power", { body: { device_ids: devices.map((d) => d.id), ...order } }));
     const one = devices.length === 1 ? devices[0] : undefined;
     // A device whose nodes are taken out of work first is followed where its steps are, and where it
@@ -138,13 +143,13 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
   const { what } = useOrderWords();
   const one = devices.length === 1 ? devices[0]! : undefined;
   const open = useOpenOrder(one?.id ?? 0, !!one);
-  const outlets = usePowerOutlets(devices);
+  const outlets = useOutletsLookup(devices).items;
   const corded = new Set((outlets ?? []).map((o) => o.device_id));
   const able = devices.filter((d) => hasBMC(d) || corded.has(d.id));
   const bmcs = able.some(hasBMC);
   useApart(able.length > 1);
   useSignedIn(able);
-  usePowerNodes(able);
+  useNodesLookup(able);
   // One device without a BMC and with no outlet on record has nothing to offer: no button.
   if (one && !hasBMC(one) && able.length === 0) return null;
   return (
@@ -161,33 +166,61 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
           .filter((m) => bmcs || outletOrders.has(m.action))
           .map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, danger: forced(m.action), run: () => setAsking(m.action) }))}
       />
-      {asking && <PowerConfirm devices={able} skipped={devices.length - able.length} action={asking} onClose={() => setAsking(null)} onDone={onDone} />}
+      {/* The dialog reads the outlets of all the devices, as the menu did: it opens with them. */}
+      {asking && <PowerConfirm devices={able} among={devices} skipped={devices.length - able.length} action={asking} onClose={() => setAsking(null)} onDone={onDone} />}
     </>
   );
 }
 
 // PowerConfirm says what will happen to which devices. Something that is forced, or done to
 // several, is not done on a slipped click: the name is typed first, or how many there are.
-// now starts with switching at once chosen, as when the nodes did not empty in time before.
-export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone, now }: { devices: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void; now?: boolean }) {
+// now starts with switching at once chosen, as when the nodes did not empty in time before, and via
+// with the way that order went. among are the devices the menu read the outlets of, which the dialog
+// reads under the same name so that it opens with them.
+export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onDone, now, via: start }: { devices: S["Device"][]; among?: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void; now?: boolean; via?: Via }) {
   const { t } = useT();
   const give = useGive();
   const apart = useApart(devices.length > 1);
   const starts = action === "on" || action === "restart" || action === "force_restart";
+  const stops = ends.has(action);
   // What the clusters say of the devices, and what to do with their nodes; taking them out of work
   // first is what is offered first, where a cluster lets dcimsum.
-  const nodes = usePowerNodes(devices, ends.has(action) || starts);
+  const nodes = useNodesLookup(devices, stops || starts);
+  const told = useSignedIn(devices, stops);
   const [drain, setDrain] = useState<Drain>({ drain: !now, minutes: "60", putBack: true });
   // Through the BMC where every device has one, through the outlets where none does; the person
-  // chooses where both can, and the devices that the way chosen cannot reach are left out.
-  const outlets = usePowerOutlets(devices, outletOrders.has(action));
-  const corded = new Set((outlets ?? []).map((o) => o.device_id));
-  const canOutlets = outletOrders.has(action) && corded.size > 0;
-  const [via, setVia] = useState<Via>(devices.some(hasBMC) || !canOutlets ? "bmc" : "outlets");
-  const chosen = via === "outlets" ? devices.filter((d) => corded.has(d.id)) : devices.filter(hasBMC);
+  // chooses where both can, and the devices that the way chosen cannot reach are left out. Until
+  // the person chooses, the way follows what has been read: the outlets may come after the dialog.
+  const read = useOutletsLookup(among ?? devices, outletOrders.has(action));
+  const outlets = read.items?.filter((o) => devices.some((d) => d.id === o.device_id));
+  const [picked, setPicked] = useState<Via | null>(start ?? null);
+  const way = orderWay(devices, action, outlets, picked, !!read.error);
+  const { via, chosen } = way;
   const n = chosen.length;
   const one = n === 1 ? chosen[0]! : undefined;
   const left = skipped + devices.length - n;
+  // The nodes of the devices the order reaches: those of a device left out go on as they are.
+  const mine = nodes.items?.filter((x) => chosen.some((d) => d.id === x.device_id));
+  const body = drainBody(mine, drain, stops, starts);
+  // A time to wait that the server does not take is said at its field, and the button waits for
+  // one it takes.
+  const badWait = !!body.drain && !minutesOk(drain);
+  // Nothing is asked for no device: while the outlets are read, or once nothing can carry the order
+  // out, the dialog says so and only closes.
+  if (!way.ask)
+    return (
+      <Dialog
+        title={t(`power.order.${action}`)}
+        onClose={onClose}
+        actions={
+          <button className="btn" onClick={onClose} autoFocus>
+            {way.reading ? t("action.cancel") : t("action.close")}
+          </button>
+        }
+      >
+        {way.reading || read.error ? <LookupLine of={read} reading={t("power.lookup.outlets")} failed={t("power.lookup.outlets.bad")} /> : <p>{t("power.no_way")}</p>}
+      </Dialog>
+    );
   const notes: ReactNode[] = [
     t(via === "outlets" ? `outlets.does_n.${action}` : `power.does.${action}`),
     n > 1 && starts && apart > 0 && via === "bmc" ? t("power.apart", { n: apart }) : "",
@@ -201,31 +234,39 @@ export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone, no
       name={one ? (forced(action) ? one.name : undefined) : String(n)}
       nameLabel={one ? undefined : t("power.type_n", { n })}
       onClose={onClose}
-      again={[drain, via]}
+      again={againKey(drain, via)}
+      // What the clusters and the sign-ins say decides what is asked: the button waits until they
+      // have answered, or the dialog says they could not be read.
+      wait={nodes.waiting || told.waiting || badWait}
       onConfirm={async () => {
-        const body = drainBody(nodes, drain, ends.has(action), starts);
-        if (body.drain && !minutesOk(drain)) throw new Error(t("ops.wait.bad"));
         await give(chosen, { action, ...body, ...(via === "outlets" ? { via } : {}) });
         onDone?.();
       }}
       body={
         <div className="flex flex-col gap-2">
-          {canOutlets && devices.some(hasBMC) && <ViaChoice value={via} onChange={setVia} />}
+          {way.choice && <ViaChoice value={via} onChange={setPicked} />}
           {n > 1 && (
             <p className="text-ink">
               {chosen.slice(0, NAMED).map((d) => d.name).join(", ")}
               {n > NAMED && <span className="text-ink-2"> {t("power.more", { n: n - NAMED })}</span>}
             </p>
           )}
-          {ends.has(action) && <SignedIn devices={chosen} />}
-          {ends.has(action) && <InClusters devices={chosen} nodes={nodes?.filter((x) => chosen.some((d) => d.id === x.device_id))} />}
+          {stops && <SignedIn devices={chosen} told={told} />}
+          <NodesRead nodes={nodes} />
+          {stops && <InClusters devices={chosen} nodes={mine} />}
           {via === "outlets" && <OutletList devices={chosen} outlets={(outlets ?? []).filter((o) => chosen.some((d) => d.id === o.device_id))} />}
           {notes.map((x, i) => (
             <p key={i}>{x}</p>
           ))}
-          <DrainChoice nodes={nodes} value={drain} onChange={setDrain} ends={ends.has(action)} starts={starts} />
+          <DrainChoice nodes={mine} value={drain} onChange={setDrain} ends={stops} starts={starts} />
         </div>
       }
     />
   );
+}
+
+// NodesRead says that the clusters are being read for the dialog, or that they could not be.
+export function NodesRead({ nodes }: { nodes: Lookup<unknown> }) {
+  const { t } = useT();
+  return <LookupLine of={nodes} reading={t("power.lookup.nodes")} failed={t("power.lookup.nodes.bad")} />;
 }

@@ -101,6 +101,24 @@ export default async function (t) {
     await t.check("server: a cycle on each PDU", steps.length === 2, JSON.stringify(steps));
   });
 
+  await t.step("several without a BMC", async () => {
+    // Two switches with no BMC and a patch panel, which neither a BMC nor an outlet can switch.
+    await api.post("/devices", { name: "leaf-pp", kind: "patch_panel" });
+    const { page } = await t.open("admin", "/devices?q=leaf-");
+    for (const n of ["leaf-a03", "leaf-a04", "leaf-pp"]) await page.locator("main tbody tr", { has: page.getByRole("link", { name: n, exact: true }) }).getByRole("checkbox").click();
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: "Force power off", exact: true }).click();
+    const ask = page.getByRole("alertdialog");
+    await ask.getByText("PDU outlets", { exact: true }).waitFor();
+    const said = await ask.innerText();
+    await t.check("several: the two switches are switched through their outlets, the patch panel left out", /Force 2 devices to power off\?/.test(said) && /leaf-a03, leaf-a04/.test(said) && !/leaf-pp/.test(said), said.replaceAll("\n", " "));
+    await ask.getByRole("textbox").fill("2");
+    const sent = page.waitForRequest((q) => q.url().endsWith("/api/v1/power") && q.method() === "POST");
+    await ask.getByRole("button", { name: "Force power off" }).click();
+    const body = JSON.parse((await sent).postData());
+    await t.check("several: the order goes to both switches through their outlets", body.device_ids.length === 2 && body.via === "outlets" && body.action === "force_off", JSON.stringify(body));
+  });
+
   await t.step("who may", async () => {
     const cord = (await outlets("leaf-a02"))[0];
     for (const who of ["vera", "otto"]) {

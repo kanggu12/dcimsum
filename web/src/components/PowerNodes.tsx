@@ -2,28 +2,69 @@
 // pods on them, and whether they take work. Where a cluster lets dcimsum, the power dialog offers to
 // take the nodes out of work first and to put them back after; the steps of an order say how that
 // went.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { api, call, type S } from "../api/client";
 import { ago, formatTime, useT } from "../i18n";
+import { useProblemText } from "./Bits";
 import { Field, Segmented, Toggle } from "./Fields";
 
 type Node = S["PowerClusterNode"];
 type Step = S["PowerStep"];
 
+// Named is what the power dialogs need of a device: its id to ask about it, its name to say it. The
+// outlet of a PDU knows no more of the device plugged into it.
+export type Named = Pick<S["Device"], "id" | "name">;
+
 // How many nodes the dialog names; the rest are counted.
 const NAMED = 8;
 
-// usePowerNodes are the nodes of the devices. The menu asks for them already, as for who is signed in,
-// so that the dialog opens with them.
-export function usePowerNodes(devices: S["Device"][], enabled = true) {
+// Lookup is what a dialog reads before it asks: the items once they are in, the error once the
+// reading failed for good, and waiting while it is neither, when the button waits too.
+export type Lookup<T> = { items?: T[]; error: unknown; waiting: boolean; retry: () => void };
+
+// lookupOf is a query as a Lookup; a reading that is not needed waits for nothing.
+export function lookupOf<T>(q: UseQueryResult<{ items: T[] }>, enabled: boolean): Lookup<T> {
+  return { items: q.data?.items, error: q.data ? null : q.error, waiting: enabled && !q.data && !q.error, retry: () => void q.refetch() };
+}
+
+// useNodesLookup is what the clusters say of the devices. The menu asks for it already, as for who
+// is signed in, so that the dialog opens with it.
+export function useNodesLookup(devices: Named[], enabled = true): Lookup<Node> {
   const ids = devices.map((d) => d.id);
+  const on = enabled && ids.length > 0;
   const q = useQuery({
     queryKey: ["power", "nodes", ids],
     queryFn: () => call(api.POST("/power/nodes", { body: { device_ids: ids } })),
-    enabled: enabled && ids.length > 0,
+    enabled: on,
     staleTime: 15_000,
   });
-  return q.data?.items;
+  return lookupOf(q, on);
+}
+
+// usePowerNodes are the nodes of the devices, where nothing waits for them.
+export const usePowerNodes = (devices: Named[], enabled = true) => useNodesLookup(devices, enabled).items;
+
+// LookupLine says that a reading is under way, or that it failed and why, with a way to try again;
+// nothing once it is in.
+export function LookupLine({ of, reading, failed }: { of: Lookup<unknown>; reading: string; failed: string }) {
+  const { t } = useT();
+  const problem = useProblemText();
+  if (of.waiting) return <p className="text-ink-3">{reading}</p>;
+  if (!of.error) return null;
+  return (
+    <div role="alert" className="flex items-start gap-2.5">
+      {/* The light of a failure, as a problem line has it; the words say what failed. */}
+      <span className="dot dot-bad mt-1.5 shrink-0" />
+      <div className="min-w-0 flex-1 text-ink">
+        {failed} {problem(of.error)}
+        <div>
+          <button type="button" className="btn btn-sm mt-2" onClick={of.retry}>
+            {t("action.retry")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // work is what runs on a node in words: its jobs or its pods.
@@ -37,7 +78,7 @@ const dotOf = (n: Node) => (n.state === "down" ? "dot-bad" : (n.jobs ?? n.pods ?
 
 // InClusters lists the nodes the devices are, each with its state, what runs on it and since when that
 // is known. Nothing stands here for devices that are nodes of no cluster.
-export function InClusters({ devices, nodes }: { devices: S["Device"][]; nodes?: Node[] }) {
+export function InClusters({ devices, nodes }: { devices: Named[]; nodes?: Node[] }) {
   const ctx = useT();
   const { t } = ctx;
   const work = useWork();
@@ -96,6 +137,11 @@ export function drainBody(nodes: Node[] | undefined, d: Drain, ends: boolean, st
     ...(o.back && d.putBack ? { put_back: true } : {}),
   };
 }
+
+// againKey is a choice as a word that stays the same while the choice does: a dialog that shows a
+// refusal brings its action back when the choice changes, and a new list each time it was drawn
+// brought it back whenever a reading came in.
+export const againKey = (d: Drain, ...more: string[]) => [d.drain, d.minutes, d.putBack, ...more].join(" ");
 
 // minutesOk tells whether the time to wait is one the server takes.
 export const minutesOk = (d: Drain) => !d.drain || (/^\d+$/.test(d.minutes.trim()) && Number(d.minutes) >= 1 && Number(d.minutes) <= 1440);

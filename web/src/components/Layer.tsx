@@ -297,6 +297,7 @@ export function Confirm({
   danger = true,
   ownError = false,
   again,
+  wait = false,
   onConfirm,
   onClose,
 }: {
@@ -312,6 +313,9 @@ export function Confirm({
   // again is what the person can change in the body after a refusal (a switch): a change of it
   // brings the action back, as the answer may be another one now.
   again?: unknown;
+  // wait holds the action while the body still reads what it asks about, or says at a field why
+  // the action cannot go yet.
+  wait?: boolean;
   onConfirm: () => Promise<unknown> | void;
   onClose: () => void;
 }) {
@@ -355,7 +359,7 @@ export function Confirm({
             {refused ? t("action.close") : t("action.cancel")}
           </button>
           {!refused && (
-            <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy} onClick={go} autoFocus={!name}>
+            <button className={`btn btn-primary ${danger ? "btn-danger" : ""}`} disabled={!ok || busy || wait} onClick={go} autoFocus={!name}>
               {action}
             </button>
           )}
