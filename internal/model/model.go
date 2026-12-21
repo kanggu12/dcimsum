@@ -434,6 +434,8 @@ type DeviceInput struct {
 
 	// When it was bought, its warranty and its support contract (life.go).
 	DeviceLife
+	// How many paired ports a patch panel has (patch.go).
+	PanelPairs
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what

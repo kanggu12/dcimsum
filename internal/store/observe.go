@@ -849,7 +849,14 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 	}
 	// The recorded cables at this device's ports, with every name the peer goes by.
-	rows, err = tx.QueryContext(ctx, `SELECT e.port, o.port, p.id, p.name, p.recorded_hostname,
+	// A cable into a patch panel with paired ports is held against the device at the far end of
+	// its way instead (patch.go), once these rows are read.
+	type throughPanel struct {
+		at    int
+		cable int64
+	}
+	var panels []throughPanel
+	rows, err = tx.QueryContext(ctx, `SELECT e.cable_id, p.kind, ifnull(p.panel_ports, 0), e.port, o.port, p.id, p.name, p.recorded_hostname,
 		ifnull((SELECT json_extract(value, '$') FROM facts f WHERE f.device_id = p.id AND f.key = 'os.hostname'), ''),
 		ifnull((SELECT n.local_alias FROM observed_neighbors n WHERE n.device_id = p.id AND n.local_port = o.port AND n.local_alias <> '' ORDER BY n.id LIMIT 1), '')
 		FROM cable_ends e JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side JOIN devices p ON p.id = o.device_id
@@ -859,8 +866,9 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	for rows.Next() {
 		var c drift.Cable
-		var name, rec, seen string
-		if err := rows.Scan(&c.LocalPort, &c.PeerPort, &c.PeerID, &name, &rec, &seen, &c.PeerAlias); err != nil {
+		var cable, pairs int64
+		var kind, name, rec, seen string
+		if err := rows.Scan(&cable, &kind, &pairs, &c.LocalPort, &c.PeerPort, &c.PeerID, &name, &rec, &seen, &c.PeerAlias); err != nil {
 			rows.Close()
 			return err
 		}
@@ -870,10 +878,37 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 				c.PeerNames = append(c.PeerNames, n)
 			}
 		}
+		if kind == "patch_panel" && pairs > 0 {
+			panels = append(panels, throughPanel{len(r.Cables), cable})
+		}
 		r.Cables = append(r.Cables, c)
 	}
 	if err := closeRows(rows); err != nil {
 		return err
+	}
+	for _, p := range panels {
+		c := &r.Cables[p.at]
+		far, err := farEnd(ctx, tx, p.cable, deviceID, c.LocalPort)
+		if err != nil {
+			return err
+		}
+		// A way that stops before a device has nothing to hold LLDP against: the panel stays.
+		if far == nil {
+			continue
+		}
+		var rec, seen, alias string
+		if err := tx.QueryRowContext(ctx, `SELECT p.recorded_hostname,
+			ifnull((SELECT json_extract(value, '$') FROM facts f WHERE f.device_id = p.id AND f.key = 'os.hostname'), ''),
+			ifnull((SELECT n.local_alias FROM observed_neighbors n WHERE n.device_id = p.id AND n.local_port = ? AND n.local_alias <> '' ORDER BY n.id LIMIT 1), '')
+			FROM devices p WHERE p.id = ?`, far.Port, far.DeviceID).Scan(&rec, &seen, &alias); err != nil {
+			return err
+		}
+		c.PeerID, c.PeerPort, c.PeerAlias, c.PeerNames = far.DeviceID, far.Port, alias, []string{far.DeviceName}
+		for _, n := range []string{rec, seen} {
+			if n != "" {
+				c.PeerNames = append(c.PeerNames, n)
+			}
+		}
 	}
 	items := drift.Compute(r, o)
 	// Keep when each disagreement was first seen: an item that stays keeps its since.

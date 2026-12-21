@@ -3412,6 +3412,16 @@
           "observed": {
             "$ref": "#/components/schemas/Glance"
           },
+          "panel_ports": {
+            "description": "For a patch panel: how many pairs of ports it has, each a front port wired to the rear port of the same number. Its ports are then F1 to Fn at the front and R1 to Rn at the rear, and a cable is followed through it. Null for a panel whose ports are not paired, and for every other kind.",
+            "format": "int64",
+            "maximum": 512,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "pdu_amps": {
             "description": "For a PDU: its rated current.",
             "format": "int64",
@@ -3789,6 +3799,16 @@
             "maxLength": 100,
             "minLength": 1,
             "type": "string"
+          },
+          "panel_ports": {
+            "description": "For a patch panel: how many pairs of ports it has, each a front port wired to the rear port of the same number. Its ports are then F1 to Fn at the front and R1 to Rn at the rear, and a cable is followed through it. Null for a panel whose ports are not paired, and for every other kind.",
+            "format": "int64",
+            "maximum": 512,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "pdu_amps": {
             "description": "For a PDU: its rated current.",
@@ -4252,6 +4272,10 @@
         "properties": {
           "cable": {
             "$ref": "#/components/schemas/Cable"
+          },
+          "far": {
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "Where the cable's way ends beyond the patch panels with paired ports it goes through: the device's port at its far end. Left out when the peer is no such panel, or the way stops before a device."
           },
           "peer": {
             "$ref": "#/components/schemas/CableEnd"
@@ -5850,6 +5874,11 @@
           "name": {
             "type": "string"
           },
+          "panel_ports": {
+            "description": "For a patch panel: how many pairs of front and rear ports it has.",
+            "format": "int64",
+            "type": "integer"
+          },
           "pdu_amps": {
             "format": "int64",
             "type": "integer"
@@ -6963,6 +6992,60 @@
         },
         "required": [
           "job_id"
+        ],
+        "type": "object"
+      },
+      "Label": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "enum": [
+              "cable",
+              "rack",
+              "device"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "side": {
+            "description": "The end of the cable the label goes on; left out for a rack or a device.",
+            "enum": [
+              "a",
+              "b"
+            ],
+            "type": "string"
+          },
+          "svg": {
+            "description": "The label as an SVG image, sized in millimeters.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "id",
+          "name",
+          "svg"
+        ],
+        "type": "object"
+      },
+      "LabelSheet": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Label"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -14679,6 +14762,129 @@
         ],
         "type": "object"
       },
+      "StepChange": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "description": "What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken.",
+            "enum": [
+              "device_gone",
+              "device_moved",
+              "rack_gone",
+              "units_taken",
+              "port_taken",
+              "cable_gone",
+              "cable_changed",
+              "name_taken"
+            ],
+            "type": "string"
+          },
+          "detail": {
+            "description": "The change in a sentence.",
+            "type": "string"
+          },
+          "names": {
+            "description": "What is in the way: the devices in those units, or the cable at that port.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "now": {
+            "description": "What it is now.",
+            "type": "string"
+          },
+          "was": {
+            "description": "What it was, such as R03 U12.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail"
+        ],
+        "type": "object"
+      },
+      "StepDoneInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "anyway": {
+            "description": "Do it although the records changed since it was planned, and put a device there although another one takes some of those units.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "StepOrderInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "description": "The ids of all the steps, in their new order.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "StepPlace": {
+        "additionalProperties": false,
+        "properties": {
+          "bay": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "bays": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "face": {
+            "type": "string"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rack_id",
+          "rack_name",
+          "position_u",
+          "height_u",
+          "face",
+          "full_depth",
+          "bays",
+          "bay"
+        ],
+        "type": "object"
+      },
       "StoredModel": {
         "additionalProperties": false,
         "properties": {
@@ -15031,6 +15237,108 @@
         "required": [
           "token",
           "text"
+        ],
+        "type": "object"
+      },
+      "Trace": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "Why the way stops at its end, in the same words.",
+            "enum": [
+              "device",
+              "open",
+              "loose",
+              "unpaired",
+              "loop"
+            ],
+            "type": "string"
+          },
+          "hops": {
+            "description": "The cables in order. The first one's from is where the way starts, and the last one's to is where it ends.",
+            "items": {
+              "$ref": "#/components/schemas/TraceHop"
+            },
+            "type": "array"
+          },
+          "length_m": {
+            "description": "The cables' lengths added up; left out when one of them has none on record.",
+            "format": "double",
+            "type": "number"
+          },
+          "start": {
+            "description": "Why the way stops at its start: device (a device's port), open (the cable's other end is not on record), loose (the paired port of a patch panel has no cable), unpaired (a patch panel whose ports are not paired) or loop (a cable the way went through already).",
+            "enum": [
+              "device",
+              "open",
+              "loose",
+              "unpaired",
+              "loop"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "hops",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "TraceHop": {
+        "additionalProperties": false,
+        "properties": {
+          "cable": {
+            "$ref": "#/components/schemas/TracedCable"
+          },
+          "from": {
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The near end; left out when it is not on record, which is only at the start of a way open at both ends."
+          },
+          "to": {
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The far end; left out when it is not on record."
+          }
+        },
+        "required": [
+          "cable"
+        ],
+        "type": "object"
+      },
+      "TracedCable": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "length_m": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "label",
+          "color",
+          "length_m"
         ],
         "type": "object"
       },
@@ -18044,6 +18352,65 @@
           }
         ],
         "summary": "Replace a cable",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
+    "/cables/{id}/trace": {
+      "get": {
+        "description": "Needs the viewer role. The cables of the way in order, each from its near end to its far end. A patch panel with paired ports takes the way from a port to the other port of its pair; one without stops it.",
+        "operationId": "traceCable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trace"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Follow a cable through the patch panels it goes through, end to end",
         "tags": [
           "Network"
         ]
@@ -22368,6 +22735,78 @@
         ]
       }
     },
+    "/devices/{id}/trace": {
+      "get": {
+        "description": "Needs the viewer role. The way starts at the port. For a port of a patch panel with paired ports that has no cable, it is the way from the other port of the pair.",
+        "operationId": "tracePort",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The port, in any spelling of its name.",
+            "explode": false,
+            "in": "query",
+            "name": "port",
+            "required": true,
+            "schema": {
+              "description": "The port, in any spelling of its name.",
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trace"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Follow the cable in a port of a device to the far end of its way",
+        "tags": [
+          "Network"
+        ]
+      }
+    },
     "/drift": {
       "get": {
         "description": "Needs the viewer role.",
@@ -25189,6 +25628,176 @@
         "summary": "Show a graphical console, over a WebSocket",
         "tags": [
           "Consoles"
+        ]
+      }
+    },
+    "/labels": {
+      "get": {
+        "description": "Needs the viewer role. Each label is an SVG image of the size asked for, black on white. A cable's label says the cable's own label (or its number), and both its ends with the rack, the unit, the device and the port, its own end first.",
+        "operationId": "listLabels",
+        "parameters": [
+          {
+            "description": "Cables, a label for each end of each.",
+            "explode": false,
+            "in": "query",
+            "name": "cable",
+            "schema": {
+              "description": "Cables, a label for each end of each.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 500,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "description": "Racks, a label each.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Racks, a label each.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 500,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "description": "Devices, a label each.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Devices, a label each.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 500,
+              "type": [
+                "array",
+                "null"
+              ],
+              "uniqueItems": true
+            }
+          },
+          {
+            "description": "How wide a label is, in millimeters.",
+            "explode": false,
+            "in": "query",
+            "name": "width_mm",
+            "schema": {
+              "default": 50,
+              "description": "How wide a label is, in millimeters.",
+              "format": "double",
+              "maximum": 300,
+              "minimum": 10,
+              "type": "number"
+            }
+          },
+          {
+            "description": "How tall a label is, in millimeters.",
+            "explode": false,
+            "in": "query",
+            "name": "height_mm",
+            "schema": {
+              "default": 25,
+              "description": "How tall a label is, in millimeters.",
+              "format": "double",
+              "maximum": 300,
+              "minimum": 10,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Whether each label has a QR code of the page of what it is on.",
+            "explode": false,
+            "in": "query",
+            "name": "qr",
+            "schema": {
+              "description": "Whether each label has a QR code of the page of what it is on.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "The address dcimsum is opened at, as https://dcim.example.com, for the QR codes; the server's public address when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "base",
+            "schema": {
+              "description": "The address dcimsum is opened at, as https://dcim.example.com, for the QR codes; the server's public address when left out.",
+              "maxLength": 500,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The language of the labels' few words of their own.",
+            "explode": false,
+            "in": "query",
+            "name": "lang",
+            "schema": {
+              "default": "en",
+              "description": "The language of the labels' few words of their own.",
+              "enum": [
+                "en",
+                "ko"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelSheet"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Draw labels for cables, racks and devices, to print",
+        "tags": [
+          "Network"
         ]
       }
     },
@@ -33304,6 +33913,892 @@
         "summary": "Count the devices by when their warranties end, month by month for a year",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/work-orders": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listWorkOrders",
+        "parameters": [
+          {
+            "description": "Only those in these states.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "Only those in these states.",
+              "items": {
+                "enum": [
+                  "draft",
+                  "planned",
+                  "under_way",
+                  "done",
+                  "called_off"
+                ],
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Only those still to be done: neither done nor called off.",
+            "explode": false,
+            "in": "query",
+            "name": "open",
+            "schema": {
+              "description": "Only those still to be done: neither done nor called off.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those the user who asks does.",
+            "explode": false,
+            "in": "query",
+            "name": "mine",
+            "schema": {
+              "description": "Only those the user who asks does.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those this user does.",
+            "explode": false,
+            "in": "query",
+            "name": "assignee",
+            "schema": {
+              "description": "Only those this user does.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those with a step at this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only those with a step at this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Words that are each in the title, the ticket's address or the notes.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Words that are each in the title, the ticket's address or the notes.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWorkOrder"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List work orders: those to be done first, the soonest first",
+        "tags": [
+          "Work"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createWorkOrder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkOrderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a work order",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/people": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listWorkPeople",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWorkPerson"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the users a work order can be given to: operators and admins",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}": {
+      "delete": {
+        "description": "Needs the operator role. What the steps that were done changed in the records stays changed.",
+        "operationId": "deleteWorkOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a work order with its steps",
+        "tags": [
+          "Work"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getWorkOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a work order with its steps",
+        "tags": [
+          "Work"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateWorkOrder",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkOrderInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a work order, its steps aside",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps": {
+      "post": {
+        "description": "Needs the operator role. It is planned against the records as they are now, and changes nothing until it is marked done.",
+        "operationId": "addWorkStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkStep"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Plan a step at the end of a work order",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/order": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "orderWorkSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the work order the order is changed from. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the work order the order is changed from. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepOrderInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put the steps of a work order in another order",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/{step}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteWorkStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the step was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the step was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a step that is not done",
+        "tags": [
+          "Work"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateWorkStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the step was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the step was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkStepInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkStep"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Plan a step again, against the records as they are now",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/{step}/done": {
+      "post": {
+        "description": "Needs the operator role. The change is made as if by hand, with its own entry in the audit log. When the records changed since the step was planned, nothing is done and the answer, records_changed, has the step with what changed in current; anyway does it all the same.",
+        "operationId": "doWorkStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the step as it was read. Required: of two people who mark it at once, the second is told it is done.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the step as it was read. Required: of two people who mark it at once, the second is told it is done.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepDoneInputBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkStep"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Mark a step done, which makes its change in the records",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/{step}/undo": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "undoWorkStep",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the step as it was read. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the step as it was read. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkStep"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Mark a note step not done again",
+        "tags": [
+          "Work"
         ]
       }
     }

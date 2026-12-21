@@ -90,9 +90,10 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "warranties"],
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare"],
-  room: ["rooms", "room", "racks", "overview", "photos", "compare"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels"],
+  // A label says the names and places of what it is stuck on.
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels"],
+  room: ["rooms", "room", "racks", "overview", "photos", "compare", "labels"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],
@@ -100,7 +101,7 @@ export const affects: Record<string, string[]> = {
   presence: ["presence"],
   site: ["sites", "rooms", "prefixes"],
   role: ["roles", "devices", "fleet", "compare"],
-  cable: ["cables", "device", "drift", "links", "uplinks", "pdu", "work-order"],
+  cable: ["cables", "device", "drift", "links", "uplinks", "pdu", "work-order", "labels"],
   prefix: ["prefixes", "addresses"],
   reservation: ["reservations", "addresses", "prefixes"],
   credential: ["credentials", "device-credentials", "access-paths", "paused"],

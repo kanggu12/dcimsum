@@ -1197,6 +1197,9 @@ func (a *applier) device(v Device) error {
 	if has("pdu_outlets") {
 		in.PDUOutlets = v.PDUOutlets
 	}
+	if has("panel_ports") {
+		in.PanelPorts = v.PanelPorts
+	}
 	// The device's own credentials, by name.
 	creds := map[string]int64{}
 	if has("credentials") {

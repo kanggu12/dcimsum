@@ -218,6 +218,9 @@ type Device struct {
 	PDUPhases  int64  `json:"pdu_phases,omitempty"`
 	PDUOutlets *int64 `json:"pdu_outlets,omitempty"`
 
+	// How many paired ports a patch panel has, F1 to Fn and R1 to Rn.
+	PanelPorts *int64 `json:"panel_ports,omitempty" doc:"For a patch panel: how many pairs of front and rear ports it has."`
+
 	// When it was bought, the last day of its warranty and its support contract (life.go).
 	BoughtOn        string `json:"bought_on,omitempty" doc:"Written as 2027-03-31."`
 	WarrantyEnds    string `json:"warranty_ends,omitempty" doc:"The last day of its warranty, written as 2027-03-31."`

@@ -97,6 +97,13 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 		}
 		w.peers[from.device][from.port] = to
 	}
+	// A patch panel passes the link on: what is plugged into its front port 3 sees what is plugged
+	// into its rear port 3, as LLDP does through a real one. Its own ports see nothing.
+	panels := map[string]bool{}
+	for _, d := range doc.Devices {
+		panels[d.Name] = d.Kind == "patch_panel"
+	}
+	wired := map[end]end{}
 	for _, c := range doc.Cables {
 		// One whose other end is not on record leads to no machine.
 		if c.B.Device == "" {
@@ -109,8 +116,29 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 			w.plug(a, b)
 			continue
 		}
-		join(a, b)
-		join(b, a)
+		wired[a], wired[b] = b, a
+	}
+	beyond := func(e end) (end, bool) {
+		// No more panels in a row than there are cables: a loop of them leads nowhere.
+		for range len(wired) + 1 {
+			if !panels[e.device] {
+				return e, true
+			}
+			next, ok := wired[end{e.device, mate(e.port)}]
+			if !ok {
+				return end{}, false
+			}
+			e = next
+		}
+		return end{}, false
+	}
+	for a, b := range wired {
+		if panels[a.device] {
+			continue
+		}
+		if far, ok := beyond(b); ok {
+			join(a, far)
+		}
 	}
 	for a, b := range unrecorded {
 		if _, ok := w.kinds[a.device]; ok {
@@ -120,6 +148,17 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 	}
 	w.wire(racks)
 	return w, nil
+}
+
+// mate is the other port of a patch panel's pair: R3 for F3, F3 for R3.
+func mate(port string) string {
+	switch {
+	case strings.HasPrefix(port, "F"):
+		return "R" + port[1:]
+	case strings.HasPrefix(port, "R"):
+		return "F" + port[1:]
+	}
+	return ""
 }
 
 // Covers tells whether a device is one of these machines: the example made it, it is of a kind

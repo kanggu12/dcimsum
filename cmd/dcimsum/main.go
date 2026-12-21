@@ -207,6 +207,12 @@ Cables and addresses:
                                         is collected from; with --free the empty ones too
   dcimsum macs NAME [TEXT] [--json]     the MAC addresses a switch has learned at its ports, and the
                                         devices that have them
+  dcimsum trace NAME PORT | --cable CABLE [--json]
+                                        follow a cable from a port through the patch panels to the
+                                        port at its far end
+  dcimsum labels [--cable C]... [--rack R]... [--device D]... [--size 50x25] [--qr] [--sheet]
+                 [--lang en|ko] --out FILE.html
+                                        labels to print for both ends of cables, racks and devices
   dcimsum links [TEXT] [--device NAME] [--by lldp|mac] [--record [--kind K]] [--json]
                                         the links seen that have no cable on record, by LLDP or by
                                         the MAC tables of switches; --record records a cable for
@@ -345,6 +351,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setRacksCmd(args[1:], stdout, stderr)
 	case "cables":
 		err = cablesCmd(args[1:], stdout, stderr)
+	case "trace":
+		err = traceCmd(args[1:], stdout, stderr)
+	case "labels":
+		err = labelsCmd(args[1:], stdout, stderr)
 	case "photos":
 		err = photosCmd(args[1:], stdout, stderr)
 	case "add-photos":

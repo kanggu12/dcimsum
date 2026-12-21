@@ -1,5 +1,5 @@
--- How long devices are kept and looked after, and the spare parts kept for them. PostgreSQL and
--- MySQL have the same in files of the same number.
+-- How long devices are kept and looked after, the spare parts kept for them, and the paired ports
+-- of patch panels. PostgreSQL and MySQL have the same in files of the same number.
 --
 -- A day is written as 2027-03-31, with no time and no zone: SQLite has no type for a day, and so
 -- written the days sort and compare as text in the order they come. Which day it is today is the
@@ -48,3 +48,9 @@ CREATE TABLE spares (
   updated_at   INTEGER NOT NULL,
   UNIQUE (room_id, name)
 ) STRICT;
+
+-- A patch panel's ports come in pairs: front port 3 is wired to rear port 3 inside the panel, so a
+-- cable plugged into one goes on from the cable plugged into the other. panel_ports is how many
+-- pairs a panel has, and its ports are then called F1 to Fn and R1 to Rn. A panel without it has
+-- ports by any names, as before, and a cable is not followed through it.
+ALTER TABLE devices ADD COLUMN panel_ports INTEGER CHECK (panel_ports IS NULL OR panel_ports BETWEEN 1 AND 512);

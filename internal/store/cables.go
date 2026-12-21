@@ -86,6 +86,12 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 
 // GetCable is one cable.
 func (s *Store) GetCable(ctx context.Context, q querier, id int64) (*model.Cable, error) {
+	return cableByID(ctx, q, id)
+}
+
+// cableByID is GetCable, for what is no method of the store: the way through panels is walked
+// while drift is worked out.
+func cableByID(ctx context.Context, q querier, id int64) (*model.Cable, error) {
 	v, err := queryOne[model.Cable](ctx, q, selectFrom[model.Cable]("cables")+" WHERE id = ?", id)
 	if err != nil {
 		return nil, err
@@ -204,6 +210,16 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 			return err
 		}
 		port := strings.TrimSpace(e.end.Port)
+		// A patch panel with paired ports has its ports in one form, F3 and R3 (patch.go).
+		pairs, err := pairsOf(ctx, tx, e.end.DeviceID)
+		if err != nil {
+			return err
+		}
+		if pairs > 0 {
+			if port, err = cleanPanelPort(port, pairs); err != nil {
+				return &FieldError{Code: "invalid", Field: e.side + ".port", Detail: err.Error()}
+			}
+		}
 		other, err := plugged(ctx, tx, e.end.DeviceID, port)
 		if err != nil {
 			return err
@@ -269,12 +285,28 @@ func (s *Store) CreateCable(ctx context.Context, tx *sql.Tx, in *model.CableInpu
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
 		return 0, err
 	}
-	return id, recomputeFor(ctx, tx, in.EndDevices()...)
+	// Plugged into a patch panel, it joins a way whose far ends are devices of their own.
+	ways, err := tracedEnds(ctx, tx, id)
+	if err != nil {
+		return 0, err
+	}
+	return id, recomputeFor(ctx, tx, append(in.EndDevices(), ways...)...)
+}
+
+// cableWays are the devices at the ends of a cable as stored now, and at the ends of the way it
+// is part of.
+func cableWays(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
+	ends, err := cableDevices(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	ways, err := tracedEnds(ctx, tx, id)
+	return append(ends, ways...), err
 }
 
 // UpdateCable replaces a cable and its ends if it is still at version.
 func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CableInput) error {
-	before, err := cableDevices(ctx, tx, id)
+	before, err := cableWays(ctx, tx, id)
 	if err != nil {
 		return err
 	}
@@ -284,12 +316,16 @@ func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, 
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
 		return err
 	}
-	return recomputeFor(ctx, tx, append(before, in.EndDevices()...)...)
+	after, err := tracedEnds(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	return recomputeFor(ctx, tx, append(append(before, in.EndDevices()...), after...)...)
 }
 
 // DeleteCable deletes a cable if it is still at version.
 func (s *Store) DeleteCable(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	before, err := cableDevices(ctx, tx, id)
+	before, err := cableWays(ctx, tx, id)
 	if err != nil {
 		return err
 	}

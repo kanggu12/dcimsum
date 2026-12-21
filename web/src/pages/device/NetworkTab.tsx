@@ -1,7 +1,8 @@
 // The network tab: each port with the cable on record beside what is seen there, from this
 // device and from the ones plugged into it, so that a switch nobody collects from has its ports
 // too; then how a switch says its ports are doing, or the interfaces collection read, by the
-// catalog. A cable is recorded and put right from its port.
+// catalog. A cable is recorded and put right from its port, and followed from it through the patch
+// panels it goes through. A patch panel with paired ports has its ports as pairs, front beside rear.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +12,7 @@ import { ErrorNote } from "../../components/Bits";
 import { CableForm } from "../../components/CableForm";
 import { LinksButton } from "../../components/CableLinks";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
+import { FollowButton, TraceSheet, type TraceOf } from "../../components/Trace";
 import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
 import { portAt } from "../../lib/health";
@@ -28,6 +30,7 @@ export function NetworkTab() {
   const { t } = useT();
   const { device: d, operator } = useDevice();
   const [form, setForm] = useState<CableStart | null>(null);
+  const [follow, setFollow] = useState<TraceOf | null>(null);
   const facts = useFacts(d.id);
   const runs = useRuns(d.id);
   const catalog = useCatalog();
@@ -53,6 +56,31 @@ export function NetworkTab() {
   const address = facts.data.drift.find((x) => x.kind === "address");
   const keys = new Set(catalog.data.filter((c) => c.group === "network" && !skip.has(c.key)).map((c) => c.key));
   const anyFacts = facts.data.facts.some((f) => keys.has(f.key)) || facts.data.missing.some((m) => keys.has(m.key));
+  // A panel with paired ports shows them as pairs, and any other port it has a cable in apart.
+  const pairs = d.kind === "patch_panel" && d.panel_ports ? d.panel_ports : 0;
+  const paired = (p: S["DevicePort"]) => pairs > 0 && /^[FR]\d+$/.test(p.port);
+  const others = list.filter((p) => !paired(p));
+  const onFollow = (port: string) => setFollow({ device: d.id, port });
+  const table = (rows: S["DevicePort"][]) => (
+    <div className="-mx-2.5 overflow-x-auto">
+      <table className="table">
+        <thead>
+          <tr>
+            <th>{t("detail.net.port")}</th>
+            <th>{t("detail.net.cable")}</th>
+            <th>{t(besides ? "detail.net.seen" : "detail.net.lldp")}</th>
+            <th className="hidden sm:table-cell" />
+            {operator && <th className="hidden w-[1%] sm:table-cell" />}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <PortRow key={p.port} p={p} onCable={operator ? () => setForm(cableStart(d, p)) : undefined} onFollow={p.cable ? () => onFollow(p.port) : undefined} />
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 
   return (
     <div className={`panel ${arrive}`}>
@@ -90,25 +118,18 @@ export function NetworkTab() {
       >
         {list.length === 0 ? (
           <p className="text-ink-2">{t("detail.net.none")}</p>
+        ) : pairs > 0 ? (
+          <>
+            <PairTable pairs={pairs} list={list} onCable={operator ? (p) => setForm(cableStart(d, p)) : undefined} onFollow={onFollow} />
+            {others.length > 0 && (
+              <>
+                <h3 className="mt-5 mb-2 text-ink-2">{t("patch.other_ports")}</h3>
+                {table(others)}
+              </>
+            )}
+          </>
         ) : (
-          <div className="-mx-2.5 overflow-x-auto">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>{t("detail.net.port")}</th>
-                  <th>{t("detail.net.cable")}</th>
-                  <th>{t(besides ? "detail.net.seen" : "detail.net.lldp")}</th>
-                  <th className="hidden sm:table-cell" />
-                  {operator && <th className="hidden w-[1%] sm:table-cell" />}
-                </tr>
-              </thead>
-              <tbody>
-                {list.map((p) => (
-                  <PortRow key={p.port} p={p} onCable={operator ? () => setForm(cableStart(d, p)) : undefined} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          table(list)
         )}
       </Section>
       {told && <SwitchPorts facts={facts.data} />}
@@ -123,11 +144,78 @@ export function NetworkTab() {
         </Section>
       )}
       {form && <CableForm {...form} onClose={() => setForm(null)} />}
+      {follow && <TraceSheet of={follow} onClose={() => setFollow(null)} />}
     </div>
   );
 }
 
-function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
+// PairTable is the ports of a patch panel by pair: front N beside rear N, each with what its cable
+// leads to, and the way through the pair to follow.
+function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S["DevicePort"][]; onCable?: (p: S["DevicePort"]) => void; onFollow: (port: string) => void }) {
+  const { t } = useT();
+  const at = new Map(list.map((p) => [p.port, p]));
+  // A port with no cable and nothing seen at it is not in the list: it is one all the same, and a
+  // cable can be recorded into it.
+  const port = (name: string) => at.get(name) ?? ({ port: name, seen: [], state: "unseen" } as unknown as S["DevicePort"]);
+  const rows = Array.from({ length: pairs }, (_, i) => ({ n: i + 1, front: port(`F${i + 1}`), rear: port(`R${i + 1}`) }));
+  const used = rows.filter((r) => r.front?.cable || r.rear?.cable).length;
+  const side = (p: S["DevicePort"] | undefined) =>
+    p?.cable ? (
+      <span className="flex flex-wrap items-baseline gap-x-1.5">
+        {p.peer ? (
+          <>
+            <Link to={`/devices/${p.peer.device_id}`} className="font-medium hover:underline">
+              {p.peer.device_name}
+            </Link>
+            <span className="mono text-ink-2">{p.peer.port}</span>
+          </>
+        ) : (
+          <span className="text-ink-2">{t("detail.net.open_end")}</span>
+        )}
+      </span>
+    ) : p && onCable ? (
+      <span className="flex items-baseline gap-x-3">
+        <span className="text-ink-3">-</span>
+        {/* Shown on the row under the pointer or with the key focus: two dozen of them at once would
+            bury the pairs in use. A touch screen records with Add cable. */}
+        <button className="btn btn-sm btn-quiet btn-flush -my-1 text-ink-3 opacity-0 transition-opacity duration-100 group-hover/pair:opacity-100 focus-visible:opacity-100" onClick={() => onCable(p)} aria-label={`${t("detail.net.record_cable")} ${p.port}`}>
+          {t("detail.net.record_cable.short")}
+        </button>
+      </span>
+    ) : (
+      <span className="text-ink-3">-</span>
+    );
+  return (
+    <>
+      <p className="mb-2 text-ink-2">{t("patch.pairs_count", { n: pairs, used })}</p>
+      <div className="-mx-2.5 overflow-x-auto">
+        <table className="table" aria-label={t("patch.pairs")}>
+          <thead>
+            <tr>
+              <th className="num w-[1%]">{t("patch.pair")}</th>
+              <th>{t("patch.front")}</th>
+              <th>{t("patch.rear")}</th>
+              <th className="w-[1%]" />
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.n} data-pair={r.n} className="group/pair">
+                <td className="num mono align-top !h-auto py-2">{r.n}</td>
+                <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">{side(r.front)}</td>
+                <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">{side(r.rear)}</td>
+                {/* As high as the words of the row's first line. */}
+                <td className="align-top !h-auto py-1 text-right">{(r.front?.cable || r.rear?.cable) && <FollowButton onClick={() => onFollow(r.front?.cable ? `F${r.n}` : `R${r.n}`)} />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () => void; onFollow?: () => void }) {
   const { t } = useT();
   // The port an issue led to.
   const marked = portAt(useLocation().hash) === p.port;
@@ -185,7 +273,19 @@ function PortRow({ p, onCable }: { p: S["DevicePort"]; onCable?: () => void }) {
                 <span className="text-ink-2">{t("detail.net.open_end")}</span>
               )}
               {c.status !== "connected" && <span className="tag">{t(`detail.cable.status.${c.status}`)}</span>}
+              {/* Its 26 px stand in the 20 px of the line, as the button of the last column does. */}
+              {onFollow && <FollowButton onClick={onFollow} className="-my-[3px]" />}
             </span>
+            {/* Where the way comes out beyond the patch panels the cable goes into. */}
+            {p.far && (
+              <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-ink-3">
+                {t("patch.beyond")}
+                <Link to={`/devices/${p.far.device_id}`} className="text-ink-2 hover:underline">
+                  {p.far.device_name}
+                </Link>
+                <span className="mono">{p.far.port}</span>
+              </span>
+            )}
             {cableMeta && <span className="text-xs text-ink-3">{cableMeta}</span>}
           </span>
         ) : (

@@ -41,3 +41,5 @@ CREATE TABLE IF NOT EXISTS spares (
   FOREIGN KEY (room_id) REFERENCES rooms (id) ON DELETE RESTRICT,
   CONSTRAINT spares__room_id__name UNIQUE (room_id, name)
 ) CHARACTER SET utf8mb4 COLLATE {text};
+
+ALTER TABLE devices ADD COLUMN panel_ports BIGINT CHECK (panel_ports IS NULL OR panel_ports BETWEEN 1 AND 512);

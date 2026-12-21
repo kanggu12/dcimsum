@@ -2643,7 +2643,22 @@
    "room": "Hall B",
    "rack": "N04",
    "position_u": 42,
-   "height_u": 1
+   "height_u": 1,
+   "weight_kg": 1.5,
+   "panel_ports": 24
+  },
+  {
+   "collect_enabled": false,
+   "name": "patch-a01",
+   "kind": "patch_panel",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 41,
+   "height_u": 1,
+   "weight_kg": 1.5,
+   "panel_ports": 24
   },
   {
    "collect_enabled": false,
@@ -3472,10 +3487,37 @@
   },
   {
    "kind": "fiber",
-   "length_m": 15,
+   "length_m": 3,
+   "label": "A01-49",
    "a": {
     "device": "leaf-a01",
     "port": "Ethernet49"
+   },
+   "b": {
+    "device": "patch-a01",
+    "port": "F1"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 12,
+   "label": "T-A01-N04-1",
+   "a": {
+    "device": "patch-a01",
+    "port": "R1"
+   },
+   "b": {
+    "device": "patch-n04",
+    "port": "R1"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 2,
+   "label": "N04-F1",
+   "a": {
+    "device": "patch-n04",
+    "port": "F1"
    },
    "b": {
     "device": "spine1",
@@ -3496,10 +3538,37 @@
   },
   {
    "kind": "fiber",
-   "length_m": 15,
+   "length_m": 3,
+   "label": "A02-49",
    "a": {
     "device": "leaf-a02",
     "port": "Ethernet49"
+   },
+   "b": {
+    "device": "patch-a01",
+    "port": "F2"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 12,
+   "label": "T-A01-N04-2",
+   "a": {
+    "device": "patch-a01",
+    "port": "R2"
+   },
+   "b": {
+    "device": "patch-n04",
+    "port": "R2"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 2,
+   "label": "N04-F2",
+   "a": {
+    "device": "patch-n04",
+    "port": "F2"
    },
    "b": {
     "device": "spine1",
@@ -3520,10 +3589,37 @@
   },
   {
    "kind": "fiber",
-   "length_m": 15,
+   "length_m": 3,
+   "label": "A03-49",
    "a": {
     "device": "leaf-a03",
     "port": "Ethernet49"
+   },
+   "b": {
+    "device": "patch-a01",
+    "port": "F3"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 12,
+   "label": "T-A01-N04-3",
+   "a": {
+    "device": "patch-a01",
+    "port": "R3"
+   },
+   "b": {
+    "device": "patch-n04",
+    "port": "R3"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 2,
+   "label": "N04-F3",
+   "a": {
+    "device": "patch-n04",
+    "port": "F3"
    },
    "b": {
     "device": "spine1",
@@ -3544,10 +3640,37 @@
   },
   {
    "kind": "fiber",
-   "length_m": 15,
+   "length_m": 3,
+   "label": "A04-49",
    "a": {
     "device": "leaf-a04",
     "port": "Ethernet49"
+   },
+   "b": {
+    "device": "patch-a01",
+    "port": "F4"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 12,
+   "label": "T-A01-N04-4",
+   "a": {
+    "device": "patch-a01",
+    "port": "R4"
+   },
+   "b": {
+    "device": "patch-n04",
+    "port": "R4"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 2,
+   "label": "N04-F4",
+   "a": {
+    "device": "patch-n04",
+    "port": "F4"
    },
    "b": {
     "device": "spine1",

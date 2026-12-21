@@ -60,6 +60,7 @@ export const blankDevice = (): In => ({
   pdu_amps: null,
   pdu_phases: 1,
   pdu_outlets: null,
+  panel_ports: null,
   bought_on: null,
   warranty_ends: null,
   support_contract: "",
@@ -91,6 +92,8 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
       return t("field.range", { min: 1, max: 1000 });
     case "pdu_outlets":
       return t("field.range", { min: 1, max: 200 });
+    case "panel_ports":
+      return t("device.error.panel_ports");
     case "host_ip":
       return t("field.ip");
     case "ssh_port":
@@ -245,7 +248,8 @@ export function DeviceForm({
     setBusy(true);
     setErr(null);
     try {
-      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null, weight_kg: v.weight_kg || null };
+      // Only a patch panel has paired ports: one changed to another kind sends none.
+      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null, weight_kg: v.weight_kg || null, panel_ports: v.kind === "patch_panel" ? v.panel_ports : null };
       let id: number;
       if (device) {
         await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
@@ -510,6 +514,14 @@ export function DeviceForm({
           </Field>
           <Field label={t("device.pdu_outlets")} error={fe("pdu_outlets")}>
             {(id) => <input id={id} className="field mono" type="number" min={1} max={200} value={f.pdu_outlets ?? ""} onChange={num("pdu_outlets")} aria-invalid={!!fe("pdu_outlets")} />}
+          </Field>
+        </Section>
+      )}
+
+      {f.kind === "patch_panel" && (
+        <Section title={t("device.section.panel")}>
+          <Field label={t("device.panel_ports")} optional hint={t("device.panel_ports.hint")} error={fe("panel_ports")}>
+            {(id) => <input id={id} className="field mono" type="number" min={1} max={512} value={f.panel_ports ?? ""} onChange={num("panel_ports")} aria-invalid={!!fe("panel_ports")} />}
           </Field>
         </Section>
       )}

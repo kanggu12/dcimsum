@@ -18,6 +18,10 @@ export const codes = [
   "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
+// rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue.
+// Their issues name the rack and lead to it.
+export const rackCodes = ["check.overdue"] as const;
+
 // The tab of a device that shows what a fault is about. What a cluster says of it stands on the first,
 // and so do the days of its warranty and of its model.
 const tabs: Record<string, string> = {
@@ -148,6 +152,10 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "ib_port":
     case "service":
       text = i.detail;
+      break;
+    case "check.overdue":
+      // A rack never checked has no days to count; else the days since its last check.
+      text = i.detail === "never" ? say("check.overdue.never") : say("check.overdue.days", { n: i.value ?? 0 });
       break;
     case "life.warranty_ending":
       // The value is the days left, and the detail the warranty's last day.

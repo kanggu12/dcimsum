@@ -1,0 +1,50 @@
+// Patch panels and labels: a server's port whose cable runs through two panels to a switch, the way
+// of it in its sheet, the pairs of a panel, and the page of labels with cables and a rack chosen.
+// The panels are in no rack, so that the racks of the other pictures stay as they are; the server
+// and the switch at the ends are of the first two racks, at ports the other pictures do not use.
+const at = {};
+
+export async function seed({ api, ids }) {
+  const panel = (name) =>
+    api("POST", "/devices", { name, kind: "patch_panel", status: "active", height_u: 1, face: "front", full_depth: false, ssh_port: 22, bmc_protocol: "none", bmc_tls: "pin", collect_enabled: false, tags: [], panel_ports: 24 });
+  const a = await panel("pp-hall-a");
+  const b = await panel("pp-hall-b");
+  const first = async (rack, kind) => (await api("GET", `/devices?rack=${rack}&kind=${kind}&limit=4`)).items;
+  const servers = await first(ids.racks[0], "server");
+  const [tor] = await first(ids.racks[1] ?? ids.racks[0], "switch");
+  const cable = (x, xp, y, yp, label, length_m) => api("POST", "/cables", { kind: "fiber", status: "connected", length_m, label, color: "", description: "", a: { device_id: x.id, port: xp }, b: { device_id: y.id, port: yp } });
+  const one = await cable(servers[0], "ens2f1", a, "F1", "P-0001", 3);
+  const trunk = await cable(a, "R1", b, "R1", "T-AB-01", 24);
+  const last = await cable(b, "F1", tor, "Ethernet54", "P-0002", 2);
+  // More pairs of the first panel in use, one of them going nowhere yet.
+  for (let i = 1; i < 4; i++) await cable(servers[i], "ens2f1", a, `F${i + 1}`, `P-000${i + 2}`, 3);
+  await cable(a, "R2", b, "R2", "T-AB-02", 24);
+  Object.assign(at, { server: servers[0].id, panel: a.id, cables: [one.id, trunk.id, last.id], rack: ids.racks[0] });
+}
+
+export async function run({ page, base, width, ko, shot }) {
+  const L = (en, k) => (ko ? k : en);
+  await page.goto(`${base}/devices/${at.server}/network`);
+  const row = page.locator("table tbody tr", { hasText: "ens2f1" }).first();
+  await row.waitFor();
+  await row.scrollIntoViewIfNeeded();
+  await page.mouse.move(1, 1);
+  await shot("patch-port", width < 1000);
+  await row.getByRole("button", { name: L("Follow the way", "경로 따라가기") }).click();
+  await page.getByRole("dialog").locator("[data-stop]").nth(3).waitFor();
+  await shot("patch-trace");
+  await page.keyboard.press("Escape");
+
+  await page.goto(`${base}/devices/${at.panel}/network`);
+  await page.locator("tr[data-pair]").first().waitFor();
+  await page.mouse.move(1, 1);
+  await shot("patch-pairs");
+
+  await page.goto(`${base}/labels?tab=cable&cable=${at.cables.join(",")}&rack=${at.rack}`);
+  await page.locator("[data-label] img").nth(6).waitFor();
+  await page.locator("table tbody tr td").first().waitFor();
+  // The pictures of the labels are drawn before the shot.
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-label] img")].every((i) => i.complete));
+  await page.mouse.move(1, 1);
+  await shot("patch-labels", true);
+}

@@ -151,6 +151,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `list_addresses` | viewer | networks with how full they are, or who has the addresses of one |
 | `reserve_address` | operator | reserves an address, or the first free one |
 | `release_address` | operator | gives a reserved one back |
+| `follow_cable` | viewer | the way of a cable through the patch panels, from end to end |
 | **Faults and alerts** | | |
 | `list_issues` | viewer | what is wrong, worst first |
 | `acknowledge_issues` | operator | marks issues as known, with a note |

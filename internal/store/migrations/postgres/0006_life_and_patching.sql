@@ -33,3 +33,5 @@ CREATE TABLE spares (
   updated_at BIGINT NOT NULL,
   CONSTRAINT spares__room_id__name UNIQUE (room_id, name)
 );
+
+ALTER TABLE devices ADD COLUMN panel_ports BIGINT CHECK (panel_ports IS NULL OR panel_ports BETWEEN 1 AND 512);

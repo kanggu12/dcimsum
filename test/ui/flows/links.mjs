@@ -96,7 +96,10 @@ export default async function (t) {
     await user(api, "vera", "viewer");
     const { page } = await t.open("vera", `/devices/${sw.id}/network`);
     await row(page, "Ethernet1").waitFor();
-    const n = (await page.locator("main table").first().getByRole("button").count()) + (await page.getByRole("button", { name: /cable|device links?/i }).count());
+    // Following a cable's way only reads, and is a viewer's too.
+    const table = page.locator("main table").first();
+    const follow = await table.getByRole("button", { name: "Follow the way", exact: true }).count();
+    const n = (await table.getByRole("button").count()) - follow + (await page.getByRole("button", { name: /cable|device links?/i }).count());
     await t.check("device: a viewer sees the ports without buttons", n === 0, `${n} buttons`);
   });
 }

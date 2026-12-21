@@ -24,7 +24,7 @@ type Item struct {
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
 // others goes first.
-var removeOrder = []string{"cluster", "reservation", "prefix", "cable", "device", "device_model", "credential_rule", "access_path",
+var removeOrder = []string{"work_order", "cluster", "reservation", "prefix", "cable", "device", "device_model", "credential_rule", "access_path",
 	"credential", "room_object", "spare", "rack", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's

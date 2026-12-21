@@ -143,6 +143,7 @@ func traceCables(ctx context.Context, c *call, in *traceInput) (any, error) {
 		State string    `json:"state"`
 		Cable *cable    `json:"cable"`
 		Peer  *cableEnd `json:"peer"`
+		Far   *cableEnd `json:"far"`
 		Seen  []struct {
 			By         string `json:"by"`
 			DeviceName string `json:"device_name"`
@@ -161,10 +162,12 @@ func traceCables(ctx context.Context, c *call, in *traceInput) (any, error) {
 		Stale bool   `json:"stale,omitempty"`
 	}
 	type row struct {
-		Port    string    `json:"port"`
-		State   string    `json:"state"`
-		To      string    `json:"to"`
-		ToRack  string    `json:"to_rack"`
+		Port   string `json:"port"`
+		State  string `json:"state"`
+		To     string `json:"to"`
+		ToRack string `json:"to_rack"`
+		// Through is where the way ends beyond the patch panels at to: follow_cable has the whole way.
+		Through string    `json:"through,omitempty"`
 		CableID int64     `json:"cable_id,omitempty"`
 		Kind    string    `json:"kind"`
 		Status  string    `json:"status"`
@@ -173,7 +176,7 @@ func traceCables(ctx context.Context, c *call, in *traceInput) (any, error) {
 	}
 	out := make([]row, len(page.Items))
 	for i, p := range page.Items {
-		r := row{Port: p.Port, State: p.State, To: p.Peer.place()}
+		r := row{Port: p.Port, State: p.State, To: p.Peer.place(), Through: p.Far.place()}
 		if p.Peer != nil {
 			r.ToRack = p.Peer.RackName
 		}

@@ -1,7 +1,8 @@
 // The cabling of a room or of one device, drawn: switches at the left by their tiers, what they
 // serve at the right in its racks, and a line for the cables between two of them. A big room starts
 // with its racks closed, one line each; a press on a device, a rack or a line lights what runs to
-// it and lists those cables at the foot of the window.
+// it and lists those cables at the foot of the window. A cable of the list followed through its
+// patch panels lights the devices and cables of the whole way.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Plus, X } from "lucide-react";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -15,6 +16,7 @@ import { Combo } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { useEscape } from "../../components/Layer";
 import { Sk, SkText, useArrive } from "../../components/Skeleton";
+import { FollowButton, TraceSheet, useTrace } from "../../components/Trace";
 import { useT } from "../../i18n";
 import { draw, touching, type Drawing, type MapBox } from "../../lib/cablemap";
 import { CableTabs } from "./Tabs";
@@ -37,6 +39,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
     }
     setParams(next, { replace: true });
     setPick("");
+    setFollow(0);
   };
   const scope = { device_id: device || undefined, room_id: room || undefined, kind: kind || undefined };
   const map = useQuery({
@@ -73,9 +76,19 @@ export function CableMap({ me }: { me: S["Me"] }) {
 
   const [pick, setPick] = useState("");
   const [adding, setAdding] = useState(false);
+  // The cable followed through the patch panels: its sheet is open while sheet is set, and its way
+  // stays lit on the drawing after the sheet is closed, until something else is pressed.
+  const [follow, setFollow] = useState(0);
+  const [sheet, setSheet] = useState(false);
+  const way = useTrace(follow ? { cable: follow } : null);
+  const lit = useMemo(() => {
+    if (!follow || !way.data) return undefined;
+    const ends = way.data.hops.flatMap((h) => [h.from, h.to]).filter((e): e is S["CableEnd"] => !!e);
+    return { devices: new Set(ends.map((e) => e.device_id)), cables: new Set(way.data.hops.map((h) => h.cable.id)) };
+  }, [follow, way.data]);
   // What was picked may be gone: deleted, or inside a rack that was closed.
   const picked = drawing.boxes.some((b) => b.key === pick) || drawing.lines.some((l) => l.key === pick) ? pick : "";
-  useEscape(() => setPick(""), !!picked && !adding);
+  useEscape(() => (setPick(""), setFollow(0)), !!picked && !adding && !sheet);
   // A new cable begins at the device that is picked, or that the page is of.
   const at = drawing.boxes.find((b) => b.key === picked)?.device ?? devices.find((d) => d.id === device);
 
@@ -179,7 +192,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
                       )}
                     </ul>
                   )}
-                  <Picture drawing={drawing} own={roomName} focus={device ? `device ${device}` : ""} picked={picked} onPick={(k) => setPick(k === picked ? "" : k)} onToggle={(k) => toggle([k])} />
+                  <Picture drawing={drawing} own={roomName} focus={device ? `device ${device}` : ""} picked={picked} way={lit} onPick={(k) => (setPick(k === picked ? "" : k), setFollow(0))} onToggle={(k) => toggle([k])} />
                 </div>
               )
             )}
@@ -191,9 +204,21 @@ export function CableMap({ me }: { me: S["Me"] }) {
         <>
           {/* As much room under the drawing as the list takes, so that its foot can be scrolled clear. */}
           <div className="h-[300px]" aria-hidden="true" />
-          <Cabling drawing={drawing} cables={cables} devices={devices} picked={picked} operator={operator} alone={device} onOnly={(id) => update({ device: id })} onClose={() => setPick("")} />
+          <Cabling
+            drawing={drawing}
+            cables={cables}
+            devices={devices}
+            picked={picked}
+            operator={operator}
+            alone={device}
+            followed={follow}
+            onFollow={(id) => (setFollow(id), setSheet(true))}
+            onOnly={(id) => update({ device: id })}
+            onClose={() => (setPick(""), setFollow(0))}
+          />
         </>
       )}
+      {sheet && follow > 0 && <TraceSheet of={{ cable: follow }} onClose={() => setSheet(false)} />}
     </>
   );
 }
@@ -227,12 +252,29 @@ function Waiting() {
 // Picture is the drawing itself: the lines in one SVG under the boxes, which are buttons. What is
 // lit is drawn again over the rest and the rest is dimmed as a whole: a hall with every rack open
 // has thousands of lines and boxes, too many to draw again each time the pointer moves.
-function Picture({ drawing, own, focus, picked, onPick, onToggle }: { drawing: Drawing; own: string; focus: string; picked: string; onPick: (key: string) => void; onToggle: (key: string) => void }) {
+function Picture({ drawing, own, focus, picked, way, onPick, onToggle }: {
+  drawing: Drawing;
+  own: string;
+  focus: string;
+  picked: string;
+  // way is the devices and cables of a cable's way through patch panels, lit while nothing is
+  // pointed at.
+  way?: { devices: Set<number>; cables: Set<number> };
+  onPick: (key: string) => void;
+  onToggle: (key: string) => void;
+}) {
   const { t } = useT();
   const [over, setOver] = useState("");
-  const lit = over || picked;
+  const lit = over || (way ? "way" : picked);
   const { lines, reached } = useMemo(() => {
     if (!lit) return { lines: [], reached: new Set<string>() };
+    if (lit === "way" && way) {
+      // The boxes of the devices on the way: a device's own, or the closed rack it is in.
+      const lines = drawing.lines.filter((l) => l.cables.some((c) => way.cables.has(c.id)));
+      const reached = new Set(drawing.boxes.filter((b) => (b.device ? way.devices.has(b.device.id) : !!b.rack && !b.rack.open && b.rack.devices.some((d) => way.devices.has(d.id)))).map((b) => b.key));
+      for (const r of drawing.racks) if (r.open && r.devices.some((d) => way.devices.has(d.id))) reached.add(r.key);
+      return { lines, reached };
+    }
     // The boxes whose lines are lit: the one itself, or every device under an open rack's heading.
     const rack = drawing.racks.find((r) => r.key === lit && r.open);
     const of = new Set(rack ? [lit, ...rack.devices.map((d) => `device ${d.id}`)] : [lit]);
@@ -241,7 +283,7 @@ function Picture({ drawing, own, focus, picked, onPick, onToggle }: { drawing: D
     // The heading of an open rack with the devices under it.
     for (const r of drawing.racks) if (r.open && r.devices.some((d) => reached.has(`device ${d.id}`))) reached.add(r.key);
     return { lines, reached };
-  }, [drawing, lit]);
+  }, [drawing, lit, way]);
   const names = useMemo(() => new Map(drawing.boxes.map((b) => [b.key, b.device?.name ?? (b.rack?.name || t("cables.map.no_rack"))])), [drawing, t]);
   // The boxes and lines keep the functions they were first given.
   const call = useRef({ onPick, onToggle });
@@ -353,13 +395,15 @@ const Box = memo(function Box({ box: b, own, on, marked, pressed, onOver, onPick
 
 // Cabling lists the cables of what is picked across the foot of the window, where the other lists
 // have the bar of what is selected.
-function Cabling({ drawing, cables, devices, picked, operator, alone, onOnly, onClose }: {
+function Cabling({ drawing, cables, devices, picked, operator, alone, followed, onFollow, onOnly, onClose }: {
   drawing: Drawing;
   cables: S["MapCable"][];
   devices: S["MapDevice"][];
   picked: string;
   operator: boolean;
   alone: number;
+  followed: number;
+  onFollow: (id: number) => void;
   onOnly: (id: number) => void;
   onClose: () => void;
 }) {
@@ -423,11 +467,14 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, onOnly, on
               {list.map((c) => {
                 const flip = !!c.b && !left.has(c.a.device_id) && left.has(c.b.device_id);
                 return (
-                  <tr key={c.id} className={operator ? "cursor-default" : ""} onClick={operator ? () => setEditing(c.id) : undefined} tabIndex={operator ? 0 : undefined} onKeyDown={operator ? (e) => e.key === "Enter" && setEditing(c.id) : undefined}>
+                  <tr key={c.id} className={`${operator ? "cursor-default" : ""} ${c.id === followed ? "row-marked" : ""}`} onClick={operator ? () => setEditing(c.id) : undefined} tabIndex={operator ? 0 : undefined} onKeyDown={operator ? (e) => e.key === "Enter" && setEditing(c.id) : undefined}>
                     <td className="!pl-4 lg:!pl-6">{end(flip ? c.b : c.a)}</td>
                     <td>{end(flip ? c.a : c.b)}</td>
                     <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
-                    <td className="!pr-4 max-sm:whitespace-normal lg:!pr-6">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
+                    <td className="max-sm:whitespace-normal">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
+                    <td className="w-[1%] !py-0 !pr-3 text-right lg:!pr-5">
+                      <FollowButton onClick={() => onFollow(c.id)} />
+                    </td>
                   </tr>
                 );
               })}

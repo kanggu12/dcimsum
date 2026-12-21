@@ -2,7 +2,7 @@
 // this port" is the question people bring here. A cable whose port LLDP sees something else at
 // is marked amber at that end. Filters live in the address bar, like the device list's.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, Tag, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -13,6 +13,7 @@ import { DevicePicker } from "../components/DevicePicker";
 import { Combo, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { FollowButton, TraceSheet } from "../components/Trace";
 import { ListBox } from "../components/ListBox";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
@@ -40,6 +41,8 @@ function CableList({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
   const [editing, setEditing] = useState<S["Cable"] | "new" | null>(null);
+  // The cable whose way through the patch panels is open in its sheet.
+  const [follow, setFollow] = useState(0);
   const operator = can(me, "operator");
   useAdding(() => setEditing("new"), operator);
 
@@ -113,16 +116,23 @@ function CableList({ me }: { me: S["Me"] }) {
           )
         }
         actions={
-          // One primary button on a screen: with no cable yet, the empty list's own is the one.
-          operator &&
-          !(list.data && items.length === 0 && !filtered) && (
-            <>
-              <LinksButton />
-              <button className="btn btn-primary" onClick={() => setEditing("new")}>
-                <Plus size={14} /> {t("cables.add")}
-              </button>
-            </>
-          )
+          <>
+            {/* The labels of the cables shown, chosen on the page of labels. */}
+            {items.length > 0 && (
+              <Link to={`/labels?tab=cable${q ? `&q=${encodeURIComponent(q)}` : ""}`} className="btn">
+                <Tag size={14} /> {t("nav.labels")}
+              </Link>
+            )}
+            {/* One primary button on a screen: with no cable yet, the empty list's own is the one. */}
+            {operator && !(list.data && items.length === 0 && !filtered) && (
+              <>
+                <LinksButton />
+                <button className="btn btn-primary" onClick={() => setEditing("new")}>
+                  <Plus size={14} /> {t("cables.add")}
+                </button>
+              </>
+            )}
+          </>
         }
       />
 
@@ -168,11 +178,12 @@ function CableList({ me }: { me: S["Me"] }) {
                   <th className="hidden lg:table-cell">{t("cables.col.color")}</th>
                   <th className="hidden md:table-cell">{t("cables.col.label")}</th>
                   <th>{t("cables.col.status")}</th>
+                  <th className="w-[1%]" aria-label={t("trace.follow")} />
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile. */}
-                {!list.data && <SkeletonRows rows={12} cols={["", "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", ""]} />}
+                {!list.data && <SkeletonRows rows={12} cols={["", "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "", ""]} />}
                 {items.map((c) => (
                   <tr
                     key={c.id}
@@ -193,6 +204,10 @@ function CableList({ me }: { me: S["Me"] }) {
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>
                     <td>
                       <CableStatus status={c.status} />
+                    </td>
+                    {/* Its way through the patch panels, for a viewer as well. */}
+                    <td className="!py-0 text-right">
+                      <FollowButton onClick={() => setFollow(c.id)} />
                     </td>
                   </tr>
                 ))}
@@ -222,6 +237,7 @@ function CableList({ me }: { me: S["Me"] }) {
         </div>
       )}
 
+      {follow > 0 && <TraceSheet of={{ cable: follow }} onClose={() => setFollow(0)} />}
       {editing && <CableForm cable={editing === "new" ? undefined : editing} from={device ? { a: { device_id: device, port: "" } } : undefined} onClose={() => setEditing(null)} />}
     </>
   );

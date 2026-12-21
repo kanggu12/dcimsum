@@ -44,7 +44,9 @@ const Addresses = later<Mine>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
 const Issues = later<Mine>(() => import("./pages/Issues"));
 const Clusters = later<Mine>(() => import("./pages/Clusters"));
+const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
+const Labels = later<Mine>(() => import("./pages/Labels"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
 const Access = later<Mine>(() => import("./pages/Access"));
 const Audit = later<Mine>(() => import("./pages/Audit"));
@@ -268,7 +270,11 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/issues" element={<Issues me={me} />} />
               <Route path="/drift/:part" element={<Drift me={me} />} />
               <Route path="/clusters" element={<Clusters me={me} />} />
+              <Route path="/work" element={<Work me={me} />} />
+              <Route path="/work/:id" element={<Work me={me} />} />
+              <Route path="/work/:id/steps" element={<Work me={me} steps />} />
               <Route path="/spares" element={<Spares me={me} />} />
+              <Route path="/labels" element={<Labels me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />
               {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}

@@ -249,6 +249,9 @@ type DevicePort struct {
 	Cable *model.Cable `json:"cable,omitempty"`
 	// Peer is the cable's other end; left out when it is not on record.
 	Peer *model.CableEnd `json:"peer,omitempty"`
+	// Far is where the way goes on to beyond the patch panels at the peer: the device's port it
+	// ends at. LLDP sees through a panel, and what is seen is held against this end.
+	Far  *model.CableEnd `json:"far,omitempty" doc:"Where the cable's way ends beyond the patch panels with paired ports it goes through: the device's port at its far end. Left out when the peer is no such panel, or the way stops before a device."`
 	Seen []SeenPeer      `json:"seen" nullable:"false" doc:"What LLDP says is at the port, from either side, or where it says nothing, what a switch's MAC table does."`
 	// State compares the two: matches, differs, unrecorded (LLDP sees a neighbor, and no cable or
 	// only its near end is on record), learned (the same, by a MAC table alone) or unseen (a
@@ -491,6 +494,26 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 			p.Cable, p.Peer = c, &c.A
 		}
 	}
+	// Beyond a patch panel with paired ports, the way goes on to the port at its far end
+	// (patch.go). A panel's own ports have no neighbors to hold against it.
+	pairs := map[int64]int64{}
+	for _, p := range named {
+		if p.Peer == nil || d.Kind == "patch_panel" {
+			continue
+		}
+		n, ok := pairs[p.Peer.DeviceID]
+		if !ok {
+			if n, err = pairsOf(ctx, q, p.Peer.DeviceID); err != nil {
+				return nil, err
+			}
+			pairs[p.Peer.DeviceID] = n
+		}
+		if n > 0 {
+			if p.Far, err = farEnd(ctx, q, p.Cable.ID, d.ID, p.Port); err != nil {
+				return nil, err
+			}
+		}
+	}
 	known := aliases(own, others)
 	want := portKey(d.Kind, port)
 	if name, ok := known[portAt{d.ID, want}]; ok {
@@ -656,6 +679,10 @@ func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) 
 		}
 	}
 	add("bmc.psus", "name")
+	// A patch panel with paired ports has them all, front and rear (patch.go).
+	if d.Kind == "patch_panel" && d.PanelPorts != nil {
+		out = append(out, panelPorts(*d.PanelPorts)...)
+	}
 	return out, nil
 }
 
@@ -679,6 +706,12 @@ func portKey(kind, name string) string {
 // compare holds the cable on record against what LLDP says from either side, by the rules the
 // drift list uses. What a failed collection left behind says nothing.
 func (p *DevicePort) compare(f *peerFinder, known map[portAt]string, own []drift.Neighbor, by []portAt) string {
+	// Through patch panels, the neighbor is the device at the far end of the way.
+	if p.Far != nil {
+		far := *p
+		far.Peer, far.Far = p.Far, nil
+		return far.compare(f, known, own, by)
+	}
 	// A device behind the port is no proof of what is plugged into it: the MAC table proposes a
 	// cable, and never says that one on record is wrong.
 	if (p.Cable == nil || p.Peer == nil) && len(own)+len(by) == 0 && slices.ContainsFunc(p.Seen, func(x SeenPeer) bool { return x.By == "mac" }) {

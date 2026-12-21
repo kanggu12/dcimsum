@@ -662,6 +662,10 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	if in.Bay > in.Bays {
 		return &FieldError{Code: "invalid", Field: "bay", Detail: fmt.Sprintf("the units are split into %d bays; there is no bay %d", in.Bays, in.Bay)}
 	}
+	// Paired ports are a patch panel's alone (patch.go).
+	if err := checkPanel(in); err != nil {
+		return err
+	}
 	// The days of its life, also when a file and not the API writes them (life.go).
 	return checkLife(&in.DeviceLife)
 }
@@ -736,8 +740,17 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			}
 		}
 	}
+	// A panel whose ports become paired, or stop being so, holds its cables to its ports, and
+	// changes the far ends of the ways through it (patch.go).
+	ways, err := panelCables(ctx, tx, id, in)
+	if err != nil {
+		return err
+	}
 	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
 	if err != nil {
+		return err
+	}
+	if err := panelChanged(ctx, tx, id, ways); err != nil {
 		return err
 	}
 	if before != nil {
@@ -755,7 +768,15 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		if err != nil {
 			return err
 		}
-		for _, p := range peers {
+		// And so do the devices beyond the patch panels it is cabled to.
+		ways, err := waysThrough(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		for _, p := range append(peers, ways...) {
+			if p == id {
+				continue
+			}
 			if err := recheck(ctx, tx, p); err != nil {
 				return err
 			}
@@ -792,6 +813,16 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	peers, err := cablePeers(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	// So do the devices beyond the patch panels it is cabled to, or beyond it when it is one.
+	ways, err := waysThrough(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	for _, w := range ways {
+		if w != id && !slices.Contains(peers, w) {
+			peers = append(peers, w)
+		}
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM cables WHERE id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)", id); err != nil {
 		return err

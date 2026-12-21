@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"strings"
 )
 
 // edge is how many light modules stand round a code: without them a reader does not find it.
@@ -72,7 +73,14 @@ func (c Code) SVG(w io.Writer, title string) error {
 	if err := xml.EscapeText(out, []byte(title)); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, `</title><rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="`, c.Side(), c.Side())
+	fmt.Fprintf(out, `</title><rect width="%d" height="%d" fill="#fff"/><path fill="#000" d="%s"/></svg>`+"\n", c.Side(), c.Side(), c.Path())
+	return out.Flush()
+}
+
+// Path is the dark modules as the d of an SVG path, a module a unit, with the edge round them:
+// for a drawing that holds a code among other things, as a label does.
+func (c Code) Path() string {
+	var out strings.Builder
 	for y := range c {
 		for x := 0; x < len(c); x++ {
 			if !c[y][x] {
@@ -83,12 +91,11 @@ func (c Code) SVG(w io.Writer, title string) error {
 			for x+run < len(c) && c[y][x+run] {
 				run++
 			}
-			fmt.Fprintf(out, "M%d %dh%dv1h-%dz", x+edge, y+edge, run, run)
+			fmt.Fprintf(&out, "M%d %dh%dv1h-%dz", x+edge, y+edge, run, run)
 			x += run
 		}
 	}
-	out.WriteString("\"/></svg>\n")
-	return out.Flush()
+	return out.String()
 }
 
 // PNG writes a code as a picture of two colors, each module so many pixels wide.

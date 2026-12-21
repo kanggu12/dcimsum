@@ -100,6 +100,10 @@ func TestTools(t *testing.T) {
 	do("list_cables", obj{"device": "cn001"}, `"leaf-a01 Ethernet1"`)
 	do("trace_cables", obj{"device": "cn001", "port": "eth0"}, `"leaf-a01 Ethernet1"`)
 	do("trace_cables", obj{"device": "cn001", "to": "cn002"}, `"cn001 eth0"`, `"leaf-a01 Ethernet2"`)
+	// The example's uplink of leaf-a01 goes through a panel in each hall.
+	do("trace_cables", obj{"device": "leaf-a01", "port": "Ethernet49"}, `"to":"patch-a01 F1"`, `"through":"spine1 Ethernet1"`)
+	do("follow_cable", obj{"device": "leaf-a01", "port": "eth49"}, `"from":"leaf-a01 Ethernet49 (Hall A A01)"`, `"to":"spine1 Ethernet1 (Hall B N01)"`, `"start":"device"`, `"length_m":17`)
+	l.fails(viewer, "follow_cable", obj{"device": "leaf-a01"}, "give a device and its port, or a cable")
 	text = do("add_cables", obj{"items": []obj{{"a_device": "gpu-new", "a_port": "eth0", "label": "spare-1"}}}, `"gpu-new eth0"`)
 	do("list_cables", obj{"query": "spare-1"}, `"total":1`)
 	do("delete_cables", obj{"cables": []any{in(t, text, "items", 0, "id")}})

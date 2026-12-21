@@ -3,7 +3,7 @@
 // readings, its hardware, what runs on it, its network, BMC, history and the raw output
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Trash2 } from "lucide-react";
+import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
@@ -251,9 +251,14 @@ function DeviceView({ me }: { me: S["Me"] }) {
           }
           actions={
             !operator ? (
-              <Link to={comparePath([d.id])} className="btn">
-                <Columns2 size={14} /> {t("compare.action")}
-              </Link>
+              <>
+                <Link to={`/labels?tab=device&device=${d.id}`} className="btn">
+                  <Tag size={14} /> {t("labels.make")}
+                </Link>
+                <Link to={comparePath([d.id])} className="btn">
+                  <Columns2 size={14} /> {t("compare.action")}
+                </Link>
+              </>
             ) : (
               <>
                 {/* What is seldom done, first as on a rack's page, and last on a phone, where it is a
@@ -266,6 +271,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                     { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
                     { label: t("compare.action"), icon: Columns2, run: () => nav(comparePath([d.id])) },
                     { label: t("photos.add"), icon: ImagePlus, run: album.pick },
+                    { label: t("labels.make"), icon: Tag, run: () => nav(`/labels?tab=device&device=${d.id}`) },
                     { label: t("action.delete"), icon: Trash2, rule: true, danger: true, run: () => setDeleting(true) },
                   ]}
                 />
