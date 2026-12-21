@@ -88,7 +88,7 @@ export default async function (t) {
     const devices = (await api.get(`/devices?rack=${target.id}&limit=5000`)).items;
     const free = freeAt(devices, target.height_u, 1);
     await page.getByRole("button", { name: "Add a device not on record" }).click();
-    await sheet.getByLabel("Lowest unit").fill(String(free));
+    await sheet.getByLabel("Position (lowest unit)").fill(String(free));
     await sheet.getByLabel("Model as read").fill("Unlabeled 1U switch");
     await sheet.getByLabel("Serial on its label").fill("FOUND-1");
     await sheet.getByRole("button", { name: "Add", exact: true }).click();
