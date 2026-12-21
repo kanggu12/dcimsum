@@ -69,26 +69,26 @@ in. [Installing and running](docs/install.md) has systemd, Docker Compose, HTTPS
 <table>
 <tr>
 <td width="50%" valign="top">
+<img alt="The floor plan being edited: two rows of racks with their devices between two cooling units, and a third row of six racks being drawn." src="docs/assets/screen-plan-dark.png" width="100%"><br>
 <b>Draw the room</b><br>
-Rows of racks, walls, doors and cooling to scale, in 2D and 3D.<br><br>
-<img alt="The floor plan being edited: two rows of racks with their devices between two cooling units, and a third row of six racks being drawn." src="docs/assets/screen-plan-dark.png" width="100%">
+Rows of racks, walls, doors and cooling to scale, in 2D and 3D.
 </td>
 <td width="50%" valign="top">
+<img alt="A rack from the front and the rear, each device with its drive bays, name, model and power light." src="docs/assets/screen-rack-dark.png" width="100%"><br>
 <b>Fill the racks</b><br>
-Drag devices to other units, with the power and the space beside it.<br><br>
-<img alt="A rack from the front and the rear, each device with its drive bays, name, model and power light." src="docs/assets/screen-rack-dark.png" width="100%">
+Drag devices to other units, with the power and the space beside it.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
+<img alt="Devices that are not as recorded: a cable in another switch port, another serial, and on four GPU servers two InfiniBand links each with no cable recorded." src="docs/assets/screen-drift-dark.png" width="100%"><br>
 <b>See where the record is wrong</b><br>
-The recorded value beside the collected one, taken over with a press.<br><br>
-<img alt="Three devices that are not as recorded: a cable in another switch port, another serial, and two InfiniBand links with no cable recorded." src="docs/assets/screen-drift-dark.png" width="100%">
+The recorded value beside the collected one, taken over with a press.
 </td>
 <td width="50%" valign="top">
+<img alt="A GPU server now: processors, memory, filesystems, traffic, a column for each GPU, watts and the inlet temperature." src="docs/assets/screen-device-dark.png" width="100%"><br>
 <b>Watch the machines</b><br>
-Load, memory, GPUs, power and temperatures, now and over 180 days.<br><br>
-<img alt="A GPU server now: processors, memory, filesystems, traffic, a column for each GPU, watts and the inlet temperature." src="docs/assets/screen-device-dark.png" width="100%">
+Load, memory, GPUs, power and temperatures, now and over 180 days.
 </td>
 </tr>
 </table>
