@@ -177,6 +177,18 @@ func TestClusters(t *testing.T) {
 	if r := a.do("POST", "/clusters/test", in).want(t, 200); r.body["ok"] != true {
 		t.Errorf("with the stored token: %s", r.raw)
 	}
+	// Nor to the same address under a certificate authority of someone's own, which would trust a
+	// server that only takes the address's name.
+	in["ca"] = testCA(t)
+	if r := a.do("POST", "/clusters/test", in).want(t, 422, "required"); r.field() != "secret" {
+		t.Errorf("another authority: %s", r.raw)
+	}
+	delete(in, "id")
+	if r := a.do("PUT", path, in, "If-Match", `"2"`).want(t, 422, "required"); r.field() != "secret" {
+		t.Errorf("another authority: %s", r.raw)
+	}
+	in["id"] = id
+	delete(in, "ca")
 	delete(in, "id")
 
 	// Changing a cluster is for admins, and looking at one for everyone.

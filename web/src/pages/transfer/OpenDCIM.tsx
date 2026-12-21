@@ -87,9 +87,16 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const checked = checkedAt === now;
 
-  // The stored password or key goes with the settings it was given for: for another address, user
-  // or way of signing in it is asked for again, before anything is sent.
-  const sameDoor = !!box?.has_secret && box.url === form.url.trim().replace(/\/+$/, "") && box.user === form.user.trim() && box.auth === form.auth;
+  // The stored password or key goes with the settings it was given for: for another address, user,
+  // way of signing in, certificate or check of the certificate it is asked for again, before
+  // anything is sent, as the server asks for it then.
+  const sameDoor =
+    !!box?.has_secret &&
+    box.url === form.url.trim().replace(/\/+$/, "") &&
+    box.user === form.user.trim() &&
+    box.auth === form.auth &&
+    (box.ca ?? "").trim() === form.ca.trim() &&
+    !!box.insecure_tls === form.insecure;
   const ready = !!form.name.trim() && !!form.url.trim() && !!form.user.trim() && (form.secret.trim() !== "" || sameDoor);
 
   // What a refusal names is said at its field in the page's words; what openDCIM answered stays

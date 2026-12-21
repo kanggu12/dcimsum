@@ -171,6 +171,17 @@ func TestFollowNetBox(t *testing.T) {
 	if len(other.Requests) != 0 {
 		t.Errorf("sent %v", other.Requests)
 	}
+	// Nor to its address under TLS of someone's own: another certificate authority, or none checked.
+	for field, value := range map[string]any{"ca": testCA(t), "insecure_tls": true} {
+		tls := map[string]any{"name": "Main", "url": nb.URL, "partly": true, "id": made.body["id"], field: value}
+		if r := a.do("POST", "/netboxes/preview", tls).want(t, 422, "required"); r.field() != "token" {
+			t.Errorf("%s: %s", field, r.raw)
+		}
+		delete(tls, "id")
+		if r := a.do("PUT", path, tls, "If-Match", etagOf()).want(t, 422, "required"); r.field() != "token" {
+			t.Errorf("%s: %s", field, r.raw)
+		}
+	}
 	// A preview with other settings uses the stored token and what came from it before.
 	wins := map[string]any{"name": "Main", "url": nb.URL, "partly": true, "differences": "netbox", "id": made.body["id"]}
 	if r := a.do("POST", "/netboxes/preview", wins).want(t, 200); r.body["changes_total"] != 1.0 || r.body["kept_total"] != 0.0 {

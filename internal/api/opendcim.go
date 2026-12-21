@@ -243,13 +243,16 @@ func secretMissing() error {
 }
 
 func secretAgain() error {
-	return fieldProblem("secret", "required", "The API key or password has to be given again for another address, user or way of signing in.")
+	return fieldProblem("secret", "required", "The API key or password has to be given again for another address, user, way of signing in, certificate or check of the certificate.")
 }
 
 // sameSignIn is whether a stored key or password may go with these settings: to the address, as the
-// user and in the way it was given for.
+// user and in the way it was given for, and under the TLS it was given for. With another certificate
+// authority, or the check of the certificate turned off, a server that only takes the address's
+// name on the network would be trusted with it.
 func sameSignIn(stored, now *model.OpenDCIMFields) bool {
-	return stored.URL == now.URL && stored.User == now.User && stored.Auth == now.Auth
+	return stored.URL == now.URL && stored.User == now.User && stored.Auth == now.Auth &&
+		strings.TrimSpace(stored.CA) == strings.TrimSpace(now.CA) && stored.InsecureTLS == now.InsecureTLS
 }
 
 // checkOpenDCIM checks an address that was typed in, before anything is sent to it.

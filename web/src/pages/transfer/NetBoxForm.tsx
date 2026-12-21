@@ -99,8 +99,9 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
     const p = refused?.field(field);
     return p && p.code === "invalid" && (field === "url" || field === "token") && !words(field, p.code) ? p.message : undefined;
   };
-  // The stored token goes with its address: for another one it is asked for again.
-  const sameDoor = !!box?.has_secret && box.url === f.url.trim().replace(/\/+$/, "");
+  // The stored token goes with its address, certificate and check of the certificate: for others it
+  // is asked for again, as the server asks for it then.
+  const sameDoor = !!box?.has_secret && box.url === f.url.trim().replace(/\/+$/, "") && (box.ca ?? "").trim() === f.ca.trim() && !!box.insecure_tls === f.insecure;
   const ready = !!f.name.trim() && !!f.url.trim() && (f.token.trim() !== "" || sameDoor);
   const look = (
     <button className={box ? "btn" : "btn btn-primary"} disabled={!ready || preview.isPending} onClick={() => preview.mutate(bodyOf(f))}>

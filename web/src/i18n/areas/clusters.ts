@@ -121,7 +121,7 @@ export default {
     "clusters.error.url": "Enter an address that starts with https:// or http://.",
     "clusters.error.this_host": "dcimsum does not connect to its own host.",
     "clusters.error.ca": "This is not a certificate.",
-    "clusters.error.secret": "The address or the user changed. Enter the token or password again.",
+    "clusters.error.secret": "The address, the user or the certificate changed. Enter the token or password again.",
     "clusters.error.device": "Choose a device that has a host address.",
 
     "clusters.why.unreachable": "There was no response from the address.",
@@ -268,7 +268,7 @@ export default {
     "clusters.error.url": "https:// 또는 http://로 시작하는 주소를 입력하세요.",
     "clusters.error.this_host": "dcimsum 서버 자신의 주소에는 연결하지 않습니다.",
     "clusters.error.ca": "인증서 형식이 아닙니다.",
-    "clusters.error.secret": "주소나 사용자가 바뀌었습니다. 토큰이나 비밀번호를 다시 입력하세요.",
+    "clusters.error.secret": "주소, 사용자, 인증서 중 하나가 바뀌었습니다. 토큰이나 비밀번호를 다시 입력하세요.",
     "clusters.error.device": "호스트 주소가 있는 장비를 선택하세요.",
 
     "clusters.why.unreachable": "주소에서 응답이 없습니다.",

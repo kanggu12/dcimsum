@@ -3,12 +3,20 @@ package api
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"database/sql"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/importer/opendcimtest"
 )
@@ -106,13 +114,15 @@ func TestOpenDCIMs(t *testing.T) {
 		}
 	}
 
-	// The stored key goes with these settings only: another address or user needs it again.
+	// The stored key goes with these settings only: another address, user, certificate authority
+	// or check of the certificate needs it again, as the key would otherwise go to whoever takes
+	// the address's name under TLS of their own.
 	etagOf := func() string { return a.do("GET", path, nil).want(t, 200).header.Get("ETag") }
 	same := map[string]any{"name": "North", "url": o.URL, "auth": "key", "user": opendcimtest.User, "description": "the north building", "id": made.body["id"]}
 	if r := a.do("POST", "/opendcims/try", same).want(t, 200); r.body["data_centers"] != 2.0 {
 		t.Fatalf("%s", r.raw)
 	}
-	for field, value := range map[string]any{"url": "http://dcim.example.net", "user": "dcim", "auth": "basic"} {
+	for field, value := range map[string]any{"url": "http://dcim.example.net", "user": "dcim", "auth": "basic", "insecure_tls": true, "ca": testCA(t)} {
 		moved := map[string]any{"name": "North", "url": o.URL, "auth": "key", "user": opendcimtest.User, "id": made.body["id"]}
 		moved[field] = value
 		if r := a.do("POST", "/opendcims/try", moved).want(t, 422, "required"); r.field() != "secret" {
@@ -207,4 +217,19 @@ func TestOpenDCIMPassword(t *testing.T) {
 	if r := a.do("POST", path+"/import", map[string]any{"dry_run": true}).want(t, 422, "required"); r.field() != "secret" {
 		t.Fatalf("%s", r.raw)
 	}
+}
+
+// testCA is the PEM of a certificate authority of nobody's, as an admin could give one of their own.
+func testCA(t *testing.T) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca.example.net"}, NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }

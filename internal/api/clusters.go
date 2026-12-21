@@ -249,8 +249,10 @@ func (s *Server) checkCluster(in *model.ClusterFields) error {
 
 // sameDoor is whether a cluster's secret opens it with other settings too: it goes only where it was
 // meant for, as an admin who was never told it could otherwise have it sent to a server of their own.
+// That includes the certificate authority: with one of their own, a server that only takes the
+// address's name on the network would be trusted with it.
 func sameDoor(a, b *model.ClusterFields) bool {
-	return a.Kind == b.Kind && a.URL == b.URL && a.Username == b.Username
+	return a.Kind == b.Kind && a.URL == b.URL && a.Username == b.Username && strings.TrimSpace(a.CA) == strings.TrimSpace(b.CA)
 }
 
 // sealCluster stores the secret sent for a cluster, which was stored with the rest of in already.
@@ -263,7 +265,7 @@ func (s *Server) sealCluster(ctx context.Context, tx *sql.Tx, id int64, in *mode
 		if sameDoor(&before.ClusterFields, &in.ClusterFields) {
 			return nil
 		}
-		return fieldProblem("secret", "required", "The token or password has to be given again for another address or user.")
+		return fieldProblem("secret", "required", "The token or password has to be given again for another address, user or certificate.")
 	}
 	if in.Kind == "slurm" {
 		// It is reached with the device's own credential.
@@ -328,7 +330,7 @@ func (s *Server) tryCluster(ctx context.Context, in *model.ClusterInput, id int6
 				return nil, fieldProblem("secret", "required", "The stored secret cannot be opened and has to be given again.")
 			}
 		} else if before.HasSecret {
-			return nil, fieldProblem("secret", "required", "The token or password has to be given again for another address or user.")
+			return nil, fieldProblem("secret", "required", "The token or password has to be given again for another address, user or certificate.")
 		}
 	}
 	out := &ClusterTest{Unmatched: []string{}}

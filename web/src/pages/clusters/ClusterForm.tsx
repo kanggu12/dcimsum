@@ -100,8 +100,10 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
     const p = refused?.field(field);
     return state.fe(field) ?? (p ? (words(field, p.code) ?? (p.code === "required" ? t("error.required") : t("admin.field.invalid"))) : undefined);
   };
-  // The stored token goes with its address and user: for another it is asked for again.
-  const sameDoor = !!cluster?.has_secret && cluster.url === f.url.trim() && (cluster.username ?? "") === (f.signin === "basic" ? f.username.trim() : "");
+  // The stored token goes with its address, user and certificate: for another it is asked for again,
+  // as the server asks for it then.
+  const sameDoor =
+    !!cluster?.has_secret && cluster.url === f.url.trim() && (cluster.username ?? "") === (f.signin === "basic" ? f.username.trim() : "") && (cluster.ca ?? "").trim() === f.ca.trim();
   const secret = f.secret !== "" || sameDoor;
   const ready = !!f.name.trim() && (f.kind === "slurm" ? f.device_id !== null : !!f.url.trim() && (kubernetes ? secret : f.signin === "none" || (secret && (f.signin === "token" || !!f.username.trim()))));
   const r = test.data;

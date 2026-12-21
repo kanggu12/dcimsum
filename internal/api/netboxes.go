@@ -148,7 +148,7 @@ func (s *Server) registerNetBoxes(api huma.API) {
 				return nil, s.fail(ctx, err)
 			}
 			n.ID, n.Moved = stored.ID, stored.Moved || stored.URL != n.URL && stored.RunAt != nil
-			if token == nil && stored.URL != n.URL {
+			if token == nil && !sameNetBoxDoor(&stored.NetBoxFields, &n.NetBoxFields) {
 				return nil, tokenAgain()
 			}
 		}
@@ -250,7 +250,14 @@ func trimmed(s *string) *string {
 }
 
 func tokenAgain() error {
-	return fieldProblem("token", "required", "The token has to be given again for another address.")
+	return fieldProblem("token", "required", "The token has to be given again for another address, certificate or check of the certificate.")
+}
+
+// sameNetBoxDoor is whether a stored token may go with these settings: to the address and under the
+// TLS it was given for, as with another certificate authority, or the check of the certificate
+// turned off, a server that only takes the address's name on the network would be trusted with it.
+func sameNetBoxDoor(stored, now *model.NetBoxFields) bool {
+	return stored.URL == now.URL && strings.TrimSpace(stored.CA) == strings.TrimSpace(now.CA) && stored.InsecureTLS == now.InsecureTLS
 }
 
 // previewNetBox answers with what a run would do.
@@ -293,7 +300,7 @@ func (s *Server) sealNetBox(ctx context.Context, tx *sql.Tx, id int64, in *model
 		switch {
 		case before == nil:
 			return fieldProblem("token", "required", "The token is missing.")
-		case before.URL != in.URL:
+		case !sameNetBoxDoor(&before.NetBoxFields, &in.NetBoxFields):
 			return tokenAgain()
 		}
 		return nil
