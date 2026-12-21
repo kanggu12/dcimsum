@@ -109,7 +109,7 @@ export default {
     "labels.size.other": "직접 입력",
     "labels.width": "가로",
     "labels.height": "세로",
-    "labels.qr": "페이지 QR 코드",
+    "labels.qr": "화면 주소 QR 코드",
     "labels.paper": "용지",
     "labels.paper.roll": "한 장에 하나",
     "labels.paper.sheet": "A4 용지",
