@@ -39,8 +39,8 @@ func newSim(t *testing.T, priv uint8) *sim {
 	return newSimOn(t, priv, mock.New())
 }
 
-// newSimOn is the same on a chassis of the test's.
-func newSimOn(t *testing.T, priv uint8, chassis *mock.HAL) *sim {
+// newSimOn is the same on a chassis of the test's, with options of the server.
+func newSimOn(t *testing.T, priv uint8, chassis *mock.HAL, opts ...server.ServerOption) *sim {
 	t.Helper()
 	var guid [16]byte
 	copy(guid[:], "dcimsum-test-bmc")
@@ -85,7 +85,7 @@ func newSimOn(t *testing.T, priv uint8, chassis *mock.HAL) *sim {
 	})
 	handlers.RegisterAllHandlers(reg)
 	pc := udptest.Listen(t)
-	srv := server.NewServer(b, udp.Wrap(pc), server.WithHandlerRegistry(reg))
+	srv := server.NewServer(b, udp.Wrap(pc), append([]server.ServerOption{server.WithHandlerRegistry(reg)}, opts...)...)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); _ = srv.Serve(ctx) }()

@@ -3,15 +3,18 @@ package ipmi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/bougou/go-ipmi/pkg/hal/mock"
+	"github.com/bougou/go-ipmi/pkg/server"
 	"github.com/bougou/go-ipmi/pkg/types"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -62,13 +65,18 @@ func until(t *testing.T, what string, ok func() bool) {
 	}
 }
 
-// untilSaid is until, and on failure says what the console showed.
-func untilSaid(t *testing.T, what string, ok func() bool, shown func() string) {
+// untilSaid is until, and on failure says what the console showed, and why it ended if it did.
+func untilSaid(t *testing.T, what string, ok func() bool, shown func() string, ended <-chan error) {
 	t.Helper()
 	for i := 0; !ok(); i++ {
 		if i > 1500 {
-			s := shown()
-			t.Fatalf("it did not come to: %s; %d lines of loss, the last of what was shown: %q", what, strings.Count(s, "lost some"), s[max(0, len(s)-300):])
+			s, why := shown(), "it did not end"
+			select {
+			case err := <-ended:
+				why = fmt.Sprintf("it ended: %v", err)
+			default:
+			}
+			t.Fatalf("it did not come to: %s; %s; %d lines of loss, the last of what was shown: %q", what, why, strings.Count(s, "lost some"), s[max(0, len(s)-300):])
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -336,6 +344,117 @@ func TestSerialRefused(t *testing.T) {
 	}
 }
 
+// TestSerialAfterManyLost is a BMC whose packets were lost until their numbers had gone more than
+// half way round, and the first to come again was one sent once more, which does not say that some
+// was lost. The library takes it for a packet it has had and acknowledges that one again, and the
+// simulated BMC sends its packet again for each such answer: so it went in CI, where a console
+// stood still for good. The console sees the stream go round without moving, opens the port again,
+// says that some output is missing and goes on.
+func TestSerialAfterManyLost(t *testing.T) {
+	machine := &machine{FakeConsoleConn: &mock.FakeConsoleConn{}}
+	chassis := mock.New()
+	chassis.SetConsole(&mock.Console{Conn: machine})
+	// Suite 1 has no encryption, so that the relay reads the numbers of the packets.
+	s := newSimOn(t, 4, chassis, server.WithCipherSuites([]types.CipherSuiteID{1}))
+	ours, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ours.Close()
+	bmc, err := net.Dial("udp", s.addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bmc.Close()
+	var back atomic.Pointer[net.Addr]
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, from, err := ours.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			back.Store(&from)
+			bmc.Write(b[:n])
+		}
+	}()
+	// skip says that the BMC's packets of output are lost, last is the number of the one let
+	// through last, and passed counts all that were.
+	var mu sync.Mutex
+	var skip bool
+	var last uint8
+	var passed atomic.Int64
+	go func() {
+		b := make([]byte, 4096)
+		for {
+			n, err := bmc.Read(b)
+			if err != nil {
+				return
+			}
+			to := back.Load()
+			if to == nil {
+				continue
+			}
+			// RMCP+ (auth type 6) with a SOL payload (type 1), which begins after 16 bytes with its
+			// number; 0 is an acknowledgement alone.
+			p := b[:n]
+			sol := n >= 20 && p[4] == 0x06 && p[5]&0x3f == 0x01 && p[16]&0x0f != 0
+			mu.Lock()
+			if sol {
+				number, again := p[16]&0x0f, p[19]&0x08 == 0
+				if skip {
+					// Lost until one nine further on comes once more: the first sending of it says
+					// that some was lost, which would end the library's stream at once.
+					if number != (last+8)%15+1 || !again {
+						mu.Unlock()
+						continue
+					}
+					skip = false
+				}
+				last = number
+			}
+			mu.Unlock()
+			ours.WriteTo(p, *to)
+			passed.Add(1)
+		}
+	}()
+	tg := s.target()
+	tg.Address = ours.LocalAddr().String()
+	term, err := New(nil).Serial(t.Context(), tg, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer term.Close()
+	printed, ended := listen(term)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(20 * time.Millisecond):
+				machine.FeedRX([]byte("."))
+			}
+		}
+	}()
+	until(t, "it prints", func() bool { return strings.HasSuffix(printed(), ".....") })
+	mu.Lock()
+	skip = true
+	mu.Unlock()
+	until(t, "a packet nine further on comes", func() bool { mu.Lock(); defer mu.Unlock(); return !skip })
+	from := passed.Load()
+	untilSaid(t, "it goes on and says that some is missing", func() bool {
+		return strings.Count(printed(), "lost some") == 1 && strings.HasSuffix(printed(), ".....")
+	}, printed, ended)
+	// What the test is for: the two went round before the port was opened again.
+	if went := passed.Load() - from; went < 150 {
+		t.Errorf("%d packets came before it went on: the stream did not go round", went)
+	}
+	io.WriteString(term, "k")
+	until(t, "what is typed arrives", func() bool { return machine.TXString() == "k" })
+}
+
 // TestSerialGoesOn is a BMC whose output did not all arrive, as happens while a machine starts:
 // the console says so and goes on.
 func TestSerialGoesOn(t *testing.T) {
@@ -383,7 +502,7 @@ func TestSerialGoesOn(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer term.Close()
-	printed, _ := listen(term)
+	printed, ended := listen(term)
 	// Round after round, and the machine does not stop printing.
 	stop := make(chan struct{})
 	defer close(stop)
@@ -404,7 +523,7 @@ func TestSerialGoesOn(t *testing.T) {
 		deaf.Store(false)
 		untilSaid(t, "it goes on and says that some is missing", func() bool {
 			return strings.Count(printed(), "lost some") == i+1 && strings.HasSuffix(printed(), ".....")
-		}, printed)
+		}, printed, ended)
 		io.WriteString(term, "k")
 		until(t, "what is typed arrives", func() bool { return machine.TXString() == strings.Repeat("k", i+1) })
 	}

@@ -40,8 +40,10 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 	if err != nil {
 		return nil, err
 	}
+	// What the connection reads is counted, for unstick.
+	got := new(atomic.Int64)
 	// Most BMCs give the port to an administrator alone, as they come; some to an operator.
-	c, suite, err := r.connectOver(ctx, t, host, port, pacedDialer{}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
+	c, suite, err := r.connectOver(ctx, t, host, port, pacedDialer{got: got}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +60,7 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 	}
 	// The console has a context of its own, as ctx is only for the opening.
 	life, end := context.WithCancel(context.Background())
-	s := &serial{c: c, end: end, done: make(chan struct{}), fresh: make(chan *io.PipeWriter, 1)}
+	s := &serial{c: c, end: end, done: make(chan struct{}), fresh: make(chan *io.PipeWriter, 1), got: got}
 	s.typed, s.typing = io.Pipe()
 	s.shown, s.showing = io.Pipe()
 	go s.feed()
@@ -79,6 +81,7 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 		end()
 	}()
 	go s.watch(life, r.ask)
+	go s.unstick(life, time.Second)
 	return s, nil
 }
 
@@ -199,6 +202,7 @@ type screen struct{ s *serial }
 func (w screen) Write(b []byte) (int, error) {
 	if len(b) > 0 {
 		w.s.said.Store(true)
+		w.s.moved.Store(true)
 	}
 	return w.s.showing.Write(b)
 }
@@ -221,6 +225,10 @@ func (s *serial) feed() {
 				}
 			}
 			k, err := to.Write(rest)
+			if k > 0 {
+				// Each packet typed is answered, with nothing printed when the machine does not echo.
+				s.moved.Store(true)
+			}
 			if rest = rest[k:]; err != nil {
 				to = nil
 			}
@@ -326,6 +334,10 @@ type serial struct {
 	broke chan error
 	// lost says that the BMC stopped answering, and said that the port has printed something.
 	lost, said atomic.Bool
+	// got counts the packets the connection read, and moved says that something was printed or
+	// typed since unstick last looked.
+	got   *atomic.Int64
+	moved atomic.Bool
 }
 
 func (s *serial) Read(p []byte) (int, error)  { return s.shown.Read(p) }
@@ -399,19 +411,60 @@ func (s *serial) watch(ctx context.Context, every time.Duration) {
 	}
 }
 
-// pacedDialer makes the connections that a console runs over.
-type pacedDialer struct{}
+// spinRate is how many packets a second may come while nothing is printed or typed before a stream
+// is taken for one that goes round without moving. A BMC sends a packet for what a machine prints
+// and an answer for what is typed; with neither, the library's question every ten seconds.
+const spinRate = 100
+
+// unstick ends a stream that went round without moving for two ticks in a row. While the packets
+// of a BMC are lost, as when the network stops for a few seconds and a machine prints, the numbers
+// of its packets go on; once they are more than half way round, the library takes the next packet
+// that comes for one it has had already, and acknowledges that one again. A BMC that sends its
+// packet once more for each such answer, as the library's own simulated one does, keeps the two at
+// it thousands of times a second: nothing is printed, and the stream does not end. Opened again,
+// the port goes on and says that some output is missing.
+func (s *serial) unstick(ctx context.Context, tick time.Duration) {
+	t := time.NewTicker(tick)
+	defer t.Stop()
+	before := s.got.Load()
+	for still := 0; ; {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.done:
+			return
+		case <-t.C:
+		}
+		now := s.got.Load()
+		// Swap also clears it, for the next tick.
+		if s.moved.Swap(false) || now-before < int64(spinRate*tick/time.Second) {
+			still = 0
+		} else if still++; still == 2 {
+			still = 0
+			s.mu.Lock()
+			// Not cut: the stream failed, and the port is opened again as after a loss.
+			if s.stop != nil {
+				s.stop()
+			}
+			s.mu.Unlock()
+		}
+		before = now
+	}
+}
+
+// pacedDialer makes the connections that a console runs over, and counts what they read in got.
+type pacedDialer struct{ got *atomic.Int64 }
 
 func (d pacedDialer) Dial(network, address string) (net.Conn, error) {
 	return d.DialContext(context.Background(), network, address)
 }
 
-func (pacedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+func (d pacedDialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
 	c, err := (&net.Dialer{}).DialContext(ctx, network, address)
 	if err != nil {
 		return nil, err
 	}
-	return &pacedConn{Conn: c}, nil
+	return &pacedConn{Conn: c, got: d.got}, nil
 }
 
 // pacedConn lets the library's stream end while the BMC goes on sending. The loop that receives
@@ -426,6 +479,8 @@ type pacedConn struct {
 	// that nothing came.
 	short bool
 	quiet time.Time
+	// got counts the packets read, when it is not nil.
+	got *atomic.Int64
 }
 
 // loopTick is how long the library's loop waits for a packet; an exchange waits longer.
@@ -460,5 +515,9 @@ func (c *pacedConn) Read(b []byte) (int, error) {
 	if due {
 		return 0, os.ErrDeadlineExceeded
 	}
-	return c.Conn.Read(b)
+	n, err := c.Conn.Read(b)
+	if n > 0 && c.got != nil {
+		c.got.Add(1)
+	}
+	return n, err
 }
