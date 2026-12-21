@@ -1,0 +1,3866 @@
+{
+ "format": "dcimsum",
+ "version": 1,
+ "sites": [
+  {
+   "name": "Example campus",
+   "description": "A made-up site to look around in"
+  }
+ ],
+ "rooms": [
+  {
+   "site": "Example campus",
+   "name": "Hall A",
+   "width_mm": 12000,
+   "depth_mm": 9000,
+   "tile_mm": 600
+  },
+  {
+   "site": "Example campus",
+   "name": "Hall B",
+   "width_mm": 7200,
+   "depth_mm": 6000,
+   "tile_mm": 600
+  }
+ ],
+ "room_objects": [
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "cooling",
+   "label": "CRAH 1",
+   "x_mm": 0,
+   "y_mm": 1800,
+   "w_mm": 900,
+   "d_mm": 1800
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "cooling",
+   "label": "CRAH 2",
+   "x_mm": 11100,
+   "y_mm": 1800,
+   "w_mm": 900,
+   "d_mm": 1800
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "ups",
+   "label": "UPS",
+   "x_mm": 9000,
+   "y_mm": 7800,
+   "w_mm": 1800,
+   "d_mm": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "door",
+   "label": "Entrance",
+   "x_mm": 5400,
+   "y_mm": 7800,
+   "w_mm": 1200,
+   "d_mm": 1200
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "column",
+   "x_mm": 6000,
+   "y_mm": 4200,
+   "w_mm": 600,
+   "d_mm": 600
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "kind": "door",
+   "label": "Entrance",
+   "x_mm": 0,
+   "y_mm": 2400,
+   "w_mm": 1200,
+   "d_mm": 1200,
+   "rotation": 90
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "kind": "cooling",
+   "label": "In-row 1",
+   "x_mm": 3000,
+   "y_mm": 1200,
+   "w_mm": 300,
+   "d_mm": 1200
+  }
+ ],
+ "roles": [
+  {
+   "name": "Compute",
+   "color": "#32a0c5"
+  },
+  {
+   "name": "GPU",
+   "color": "#df7789"
+  },
+  {
+   "name": "Storage",
+   "color": "#b69d3a"
+  },
+  {
+   "name": "Network",
+   "color": "#2d74ca"
+  },
+  {
+   "name": "Management",
+   "color": "#8a8a8a"
+  }
+ ],
+ "racks": [
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A01",
+   "row_label": "A",
+   "x_mm": 1800,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A02",
+   "row_label": "A",
+   "x_mm": 2400,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A03",
+   "row_label": "A",
+   "x_mm": 3000,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A04",
+   "row_label": "A",
+   "x_mm": 3600,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A05",
+   "row_label": "A",
+   "x_mm": 4200,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A06",
+   "row_label": "A",
+   "x_mm": 4800,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A07",
+   "row_label": "A",
+   "x_mm": 5400,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "A08",
+   "row_label": "A",
+   "x_mm": 6000,
+   "y_mm": 1800,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B01",
+   "row_label": "B",
+   "x_mm": 1800,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 300
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B02",
+   "row_label": "B",
+   "x_mm": 2400,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B03",
+   "row_label": "B",
+   "x_mm": 3000,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B04",
+   "row_label": "B",
+   "x_mm": 3600,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B05",
+   "row_label": "B",
+   "x_mm": 4200,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B06",
+   "row_label": "B",
+   "x_mm": 4800,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B07",
+   "row_label": "B",
+   "x_mm": 5400,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900,
+   "status": "planned"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "B08",
+   "row_label": "B",
+   "x_mm": 6000,
+   "y_mm": 4800,
+   "rotation": 180,
+   "power_budget_w": 12000,
+   "max_weight_kg": 900,
+   "status": "planned"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "N01",
+   "row_label": "N",
+   "x_mm": 3300,
+   "y_mm": 1200,
+   "power_budget_w": 6000,
+   "max_weight_kg": 600
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "N02",
+   "row_label": "N",
+   "x_mm": 3900,
+   "y_mm": 1200,
+   "power_budget_w": 6000,
+   "max_weight_kg": 600
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "N03",
+   "row_label": "N",
+   "x_mm": 4500,
+   "y_mm": 1200,
+   "power_budget_w": 6000,
+   "max_weight_kg": 600
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "N04",
+   "row_label": "N",
+   "x_mm": 5100,
+   "y_mm": 1200,
+   "power_budget_w": 6000,
+   "max_weight_kg": 600
+  }
+ ],
+ "credentials": [
+  {
+   "name": "ops key",
+   "kind": "ssh_key",
+   "username": "ops",
+   "sudo": "nopasswd",
+   "description": "Give the key on the Access page before collecting"
+  },
+  {
+   "name": "BMC accounts",
+   "kind": "bmc",
+   "username": "admin"
+  },
+  {
+   "name": "Network reader",
+   "kind": "snmp_v3",
+   "username": "reader",
+   "auth_protocol": "sha256",
+   "priv_protocol": "aes",
+   "description": "Reads the switches and the PDUs over SNMP"
+  }
+ ],
+ "access_paths": [
+  {
+   "name": "via bastion",
+   "hops": [
+    {
+     "host": "192.0.2.10",
+     "port": 22,
+     "credential": "ops key"
+    }
+   ]
+  }
+ ],
+ "credential_rules": [
+  {
+   "credential": "ops key",
+   "purpose": "ssh",
+   "match": "all"
+  },
+  {
+   "credential": "BMC accounts",
+   "purpose": "bmc",
+   "match": "all"
+  },
+  {
+   "credential": "Network reader",
+   "purpose": "snmp",
+   "match": "all"
+  }
+ ],
+ "devices": [
+  {
+   "collect_enabled": false,
+   "name": "leaf-a01",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.200",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001007",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a01-a",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "height_u": 0,
+   "weight_kg": 5.9,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001014",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.21"
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a01-b",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "height_u": 0,
+   "weight_kg": 5.9,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001021",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.22"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn001",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 1,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.11",
+   "bmc_address": "192.0.2.111",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001028",
+   "hostname": "cn001.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn002",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 3,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.12",
+   "bmc_address": "192.0.2.112",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001035",
+   "hostname": "cn002.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn003",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.13",
+   "bmc_address": "192.0.2.113",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001042",
+   "hostname": "cn003.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn004",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.14",
+   "bmc_address": "192.0.2.114",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001049",
+   "hostname": "cn004.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn005",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 9,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.15",
+   "bmc_address": "192.0.2.115",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001056",
+   "hostname": "cn005.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn006",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 11,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.16",
+   "bmc_address": "192.0.2.116",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001063",
+   "hostname": "cn006.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn007",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 13,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.17",
+   "bmc_address": "192.0.2.117",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001070",
+   "hostname": "cn007.example.net",
+   "status": "failed"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn008",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 15,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.18",
+   "bmc_address": "192.0.2.118",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001077",
+   "hostname": "cn008.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn009",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 17,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.19",
+   "bmc_address": "192.0.2.119",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001084",
+   "hostname": "cn009.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn010",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A01",
+   "position_u": 19,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.20",
+   "bmc_address": "192.0.2.120",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001091",
+   "hostname": "cn010.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a02",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.201",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001098",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a02-a",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "height_u": 0,
+   "weight_kg": 5.9,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001105",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.23"
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a02-b",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "height_u": 0,
+   "weight_kg": 5.9,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001112",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.24"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn011",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 1,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.21",
+   "bmc_address": "192.0.2.121",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001119",
+   "hostname": "cn011.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn012",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 3,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.22",
+   "bmc_address": "192.0.2.122",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001126",
+   "hostname": "cn012.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn013",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.23",
+   "bmc_address": "192.0.2.123",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001133",
+   "hostname": "cn013.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn014",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.24",
+   "bmc_address": "192.0.2.124",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001140",
+   "hostname": "cn014.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn015",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 9,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.25",
+   "bmc_address": "192.0.2.125",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001147",
+   "hostname": "cn015.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn016",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 11,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.26",
+   "bmc_address": "192.0.2.126",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001154",
+   "hostname": "cn016.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn017",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 13,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.27",
+   "bmc_address": "192.0.2.127",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001161",
+   "hostname": "cn017.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn018",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 15,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.28",
+   "bmc_address": "192.0.2.128",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001168",
+   "hostname": "cn018.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn019",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 17,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.29",
+   "bmc_address": "192.0.2.129",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001175",
+   "hostname": "cn019.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn020",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A02",
+   "position_u": 19,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.30",
+   "bmc_address": "192.0.2.130",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001182",
+   "hostname": "cn020.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a03",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.202",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001189",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a03-a",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "height_u": 0,
+   "weight_kg": 5.9,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001196",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.25"
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a03-b",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "height_u": 0,
+   "weight_kg": 5.9,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001203",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.26"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn021",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 1,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.31",
+   "bmc_address": "192.0.2.131",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001210",
+   "hostname": "cn021.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn022",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 3,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.32",
+   "bmc_address": "192.0.2.132",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001217",
+   "hostname": "cn022.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn023",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.33",
+   "bmc_address": "192.0.2.133",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001224",
+   "hostname": "cn023.example.net",
+   "status": "offline"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn024",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.34",
+   "bmc_address": "192.0.2.134",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001231",
+   "hostname": "cn024.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn025",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 9,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.35",
+   "bmc_address": "192.0.2.135",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001238",
+   "hostname": "cn025.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn026",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 11,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.36",
+   "bmc_address": "192.0.2.136",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001245",
+   "hostname": "cn026.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn027",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 13,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.37",
+   "bmc_address": "192.0.2.137",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001252",
+   "hostname": "cn027.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn028",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 15,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.38",
+   "bmc_address": "192.0.2.138",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001259",
+   "hostname": "cn028.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn029",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 17,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.39",
+   "bmc_address": "192.0.2.139",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001266",
+   "hostname": "cn029.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn030",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A03",
+   "position_u": 19,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.40",
+   "bmc_address": "192.0.2.140",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001273",
+   "hostname": "cn030.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a04",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.203",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001280",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a04-a",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "height_u": 0,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001287",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.27"
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a04-b",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "height_u": 0,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001294",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.28"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn031",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 1,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.41",
+   "bmc_address": "192.0.2.141",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001301",
+   "hostname": "cn031.example.net",
+   "status": "decommissioning"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn032",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 3,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.42",
+   "bmc_address": "192.0.2.142",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001308",
+   "hostname": "cn032.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn033",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.43",
+   "bmc_address": "192.0.2.143",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001315",
+   "hostname": "cn033.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn034",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.44",
+   "bmc_address": "192.0.2.144",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001322",
+   "hostname": "cn034.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn035",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 9,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.45",
+   "bmc_address": "192.0.2.145",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001329",
+   "hostname": "cn035.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn036",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 11,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.46",
+   "bmc_address": "192.0.2.146",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001336",
+   "hostname": "cn036.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn037",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 13,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.47",
+   "bmc_address": "192.0.2.147",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001343",
+   "hostname": "cn037.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn038",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 15,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.48",
+   "bmc_address": "192.0.2.148",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001350",
+   "hostname": "cn038.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn039",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 17,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.49",
+   "bmc_address": "192.0.2.149",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001357",
+   "hostname": "cn039.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn040",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A04",
+   "position_u": 19,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.50",
+   "bmc_address": "192.0.2.150",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001364",
+   "hostname": "cn040.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a05",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.204",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001371",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a05-a",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "height_u": 0,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001378",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.29"
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a05-b",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "height_u": 0,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001385",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.30"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn041",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 1,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.51",
+   "bmc_address": "192.0.2.151",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001392",
+   "hostname": "cn041.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn042",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 3,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.52",
+   "bmc_address": "192.0.2.152",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001399",
+   "hostname": "cn042.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn043",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.53",
+   "bmc_address": "192.0.2.153",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001406",
+   "hostname": "cn043.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn044",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.54",
+   "bmc_address": "192.0.2.154",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001413",
+   "hostname": "cn044.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn045",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 9,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.55",
+   "bmc_address": "192.0.2.155",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001420",
+   "hostname": "cn045.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn046",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 11,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.56",
+   "bmc_address": "192.0.2.156",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001427",
+   "hostname": "cn046.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn047",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 13,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.57",
+   "bmc_address": "192.0.2.157",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001434",
+   "hostname": "cn047.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn048",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 15,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.58",
+   "bmc_address": "192.0.2.158",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001441",
+   "hostname": "cn048.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn049",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 17,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.59",
+   "bmc_address": "192.0.2.159",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001448",
+   "hostname": "cn049.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn050",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A05",
+   "position_u": 19,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.60",
+   "bmc_address": "192.0.2.160",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001455",
+   "hostname": "cn050.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a06",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.205",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001462",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a06-a",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "height_u": 0,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001469",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.31"
+  },
+  {
+   "collect_enabled": false,
+   "name": "pdu-a06-b",
+   "kind": "pdu",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "height_u": 0,
+   "manufacturer": "Example Power",
+   "model": "EP-0U-24",
+   "serial": "EX001476",
+   "pdu_volts": 230,
+   "pdu_amps": 32,
+   "pdu_outlets": 24,
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.32"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn051",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 1,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 1,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.61",
+   "bmc_address": "192.0.2.161",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001483",
+   "hostname": "cn051.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn052",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 1,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 2,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.62",
+   "bmc_address": "192.0.2.162",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001490",
+   "hostname": "cn052.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn053",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 1,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 3,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.63",
+   "bmc_address": "192.0.2.163",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001497",
+   "hostname": "cn053.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn054",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 1,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 4,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.64",
+   "bmc_address": "192.0.2.164",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001504",
+   "hostname": "cn054.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn055",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 3,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 1,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.65",
+   "bmc_address": "192.0.2.165",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001511",
+   "hostname": "cn055.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn056",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 3,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 2,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.66",
+   "bmc_address": "192.0.2.166",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001518",
+   "hostname": "cn056.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn057",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 3,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 3,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.67",
+   "bmc_address": "192.0.2.167",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001525",
+   "hostname": "cn057.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn058",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 3,
+   "height_u": 2,
+   "bays": 4,
+   "bay": 4,
+   "weight_kg": 8.4,
+   "host_ip": "198.51.100.68",
+   "bmc_address": "192.0.2.168",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200N4",
+   "serial": "EX001532",
+   "hostname": "cn058.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn059",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.69",
+   "bmc_address": "192.0.2.169",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001539",
+   "hostname": "cn059.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn060",
+   "kind": "server",
+   "role": "Compute",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A06",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "host_ip": "198.51.100.70",
+   "bmc_address": "192.0.2.170",
+   "manufacturer": "Example Systems",
+   "model": "EX-2200",
+   "serial": "EX001546",
+   "hostname": "cn060.example.net"
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a07",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A07",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.206",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001553",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu01",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A07",
+   "position_u": 1,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.71",
+   "bmc_address": "192.0.2.171",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001560",
+   "hostname": "gpu01.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu02",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A07",
+   "position_u": 5,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.72",
+   "bmc_address": "192.0.2.172",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001567",
+   "hostname": "gpu02.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu03",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A07",
+   "position_u": 9,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.73",
+   "bmc_address": "192.0.2.173",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001574",
+   "hostname": "gpu03.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu04",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A07",
+   "position_u": 13,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.74",
+   "bmc_address": "192.0.2.174",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001581",
+   "hostname": "gpu04.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "leaf-a08",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A08",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "198.51.100.207",
+   "manufacturer": "Example Networks",
+   "model": "EN-4800",
+   "serial": "EX001588",
+   "full_depth": false,
+   "weight_kg": 10.2,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu05",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A08",
+   "position_u": 1,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.75",
+   "bmc_address": "192.0.2.175",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001595",
+   "hostname": "gpu05.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu06",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A08",
+   "position_u": 5,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.76",
+   "bmc_address": "192.0.2.176",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001602",
+   "hostname": "gpu06.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu07",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A08",
+   "position_u": 9,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.77",
+   "bmc_address": "192.0.2.177",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001609",
+   "hostname": "gpu07.example.net",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "gpu08",
+   "kind": "server",
+   "role": "GPU",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "A08",
+   "position_u": 13,
+   "height_u": 4,
+   "weight_kg": 47.5,
+   "host_ip": "198.51.100.78",
+   "bmc_address": "192.0.2.178",
+   "manufacturer": "Example Systems",
+   "model": "EX-4400G",
+   "serial": "EX001616",
+   "hostname": "gpu08.example.net",
+   "status": "staged",
+   "tags": [
+    "gpu"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "st01",
+   "kind": "storage",
+   "role": "Storage",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B01",
+   "position_u": 1,
+   "height_u": 4,
+   "weight_kg": 104.5,
+   "host_ip": "198.51.100.79",
+   "bmc_address": "192.0.2.179",
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "serial": "EX001623",
+   "hostname": "st01.example.net",
+   "tags": [
+    "ceph"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "st02",
+   "kind": "storage",
+   "role": "Storage",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B01",
+   "position_u": 5,
+   "height_u": 4,
+   "weight_kg": 104.5,
+   "host_ip": "198.51.100.80",
+   "bmc_address": "192.0.2.180",
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "serial": "EX001630",
+   "hostname": "st02.example.net",
+   "tags": [
+    "ceph"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "st03",
+   "kind": "storage",
+   "role": "Storage",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B01",
+   "position_u": 9,
+   "height_u": 4,
+   "weight_kg": 104.5,
+   "host_ip": "198.51.100.81",
+   "bmc_address": "192.0.2.181",
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "serial": "EX001637",
+   "hostname": "st03.example.net",
+   "tags": [
+    "ceph"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "st04",
+   "kind": "storage",
+   "role": "Storage",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B02",
+   "position_u": 1,
+   "height_u": 4,
+   "weight_kg": 104.5,
+   "host_ip": "198.51.100.82",
+   "bmc_address": "192.0.2.182",
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "serial": "EX001644",
+   "hostname": "st04.example.net",
+   "tags": [
+    "ceph"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "st05",
+   "kind": "storage",
+   "role": "Storage",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B02",
+   "position_u": 5,
+   "height_u": 4,
+   "weight_kg": 104.5,
+   "host_ip": "198.51.100.83",
+   "bmc_address": "192.0.2.183",
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "serial": "EX001651",
+   "hostname": "st05.example.net",
+   "tags": [
+    "ceph"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "st06",
+   "kind": "storage",
+   "role": "Storage",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B02",
+   "position_u": 9,
+   "height_u": 4,
+   "weight_kg": 104.5,
+   "host_ip": "198.51.100.84",
+   "bmc_address": "192.0.2.184",
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "serial": "EX001658",
+   "hostname": "st06.example.net",
+   "tags": [
+    "ceph"
+   ]
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn-new1",
+   "kind": "server",
+   "role": "Compute",
+   "status": "planned",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B03",
+   "position_u": 1,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "manufacturer": "Example Systems",
+   "model": "EX-2200"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn-new2",
+   "kind": "server",
+   "role": "Compute",
+   "status": "planned",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B03",
+   "position_u": 3,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "manufacturer": "Example Systems",
+   "model": "EX-2200"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn-new3",
+   "kind": "server",
+   "role": "Compute",
+   "status": "planned",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B03",
+   "position_u": 5,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "manufacturer": "Example Systems",
+   "model": "EX-2200"
+  },
+  {
+   "collect_enabled": false,
+   "name": "cn-new4",
+   "kind": "server",
+   "role": "Compute",
+   "status": "planned",
+   "site": "Example campus",
+   "room": "Hall A",
+   "rack": "B03",
+   "position_u": 7,
+   "height_u": 2,
+   "weight_kg": 28.6,
+   "manufacturer": "Example Systems",
+   "model": "EX-2200"
+  },
+  {
+   "collect_enabled": false,
+   "name": "spine1",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall B",
+   "rack": "N01",
+   "position_u": 40,
+   "height_u": 2,
+   "host_ip": "198.51.100.240",
+   "manufacturer": "Example Networks",
+   "model": "EN-6400",
+   "serial": "EX001665",
+   "full_depth": false,
+   "weight_kg": 16.8,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "spine2",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall B",
+   "rack": "N02",
+   "position_u": 40,
+   "height_u": 2,
+   "host_ip": "198.51.100.241",
+   "manufacturer": "Example Networks",
+   "model": "EN-6400",
+   "serial": "EX001672",
+   "full_depth": false,
+   "weight_kg": 16.8,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "bastion",
+   "kind": "server",
+   "role": "Management",
+   "site": "Example campus",
+   "room": "Hall B",
+   "rack": "N03",
+   "position_u": 10,
+   "height_u": 1,
+   "host_ip": "192.0.2.10",
+   "manufacturer": "Example Systems",
+   "model": "EX-1100",
+   "serial": "EX001679"
+  },
+  {
+   "collect_enabled": false,
+   "name": "mgmt-sw",
+   "kind": "switch",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall B",
+   "rack": "N03",
+   "position_u": 42,
+   "height_u": 1,
+   "host_ip": "192.0.2.2",
+   "manufacturer": "Example Networks",
+   "model": "EN-2400",
+   "serial": "EX001686",
+   "full_depth": false,
+   "snmp_enabled": true
+  },
+  {
+   "collect_enabled": false,
+   "name": "patch-n04",
+   "kind": "patch_panel",
+   "role": "Network",
+   "site": "Example campus",
+   "room": "Hall B",
+   "rack": "N04",
+   "position_u": 42,
+   "height_u": 1
+  },
+  {
+   "collect_enabled": false,
+   "name": "spare-psu",
+   "kind": "other",
+   "status": "staged",
+   "description": "Spare power supply on the shelf, not in a rack"
+  }
+ ],
+ "cables": [
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn001",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn002",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn003",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn004",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn005",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn006",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn007",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn008",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn009",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet9"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn010",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a01",
+    "port": "Ethernet10"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn011",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn012",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn013",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn014",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn015",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn016",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn017",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn018",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn019",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet9"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn020",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a02",
+    "port": "Ethernet10"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn021",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn022",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn023",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn024",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn025",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn026",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn027",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn028",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn029",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet9"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn030",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a03",
+    "port": "Ethernet10"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn031",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn032",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn033",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn034",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn035",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn036",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn037",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn038",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn039",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet9"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn040",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a04",
+    "port": "Ethernet10"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn041",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn042",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn043",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn044",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn045",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn046",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn047",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn048",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn049",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet9"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn050",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a05",
+    "port": "Ethernet10"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn051",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn052",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn053",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn054",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn055",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn056",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn057",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn058",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn059",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet9"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "cn060",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a06",
+    "port": "Ethernet10"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu01",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a07",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu02",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a07",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu03",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a07",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu04",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a07",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu05",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a08",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu06",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a08",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu07",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a08",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "dac",
+   "length_m": 2,
+   "a": {
+    "device": "gpu08",
+    "port": "eth0"
+   },
+   "b": {
+    "device": "leaf-a08",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a01",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a01",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet1"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a02",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a02",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet2"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a03",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a03",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet3"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a04",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a04",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet4"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a05",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a05",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet5"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a06",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a06",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet6"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a07",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a07",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet7"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a08",
+    "port": "Ethernet49"
+   },
+   "b": {
+    "device": "spine1",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "fiber",
+   "length_m": 15,
+   "a": {
+    "device": "leaf-a08",
+    "port": "Ethernet50"
+   },
+   "b": {
+    "device": "spine2",
+    "port": "Ethernet8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn001",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn001",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn002",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn002",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn003",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn003",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn004",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn004",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn005",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn005",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn006",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn006",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn007",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn007",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn008",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn008",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn009",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn009",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn010",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn010",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a01",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a01-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a01",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a01-b",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn011",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn011",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn012",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn012",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn013",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn013",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn014",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn014",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn015",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn015",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn016",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn016",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn017",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn017",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn018",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn018",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn019",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn019",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn020",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn020",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a02",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a02-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a02",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a02-b",
+    "port": "11"
+   }
+  }
+ ],
+ "prefixes": [
+  {
+   "cidr": "198.51.100.0/24",
+   "name": "Hosts",
+   "vlan": 100,
+   "vlan_name": "hosts",
+   "gateway": "198.51.100.1",
+   "dhcp_start": "198.51.100.210",
+   "dhcp_end": "198.51.100.239",
+   "dns": [
+    "192.0.2.53"
+   ],
+   "site": "Example campus"
+  },
+  {
+   "cidr": "192.0.2.0/24",
+   "name": "Management and BMC",
+   "vlan": 10,
+   "vlan_name": "mgmt",
+   "gateway": "192.0.2.1",
+   "dns": [
+    "192.0.2.53"
+   ],
+   "site": "Example campus"
+  }
+ ],
+ "reservations": [
+  {
+   "address": "192.0.2.53",
+   "name": "Resolver VIP"
+  },
+  {
+   "address": "198.51.100.250",
+   "name": "Load balancer VIP",
+   "description": "Kept free for the load balancer"
+  }
+ ]
+}

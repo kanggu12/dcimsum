@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 )
 
@@ -41,4 +42,34 @@ func Rows(t *testing.T, s *Store, tables map[string][]schemaColumn) (map[string]
 	out := everything(t, s, tables)
 	delete(out, "meta")
 	return out, tables
+}
+
+// FillAsOf fills to, a database at an older schema, with the rows that from has in the tables and
+// columns of that schema, the way a move between databases copies them. shape is an SQLite database
+// at the same older schema: what tables it has, and in which order they refer to each other, is read
+// from it. So a database stands as an earlier release would have kept the same data, whatever the
+// code of today writes beside it.
+func FillAsOf(t *testing.T, from, shape, to *Store) {
+	t.Helper()
+	ctx := context.Background()
+	all, err := shape.tables(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rtx, err := from.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rtx.Rollback()
+	err = to.Write(ctx, func(tx *sql.Tx) error {
+		last, err := copyAll(ctx, from, rtx, tx, to, all)
+		if err != nil {
+			return err
+		}
+		// The ids given next go past those copied, as after a move.
+		return to.countOn(ctx, tx, last)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
