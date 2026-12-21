@@ -98,7 +98,7 @@ export default async function (t) {
     await row(page, "Ethernet1").waitFor();
     // Following a cable's way only reads, and is a viewer's too.
     const table = page.locator("main table").first();
-    const follow = await table.getByRole("button", { name: "Follow the way", exact: true }).count();
+    const follow = await table.getByRole("button", { name: "Trace the cable", exact: true }).count();
     const n = (await table.getByRole("button").count()) - follow + (await page.getByRole("button", { name: /cable|device links?/i }).count());
     await t.check("device: a viewer sees the ports without buttons", n === 0, `${n} buttons`);
   });

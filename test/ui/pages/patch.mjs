@@ -30,7 +30,7 @@ export async function run({ page, base, width, ko, shot }) {
   await row.scrollIntoViewIfNeeded();
   await page.mouse.move(1, 1);
   await shot("patch-port", width < 1000);
-  await row.getByRole("button", { name: L("Follow the way", "경로 따라가기") }).click();
+  await row.getByRole("button", { name: L("Trace the cable", "경로 따라가기") }).click();
   await page.getByRole("dialog").locator("[data-stop]").nth(3).waitFor();
   await shot("patch-trace");
   await page.keyboard.press("Escape");

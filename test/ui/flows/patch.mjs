@@ -38,8 +38,8 @@ export default async function (t) {
     const { page } = await t.open("admin", `/devices/${srv.id}/network`);
     const row = page.locator("table tbody tr", { hasText: "eth0" }).first();
     await t.check("patch: the port says where the way comes out beyond the panels", await waitFor(async () => (await row.innerText()).includes("beyond the panels") && (await row.innerText()).includes("sw01")), await row.innerText().catch(() => ""));
-    await row.getByRole("button", { name: "Follow the way" }).click();
-    const sheet = page.getByRole("dialog", { name: "Way of the cable" });
+    await row.getByRole("button", { name: "Trace the cable" }).click();
+    const sheet = page.getByRole("dialog", { name: "Cable path" });
     const stops = sheet.locator("[data-stop]");
     const want = ["srv01 eth0", "pp-a F1", "pp-b R1", "sw01 Ethernet1"];
     await t.check("patch: the sheet has the ports of the way in order", await waitFor(async () => JSON.stringify(await stops.evaluateAll((l) => l.map((e) => e.dataset.stop))) === JSON.stringify(want)), JSON.stringify(await stops.evaluateAll((l) => l.map((e) => e.dataset.stop))));
@@ -55,8 +55,8 @@ export default async function (t) {
     await api.del(`/cables/${trunk.id}`, trunk.version);
     const { page } = await t.open("vera", `/cables?q=P-001`);
     const row = page.locator("table tbody tr", { hasText: "srv01" });
-    await row.getByRole("button", { name: "Follow the way" }).click();
-    const sheet = page.getByRole("dialog", { name: "Way of the cable" });
+    await row.getByRole("button", { name: "Trace the cable" }).click();
+    const sheet = page.getByRole("dialog", { name: "Cable path" });
     await t.check("patch: the way stops at the panel, and says why", await waitFor(() => sheet.getByText("No cable is plugged into R1, the other port of the pair.").isVisible()));
     await t.check("patch: with the one cable left", await sheet.getByText("1 cable, 2 m in all").isVisible());
     await page.keyboard.press("Escape");
@@ -70,7 +70,7 @@ export default async function (t) {
     const one = pairs.locator('tr[data-pair="1"]');
     await t.check("patch: the panel has its ports as pairs, front beside rear", await waitFor(async () => (await pairs.locator("tbody tr").count()) === 24 && (await one.innerText()).includes("srv01") && (await one.innerText()).includes("pp-b")), await one.innerText().catch(() => ""));
     await t.check("patch: a viewer is offered no cable to record", (await pairs.getByRole("button", { name: /Record/ }).count()) === 0);
-    await one.getByRole("button", { name: "Follow the way" }).click();
+    await one.getByRole("button", { name: "Trace the cable" }).click();
     await t.check("patch: the way through the pair from the panel", await waitFor(async () => (await page.locator("[data-stop]").count()) === 4));
   });
 
@@ -93,8 +93,8 @@ export default async function (t) {
     const { page } = await t.open("admin", `/cables/map?room=${room.id}`);
     await page.locator(`[data-box="device ${srv.id}"] button`).first().click();
     const bar = page.getByRole("region", { name: "Cables" });
-    await bar.getByRole("button", { name: "Follow the way" }).first().click();
-    await page.getByRole("dialog", { name: "Way of the cable" }).locator("[data-stop]").first().waitFor();
+    await bar.getByRole("button", { name: "Trace the cable" }).first().click();
+    await page.getByRole("dialog", { name: "Cable path" }).locator("[data-stop]").first().waitFor();
     await page.keyboard.press("Escape");
     const lit = async (id) => (await page.locator(`[data-box="device ${id}"][data-on]`).count()) === 1;
     await t.check("patch: the devices of the whole way stay lit after the sheet", await waitFor(async () => (await lit(srv.id)) && (await lit(ppA.id)) && (await lit(ppB.id)) && (await lit(sw.id))));
