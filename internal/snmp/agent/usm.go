@@ -21,6 +21,8 @@ import (
 // not from the library the reader uses, so that the two check each other.
 type User struct {
 	Name, Auth, AuthPassword, Priv, PrivPassword string
+	// Write lets the user set values (set.go).
+	Write bool
 }
 
 // hashes are the authentication protocols: the hash, and how much of it goes into a message.

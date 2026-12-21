@@ -1,12 +1,14 @@
 // What a PDU carries: its rating, what it measures itself when it is read over SNMP, what the
 // devices in its outlets draw of it and would draw if it had to feed them alone, and each outlet
 // with the device in it. The outlets are drawn as
-// a strip, free ones too, since the question before plugging in is which one is free.
+// a strip, free ones too, since the question before plugging in is which one is free. Where the PDU
+// can switch its outlets, each one with a device in it has its switch.
 import { useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { OutletSwitch } from "../../components/PowerOutlets";
 import { Meter } from "../../components/Front";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
@@ -157,14 +159,20 @@ export function outletNumber(port: string): number {
 
 function Plugged({ load }: { load: S["PDULoad"] }) {
   const { t } = useT();
+  const { device: d, me } = useDevice();
   // Many PDUs measure only the whole: a column of dashes would say nothing.
   const each = load.outlets.some((o) => o.measured_w != null);
+  // The switch of each outlet, for those who may give orders, on a PDU that switches them.
+  const switches = load.switchable && me.can_power;
   return (
     <div className="max-h-[450px] overflow-auto border-t border-line">
       {/* Its ends stand where the rest of the panel does. */}
       <table className="table [&_tr>:first-child]:pl-4! [&_tr>:last-child]:pr-4! sm:[&_tr>:first-child]:pl-5! sm:[&_tr>:last-child]:pr-5!">
         <thead>
           <tr>
+            {/* The switches lead, as a choice in a list does: the table is wider than its pane on
+                narrow screens, and a switch is not to be scrolled to. */}
+            {switches && <th className="w-px !pr-0" />}
             <th className="w-[88px]">{t("pdu.outlet")}</th>
             <th>{t("pdu.device")}</th>
             <th className="hidden sm:table-cell">{t("pdu.inlet")}</th>
@@ -176,6 +184,11 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
         <tbody>
           {load.outlets.map((o) => (
             <tr key={o.cable_id}>
+              {switches && (
+                <td className="!pr-0">
+                  <OutletSwitch pdu={d} outlet={o} />
+                </td>
+              )}
               <td>
                 <span className="mono">{o.port}</span>
                 {o.state === "off" && <span className="ml-2 text-ink-3">{t("factval.off")}</span>}

@@ -43,14 +43,25 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	(&agent.Agent{
+	a := &agent.Agent{
 		Values:    values,
 		Community: os.Getenv("LAB_COMMUNITY"),
 		Users: []agent.User{{
 			Name: os.Getenv("LAB_USER"), Auth: "sha256", AuthPassword: os.Getenv("LAB_AUTH_PASSWORD"),
 			Priv: "aes", PrivPassword: os.Getenv("LAB_PRIV_PASSWORD"),
 		}},
-	}).Serve(c)
+	}
+	// The PDU switches its outlets for a community and a user of their own, as a real one is set
+	// up: the read ones get noAccess.
+	if w := os.Getenv("LAB_WRITE_COMMUNITY"); w != "" && name == "pdu1" {
+		a.WriteCommunity = w
+		a.Users = append(a.Users, agent.User{
+			Name: os.Getenv("LAB_WRITE_USER"), Auth: "sha256", AuthPassword: os.Getenv("LAB_WRITE_AUTH_PASSWORD"),
+			Priv: "aes", PrivPassword: os.Getenv("LAB_WRITE_PRIV_PASSWORD"), Write: true,
+		})
+		a.Set = (&agent.Switched{Second: time.Second, Lag: 300 * time.Millisecond}).Set
+	}
+	a.Serve(c)
 }
 
 // check sends the question every agent answers in version 3 without a sign-in, who it is, and

@@ -81,3 +81,17 @@ type PowerNode struct {
 	AnsweredAt *Millis `json:"answered_at"`
 	Stale      bool    `json:"stale" doc:"The cluster did not answer the last time, so this is how the node was at answered_at."`
 }
+
+// PowerOutlet is an outlet of a PDU that a power cable of a device goes to: what an order through
+// outlets switches.
+type PowerOutlet struct {
+	DeviceID   int64  `json:"device_id"`
+	DeviceName string `json:"device_name"`
+	DevicePort string `json:"device_port" doc:"The device's power inlet that the cable goes to."`
+	PDUID      int64  `json:"pdu_id"`
+	PDUName    string `json:"pdu_name"`
+	Outlet     string `json:"outlet" doc:"The outlet, as the PDU's port is named."`
+	State      string `json:"state,omitempty" enum:"on,off" doc:"Whether the PDU had the outlet on when it was last read; left out when it does not say, or no longer answers."`
+	Switchable bool   `json:"switchable" doc:"dcimsum can switch it: the PDU has SNMP turned on and a credential for switching outlets (snmp_write)."`
+	Why        string `json:"why,omitempty" doc:"Why it cannot be switched."`
+}

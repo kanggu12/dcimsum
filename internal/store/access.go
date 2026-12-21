@@ -274,7 +274,7 @@ func (s *Store) SetDeviceCredential(ctx context.Context, tx *sql.Tx, deviceID in
 
 // ResolvedCredential is the credential a device uses for a purpose, and where that came from.
 type ResolvedCredential struct {
-	Purpose      string `json:"purpose" enum:"ssh,bmc,snmp"`
+	Purpose      string `json:"purpose" enum:"ssh,bmc,snmp,snmp_write"`
 	CredentialID int64  `json:"credential_id"`
 	Name         string `json:"name"`
 	// Via is "device" when the device names it itself, "rule" when a rule gave it, "" for none.
@@ -353,13 +353,14 @@ func RuleMatches(r model.CredentialRuleInput, d *model.Device) bool {
 }
 
 // purposeAddress is where a purpose's secret goes: the host's address, or the BMC's for the purpose
-// bmc. SNMP goes to an address of its own where the device has one. Empty when there is none.
+// bmc. SNMP, read or write, goes to an address of its own where the device has one. Empty when
+// there is none.
 func purposeAddress(purpose string, d *model.Device) string {
 	addr := d.HostIP
 	switch {
 	case purpose == "bmc":
 		addr = d.BMCAddress
-	case purpose == "snmp" && d.SNMPAddress != nil && strings.TrimSpace(*d.SNMPAddress) != "":
+	case (purpose == "snmp" || purpose == "snmp_write") && d.SNMPAddress != nil && strings.TrimSpace(*d.SNMPAddress) != "":
 		addr = d.SNMPAddress
 	}
 	if addr == nil {

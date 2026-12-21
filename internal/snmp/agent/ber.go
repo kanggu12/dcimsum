@@ -25,6 +25,7 @@ const (
 	pduGet      = 0xa0
 	pduNext     = 0xa1
 	pduResponse = 0xa2
+	pduSet      = 0xa3
 	pduBulk     = 0xa5
 	pduReport   = 0xa8
 )

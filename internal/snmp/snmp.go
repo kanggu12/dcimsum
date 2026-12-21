@@ -41,6 +41,9 @@ const (
 type Reader struct {
 	// now is the clock, for the tests.
 	now func() time.Time
+	// Times are the waits of switching outlets; nil is those of real PDUs. Tests of the whole
+	// server make them shorter.
+	Times *OutletTimes
 }
 
 // New makes a reader.

@@ -62,3 +62,43 @@ CREATE TABLE IF NOT EXISTS power_steps (
   INDEX power_steps_device (device_id, id),
   INDEX power_steps_action (power_action_id)
 ) CHARACTER SET utf8mb4 COLLATE {text};
+
+-- The credential for switching a PDU's outlets, snmp_write. The check of 0001 on what a credential is
+-- for has a name the database chose: MariaDB keeps it with the column, and a column given again
+-- without it loses it; MySQL keeps it with the table as <table>_chk_<n>, found by what it checks.
+-- The new check has a name of its own, and each step passes over what was done before a cut.
+ALTER TABLE device_credentials MODIFY purpose VARCHAR(32) NOT NULL;
+
+SET @drop_check = (SELECT coalesce(min(concat('ALTER TABLE device_credentials DROP CONSTRAINT `', t.constraint_name, '`')), 'DO 0')
+  FROM information_schema.table_constraints t JOIN information_schema.check_constraints c
+  ON c.constraint_schema = t.constraint_schema AND c.constraint_name = t.constraint_name
+  WHERE t.table_schema = database() AND t.table_name = 'device_credentials' AND t.constraint_type = 'CHECK'
+  AND c.check_clause LIKE '%snmp%' AND c.check_clause NOT LIKE '%snmp_write%');
+PREPARE drop_check FROM @drop_check;
+EXECUTE drop_check;
+DEALLOCATE PREPARE drop_check;
+
+SET @add_check = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_credentials ADD CONSTRAINT device_credentials__purpose CHECK (purpose IN (''ssh'', ''bmc'', ''snmp'', ''snmp_write''))',
+  'DO 0') FROM information_schema.check_constraints WHERE constraint_schema = database() AND constraint_name = 'device_credentials__purpose');
+PREPARE add_check FROM @add_check;
+EXECUTE add_check;
+DEALLOCATE PREPARE add_check;
+
+ALTER TABLE credential_rules MODIFY purpose VARCHAR(32) NOT NULL;
+
+SET @drop_check = (SELECT coalesce(min(concat('ALTER TABLE credential_rules DROP CONSTRAINT `', t.constraint_name, '`')), 'DO 0')
+  FROM information_schema.table_constraints t JOIN information_schema.check_constraints c
+  ON c.constraint_schema = t.constraint_schema AND c.constraint_name = t.constraint_name
+  WHERE t.table_schema = database() AND t.table_name = 'credential_rules' AND t.constraint_type = 'CHECK'
+  AND c.check_clause LIKE '%snmp%' AND c.check_clause NOT LIKE '%snmp_write%');
+PREPARE drop_check FROM @drop_check;
+EXECUTE drop_check;
+DEALLOCATE PREPARE drop_check;
+
+SET @add_check = (SELECT if(count(*) = 0,
+  'ALTER TABLE credential_rules ADD CONSTRAINT credential_rules__purpose CHECK (purpose IN (''ssh'', ''bmc'', ''snmp'', ''snmp_write''))',
+  'DO 0') FROM information_schema.check_constraints WHERE constraint_schema = database() AND constraint_name = 'credential_rules__purpose');
+PREPARE add_check FROM @add_check;
+EXECUTE add_check;
+DEALLOCATE PREPARE add_check;

@@ -1,0 +1,340 @@
+package collect
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
+)
+
+// pdus stands in for PDUs over SNMP: outlets on or off by PDU address and outlet, and how each PDU
+// takes an order. The switching itself, over SNMP and against the lab's agent, is tested in the
+// snmp package; here it is what an order makes of the answers.
+type pdus struct {
+	fakeSNMP
+	mu sync.Mutex
+	// state is "addr/outlet" -> on or off.
+	state map[string]string
+	// how is the answer of a PDU by its address: "" takes the order, "silent" does not answer at
+	// all, "refuses" says no to the write credential, "stuck" takes it and does not change, "half"
+	// takes the first outlet and then stops answering.
+	how map[string]string
+	// asked are the orders as "addr order outlet,outlet" and the community they came with.
+	asked []string
+}
+
+func (p *pdus) SwitchOutlets(_ context.Context, write, read SNMPTarget, outlets []string, order string) ([]OutletResult, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.asked = append(p.asked, write.Address+" "+order+" "+strings.Join(outlets, ",")+" "+write.Community+"/"+read.Community)
+	switch p.how[write.Address] {
+	case "silent":
+		return nil, Errorf(Unreachable, "the PDU does not answer")
+	case "refuses":
+		return nil, Errorf(AuthFailed, "the PDU answers the read credential and not this one")
+	}
+	want := map[string]string{OutletOn: "on", OutletOff: "off", OutletCycle: "on"}[order]
+	out := make([]OutletResult, len(outlets))
+	for i, o := range outlets {
+		key := write.Address + "/" + o
+		r := OutletResult{Outlet: o, Before: p.state[key]}
+		switch {
+		case p.how[write.Address] == "half" && i > 0:
+			r.Err = Errorf(Unreachable, "the PDU did not answer the order; whether it took it is not known")
+		case p.how[write.Address] == "stuck":
+			r.Sent, r.After = true, r.Before
+			r.Err = Errorf(NotSeen, "the PDU took the order, and the outlet is %s", r.Before)
+		case order != OutletCycle && r.Before == want:
+			r.After = r.Before
+		default:
+			r.Sent, r.After = true, want
+			p.state[key] = want
+		}
+		out[i] = r
+	}
+	return out, nil
+}
+
+// outletEnv is a power environment with two PDUs, each with a read and a write credential.
+type outletEnv struct {
+	*powerEnv
+	p          *pdus
+	pduA, pduB int64
+	// readCred and writeCred are the PDUs' credentials for reading and for switching.
+	readCred, writeCred int64
+}
+
+func newOutletEnv(t *testing.T) *outletEnv {
+	e := &outletEnv{powerEnv: newPowerEnv(t), p: &pdus{state: map[string]string{}, how: map[string]string{}}}
+	e.m.SetSNMP(e.p)
+	e.readCred = e.env.cred("pdu-read", "snmp_v2c", "", "none", vault.Secret{Secret: "public-ish"})
+	e.writeCred = e.env.cred("pdu-write", "snmp_v2c", "", "none", vault.Secret{Secret: "private-ish"})
+	e.pduA = e.pdu("pdu-a", "192.0.2.41")
+	e.pduB = e.pdu("pdu-b", "192.0.2.42")
+	return e
+}
+
+// pdu adds a PDU with SNMP turned on and both credentials, its 8 outlets on.
+func (e *outletEnv) pdu(name, addr string) int64 {
+	id := e.device(name, func(d *model.DeviceInput) {
+		d.Kind, d.HostIP, d.SNMPEnabled, d.PDUOutlets = "pdu", ptr(addr), true, ptr(int64(8))
+	})
+	e.give(id, "snmp", e.readCred)
+	e.give(id, PurposeSNMPWrite, e.writeCred)
+	for i := 1; i <= 8; i++ {
+		e.p.state[addr+"/"+strconv.Itoa(i)] = "on"
+	}
+	return id
+}
+
+// cord plugs a device's inlet into an outlet of a PDU.
+func (e *outletEnv) cord(dev int64, inlet string, pdu int64, outlet string) {
+	e.t.Helper()
+	e.write(func(tx *sql.Tx) error {
+		_, err := e.s.CreateCable(e.ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: dev, Port: inlet}, B: &model.CableEnd{DeviceID: pdu, Port: outlet}})
+		return err
+	})
+}
+
+// plain is a device without a BMC.
+func (e *outletEnv) plain(name string) int64 {
+	return e.device(name, nil)
+}
+
+func via(action string) Order {
+	return Order{Action: action, Options: model.PowerOptions{Via: model.ViaOutlets}}
+}
+
+// A device without a BMC on two PDUs is switched by both, each outlet read back, and the order's
+// record and steps say so; the write credential goes to the PDU, the read one beside it.
+func TestOutletOrders(t *testing.T) {
+	e := newOutletEnv(t)
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	e.cord(dev, "PSU2", e.pduB, "3")
+
+	job := e.start(via(OrderForceOff), dev)
+	e.wait(job)
+	a := e.actions(job)["st01"]
+	if a.State != PowerConfirmed || a.Via != model.ViaOutlets || a.Source != "snmp" || a.PowerBefore != "on" || a.PowerAfter != "off" || a.SentAt == nil {
+		t.Fatalf("%+v", a)
+	}
+	steps := e.steps(job)
+	want := []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 done", "outlet_off pdu-b/3 done", "read_back pdu-b/3 done"}
+	if !slices.Equal(steps, want) {
+		t.Errorf("steps %q", steps)
+	}
+	if e.p.state["192.0.2.41/3"] != "off" || e.p.state["192.0.2.42/3"] != "off" || e.p.state["192.0.2.41/4"] != "on" {
+		t.Errorf("%v", e.p.state)
+	}
+	for _, asked := range e.p.asked {
+		if !strings.HasSuffix(asked, " private-ish/public-ish") {
+			t.Errorf("the credentials: %s", asked)
+		}
+	}
+
+	// Off already: nothing is sent, and the order says so.
+	a = e.order(via(OrderForceOff), dev)["st01"]
+	if a.State != PowerAlready || a.SentAt != nil {
+		t.Errorf("%+v", a)
+	}
+	// On and a cycle.
+	if a = e.order(via(OrderOn), dev)["st01"]; a.State != PowerConfirmed || a.PowerAfter != "on" {
+		t.Errorf("%+v", a)
+	}
+	if a = e.order(via(OrderForceRestart), dev)["st01"]; a.State != PowerConfirmed {
+		t.Errorf("%+v", a)
+	}
+	// Both PDUs at once, in no order.
+	last := e.p.asked[len(e.p.asked)-2:]
+	slices.Sort(last)
+	if !strings.HasPrefix(last[0], "192.0.2.41 cycle 3 ") || !strings.HasPrefix(last[1], "192.0.2.42 cycle 3 ") {
+		t.Errorf("the last orders %q", last)
+	}
+}
+
+// What can go wrong with a PDU, and what the order then says: one that does not answer, one that
+// refuses the write credential, one whose outlet does not change, one that stops answering half
+// way; and a device with no cord on record, a PDU without a write credential, an order outlets do
+// not take.
+func TestOutletFailures(t *testing.T) {
+	e := newOutletEnv(t)
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	e.cord(dev, "PSU2", e.pduA, "4")
+	other := e.plain("st02")
+	e.cord(other, "PSU1", e.pduB, "5")
+
+	for _, c := range []struct {
+		how, class string
+		sent       bool
+		steps      []string
+	}{
+		{"silent", Unreachable, false, []string{"outlet_off pdu-a failed"}},
+		{"refuses", AuthFailed, false, []string{"outlet_off pdu-a refused"}},
+		{"stuck", NotSeen, true, []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 failed", "outlet_off pdu-a/4 done", "read_back pdu-a/4 failed"}},
+		{"half", Unreachable, true, []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 done", "outlet_off pdu-a/4 failed"}},
+	} {
+		e.p.how["192.0.2.41"] = c.how
+		for k := range e.p.state {
+			e.p.state[k] = "on"
+		}
+		job := e.start(via(OrderForceOff), dev)
+		e.wait(job)
+		a := e.actions(job)["st01"]
+		if a.State != PowerFailed || a.ErrorClass != c.class || (a.SentAt != nil) != c.sent {
+			t.Errorf("%s: %+v", c.how, a)
+		}
+		if got := e.steps(job); !slices.Equal(got, c.steps) {
+			t.Errorf("%s: steps %q", c.how, got)
+		}
+	}
+	e.p.how["192.0.2.41"] = ""
+
+	// No cord: nothing to switch.
+	lone := e.plain("st03")
+	if a := e.order(via(OrderOn), lone)["st03"]; a.State != PowerFailed || a.ErrorClass != NotConfigured || !strings.Contains(a.ErrorDetail, "no power cable") {
+		t.Errorf("%+v", a)
+	}
+	// A PDU without a credential for switching: nothing goes to any PDU of the device.
+	e.give(e.pduB, PurposeSNMPWrite, 0)
+	e.cord(dev, "PSU3", e.pduB, "6")
+	before := len(e.p.asked)
+	job := e.start(via(OrderForceOff), dev)
+	e.wait(job)
+	if a := e.actions(job)["st01"]; a.State != PowerFailed || a.ErrorClass != NotConfigured || !strings.Contains(a.ErrorDetail, "snmp_write") || a.SentAt != nil {
+		t.Errorf("%+v", a)
+	}
+	if len(e.p.asked) != before {
+		t.Errorf("a PDU was asked: %q", e.p.asked[before:])
+	}
+	// Outlets take no shutdown.
+	if _, err := e.m.Power(e.ctx, []int64{other}, via(OrderShutdown), nil, "kim", nil); err == nil {
+		t.Error("a shutdown through outlets was taken")
+	}
+}
+
+// One outlet of a PDU, from its own page: only that outlet, and the PDU stays on in the record.
+func TestOneOutlet(t *testing.T) {
+	e := newOutletEnv(t)
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	o := Order{Action: OrderForceOff, Options: model.PowerOptions{Via: model.ViaOutlet, Outlet: "7"}}
+	a := e.order(o, e.pduA)["pdu-a"]
+	if a.State != PowerConfirmed || a.Outlet != "7" || e.p.state["192.0.2.41/7"] != "off" || e.p.state["192.0.2.41/3"] != "on" {
+		t.Fatalf("%+v %v", a, e.p.state)
+	}
+	var off sql.NullInt64
+	if err := e.s.Read().QueryRow("SELECT turned_off_at FROM device_now WHERE device_id = ?", e.pduA).Scan(&off); err != nil && err != sql.ErrNoRows {
+		t.Fatal(err)
+	}
+	if off.Valid {
+		t.Error("the PDU is on record as turned off")
+	}
+	// An outlet of a device that is no PDU, and two PDUs at once, are refused.
+	if a := e.order(Order{Action: OrderOn, Options: model.PowerOptions{Via: model.ViaOutlet, Outlet: "1"}}, dev)["st01"]; a.State != PowerFailed || a.ErrorClass != NotConfigured {
+		t.Errorf("%+v", a)
+	}
+	if _, err := e.m.Power(e.ctx, []int64{e.pduA, e.pduB}, o, nil, "kim", nil); err == nil {
+		t.Error("one outlet of two PDUs was taken")
+	}
+	// Whether outlets can be switched, from the record.
+	list, err := e.s.PowerOutlets(e.ctx, e.s.Read(), []int64{dev})
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if err := e.m.Switchable(e.ctx, list); err != nil || !list[0].Switchable {
+		t.Errorf("%+v %v", list, err)
+	}
+	e.give(e.pduA, PurposeSNMPWrite, 0)
+	if err := e.m.Switchable(e.ctx, list); err != nil || list[0].Switchable || !strings.Contains(list[0].Why, "snmp_write") {
+		t.Errorf("%+v %v", list, err)
+	}
+}
+
+// Outlets of a PDU are switched by one order at a time: while one switches outlets of pdu-a, another
+// that would is refused before anything is sent, whichever way each reaches it, and an order on
+// pdu-b alone goes ahead.
+func TestOutletOrdersOnePerPDU(t *testing.T) {
+	e := newOutletEnv(t)
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	both := e.plain("st02")
+	e.cord(both, "PSU1", e.pduA, "4")
+	e.cord(both, "PSU2", e.pduB, "4")
+	other := e.plain("st03")
+	e.cord(other, "PSU1", e.pduB, "5")
+	// going leaves an order open on a device, as one being carried out is.
+	going := func(device int64, way, outlet string) func() {
+		e.write(func(tx *sql.Tx) error {
+			_, err := tx.Exec("INSERT INTO power_actions (device_id, action, boot_device, boot_always, actor, created_at, via, outlet, drain, drain_wait, put_back) VALUES (?, 'force_off', '', ?, 'kim', 1, ?, ?, ?, 0, ?)", device, false, way, outlet, false, false)
+			return err
+		})
+		return func() {
+			e.write(func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE power_actions SET finished_at = 2, state = 'confirmed' WHERE finished_at IS NULL")
+				return err
+			})
+		}
+	}
+	refused := func(what string, ids []int64, o Order, names ...string) {
+		t.Helper()
+		var busy *store.PowerBusyError
+		if _, err := e.m.Power(e.ctx, ids, o, nil, "kim", nil); !errors.As(err, &busy) || !slices.Equal(busy.Names, names) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	one := Order{Action: OrderOn, Options: model.PowerOptions{Via: model.ViaOutlet, Outlet: "2"}}
+
+	done := going(e.pduA, model.ViaOutlet, "7")
+	refused("a device on the PDU", []int64{dev}, via(OrderOn), "pdu-a")
+	refused("a device on it and another", []int64{both}, via(OrderForceOff), "pdu-a")
+	if a := e.order(via(OrderForceOff), other)["st03"]; a.State != PowerConfirmed {
+		t.Errorf("another PDU: %+v", a)
+	}
+	done()
+
+	done = going(dev, model.ViaOutlets, "")
+	refused("another outlet of the PDU", []int64{e.pduA}, one, "pdu-a")
+	refused("a device on both", []int64{both}, via(OrderOn), "pdu-a")
+	done()
+	// A BMC order going on does not switch outlets. Outlet 2 is on, so nothing needs sending.
+	done = going(dev, model.ViaBMC, "")
+	if a := e.order(one, e.pduA)["pdu-a"]; a.State != PowerAlready {
+		t.Errorf("after a BMC order: %+v", a)
+	}
+	done()
+}
+
+// The nodes of a device are taken out of work before its outlets go off, and put back after they
+// come on again.
+func TestOutletsWithNodes(t *testing.T) {
+	e := newOutletEnv(t)
+	c := newCluster()
+	e.m.SetWorkload(c)
+	e.m.powerTimes.drainPoll, e.m.powerTimes.answerWait, e.m.powerTimes.answerPoll = 5*time.Millisecond, 100*time.Millisecond, 5*time.Millisecond
+	e.m.powerTimes.drainUnit = time.Millisecond
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	c.node(dev, "st01")
+	o := via(OrderForceRestart)
+	o.Options.Drain, o.Options.DrainWait, o.Options.PutBack = true, 200, true
+	job := e.start(o, dev)
+	e.wait(job)
+	if a := e.actions(job)["st01"]; a.State != PowerConfirmed {
+		t.Fatalf("%+v", a)
+	}
+	steps := e.steps(job)
+	if len(steps) < 3 || steps[0] != "drain hpc/st01 done" || !slices.Contains(steps, "outlet_cycle pdu-a/3 done") || !strings.HasPrefix(steps[len(steps)-1], "put_back hpc/st01") {
+		t.Errorf("steps %q", steps)
+	}
+}

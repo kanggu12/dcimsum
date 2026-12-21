@@ -226,8 +226,17 @@ func snmpAddress(d *model.Device) string {
 	return ""
 }
 
+// PurposeSNMPWrite is the purpose of a credential that switches a PDU's outlets: an SNMP community
+// or user that may set, apart from the one that reads.
+const PurposeSNMPWrite = "snmp_write"
+
 // resolveSNMP works out how to read a device over SNMP, and the credential it uses.
 func (m *Manager) resolveSNMP(ctx context.Context, q store.Querier, d *model.Device) (SNMPTarget, int64, error) {
+	return m.resolveSNMPAs(ctx, q, d, SourceSNMP)
+}
+
+// resolveSNMPAs is resolveSNMP with the credential of a purpose: snmp to read, snmp_write to set.
+func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.Device, purpose string) (SNMPTarget, int64, error) {
 	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
 	address := snmpAddress(d)
 	if !d.SNMPEnabled || address == "" {
@@ -246,7 +255,10 @@ func (m *Manager) resolveSNMP(ctx context.Context, q store.Querier, d *model.Dev
 	if err != nil {
 		return t, 0, &Error{Class: Internal, Detail: "resolving credentials", Err: err}
 	}
-	rc, ok := creds[SourceSNMP]
+	rc, ok := creds[purpose]
+	if !ok && purpose == PurposeSNMPWrite {
+		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential for switching outlets (snmp_write): give it one, or add a rule that matches it", d.Name)
+	}
 	if !ok {
 		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential: give it one, or add a rule that matches it", d.Name)
 	}

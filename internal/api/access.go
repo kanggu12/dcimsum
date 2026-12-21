@@ -229,7 +229,7 @@ func (s *Server) registerAccess(api huma.API) {
 
 	type SetCredInput struct {
 		ID      int64  `path:"id" minimum:"1"`
-		Purpose string `path:"purpose" enum:"ssh,bmc,snmp"`
+		Purpose string `path:"purpose" enum:"ssh,bmc,snmp,snmp_write"`
 		Body    struct {
 			CredentialID int64 `json:"credential_id" minimum:"0" doc:"0 goes back to the rules."`
 		}

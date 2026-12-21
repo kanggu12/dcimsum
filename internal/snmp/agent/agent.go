@@ -16,6 +16,8 @@ import (
 
 // Values are what a device answers: by name, in order.
 type Values struct {
+	// mu keeps a SET (set.go) from changing a value while an answer is made.
+	mu     sync.Mutex
 	names  []oid
 	cells  map[string][]byte
 	sorted bool
@@ -25,6 +27,8 @@ type Values struct {
 func NewValues() *Values { return &Values{cells: map[string][]byte{}} }
 
 func (v *Values) put(name string, cell []byte) *Values {
+	v.mu.Lock()
+	defer v.mu.Unlock()
 	o := parse(name)
 	if _, ok := v.cells[o.String()]; !ok {
 		v.names, v.sorted = append(v.names, o), false
@@ -85,8 +89,13 @@ type Agent struct {
 	Values   *Values
 	Contexts map[string]*Values
 	// Community is who may read with version 2c; empty for nobody. Users are those of version 3.
-	Community string
-	Users     []User
+	// WriteCommunity may read and set (set.go), as may a user with Write.
+	Community      string
+	WriteCommunity string
+	Users          []User
+	// Set does what a SET of one value asks, and gives the error status of SNMP; nil refuses
+	// every SET as notWritable (set.go).
+	Set func(v *Values, name string, cell Cell) int
 	// Size is the longest message it sends; 1400 when it is 0.
 	Size int
 	// Fault decides what it does with the question n (counted from 1) that asks from name; nil is
@@ -136,6 +145,8 @@ type question struct {
 	id    int64
 	a, b  int64
 	names []oid
+	// cells are the values of a SET, as they came.
+	cells [][]byte
 }
 
 // pdu reads the question itself.
@@ -154,10 +165,11 @@ func readPDU(b []byte) (q question, ok bool) {
 	}
 	_, list, _, err := next(body)
 	for err == nil && len(list) > 0 {
-		var one, name []byte
+		var one, name, cell []byte
 		if _, one, list, err = next(list); err == nil {
-			if _, name, _, err = next(one); err == nil {
+			if _, name, cell, err = next(one); err == nil {
 				q.names = append(q.names, readOID(name))
+				q.cells = append(q.cells, cell)
 			}
 		}
 	}
@@ -178,12 +190,13 @@ func (a *Agent) answer(msg []byte) []byte {
 		return a.answer3(msg, body)
 	}
 	_, community, body, err := next(body)
-	if err != nil || a.Community == "" {
+	if err != nil || a.Community == "" && a.WriteCommunity == "" {
 		return nil
 	}
 	name, context, _ := bytes.Cut(community, []byte("@"))
 	values := a.in(string(context))
-	if string(name) != a.Community || values == nil {
+	write := a.WriteCommunity != "" && string(name) == a.WriteCommunity
+	if (a.Community == "" || string(name) != a.Community) && !write || values == nil {
 		// A wrong community gets no answer: that is how SNMP says no.
 		return nil
 	}
@@ -194,7 +207,7 @@ func (a *Agent) answer(msg []byte) []byte {
 	head := func(pdu []byte) []byte {
 		return tlv(tagSequence, integer(tagInteger, readInt(version)), tlv(tagString, community), pdu)
 	}
-	return a.reply(q, values, head)
+	return a.reply(q, values, head, write)
 }
 
 // in is the values of a context.
@@ -205,8 +218,8 @@ func (a *Agent) in(context string) *Values {
 	return a.Contexts[context]
 }
 
-// reply works out the answer, and wraps it as head does.
-func (a *Agent) reply(q question, values *Values, head func(pdu []byte) []byte) []byte {
+// reply works out the answer, and wraps it as head does. write is that who asks may set.
+func (a *Agent) reply(q question, values *Values, head func(pdu []byte) []byte, write bool) []byte {
 	a.mu.Lock()
 	a.asked++
 	n := a.asked
@@ -233,7 +246,15 @@ func (a *Agent) reply(q question, values *Values, head func(pdu []byte) []byte) 
 		list = append(list, b)
 		return true
 	}
-	status := int64(0)
+	status, index := int64(0), int64(0)
+	if q.kind == pduSet && fault == Fine {
+		// Before the lock: what a SET does changes the values, which takes it.
+		status, index = a.set(q, values, write, add)
+	}
+	values.mu.Lock()
+	defer values.mu.Unlock()
+	// A SET may have added a name.
+	values.order()
 	switch {
 	case fault == Silent:
 		return nil
@@ -243,6 +264,8 @@ func (a *Agent) reply(q question, values *Values, head func(pdu []byte) []byte) 
 		status = 5
 	case fault == TooBig:
 		status = 1
+	case q.kind == pduSet:
+		// Done above.
 	case fault == Repeat:
 		// The row that was asked from, or the first of the column.
 		o := q.names[0]
@@ -273,7 +296,7 @@ func (a *Agent) reply(q question, values *Values, head func(pdu []byte) []byte) 
 			}
 		}
 	}
-	return head(tlv(pduResponse, integer(tagInteger, q.id), integer(tagInteger, status), integer(tagInteger, 0), tlv(tagSequence, list...)))
+	return head(tlv(pduResponse, integer(tagInteger, q.id), integer(tagInteger, status), integer(tagInteger, index), tlv(tagSequence, list...)))
 }
 
 // answer3 answers a message of version 3.
@@ -400,5 +423,5 @@ func (a *Agent) answer3(msg, body []byte) []byte {
 	}
 	return a.reply(q, values, func(pdu []byte) []byte {
 		return wrap(u, encrypted, tlv(tagSequence, tlv(tagString, engine), tlv(tagString, context), pdu))
-	})
+	}, u.Write)
 }

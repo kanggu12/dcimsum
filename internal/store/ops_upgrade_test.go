@@ -21,6 +21,10 @@ func TestUpgradeToPowerSteps(t *testing.T) {
 	s, _ := openAt(t, schema021)
 	// Written as 0.2.1 wrote them, by the columns there were.
 	write(t, s, func(tx *sql.Tx) error {
+		// The secret as bytes, which each database writes its own way.
+		if _, err := tx.ExecContext(ctx, "INSERT INTO credentials (id, name, kind, secret, created_at, updated_at) VALUES (3, 'pdu-read', 'snmp_v2c', ?, 1, 2)", []byte("\x00sealed")); err != nil {
+			return err
+		}
 		for _, st := range []string{
 			"INSERT INTO devices (id, name, kind, created_at, updated_at) VALUES (9, 'cn001', 'server', 1, 2)",
 			"INSERT INTO jobs (id, kind, state, actor, created_at, started_at, finished_at, total, done, params) VALUES (4, 'power', 'done', 'admin', 1, 2, 3, 1, 1, '{\"action\":\"shutdown\"}')",
@@ -31,6 +35,14 @@ func TestUpgradeToPowerSteps(t *testing.T) {
 			"INSERT INTO clusters (id, name, kind, url, enabled, created_at, updated_at) VALUES (5, 'metrics', 'prometheus', 'http://203.0.113.90:9090', 0, 1, 2)",
 			"INSERT INTO cluster_nodes (cluster_id, name, addresses, device_id, matched, state, says, since, reason, set_by, about) VALUES (2, 'cn001', '[]', 9, 'name', 'drained', 'IDLE+DRAIN', 5, 'memory upgrade', 'ops', '{\"cpus\":64,\"drained\":true}')",
 			"INSERT INTO cluster_nodes (cluster_id, name, addresses, matched, state, since) VALUES (3, 'k8s-cp01', '[\"198.51.100.90\"]', 'none', 'ready', 6)",
+			// The tables that say what a credential is for, which SQLite makes again: a device's own
+			// choice, and rules of which the last was deleted, whose number is not given again.
+			"INSERT INTO devices (id, name, kind, host_ip, snmp_enabled, created_at, updated_at) VALUES (10, 'pdu-a1', 'pdu', '192.0.2.41', 1, 1, 2)",
+			"INSERT INTO device_credentials (device_id, purpose, credential_id) VALUES (10, 'snmp', 3)",
+			// Numbered by the database, as the store has them: rules 1 and 2.
+			"INSERT INTO credential_rules (credential_id, purpose, match, value, priority, created_at, updated_at) VALUES (3, 'snmp', 'name_glob', 'pdu-*', 5, 1, 2)",
+			"INSERT INTO credential_rules (credential_id, purpose, match, value, created_at, updated_at) VALUES (3, 'snmp', 'all', '', 1, 2)",
+			"DELETE FROM credential_rules WHERE id = 2",
 		} {
 			if _, err := tx.ExecContext(ctx, st); err != nil {
 				return fmt.Errorf("%s: %w", st, err)
@@ -81,5 +93,31 @@ func TestUpgradeToPowerSteps(t *testing.T) {
 	})
 	if got, err := s.ListPowerSteps(ctx, s.Read(), PowerStepFilter{ActionID: action}); err != nil || len(got) != 1 || got[0].DeviceName != "cn001" {
 		t.Errorf("%+v %v", got, err)
+	}
+
+	// A credential for switching outlets can be given now, to a device and by a rule; a rule's
+	// number goes on from the deleted one; and a purpose there is not is still refused.
+	var rule int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if err = s.SetDeviceCredential(ctx, tx, 10, "snmp_write", 3); err != nil {
+			return err
+		}
+		rule, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{CredentialID: 3, Purpose: "snmp_write", Match: "name_glob", Value: "pdu-*"})
+		return err
+	})
+	if rule != 3 {
+		t.Errorf("the new rule is %d", rule)
+	}
+	creds, err := s.ResolveCredentials(ctx, s.Read(), 10)
+	if err != nil || creds["snmp"].CredentialID != 3 || creds["snmp_write"].Via != "device" {
+		t.Errorf("%+v %v", creds, err)
+	}
+	for _, st := range []string{
+		"INSERT INTO device_credentials (device_id, purpose, credential_id) VALUES (9, 'telnet', 3)",
+		"INSERT INTO credential_rules (credential_id, purpose, match, created_at, updated_at) VALUES (3, 'telnet', 'all', 1, 2)",
+	} {
+		if _, err := s.w.ExecContext(ctx, st); err == nil {
+			t.Errorf("taken: %s", st)
+		}
 	}
 }

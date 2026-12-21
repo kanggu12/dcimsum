@@ -3075,7 +3075,8 @@
             "enum": [
               "ssh",
               "bmc",
-              "snmp"
+              "snmp",
+              "snmp_write"
             ],
             "type": "string"
           },
@@ -3133,7 +3134,8 @@
             "enum": [
               "ssh",
               "bmc",
-              "snmp"
+              "snmp",
+              "snmp_write"
             ],
             "type": "string"
           },
@@ -8906,9 +8908,23 @@
             "minimum": 1,
             "type": "integer"
           },
+          "outlet": {
+            "description": "For via outlet: the outlet, as the PDU's port is named.",
+            "maxLength": 64,
+            "type": "string"
+          },
           "put_back": {
             "description": "For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out.",
             "type": "boolean"
+          },
+          "via": {
+            "description": "How the order reaches the devices. bmc, the default: through each device's BMC. outlets: through every PDU outlet that a power cable of the device goes to, switched over SNMP with the PDU's credential for switching outlets (snmp_write); for on, force_off and force_restart, which a PDU carries out as off and on again after its own wait. outlet: one outlet of one PDU, named in outlet; device_ids is then that PDU alone.",
+            "enum": [
+              "bmc",
+              "outlets",
+              "outlet"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -9189,13 +9205,22 @@
             "description": "How many of the outlets have a device whose BMC says what it draws.",
             "format": "int64",
             "type": "integer"
+          },
+          "switch_why": {
+            "description": "Why its outlets cannot be switched.",
+            "type": "string"
+          },
+          "switchable": {
+            "description": "dcimsum can switch its outlets: it has SNMP turned on and a credential for switching outlets (snmp_write).",
+            "type": "boolean"
           }
         },
         "required": [
           "load_w",
           "alone_w",
           "read",
-          "outlets"
+          "outlets",
+          "switchable"
         ],
         "type": "object"
       },
@@ -9912,6 +9937,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/PowerNode"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PagePowerOutlet": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PowerOutlet"
             },
             "type": "array"
           },
@@ -10882,6 +10927,59 @@
         ],
         "type": "object"
       },
+      "PowerOutlet": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "device_port": {
+            "description": "The device's power inlet that the cable goes to.",
+            "type": "string"
+          },
+          "outlet": {
+            "description": "The outlet, as the PDU's port is named.",
+            "type": "string"
+          },
+          "pdu_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pdu_name": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Whether the PDU had the outlet on when it was last read; left out when it does not say, or no longer answers.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "switchable": {
+            "description": "dcimsum can switch it: the PDU has SNMP turned on and a credential for switching outlets (snmp_write).",
+            "type": "boolean"
+          },
+          "why": {
+            "description": "Why it cannot be switched.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "device_port",
+          "pdu_id",
+          "pdu_name",
+          "outlet",
+          "switchable"
+        ],
+        "type": "object"
+      },
       "PowerState": {
         "additionalProperties": false,
         "properties": {
@@ -11365,7 +11463,10 @@
               "console_failed",
               "too_many_consoles",
               "console_shown",
-              "other_origin"
+              "other_origin",
+              "records_changed",
+              "closed",
+              "unmarked"
             ],
             "type": "string"
           },
@@ -12442,7 +12543,8 @@
             "enum": [
               "ssh",
               "bmc",
-              "snmp"
+              "snmp",
+              "snmp_write"
             ],
             "type": "string"
           },
@@ -13003,7 +13105,8 @@
             "enum": [
               "ssh",
               "bmc",
-              "snmp"
+              "snmp",
+              "snmp_write"
             ],
             "type": "string"
           },
@@ -20748,7 +20851,8 @@
               "enum": [
                 "ssh",
                 "bmc",
-                "snmp"
+                "snmp",
+                "snmp_write"
               ],
               "type": "string"
             }
@@ -26057,6 +26161,56 @@
           }
         ],
         "summary": "What the clusters say runs on devices: their nodes, the jobs and pods on them, and whether they take work",
+        "tags": [
+          "Power"
+        ]
+      }
+    },
+    "/power/outlets": {
+      "post": {
+        "description": "Needs the viewer role. Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why says what is missing.",
+        "operationId": "listPowerOutlets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodesInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePowerOutlet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The PDU outlets that the devices' power cables go to, and whether dcimsum can switch them",
         "tags": [
           "Power"
         ]

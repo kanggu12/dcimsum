@@ -13,7 +13,7 @@ func powerTools() []*tool {
 			"Asks a device's BMC for its power state, its boot device and its identify light, and for the orders it takes. Says who was signed in to the device when it was last collected, and what its clusters said last of the nodes it is: the jobs or pods on them and whether they take work. A restart would end all of it.",
 			reads|outside, operator, getPower),
 		define("set_power", "Turn devices on or off",
-			"Turns devices on or off or restarts them through their BMCs, and waits for the end. shutdown and restart ask the operating system; force_off and force_restart cut the power without asking it. bmc_restart restarts the BMC alone. drain takes the nodes out of work in their clusters first; put_back puts them back after.",
+			"Turns devices on or off or restarts them through their BMCs or PDU outlets (via, outlet), and waits for the end. shutdown and restart ask the operating system; force_off and force_restart cut the power. bmc_restart restarts the BMC alone. drain takes the nodes out of work in their clusters first; put_back puts them back after.",
 			destroys|outside, orders, setPower),
 		define("set_boot_device", "Set the boot device",
 			"Sets what devices start from the next time, or every time.",
@@ -54,13 +54,18 @@ func getPower(ctx context.Context, c *call, in *getPowerInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	outlets, err := c.powerOutlets(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := struct {
 		Device   string          `json:"device"`
 		Now      json.RawMessage `json:"now"`
 		Last     []actionRow     `json:"last_orders"`
 		SignedIn *signedInRow    `json:"signed_in,omitempty"`
 		Nodes    []powerNodeRow  `json:"cluster_nodes,omitempty"`
-	}{d.Name, now, last.Items, nil, nodes}
+		Outlets  []outletRow     `json:"pdu_outlets,omitempty"`
+	}{d.Name, now, last.Items, nil, nodes, outlets}
 	if len(who.Items) > 0 {
 		out.SignedIn = &who.Items[0]
 		out.SignedIn.People = len(out.SignedIn.Users)
@@ -95,6 +100,7 @@ type setPowerInput struct {
 	Action  string   `json:"action" enum:"on,shutdown,restart,force_off,force_restart,bmc_restart"`
 	// ops.go
 	nodeOptions
+	wayOptions
 	Wait
 }
 
@@ -107,7 +113,10 @@ func setPower(ctx context.Context, c *call, in *setPowerInput) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return c.order(ctx, devs, in.nodeOptions.body(in.Action), in.Wait)
+		return c.order(ctx, devs, in.wayOptions.add(in.nodeOptions.body(in.Action)), in.Wait)
+	}
+	if in.Outlet != "" {
+		return nil, wrong("outlet", "One outlet is of one PDU: give that PDU in devices.")
 	}
 	r, err := c.rack(ctx, "rack", in.Rack)
 	if err != nil {
@@ -117,12 +126,19 @@ func setPower(ctx context.Context, c *call, in *setPowerInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A planned device is not there yet, and one without a BMC has nothing to ask.
-	devs = slices.DeleteFunc(devs, func(d device) bool { return d.Status == "planned" || d.BMCAddress == nil || *d.BMCAddress == "" })
+	// A planned device is not there yet, and one without a BMC has nothing to ask; through outlets,
+	// a PDU is not switched by the outlets of another.
+	outlets := in.Via == "outlets"
+	devs = slices.DeleteFunc(devs, func(d device) bool {
+		return d.Status == "planned" || (outlets && d.Kind == "pdu") || (!outlets && (d.BMCAddress == nil || *d.BMCAddress == ""))
+	})
+	if len(devs) == 0 && outlets {
+		return nil, wrong("rack", "No device in "+r.Name+" is there to switch.")
+	}
 	if len(devs) == 0 {
 		return nil, wrong("rack", "No device in "+r.Name+" has a BMC.")
 	}
-	return c.order(ctx, devs, in.nodeOptions.body(in.Action), in.Wait)
+	return c.order(ctx, devs, in.wayOptions.add(in.nodeOptions.body(in.Action)), in.Wait)
 }
 
 // order gives an order to devices and waits for how it went.

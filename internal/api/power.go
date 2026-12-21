@@ -112,9 +112,19 @@ func (s *Server) registerPower(api huma.API) {
 		if b.Action != collect.OrderBoot && (b.BootDevice != "" || b.BootAlways) {
 			return nil, fieldProblem("boot_device", "invalid", "Only the boot action takes a boot device.")
 		}
-		opts, err := b.OrderOptions.check(b.Action)
+		opts, err := b.OrderOptions.check(b.Action, len(uniq(b.DeviceIDs)))
 		if err != nil {
 			return nil, err
+		}
+		if opts.Via == model.ViaOutlet {
+			// One outlet is the PDU's own: said here, before a job that could only fail.
+			d, err := s.store.GetDevice(ctx, s.store.Read(), b.DeviceIDs[0])
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			if d.Kind != "pdu" {
+				return nil, fieldProblem("device_ids", "invalid", d.Name+" is not a PDU; via outlets switches the outlets its power cables go to.")
+			}
 		}
 		ids := uniq(b.DeviceIDs)
 		// Written with the job, in one change: no order goes out that the audit log does not know of.

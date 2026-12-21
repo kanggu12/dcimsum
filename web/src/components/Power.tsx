@@ -1,5 +1,6 @@
-// Turning devices on and off through their BMCs: the menu of what can be asked, for one device or
-// for the ones picked, and the window that says what will happen to which of them first.
+// Turning devices on and off through their BMCs, or the outlets of PDUs their power cables go to: the
+// menu of what can be asked, for one device or for the ones picked, and the window that says what will
+// happen to which of them first.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Power, PowerOff, RotateCcw, RotateCw, Unplug, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -9,12 +10,23 @@ import { ago, useT } from "../i18n";
 import { Confirm, useToast } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
 import { DrainChoice, InClusters, drainBody, minutesOk, usePowerNodes, type Drain } from "./PowerNodes";
+import { OutletList, outletOrders, usePowerOutlets, ViaChoice, type Via } from "./PowerOutlets";
 import { hasBMC, useOrderWords } from "./PowerWords";
 import { useWatchJob } from "./Watch";
 
 type Action = S["PowerAction"]["action"];
 // The nodes of the devices in their clusters go with an order too (PowerNodes.tsx).
-type Order = { action: Action; boot_device?: "none" | "network" | "disk" | "cd" | "bios"; boot_always?: boolean; drain?: boolean; drain_wait_min?: number; put_back?: boolean };
+// So does the way it is carried out: by the BMC, or by the outlets of PDUs (PowerOutlets.tsx).
+type Order = {
+  action: Action;
+  boot_device?: "none" | "network" | "disk" | "cd" | "bios";
+  boot_always?: boolean;
+  drain?: boolean;
+  drain_wait_min?: number;
+  put_back?: boolean;
+  via?: "bmc" | "outlets" | "outlet";
+  outlet?: string;
+};
 
 // What the menu offers: first what asks the operating system, then what does not.
 const menu: { action: Action; icon: LucideIcon; rule?: boolean }[] = [
@@ -117,18 +129,24 @@ export function useGive() {
 }
 
 // PowerMenu is the button and its menu. For one device it says what is going on instead while an
-// order is; for several it leaves out those without a BMC. iconClass is for a row of buttons that
-// has no room for signs on a phone, bare for one that has no room for words.
+// order is; for several it leaves out those with neither a BMC nor an outlet on record. Devices
+// without a BMC are offered what outlets do. iconClass is for a row of buttons that has no room for
+// signs on a phone, bare for one that has no room for words.
 export function PowerMenu({ devices, onDone, className, iconClass, bare }: { devices: S["Device"][]; onDone?: () => void; className?: string; iconClass?: string; bare?: "phone" }) {
   const { t } = useT();
   const [asking, setAsking] = useState<Action | null>(null);
   const { what } = useOrderWords();
   const one = devices.length === 1 ? devices[0]! : undefined;
   const open = useOpenOrder(one?.id ?? 0, !!one);
-  const able = devices.filter(hasBMC);
+  const outlets = usePowerOutlets(devices);
+  const corded = new Set((outlets ?? []).map((o) => o.device_id));
+  const able = devices.filter((d) => hasBMC(d) || corded.has(d.id));
+  const bmcs = able.some(hasBMC);
   useApart(able.length > 1);
   useSignedIn(able);
   usePowerNodes(able);
+  // One device without a BMC and with no outlet on record has nothing to offer: no button.
+  if (one && !hasBMC(one) && able.length === 0) return null;
   return (
     <>
       <MoreMenu
@@ -138,8 +156,10 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
         iconClass={iconClass}
         bare={bare}
         disabled={!!open || able.length === 0}
-        title={open ? what(open) : able.length === 0 ? t("power.no_bmc") : undefined}
-        actions={menu.map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, danger: forced(m.action), run: () => setAsking(m.action) }))}
+        title={open ? what(open) : able.length === 0 ? t("power.no_way") : undefined}
+        actions={menu
+          .filter((m) => bmcs || outletOrders.has(m.action))
+          .map((m) => ({ label: t(`power.order.${m.action}`), icon: m.icon, rule: m.rule, danger: forced(m.action), run: () => setAsking(m.action) }))}
       />
       {asking && <PowerConfirm devices={able} skipped={devices.length - able.length} action={asking} onClose={() => setAsking(null)} onDone={onDone} />}
     </>
@@ -152,18 +172,26 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
 export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone, now }: { devices: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void; now?: boolean }) {
   const { t } = useT();
   const give = useGive();
-  const one = devices.length === 1 ? devices[0]! : undefined;
-  const n = devices.length;
-  const apart = useApart(n > 1);
+  const apart = useApart(devices.length > 1);
   const starts = action === "on" || action === "restart" || action === "force_restart";
   // What the clusters say of the devices, and what to do with their nodes; taking them out of work
   // first is what is offered first, where a cluster lets dcimsum.
   const nodes = usePowerNodes(devices, ends.has(action) || starts);
   const [drain, setDrain] = useState<Drain>({ drain: !now, minutes: "60", putBack: true });
+  // Through the BMC where every device has one, through the outlets where none does; the person
+  // chooses where both can, and the devices that the way chosen cannot reach are left out.
+  const outlets = usePowerOutlets(devices, outletOrders.has(action));
+  const corded = new Set((outlets ?? []).map((o) => o.device_id));
+  const canOutlets = outletOrders.has(action) && corded.size > 0;
+  const [via, setVia] = useState<Via>(devices.some(hasBMC) || !canOutlets ? "bmc" : "outlets");
+  const chosen = via === "outlets" ? devices.filter((d) => corded.has(d.id)) : devices.filter(hasBMC);
+  const n = chosen.length;
+  const one = n === 1 ? chosen[0]! : undefined;
+  const left = skipped + devices.length - n;
   const notes: ReactNode[] = [
-    t(`power.does.${action}`),
-    n > 1 && starts && apart > 0 ? t("power.apart", { n: apart }) : "",
-    skipped > 0 ? t("power.skipped", { n: skipped }) : "",
+    t(via === "outlets" ? `outlets.does_n.${action}` : `power.does.${action}`),
+    n > 1 && starts && apart > 0 && via === "bmc" ? t("power.apart", { n: apart }) : "",
+    left > 0 ? t(via === "outlets" ? "outlets.skipped" : "power.skipped", { n: left }) : "",
   ].filter(Boolean);
   return (
     <Confirm
@@ -173,23 +201,25 @@ export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone, no
       name={one ? (forced(action) ? one.name : undefined) : String(n)}
       nameLabel={one ? undefined : t("power.type_n", { n })}
       onClose={onClose}
-      again={drain}
+      again={[drain, via]}
       onConfirm={async () => {
         const body = drainBody(nodes, drain, ends.has(action), starts);
         if (body.drain && !minutesOk(drain)) throw new Error(t("ops.wait.bad"));
-        await give(devices, { action, ...body });
+        await give(chosen, { action, ...body, ...(via === "outlets" ? { via } : {}) });
         onDone?.();
       }}
       body={
         <div className="flex flex-col gap-2">
+          {canOutlets && devices.some(hasBMC) && <ViaChoice value={via} onChange={setVia} />}
           {n > 1 && (
             <p className="text-ink">
-              {devices.slice(0, NAMED).map((d) => d.name).join(", ")}
+              {chosen.slice(0, NAMED).map((d) => d.name).join(", ")}
               {n > NAMED && <span className="text-ink-2"> {t("power.more", { n: n - NAMED })}</span>}
             </p>
           )}
-          {ends.has(action) && <SignedIn devices={devices} />}
-          {ends.has(action) && <InClusters devices={devices} nodes={nodes} />}
+          {ends.has(action) && <SignedIn devices={chosen} />}
+          {ends.has(action) && <InClusters devices={chosen} nodes={nodes?.filter((x) => chosen.some((d) => d.id === x.device_id))} />}
+          {via === "outlets" && <OutletList devices={chosen} outlets={(outlets ?? []).filter((o) => chosen.some((d) => d.id === o.device_id))} />}
           {notes.map((x, i) => (
             <p key={i}>{x}</p>
           ))}

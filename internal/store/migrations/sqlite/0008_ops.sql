@@ -38,3 +38,37 @@ CREATE TABLE power_steps (
 CREATE INDEX power_steps_job ON power_steps (job_id, id);
 CREATE INDEX power_steps_device ON power_steps (device_id, id);
 CREATE INDEX power_steps_action ON power_steps (power_action_id);
+
+-- A credential for switching a PDU's outlets, apart from the one that reads it: snmp_write, an SNMP
+-- write community or a v3 user that may set. SQLite cannot change a check, so the two tables that
+-- name what a credential is for are made again with every row they had, and the same numbers.
+CREATE TABLE device_credentials_new (
+  device_id     INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
+  purpose       TEXT    NOT NULL CHECK (purpose IN ('ssh', 'bmc', 'snmp', 'snmp_write')),
+  credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE RESTRICT,
+  PRIMARY KEY (device_id, purpose)
+) STRICT;
+INSERT INTO device_credentials_new (device_id, purpose, credential_id) SELECT device_id, purpose, credential_id FROM device_credentials;
+DROP TABLE device_credentials;
+ALTER TABLE device_credentials_new RENAME TO device_credentials;
+CREATE INDEX device_credentials_credential ON device_credentials (credential_id);
+
+CREATE TABLE credential_rules_new (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  credential_id INTEGER NOT NULL REFERENCES credentials (id) ON DELETE CASCADE,
+  purpose       TEXT    NOT NULL CHECK (purpose IN ('ssh', 'bmc', 'snmp', 'snmp_write')),
+  match         TEXT    NOT NULL CHECK (match IN ('all', 'role', 'tag', 'room', 'name_glob', 'cidr')),
+  value         TEXT    NOT NULL DEFAULT '',
+  priority      INTEGER NOT NULL DEFAULT 0,
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+) STRICT;
+INSERT INTO credential_rules_new (id, credential_id, purpose, match, value, priority, version, created_at, updated_at)
+  SELECT id, credential_id, purpose, match, value, priority, version, created_at, updated_at FROM credential_rules;
+-- A rule's number is never given twice, also after the last ones were deleted: the new table goes on
+-- from where the old one was.
+DELETE FROM sqlite_sequence WHERE name = 'credential_rules_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'credential_rules_new', seq FROM sqlite_sequence WHERE name = 'credential_rules';
+DROP TABLE credential_rules;
+ALTER TABLE credential_rules_new RENAME TO credential_rules;

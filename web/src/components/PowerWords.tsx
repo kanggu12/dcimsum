@@ -32,7 +32,11 @@ export function useOrderWords() {
     const w = t(k);
     return w === k ? errorText(cls) : w;
   };
-  const what = (o: Pick<Order, "action" | "boot_device" | "boot_always">) => {
+  const what = (o: Pick<Order, "action" | "boot_device" | "boot_always"> & Partial<Pick<Order, "via" | "outlet">>) => {
+    // One outlet of a PDU is named, and how it was switched; through the outlets of a device, the
+    // order says so after its name.
+    if (o.via === "outlet") return t(`outlets.what.${o.action}`, { outlet: o.outlet ?? "" });
+    if (o.via === "outlets") return t("outlets.what.through", { what: t(`power.order.${o.action}`) });
     const name = t(`power.order.${o.action}`);
     if (o.action !== "boot") return name;
     const when = o.boot_device === "none" ? "" : `, ${t(o.boot_always ? "power.boot.always" : "power.boot.once")}`;
@@ -40,6 +44,10 @@ export function useOrderWords() {
   };
   return { what, why };
 }
+
+// endKey is the words of an order's end: one through outlets is confirmed by reading the outlets
+// back from their PDUs.
+const endKey = (o: Pick<Order, "state" | "via">) => (o.state === "confirmed" && o.via !== "bmc" ? "outlets.end.confirmed" : `power.end.${o.state}`);
 
 // OrderEnd is what became of an order, as a light and words. Why it was not seen to happen is told
 // by those words already.
@@ -51,7 +59,7 @@ export function OrderEnd({ o }: { o: Order }) {
     <span className="inline-flex items-center gap-2">
       <span className={`dot ${dots[o.state]}`} />
       <span>
-        {t(`power.end.${o.state}`)}
+        {t(endKey(o))}
         {reason && `: ${reason}`}
       </span>
     </span>
@@ -72,7 +80,7 @@ export function usePowerEnd() {
       const o = list?.items[0];
       if (o) {
         const reason = o.state === "failed" || (o.state === "sent" && o.error_class !== "not_seen") ? why(o.error_class) : "";
-        const end = `${what(o)}. ${t(`power.end.${o.state}`)}${reason ? `: ${reason}` : ""}`;
+        const end = `${what(o)}. ${t(endKey(o))}${reason ? `: ${reason}` : ""}`;
         const one = o.state === "failed" || o.state === "interrupted" ? "bad" : o.state === "sent" || o.state === "canceled" ? "warn" : "ok";
         return { text: who.name ? `${who.name}: ${end}` : end, tone: one };
       }

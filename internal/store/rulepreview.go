@@ -13,7 +13,7 @@ type RuleTry struct {
 	// ID is the stored rule it stands in for, 0 for a new one.
 	ID int64 `json:"id,omitempty" minimum:"0" doc:"The stored rule these values are a change of; 0 or left out for a new rule."`
 	// The rest is the rule's own, without its credential, which may not be chosen yet.
-	Purpose  string `json:"purpose" enum:"ssh,bmc,snmp"`
+	Purpose  string `json:"purpose" enum:"ssh,bmc,snmp,snmp_write"`
 	Match    string `json:"match" enum:"all,role,tag,room,name_glob,cidr"`
 	Value    string `json:"value,omitempty" maxLength:"255"`
 	Priority int64  `json:"priority,omitempty"`

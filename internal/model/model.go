@@ -338,6 +338,10 @@ type PDULoad struct {
 	MeasuredAt *Millis  `json:"measured_at" required:"false" doc:"When the PDU said so."`
 
 	Outlets []PDUOutlet `json:"outlets" nullable:"false" doc:"The outlets with a power cable in them, in order."`
+
+	// Switchable and SwitchWhy say whether an order can switch its outlets (ops.go).
+	Switchable bool   `json:"switchable" doc:"dcimsum can switch its outlets: it has SNMP turned on and a credential for switching outlets (snmp_write)."`
+	SwitchWhy  string `json:"switch_why,omitempty" doc:"Why its outlets cannot be switched."`
 }
 
 // PDUOutlet is an outlet with a power cable in it.
@@ -634,7 +638,7 @@ type Credential struct {
 // CredentialRuleInput gives a credential to every device it matches.
 type CredentialRuleInput struct {
 	CredentialID int64  `db:"credential_id" json:"credential_id" minimum:"1"`
-	Purpose      string `db:"purpose" json:"purpose" enum:"ssh,bmc,snmp"`
+	Purpose      string `db:"purpose" json:"purpose" enum:"ssh,bmc,snmp,snmp_write"`
 	Match        string `db:"match" json:"match" enum:"all,role,tag,room,name_glob,cidr"`
 	Value        string `db:"value" json:"value,omitempty" maxLength:"255" doc:"The role id, tag, room id, name pattern or network the rule matches; empty for all."`
 	Priority     int64  `db:"priority" json:"priority,omitempty" doc:"Of two rules that match, the higher priority wins."`

@@ -22,3 +22,10 @@ CREATE TABLE power_steps (
 CREATE INDEX power_steps_job ON power_steps (job_id, id);
 CREATE INDEX power_steps_device ON power_steps (device_id, id);
 CREATE INDEX power_steps_action ON power_steps (power_action_id);
+
+-- The credential for switching a PDU's outlets, snmp_write. The checks have the names PostgreSQL
+-- gave them in 0001.
+ALTER TABLE device_credentials DROP CONSTRAINT device_credentials_purpose_check,
+  ADD CONSTRAINT device_credentials_purpose_check CHECK (purpose IN ('ssh', 'bmc', 'snmp', 'snmp_write'));
+ALTER TABLE credential_rules DROP CONSTRAINT credential_rules_purpose_check,
+  ADD CONSTRAINT credential_rules_purpose_check CHECK (purpose IN ('ssh', 'bmc', 'snmp', 'snmp_write'));

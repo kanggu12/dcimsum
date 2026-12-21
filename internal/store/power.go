@@ -51,6 +51,15 @@ func (s *Store) OpenPowerActions(ctx context.Context, tx *sql.Tx, jobID int64, d
 	if len(busy.Names) > 0 {
 		return busy
 	}
+	// Outlets of a PDU are switched by one order at a time (outlets.go).
+	if a.Via == model.ViaOutlets || a.Via == model.ViaOutlet {
+		if busy.Names, err = s.outletsBusy(ctx, tx, deviceIDs, a.Via); err != nil {
+			return err
+		}
+		if len(busy.Names) > 0 {
+			return busy
+		}
+	}
 	now := model.Now()
 	for _, id := range deviceIDs {
 		via := a.Via
@@ -112,6 +121,10 @@ func (s *Store) SendPowerAction(ctx context.Context, tx *sql.Tx, a *model.PowerA
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE power_actions SET sent_at = ?, source = ?, power_before = ? WHERE id = ?", a.SentAt, a.Source, a.PowerBefore, a.ID); err != nil {
 		return err
+	}
+	// One outlet of a PDU switches what is plugged into it, and leaves the PDU on.
+	if a.Via == model.ViaOutlet {
+		return nil
 	}
 	switch {
 	case turnsOff(a.Action):

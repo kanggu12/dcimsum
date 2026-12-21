@@ -96,6 +96,13 @@ func (s *Server) registerRacks(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			// Whether its page offers to switch an outlet (ops.go).
+			v.SwitchWhy = "this server does not collect"
+			if sw, ok := s.collect.(switcher); ok {
+				if d, err := s.store.GetDevice(ctx, s.store.Read(), in.ID); err == nil {
+					v.Switchable, v.SwitchWhy = sw.CanSwitch(ctx, d)
+				}
+			}
 			return &struct{ Body model.PDULoad }{Body: *v}, nil
 		})
 }

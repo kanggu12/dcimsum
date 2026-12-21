@@ -15,6 +15,8 @@ import (
 type orders struct {
 	mu   sync.Mutex
 	told map[int64]*told
+	// outlets are the times the outlets of PDUs went off or on, by PDU/outlet (outlets.go).
+	outlets map[string][]change
 	// pace is the second of these machines; tests make it shorter.
 	pace time.Duration
 }

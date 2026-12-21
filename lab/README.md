@@ -48,13 +48,16 @@ Names resolve on the lab networks. All accounts are made up and only exist in th
 | `bmc-rf4` | mgmt | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | The mockup of `bmc-rf1` with the serial LSX24000204, and takes orders |
 | `bmc-ipmi2` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | The simulator of `bmc-ipmi1`, and takes orders |
 | `sw1` | mgmt | SNMP, UDP 161 | below | A switch of 24 ports with PoE, serial LSX24000301, with two devices in its MAC table and one over LLDP |
-| `pdu1` | mgmt | SNMP, UDP 161 | below | An APC rack PDU of three phases, serial LSX24000302, with 8 outlets that are measured |
+| `pdu1` | mgmt | SNMP, UDP 161 | below | An APC rack PDU of three phases, serial LSX24000302, with 8 outlets that are measured and switched |
 | `kvm1` | internal | VNC, TCP 5900 | password `Lab-Kvm-Pass1` (VNC keeps `Lab-Kvm-`) | A BMC's graphical console as plain VNC: a screen of 800 by 600 in one blue (#2f6f9f), reached through `jump` |
 | `slurm` | mgmt | SSH 22 | `ops` / `Lab-Slurm-Pass1`; `slurm` / `Lab-Slurm-Pass2` | A Slurm cluster in one container: `lab1` is idle, `lab2` drained, and `lab3` and `lab4` do not exist. `slurm` is the SlurmUser, which may drain and resume nodes |
 
 `sw1` and `pdu1` answer version 2c with the community `lab-community`, and version 3 to the user
 `labreader`, signed with SHA-256 and `Lab-Snmp-Sign1` and encrypted with AES-128 and
 `Lab-Snmp-Encrypt1`. Turn SNMP on for a device and give it one of the names as its SNMP address.
+`pdu1` switches its outlets for the community `lab-write-community`, and for the user
+`labswitcher`, signed with `Lab-Snmp-Sign2` and encrypted with `Lab-Snmp-Encrypt2`; the read ones
+are answered with noAccess.
 
 Each Redfish BMC has its own self-signed certificate, made when its image is built. The
 Redfish ones serve the public mockups of the DMTF (the Redfish standards body) at one fixed

@@ -101,11 +101,11 @@ func collectNow(ctx context.Context, c *call, in *collectInput) (any, error) {
 // jobAnswer is a job with what failed in it.
 func (c *call) jobAnswer(ctx context.Context, j *job) (any, error) {
 	out := struct {
-		Job     *job        `json:"job"`
-		Failed  *pageOfRuns `json:"failed_runs,omitempty"`
-		Actions []actionRow `json:"devices,omitempty"`
-		Steps   []stepRow   `json:"steps,omitempty"`
-		Note    string      `json:"note"`
+		Job     *job           `json:"job"`
+		Failed  *pageOfRuns    `json:"failed_runs,omitempty"`
+		Actions []actionRow    `json:"devices,omitempty"`
+		Steps   []powerStepRow `json:"steps,omitempty"`
+		Note    string         `json:"note"`
 	}{Job: j, Note: still(j)}
 	if j.Failed > 0 || j.Held > 0 {
 		var runs paged[run]

@@ -281,7 +281,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
                   </button>
                 )}
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
-                {me.can_power && hasBMC(d) && !d.reach_unconfirmed && <PowerMenu devices={[d]} bare="phone" />}
+                {/* Without a BMC, the menu is there for a device on PDU outlets (PowerOutlets.tsx). */}
+                {me.can_power && (hasBMC(d) ? !d.reach_unconfirmed : d.kind !== "pdu") && <PowerMenu devices={[d]} bare="phone" />}
                 <ConsoleMenu device={d} me={me} bare="phone" />
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}

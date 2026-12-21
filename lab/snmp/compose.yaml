@@ -3,7 +3,7 @@
 #
 #   sw1    a switch of 24 ports with PoE, two port channels, and devices it knows by their MAC
 #          addresses and over LLDP
-#   pdu1   an APC rack PDU of three phases, with eight outlets that are measured
+#   pdu1   an APC rack PDU of three phases, with eight outlets that are measured and switched
 
 networks:
   mgmt:
@@ -16,6 +16,11 @@ x-snmp-env: &snmp-env
   LAB_USER: labreader
   LAB_AUTH_PASSWORD: Lab-Snmp-Sign1
   LAB_PRIV_PASSWORD: Lab-Snmp-Encrypt1
+  # For switching the outlets of pdu1.
+  LAB_WRITE_COMMUNITY: lab-write-community
+  LAB_WRITE_USER: labswitcher
+  LAB_WRITE_AUTH_PASSWORD: Lab-Snmp-Sign2
+  LAB_WRITE_PRIV_PASSWORD: Lab-Snmp-Encrypt2
 
 x-snmp-build: &snmp-build
   context: .

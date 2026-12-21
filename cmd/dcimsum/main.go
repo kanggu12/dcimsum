@@ -114,6 +114,9 @@ Devices and how they are doing:
                 [--drain [--drain-wait MIN]] [--put-back]
                                         take the nodes out of work in their clusters first, and put
                                         them back after; put-back NAME... does that alone
+                [--outlets | --outlet N]
+                                        on, force-off and force-restart through the PDU outlets of
+                                        the devices' power cables, or one outlet of the PDU named
   dcimsum boot NAME none|network|disk|cd|bios [--always] [--yes]
                                         what a device starts from, the next time or every time
   dcimsum console NAME [--serial | --bmc] [--user NAME] [--take] [--force]

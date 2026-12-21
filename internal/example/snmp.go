@@ -162,7 +162,7 @@ func (w *World) snmpState(m machine, at time.Time) map[string]any {
 func (w *World) pduState(m machine, at time.Time, f map[string]any) {
 	const own = 6
 	total := own + 0.0
-	outlets := make([]any, 24)
+	outlets := make([]any, exampleOutlets)
 	for i := range outlets {
 		name := strconv.Itoa(i + 1)
 		watts := 0.0
@@ -170,8 +170,13 @@ func (w *World) pduState(m machine, at time.Time, f map[string]any) {
 		if used {
 			watts = w.drawn(in, at)
 		}
+		state := "on"
+		if w.outletOff(m.name, name, at) {
+			// Off, it gives nothing.
+			state, watts = "off", 0
+		}
 		total += watts
-		outlets[i] = row{"outlet": name, "name": in.device, "state": "on", "current_amps": round(watts/volts/powerFactor, 2), "power_watts": round(watts, 1)}
+		outlets[i] = row{"outlet": name, "name": in.device, "state": state, "current_amps": round(watts/volts/powerFactor, 2), "power_watts": round(watts, 1)}
 	}
 	amps := round(total/volts/powerFactor, 2)
 	f["pdu.outlets"], f["pdu.power_watts"], f["pdu.current_amps"] = outlets, round(total, 1), amps

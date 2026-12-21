@@ -93,6 +93,25 @@ func (m *Manager) Power(ctx context.Context, deviceIDs []int64, o Order, userID 
 	}
 	row := model.PowerAction{Action: o.Action, Actor: actor}
 	params := map[string]any{"device_ids": ids, "action": o.Action}
+	// Through outlets, an order switches them on, off, or off and on; one outlet is of one PDU.
+	switch o.Options.Via {
+	case "", model.ViaBMC:
+		row.Via = model.ViaBMC
+	case model.ViaOutlets, model.ViaOutlet:
+		if !slices.Contains(OutletOrders, o.Action) {
+			return 0, errors.New("collect: outlets take no order " + o.Action)
+		}
+		if o.Options.Via == model.ViaOutlet && (len(ids) != 1 || o.Options.Outlet == "") {
+			return 0, errors.New("collect: one outlet is of one PDU")
+		}
+		row.Via, row.Outlet = o.Options.Via, o.Options.Outlet
+		params["via"] = row.Via
+		if row.Outlet != "" {
+			params["outlet"] = row.Outlet
+		}
+	default:
+		return 0, errors.New("collect: no way " + o.Options.Via)
+	}
 	if o.Action == OrderBoot {
 		row.BootDevice, row.BootAlways = o.Device, o.Always
 		params["boot_device"], params["boot_always"] = o.Device, o.Always
@@ -289,6 +308,10 @@ func fail(err error) outcome {
 
 // carryOut does one order and writes how it went.
 func (m *Manager) carryOut(ctx context.Context, a *model.PowerAction) {
+	if a.Via == model.ViaOutlets || a.Via == model.ViaOutlet {
+		m.carryOutOutlets(ctx, a)
+		return
+	}
 	o := Order{Action: a.Action, Device: a.BootDevice, Always: a.BootAlways}
 	var out outcome
 	var h *hand

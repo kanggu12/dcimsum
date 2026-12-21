@@ -14,6 +14,53 @@ type nodeOptions struct {
 	PutBack      bool `json:"put_back,omitempty" doc:"For on, restart and force_restart: put the nodes that dcimsum took out of work back once the device is on again."`
 }
 
+// wayOptions say how an order reaches devices: through their BMCs, or the outlets of PDUs.
+type wayOptions struct {
+	Via    string `json:"via,omitempty" enum:"bmc,outlets" doc:"bmc, the default: through each device's BMC. outlets: through every PDU outlet that a power cable of the device goes to, for on, force_off and force_restart (off, then on again after the PDU's own wait). The PDU needs SNMP and a credential for switching outlets (snmp_write)."`
+	Outlet string `json:"outlet,omitempty" maxLength:"64" doc:"Instead of via: one outlet of a PDU, as its port is named, for on, force_off and force_restart. The one device given is then the PDU."`
+}
+
+// add puts the way into the request of an order.
+func (o wayOptions) add(b map[string]any) map[string]any {
+	switch {
+	case o.Outlet != "":
+		b["via"], b["outlet"] = "outlet", o.Outlet
+	case o.Via != "":
+		b["via"] = o.Via
+	}
+	return b
+}
+
+// outletRow is an outlet that a power cable of a device goes to.
+type outletRow struct {
+	PDU        string `json:"pdu"`
+	Outlet     string `json:"outlet"`
+	DevicePort string `json:"device_port"`
+	State      string `json:"state,omitempty"`
+	Switchable bool   `json:"switchable"`
+	Why        string `json:"why,omitempty"`
+}
+
+// powerOutlets are the outlets that a device's power cables go to, and whether they can be switched.
+func (c *call) powerOutlets(ctx context.Context, device int64) ([]outletRow, error) {
+	var got paged[struct {
+		PDUName    string `json:"pdu_name"`
+		Outlet     string `json:"outlet"`
+		DevicePort string `json:"device_port"`
+		State      string `json:"state"`
+		Switchable bool   `json:"switchable"`
+		Why        string `json:"why"`
+	}]
+	if err := c.post(ctx, "/power/outlets", map[string]any{"device_ids": []int64{device}}, &got); err != nil {
+		return nil, err
+	}
+	out := make([]outletRow, len(got.Items))
+	for i, o := range got.Items {
+		out[i] = outletRow{o.PDUName, o.Outlet, o.DevicePort, o.State, o.Switchable, o.Why}
+	}
+	return out, nil
+}
+
 // body is the request of an order with the options that are set.
 func (o nodeOptions) body(action string) map[string]any {
 	b := map[string]any{"action": action}
@@ -54,8 +101,8 @@ func (c *call) powerNodes(ctx context.Context, device int64) ([]powerNodeRow, er
 	return nodes.Items, nil
 }
 
-// stepRow is a step of an order besides the switch itself.
-type stepRow struct {
+// powerStepRow is a step of an order besides the switch itself.
+type powerStepRow struct {
 	At     string `json:"at"`
 	Step   string `json:"step"`
 	Target string `json:"target"`
@@ -64,8 +111,8 @@ type stepRow struct {
 }
 
 // jobSteps are the steps of a job, for its answer.
-func (c *call) jobSteps(ctx context.Context, job int64) ([]stepRow, error) {
-	var steps paged[stepRow]
+func (c *call) jobSteps(ctx context.Context, job int64) ([]powerStepRow, error) {
+	var steps paged[powerStepRow]
 	if err := c.get(ctx, "/power/steps", query("job_id", num(job)), &steps); err != nil {
 		return nil, err
 	}

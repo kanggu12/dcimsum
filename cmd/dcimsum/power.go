@@ -42,6 +42,9 @@ type powerAction struct {
 	Class  string `json:"error_class"`
 	Detail string `json:"error_detail"`
 	JobID  *int64 `json:"job_id"`
+	// Via is bmc, or outlets and outlet for one switched at PDUs, whose end the PDU confirmed.
+	Via    string `json:"via,omitempty"`
+	Outlet string `json:"outlet,omitempty"`
 }
 
 // powerState is what a BMC says now.
@@ -65,8 +68,9 @@ func powerCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	yes := fs.Bool("yes", false, "do not ask")
 	noWait := fs.Bool("no-wait", false, "do not wait for the result; print the job")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-	// The devices' nodes in their clusters (ops.go).
+	// The devices' nodes in their clusters (ops.go), and the outlets of PDUs (outlets.go).
 	nodes := addNodeFlags(fs)
+	way := addWayFlags(fs)
 	words, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -101,16 +105,23 @@ func powerCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		}
 		return c.putBack(devs, stdout, stderr)
 	}
+	body := nodes.body(order.action)
+	if err := way.add(body, devs); err != nil {
+		return err
+	}
 	if !*yes {
 		if order.ends {
 			c.signedIn(devs, stderr)
 			c.nodes(devs, stderr)
 		}
+		if *way.outlets {
+			c.outlets(devs, stderr)
+		}
 		if err := confirm(stdin, stderr, order.does, devs, order.forced); err != nil {
 			return err
 		}
 	}
-	return c.order(devs, nodes.body(order.action), *noWait, *asJSON, stdout, stderr)
+	return c.order(devs, body, *noWait, *asJSON, stdout, stderr)
 }
 
 // bootCmd sets what a device starts from.
@@ -392,6 +403,9 @@ func (c *apiClient) order(devs []mounted, body map[string]any, noWait, asJSON bo
 		w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 		for _, a := range list {
 			text := or(results[a.State], visible(a.State))
+			if a.State == "confirmed" && a.Via != "" && a.Via != "bmc" {
+				text = "done, the PDU shows it"
+			}
 			if a.Detail != "" {
 				text += ": " + visible(a.Detail)
 			}

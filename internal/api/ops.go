@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -17,14 +19,33 @@ import (
 
 // OrderOptions are the parts of an order that are not for the BMC.
 type OrderOptions struct {
-	Drain        bool `json:"drain,omitempty" doc:"For shutdown, restart, force_off and force_restart: first take the device's nodes out of work in the clusters that let dcimsum do so (a drain in Slurm, a cordon and the eviction of its pods in Kubernetes), and switch it only once they run nothing more. A node that still runs work after drain_wait_min fails the order with not_empty, and nothing is switched."`
-	DrainWaitMin int  `json:"drain_wait_min,omitempty" minimum:"1" maximum:"1440" doc:"With drain: how many minutes to wait for the nodes to empty. 60 when not given."`
-	PutBack      bool `json:"put_back,omitempty" doc:"For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out."`
+	Drain        bool   `json:"drain,omitempty" doc:"For shutdown, restart, force_off and force_restart: first take the device's nodes out of work in the clusters that let dcimsum do so (a drain in Slurm, a cordon and the eviction of its pods in Kubernetes), and switch it only once they run nothing more. A node that still runs work after drain_wait_min fails the order with not_empty, and nothing is switched."`
+	DrainWaitMin int    `json:"drain_wait_min,omitempty" minimum:"1" maximum:"1440" doc:"With drain: how many minutes to wait for the nodes to empty. 60 when not given."`
+	PutBack      bool   `json:"put_back,omitempty" doc:"For on, restart and force_restart: once the device is on and its nodes answer their clusters again, put back into work those that dcimsum took out."`
+	Via          string `json:"via,omitempty" enum:"bmc,outlets,outlet" doc:"How the order reaches the devices. bmc, the default: through each device's BMC. outlets: through every PDU outlet that a power cable of the device goes to, switched over SNMP with the PDU's credential for switching outlets (snmp_write); for on, force_off and force_restart, which a PDU carries out as off and on again after its own wait. outlet: one outlet of one PDU, named in outlet; device_ids is then that PDU alone."`
+	Outlet       string `json:"outlet,omitempty" maxLength:"64" doc:"For via outlet: the outlet, as the PDU's port is named."`
 }
 
 // check is the options as the job takes them, or the problem with them for an action.
-func (o OrderOptions) check(action string) (model.PowerOptions, error) {
+func (o OrderOptions) check(action string, devices int) (model.PowerOptions, error) {
 	out := model.PowerOptions{Via: model.ViaBMC}
+	switch o.Via {
+	case model.ViaOutlets, model.ViaOutlet:
+		if !slices.Contains(collect.OutletOrders, action) {
+			return out, fieldProblem("via", "invalid", "Outlets are switched on, off, or off and on again: on, force_off or force_restart.")
+		}
+		if o.Via == model.ViaOutlet && devices != 1 {
+			return out, fieldProblem("device_ids", "invalid", "One outlet is of one PDU: give that PDU alone.")
+		}
+		if o.Via == model.ViaOutlet && strings.TrimSpace(o.Outlet) == "" {
+			return out, fieldProblem("outlet", "required", "Say which outlet of the PDU.")
+		}
+		out.Via = o.Via
+	}
+	if o.Outlet != "" && out.Via != model.ViaOutlet {
+		return out, fieldProblem("outlet", "invalid", "An outlet goes with via outlet.")
+	}
+	out.Outlet = strings.TrimSpace(o.Outlet)
 	switch action {
 	case collect.OrderShutdown, collect.OrderRestart, collect.OrderForceOff, collect.OrderForceRestart:
 	default:
@@ -54,12 +75,24 @@ func (o OrderOptions) check(action string) (model.PowerOptions, error) {
 
 // noteOptions writes the options of an order into its entry in the audit log, those that are set.
 func noteOptions(after map[string]any, o model.PowerOptions) {
+	if o.Via != "" && o.Via != model.ViaBMC {
+		after["via"] = o.Via
+	}
+	if o.Outlet != "" {
+		after["outlet"] = o.Outlet
+	}
 	if o.Drain {
 		after["drain"], after["drain_wait_min"] = true, o.DrainWait/60
 	}
 	if o.PutBack {
 		after["put_back"] = true
 	}
+}
+
+// switcher is a collector that switches the outlets of PDUs: the collect package's manager.
+type switcher interface {
+	Switchable(ctx context.Context, list []model.PowerOutlet) error
+	CanSwitch(ctx context.Context, pdu *model.Device) (bool, string)
 }
 
 // registerOps declares the nodes of devices in their clusters, and putting them back into work.
@@ -74,6 +107,24 @@ func (s *Server) registerOps(api huma.API) {
 	nodes.Description += " Changes nothing; it is the last reading of each cluster, which answered_at dates. can_drain is a cluster that lets dcimsum take the node out of work before an order switches the device off."
 	huma.Register(api, nodes, func(ctx context.Context, in *NodesInput) (*List[model.PowerNode], error) {
 		v, err := s.store.PowerNodes(ctx, s.store.Read(), uniq(in.Body.DeviceIDs))
+		return listOf(s, ctx, v, err)
+	})
+
+	// The outlets an order through outlets switches, for the power dialog.
+	outlets := op("listPowerOutlets", http.MethodPost, "/power/outlets", viewer, "The PDU outlets that the devices' power cables go to, and whether dcimsum can switch them", "Power")
+	outlets.Description += " Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why says what is missing."
+	huma.Register(api, outlets, func(ctx context.Context, in *NodesInput) (*List[model.PowerOutlet], error) {
+		v, err := s.store.PowerOutlets(ctx, s.store.Read(), uniq(in.Body.DeviceIDs))
+		if err != nil {
+			return listOf(s, ctx, v, err)
+		}
+		if sw, ok := s.collect.(switcher); ok {
+			err = sw.Switchable(ctx, v)
+		} else {
+			for i := range v {
+				v[i].Why = "this server does not collect"
+			}
+		}
 		return listOf(s, ctx, v, err)
 	})
 

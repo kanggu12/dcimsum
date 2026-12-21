@@ -1038,6 +1038,32 @@ The setting `console.role` says who may open one, as for the other consoles. One
 A person has at most 4 open, the server 32. Where a BMC's Redfish says that it has a graphical console, the device page
 also links to the BMC's own console page.
 
+## Switching PDU outlets
+
+A device without a BMC is turned on, off and off and on again by switching the PDU outlets its power cables go to.
+A device with a BMC can be switched that way too, chosen in the power window, with `--outlets` of `dcimsum power`,
+or `via` of the API and of MCP's `set_power`. A PDU's page switches one of its outlets, as does `--outlet N` with the
+PDU named. The orders take the same role, confirmation and audit entries as those given to a BMC, and the
+nodes of a device can be taken out of work before them in the same way.
+
+The outlets switched are those at the PDU end of the device's power cables, so the cables have to be on record and
+the PDU has to be collected over SNMP. The PDU switches with a credential of its own, given on its page or by a rule on
+the Access page under the purpose `snmp_write`: an SNMP v2c community the PDU writes with, or an SNMP v3 user it lets
+write. The credential for reading (`snmp`) is not used to write.
+
+| PDU | Order (SET) | State read back |
+| --- | --- | --- |
+| APC, rPDU2 (PowerNet-MIB) | `rPDU2OutletSwitchedControlCommand`, 1.3.6.1.4.1.318.1.1.26.9.2.4.1.5: 1 on, 2 off, 3 reboot | `rPDU2OutletSwitchedStatusState`, 1.3.6.1.4.1.318.1.1.26.9.2.3.1.5: 1 off, 2 on |
+| APC, older rPDU (PowerNet-MIB) | `rPDUOutletControlOutletCommand`, 1.3.6.1.4.1.318.1.1.12.3.3.1.1.4: 1 on, 2 off, 3 reboot | `rPDUOutletStatusOutletState`, 1.3.6.1.4.1.318.1.1.12.3.5.1.1.4: 1 on, 2 off |
+| Raritan (PDU2-MIB) | `switchingOperation`, 1.3.6.1.4.1.13742.6.4.1.2.1.2: 0 off, 1 on, 2 cycle | `outletSwitchingState`, 1.3.6.1.4.1.13742.6.4.1.2.1.3: 7 on, 8 off |
+
+Off and on again is the PDU's own reboot of the outlet, which waits the time set on the PDU (APC
+`rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
+`outletPowerCyclingPowerOffPeriod`). Each outlet is read back after
+the order, until it is in the state asked for or the wait for it is over, and the order is done when every outlet is.
+A device on outlets of several PDUs has all of them switched at once. A PDU that does not answer, or has no
+`snmp_write` credential, stops the order before anything is switched; a PDU takes one order at a time.
+
 ## MCP clients
 
 Agents and editors that speak the Model Context Protocol find dcimsum's tools at `/mcp`, or start `dcimsum mcp`.
