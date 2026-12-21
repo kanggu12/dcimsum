@@ -53,6 +53,9 @@ const (
 	// Certificate: what answers at a cluster's address shows a certificate that nothing here trusts,
 	// or one for another name.
 	Certificate = "certificate"
+	// HalfSwitched: an order through outlets switched some outlets of a device and not the others,
+	// and those it switched could not all be put back; the detail names them.
+	HalfSwitched = "half_switched"
 )
 
 // Error is a failure with its class.

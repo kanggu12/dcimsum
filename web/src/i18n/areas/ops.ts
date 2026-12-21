@@ -57,6 +57,7 @@ export default {
     "ops.state.failed": "failed",
 
     "power.why.not_empty": "the nodes still had jobs or pods when the time was up, so the power was left as it was",
+    "power.why.half_switched": "some of its outlets were left switched and the others were not",
     "job.kind.put_back": "Back into work",
     "audit.action.power_drain": "Took nodes out of work",
     "audit.action.power_wait": "Waited for nodes to empty",
@@ -148,6 +149,7 @@ export default {
     "ops.state.failed": "실패",
 
     "power.why.not_empty": "기다린 시간 안에 노드가 비지 않아 아무것도 하지 않음",
+    "power.why.half_switched": "일부 아울렛만 전환된 채 남음",
     "job.kind.put_back": "스케줄링 복귀",
     "audit.action.power_drain": "노드 스케줄링 제외",
     "audit.action.power_wait": "노드가 비기를 기다림",

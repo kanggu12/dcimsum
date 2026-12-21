@@ -3,6 +3,7 @@ package snmp
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -40,9 +41,14 @@ const (
 // OutletResult is what became of one outlet (collect.OutletResult).
 type OutletResult = collect.OutletResult
 
-// SwitchOutlets is SwitchOutlets with the times of real PDUs, for the collector's orders.
-func (r *Reader) SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets []string, order string) ([]OutletResult, error) {
-	return SwitchOutlets(ctx, write, read, outlets, order, r.outletTimes())
+// PrepareOutlets is PrepareOutlets with the times of real PDUs, for the collector's orders.
+func (r *Reader) PrepareOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets []string, order string) (collect.PreparedOutlets, error) {
+	p, err := PrepareOutlets(ctx, write, read, outlets, order, r.outletTimes())
+	if err != nil {
+		// A nil *Prepared in the interface would not be nil to the caller.
+		return nil, err
+	}
+	return p, nil
 }
 
 // outletTimes are the reader's waits of switching: those of real PDUs, unless a test set others.
@@ -201,10 +207,32 @@ func setStatus(status gosnmp.SNMPError) *collect.Error {
 	return collect.Errorf(collect.Refused, "the PDU refused the order (%s)", status)
 }
 
-// SwitchOutlets switches outlets of a PDU and reads them back, as write reaches it. read is the
-// PDU as it is read, to tell a write credential that is not taken from a PDU that does not answer.
-// A PDU that answers nothing at all is an error; otherwise each outlet has its result.
-func SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets []string, order string, times OutletTimes) ([]OutletResult, error) {
+// Prepared is a PDU made ready for an order: dialed with the credential for writing, the rows of
+// the outlets found among those it switches, and their states read, with nothing set yet. Switch
+// sends the order, Close ends it without; one of the two is called, once. An order to a device on
+// several PDUs prepares them all first, so that one that cannot take it is found before any other
+// is switched.
+type Prepared struct {
+	c   *client
+	end func()
+	s   *switchable
+	// rows are the outlets' rows, in the order of results; empty for one the PDU does not switch.
+	rows    []string
+	results []OutletResult
+	// order is on, off or cycle; want the state it leaves the outlets in, value what is set.
+	order, want string
+	value       int64
+	// waitOff is the longest wait off of the outlets in a cycle, which reading back waits out.
+	waitOff time.Duration
+	times   OutletTimes
+}
+
+// PrepareOutlets dials a PDU as write reaches it, finds the outlets among those it switches, and
+// reads their states and their waits off: all an order needs before it is sent. read is the PDU as
+// it is read, to tell a write credential that is not taken from a PDU that does not answer. A PDU
+// that answers nothing at all, or switches nothing, is an error; an outlet it does not switch has
+// its Err in Outlets.
+func PrepareOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets []string, order string, times OutletTimes) (*Prepared, error) {
 	if order != OutletOn && order != OutletOff && order != OutletCycle {
 		return nil, collect.Errorf(collect.Internal, "no such order to an outlet: %s", order)
 	}
@@ -212,11 +240,19 @@ func SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets 
 	if err != nil {
 		return nil, err
 	}
-	defer end()
+	// The connection stays open for Switch when all went well, and is closed on any way out
+	// before that.
+	ready := false
+	defer func() {
+		if !ready {
+			end()
+		}
+	}()
 	got, err := c.get(sysObjectID)
 	if err != nil {
 		return nil, refusedOrSilent(ctx, err, c, read)
 	}
+	// The maker, from where the PDU's own object sits under the enterprises.
 	var enterprise uint32
 	if id, _ := got[sysObjectID].Value.(string); id != "" {
 		if ix, ok := under(".1.3.6.1.4.1", id); ok {
@@ -227,45 +263,71 @@ func SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets 
 	if err != nil {
 		return nil, failure(err, c.conn)
 	}
-	results := make([]OutletResult, len(outlets))
-	var rows, states, delays []string
+	p := &Prepared{c: c, end: end, s: s, results: make([]OutletResult, len(outlets)), order: order, times: times}
+	var states, delays []string
 	for i, name := range outlets {
-		results[i].Outlet = name
+		p.results[i].Outlet = name
+		// The row of the outlet, in the spelling that compares; one the PDU does not switch
+		// is named and has no row.
 		row, ok := s.rows[outletKey(name)]
 		if !ok {
-			results[i].Err = collect.Errorf(collect.NotConfigured, "the PDU has no outlet %s that it switches", name)
+			p.results[i].Err = collect.Errorf(collect.NotConfigured, "the PDU has no outlet %s that it switches", name)
 		}
-		rows = append(rows, row)
+		p.rows = append(p.rows, row)
 		if ok {
 			states, delays = append(states, s.list.state+row), append(delays, s.list.delay+row)
 		}
 	}
+	// The states before, and the waits off of a cycle, in one question.
 	now, err := c.get(append(states, delays...)...)
 	if err != nil {
 		return nil, failure(err, c.conn)
 	}
-	want := map[string]string{OutletOn: OutletOn, OutletOff: OutletOff, OutletCycle: OutletOn}[order]
-	value := map[string]int64{OutletOn: s.list.on, OutletOff: s.list.off, OutletCycle: s.list.cycle}[order]
-	var waitOff time.Duration
-	for i, r := range results {
+	p.want = map[string]string{OutletOn: OutletOn, OutletOff: OutletOff, OutletCycle: OutletOn}[order]
+	p.value = map[string]int64{OutletOn: s.list.on, OutletOff: s.list.off, OutletCycle: s.list.cycle}[order]
+	for i, r := range p.results {
 		if r.Err != nil {
 			continue
 		}
-		results[i].Before = s.stateOf(now["."+strings.TrimPrefix(s.list.state+rows[i], ".")])
+		p.results[i].Before = s.stateOf(now["."+strings.TrimPrefix(s.list.state+p.rows[i], ".")])
 		if order == OutletCycle {
-			wait := number0(now["."+strings.TrimPrefix(s.list.delay+rows[i], ".")])
+			wait := number0(now["."+strings.TrimPrefix(s.list.delay+p.rows[i], ".")])
 			if wait <= 0 || wait > maxCycleWait {
 				// Not said: APC's least, which is also Raritan's usual.
 				wait = 5
 			}
-			results[i].Wait = time.Duration(wait) * times.Second
-			waitOff = max(waitOff, results[i].Wait)
+			p.results[i].Wait = time.Duration(wait) * times.Second
+			p.waitOff = max(p.waitOff, p.results[i].Wait)
 		}
 	}
+	ready = true
+	return p, nil
+}
+
+// Outlets are the outlets as they were read: the state of each before the order, its wait off in a
+// cycle, and why one cannot be switched.
+func (p *Prepared) Outlets() []OutletResult {
+	return slices.Clone(p.results)
+}
+
+// Close ends the connection, with nothing sent.
+func (p *Prepared) Close() {
+	if p.end != nil {
+		p.end()
+		p.end = nil
+	}
+}
+
+// Switch sends the order to the outlets the PDU switches and reads them back, then ends the
+// connection. ctx is the one the PDU was prepared with. Each outlet has its result; the error is
+// always nil here, and is there for the stand-ins of the collector, which may stop halfway.
+func (p *Prepared) Switch(ctx context.Context) ([]OutletResult, error) {
+	defer p.Close()
+	c, s, rows, results := p.c, p.s, p.rows, p.results
 	// The orders, one outlet at a time: a PDU that stops answering halfway has had those before.
 	// A cycle is sent once: sent again, it would start the outlet's wait over or switch it twice.
 	retries := c.g.Retries
-	if order == OutletCycle {
+	if p.order == OutletCycle {
 		c.g.Retries = 0
 	}
 	stopped := false
@@ -276,12 +338,12 @@ func SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets 
 		case stopped:
 			results[i].Err = collect.Errorf(collect.Unreachable, "not sent: the PDU stopped answering before")
 			continue
-		case order != OutletCycle && r.Before == want:
+		case p.order != OutletCycle && r.Before == p.want:
 			results[i].After = r.Before
 			continue
 		}
 		res, err := c.ask(func() (*gosnmp.SnmpPacket, error) {
-			return c.g.Set([]gosnmp.SnmpPDU{{Name: s.list.command + rows[i], Type: gosnmp.Integer, Value: int(value)}})
+			return c.g.Set([]gosnmp.SnmpPDU{{Name: s.list.command + rows[i], Type: gosnmp.Integer, Value: int(p.value)}})
 		})
 		switch {
 		case err != nil && lost(err):
@@ -298,8 +360,19 @@ func SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets 
 		}
 	}
 	c.g.Retries = retries
-	readBack(ctx, c, s, rows, results, order, want, times.Settle+waitOff, times.Look)
+	readBack(ctx, c, s, rows, results, p.order, p.want, p.times.Settle+p.waitOff, p.times.Look)
 	return results, nil
+}
+
+// SwitchOutlets switches outlets of a PDU and reads them back, as write reaches it: PrepareOutlets
+// and Switch at once, for one PDU on its own. A PDU that answers nothing at all is an error;
+// otherwise each outlet has its result.
+func SwitchOutlets(ctx context.Context, write, read collect.SNMPTarget, outlets []string, order string, times OutletTimes) ([]OutletResult, error) {
+	p, err := PrepareOutlets(ctx, write, read, outlets, order, times)
+	if err != nil {
+		return nil, err
+	}
+	return p.Switch(ctx)
 }
 
 // readBack reads the states of the outlets that were sent an order until each is as it was asked,

@@ -208,7 +208,9 @@ the node is drained or cordoned first and put back into work once the machine is
 seconds apart. A setting says whether admins alone may do it or operators too.
 
 A device without a BMC is switched through the PDU outlets its power cables go to, over SNMP with a write credential of
-its own, and each outlet is read back before the order is done. A PDU's page switches one outlet.
+its own, and each outlet is read back before the order is done. Every PDU of the device is reached and read before any
+is switched, and what went off on one side when the other refused is switched back on. A PDU's page switches one
+outlet.
 
 ### Consoles
 

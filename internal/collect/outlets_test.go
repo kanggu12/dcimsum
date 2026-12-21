@@ -25,41 +25,84 @@ type pdus struct {
 	// state is "addr/outlet" -> on or off.
 	state map[string]string
 	// how is the answer of a PDU by its address: "" takes the order, "silent" does not answer at
-	// all, "refuses" says no to the write credential, "stuck" takes it and does not change, "half"
-	// takes the first outlet and then stops answering.
+	// all, "refuses" says no to the write credential, "readonly" answers it and refuses every order
+	// as a community that only reads does, "stuck" takes it and does not change, "half" takes the
+	// first outlet and then stops answering, "once" takes one order and then stops answering.
 	how map[string]string
-	// asked are the orders as "addr order outlet,outlet" and the community they came with.
+	// lacks are the outlets, as "addr/outlet", that a PDU does not switch.
+	lacks map[string]bool
+	// prepared are the PDUs made ready, as "addr order outlet,outlet".
+	prepared []string
+	// asked are the orders sent as "addr order outlet,outlet" and the community they came with.
 	asked []string
 }
 
-func (p *pdus) SwitchOutlets(_ context.Context, write, read SNMPTarget, outlets []string, order string) ([]OutletResult, error) {
+func (p *pdus) PrepareOutlets(_ context.Context, write, read SNMPTarget, outlets []string, order string) (PreparedOutlets, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.asked = append(p.asked, write.Address+" "+order+" "+strings.Join(outlets, ",")+" "+write.Community+"/"+read.Community)
+	p.prepared = append(p.prepared, write.Address+" "+order+" "+strings.Join(outlets, ","))
 	switch p.how[write.Address] {
-	case "silent":
+	case "silent", "gone":
 		return nil, Errorf(Unreachable, "the PDU does not answer")
 	case "refuses":
 		return nil, Errorf(AuthFailed, "the PDU answers the read credential and not this one")
 	}
-	want := map[string]string{OutletOn: "on", OutletOff: "off", OutletCycle: "on"}[order]
-	out := make([]OutletResult, len(outlets))
-	for i, o := range outlets {
-		key := write.Address + "/" + o
-		r := OutletResult{Outlet: o, Before: p.state[key]}
+	f := &pduOrder{p: p, write: write, read: read, order: order}
+	for _, o := range outlets {
+		r := OutletResult{Outlet: o, Before: p.state[write.Address+"/"+o]}
+		if p.lacks[write.Address+"/"+o] {
+			r.Err = Errorf(NotConfigured, "the PDU has no outlet %s that it switches", o)
+		}
+		f.outlets = append(f.outlets, r)
+	}
+	return f, nil
+}
+
+// pduOrder is a PDU of pdus made ready for an order.
+type pduOrder struct {
+	p           *pdus
+	write, read SNMPTarget
+	order       string
+	outlets     []OutletResult
+}
+
+func (f *pduOrder) Outlets() []OutletResult { return slices.Clone(f.outlets) }
+
+func (f *pduOrder) Close() {}
+
+func (f *pduOrder) Switch(context.Context) ([]OutletResult, error) {
+	p := f.p
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	addr, how := f.write.Address, p.how[f.write.Address]
+	names := make([]string, len(f.outlets))
+	for i, r := range f.outlets {
+		names[i] = r.Outlet
+	}
+	p.asked = append(p.asked, addr+" "+f.order+" "+strings.Join(names, ",")+" "+f.write.Community+"/"+f.read.Community)
+	want := map[string]string{OutletOn: "on", OutletOff: "off", OutletCycle: "on"}[f.order]
+	out := slices.Clone(f.outlets)
+	for i := range out {
+		r := &out[i]
+		key := addr + "/" + r.Outlet
 		switch {
-		case p.how[write.Address] == "half" && i > 0:
+		case r.Err != nil:
+		case how == "half" && i > 0:
 			r.Err = Errorf(Unreachable, "the PDU did not answer the order; whether it took it is not known")
-		case p.how[write.Address] == "stuck":
+		case how == "readonly":
+			r.Err = Errorf(Permission, "the PDU does not let this credential switch the outlet")
+		case how == "stuck":
 			r.Sent, r.After = true, r.Before
 			r.Err = Errorf(NotSeen, "the PDU took the order, and the outlet is %s", r.Before)
-		case order != OutletCycle && r.Before == want:
+		case f.order != OutletCycle && r.Before == want:
 			r.After = r.Before
 		default:
 			r.Sent, r.After = true, want
 			p.state[key] = want
 		}
-		out[i] = r
+	}
+	if how == "half" || how == "once" {
+		p.how[addr] = "gone"
 	}
 	return out, nil
 }
@@ -74,7 +117,7 @@ type outletEnv struct {
 }
 
 func newOutletEnv(t *testing.T) *outletEnv {
-	e := &outletEnv{powerEnv: newPowerEnv(t), p: &pdus{state: map[string]string{}, how: map[string]string{}}}
+	e := &outletEnv{powerEnv: newPowerEnv(t), p: &pdus{state: map[string]string{}, how: map[string]string{}, lacks: map[string]bool{}}}
 	e.m.SetSNMP(e.p)
 	e.readCred = e.env.cred("pdu-read", "snmp_v2c", "", "none", vault.Secret{Secret: "public-ish"})
 	e.writeCred = e.env.cred("pdu-write", "snmp_v2c", "", "none", vault.Secret{Secret: "private-ish"})
@@ -164,8 +207,8 @@ func TestOutletOrders(t *testing.T) {
 
 // What can go wrong with a PDU, and what the order then says: one that does not answer, one that
 // refuses the write credential, one whose outlet does not change, one that stops answering half
-// way; and a device with no cord on record, a PDU without a write credential, an order outlets do
-// not take.
+// way and so keeps the outlet it switched off; and a device with no cord on record, a PDU without
+// a write credential, an order outlets do not take.
 func TestOutletFailures(t *testing.T) {
 	e := newOutletEnv(t)
 	dev := e.plain("st01")
@@ -182,7 +225,7 @@ func TestOutletFailures(t *testing.T) {
 		{"silent", Unreachable, false, []string{"outlet_off pdu-a failed"}},
 		{"refuses", AuthFailed, false, []string{"outlet_off pdu-a refused"}},
 		{"stuck", NotSeen, true, []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 failed", "outlet_off pdu-a/4 done", "read_back pdu-a/4 failed"}},
-		{"half", Unreachable, true, []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 done", "outlet_off pdu-a/4 failed"}},
+		{"half", HalfSwitched, true, []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 done", "outlet_off pdu-a/4 failed", "outlet_on pdu-a failed"}},
 	} {
 		e.p.how["192.0.2.41"] = c.how
 		for k := range e.p.state {
@@ -220,6 +263,88 @@ func TestOutletFailures(t *testing.T) {
 	// Outlets take no shutdown.
 	if _, err := e.m.Power(e.ctx, []int64{other}, via(OrderShutdown), nil, "kim", nil); err == nil {
 		t.Error("a shutdown through outlets was taken")
+	}
+}
+
+// A device on two PDUs is switched by both or by neither. Every PDU is made ready first, its outlets
+// found and read, and when one cannot be, the other is sent nothing. When one refuses the order
+// itself after the other took it, what went off is switched on again; what cannot be is named, and
+// an on that came through one PDU only stays on and is named.
+func TestOutletOrdersAcrossPDUs(t *testing.T) {
+	e := newOutletEnv(t)
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	e.cord(dev, "PSU2", e.pduB, "3")
+	// reset puts every outlet in state and has pdu-b answer as how.
+	reset := func(state, how string) {
+		for k := range e.p.state {
+			e.p.state[k] = state
+		}
+		e.p.how["192.0.2.41"], e.p.how["192.0.2.42"] = "", how
+	}
+	// order gives st01 the order and returns its end and steps.
+	order := func(action string) (model.PowerAction, []string) {
+		t.Helper()
+		job := e.start(via(action), dev)
+		e.wait(job)
+		return e.actions(job)["st01"], e.steps(job)
+	}
+
+	// pdu-b refuses the credential, does not answer, or has no outlet 3 that it switches: pdu-a is
+	// made ready and let go, and nothing is sent to either.
+	for _, c := range []struct{ how, class, step string }{
+		{"refuses", AuthFailed, "outlet_off pdu-b refused"},
+		{"silent", Unreachable, "outlet_off pdu-b failed"},
+		{"lacks", NotConfigured, "outlet_off pdu-b/3 refused"},
+	} {
+		reset("on", c.how)
+		e.p.lacks["192.0.2.42/3"] = c.how == "lacks"
+		prepared, asked := len(e.p.prepared), len(e.p.asked)
+		a, steps := order(OrderForceOff)
+		if a.State != PowerFailed || a.ErrorClass != c.class || a.SentAt != nil || !strings.Contains(a.ErrorDetail, "nothing was switched") {
+			t.Errorf("%s: %+v", c.how, a)
+		}
+		if !slices.Equal(steps, []string{c.step}) {
+			t.Errorf("%s: steps %q", c.how, steps)
+		}
+		if len(e.p.prepared) != prepared+2 || len(e.p.asked) != asked || e.p.state["192.0.2.41/3"] != "on" {
+			t.Errorf("%s: made ready %q, sent %q, pdu-a/3 %s", c.how, e.p.prepared[prepared:], e.p.asked[asked:], e.p.state["192.0.2.41/3"])
+		}
+	}
+	e.p.lacks["192.0.2.42/3"] = false
+
+	// pdu-b was given the credential that only reads as the one that writes: it is made ready and
+	// refuses the order. pdu-a/3 went off, and is switched on again.
+	reset("on", "readonly")
+	a, steps := order(OrderForceOff)
+	if a.State != PowerFailed || a.ErrorClass != Permission || a.PowerAfter != "on" || !strings.Contains(a.ErrorDetail, "switched back on: pdu-a/3") {
+		t.Errorf("switched back: %+v", a)
+	}
+	if want := []string{"outlet_off pdu-a/3 done", "read_back pdu-a/3 done", "outlet_off pdu-b/3 refused", "outlet_on pdu-a/3 done"}; !slices.Equal(steps, want) {
+		t.Errorf("switched back: steps %q", steps)
+	}
+	if e.p.state["192.0.2.41/3"] != "on" || e.p.state["192.0.2.42/3"] != "on" {
+		t.Errorf("switched back: %v", e.p.state)
+	}
+	// And pdu-a stops answering after the order: its outlet stays off, and the order says which.
+	reset("on", "readonly")
+	e.p.how["192.0.2.41"] = "once"
+	a, steps = order(OrderForceOff)
+	if a.State != PowerFailed || a.ErrorClass != HalfSwitched || !strings.HasPrefix(a.ErrorDetail, "not switched back on: pdu-a/3; ") {
+		t.Errorf("left off: %+v", a)
+	}
+	if !slices.Contains(steps, "outlet_on pdu-a failed") || e.p.state["192.0.2.41/3"] != "off" {
+		t.Errorf("left off: steps %q, %v", steps, e.p.state)
+	}
+	// A cycle: pdu-a/3 came on again by itself, and the machine kept pdu-b's power all along.
+	reset("on", "readonly")
+	if a, _ = order(OrderForceRestart); a.State != PowerFailed || a.ErrorClass != Permission || !strings.Contains(a.ErrorDetail, "only pdu-a/3 went off and on again") {
+		t.Errorf("cycle: %+v", a)
+	}
+	// On through pdu-a only: the machine runs, and stays on; the order names what came on.
+	reset("off", "readonly")
+	if a, _ = order(OrderOn); a.State != PowerFailed || a.ErrorClass != HalfSwitched || !strings.HasPrefix(a.ErrorDetail, "switched on: pdu-a/3; ") || e.p.state["192.0.2.41/3"] != "on" {
+		t.Errorf("on: %+v %v", a, e.p.state)
 	}
 }
 

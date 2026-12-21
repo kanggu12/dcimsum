@@ -1064,8 +1064,12 @@ Off and on again is the PDU's own reboot of the outlet, which waits the time set
 `rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
 `outletPowerCyclingPowerOffPeriod`). Each outlet is read back after
 the order, until it is in the state asked for or the wait for it is over, and the order is done when every outlet is.
-A device on outlets of several PDUs has all of them switched at once. A PDU that does not answer, or has no
-`snmp_write` credential, stops the order before anything is switched; a PDU takes one order at a time.
+A device on outlets of several PDUs has all of them switched at once. Every PDU is reached with its `snmp_write`
+credential and its outlets are read first, and before the nodes are taken out of work when the order does that: a PDU
+that does not answer, refuses the credential, switches no outlets or lacks one of the device's stops the order before
+anything is switched. A PDU that refuses the order itself after another took it leaves the device switched on one side
+only. An off or an off and on then switches back on what went off, and an order whose outlets could not all be put
+back ends as `half_switched` with the outlets left switched in its detail. A PDU takes one order at a time.
 
 ## MCP clients
 

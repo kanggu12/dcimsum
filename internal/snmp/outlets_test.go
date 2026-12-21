@@ -119,6 +119,39 @@ func TestSwitchOutletsOtherMakers(t *testing.T) {
 	}
 }
 
+// A PDU made ready has its outlets read and nothing set: an outlet it does not have is named then,
+// and one that is let go is sent nothing. A wrong credential and a PDU that switches nothing are
+// found then too.
+func TestPrepareOutlets(t *testing.T) {
+	v := agent.APC("pdu-a", "ZA1234567890", 1840, 27)
+	sw := &agent.Switched{Second: 10 * time.Millisecond}
+	write, read := writable(t, v, sw, nil)
+	p, err := PrepareOutlets(t.Context(), write, read, []string{"Outlet 1", "99"}, OutletOff, fast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := p.Outlets()
+	if got[0].Err != nil || got[0].Before != OutletOn || got[0].Sent {
+		t.Errorf("outlet 1: %+v", got[0])
+	}
+	if got[1].Err == nil || got[1].Err.Class != collect.NotConfigured {
+		t.Errorf("outlet 99: %+v", got[1])
+	}
+	p.Close()
+	if sw.Taken() != 0 || state(t, v, "1.3.6.1.4.1.318.1.1.26.9.2.3.1.5.1") != 2 {
+		t.Errorf("%d orders taken; outlet 1 is %d", sw.Taken(), state(t, v, "1.3.6.1.4.1.318.1.1.26.9.2.3.1.5.1"))
+	}
+	bad := write
+	bad.Community = "guessed"
+	if _, err := PrepareOutlets(t.Context(), bad, read, []string{"1"}, OutletOff, fast); collect.ClassOf(err) != collect.AuthFailed {
+		t.Errorf("a wrong community: %v", err)
+	}
+	write, read = writable(t, agent.PlainPDU("pdu-d"), sw, nil)
+	if _, err := PrepareOutlets(t.Context(), write, read, []string{"1"}, OutletOff, fast); collect.ClassOf(err) != collect.Unsupported {
+		t.Errorf("a PDU that switches nothing: %v", err)
+	}
+}
+
 // What goes wrong, with what the PDU then says of its outlets: nothing switched that was not meant to.
 func TestSwitchOutletsFailures(t *testing.T) {
 	apcState := func(v *agent.Values, o string) int64 { return state(t, v, "1.3.6.1.4.1.318.1.1.26.9.2.3.1.5."+o) }

@@ -45,11 +45,26 @@ type OutletResult struct {
 	Err *Error
 }
 
-// OutletSwitcher switches outlets of a PDU and reads them back: write reaches the PDU with the
-// credential that may set, read with the one that reads, to tell a refused credential from a PDU
-// that does not answer. The SNMP reader is one.
+// OutletSwitcher switches outlets of a PDU and reads them back, in two steps: PrepareOutlets
+// reaches the PDU, finds the outlets among those it switches and reads their states, and the
+// PreparedOutlets it gives send the order. write reaches the PDU with the credential that may
+// set, read with the one that reads, to tell a refused credential from a PDU that does not
+// answer. The SNMP reader is one.
 type OutletSwitcher interface {
-	SwitchOutlets(ctx context.Context, write, read SNMPTarget, outlets []string, order string) ([]OutletResult, error)
+	PrepareOutlets(ctx context.Context, write, read SNMPTarget, outlets []string, order string) (PreparedOutlets, error)
+}
+
+// PreparedOutlets is a PDU ready to be sent an order, with nothing sent yet. Switch or Close is
+// called, once.
+type PreparedOutlets interface {
+	// Outlets are the outlets as they were read: the state of each before, its wait off in a
+	// cycle, and in Err why the PDU cannot switch one.
+	Outlets() []OutletResult
+	// Switch sends the order and reads the outlets back; the error is a PDU that could not be
+	// told anything at all.
+	Switch(ctx context.Context) ([]OutletResult, error)
+	// Close lets the PDU go with nothing sent.
+	Close()
 }
 
 // StandinOutlets switches the outlets of a PDU of the example, in memory.
@@ -188,22 +203,139 @@ func (m *Manager) Switchable(ctx context.Context, list []model.PowerOutlet) erro
 	return nil
 }
 
-// switchPDU gives one PDU the order for its outlets, inside the limit on devices talked to over
-// SNMP at once.
-func (m *Manager) switchPDU(ctx context.Context, g *pduOutlets, order string) ([]OutletResult, error) {
-	if g.standin != nil {
-		return g.standin.SwitchOutlets(ctx, g.pdu, g.outlets, order)
+// standinPrepared is a PDU of the example made ready for an order: there is nothing to reach, and
+// it switches in memory when told.
+type standinPrepared struct {
+	so      StandinOutlets
+	pdu     *model.Device
+	outlets []string
+	order   string
+}
+
+// Outlets are the outlets by their names only: the example's PDUs say the rest as they switch.
+func (p *standinPrepared) Outlets() []OutletResult {
+	out := make([]OutletResult, len(p.outlets))
+	for i, o := range p.outlets {
+		out[i].Outlet = o
 	}
+	return out
+}
+
+// Switch switches the outlets in memory.
+func (p *standinPrepared) Switch(ctx context.Context) ([]OutletResult, error) {
+	return p.so.SwitchOutlets(ctx, p.pdu, p.outlets, p.order)
+}
+
+// Close has nothing to let go.
+func (p *standinPrepared) Close() {}
+
+// snmpTurn waits for a turn inside the limit on devices talked to over SNMP at once; done gives
+// it back.
+func (m *Manager) snmpTurn(ctx context.Context) (done func(), err error) {
 	if err := m.snmpLimit.acquire(ctx, func() int { return m.setting(SettingSNMPConcurrency, DefaultSNMPConcurrency) }); err != nil {
 		return nil, &Error{Class: Timeout, Detail: "stopped while waiting for a turn", Err: err}
 	}
-	defer m.snmpLimit.release()
+	return m.snmpLimit.release, nil
+}
+
+// preparePDU makes one PDU ready to be sent the order for outlets: reached with the credential for
+// writing, the outlets found among those it switches, and their states read. The turn is given
+// back before the order is sent, as the other PDUs of the order wait for theirs meanwhile.
+func (m *Manager) preparePDU(ctx context.Context, g *pduOutlets, outlets []string, order string) (PreparedOutlets, error) {
+	if g.standin != nil {
+		return &standinPrepared{so: g.standin, pdu: g.pdu, outlets: outlets, order: order}, nil
+	}
+	done, err := m.snmpTurn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	var p PreparedOutlets
+	err = m.guard(g.pdu.ID, func() (err error) {
+		p, err = m.snmp.(OutletSwitcher).PrepareOutlets(ctx, g.write, g.read, outlets, order)
+		return err
+	})
+	return p, err
+}
+
+// switchPrepared sends a PDU that was made ready its order, in a turn of its own.
+func (m *Manager) switchPrepared(ctx context.Context, g *pduOutlets, p PreparedOutlets) ([]OutletResult, error) {
+	if g.standin == nil {
+		done, err := m.snmpTurn(ctx)
+		if err != nil {
+			// Stopped while waiting: nothing went to this PDU.
+			p.Close()
+			return nil, err
+		}
+		defer done()
+	}
 	var res []OutletResult
 	err := m.guard(g.pdu.ID, func() (err error) {
-		res, err = m.snmp.(OutletSwitcher).SwitchOutlets(ctx, g.write, g.read, g.outlets, order)
+		res, err = p.Switch(ctx)
 		return err
 	})
 	return res, err
+}
+
+// prepareAll makes every PDU of an order ready at once, and gives them back only when each one is:
+// it took the credential for writing, it switches outlets, and every outlet of the order is among
+// them. Otherwise they are all let go with nothing sent, a step says why of each that was not
+// ready, and the error is the order's failure: a device whose outlets on one PDU went off while
+// another PDU refused would run on its other cords, with no spare, and not be off.
+func (m *Manager) prepareAll(ctx context.Context, s *stepper, groups []*pduOutlets, order string) ([]PreparedOutlets, error) {
+	prep := make([]PreparedOutlets, len(groups))
+	errs := make([]error, len(groups))
+	var wg sync.WaitGroup
+	for i, g := range groups {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			prep[i], errs[i] = m.preparePDU(ctx, g, g.outlets, order)
+		}()
+	}
+	wg.Wait()
+	var first error
+	var why []string
+	for i, g := range groups {
+		if errs[i] != nil {
+			// The PDU as a whole: it does not answer, refuses the credential, or switches nothing.
+			s.step(ctx, stepOf(order), g.pdu.Name, stateOf(errs[i]), errs[i].Error())
+			first = cmp.Or(first, errs[i])
+			why = append(why, g.pdu.Name+": "+errs[i].Error())
+			continue
+		}
+		// An outlet of the order that the PDU does not switch.
+		for _, r := range prep[i].Outlets() {
+			if r.Err != nil {
+				target := g.pdu.Name + "/" + r.Outlet
+				s.step(ctx, stepOf(order), target, stateOf(r.Err), r.Err.Error())
+				first = cmp.Or[error](first, r.Err)
+				why = append(why, target+": "+r.Err.Error())
+			}
+		}
+	}
+	if first == nil {
+		return prep, nil
+	}
+	closeAll(prep)
+	return nil, &Error{Class: ClassOf(first), Detail: joinWhy(why) + "; nothing was switched"}
+}
+
+// closeAll lets PDUs that were made ready go, with nothing sent.
+func closeAll(prep []PreparedOutlets) {
+	for _, p := range prep {
+		if p != nil {
+			p.Close()
+		}
+	}
+}
+
+// joinWhy is reasons in one sentence, the first three and how many more.
+func joinWhy(why []string) string {
+	if len(why) > 3 {
+		why = append(why[:3:3], fmt.Sprintf("and %d more", len(why)-3))
+	}
+	return strings.Join(why, "; ")
 }
 
 // carryOutOutlets does an order through outlets and writes how it went.
@@ -238,9 +370,10 @@ func (m *Manager) carryOutOutlets(ctx context.Context, a *model.PowerAction) {
 }
 
 // throughOutlets carries an order out through outlets: the nodes out of work first where the order
-// says so, then the order to every PDU at once, and each outlet read back. The PDUs are given the
-// order together, so that the outlets of a device on two of them are off at the same time in a
-// cycle, for as long as the shorter of their waits off.
+// says so, then every PDU made ready, then the order to all of them at once, and each outlet read
+// back. Nothing is sent unless every PDU was made ready. The PDUs are given the order together, so
+// that the outlets of a device on two of them are off at the same time in a cycle, for as long as
+// the shorter of their waits off.
 func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (outcome, *model.Device, []*pduOutlets) {
 	if err := m.store.Write(ctx, func(tx *sql.Tx) error { return m.store.RunPowerAction(ctx, tx, a.ID) }); err != nil {
 		return fail(&Error{Class: Internal, Detail: "writing the order down", Err: err}), nil, nil
@@ -272,6 +405,14 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 	}
 	w := &work{hand: &hand{m: m, d: d}, a: a}
 	if a.Drain && endsWork(a.Action) {
+		// The PDUs are made ready once before the nodes are taken out of work, so that one that
+		// cannot take the order is found before the nodes empty for nothing; and let go, as the
+		// wait can take hours.
+		prep, err := m.prepareAll(ctx, s, groups, order)
+		if err != nil {
+			return fail(err), d, nil
+		}
+		closeAll(prep)
 		nodes, _ := w.nodesNow(ctx)
 		if err := w.takeOut(ctx); err != nil {
 			return fail(err), d, nil
@@ -281,9 +422,15 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 	if err := ctx.Err(); err != nil {
 		return fail(err), d, nil
 	}
+	// Every PDU ready, or none is sent anything.
+	prep, err := m.prepareAll(ctx, s, groups, order)
+	if err != nil {
+		return fail(err), d, nil
+	}
 	a.Source = SourceOutlets
 	if err := m.store.Write(ctx, func(tx *sql.Tx) error { return m.store.SendPowerAction(ctx, tx, a) }); err != nil {
 		// Not written down, not sent.
+		closeAll(prep)
 		return fail(&Error{Class: Internal, Detail: "writing the order down", Err: err}), d, nil
 	}
 	m.changed(a)
@@ -294,11 +441,15 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results[i], errs[i] = m.switchPDU(ctx, g, order)
+			results[i], errs[i] = m.switchPrepared(ctx, g, prep[i])
 		}()
 	}
 	wg.Wait()
-	out := m.outletOutcome(ctx, s, groups, results, errs, order)
+	out, switched := m.outletOutcome(ctx, s, groups, results, errs, order)
+	if out.state == PowerFailed && len(switched) > 0 && ctx.Err() == nil {
+		// Some outlets of the device were switched and others not.
+		out = m.leftSwitched(ctx, s, groups, results, order, switched, out)
+	}
 	if !anySent(results) {
 		// No PDU was sent anything, as all were as asked or none took it: the order did not go
 		// out after all.
@@ -324,8 +475,9 @@ func anySent(results [][]OutletResult) bool {
 
 // outletOutcome writes a step for each outlet, the order and its reading back, and says how the
 // order ended: as asked when every outlet is, and a failure with the first reason otherwise.
-func (m *Manager) outletOutcome(ctx context.Context, s *stepper, groups []*pduOutlets, results [][]OutletResult, errs []error, order string) outcome {
-	var before, after []string
+// switched are the outlets, as PDU/outlet, that the order switched as it asked.
+func (m *Manager) outletOutcome(ctx context.Context, s *stepper, groups []*pduOutlets, results [][]OutletResult, errs []error, order string) (outcome, []string) {
+	var before, after, switched []string
 	var first error
 	var why []string
 	sent := false
@@ -363,6 +515,8 @@ func (m *Manager) outletOutcome(ctx context.Context, s *stepper, groups []*pduOu
 			if r.Err != nil {
 				first = cmp.Or[error](first, r.Err)
 				why = append(why, target+": "+r.Err.Error())
+			} else if r.Sent {
+				switched = append(switched, target)
 			}
 		}
 	}
@@ -370,14 +524,85 @@ func (m *Manager) outletOutcome(ctx context.Context, s *stepper, groups []*pduOu
 	switch {
 	case first != nil:
 		out.state, out.class = PowerFailed, ClassOf(first)
-		if len(why) > 3 {
-			why = append(why[:3], fmt.Sprintf("and %d more", len(why)-3))
-		}
-		out.detail = strings.Join(why, "; ")
+		out.detail = joinWhy(why)
 	case !sent:
 		out.state = PowerAlready
 	default:
 		out.state = PowerConfirmed
+	}
+	return out, switched
+}
+
+// leftSwitched is the end of an order that switched some outlets of a device and not the others.
+// What an off or a cycle left off is switched on again, as the device was before: it runs on its
+// other cords, with no spare while one is off, and it is not off nor restarted. An on is left as
+// it is: the machine runs now, and cutting it again would end what it started. Whatever is left
+// switched is named in the detail, with a class of its own.
+func (m *Manager) leftSwitched(ctx context.Context, s *stepper, groups []*pduOutlets, results [][]OutletResult, order string, switched []string, out outcome) outcome {
+	if order == OutletOn {
+		out.class = HalfSwitched
+		out.detail = "switched on: " + strings.Join(switched, ", ") + "; " + out.detail
+		return out
+	}
+	var back, left, after []string
+	for i, g := range groups {
+		// The outlets of this PDU that went off, or may have: those the order went out to that
+		// were not read back on.
+		var off []string
+		for _, r := range results[i] {
+			if r.Sent && r.After != OutletOn {
+				off = append(off, r.Outlet)
+				continue
+			}
+			after = append(after, cmp.Or(r.After, r.Before))
+		}
+		if len(off) == 0 {
+			continue
+		}
+		p, err := m.preparePDU(ctx, g, off, OutletOn)
+		var res []OutletResult
+		if err == nil {
+			res, err = m.switchPrepared(ctx, g, p)
+		}
+		if err != nil {
+			s.step(ctx, model.StepOutletOn, g.pdu.Name, stateOf(err), "switching back on what the order switched off: "+err.Error())
+			for _, o := range off {
+				left = append(left, g.pdu.Name+"/"+o)
+			}
+			continue
+		}
+		for _, r := range res {
+			target := g.pdu.Name + "/" + r.Outlet
+			switch {
+			case r.Err == nil && r.After == OutletOn:
+				state := model.StepDone
+				if !r.Sent {
+					state = model.StepAlready
+				}
+				s.step(ctx, model.StepOutletOn, target, state, "switched back on, as the order did not switch every outlet of "+s.device)
+				back = append(back, target)
+			case r.Err != nil:
+				s.step(ctx, model.StepOutletOn, target, stateOf(r.Err), "switching back on: "+r.Err.Error())
+				left = append(left, target)
+			default:
+				s.step(ctx, model.StepOutletOn, target, model.StepFailed, "switching back on: "+readDetail(r))
+				left = append(left, target)
+			}
+			after = append(after, r.After)
+		}
+	}
+	out.after = powerOf(after)
+	switch {
+	case len(left) > 0:
+		// Still switched, or not known: the device is not as it was, and the detail says where.
+		out.class = HalfSwitched
+		out.detail = "not switched back on: " + strings.Join(left, ", ") + "; " + out.detail
+	case len(back) > 0:
+		out.detail += "; switched back on: " + strings.Join(back, ", ")
+	default:
+		// A cycle whose outlets came on again by themselves: the machine kept the power of the
+		// others, and did not restart.
+		out.detail += "; only " + strings.Join(switched, ", ") + " went off and on again"
 	}
 	return out
 }
