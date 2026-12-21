@@ -113,7 +113,7 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works-light.png">
-    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP, Prometheus and calendars reach one program on port 8740, which has the pages, the API, sign-in, the scheduler, consoles and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, switches and PDUs over SNMP, and Kubernetes, Slurm, Prometheus and a NetBox, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
+    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP, Prometheus and calendars reach one program on port 8740, which has the pages, the API, sign-in, the scheduler, consoles of shells, serial ports and screens, and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes and cooling units over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 

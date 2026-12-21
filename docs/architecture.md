@@ -20,7 +20,7 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/how-it-works-light.png">
-    <img alt="A browser, the command line and scripts, agents and editors, Prometheus and calendars reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, consoles, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, switches and PDUs over SNMP, and Kubernetes, Slurm, Prometheus and a NetBox over HTTPS or SSH." src="assets/how-it-works-dark.png" width="100%">
+    <img alt="A browser, the command line and scripts, agents and editors, Prometheus and calendars reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, consoles, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes and cooling units over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM over HTTPS or SSH." src="assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
@@ -34,10 +34,10 @@ of that folder, for those who run one or want a second server to stand by.
 | Pages | A React app, built ahead and served from inside the program. It uses the API and nothing else. |
 | API | Every operation, described in OpenAPI 3.1. The pages, the command line, the MCP tools and scripts all go through it, so a role or a check is in one place. |
 | Scheduler and collectors | Decide when each device is due, and read it over SSH, Redfish, IPMI or SNMP. |
-| Clusters and NetBoxes | Ask each Kubernetes, Slurm and Prometheus every minute how its nodes are, and take in what is new in a NetBox on its schedule. |
-| Consoles | Hold the connections to shells and serial ports, with the last of what each printed, for whoever looks at them. |
+| Clusters, NetBoxes and openDCIMs | Ask each Kubernetes, Slurm and Prometheus every minute how its nodes are, take in what is new in a NetBox on its schedule, and read an openDCIM when asked. |
+| Consoles | Hold the connections to shells and serial ports, with the last of what each printed, for whoever looks at them, and pass the screen of a BMC on to the browser. |
 | Health and alerts | Turn what was read into issues, and tell the channels that want to know. |
-| Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders. |
+| Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders through BMCs or PDU outlets with the drains of their nodes. |
 | Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
 | Store | The database, with one writer and many readers: an SQLite file, or one on a PostgreSQL, MySQL or MariaDB server. |
 | Vault | Seals passwords and keys with a key that is not in the database. |
