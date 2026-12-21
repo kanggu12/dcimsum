@@ -105,7 +105,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("checks-different");
   await page.keyboard.press("Escape");
   await sheet.waitFor({ state: "detached" });
-  await page.getByRole("button", { name: L("Add a device not on record", "기록에 없는 장비 추가") }).click();
+  await page.getByRole("button", { name: L("Add a device not on record", "미등록 장비 추가") }).click();
   await sheet.waitFor();
   await take("checks-found");
   await page.keyboard.press("Escape");

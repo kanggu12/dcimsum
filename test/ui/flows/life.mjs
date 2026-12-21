@@ -68,7 +68,7 @@ export default async function (t) {
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Name", { exact: true }).fill("Power supply 1600 W");
     await sheet.getByLabel("Kept", { exact: true }).fill("3");
-    await sheet.getByLabel("Fewest to keep").fill("2");
+    await sheet.getByLabel("Minimum").fill("2");
     await sheet.getByLabel("Where").fill("Cabinet 1");
     await sheet.getByRole("button", { name: "Create" }).click();
     const part = async () => (await api.get("/spares")).items.find((p) => p.name === "Power supply 1600 W");
