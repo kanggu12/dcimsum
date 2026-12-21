@@ -97,13 +97,13 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		opts.Mode = "create"
 	}
 	a := &applier{ctx: ctx, env: env, st: env.Store, tx: tx, opts: opts,
-		res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}, placed: map[int64]*slots{}, madeRooms: map[int64]bool{}}
+		res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}, placed: map[int64]*slots{}, madeRooms: map[int64]bool{}, madeObjects: map[string]int64{}}
 	if opts.Follow != nil {
 		a.f = newFollower(opts.Follow)
 	}
 	d.tidyNames()
 	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.credentials, a.accessPaths,
-		a.credentialRules, a.devices, a.cables, a.prefixes, a.reservations, a.powerSources, a.powerPanels, a.powerCircuits}
+		a.credentialRules, a.models, a.devices, a.cables, a.prefixes, a.reservations, a.spares, a.powerSources, a.powerPanels, a.powerCircuits, a.objectDevices}
 	for _, step := range steps {
 		if err := step(d); err != nil {
 			return nil, err
@@ -145,6 +145,9 @@ type applier struct {
 	// madeRooms are the rooms that grow to hold their racks: those this import made without a
 	// size (true), and rooms there already that it placed racks in by itself (false).
 	madeRooms map[int64]bool
+	// madeObjects are the floor objects this import made, by their keys: only those are tied to the
+	// devices they stand for, as one there already is left as it is.
+	madeObjects map[string]int64
 	// f is set when a source is followed.
 	f *follower
 }
@@ -831,6 +834,7 @@ func (a *applier) roomObjects(d *Document) error {
 			}
 			continue
 		}
+		a.madeObjects[o.made()] = id
 		a.count("room_object").Created++
 		if err := a.env.Audit(a.tx, "room_object", "create", id, key, nil, in); err != nil {
 			return err

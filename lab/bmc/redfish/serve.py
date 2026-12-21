@@ -13,6 +13,7 @@ Settings come from the environment:
   LAB_MAX_SESSIONS        session slots, 4 when unset (real BMCs have 4 to 16)
   LAB_ORDERS              take orders for the machine and the BMC when set
   LAB_SERIAL              the machine's serial number, the mockup's when unset
+  LAB_LEAKS               the id of a chassis that has two leak detectors, both dry
 """
 
 import base64
@@ -100,6 +101,51 @@ class Machine:
 
 machine = Machine() if os.environ.get("LAB_ORDERS") else None
 
+# The chassis that has leak detectors, for a BMC with LAB_LEAKS set to its id: a moisture sensor
+# under it and a float switch on its coolant reservoir, both dry. They are those of the DMTF's
+# public-cooling-unit mockup (fixed at the commit of the Dockerfile), moved onto this chassis.
+LEAKS = os.environ.get("LAB_LEAKS", "")
+
+
+def leak_documents(chassis):
+    """The detectors' documents, by the end of the file path the mockup server looks them up at."""
+    base = "/redfish/v1/Chassis/" + chassis + "/LeakDetectors"
+
+    def detector(ident, kind, name, label, reference, reaction):
+        return {
+            "@odata.id": base + "/" + ident,
+            "@odata.type": "#LeakDetector.v1_6_1.LeakDetector",
+            "CriticalReactionType": reaction,
+            "DetectorState": "OK",
+            "Id": ident,
+            "LeakDetectorType": kind,
+            "Location": {"PartLocation": {"Reference": reference, "ServiceLabel": label}},
+            "Name": name,
+            "PhysicalContext": "Chassis",
+            "ReactionDelaySeconds": 15 if kind == "Moisture" else 0,
+            "Status": {"Health": "OK", "State": "Enabled"},
+            "WarningReactionType": "None",
+        }
+
+    return {
+        "/Chassis/" + chassis + "/LeakDetectors/index.json": {
+            "@odata.id": base,
+            "@odata.type": "#LeakDetectorCollection.LeakDetectorCollection",
+            "Members": [{"@odata.id": base + "/Moisture"}, {"@odata.id": base + "/Overflow"}],
+            "Members@odata.count": 2,
+            "Name": "Leak Detector Collection",
+        },
+        "/Chassis/" + chassis + "/LeakDetectors/Moisture/index.json": detector(
+            "Moisture", "Moisture", "Moisture Leak Detector", "Chassis Moisture Detector", "Bottom", "ForceOff"
+        ),
+        "/Chassis/" + chassis + "/LeakDetectors/Overflow/index.json": detector(
+            "Overflow", "FloatSwitch", "Fluid Level Overflow", "Reservoir Overflow Switch", "Top", "None"
+        ),
+    }
+
+
+leaks = leak_documents(LEAKS) if LEAKS else {}
+
 
 def clean(path):
     """The path without query and trailing slash, as the server compares paths."""
@@ -115,6 +161,21 @@ def expire():
 
 class Handler(rms.RfMockupServer):
     """The mockup server's handler with a login check in front of it."""
+
+    def get_cached_link(self, path):
+        # The leak detectors of a BMC that has them, laid over the mockup where the server looks
+        # documents up, so that a request with $expand finds them as well as one without.
+        if leaks:
+            at = "/" + "/".join(p for p in path.split("/") if p)
+            for end, doc in leaks.items():
+                if at.endswith(end):
+                    return True, json.loads(json.dumps(doc))
+            if at.endswith("/Chassis/" + LEAKS + "/index.json"):
+                found, doc = super().get_cached_link(path)
+                if found:
+                    doc = dict(doc, LeakDetectors={"@odata.id": "/redfish/v1/Chassis/" + LEAKS + "/LeakDetectors"})
+                return found, doc
+        return super().get_cached_link(path)
 
     def send_json(self, code, body, headers=()):
         data = json.dumps(body, indent=4).encode()

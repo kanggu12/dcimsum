@@ -134,7 +134,7 @@ func TestAPICall(t *testing.T) {
 // An answer is cut between two rows, says so and how to get the rest.
 func TestLongAnswers(t *testing.T) {
 	l := newLab(t)
-	text := l.works(viewer, "api_call", obj{"operation": "listDevices", "query": obj{"limit": 1000}}, `"total":105`, `"note":"Cut at 60 KB`, `"next":{"offset":`)
+	text := l.works(viewer, "api_call", obj{"operation": "listDevices", "query": obj{"limit": 1000}}, `"total":110`, `"note":"Cut at 60 KB`, `"next":{"offset":`)
 	if len(text) > maxAnswer {
 		t.Errorf("%d bytes", len(text))
 	}
@@ -156,8 +156,8 @@ func TestLongAnswers(t *testing.T) {
 		}
 		offset = int(next["offset"].(float64))
 	}
-	if len(seen) != 105 {
-		t.Errorf("%d devices of 105", len(seen))
+	if len(seen) != 110 {
+		t.Errorf("%d devices of 110", len(seen))
 	}
 }
 

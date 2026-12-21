@@ -256,6 +256,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/plan/:room" element={<Plan me={me} />} />
               <Route path="/racks" element={<Racks me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
+              <Route path="/checks/:id" element={<CheckPage me={me} />} />
               <Route path="/power" element={<PowerChain me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
               {/* Before a device's page, which would take "find" and "compare" for a device. */}

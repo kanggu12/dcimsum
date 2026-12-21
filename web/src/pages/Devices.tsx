@@ -38,7 +38,7 @@ import { ListBox } from "../components/ListBox";
 import { WarrantyMonths } from "../components/WarrantyMonths";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
-const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
 type Status = (typeof statuses)[number];
 type Kind = (typeof kinds)[number];
 const PAGE = 50;

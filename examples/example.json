@@ -33,7 +33,8 @@
    "x_mm": 0,
    "y_mm": 1800,
    "w_mm": 900,
-   "d_mm": 1800
+   "d_mm": 1800,
+   "device": "crah-1"
   },
   {
    "site": "Example campus",
@@ -43,17 +44,30 @@
    "x_mm": 11100,
    "y_mm": 1800,
    "w_mm": 900,
-   "d_mm": 1800
+   "d_mm": 1800,
+   "device": "crah-2"
   },
   {
    "site": "Example campus",
    "room": "Hall A",
    "kind": "ups",
-   "label": "UPS",
+   "label": "UPS-A",
    "x_mm": 9000,
    "y_mm": 7800,
-   "w_mm": 1800,
-   "d_mm": 900
+   "w_mm": 900,
+   "d_mm": 900,
+   "device": "ups-a"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "ups",
+   "label": "UPS-B",
+   "x_mm": 9900,
+   "y_mm": 7800,
+   "w_mm": 900,
+   "d_mm": 900,
+   "device": "ups-b"
   },
   {
    "site": "Example campus",
@@ -93,7 +107,8 @@
    "x_mm": 3000,
    "y_mm": 1200,
    "w_mm": 300,
-   "d_mm": 1200
+   "d_mm": 1200,
+   "device": "inrow-1"
   }
  ],
  "roles": [
@@ -1862,6 +1877,66 @@
    "snmp_address": "192.0.2.32",
    "bought_on": "2022-06-10",
    "warranty_ends": "2027-06-09"
+  },
+  {
+   "collect_enabled": false,
+   "name": "ups-a",
+   "kind": "ups",
+   "role": "Management",
+   "weight_kg": 1450.0,
+   "manufacturer": "Example Power",
+   "model": "EP-UPS-120K",
+   "serial": "EX009001",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.41"
+  },
+  {
+   "collect_enabled": false,
+   "name": "ups-b",
+   "kind": "ups",
+   "role": "Management",
+   "weight_kg": 1450.0,
+   "manufacturer": "Example Power",
+   "model": "EP-UPS-120K",
+   "serial": "EX009002",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.42"
+  },
+  {
+   "collect_enabled": false,
+   "name": "crah-1",
+   "kind": "cooling",
+   "role": "Management",
+   "weight_kg": 720.0,
+   "manufacturer": "Example Cooling",
+   "model": "EC-CRAH-90",
+   "serial": "EX009011",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.43"
+  },
+  {
+   "collect_enabled": false,
+   "name": "crah-2",
+   "kind": "cooling",
+   "role": "Management",
+   "weight_kg": 720.0,
+   "manufacturer": "Example Cooling",
+   "model": "EC-CRAH-90",
+   "serial": "EX009012",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.44"
+  },
+  {
+   "collect_enabled": false,
+   "name": "inrow-1",
+   "kind": "cooling",
+   "role": "Management",
+   "weight_kg": 160.0,
+   "manufacturer": "Example Cooling",
+   "model": "EC-IR-30",
+   "serial": "EX009013",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.45"
   },
   {
    "collect_enabled": false,
@@ -4351,18 +4426,104 @@
    "description": "Kept free for the load balancer"
   }
  ],
+ "models": [
+  {
+   "manufacturer": "Example Systems",
+   "model": "EX-1100",
+   "end_of_sale": "2023-12-31",
+   "end_of_support": "2026-06-30"
+  },
+  {
+   "manufacturer": "Example Networks",
+   "model": "EN-2400",
+   "end_of_sale": "2025-03-31",
+   "end_of_support": "2028-03-31"
+  },
+  {
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "end_of_sale": "2026-09-30",
+   "end_of_support": "2029-09-30"
+  }
+ ],
+ "spares": [
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "Power supply 1600 W",
+   "manufacturer": "Example Systems",
+   "part_number": "EX-PSU-1600",
+   "quantity": 4,
+   "minimum": 2,
+   "location": "Cabinet S1, shelf 2"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "Memory 64 GB DDR5",
+   "manufacturer": "Example Systems",
+   "part_number": "EX-MEM-64G5",
+   "quantity": 12,
+   "minimum": 8,
+   "location": "Cabinet S1, shelf 1"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "NVMe drive 3.84 TB",
+   "manufacturer": "Example Storage",
+   "part_number": "EX-NV-3T8",
+   "quantity": 1,
+   "minimum": 4,
+   "location": "Cabinet S1, shelf 3",
+   "description": "For the storage nodes"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "QSFP28 100G SR4",
+   "manufacturer": "Example Networks",
+   "part_number": "EN-QSFP-100SR4",
+   "quantity": 10,
+   "minimum": 6,
+   "location": "Cabinet S2, drawer 1"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "SFP+ 10G SR",
+   "manufacturer": "Example Networks",
+   "part_number": "EN-SFP-10SR",
+   "quantity": 6,
+   "minimum": 4,
+   "location": "Shelf by the door"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "Fan module",
+   "manufacturer": "Example Networks",
+   "part_number": "EN-6400-FAN",
+   "quantity": 2,
+   "minimum": 1,
+   "location": "Shelf by the door",
+   "description": "For the spine switches"
+  }
+ ],
  "power_sources": [
   {
    "name": "UPS-A",
    "side": "A",
    "rated_w": 120000,
-   "description": "The A side of Hall A"
+   "description": "The A side of Hall A",
+   "device": "ups-a"
   },
   {
    "name": "UPS-B",
    "side": "B",
    "rated_w": 120000,
-   "description": "The B side of Hall A"
+   "description": "The B side of Hall A",
+   "device": "ups-b"
   }
  ],
  "power_panels": [

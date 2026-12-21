@@ -277,7 +277,7 @@ export function tableColumns(f: CatalogFact): { columns: CatalogColumn[]; rowUni
 }
 
 // Numbers that name a thing: "port 6,818" is no port.
-const namesInNumbers = new Set(["pid", "port", "index", "lid", "sm_lid", "id", "metric", "uid", "vlan", "class"]);
+const namesInNumbers = new Set(["pid", "port", "index", "lid", "sm_lid", "id", "metric", "uid", "vlan", "class", "code"]);
 
 // cellText writes one cell of a table fact.
 export function cellText(row: Row, col: CatalogColumn, rowUnit: boolean, locale: Locale, t: Translate): string {

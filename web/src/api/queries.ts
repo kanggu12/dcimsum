@@ -90,9 +90,10 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "power-chain", "power-failure", "feeds"],
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "power-chain"],
-  room: ["rooms", "room", "racks", "overview", "photos", "compare"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds"],
+  // A label says the names and places of what it is stuck on.
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain"],
+  room: ["rooms", "room", "racks", "overview", "photos", "compare", "labels"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],
@@ -100,7 +101,7 @@ export const affects: Record<string, string[]> = {
   presence: ["presence"],
   site: ["sites", "rooms", "prefixes"],
   role: ["roles", "devices", "fleet", "compare"],
-  cable: ["cables", "device", "drift", "links", "uplinks", "pdu", "power-chain", "power-failure", "feeds"],
+  cable: ["cables", "device", "drift", "links", "uplinks", "pdu", "work-order", "labels", "power-chain", "power-failure", "feeds"],
   // The chain of power: a change of a part changes what each part below and above it carries.
   power_source: ["power-chain", "power-failure", "power-sources", "power-panels", "feeds"],
   power_panel: ["power-chain", "power-failure", "power-panels", "power-circuits", "feeds"],

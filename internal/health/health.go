@@ -76,7 +76,7 @@ const (
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, ClusterNode, ClusterAlert, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOnBattery, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.
@@ -177,6 +177,7 @@ func Check(in Input) []Issue {
 	c.system()
 	c.clusters()
 	c.life()
+	c.plant()
 	slices.SortStableFunc(c.out, compare)
 	// Cut after the sorting, so that the ones left out are the least of their kind: the one critical
 	// sensor after twelve warnings was not there, and the device looked less ill than it was.

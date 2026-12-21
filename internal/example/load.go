@@ -29,7 +29,7 @@ var sources = []string{collect.SourceSSH, collect.SourceBMC, collect.SourceSNMP}
 func has(d *model.Device, source string) bool {
 	switch source {
 	case collect.SourceSSH:
-		return text(d.HostIP) != "" && d.Kind != "pdu"
+		return text(d.HostIP) != "" && !snmpOnly(d.Kind)
 	case collect.SourceSNMP:
 		return d.SNMPEnabled
 	}

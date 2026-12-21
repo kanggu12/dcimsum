@@ -310,7 +310,7 @@ type addFoundInput struct {
 	AllNew  bool     `json:"all_new,omitempty" doc:"Instead of items: every machine that no device is."`
 	Prefix  string   `json:"name_prefix,omitempty" doc:"Names those without a name by this and a number, instead of by their hostname."`
 	Digits  int64    `json:"name_digits,omitempty" minimum:"1" maximum:"9" doc:"With name_prefix: how many digits the number has."`
-	Kind    string   `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" default:"server"`
+	Kind    string   `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" default:"server"`
 	Status  string   `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
 	Role    string   `json:"role,omitempty" doc:"Role, by name or id."`
 	Tags    []string `json:"tags,omitempty"`

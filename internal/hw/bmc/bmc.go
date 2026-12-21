@@ -295,9 +295,10 @@ func SetString(f map[string]any, key, value string) {
 	}
 }
 
-// statusKeys are the facts a Status read covers: the state of the machine. A Full read covers
+// statusKeys are the facts a Status read covers: the state of the machine, with its leak detectors,
+// which a leak must not wait for a Full read to show on. A Full read covers
 // every bmc fact.
-var statusKeys = []string{"bmc.power_state", "bmc.power_watts", "bmc.inlet_temp_c", "bmc.health", "bmc.sensors"}
+var statusKeys = []string{"bmc.power_state", "bmc.power_watts", "bmc.inlet_temp_c", "bmc.health", "bmc.sensors", "bmc.leaks"}
 
 // Keys are the facts a scope covers.
 func Keys(scope collect.Scope) []string {

@@ -20,7 +20,8 @@
 # memory:
 #
 #   bmc-rf4    bmc-rf1's mockup with the serial LSX24000204. It turns on and off, restarts, keeps
-#              a boot device and a light, and can restart itself.
+#              a boot device and a light, and can restart itself. It has two leak detectors, both
+#              dry (serve.py, LAB_LEAKS).
 #   bmc-ipmi2  bmc-ipmi1 again, with an operating system that ignores a request to shut down.
 #
 # Demo data that wants a serial that matches can record 437XR1138R2 for bmc-rf1, 2M220100SL for
@@ -89,6 +90,9 @@ services:
       <<: *redfish-env
       LAB_ORDERS: "1"
       LAB_SERIAL: LSX24000204
+      # A moisture sensor under it and a float switch, both dry. The recorded mockups stay as the
+      # DMTF published them, so the detectors are on this one.
+      LAB_LEAKS: 1U
     networks: [mgmt]
 
   bmc-ipmi1:

@@ -22,3 +22,12 @@ func TestPowerChainTools(t *testing.T) {
 	l.works(viewer, "get_power_feeds", obj{"device": "cn020"}, `"all_through":"pdu pdu-a02-a"`, `"source":"UPS-A"`)
 	l.works(viewer, "get_power_feeds", obj{"device": "cn001"}, `"side":"B"`)
 }
+
+// The UPSes and cooling units of the example as they answer: the sources' UPSes on the utility,
+// and the one cooling unit with a filter to change.
+func TestPlantTool(t *testing.T) {
+	l := livingLab(t)
+	l.works(viewer, "get_plant", obj{}, `"device":"ups-a"`, `"power_sources":["UPS-A"]`, `"on_battery":false`, `"alarms":["Air filter clogged"]`)
+	l.works(viewer, "get_plant", obj{"room": "Hall B"}, `"device":"inrow-1"`)
+	l.fails(viewer, "get_plant", obj{"room": "Hall Z"}, `"field":"room"`)
+}

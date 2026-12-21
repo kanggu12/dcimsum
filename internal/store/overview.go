@@ -85,7 +85,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	for _, st := range []string{"active", "planned", "staged", "offline", "decommissioning", "failed"} {
 		o.ByStatus[st] = 0
 	}
-	for _, k := range []string{"server", "switch", "storage", "pdu", "patch_panel", "other"} {
+	for _, k := range []string{"server", "switch", "storage", "pdu", "patch_panel", "ups", "cooling", "other"} {
 		o.ByKind[k] = 0
 	}
 	if err := groupCount(ctx, q, "SELECT status, count(*) FROM devices GROUP BY status", o.ByStatus); err != nil {

@@ -25,7 +25,8 @@ package importer
 //     the primary IPv6 one), without its prefix length, is the host address; the out-of-band
 //     address is the BMC's. Status inventory is staged; the others have the same names. The kind
 //     is guessed from the role's slug, then the device type's: switch and router are switch, pdu
-//     is pdu, patch is patch_panel, storage, nas and san are storage, anything else is server.
+//     is pdu, ups is ups, cooling, crac, crah, cdu and inrow are cooling, patch is patch_panel,
+//     storage, nas and san are storage, anything else is server.
 //     The guess is a new device's kind; a device there already keeps its own. The height, the
 //     full depth and the weight come from the device type.
 //   - A device type's end of life (NetBox 4.7 and later) is the end of support of its model, kept
@@ -718,6 +719,10 @@ func guessKind(slugs ...string) string {
 				return "pdu"
 			case "patch", "patchpanel":
 				return "patch_panel"
+			case "ups", "upses":
+				return "ups"
+			case "cooling", "crac", "crah", "cdu", "inrow":
+				return "cooling"
 			case "storage", "nas", "san":
 				return "storage"
 			}

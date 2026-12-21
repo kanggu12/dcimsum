@@ -1,0 +1,312 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/kanggu12/dcimsum/internal/health"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// The UPSes and cooling units as they say they are doing, for the page of power, the plan and the
+// API, and the tie of a room object on the plan to the device it stands for.
+
+// plantKeys are the facts read of them.
+var plantKeys = []string{"ups.on_battery", "ups.output_source", "ups.charge_pct", "ups.runtime_seconds", "ups.load_pct",
+	"cooling.mode", "cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.leak", "cooling.alarms"}
+
+// objectKinds are the kinds of room object that may stand for a device, which is of the same kind.
+var objectKinds = []string{"cooling", "ups"}
+
+// checkObjectDevice holds the device of a room object to one that is there, of the object's kind.
+func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput) error {
+	if in.DeviceID == nil {
+		return nil
+	}
+	if !slices.Contains(objectKinds, in.Kind) {
+		return &FieldError{Code: "invalid", Field: "device_id", Detail: "only a cooling unit or a UPS on the plan stands for a device; a " + in.Kind + " does not"}
+	}
+	var kind string
+	err := q.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", *in.DeviceID).Scan(&kind)
+	if err == sql.ErrNoRows {
+		return &FieldError{Code: "not_found", Field: "device_id", Detail: fmt.Sprintf("there is no device with id %d", *in.DeviceID)}
+	}
+	if err != nil {
+		return err
+	}
+	if kind != in.Kind {
+		return &FieldError{Code: "invalid", Field: "device_id", Detail: fmt.Sprintf("a %s on the plan stands for a device of the kind %s, and this one is a %s", in.Kind, in.Kind, kind)}
+	}
+	return nil
+}
+
+// plantFacts are the facts of some devices that their last SNMP reading gave, while they answer:
+// what a unit said before it went silent is not how it is doing now. at is when each said them.
+func plantFacts(ctx context.Context, q querier, ids []int64) (map[int64]map[string]json.RawMessage, map[int64]model.Millis, error) {
+	facts, at := map[int64]map[string]json.RawMessage{}, map[int64]model.Millis{}
+	if len(ids) == 0 {
+		return facts, at, nil
+	}
+	args := []any{seenSince()}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	for _, k := range plantKeys {
+		args = append(args, k)
+	}
+	rows, err := q.QueryContext(ctx, `SELECT f.device_id, f.key, f.value, n.snmp_seen_at FROM facts f JOIN device_now n ON n.device_id = f.device_id
+		WHERE n.snmp_ok = 1 AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at AND f.device_id IN (`+marks(len(ids))+`) AND f.key IN (`+marks(len(plantKeys))+`)`, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var key, value string
+		var seen model.Millis
+		if err := rows.Scan(&id, &key, &value, &seen); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		if facts[id] == nil {
+			facts[id] = map[string]json.RawMessage{}
+		}
+		facts[id][key], at[id] = json.RawMessage(value), seen
+	}
+	return facts, at, closeRows(rows)
+}
+
+// upsOf is what a UPS's facts say, nil when they say nothing of a UPS.
+func upsOf(id int64, name string, f map[string]json.RawMessage, at model.Millis) *model.UPSState {
+	u := &model.UPSState{DeviceID: id, DeviceName: name}
+	got := false
+	read := func(key string, into any) {
+		if v, ok := f[key]; ok && json.Unmarshal(v, into) == nil {
+			got = true
+		}
+	}
+	read("ups.on_battery", &u.OnBattery)
+	read("ups.charge_pct", &u.ChargePct)
+	read("ups.load_pct", &u.LoadPct)
+	read("ups.output_source", &u.Status)
+	var seconds *float64
+	read("ups.runtime_seconds", &seconds)
+	if seconds != nil {
+		m := *seconds / 60
+		u.MinutesLeft = &m
+	}
+	if got {
+		u.At = &at
+	}
+	return u
+}
+
+// coolingOf is what a cooling unit's facts say.
+func coolingOf(f map[string]json.RawMessage, at model.Millis) *model.CoolingState {
+	c := &model.CoolingState{Alarms: []string{}}
+	got := false
+	read := func(key string, into any) {
+		if v, ok := f[key]; ok && json.Unmarshal(v, into) == nil {
+			got = true
+		}
+	}
+	read("cooling.mode", &c.Mode)
+	read("cooling.supply_c", &c.SupplyC)
+	read("cooling.return_c", &c.ReturnC)
+	read("cooling.inlet_c", &c.InletC)
+	read("cooling.fan_pct", &c.FanPct)
+	read("cooling.output_watts", &c.OutputW)
+	read("cooling.leak", &c.Leak)
+	var alarms []struct {
+		Alarm string `json:"alarm"`
+	}
+	read("cooling.alarms", &alarms)
+	for _, a := range alarms {
+		c.Alarms = append(c.Alarms, a.Alarm)
+	}
+	if got {
+		c.At = &at
+	}
+	return c
+}
+
+// upsStates are what the UPSes of the given devices say, by device.
+func upsStates(ctx context.Context, q querier, names map[int64]string) (map[int64]*model.UPSState, error) {
+	ids := make([]int64, 0, len(names))
+	for id := range names {
+		ids = append(ids, id)
+	}
+	facts, at, err := plantFacts(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]*model.UPSState{}
+	for id, name := range names {
+		out[id] = upsOf(id, name, facts[id], at[id])
+	}
+	return out, nil
+}
+
+// sourceUPS gives the sources of a chain what their UPSes say: at maps a place in the list to the
+// source's device.
+func sourceUPS(ctx context.Context, q querier, nodes []model.PowerNode, at map[int]int64) error {
+	if len(at) == 0 {
+		return nil
+	}
+	names := map[int64]string{}
+	for _, id := range at {
+		var name string
+		if err := q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", id).Scan(&name); err != nil {
+			return err
+		}
+		names[id] = name
+	}
+	states, err := upsStates(ctx, q, names)
+	if err != nil {
+		return err
+	}
+	for i, id := range at {
+		nodes[i].UPS = states[id]
+	}
+	return nil
+}
+
+// Plant is every UPS and cooling unit with what it says, of one room when roomID is not 0: those of
+// the kinds, and the devices of power sources.
+func (s *Store) Plant(ctx context.Context, q querier, roomID int64) (*model.PlantList, error) {
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, r.room_id FROM devices d LEFT JOIN racks r ON r.id = d.rack_id
+		WHERE d.kind IN ('ups', 'cooling') OR d.id IN (SELECT device_id FROM power_sources WHERE device_id IS NOT NULL) ORDER BY d.name, d.id`)
+	if err != nil {
+		return nil, err
+	}
+	var units []*model.PlantUnit
+	by := map[int64]*model.PlantUnit{}
+	for rows.Next() {
+		u := &model.PlantUnit{Objects: []int64{}, Sources: []model.PowerRef{}}
+		if err := rows.Scan(&u.DeviceID, &u.Name, &u.Kind, &u.Status, &u.RackID, &u.RoomID); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// The UPS of a source that was recorded as another kind is a UPS here.
+		if u.Kind != "cooling" {
+			u.Kind = "ups"
+		}
+		units, by[u.DeviceID] = append(units, u), u
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The room objects that stand for them, which say the room of one that is in no rack.
+	rows, err = q.QueryContext(ctx, "SELECT id, room_id, device_id FROM room_objects WHERE device_id IS NOT NULL ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id, room, device int64
+		if err := rows.Scan(&id, &room, &device); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if u := by[device]; u != nil {
+			u.Objects = append(u.Objects, id)
+			if u.RoomID == nil {
+				u.RoomID = &room
+			}
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	rows, err = q.QueryContext(ctx, "SELECT id, name, device_id FROM power_sources WHERE device_id IS NOT NULL ORDER BY name, id")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var ref model.PowerRef
+		var device int64
+		if err := rows.Scan(&ref.ID, &ref.Name, &device); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ref.Level = "source"
+		if u := by[device]; u != nil {
+			u.Sources = append(u.Sources, ref)
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	if roomID != 0 {
+		units = slices.DeleteFunc(units, func(u *model.PlantUnit) bool { return u.RoomID == nil || *u.RoomID != roomID })
+	}
+	ids := make([]int64, len(units))
+	for i, u := range units {
+		ids[i] = u.DeviceID
+	}
+	facts, at, err := plantFacts(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	levels, seen, err := openLevels(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.PlantList{Items: make([]model.PlantUnit, 0, len(units))}
+	for _, u := range units {
+		if u.Kind == "ups" {
+			u.UPS = upsOf(u.DeviceID, u.Name, facts[u.DeviceID], at[u.DeviceID])
+		} else {
+			u.Cooling = coolingOf(facts[u.DeviceID], at[u.DeviceID])
+		}
+		u.Health = health.Worst(levels[u.DeviceID], seen[u.DeviceID], u.Status == "failed")
+		out.Items = append(out.Items, *u)
+	}
+	return out, nil
+}
+
+// openLevels are the levels of the open faults of some devices that nobody has acknowledged, and
+// whether each was read lately.
+func openLevels(ctx context.Context, q querier, ids []int64) (map[int64][]string, map[int64]bool, error) {
+	levels, seen := map[int64][]string{}, map[int64]bool{}
+	if len(ids) == 0 {
+		return levels, seen, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	in := "(" + marks(len(ids)) + ")"
+	rows, err := q.QueryContext(ctx, "SELECT device_id, level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL AND device_id IN "+in, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var level string
+		if err := rows.Scan(&id, &level); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		levels[id] = append(levels[id], level)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, nil, err
+	}
+	fresh := seenSince()
+	rows, err = q.QueryContext(ctx, "SELECT device_id, max(coalesce(ssh_seen_at, 0), coalesce(bmc_seen_at, 0), coalesce(snmp_seen_at, 0)) FROM device_now WHERE device_id IN "+in, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var at model.Millis
+		if err := rows.Scan(&id, &at); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		seen[id] = at >= fresh
+	}
+	return levels, seen, closeRows(rows)
+}

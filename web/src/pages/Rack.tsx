@@ -39,6 +39,7 @@ import { useUnit } from "../lib/unit";
 import { kgText, tooHeavy, weightText } from "../lib/weight";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
+import { CheckFact, useStartCheck } from "./rack/Checked";
 import { RackFeeds } from "./chain/parts";
 import { CopyRack } from "./rack/CopyRack";
 import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";

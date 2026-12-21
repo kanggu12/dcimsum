@@ -121,6 +121,7 @@ import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { KEY, Legend } from "./Legend";
 import { linksOf } from "./links";
 import { SidePanel, type Acts } from "./Panel";
+import { unitsByObject, usePlant } from "./plant";
 import { Rail, ToolPanel, toolWord } from "./Rail";
 import { choicesFor, drawRacks, drawThing, firstName, kept as keptFree, objectKinds, racksRun, runs, solid, thingLabel, things, tools, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
 import { useLeaveGuard } from "../../components/Leave";
@@ -174,6 +175,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     queryFn: () => fetchAll((offset, limit) => call(api.GET("/devices", { params: { query: { room: roomId, limit, offset } } })), 5000),
   });
   const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  // What the UPSes and cooling units of the room say, by the room objects that stand for them.
+  const plantQ = usePlant(roomId);
+  const units = useMemo(() => unitsByObject(plantQ.data?.items), [plantQ.data]);
 
   const room = roomQ.data;
   useSeen(room ? { kind: "room", id: room.id, name: room.name, where: room.site_name } : null);
@@ -2014,6 +2018,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               onOpen={openRack}
               onMenu={openMenu}
               onNotes={setNoted3d}
+              plant={units}
             />
           </div>
         )}
@@ -2037,6 +2042,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
               editing={editing}
               drawing={drawing}
               marquee={marquee}
+              units={units}
               under={
                 cabled &&
                 links &&
@@ -2371,6 +2377,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
           stats={stats}
           devices={devices}
           links={links}
+          units={units}
           items={items}
           posOf={posOf}
           onPickAll={(keys) => {

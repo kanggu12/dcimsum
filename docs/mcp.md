@@ -144,6 +144,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_power_chain` | viewer | the sources, panels, circuits and PDUs with their load against their rating, and what each rack has left of its budget |
 | `what_if_power_fails` | viewer | what goes dark and what is left on one way when a source, panel, circuit or PDU fails, and the load that moves |
 | `get_power_feeds` | viewer | where each power cord of a device leads: PDU and outlet, circuit, panel and source |
+| `get_plant` | viewer | the UPSes and cooling units with what each says: on battery, charge and minutes left; supply and return air, fans, a leak and alarms |
 | **Photos** | | |
 | `list_photos` | viewer | the photos of racks and devices, the last one added first |
 | `show_photo` | viewer | one of them as a picture, with a long side of 480 pixels |

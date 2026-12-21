@@ -46,6 +46,16 @@ export async function seed() {
   at.pdu = chain.nodes.find((n) => n.level === "pdu" && n.name === "pdu-a02-a").id;
   at.rack = chain.nodes.find((n) => n.level === "pdu" && n.name === "pdu-a02-a").rack_id;
   at.lone = (await get("/devices?q=cn020")).items.find((d) => d.name === "cn020").id;
+  // The UPSes and cooling units of Hall A say what they read with their first reading too.
+  at.hall = (await get("/rooms")).items.find((r) => r.name === "Hall A").id;
+  for (let i = 0; ; i++) {
+    const plant = await get(`/plant?room_id=${at.hall}`);
+    if (plant.items.filter((u) => (u.ups ?? u.cooling)?.at).length >= 4) break;
+    if (i > 240) throw new Error("the example's UPSes and cooling units said nothing");
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  at.crah = (await get(`/room-objects?room_id=${at.hall}`)).items.find((o) => o.label === "CRAH 2").id;
+  at.crahDevice = (await get("/devices?q=crah-2")).items.find((d) => d.name === "crah-2").id;
 }
 
 // A context of one person on that server, in the theme and language of the walk.
@@ -97,6 +107,32 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   await take("chain-pdu");
   await go(`/devices/${at.lone}/hardware#feeds`, "#feeds tbody tr");
   await take("chain-feeds");
+
+  // The plan of the hall with what its UPSes and cooling units say, one picked with its panel, the
+  // same in 3D, the unit's own page and the overview's kinds.
+  await go(`/plan/${at.hall}`, `svg [data-key="room_object:${at.crah}"]`);
+  // The readings come with their own answer; on a phone the boxes are too small for them.
+  await page.locator("svg [data-unit]").first().waitFor({ timeout: 5000 }).catch(() => {});
+  await take("plant-plan");
+  await page.locator(`svg [data-key="room_object:${at.crah}"]`).first().click();
+  await page.locator("aside").getByText("Air filter clogged").waitFor();
+  await take("plant-panel");
+  // On a phone the panel is a sheet over the plan: it is closed before the view is changed.
+  if (width < 1000) await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  // The words on the floor come once the view stands still.
+  await page.locator("[data-drawing] canvas").first().waitFor();
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(1500);
+  await take("plant-3d");
+  await page.getByRole("button", { name: "2D", exact: true }).click();
+  await go(`/devices/${at.crahDevice}/hardware`, "main table");
+  await take("plant-device", true);
+  await go("/", "main section");
+  // The overview comes in parts, each with its skeleton until it has its numbers, and fades in.
+  await page.waitForFunction(() => !document.querySelector("main .skeleton"), null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  await take("plant-overview", true);
   await ctx.close();
 
   // A viewer has the page to read, with nothing to change.

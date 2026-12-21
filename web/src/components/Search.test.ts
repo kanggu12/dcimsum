@@ -3,8 +3,9 @@ import type { S } from "../api/client";
 import { main, more } from "./Header";
 import { foundOf, icons, whyOf } from "./Search";
 
-test("every page of the menu has its sign in the palette", () => {
-  expect([...main, ...more].filter((i) => !icons[i.to]).map((i) => i.to)).toEqual([]);
+test("every page of the menus has a sign in the search", () => {
+  // A page without one breaks the search as it opens, which no build notices.
+  expect([...main, ...more, { to: "/photos" }].filter((i) => !icons[i.to]).map((i) => i.to)).toEqual([]);
 });
 
 test("a rack named as the text starts comes before the devices, another after them", () => {

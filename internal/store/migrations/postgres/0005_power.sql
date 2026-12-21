@@ -50,3 +50,11 @@ CREATE TABLE pdu_circuits (
   circuit_id BIGINT NOT NULL REFERENCES power_circuits (id) ON DELETE CASCADE
 );
 CREATE INDEX pdu_circuits_circuit ON pdu_circuits (circuit_id);
+
+-- The two kinds of device more. PostgreSQL named the check of the column devices_kind_check; the
+-- new one has a name of the form used here.
+ALTER TABLE devices DROP CONSTRAINT IF EXISTS devices_kind_check;
+ALTER TABLE devices ADD CONSTRAINT devices__kind CHECK (kind IN ('server', 'switch', 'storage', 'pdu', 'patch_panel', 'ups', 'cooling', 'other'));
+
+ALTER TABLE room_objects ADD COLUMN device_id BIGINT REFERENCES devices (id) ON DELETE SET NULL;
+CREATE INDEX room_objects_device ON room_objects (device_id) WHERE device_id IS NOT NULL;

@@ -194,6 +194,11 @@ Rooms and racks:
   dcimsum power-chain fail source|panel|circuit|pdu NAME | feeds DEVICE [--json]
                                         what goes dark when one part fails and the load that moves;
                                         or where a device's power comes from, cord by cord
+  dcimsum power-chain units [--room ROOM] [--json]
+                                        the UPSes and cooling units with what each says: on
+                                        battery, charge and minutes left, supply air, a leak, alarms
+  dcimsum power-chain tie --room ROOM OBJECT DEVICE | OBJECT --none
+                                        which device a UPS or cooling unit on the plan stands for
   dcimsum power-chain add | set | remove | plug
                                         record the sources, panels and circuits, and plug PDUs in
                                         (dcimsum power-chain add -h for how)

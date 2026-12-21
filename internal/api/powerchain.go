@@ -15,6 +15,8 @@ import (
 // what each part carries, where a device's power comes from, and what a failure of one part does.
 // They are recorded as racks are, by operators.
 func (s *Server) registerPowerChain(api huma.API) {
+	// What the UPSes and cooling units say, which the page of power shows too.
+	s.registerPlant(api)
 	type ChainInput struct {
 		RoomID int64 `query:"room_id" minimum:"0" doc:"Only the panels in this room, the PDUs in its racks, and what is above and below them."`
 		RackID int64 `query:"rack_id" minimum:"0" doc:"Only the PDUs in this rack and what is above them."`

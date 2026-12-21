@@ -1,0 +1,96 @@
+// The UPSes and cooling units of the example, followed through the pages: what each says on the
+// plan and in its side panel, the device an object of the plan stands for changed by an operator
+// and kept across a save of the plan, the UPS's state beside its source on the Power page, the
+// one alarm in the faults, and what a viewer has. The machines are the example's, in the server's
+// memory, so nothing is sent to anyone.
+import { Api, password, waitFor } from "./lib.mjs";
+
+export const fresh = true;
+
+export default async function (t) {
+  await t.server.stop();
+  await t.server.start({ collect: true });
+  const r = await fetch(t.base + "/api/v1/setup/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: t.server.setupCode(), username: "admin", display_name: "", password, locale: "en" }),
+  });
+  if (!r.ok) throw new Error(`setup admin: ${r.status}`);
+  const api = new Api(t.base, r.headers.getSetCookie()[0].split(";")[0], (await r.json()).csrf);
+  await api.put("/setup/install", { name: "Test", timezone: "UTC" });
+  await api.post("/setup/finish", { start: "example" });
+  for (const [name, role] of [["olga", "operator"], ["vera", "viewer"]]) await api.post("/users", { username: name, display_name: "", password, role, locale: "en" });
+  const hall = (await api.get("/rooms")).items.find((x) => x.name === "Hall A");
+  const objects = async () => (await api.get(`/room-objects?room_id=${hall.id}`)).items;
+  const object = async (label) => (await objects()).find((o) => o.label === label);
+  const devices = (await api.get("/devices?limit=500")).items;
+  const id = (name) => devices.find((d) => d.name === name).id;
+  const units = ["ups-a", "ups-b", "crah-1", "crah-2"].map(id);
+  // Read once by hand, so that no check waits for the schedule.
+  await t.step("read", async () => {
+    const { job_id } = await api.post("/collect", { device_ids: units });
+    await waitFor(async () => (await api.get(`/jobs/${job_id}`)).finished_at, 30000);
+    const plant = await api.get(`/plant?room_id=${hall.id}`);
+    const said = plant.items.filter((u) => (u.ups ?? u.cooling)?.at);
+    await t.check("plant: the hall's UPSes and cooling units answer the reading", said.length === 4, JSON.stringify(plant.items.map((u) => [u.name, !!(u.ups ?? u.cooling)?.at])));
+    // What they say they are is what the example has on record for them.
+    const listed = (await api.get("/devices?limit=500")).items.filter((d) => units.includes(d.id));
+    await t.check("plant: what the units say of themselves matches their records", listed.length === 4 && listed.every((d) => d.drift_count === 0), JSON.stringify(listed.map((d) => [d.name, d.drift_count])));
+  });
+  const drawn = (page, o) => page.locator(`svg [data-key="room_object:${o.id}"]`).first();
+  const sheet = (page) => page.locator("aside").filter({ has: page.getByText("Device", { exact: true }) });
+
+  await t.step("plan", async () => {
+    const { page } = await t.open("vera", `/plan/${hall.id}`);
+    const ups = await object("UPS-A");
+    await drawn(page, ups).waitFor();
+    const lines = page.locator("svg [data-unit]");
+    await t.check("plan: the two UPSes and the two cooling units say what they read under their names", await waitFor(async () => (await lines.count()) === 4, 8000), `${await lines.count()} lines`);
+    // The words of a drawing have no innerText; what they hold is their text content.
+    const said = (await lines.evaluateAll((all) => all.map((e) => e.textContent))).join(" | ");
+    await t.check("plan: a UPS says its charge, the unit with an alarm says so", /100%/.test(said) && /1 alarm|Alarm/.test(said), said);
+    await t.check("plan: the unit with an alarm is marked as a warning", (await page.locator('svg [data-unit="warning"]').count()) === 1, said);
+    await drawn(page, await object("CRAH 2")).click();
+    const side = page.locator("aside").last();
+    await t.check("plan: the side panel of a cooling unit lists its alarm and leads to its device", await waitFor(() => side.getByText("Air filter clogged").isVisible()), (await side.innerText()).replaceAll("\n", " "));
+    await t.check("plan: a viewer is shown the device and is offered no choice of it", (await side.getByRole("link", { name: "crah-2", exact: true }).count()) === 1 && (await side.getByRole("button", { name: /^Device/ }).count()) === 0);
+  });
+
+  await t.step("tie", async () => {
+    const { page } = await t.open("olga", `/plan/${hall.id}`);
+    const crah = await object("CRAH 2");
+    await drawn(page, crah).click();
+    const side = page.locator("aside").last();
+    const field = side.getByRole("button", { name: /^Device/ });
+    await field.waitFor();
+    await field.click();
+    await page.getByRole("option", { name: "None", exact: true }).click();
+    const untied = await waitFor(async () => (await object("CRAH 2")).device_id == null);
+    await t.check("tie: an operator takes the device from an object in its side panel", untied, JSON.stringify(await object("CRAH 2")));
+    await t.check("tie: the plan stops showing the reading of a device that is no longer tied", await waitFor(async () => (await page.locator('svg [data-unit="warning"]').count()) === 0, 8000));
+    await field.click();
+    await page.getByRole("option", { name: "crah-2", exact: true }).click();
+    const tied = await waitFor(async () => (await object("CRAH 2")).device_id === id("crah-2"));
+    await t.check("tie: and gives it back", tied, JSON.stringify(await object("CRAH 2")));
+    const audit = await api.get("/audit?entity=room_object&limit=5");
+    await t.check("tie: each change is in the audit log", audit.items.filter((a) => a.entity_id === crah.id).length >= 2, JSON.stringify(audit.items.map((a) => [a.entity, a.entity_id, a.action])));
+
+    // A save of the plan moves the object and keeps which device it stands for.
+    const now = await object("CRAH 2");
+    await api.post(`/rooms/${hall.id}/layout`, { moves: [{ entity: "room_object", id: now.id, version: now.version, x_mm: now.x_mm, y_mm: now.y_mm + 600, rotation: now.rotation ?? 0 }] });
+    const after = await object("CRAH 2");
+    await t.check("tie: a layout save moves an object and keeps its device", after.y_mm === now.y_mm + 600 && after.device_id === id("crah-2"), JSON.stringify(after));
+  });
+
+  await t.step("power", async () => {
+    const { page } = await t.open("vera", "/power");
+    const row = page.locator("main tbody tr", { hasText: "UPS-A" }).first();
+    await row.waitFor();
+    await t.check("power: a source's UPS says it is on mains and how charged it is", await waitFor(async () => /On mains/.test(await row.innerText()) && /battery 100%/.test(await row.innerText()), 8000), (await row.innerText()).replaceAll("\n", " "));
+  });
+
+  await t.step("faults", async () => {
+    const { page } = await t.open("vera", `/devices/${id("crah-2")}`);
+    await t.check("faults: the cooling unit's alarm is a fault on its page", await waitFor(() => page.getByText("Cooling unit alarm").first().isVisible(), 8000), "");
+  });
+}

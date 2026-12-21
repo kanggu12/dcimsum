@@ -282,7 +282,8 @@ function Line({
   const where = n.level === "panel" ? roomName(n.room_id) : n.level === "pdu" && n.rack_id ? <Link to={`/racks/${n.rack_id}`} className="mono hover:underline">{n.rack_name}</Link> : null;
   return (
     <tr ref={self} className={`${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
-      <td className="max-md:py-2">
+      {/* A source with a UPS has its state on a second line, which needs room above and below. */}
+      <td className={n.ups ? "py-1.5 max-md:py-2" : "max-md:py-2"}>
         {/* 20 px a level: as far as a level's word is wide in the narrowest language. */}
         <span className="flex min-w-0 items-baseline gap-2" style={{ paddingLeft: depth * 20 }}>
           {gone && <span className="dot dot-bad flex-none self-center" title={t("chain.fail.legend.dark")} />}

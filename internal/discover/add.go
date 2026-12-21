@@ -33,7 +33,7 @@ type AddItem struct {
 type AddRequest struct {
 	Items  []AddItem  `json:"items" minItems:"1" maxItems:"4096" nullable:"false"`
 	Naming Naming     `json:"naming" required:"false"`
-	Kind   string     `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" default:"server"`
+	Kind   string     `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" default:"server"`
 	RoleID *int64     `json:"role_id" required:"false" minimum:"1"`
 	Status string     `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
 	Tags   model.Tags `json:"tags,omitempty" nullable:"false" maxItems:"50"`

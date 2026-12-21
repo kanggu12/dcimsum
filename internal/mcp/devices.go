@@ -46,7 +46,7 @@ func deviceTools() []*tool {
 type listDevicesInput struct {
 	Query       string   `json:"query,omitempty" maxLength:"200" doc:"Text in the name, addresses, serials, tags, description, hostname or a MAC address."`
 	Status      []string `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
-	Kind        []string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Kind        []string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
 	Role        string   `json:"role,omitempty" doc:"Role, by name or id."`
 	Room        string   `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
 	Rack        string   `json:"rack,omitempty" doc:"Rack, by name, ROOM/RACK or id."`
@@ -607,7 +607,7 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 
 type newDevice struct {
 	Name      string   `json:"name" minLength:"1" maxLength:"100" doc:"What people call it; no two devices have one name."`
-	Kind      string   `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" doc:"server when left out and the model does not say."`
+	Kind      string   `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" doc:"server when left out and the model does not say."`
 	Rack      string   `json:"rack,omitempty" doc:"Rack, by name, ROOM/RACK or id."`
 	PositionU *int64   `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"The lowest unit it takes."`
 	Face      string   `json:"face,omitempty" enum:"front,rear"`
@@ -707,7 +707,7 @@ func addDevices(ctx context.Context, c *call, in *addDevicesInput) (any, error) 
 type updateDevicesInput struct {
 	Devices []string `json:"devices" minItems:"1" maxItems:"5000" doc:"The devices, by name or id."`
 	Name    *string  `json:"name,omitempty" minLength:"1" doc:"A new name, for one device."`
-	Kind    *string  `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Kind    *string  `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
 	TagsAdd []string `json:"tags_add,omitempty"`
 	TagsOff []string `json:"tags_remove,omitempty"`
 	DeviceFields

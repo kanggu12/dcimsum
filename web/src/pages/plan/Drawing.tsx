@@ -12,6 +12,7 @@ import { bounds, clearAlong, footprint, gridLines, overlaps, tileName, type Box,
 import { textWidth } from "../../lib/text";
 import type { Look, Slat } from "./paint";
 import type { Under } from "./Picture";
+import { unitDot, unitLine, type Unit } from "./plant";
 import { RackNames, RackTop, RackWords, READABLE, shapeOf } from "./RackTop";
 
 // nameOf is what an item is called: a rack's name, an object's label or else its kind.
@@ -61,6 +62,11 @@ const lined = new Set(["cooling", "ups", "tray", "ramp", "tile"]);
 // screen: the same at every zoom, as all the plan's words are.
 export const wordPx: Record<TextSize, number> = { small: 11, normal: 13, large: 18, huge: 26 };
 export const zonePx: Record<TextSize, number> = { small: 10.5, normal: 11.5, large: 16, huge: 22 };
+// FOOT_TWO is how much of a battery unit's depth its name and its device's reading take under
+// its modules, in pixels.
+const FOOT_TWO = 32;
+// UNIT_PX is the size of the line under the name of a unit that says what its device reads.
+const UNIT_PX = 10.5;
 
 export function Drawing({
   room,
@@ -81,6 +87,7 @@ export function Drawing({
   marquee,
   under,
   marks,
+  units,
   edge,
   svgRef,
   handlers,
@@ -109,6 +116,9 @@ export function Drawing({
   // what editing draws (Marks.tsx).
   under?: ReactNode;
   marks?: ReactNode;
+  // units are the UPSes and cooling units that room objects stand for, by the objects' ids: what
+  // each says is written under its name.
+  units?: ReadonlyMap<number, Unit>;
   // edge is how much of the drawing's right and foot is under something else: the tiles' names
   // keep to what is left when the room's own edges are out of sight.
   edge: { right: number; foot: number };
@@ -141,7 +151,7 @@ export function Drawing({
       <style>{css + (spot ? `.pl-rack:not([data-entry="${spot}"]) { opacity: 0.16; }` : "")}</style>
       {/* In whole pixels, as the one-pixel lines of the sheet stand on the half pixel. */}
       <g transform={`translate(${Math.round(view.tx)} ${Math.round(view.ty)})`}>
-        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} slats={slats} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} />
+        <Sheet room={room} s={view.s} items={items} posOf={posOf} looks={looks} slats={slats} close={close} selected={selected} clashes={clashes} picture={picture} laying={laying} editing={editing} units={units} />
       </g>
       {marquee && (
         <rect x={marquee.x} y={marquee.y} width={marquee.w} height={marquee.h} style={{ fill: "var(--accent-soft)", stroke: "var(--accent)", strokeWidth: 1, pointerEvents: "none" }} />
@@ -257,6 +267,7 @@ const Sheet = memo(function Sheet({
   picture,
   laying,
   editing,
+  units,
 }: {
   room: S["Room"];
   s: number;
@@ -271,8 +282,9 @@ const Sheet = memo(function Sheet({
   picture: Under | null;
   laying: boolean;
   editing: boolean;
+  units?: ReadonlyMap<number, Unit>;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const X = (mm: number) => mm * s;
   const Y = X;
   const W = room.width_mm;
@@ -490,6 +502,20 @@ const Sheet = memo(function Sheet({
   }
 
   // shape is one thing on the floor.
+  // batteryReading is where a battery unit whose name would stand under its modules has its
+  // device's reading: under the name there ("foot") where the unit is deep enough to leave its
+  // modules in sight, or else in the middle with the name ("middle"), its modules given up for
+  // the two lines. Nothing where the line does not fit across it.
+  function batteryReading(i: Item, w: number, h: number): { at: "foot" | "middle"; words: string } | null {
+    const u = i.obj && units?.get(i.obj.id);
+    if (!u || !nameAtFoot(i, posOf(i).rotation, w, h)) return null;
+    const line = unitLine(t, locale, u);
+    const fits = (words: string) => words !== "" && textWidth(words, 6.5) * (UNIT_PX / 11.5) + (line.level === "ok" ? 0 : 10) + 8 <= w;
+    const words = fits(line.text) ? line.text : fits(line.short) ? line.short : "";
+    if (!words) return null;
+    return { at: h >= FOOT_TWO + 19 ? "foot" : "middle", words };
+  }
+
   function shape(i: Item) {
     const p = posOf(i);
     const rx = X(p.x);
@@ -509,7 +535,7 @@ const Sheet = memo(function Sheet({
         </g>
       );
     }
-    const thing = <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} />;
+    const thing = <FloorObject key={i.key} item={i} cls={cls} rx={rx} ry={ry} rw={rw} rh={rh} turn={turn} sideways={p.rotation % 180 !== 0} editing={editing} reads={batteryReading(i, rw, rh)?.at} />;
     const gaps = i.obj?.kind === "wall" ? gapsIn(footprint(p, i.size), doors) : [];
     if (!gaps.length) return thing;
     return (
@@ -597,9 +623,53 @@ const Sheet = memo(function Sheet({
       );
     const off = o.kind === "tray" ? clearAlong({ x: bx, y: by, w: bw, d: bh }, long, px, racks.map(boxOf), { x: X(0), y: Y(0), w: room.width_mm * s, d: room.depth_mm * s }) : 0;
     if (off === null) return null;
-    const low = nameAtFoot(i, posOf(i).rotation, bw, bh) && !upright;
+    const battery = batteryReading(i, bw, bh);
+    const atFoot = battery?.at === "foot" ? battery.words : "";
+    if (atFoot) {
+      const line = unitLine(t, locale, units!.get(o.id)!);
+      const dot = unitDot[line.level];
+      const wide = textWidth(atFoot, 6.5) * (UNIT_PX / 11.5);
+      const fx = bx + bw / 2;
+      // Under the modules: the name, then the reading at the very foot.
+      return (
+        <g key={`n${i.key}`} data-unit={line.level}>
+          <text x={fx} y={by + bh - FOOT_TWO + Math.round(px * 0.95)} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: px }}>
+            {text}
+          </text>
+          {dot && <circle cx={fx - wide / 2 - 2} cy={by + bh - 7 - UNIT_PX * 0.32} r={3} style={{ fill: dot }} />}
+          <text x={fx + (dot ? 5 : 0)} y={by + bh - 7} textAnchor="middle" className="tabular-nums" style={{ fill: "var(--ink)", fontSize: UNIT_PX }}>
+            {atFoot}
+          </text>
+        </g>
+      );
+    }
+    const low = nameAtFoot(i, posOf(i).rotation, bw, bh) && !upright && battery?.at !== "middle";
     const cx = bx + bw / 2 + (bw >= bh ? off : 0);
     const cy = low ? by + bh - 13 : by + bh / 2 + (bw >= bh ? 0 : off);
+    // A UPS or a cooling unit that stands for a device has what it says under its name, in full
+    // or as the reading alone, where either fits across the box and two lines fit along it.
+    const unit = units?.get(o.id) && !low ? unitLine(t, locale, units.get(o.id)!) : null;
+    const [across, along] = upright ? [bw, bh] : [bh, bw];
+    const fits = (words: string) => words !== "" && textWidth(words, 6.5) * (UNIT_PX / 11.5) + (unit!.level === "ok" ? 0 : 10) + 8 <= along;
+    const reading = unit && across >= px + UNIT_PX + 14 ? (fits(unit.text) ? unit.text : fits(unit.short) ? unit.short : "") : "";
+    if (reading) {
+      const wide = textWidth(reading, 6.5) * (UNIT_PX / 11.5);
+      const dot = unitDot[unit!.level];
+      // The two lines stand about the middle: the name above, the reading under it.
+      const [ny, ry] = [cy - Math.round(UNIT_PX * 0.55), cy + Math.round(px * 0.95)];
+      return (
+        <g key={`n${i.key}`} transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined} data-unit={unit!.level}>
+          {lined.has(o.kind) && <rect x={cx - Math.max(long, wide + (dot ? 10 : 0)) / 2 - 4} y={ny - px * 0.72} width={Math.max(long, wide + (dot ? 10 : 0)) + 8} height={ry - ny + px * 1.3} style={{ fill: "var(--block)" }} />}
+          <text x={cx} y={ny + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: px }}>
+            {text}
+          </text>
+          {dot && <circle cx={cx - wide / 2 - 2} cy={ry - UNIT_PX * 0.32} r={3} style={{ fill: dot }} />}
+          <text x={cx + (dot ? 5 : 0)} y={ry} textAnchor="middle" className="tabular-nums" style={{ fill: "var(--ink)", fontSize: UNIT_PX }}>
+            {reading}
+          </text>
+        </g>
+      );
+    }
     return (
       <g key={`n${i.key}`} transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}>
         {/* Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an edge
@@ -643,7 +713,7 @@ function alongOf(text: string, w: number, h: number): number {
 
 // FloorObject draws one thing on the floor that is not a rack, each kind by its silhouette, all
 // in the grey of the paper: colour is kept for what the racks mean.
-function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; sideways: boolean; editing: boolean }) {
+function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing, reads }: { item: Item; cls: string; rx: number; ry: number; rw: number; rh: number; turn?: string; sideways: boolean; editing: boolean; reads?: "foot" | "middle" }) {
   const { t } = useT();
   const o = item.obj!;
   const name = nameOf(item, t);
@@ -774,9 +844,11 @@ function FloorObject({ item, cls, rx, ry, rw, rh, turn, sideways, editing }: { i
     }
     case "ups":
       // Its battery modules side by side, along the longer side.
-      // On a unit deep enough its name stands under them, and else on them.
-      const foot = nameAtFoot(item, turn ? 90 : 0, rw, rh) ? 18 : 0;
-      if (rw > 24 && rh > 24) {
+      // On a unit deep enough its name stands under them, and else on them. One whose device's
+      // reading stands under its name as well gives that line room too, and one too shallow for
+      // that has the name and the reading in place of its modules.
+      const foot = nameAtFoot(item, turn ? 90 : 0, rw, rh) ? (reads === "foot" ? FOOT_TWO : 18) : 0;
+      if (rw > 24 && rh > 24 && reads !== "middle") {
         const long = rw >= rh;
         const [far, near] = long ? [rw, rh] : [rh, rw];
         const n = Math.max(2, Math.min(8, Math.round(far / (near * 0.42))));

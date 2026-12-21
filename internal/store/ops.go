@@ -111,8 +111,8 @@ func (s *Store) ListPowerSteps(ctx context.Context, q querier, f PowerStepFilter
 
 // PowerNodes are the nodes of Kubernetes and Slurm clusters that the devices are, in the order of
 // the devices and with the worst state first. A cluster that is not read any more says nothing.
-func (s *Store) PowerNodes(ctx context.Context, q querier, deviceIDs []int64) ([]model.PowerNode, error) {
-	var out []model.PowerNode
+func (s *Store) PowerNodes(ctx context.Context, q querier, deviceIDs []int64) ([]model.PowerClusterNode, error) {
+	var out []model.PowerClusterNode
 	for part := range slices.Chunk(deviceIDs, 500) {
 		args := make([]any, len(part))
 		for i, id := range part {
@@ -125,7 +125,7 @@ func (s *Store) PowerNodes(ctx context.Context, q querier, deviceIDs []int64) ([
 			return nil, err
 		}
 		for rows.Next() {
-			var n model.PowerNode
+			var n model.PowerClusterNode
 			var about model.NodeAbout
 			if err := rows.Scan(&n.DeviceID, &n.ClusterID, &n.Cluster, &n.Kind, &n.Node, &n.State, &n.Says, &about, &n.CanDrain, &n.AnsweredAt, &n.Stale); err != nil {
 				rows.Close()
@@ -146,16 +146,16 @@ func (s *Store) PowerNodes(ctx context.Context, q querier, deviceIDs []int64) ([
 			at[id] = i
 		}
 	}
-	slices.SortStableFunc(out, func(a, b model.PowerNode) int { return at[a.DeviceID] - at[b.DeviceID] })
+	slices.SortStableFunc(out, func(a, b model.PowerClusterNode) int { return at[a.DeviceID] - at[b.DeviceID] })
 	return out, nil
 }
 
 // DeviceNodesOf are the nodes that a device is in the Kubernetes and Slurm clusters that are read,
 // for an order: only of those that let dcimsum take nodes out of work, when drain says so.
-func (s *Store) DeviceNodesOf(ctx context.Context, q querier, device int64, drain bool) ([]model.PowerNode, error) {
+func (s *Store) DeviceNodesOf(ctx context.Context, q querier, device int64, drain bool) ([]model.PowerClusterNode, error) {
 	list, err := s.PowerNodes(ctx, q, []int64{device})
 	if err != nil || !drain {
 		return list, err
 	}
-	return slices.DeleteFunc(list, func(n model.PowerNode) bool { return !n.CanDrain }), nil
+	return slices.DeleteFunc(list, func(n model.PowerClusterNode) bool { return !n.CanDrain }), nil
 }

@@ -20,7 +20,7 @@ const madeUp = "This machine is made up, like the rest of the example. Type help
 // the machine's own readings, its serial port, which shows it start, or the command line of its BMC.
 func (w *World) Console(d *model.Device, kind, account string, _ collect.Size) (collect.Terminal, error) {
 	m := w.machineAt(d, time.Now())
-	if kind == collect.ConsoleSSH && m.silent() || m.kind == "pdu" {
+	if kind == collect.ConsoleSSH && m.silent() || snmpOnly(m.kind) {
 		return nil, collect.Errorf(collect.Unreachable, "%s", noAnswer(d.HostIP))
 	}
 	if kind != collect.ConsoleSSH && m.bmcAway {

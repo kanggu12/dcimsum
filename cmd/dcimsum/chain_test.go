@@ -58,7 +58,6 @@ func TestPowerChainCommands(t *testing.T) {
 	}
 	refused(`there is no source "UPS-C"`, "power-chain", "fail", "source", "UPS-C")
 	refused(`"rack" is not a part of the chain`, "power-chain", "fail", "rack", "A01")
-
 	// Recorded, changed and taken away.
 	ok("power-chain", "add", "source", "Utility", "--kind", "utility", "--side", "C")
 	ok("power-chain", "add", "panel", "PP-C1", "--room", "Hall B", "--source", "Utility", "--volts", "400", "--amps", "63")
@@ -87,4 +86,45 @@ func TestPowerChainCommands(t *testing.T) {
 	if out := ok("audit", "--entity", "power_circuit"); !strings.Contains(out, "C1-1") {
 		t.Fatalf("%s", out)
 	}
+}
+
+// The UPSes and cooling units of the example as they answer, and which device an object of the
+// plan stands for, set and taken away.
+func TestPlantCommands(t *testing.T) {
+	ownConfig(t)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", serverOf(t, nil, true)); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	ok := func(args ...string) string {
+		t.Helper()
+		out, errs, code := cli(t, "", args...)
+		if code != 0 {
+			t.Fatalf("%q: exit %d: %s", args, code, errs)
+		}
+		return out
+	}
+	refused := func(want string, args ...string) {
+		t.Helper()
+		if out, errs, code := cli(t, "", args...); code != 1 || !strings.Contains(errs, want) {
+			t.Fatalf("%q: exit %d, %q, %q", args, code, out, errs)
+		}
+	}
+	// The UPSes and cooling units of the example, and those of one room.
+	if out := ok("power-chain", "units"); !strings.Contains(out, "ups-a") || !strings.Contains(out, "on mains") || !strings.Contains(out, "UPS-A") || !strings.Contains(out, "alarm: Air filter clogged") {
+		t.Fatalf("%s", out)
+	}
+	if out := ok("power-chain", "units", "--room", "Hall B"); !strings.Contains(out, "inrow-1") || strings.Contains(out, "crah-1") {
+		t.Fatalf("%s", out)
+	}
+	// What stands for which device on the plan, set and taken away; a cooling unit stands for no UPS.
+	if out := ok("power-chain", "tie", "--room", "Hall A", "UPS-B", "--none"); !strings.Contains(out, "UPS-B stands for no device now") {
+		t.Fatalf("%s", out)
+	}
+	ok("power-chain", "tie", "--room", "Hall A", "ups-b", "ups-b")
+	refused("of the kind cooling", "power-chain", "tie", "--room", "Hall A", "CRAH 1", "ups-a")
+	refused("there is no UPS or cooling unit", "power-chain", "tie", "--room", "Hall A", "Door", "ups-a")
+	refused("say which object", "power-chain", "tie", "UPS-B", "ups-b")
+
 }

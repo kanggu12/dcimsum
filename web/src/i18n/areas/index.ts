@@ -24,6 +24,13 @@ import views from "./views";
 import clusters from "./clusters";
 import photos from "./photos";
 import netbox from "./netbox";
+import work from "./work";
+import checks from "./checks";
+import opendcim from "./opendcim";
+import ops from "./ops";
+import screen from "./screen";
+import life from "./life";
+import patch from "./patch";
 import chain from "./chain";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
@@ -52,5 +59,12 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   clusters,
   photos,
   netbox,
+  work,
+  checks,
+  opendcim,
+  ops,
+  screen,
+  life,
+  patch,
   chain,
 ];

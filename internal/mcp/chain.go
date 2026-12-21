@@ -22,7 +22,47 @@ func chainTools() []*tool {
 		define("get_power_feeds", "Get where a device's power comes from",
 			"Follows each power cord of a device to its PDU and outlet, circuit, panel and source, and names the part all of its cords come through, when there is one.",
 			reads, viewer, getPowerFeeds),
+		define("get_plant", "Get the UPSes and cooling units",
+			"Lists the UPSes and cooling units with what each says over SNMP while it answers: a UPS on its battery, its charge and the minutes left; the air a cooling unit gives and takes back, its fans, a leak and its alarms; with the power sources and plan objects each stands for.",
+			reads, viewer, getPlant),
 	}
+}
+
+type getPlantInput struct {
+	Room string `json:"room,omitempty" doc:"Only those in this room, by name, SITE/ROOM or id: in its racks, or standing for an object on its plan."`
+}
+
+func getPlant(ctx context.Context, c *call, in *getPlantInput) (any, error) {
+	at := Scope{Room: in.Room}
+	_, _, room, err := at.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	var v model.PlantList
+	if err := c.get(ctx, "/plant", query("room_id", num(room)), &v); err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(v.Items))
+	for i, u := range v.Items {
+		sources := make([]string, len(u.Sources))
+		for k, s := range u.Sources {
+			sources[k] = s.Name
+		}
+		row := map[string]any{"device": u.Name, "kind": u.Kind, "health": u.Health, "power_sources": sources, "plan_objects": len(u.Objects)}
+		switch {
+		case u.UPS != nil && u.UPS.At != nil:
+			row["ups"] = upsRow{Device: u.Name, Status: u.UPS.Status, OnBattery: u.UPS.OnBattery, ChargePct: rounded(u.UPS.ChargePct), MinutesLeft: rounded(u.UPS.MinutesLeft), LoadPct: rounded(u.UPS.LoadPct)}
+		case u.Cooling != nil && u.Cooling.At != nil:
+			k := u.Cooling
+			row["cooling"] = map[string]any{"mode": k.Mode, "supply_c": rounded(k.SupplyC), "return_c": rounded(k.ReturnC), "inlet_c": rounded(k.InletC), "fan_pct": rounded(k.FanPct),
+				"output_w": rounded(k.OutputW), "leak": k.Leak, "alarms": k.Alarms}
+		default:
+			// What it said before it went silent is not how it is doing now.
+			row["answering"] = false
+		}
+		out[i] = row
+	}
+	return map[string]any{"units": out}, nil
 }
 
 type getPowerChainInput struct {

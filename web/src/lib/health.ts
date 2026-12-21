@@ -14,8 +14,8 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "power_off", "cluster_node", "cluster_alert", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source",
-  "service", "certificate", "clock",
+  "ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.on_battery", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source",
+  "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
 // rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue.
@@ -27,6 +27,9 @@ export const rackCodes = ["check.overdue"] as const;
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", "power.single_source": "hardware", "power.failover_over": "hardware", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
+  "leak.detected": "bmc", "power.on_battery": "hardware", "power.battery_low": "hardware", "cooling.alarm": "hardware",
+  // The days of a device stand with what is on record of it, on the first tab.
+  "life.warranty_ending": "overview", "life.end_of_support": "overview",
 };
 // A switch or a PDU has no BMC: what one would say of its fans and temperatures it says over SNMP,
 // and that stands with its hardware.
@@ -51,10 +54,14 @@ const rowsOfFaults: Record<string, string[]> = {
   "ib.ports": ["ib_port"],
   "services.failed": ["service"],
   "tls.certificates": ["certificate"],
+  "bmc.leaks": ["leak.detected"],
+  "cooling.alarms": ["cooling.alarm"],
 };
 // The parts of a tab that show what faults are about: the graphs of their readings, and what the
 // clusters say.
-const parts: Record<string, string> = { memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes", "power.single_source": "feeds", "power.failover_over": "feeds" };
+const parts: Record<string, string> = {
+  memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes", "life.warranty_ending": "life", "life.end_of_support": "life", "power.single_source": "feeds", "power.failover_over": "feeds",
+};
 
 // issuePath is where a fault is seen: the tab of its device, and on it the row of the very part.
 export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "detail">, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string {
@@ -68,7 +75,8 @@ export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "d
 
 // faultAt is the fault an address points to, and its part.
 function faultAt(hash: string): { code: string; part: string } | null {
-  const m = /^#(\w+)\/(.+)$/.exec(hash);
+  // A code may have a dot in it, as leak.detected.
+  const m = /^#([\w.]+)\/(.+)$/.exec(hash);
   if (!m) return null;
   try {
     return { code: m[1]!, part: decodeURIComponent(m[2]!) };
@@ -149,12 +157,31 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "service":
       text = i.detail;
       break;
+    case "check.overdue":
+      // A rack never checked has no days to count; else the days since its last check.
+      text = i.detail === "never" ? say("check.overdue.never") : say("check.overdue.days", { n: i.value ?? 0 });
+      break;
+    case "life.warranty_ending":
+      // The value is the days left, and the detail the warranty's last day.
+      text = i.value === 0 ? say("life.warranty_ending.today") : say("life.warranty_ending.soon", { n: i.value ?? 0, day: i.detail });
+      break;
+    case "life.end_of_support":
+      text = say("life.end_of_support.ended", { day: i.detail });
+      break;
     case "power.single_source":
       text = say("power.single_source.n", { n: i.value ?? 0 });
       break;
     case "power.failover_over":
       // The part whose failure would put it over, with how far over.
       text = say("power.failover_over.if", { value, part: i.detail });
+      break;
+    case "power.on_battery":
+      // How long its battery lasts, when it says.
+      text = value && say("power.on_battery.left", { value });
+      break;
+    case "power.battery_low":
+      // Whether it is empty, and how full it is when it says.
+      text = [i.detail === "depleted" && say("power.battery_low.depleted"), value && say("power.battery_low.charge", { value })].filter(Boolean).join(", ");
       break;
     default:
       text = value || i.detail;

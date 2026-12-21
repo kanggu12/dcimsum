@@ -62,9 +62,9 @@ type PowerStep struct {
 	Detail        string `db:"detail" json:"detail"`
 }
 
-// PowerNode is what a cluster says of a device that an order would switch off, for the one who gives
+// PowerClusterNode is what a cluster says of a device that an order would switch off, for the one who gives
 // it.
-type PowerNode struct {
+type PowerClusterNode struct {
 	DeviceID  int64  `json:"device_id"`
 	ClusterID int64  `json:"cluster_id"`
 	Cluster   string `json:"cluster"`

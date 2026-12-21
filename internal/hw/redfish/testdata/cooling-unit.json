@@ -1,0 +1,658 @@
+{
+ "about": "Answers as the DMTF Redfish Mockup Server gives them for the DMTF mockup public-cooling-unit (Redfish-Publications at fa6d23d9709aef0aba4340ef6136d332a5c9f144, BSD-3-Clause): the files of the mockup without their copyright line, and the collections asked with $expand=. with their members in full.",
+ "responses": {
+  "/redfish/v1/": {
+   "body": {
+    "@odata.id": "/redfish/v1/",
+    "@odata.type": "#ServiceRoot.v1_22_0.ServiceRoot",
+    "AccountService": {
+     "@odata.id": "/redfish/v1/AccountService"
+    },
+    "Chassis": {
+     "@odata.id": "/redfish/v1/Chassis"
+    },
+    "EventService": {
+     "@odata.id": "/redfish/v1/EventService"
+    },
+    "Id": "RootService",
+    "Links": {
+     "Sessions": {
+      "@odata.id": "/redfish/v1/SessionService/Sessions"
+     }
+    },
+    "Managers": {
+     "@odata.id": "/redfish/v1/Managers"
+    },
+    "Name": "Redfish Service",
+    "ProtocolFeaturesSupported": {
+     "ExcerptQuery": true,
+     "ExpandQuery": {
+      "ExpandAll": true,
+      "Levels": true,
+      "Links": false,
+      "MaxLevels": 3,
+      "NoLinks": true
+     },
+     "FilterQuery": false,
+     "OnlyMemberQuery": true,
+     "SelectQuery": false
+    },
+    "RedfishVersion": "1.13.0",
+    "SessionService": {
+     "@odata.id": "/redfish/v1/SessionService"
+    },
+    "ThermalEquipment": {
+     "@odata.id": "/redfish/v1/ThermalEquipment"
+    },
+    "UUID": "92384634-2938-2342-8820-489239905423"
+   },
+   "status": 200
+  },
+  "/redfish/v1/Chassis/CDU/EnvironmentMetrics": {
+   "body": {
+    "@odata.id": "/redfish/v1/Chassis/CDU/EnvironmentMetrics",
+    "@odata.type": "#EnvironmentMetrics.v1_7_0.EnvironmentMetrics",
+    "HumidityPercent": {
+     "DataSourceUri": "/redfish/v1/Chassis/CDU/Sensors/SystemRelativeHumidity",
+     "Reading": 26
+    },
+    "Id": "EnvironmentMetrics",
+    "Name": "Rack CDU Environment Metrics",
+    "TemperatureCelsius": {
+     "DataSourceUri": "/redfish/v1/Chassis/CDU/Sensors/SystemTemperature",
+     "Reading": 24
+    }
+   },
+   "status": 200
+  },
+  "/redfish/v1/Chassis/CDU/LeakDetectors": {
+   "body": {
+    "@odata.id": "/redfish/v1/Chassis/CDU/LeakDetectors",
+    "@odata.type": "#LeakDetectorCollection.LeakDetectorCollection",
+    "Members": [
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/LeakDetectors/Moisture"
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/LeakDetectors/Overflow"
+     }
+    ],
+    "Members@odata.count": 2,
+    "Name": "Rack Chassis/CDU Leak Detector Collection"
+   },
+   "status": 200
+  },
+  "/redfish/v1/Chassis/CDU/LeakDetectors/Moisture": {
+   "body": {
+    "@odata.id": "/redfish/v1/Chassis/CDU/LeakDetectors/Moisture",
+    "@odata.type": "#LeakDetector.v1_6_1.LeakDetector",
+    "CriticalReactionType": "ForceOff",
+    "DetectorState": "OK",
+    "Id": "Moisture",
+    "LeakDetectorType": "Moisture",
+    "Location": {
+     "PartLocation": {
+      "Reference": "Bottom",
+      "ServiceLabel": "Chassis Moisture Detector"
+     }
+    },
+    "Name": "Moisture Leak Detector",
+    "PhysicalContext": "Chassis",
+    "ReactionDelaySeconds": 15,
+    "Status": {
+     "Health": "OK",
+     "State": "Enabled"
+    },
+    "WarningReactionType": "None"
+   },
+   "status": 200
+  },
+  "/redfish/v1/Chassis/CDU/LeakDetectors/Overflow": {
+   "body": {
+    "@odata.id": "/redfish/v1/Chassis/CDU/LeakDetectors/Overflow",
+    "@odata.type": "#LeakDetector.v1_6_1.LeakDetector",
+    "CriticalReactionType": "None",
+    "DetectorState": "OK",
+    "Id": "Overflow",
+    "LeakDetectorType": "FloatSwitch",
+    "Location": {
+     "PartLocation": {
+      "Reference": "Top",
+      "ServiceLabel": "Reservoir Overflow Switch"
+     }
+    },
+    "Name": "Fluid Level Overflow",
+    "PhysicalContext": "Chassis",
+    "ReactionDelaySeconds": 0,
+    "Status": {
+     "Health": "OK",
+     "State": "Enabled"
+    },
+    "WarningReactionType": "None"
+   },
+   "status": 200
+  },
+  "/redfish/v1/Chassis/CDU/Sensors?$expand=.": {
+   "body": {
+    "@odata.id": "/redfish/v1/Chassis/CDU/Sensors",
+    "@odata.type": "#SensorCollection.SensorCollection",
+    "Members": [
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SystemRelativeHumidity",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SystemRelativeHumidity",
+      "Name": "CDU Relative Humidity",
+      "PhysicalContext": "Chassis",
+      "Reading": 26,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Humidity",
+      "ReadingUnits": "%",
+      "SensingInterval": "PT15S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "LowerCaution": {
+        "Activation": "Decreasing",
+        "DwellTime": "PT1M",
+        "Reading": 10
+       },
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 70
+       },
+       "UpperCritical": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 80
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SystemTemperature",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SystemTemperature",
+      "Name": "CDU Internal Temperature",
+      "PhysicalContext": "Chassis",
+      "Reading": 24,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 75,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 35
+       },
+       "UpperCritical": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 45
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryFlow",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryFlow",
+      "Name": "Primary Flow",
+      "PhysicalContext": "Chassis",
+      "Reading": 42,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "LiquidFlowLPM",
+      "ReadingUnits": "L/min",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimarySupplyTemp",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimarySupplyTemp",
+      "Name": "Primary Supply Temperature",
+      "PhysicalContext": "LiquidInlet",
+      "Reading": 30,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryReturnTemp",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryReturnTemp",
+      "Name": "Primary Return Temperature",
+      "PhysicalContext": "LiquidOutlet",
+      "Reading": 40,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryDeltaTemp",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryDeltaTemp",
+      "Name": "Primary Delta Temperature",
+      "PhysicalContext": "Chassis",
+      "Reading": 10,
+      "ReadingBasis": "Delta",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": -100,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimarySupplyPressure",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimarySupplyPressure",
+      "Name": "Primary Supply Pressure",
+      "PhysicalContext": "LiquidInlet",
+      "Reading": 827,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 1500,
+      "ReadingRangeMin": 0,
+      "ReadingType": "PressurekPa",
+      "ReadingUnits": "kPa",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 1240
+       },
+       "UpperCritical": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 1380
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryReturnPressure",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryReturnPressure",
+      "Name": "Primary Return Pressure",
+      "PhysicalContext": "LiquidOutlet",
+      "Reading": 965,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 1500,
+      "ReadingRangeMin": 0,
+      "ReadingType": "PressurekPa",
+      "ReadingUnits": "kPa",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryDeltaPressure",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryDeltaPressure",
+      "Name": "Primary Delta Pressure",
+      "PhysicalContext": "Chassis",
+      "Reading": 138,
+      "ReadingBasis": "Delta",
+      "ReadingRangeMax": 1500,
+      "ReadingRangeMin": -1500,
+      "ReadingType": "PressurekPa",
+      "ReadingUnits": "kPa",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryHeatLoad",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryHeatLoad",
+      "Name": "Primary Heat Load",
+      "PhysicalContext": "Chassis",
+      "Reading": 25.48,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Heat",
+      "ReadingUnits": "kW",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondaryFlow",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondaryFlow",
+      "Name": "Secondary Flow",
+      "PhysicalContext": "Chassis",
+      "Reading": 79.6,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 200,
+      "ReadingRangeMin": 0,
+      "ReadingType": "LiquidFlowLPM",
+      "ReadingUnits": "L/min",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondarySupplyTemp",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondarySupplyTemp",
+      "Name": "Secondary Supply Temperature",
+      "PhysicalContext": "LiquidOutlet",
+      "Reading": 30,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 60
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondaryReturnTemp",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondaryReturnTemp",
+      "Name": "Secondary Return Temperature",
+      "PhysicalContext": "LiquidInlet",
+      "Reading": 48,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 60
+       },
+       "UpperCritical": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 80
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondaryDeltaTemp",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondaryDeltaTemp",
+      "Name": "Secondary Delta Temperature",
+      "PhysicalContext": "Chassis",
+      "Reading": 18,
+      "ReadingBasis": "Delta",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": -100,
+      "ReadingType": "Temperature",
+      "ReadingUnits": "Cel",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondarySupplyPressure",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondarySupplyPressure",
+      "Name": "Secondary Supply Pressure",
+      "PhysicalContext": "LiquidOutlet",
+      "Reading": 103,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 300,
+      "ReadingRangeMin": 0,
+      "ReadingType": "PressurekPa",
+      "ReadingUnits": "kPa",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 140
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondaryReturnPressure",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondaryReturnPressure",
+      "Name": "Secondary Return Pressure",
+      "PhysicalContext": "LiquidInlet",
+      "Reading": 137,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 300,
+      "ReadingRangeMin": 0,
+      "ReadingType": "PressurekPa",
+      "ReadingUnits": "kPa",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "Thresholds": {
+       "UpperCaution": {
+        "Activation": "Increasing",
+        "DwellTime": "PT1M",
+        "Reading": 190
+       }
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/SecondaryDeltaPressure",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "SecondaryDeltaPressure",
+      "Name": "Secondary Delta Pressure",
+      "PhysicalContext": "Chassis",
+      "Reading": 34,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 300,
+      "ReadingRangeMin": -300,
+      "ReadingType": "PressurekPa",
+      "ReadingUnits": "kPa",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU/Sensors/PrimaryHeatLoad",
+      "@odata.type": "#Sensor.v1_14_0.Sensor",
+      "Id": "PrimaryHeatLoad",
+      "Name": "Primary Heat Load",
+      "PhysicalContext": "Chassis",
+      "Reading": 25.31,
+      "ReadingBasis": "Zero",
+      "ReadingRangeMax": 100,
+      "ReadingRangeMin": 0,
+      "ReadingType": "Heat",
+      "ReadingUnits": "kW",
+      "SensingInterval": "PT5S",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     }
+    ],
+    "Members@odata.count": 18,
+    "Name": "Rack CDU Sensor Collection"
+   },
+   "status": 200
+  },
+  "/redfish/v1/Chassis?$expand=.": {
+   "body": {
+    "@odata.id": "/redfish/v1/Chassis",
+    "@odata.type": "#ChassisCollection.ChassisCollection",
+    "Members": [
+     {
+      "@odata.id": "/redfish/v1/Chassis/CDU",
+      "@odata.type": "#Chassis.v1_29_0.Chassis",
+      "AssetTag": "TLL2334",
+      "ChassisType": "RackMount",
+      "EnvironmentMetrics": {
+       "@odata.id": "/redfish/v1/Chassis/CDU/EnvironmentMetrics"
+      },
+      "Id": "CDU",
+      "LeakDetectors": {
+       "@odata.id": "/redfish/v1/Chassis/CDU/LeakDetectors"
+      },
+      "Links": {
+       "ManagedBy": [
+        {
+         "@odata.id": "/redfish/v1/Managers/CDU"
+        }
+       ],
+       "ManagersInChassis": [
+        {
+         "@odata.id": "/redfish/v1/Managers/CDU"
+        }
+       ]
+      },
+      "Location": {
+       "Placement": {
+        "Rack": "4",
+        "Row": "North 2"
+       }
+      },
+      "Manufacturer": "Contoso",
+      "Model": "SuperChill 22",
+      "Name": "Example Chassis for a CDU",
+      "PartNumber": "BRRR22",
+      "Sensors": {
+       "@odata.id": "/redfish/v1/Chassis/CDU/Sensors"
+      },
+      "SerialNumber": "8234803",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "UUID": "32354641-7292-9025-9be2-313735303999"
+     }
+    ],
+    "Members@odata.count": 1,
+    "Name": "Chassis Collection"
+   },
+   "status": 200
+  },
+  "/redfish/v1/Managers?$expand=.": {
+   "body": {
+    "@odata.id": "/redfish/v1/Managers",
+    "@odata.type": "#ManagerCollection.ManagerCollection",
+    "Members": [
+     {
+      "@odata.id": "/redfish/v1/Managers/CDU",
+      "@odata.type": "#Manager.v1_25_0.Manager",
+      "Actions": {
+       "#Manager.Reset": {
+        "ResetType@Redfish.AllowableValues": [
+         "ForceRestart",
+         "GracefulRestart"
+        ],
+        "target": "/redfish/v1/Managers/CDU/Actions/Manager.Reset"
+       }
+      },
+      "DateTime": "2015-03-13T04:14:33+06:00",
+      "DateTimeLocalOffset": "+06:00",
+      "EthernetInterfaces": {
+       "@odata.id": "/redfish/v1/Managers/CDU/EthernetInterfaces"
+      },
+      "FirmwareVersion": "1.20b",
+      "Id": "CDU",
+      "LogServices": {
+       "@odata.id": "/redfish/v1/Managers/CDU/LogServices"
+      },
+      "ManagerType": "ManagementController",
+      "Model": "Joo Janta 200",
+      "Name": "CDU Network Interface Module",
+      "NetworkProtocol": {
+       "@odata.id": "/redfish/v1/Managers/CDU/NetworkProtocol"
+      },
+      "PowerState": "On",
+      "SerialConsole": {
+       "ConnectTypesSupported": [
+        "Telnet",
+        "SSH"
+       ],
+       "MaxConcurrentSessions": 1,
+       "ServiceEnabled": true
+      },
+      "SerialInterfaces": {
+       "@odata.id": "/redfish/v1/Managers/CDU/SerialInterfaces"
+      },
+      "ServiceEntryPointUUID": "92384634-2938-2342-8820-489239905423",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "UUID": "58893887-8974-2487-2389-841168418919"
+     }
+    ],
+    "Members@odata.count": 1,
+    "Name": "Manager Collection"
+   },
+   "status": 200
+  }
+ }
+}

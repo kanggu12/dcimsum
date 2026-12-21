@@ -105,7 +105,7 @@ func (s *Server) registerOps(api huma.API) {
 	// Asked with a list in the body, as the power dialog asks for all the devices it switches.
 	nodes := op("listPowerNodes", http.MethodPost, "/power/nodes", viewer, "What the clusters say runs on devices: their nodes, the jobs and pods on them, and whether they take work", "Power")
 	nodes.Description += " Changes nothing; it is the last reading of each cluster, which answered_at dates. can_drain is a cluster that lets dcimsum take the node out of work before an order switches the device off."
-	huma.Register(api, nodes, func(ctx context.Context, in *NodesInput) (*List[model.PowerNode], error) {
+	huma.Register(api, nodes, func(ctx context.Context, in *NodesInput) (*List[model.PowerClusterNode], error) {
 		v, err := s.store.PowerNodes(ctx, s.store.Read(), uniq(in.Body.DeviceIDs))
 		return listOf(s, ctx, v, err)
 	})

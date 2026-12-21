@@ -115,6 +115,13 @@ func (rd *reading) readSensors() error {
 			list = append(list, fromPower(p)...)
 		}
 	}
+	// Two sensors of one name are told apart as SNMP's are, the second as "name #2": the rows are
+	// known by their names. The DMTF mockup of a cooling unit names two of its sensors Primary
+	// Heat Load.
+	seen := map[string]int{}
+	for i := range list {
+		list[i].Name = uniqueName(seen, list[i].Name)
+	}
 	rd.sensors = list
 	if len(list) > 0 {
 		rows := make([]map[string]any, 0, len(list))

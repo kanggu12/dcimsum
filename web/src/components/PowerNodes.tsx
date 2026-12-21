@@ -7,7 +7,7 @@ import { api, call, type S } from "../api/client";
 import { ago, formatTime, useT } from "../i18n";
 import { Field, Segmented, Toggle } from "./Fields";
 
-type Node = S["PowerNode"];
+type Node = S["PowerClusterNode"];
 type Step = S["PowerStep"];
 
 // How many nodes the dialog names; the rest are counted.

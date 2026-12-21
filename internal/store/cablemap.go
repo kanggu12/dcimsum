@@ -15,7 +15,7 @@ type CableMap struct {
 // MapDevice is a device with a cable of the map in it.
 type MapDevice struct {
 	FleetDevice
-	Kind   string `json:"kind" enum:"server,switch,storage,pdu,patch_panel,other"`
+	Kind   string `json:"kind" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
 	RackID *int64 `json:"rack_id"`
 }
 

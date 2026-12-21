@@ -106,6 +106,31 @@ func TestOneFaultInWords(t *testing.T) {
 			}
 		}
 	}
+	// A leak, a UPS on its battery and low on it, and an alarm of a cooling unit each say what the
+	// unit says.
+	leak := fault(8, "cdu-1", "B03", "leak.detected", "critical")
+	leak.Subject, leak.Detail = "Overflow Float Switch", "Reservoir"
+	battery := fault(9, "ups-a", "", "power.on_battery", "warning")
+	battery.Value, battery.Unit = ptr(1080.0), "seconds"
+	low := fault(10, "ups-b", "", "power.battery_low", "critical")
+	low.Value, low.Unit, low.Detail = ptr(4.0), "percent", "depleted"
+	alarm := fault(11, "crah-2", "", "cooling.alarm", "warning")
+	alarm.Subject = "Air filter clogged"
+	m = Message{Event: "issues", Site: "Lab", OpenedCount: 4, Opened: []Fault{leak, battery, low, alarm}}
+	for lang, want := range map[string][]string{
+		"en": {"[Critical] cdu-1: Leak detected, Overflow Float Switch Reservoir", "ups-a: UPS on battery, 18 min left",
+			"ups-b: UPS battery low, depleted, 4% charged", "crah-2: Cooling unit alarm, Air filter clogged"},
+		"ko": {"[심각] cdu-1: 누수 감지, Overflow Float Switch Reservoir", "ups-a: UPS 배터리 운전, 18분 남음",
+			"ups-b: UPS 배터리 부족, 방전됨, 충전량 4%", "crah-2: 냉방기 알람, Air filter clogged"},
+	} {
+		w := m.words(lang, time.UTC)
+		got := w.plainText()
+		for _, w := range want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s: %q not in\n%s", lang, w, got)
+			}
+		}
+	}
 	// Over: from when to when, with the day once.
 	f.EndedAt = ptr(at + 3_600_000)
 	m = Message{Event: "issues", Site: "Lab", EndedCount: 1, Ended: []Fault{f}}

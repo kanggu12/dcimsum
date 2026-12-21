@@ -36,6 +36,7 @@ import { inOrder } from "../../lib/text";
 import { RackVitals } from "../rack/Vitals";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
+import { standsFor, UnitBody, type Unit } from "./plant";
 import { nameOf, rowName, rowsOf } from "./Drawing";
 import type { Links } from "./links";
 import { icons } from "./Rail";
@@ -89,6 +90,7 @@ export function SidePanel({
   stats,
   devices,
   links,
+  units,
   items,
   posOf,
   onPickAll,
@@ -120,6 +122,8 @@ export function SidePanel({
   devices: S["Device"][];
   // links is what the rack picked is cabled to; null until that is known.
   links: Links | null;
+  // units are the UPSes and cooling units that room objects stand for, by the objects' ids.
+  units: ReadonlyMap<number, Unit>;
   // items is everything on the plan, and where each stands.
   items: Item[];
   posOf: (i: Item) => Pos;
@@ -215,12 +219,16 @@ export function SidePanel({
     body = editing ? (
       <ThingFields key={one.key} item={one} acts={acts} naming={naming === one.key} onNamed={onNamed} />
     ) : (
-      <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5">
-        <dt className="text-ink-3">{t("plan.obj.kind")}</dt>
-        <dd>{t(`plan.obj.${o.kind}`)}</dd>
-        <dt className="text-ink-3">{t("plan.size")}</dt>
-        <dd>{t("plan.mm", { w: o.w_mm, d: o.d_mm })}</dd>
-      </dl>
+      <>
+        <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5">
+          <dt className="text-ink-3">{t("plan.obj.kind")}</dt>
+          <dd>{t(`plan.obj.${o.kind}`)}</dd>
+          <dt className="text-ink-3">{t("plan.size")}</dt>
+          <dd>{t("plan.mm", { w: o.w_mm, d: o.d_mm })}</dd>
+        </dl>
+        {/* A UPS or a cooling unit says what its device reads, and which device that is. */}
+        {standsFor(o.kind) && !isNew(one) && <UnitBody key={one.key} obj={o} unit={units.get(o.id)} operator={operator} />}
+      </>
     );
   } else if (picked.length > 1) {
     title = t("plan.picked", { n: picked.length });

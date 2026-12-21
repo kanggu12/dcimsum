@@ -161,6 +161,24 @@ func TestReadXLSX(t *testing.T) {
 	}
 }
 
+// The words a sheet has for a UPS and a cooling unit, in English and in Korean.
+func TestTableKindsOfPlant(t *testing.T) {
+	tbl := &Table{Columns: []string{"name", "kind"}, FirstRow: 2, Rows: [][]string{
+		{"ups-a", "UPS"}, {"crah-1", "CRAH"}, {"ir-1", "In-row"}, {"ups-b", "무정전전원장치"}, {"cr-2", "항온항습기"},
+	}}
+	d, problems := FromTable(tbl, GuessMapping(tbl.Columns), Place{})
+	if len(problems) != 0 {
+		t.Fatal(problems)
+	}
+	var kinds []string
+	for _, v := range d.Devices {
+		kinds = append(kinds, v.Kind)
+	}
+	if strings.Join(kinds, ",") != "ups,cooling,cooling,ups,cooling" {
+		t.Fatalf("%v", kinds)
+	}
+}
+
 // Each cell that cannot be read is a problem with its row, and the other rows still come through.
 func TestTableProblems(t *testing.T) {
 	tbl := &Table{Columns: []string{"name", "status", "u"}, FirstRow: 2, Rows: [][]string{

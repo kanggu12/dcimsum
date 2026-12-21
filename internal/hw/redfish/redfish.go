@@ -185,8 +185,8 @@ func (rd *reading) getJSON(uri string, v any) error {
 	return json.Unmarshal(data, v)
 }
 
-// state reads what a status read covers: power state, health, sensors, power draw and inlet
-// temperature.
+// state reads what a status read covers: power state, health, sensors, power draw, inlet
+// temperature and leak detectors.
 func (rd *reading) state() error {
 	systems, err := safely(rd.api.Service.Systems)
 	if err := rd.soft(err, "reading the systems", "bmc.power_state", "bmc.health"); err != nil {
@@ -246,7 +246,10 @@ func (rd *reading) state() error {
 	if err := rd.readWatts(); err != nil {
 		return err
 	}
-	return rd.readInlet()
+	if err := rd.readInlet(); err != nil {
+		return err
+	}
+	return rd.readLeaks()
 }
 
 // pickSystem is the computer system the BMC manages: the physical one when it lists several.

@@ -105,6 +105,11 @@ func TestUpgradeKeepsEverything(t *testing.T) {
 			"INSERT INTO device_roles (id, name, color, created_at, updated_at) VALUES (2, 'GPU node', '#32a0c5', 1, 2)",
 			"INSERT INTO devices (id, name, kind, role_id, rack_id, position_u, height_u, host_ip, recorded_model, tags, created_at, updated_at) VALUES (9, 'gpu-01', 'server', 2, 5, 1, 8, '192.0.2.9', 'XE9680', '[]', 1, 2)",
 			"INSERT INTO devices (id, name, kind, rack_id, height_u, created_at, updated_at) VALUES (10, 'pdu-a', 'pdu', 5, 0, 1, 2)",
+			// One deleted from the top of the list, whose id is not given again, and a row of another
+			// table that points at a device.
+			"INSERT INTO devices (id, name, kind, created_at, updated_at) VALUES (11, 'gone', 'other', 1, 2)",
+			"DELETE FROM devices WHERE id = 11",
+			`INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) VALUES (9, 'system.serial', '"S1"', 'ssh', 1, 1, 1)`,
 		} {
 			if _, err := tx.ExecContext(ctx, st); err != nil {
 				return fmt.Errorf("%s: %w", st, err)
@@ -138,6 +143,38 @@ func TestUpgradeKeepsEverything(t *testing.T) {
 		_, err := s.CreatePhoto(ctx, tx, &NewPhoto{RackID: &rack.ID, Data: onePNG})
 		return err
 	})
+	// The devices table took the two kinds of 0005, which SQLite has by making the table again: it
+	// keeps the check of the others, the next id and what points at a device.
+	write(t, s, func(tx *sql.Tx) error {
+		for _, kind := range []string{"ups", "cooling"} {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO devices (name, kind, created_at, updated_at) VALUES (?, ?, 1, 2)", "new-"+kind, kind); err != nil {
+				return fmt.Errorf("%s: %w", kind, err)
+			}
+		}
+		return nil
+	})
+	var bad error
+	_ = s.Write(ctx, func(tx *sql.Tx) error {
+		_, bad = tx.ExecContext(ctx, "INSERT INTO devices (name, kind, created_at, updated_at) VALUES ('odd', 'toaster', 1, 2)")
+		return bad
+	})
+	if bad == nil {
+		t.Error("a kind that is none was taken")
+	}
+	// PostgreSQL's sequence is not moved by rows written with ids of their own, as above, and its
+	// table is changed in place: there the next id says nothing of the change.
+	var least int64
+	if err := s.Read().QueryRowContext(ctx, "SELECT min(id) FROM devices WHERE name LIKE 'new-%'").Scan(&least); err != nil || s.kind != Postgres && least <= 11 {
+		t.Errorf("the first new device has id %d, %v", least, err)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id = 9")
+		return err
+	})
+	var facts int
+	if err := s.Read().QueryRowContext(ctx, "SELECT count(*) FROM facts").Scan(&facts); err != nil || facts != 0 {
+		t.Errorf("%d facts of a deleted device, %v", facts, err)
+	}
 }
 
 // MySQL keeps each statement of a migration as it comes. One that was cut off after the last of them,

@@ -137,6 +137,22 @@ func TestCheck(t *testing.T) {
 		{"a certificate that has run out", with(in("tls.certificates", `[{"endpoint":"*:443","issued":"2026-01-01T00:00:00Z","expires":"2027-01-01T00:00:00Z"}]`), at("2027-01-01T00:00:00Z")), "warning certificate *:443 (expired)"},
 		{"a certificate made for a week", with(in("tls.certificates", `[{"endpoint":"*:443","issued":"2026-12-01T00:00:00Z","expires":"2026-12-07T00:00:00Z"}]`), at("2026-12-04T00:00:00Z")), ""},
 		{"a clock far off", in("time.offset_seconds", `-3.5`, "time.synchronized", `false`), "warning clock -4"},
+		{"a UPS on its battery", in("ups.on_battery", `true`, "ups.battery_status", `"normal"`, "ups.charge_pct", `81`, "ups.runtime_seconds", `1260`), "warning power.on_battery 1260"},
+		{"a UPS on its battery, which is low", in("ups.on_battery", `true`, "ups.battery_status", `"low"`, "ups.charge_pct", `12`, "ups.runtime_seconds", `180`),
+			"critical power.battery_low 12 (low); warning power.on_battery 180"},
+		{"a UPS whose battery is used up, back on the utility", in("ups.on_battery", `false`, "ups.battery_status", `"depleted"`), "critical power.battery_low (depleted)"},
+		{"a UPS that is well", in("ups.on_battery", `false`, "ups.battery_status", `"normal"`, "ups.charge_pct", `100`), ""},
+		{"a cooling unit with alarms and water under it", in("cooling.leak", `true`, "cooling.alarms", `[{"alarm":"Filter clogged","code":1101},{"alarm":"Water detected","code":1100}]`),
+			"critical leak.detected; warning cooling.alarm Filter clogged; warning cooling.alarm Water detected"},
+		{"a cooling unit that is dry", in("cooling.leak", `false`, "cooling.alarms", `[]`), ""},
+		{"leak detectors of a BMC", in("bmc.leaks", `[{"name":"Moisture Leak Detector","kind":"moisture","state":"warning","place":"Chassis Moisture Detector"},{"name":"Overflow","kind":"float_switch","state":"critical","place":""},{"name":"Tray","kind":"moisture","state":"ok","place":""},{"name":"Gone","kind":"moisture","state":"absent","place":""}]`),
+			"critical leak.detected Moisture Leak Detector (Chassis Moisture Detector); critical leak.detected Overflow"},
+		// A UPS that stopped answering on its battery is still on it, as far as anyone knows.
+		{"a UPS gone silent on its battery", with(in("ups.on_battery", `true`), func(i *Input) {
+			i.SNMP = &Run{"failed", "timeout"}
+			i.SNMPAnswered = true
+			i.Open = map[string]bool{Issue{Code: NoSNMP}.Key(): true}
+		}), "warning snmp (timeout); warning power.on_battery"},
 	} {
 		if got := say(Check(c.in)); got != c.want {
 			t.Errorf("%s: %s\n  want %s", c.name, got, c.want)
@@ -202,9 +218,14 @@ func TestWorst(t *testing.T) {
 // The store reads the facts in Facts and no others: a rule that reads one which is not there finds
 // nothing on a server, while its own test hands it the fact.
 func TestFactsAreTheOnesTheRulesRead(t *testing.T) {
-	src, err := os.ReadFile("health.go")
-	if err != nil {
-		t.Fatal(err)
+	// The rules of every file of the package.
+	var src []byte
+	for _, name := range []string{"health.go", "plant.go"} {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		src = append(src, b...)
 	}
 	read := map[string]bool{}
 	for _, m := range regexp.MustCompile(`c\.(?:rows|read)\("([a-z_.]+)"`).FindAllStringSubmatch(string(src), -1) {

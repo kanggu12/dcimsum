@@ -24,6 +24,7 @@ import { nameOf, rowsOf, wordPx } from "./Drawing";
 import { floorPicture } from "./floorPicture";
 import type { Hall, HallSlat, RGBA } from "./hall";
 import { OFF_HALF, type Look, type Slat } from "./paint";
+import { unitLine, type Unit } from "./plant";
 
 // Cam is where the plan is seen from: turned about the vertical by yaw, tipped from looking
 // straight down by pitch (degrees), zoomed, and moved by pan (pixels).
@@ -142,6 +143,7 @@ export function Plan3D({
   onOpen,
   onMenu,
   onNotes,
+  plant,
 }: {
   room: S["Room"];
   items: Item[];
@@ -174,8 +176,11 @@ export function Plan3D({
   onMenu: (x: number, y: number, key: string | null) => void;
   // onNotes says whether any rack's number is over the view, once it has come to rest.
   onNotes: (shown: boolean) => void;
+  // plant is the UPSes and cooling units that room objects stand for, by the objects' ids: what
+  // each says stands beside its name.
+  plant?: ReadonlyMap<number, Unit>;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   // The hall with light on it, on a canvas of its own under the other, where there is a graphics
@@ -783,7 +788,13 @@ export function Plan3D({
       // A top seen smaller than a few pixels is too far off for a name to belong to it.
       if (r.x1 - r.x0 < 10 || r.y1 - r.y0 < 4) continue;
       const look = i.rack ? looks.get(i.id) : undefined;
-      const g: Tag = { key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: nameOf(i, t), note: look?.note, tone: look?.noteTone, plate: look?.ring && look.mark ? look.mark : undefined, picked: selected.has(i.key), rack: !!i.rack };
+      // A UPS or a cooling unit that stands for a device has the short reading of it beside its
+      // name, in the colour of a warning or worse, as a rack has its number.
+      const unit = i.obj && plant?.get(i.obj.id);
+      const reading = unit ? unitLine(t, locale, unit) : undefined;
+      const note = look?.note ?? (reading?.short || undefined);
+      const tone = look?.noteTone ?? (reading?.level === "critical" ? "bad" : reading?.level === "warning" ? "warn" : undefined);
+      const g: Tag = { key: i.key, x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2, name: nameOf(i, t), note, tone, plate: look?.ring && look.mark ? look.mark : undefined, picked: selected.has(i.key), rack: !!i.rack };
       const { w, h } = sizeOf(g);
       // Out of the frame, or under the toolbar or the legend, it is not there to be named.
       if (g.x - w / 2 < left - 12 && g.y > top) continue;
@@ -854,9 +865,10 @@ export function Plan3D({
     // lensNow reads the view, whose every change makes still false first, and the room's size,
     // which another person may change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [still, solids, items, posOf, looks, selected, left, top, bottom, t, room.width_mm, room.depth_mm]);
+  }, [still, solids, items, posOf, looks, selected, left, top, bottom, t, locale, plant, room.width_mm, room.depth_mm]);
 
-  const noted = tags.some((g) => !!g.note);
+  // Only a rack's number is what the legend's line about numbers speaks of.
+  const noted = tags.some((g) => g.rack && !!g.note);
   useEffect(() => {
     if (still) onNotes(noted);
   }, [still, noted, onNotes]);

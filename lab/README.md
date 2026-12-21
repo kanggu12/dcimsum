@@ -45,14 +45,16 @@ Names resolve on the lab networks. All accounts are made up and only exist in th
 | `bmc-rf2` | mgmt | Redfish, HTTPS 8443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-liquid-cooled-server: Contoso 3500, serial 437XR1138R2, newer resources only |
 | `bmc-rf3` | internal | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | DMTF mockup public-catfish: CatfishManufacturer YellowCat1000, serial 2M220100SL, older resources only |
 | `bmc-ipmi1` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | OpenIPMI ipmi_sim: Lab Systems LS-1U-2, serial LSX24000117, 8 sensors, 7 events |
-| `bmc-rf4` | mgmt | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | The mockup of `bmc-rf1` with the serial LSX24000204, and takes orders |
+| `bmc-rf4` | mgmt | Redfish, HTTPS 443 | `labadmin` / `Lab-Redfish-Pass1` | The mockup of `bmc-rf1` with the serial LSX24000204 and two dry leak detectors, and takes orders |
 | `bmc-ipmi2` | mgmt | IPMI 2.0, UDP 623 | `labadmin` / `Lab-Ipmi-Pass1` | The simulator of `bmc-ipmi1`, and takes orders |
 | `sw1` | mgmt | SNMP, UDP 161 | below | A switch of 24 ports with PoE, serial LSX24000301, with two devices in its MAC table and one over LLDP |
 | `pdu1` | mgmt | SNMP, UDP 161 | below | An APC rack PDU of three phases, serial LSX24000302, with 8 outlets that are measured and switched |
+| `ups1` | mgmt | SNMP, UDP 161 | below | A UPS of three phases that answers UPS-MIB, on the utility with its battery full and 38 minutes left |
+| `cooling1` | mgmt | SNMP, UDP 161 | below | An APC in-row cooling unit, serial LSX24000303, running and dry, with one alarm |
 | `kvm1` | internal | VNC, TCP 5900 | password `Lab-Kvm-Pass1` (VNC keeps `Lab-Kvm-`) | A BMC's graphical console as plain VNC: a screen of 800 by 600 in one blue (#2f6f9f), reached through `jump` |
 | `slurm` | mgmt | SSH 22 | `ops` / `Lab-Slurm-Pass1`; `slurm` / `Lab-Slurm-Pass2` | A Slurm cluster in one container: `lab1` is idle, `lab2` drained, and `lab3` and `lab4` do not exist. `slurm` is the SlurmUser, which may drain and resume nodes |
 
-`sw1` and `pdu1` answer version 2c with the community `lab-community`, and version 3 to the user
+`sw1`, `pdu1`, `ups1` and `cooling1` answer version 2c with the community `lab-community`, and version 3 to the user
 `labreader`, signed with SHA-256 and `Lab-Snmp-Sign1` and encrypted with AES-128 and
 `Lab-Snmp-Encrypt1`. Turn SNMP on for a device and give it one of the names as its SNMP address.
 `pdu1` switches its outlets for the community `lab-write-community`, and for the user

@@ -3,7 +3,7 @@
 // in a rack is told from the next by its shape before its name is read, as in the room itself.
 // Nothing here is a reading: no port or disk is drawn as lit or failed, as a rack's list does not
 // know it. Only the outlets of a power strip are counted, where the record says how many there are.
-export type Kind = "server" | "switch" | "storage" | "pdu" | "patch_panel" | "other";
+export type Kind = "server" | "switch" | "storage" | "pdu" | "ups" | "cooling" | "patch_panel" | "other";
 
 // Art is two paths, so that a rack full of devices stays a light drawing: what is cut into the
 // plate, and the small raised parts on it (latches, handles).
@@ -85,6 +85,25 @@ export function frontOf(kind: string, u: number, w: number, h: number, o: { gpu?
         out.rim += s.rim;
       }
       return out;
+    }
+    case "ups": {
+      // The display at the left, as on the front of a UPS, and air over the rest.
+      const dw = Math.min(44, Math.round(w * 0.22));
+      return { cut: box(0, m, dw, ih) + vents(dw + 8, m, w - dw - 8, ih), rim: "" };
+    }
+    case "cooling": {
+      // Fans across the whole front, each with its hub.
+      const r = ih / 2;
+      const n = Math.max(1, Math.min(8, Math.floor((w + 6) / (ih + 6))));
+      const step = (w - 2 * r) / Math.max(1, n - 1);
+      let cut = "";
+      let rim = "";
+      for (let i = 0; i < n; i++) {
+        const cx = n === 1 ? w / 2 : r + i * step;
+        cut += ring(cx, m + r, r);
+        rim += ring(cx, m + r, Math.max(1, r * 0.3));
+      }
+      return { cut, rim };
     }
     case "pdu": {
       // Outlets in a row, as many as it is said to have.

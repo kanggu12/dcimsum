@@ -58,3 +58,32 @@ CREATE TABLE IF NOT EXISTS pdu_circuits (
   FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE,
   FOREIGN KEY (circuit_id) REFERENCES power_circuits (id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4 COLLATE {text};
+
+-- The two kinds of device more. The check of the column kind has a name that the server made up:
+-- MySQL calls it devices_chk_ and a number, and MariaDB keeps it with the column under the
+-- column's name. MariaDB drops it when the column is given again without it; on MySQL that changes
+-- nothing, and the old check is found by what it checks, the list of kinds without the new ones,
+-- and dropped by its name. The new check then has a name of the form used here. Every statement
+-- finds out what is there already, so that a migration cut off in between runs again.
+ALTER TABLE devices MODIFY kind VARCHAR(32) NOT NULL;
+
+SET @old_kind = (SELECT CONSTRAINT_NAME FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CHECK_CLAUSE LIKE '%patch_panel%' AND CHECK_CLAUSE NOT LIKE '%cooling%' LIMIT 1);
+
+SET @drop_kind = IF(@old_kind IS NULL, 'DO 0', CONCAT('ALTER TABLE devices DROP CONSTRAINT `', @old_kind, '`'));
+
+PREPARE drop_kind FROM @drop_kind;
+
+EXECUTE drop_kind;
+
+DEALLOCATE PREPARE drop_kind;
+
+SET @add_kind = IF(EXISTS (SELECT 1 FROM information_schema.CHECK_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'devices__kind'), 'DO 0', 'ALTER TABLE devices ADD CONSTRAINT devices__kind CHECK (kind IN (''server'', ''switch'', ''storage'', ''pdu'', ''patch_panel'', ''ups'', ''cooling'', ''other''))');
+
+PREPARE add_kind FROM @add_kind;
+
+EXECUTE add_kind;
+
+DEALLOCATE PREPARE add_kind;
+
+-- One statement, which is passed over when the column is there.
+ALTER TABLE room_objects ADD COLUMN device_id BIGINT, ADD CONSTRAINT room_objects__device_id FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE SET NULL;

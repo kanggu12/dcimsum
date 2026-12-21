@@ -145,8 +145,8 @@ func fillPanels(ctx context.Context, q querier, list []model.PowerPanel) error {
 	return nil
 }
 
-// checkPanel says which of the rows a panel points at are not there.
-func checkPanel(ctx context.Context, tx *sql.Tx, in *model.PowerPanelInput) error {
+// checkPowerPanel says which of the rows a panel points at are not there.
+func checkPowerPanel(ctx context.Context, tx *sql.Tx, in *model.PowerPanelInput) error {
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func checkPanel(ctx context.Context, tx *sql.Tx, in *model.PowerPanelInput) erro
 
 // CreatePowerPanel adds a panel.
 func (s *Store) CreatePowerPanel(ctx context.Context, tx *sql.Tx, in *model.PowerPanelInput) (int64, error) {
-	if err := checkPanel(ctx, tx, in); err != nil {
+	if err := checkPowerPanel(ctx, tx, in); err != nil {
 		return 0, err
 	}
 	return insertRow(ctx, tx, "power_panels", in)
@@ -163,7 +163,7 @@ func (s *Store) CreatePowerPanel(ctx context.Context, tx *sql.Tx, in *model.Powe
 
 // UpdatePowerPanel replaces a panel if it is still at version.
 func (s *Store) UpdatePowerPanel(ctx context.Context, tx *sql.Tx, id, version int64, in *model.PowerPanelInput) error {
-	if err := checkPanel(ctx, tx, in); err != nil {
+	if err := checkPowerPanel(ctx, tx, in); err != nil {
 		return err
 	}
 	return updateRow(ctx, tx, "power_panels", id, version, in, func() (any, error) { return s.GetPowerPanel(ctx, tx, id) })

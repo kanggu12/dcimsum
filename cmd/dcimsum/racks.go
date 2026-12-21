@@ -604,7 +604,7 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	bays := fs.Int64("bays", 1, "how many stand side by side in the same units, as the nodes of a chassis")
 	face := fs.String("face", "front", "front or rear")
 	half := fs.Bool("half-depth", false, "they leave the other face of their units free")
-	kind := fs.String("kind", "server", "server, switch, storage, pdu, patch_panel or other")
+	kind := fs.String("kind", "server", "server, switch, storage, pdu, patch_panel, ups, cooling or other")
 	pairs := fs.Int64("pairs", 0, "the paired ports of each patch panel: front port N is joined to rear port N")
 	status := fs.String("status", "planned", "active, planned, staged, offline, decommissioning or failed")
 	maker := fs.String("manufacturer", "", "who makes them")

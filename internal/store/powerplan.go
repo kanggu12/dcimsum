@@ -640,14 +640,22 @@ func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64)
 		}
 	}
 	out := &model.PowerChain{Nodes: []model.PowerNode{}, Racks: []model.RackPower{}}
+	// The sources whose UPS is a device, by where they are in the list.
+	ups := map[int]int64{}
 	for _, p := range pl.parts {
 		if !keep[p] {
 			continue
+		}
+		if p.level == "source" && p.device != 0 {
+			ups[len(out.Nodes)] = p.device
 		}
 		out.Nodes = append(out.Nodes, p.node())
 		if p.level == "pdu" && p.parent == nil {
 			out.Unplugged++
 		}
+	}
+	if err := sourceUPS(ctx, q, out.Nodes, ups); err != nil {
+		return nil, err
 	}
 	for _, u := range pl.order {
 		if !all && !(rackID != 0 && u.rackID != nil && *u.rackID == rackID || roomID != 0 && u.roomID != nil && *u.roomID == roomID) {

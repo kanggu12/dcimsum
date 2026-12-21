@@ -88,6 +88,8 @@ var synopsis = map[string]string{
 	"dcimsum power-chain set":      "source|panel|circuit NAME",
 	"dcimsum power-chain remove":   "source|panel|circuit NAME",
 	"dcimsum power-chain plug":     "PDU CIRCUIT | PDU --out",
+	"dcimsum power-chain units":    "",
+	"dcimsum power-chain tie":      "OBJECT DEVICE | OBJECT --none",
 	"dcimsum alerts test":          "CHANNEL",
 	"dcimsum alerts log":           "[CHANNEL]",
 	"dcimsum alerts resend":        "ID",

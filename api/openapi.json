@@ -278,6 +278,8 @@
               "storage",
               "pdu",
               "patch_panel",
+              "ups",
+              "cooling",
               "other"
             ],
             "type": "string"
@@ -2824,6 +2826,85 @@
         ],
         "type": "object"
       },
+      "CoolingState": {
+        "additionalProperties": false,
+        "properties": {
+          "alarms": {
+            "description": "The alarms it has now.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "at": {
+            "description": "When it said so; null when it does not answer.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "fan_pct": {
+            "description": "How fast its fans turn, in percent.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "inlet_c": {
+            "description": "The air in front of the racks, at its own sensor.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "leak": {
+            "description": "Whether its leak sensor finds water; null when it has none.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "mode": {
+            "description": "on, idle or standby; empty when it does not say.",
+            "type": "string"
+          },
+          "output_w": {
+            "description": "How much heat it takes away, in watts.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "return_c": {
+            "description": "The air it takes back.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "supply_c": {
+            "description": "The air it gives, in degrees Celsius.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "supply_c",
+          "return_c",
+          "inlet_c",
+          "fan_pct",
+          "output_w",
+          "leak",
+          "alarms",
+          "at"
+        ],
+        "type": "object"
+      },
       "CopyInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -3392,6 +3473,8 @@
               "storage",
               "pdu",
               "patch_panel",
+              "ups",
+              "cooling",
               "other"
             ],
             "type": "string"
@@ -3810,6 +3893,8 @@
               "storage",
               "pdu",
               "patch_panel",
+              "ups",
+              "cooling",
               "other"
             ],
             "type": "string"
@@ -6018,6 +6103,12 @@
             "description": "Always dcimsum.",
             "type": "string"
           },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ImportModel"
+            },
+            "type": "array"
+          },
           "power_circuits": {
             "items": {
               "$ref": "#/components/schemas/ImportPowerCircuit"
@@ -6703,6 +6794,10 @@
           "d_mm": {
             "format": "int64",
             "type": "integer"
+          },
+          "device": {
+            "description": "For a cooling unit or a UPS: the name of the device it stands for, of the same kind.",
+            "type": "string"
           },
           "kind": {
             "type": "string"
@@ -7768,6 +7863,8 @@
               "storage",
               "pdu",
               "patch_panel",
+              "ups",
+              "cooling",
               "other"
             ],
             "type": "string"
@@ -10459,6 +10556,46 @@
         ],
         "type": "object"
       },
+      "PagePowerClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PowerClusterNode"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PagePowerOutlet": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PowerOutlet"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PagePowerPanel": {
         "additionalProperties": false,
         "properties": {
@@ -10485,6 +10622,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/PowerSource"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PagePowerStep": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PowerStep"
             },
             "type": "array"
           },
@@ -11192,6 +11349,104 @@
         ],
         "type": "object"
       },
+      "PlantList": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlantUnit"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "PlantUnit": {
+        "additionalProperties": false,
+        "properties": {
+          "cooling": {
+            "$ref": "#/components/schemas/CoolingState",
+            "description": "What it says, for a cooling unit."
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "health": {
+            "description": "The worst of its open faults.",
+            "enum": [
+              "ok",
+              "warning",
+              "critical",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "ups",
+              "cooling"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "objects": {
+            "description": "The room objects that stand for it on the plan.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room_id": {
+            "description": "The room of its rack, or of the room object that stands for it on the plan.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sources": {
+            "description": "The power sources it is the UPS of.",
+            "items": {
+              "$ref": "#/components/schemas/PowerRef"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "Its recorded status.",
+            "type": "string"
+          },
+          "ups": {
+            "$ref": "#/components/schemas/UPSState",
+            "description": "What it says, for a UPS."
+          }
+        },
+        "required": [
+          "device_id",
+          "name",
+          "kind",
+          "status",
+          "room_id",
+          "rack_id",
+          "objects",
+          "sources",
+          "health"
+        ],
+        "type": "object"
+      },
       "PortPair": {
         "additionalProperties": false,
         "properties": {
@@ -11361,150 +11616,6 @@
           "drain",
           "drain_wait",
           "put_back"
-        ],
-        "type": "object"
-      },
-      "PowerNode": {
-        "additionalProperties": false,
-        "properties": {
-          "answered_at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "can_drain": {
-            "description": "The cluster lets dcimsum take its nodes out of work before their devices are switched off.",
-            "type": "boolean"
-          },
-          "cluster": {
-            "type": "string"
-          },
-          "cluster_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "device_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "jobs": {
-            "description": "For slurm: the jobs that run on it; null when the account may not see them.",
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "kind": {
-            "enum": [
-              "kubernetes",
-              "slurm"
-            ],
-            "type": "string"
-          },
-          "node": {
-            "type": "string"
-          },
-          "ours": {
-            "description": "dcimsum took it out of work, and may put it back.",
-            "type": "boolean"
-          },
-          "out_of_work": {
-            "description": "It takes no new work: drained, or cordoned.",
-            "type": "boolean"
-          },
-          "pods": {
-            "description": "For kubernetes: the pods on it that have not ended; null when the token may not list them.",
-            "format": "int64",
-            "type": [
-              "integer",
-              "null"
-            ]
-          },
-          "says": {
-            "description": "The state in the cluster's own words.",
-            "type": "string"
-          },
-          "stale": {
-            "description": "The cluster did not answer the last time, so this is how the node was at answered_at.",
-            "type": "boolean"
-          },
-          "state": {
-            "enum": [
-              "ready",
-              "drained",
-              "down",
-              "unknown",
-              "firing"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "device_id",
-          "cluster_id",
-          "cluster",
-          "kind",
-          "node",
-          "state",
-          "says",
-          "out_of_work",
-          "ours",
-          "can_drain",
-          "answered_at",
-          "stale"
-        ],
-        "type": "object"
-      },
-      "PowerOutlet": {
-        "additionalProperties": false,
-        "properties": {
-          "device_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "device_name": {
-            "type": "string"
-          },
-          "device_port": {
-            "description": "The device's power inlet that the cable goes to.",
-            "type": "string"
-          },
-          "outlet": {
-            "description": "The outlet, as the PDU's port is named.",
-            "type": "string"
-          },
-          "pdu_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "pdu_name": {
-            "type": "string"
-          },
-          "state": {
-            "description": "Whether the PDU had the outlet on when it was last read; left out when it does not say, or no longer answers.",
-            "enum": [
-              "on",
-              "off"
-            ],
-            "type": "string"
-          },
-          "switchable": {
-            "description": "dcimsum can switch it: the PDU has SNMP turned on and a credential for switching outlets (snmp_write).",
-            "type": "boolean"
-          },
-          "why": {
-            "description": "Why it cannot be switched.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "device_id",
-          "device_name",
-          "device_port",
-          "pdu_id",
-          "pdu_name",
-          "outlet",
-          "switchable"
         ],
         "type": "object"
       },
@@ -11702,6 +11813,97 @@
           "name",
           "volts",
           "amps"
+        ],
+        "type": "object"
+      },
+      "PowerClusterNode": {
+        "additionalProperties": false,
+        "properties": {
+          "answered_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "can_drain": {
+            "description": "The cluster lets dcimsum take its nodes out of work before their devices are switched off.",
+            "type": "boolean"
+          },
+          "cluster": {
+            "type": "string"
+          },
+          "cluster_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "jobs": {
+            "description": "For slurm: the jobs that run on it; null when the account may not see them.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kind": {
+            "enum": [
+              "kubernetes",
+              "slurm"
+            ],
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          },
+          "ours": {
+            "description": "dcimsum took it out of work, and may put it back.",
+            "type": "boolean"
+          },
+          "out_of_work": {
+            "description": "It takes no new work: drained, or cordoned.",
+            "type": "boolean"
+          },
+          "pods": {
+            "description": "For kubernetes: the pods on it that have not ended; null when the token may not list them.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "says": {
+            "description": "The state in the cluster's own words.",
+            "type": "string"
+          },
+          "stale": {
+            "description": "The cluster did not answer the last time, so this is how the node was at answered_at.",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "drained",
+              "down",
+              "unknown",
+              "firing"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "cluster_id",
+          "cluster",
+          "kind",
+          "node",
+          "state",
+          "says",
+          "out_of_work",
+          "ours",
+          "can_drain",
+          "answered_at",
+          "stale"
         ],
         "type": "object"
       },
@@ -11957,6 +12159,59 @@
           "worst_w",
           "room_id",
           "rack_id"
+        ],
+        "type": "object"
+      },
+      "PowerOutlet": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "device_port": {
+            "description": "The device's power inlet that the cable goes to.",
+            "type": "string"
+          },
+          "outlet": {
+            "description": "The outlet, as the PDU's port is named.",
+            "type": "string"
+          },
+          "pdu_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "pdu_name": {
+            "type": "string"
+          },
+          "state": {
+            "description": "Whether the PDU had the outlet on when it was last read; left out when it does not say, or no longer answers.",
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "switchable": {
+            "description": "dcimsum can switch it: the PDU has SNMP turned on and a credential for switching outlets (snmp_write).",
+            "type": "boolean"
+          },
+          "why": {
+            "description": "Why it cannot be switched.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "device_name",
+          "device_port",
+          "pdu_id",
+          "pdu_name",
+          "outlet",
+          "switchable"
         ],
         "type": "object"
       },
@@ -13738,6 +13993,23 @@
         ],
         "type": "object"
       },
+      "RackRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "RackStats": {
         "additionalProperties": false,
         "properties": {
@@ -14152,6 +14424,15 @@
             "minimum": 1,
             "type": "integer"
           },
+          "device_id": {
+            "description": "For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "id": {
             "format": "int64",
             "type": "integer"
@@ -14260,6 +14541,15 @@
             "maximum": 1000000,
             "minimum": 1,
             "type": "integer"
+          },
+          "device_id": {
+            "description": "For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it.",
+            "format": "int64",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "kind": {
             "description": "tile is a perforated floor tile, tray a cable tray overhead, panel a distribution panel, fan an air circulator; an arrow points along x before it is turned.",
@@ -16298,6 +16588,108 @@
         "required": [
           "token",
           "text"
+        ],
+        "type": "object"
+      },
+      "Trace": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "description": "Why the way stops at its end, in the same words.",
+            "enum": [
+              "device",
+              "open",
+              "loose",
+              "unpaired",
+              "loop"
+            ],
+            "type": "string"
+          },
+          "hops": {
+            "description": "The cables in order. The first one's from is where the way starts, and the last one's to is where it ends.",
+            "items": {
+              "$ref": "#/components/schemas/TraceHop"
+            },
+            "type": "array"
+          },
+          "length_m": {
+            "description": "The cables' lengths added up; left out when one of them has none on record.",
+            "format": "double",
+            "type": "number"
+          },
+          "start": {
+            "description": "Why the way stops at its start: device (a device's port), open (the cable's other end is not on record), loose (the paired port of a patch panel has no cable), unpaired (a patch panel whose ports are not paired) or loop (a cable the way went through already).",
+            "enum": [
+              "device",
+              "open",
+              "loose",
+              "unpaired",
+              "loop"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "hops",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "TraceHop": {
+        "additionalProperties": false,
+        "properties": {
+          "cable": {
+            "$ref": "#/components/schemas/TracedCable"
+          },
+          "from": {
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The near end; left out when it is not on record, which is only at the start of a way open at both ends."
+          },
+          "to": {
+            "$ref": "#/components/schemas/CableEnd",
+            "description": "The far end; left out when it is not on record."
+          }
+        },
+        "required": [
+          "cable"
+        ],
+        "type": "object"
+      },
+      "TracedCable": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "length_m": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "status",
+          "label",
+          "color",
+          "length_m"
         ],
         "type": "object"
       },
@@ -21438,11 +21830,13 @@
                   "storage",
                   "pdu",
                   "patch_panel",
+                  "ups",
+                  "cooling",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 6,
+              "maxItems": 8,
               "type": [
                 "array",
                 "null"
@@ -22087,11 +22481,13 @@
                   "storage",
                   "pdu",
                   "patch_panel",
+                  "ups",
+                  "cooling",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 6,
+              "maxItems": 8,
               "type": [
                 "array",
                 "null"
@@ -24488,11 +24884,13 @@
                   "storage",
                   "pdu",
                   "patch_panel",
+                  "ups",
+                  "cooling",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 6,
+              "maxItems": 8,
               "type": [
                 "array",
                 "null"
@@ -24846,11 +25244,13 @@
                   "storage",
                   "pdu",
                   "patch_panel",
+                  "ups",
+                  "cooling",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 6,
+              "maxItems": 8,
               "type": [
                 "array",
                 "null"
@@ -28533,6 +28933,60 @@
         ]
       }
     },
+    "/plant": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listPlant",
+        "parameters": [
+          {
+            "description": "Only those in this room: in its racks, or standing for a room object of it.",
+            "explode": false,
+            "in": "query",
+            "name": "room_id",
+            "schema": {
+              "description": "Only those in this room: in its racks, or standing for a room object of it.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlantList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The UPSes and the cooling units, with what each says of itself while it answers: on battery, charge and minutes left; the air it gives and takes back, its fans, a leak and its alarms",
+        "tags": [
+          "Power chain"
+        ]
+      }
+    },
     "/power": {
       "get": {
         "description": "Needs the viewer role.",
@@ -29109,6 +29563,106 @@
         ]
       }
     },
+    "/power/nodes": {
+      "post": {
+        "description": "Needs the viewer role. Changes nothing; it is the last reading of each cluster, which answered_at dates. can_drain is a cluster that lets dcimsum take the node out of work before an order switches the device off.",
+        "operationId": "listPowerNodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodesInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePowerClusterNode"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What the clusters say runs on devices: their nodes, the jobs and pods on them, and whether they take work",
+        "tags": [
+          "Power"
+        ]
+      }
+    },
+    "/power/outlets": {
+      "post": {
+        "description": "Needs the viewer role. Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why says what is missing.",
+        "operationId": "listPowerOutlets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NodesInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePowerOutlet"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The PDU outlets that the devices' power cables go to, and whether dcimsum can switch them",
+        "tags": [
+          "Power"
+        ]
+      }
+    },
     "/power/panels": {
       "get": {
         "description": "Needs the viewer role.",
@@ -29402,6 +29956,56 @@
         "summary": "Replace a power panel",
         "tags": [
           "Power chain"
+        ]
+      }
+    },
+    "/power/put-back": {
+      "post": {
+        "description": "Needs the operator role. Needs the role that the power.role setting names. Resumes a node in Slurm, or uncordons it in Kubernetes, when dcimsum drained or cordoned it; one that someone else took out of work is left as it is. The work is a job; GET /power/steps lists what became of each node.",
+        "operationId": "putBackNodes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutBackInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobStartedBody"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put the nodes of devices that dcimsum took out of work back into work",
+        "tags": [
+          "Power"
         ]
       }
     },
@@ -29734,6 +30338,78 @@
         "summary": "Replace a power source",
         "tags": [
           "Power chain"
+        ]
+      }
+    },
+    "/power/steps": {
+      "get": {
+        "description": "Needs the viewer role. Those of a job or an order as they happened, or the last 100 of a device. One of device_id, job_id and power_action_id is needed.",
+        "operationId": "listPowerSteps",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "job_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "power_action_id",
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePowerStep"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What orders did besides switching: the nodes they took out of work, the waits, and the nodes they put back",
+        "tags": [
+          "Power"
         ]
       }
     },

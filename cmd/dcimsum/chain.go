@@ -39,6 +39,10 @@ func chainCmd(args []string, stdout, stderr io.Writer) error {
 		return chainRemove(args, stdout, stderr)
 	case "plug":
 		return chainPlug(args, stdout, stderr)
+	case "units":
+		return chainUnits(args, stdout, stderr)
+	case "tie":
+		return chainTie(args, stdout, stderr)
 	}
 	return fmt.Errorf("power-chain has no %q (dcimsum power-chain -h lists what it does)", what)
 }

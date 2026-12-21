@@ -154,6 +154,7 @@ type posted struct {
 	Opened  int    `json:"opened_count"`
 	Ended   int    `json:"ended_count"`
 	Faults  []any  `json:"opened"`
+	Text    string `json:"text"`
 	headers http.Header
 }
 
@@ -207,6 +208,59 @@ func TestARackIsOneMessage(t *testing.T) {
 	b.read(true, ids...)
 	b.pass(10 * time.Minute)
 	if p := r.posts(t); len(p) != 3 || p[2].Opened != 0 || p[2].Ended != 40 {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// A UPS that goes on its battery and runs low, and a leak under a cooling unit, are told as soon as
+// they are read, and told over when the utility is back.
+func TestPlantFaultsAreTold(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	b.channel("ops", r.URL)
+	ctx := context.Background()
+	var ups, crah int64
+	b.write(func(tx *sql.Tx) (err error) {
+		for _, d := range []struct {
+			name, kind, address string
+			id                  *int64
+		}{{"ups-a", "ups", "192.0.2.41", &ups}, {"crah-1", "cooling", "192.0.2.43", &crah}} {
+			address := d.address
+			in := model.DeviceInput{Name: d.name, Kind: d.kind, Status: "active", Face: "front", Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin",
+				CollectEnabled: true, SNMPEnabled: true, SNMPAddress: &address, Tags: model.Tags{}}
+			if *d.id, err = b.st.CreateDevice(ctx, tx, &in, false); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	say := func(id int64, facts map[string]any) {
+		t.Helper()
+		b.write(func(tx *sql.Tx) error {
+			run, err := b.st.StartRun(ctx, tx, id, "snmp", "status", nil)
+			if err != nil {
+				return err
+			}
+			return b.st.FinishRun(ctx, tx, run, id, "snmp", &store.Observation{Facts: facts}, "ok", "", "", 10)
+		})
+	}
+	say(ups, map[string]any{"ups.on_battery": true, "ups.runtime_seconds": 1080.0, "ups.battery_status": "low", "ups.charge_pct": 18.0})
+	say(crah, map[string]any{"cooling.leak": true, "cooling.alarms": []any{}})
+	b.pass(time.Minute)
+	p := r.posts(t)
+	if len(p) != 1 || p[0].Opened != 3 {
+		t.Fatalf("%+v", p)
+	}
+	for _, w := range []string{"crah-1: Leak detected", "ups-a: UPS battery low, 18% charged", "ups-a: UPS on battery, 18 min left"} {
+		if !strings.Contains(p[0].Text, w) {
+			t.Errorf("%q not in\n%s", w, p[0].Text)
+		}
+	}
+	// The utility is back and the floor is dry.
+	say(ups, map[string]any{"ups.on_battery": false, "ups.runtime_seconds": 3600.0, "ups.battery_status": "normal", "ups.charge_pct": 22.0})
+	say(crah, map[string]any{"cooling.leak": false, "cooling.alarms": []any{}})
+	b.pass(10 * time.Minute)
+	if p := r.posts(t); len(p) != 2 || p[1].Ended != 3 {
 		t.Fatalf("%+v", p)
 	}
 }

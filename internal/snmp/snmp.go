@@ -131,9 +131,9 @@ func (rd *Reader) Knock(ctx context.Context, t collect.SNMPTarget) error {
 func (r *run) steps() []func() error {
 	often := []func() error{r.interfaces, r.traffic}
 	if r.t.Scope == collect.Status {
-		return append(often, r.sensors, r.pdu)
+		return append(often, r.sensors, r.pdu, r.ups, r.cooling)
 	}
-	return append(often, r.inventory, r.sensors, r.pdu, r.neighbors, r.vlans, r.poe, r.macs)
+	return append(often, r.inventory, r.sensors, r.pdu, r.ups, r.cooling, r.neighbors, r.vlans, r.poe, r.macs)
 }
 
 // miss notes why a fact is not there. A table the device does not have is no trouble.

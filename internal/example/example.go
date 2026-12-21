@@ -170,8 +170,8 @@ func (w *World) Covers(ctx context.Context, d *model.Device) bool {
 
 // Answers is Covers without asking who made the device, for the moment it is made.
 func Answers(d *model.Device) bool {
-	// A PDU says something over SNMP only.
-	if d.Kind != "server" && d.Kind != "storage" && d.Kind != "switch" && (d.Kind != "pdu" || !d.SNMPEnabled) {
+	// A PDU, a UPS and a cooling unit say something over SNMP only.
+	if d.Kind != "server" && d.Kind != "storage" && d.Kind != "switch" && (!snmpOnly(d.Kind) || !d.SNMPEnabled) {
 		return false
 	}
 	any := false
@@ -211,7 +211,7 @@ func noAnswer(address *string) string {
 // Read is what a machine says over SSH, through its BMC or over SNMP at a time.
 func (w *World) Read(d *model.Device, source string, scope collect.Scope, at time.Time) (*collect.Result, error) {
 	m := w.machineAt(d, at)
-	if source != collect.SourceBMC && m.silent() || source != collect.SourceSNMP && m.kind == "pdu" {
+	if source != collect.SourceBMC && m.silent() || source != collect.SourceSNMP && snmpOnly(m.kind) {
 		return nil, collect.Errorf(collect.Unreachable, "%s: %s", source, noAnswer(d.HostIP))
 	}
 	if source == collect.SourceBMC && m.bmcAway {
@@ -308,7 +308,7 @@ func (m machine) silent() bool { return m.isOff || m.hangs || m.starting }
 // machine is what a device of the example is made of.
 type machine struct {
 	name string
-	// kind is compute, gpu, storage, switch or pdu.
+	// kind is compute, gpu, storage, switch, pdu, ups or cooling.
 	kind string
 	seed uint64
 	// The sizes the readings are shares of.
@@ -335,8 +335,8 @@ func machineOf(name, kind, modelName string) machine {
 	switch {
 	case kind == "switch":
 		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "switch", 4, 16*gib, 1, 140, 190
-	case kind == "pdu":
-		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "pdu", 0, 0, 0, 0, 0
+	case snmpOnly(kind):
+		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = kind, 0, 0, 0, 0, 0
 	case kind == "storage":
 		m.kind, m.cores, m.memory, m.drives, m.idleWatts, m.fullWatts = "storage", 32, 256*gib, 24, 380, 620
 	case strings.HasSuffix(modelName, "G"):

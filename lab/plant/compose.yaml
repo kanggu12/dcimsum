@@ -1,0 +1,42 @@
+# The UPS and the cooling unit of the lab, over SNMP. lab/README.md lists them with their
+# addresses and accounts, which are those of lab/snmp.
+#
+#   ups1       a UPS of three phases that answers UPS-MIB (RFC 1628), on the utility, its battery
+#              full, 38 minutes left
+#   cooling1   an APC in-row cooling unit (PowerNet-MIB), running and dry, with one alarm
+
+networks:
+  mgmt:
+    name: dcimsum-lab-mgmt
+    external: true
+
+# Lab-only and made up, the same as lab/snmp's.
+x-snmp-env: &snmp-env
+  LAB_COMMUNITY: lab-community
+  LAB_USER: labreader
+  LAB_AUTH_PASSWORD: Lab-Snmp-Sign1
+  LAB_PRIV_PASSWORD: Lab-Snmp-Encrypt1
+
+x-plant-build: &plant-build
+  context: .
+  additional_contexts:
+    agent: ../../internal/snmp/agent
+
+services:
+  ups1:
+    build: *plant-build
+    image: dcimsum-lab-plant
+    hostname: ups1
+    environment:
+      <<: *snmp-env
+      LAB_DEVICE: ups1
+    networks: [mgmt]
+
+  cooling1:
+    build: *plant-build
+    image: dcimsum-lab-plant
+    hostname: cooling1
+    environment:
+      <<: *snmp-env
+      LAB_DEVICE: cooling1
+    networks: [mgmt]

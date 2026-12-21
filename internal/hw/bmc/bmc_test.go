@@ -140,7 +140,7 @@ func TestFinish(t *testing.T) {
 	// A reason for a fact outside the scope means nothing to a status run.
 	r.Missing["bmc.sel"] = "error"
 	Finish(r, collect.Status)
-	want := map[string]string{"bmc.sensors": "error", "bmc.power_watts": "unsupported", "bmc.inlet_temp_c": "unsupported", "bmc.health": "unsupported"}
+	want := map[string]string{"bmc.sensors": "error", "bmc.power_watts": "unsupported", "bmc.inlet_temp_c": "unsupported", "bmc.health": "unsupported", "bmc.leaks": "unsupported"}
 	if len(r.Missing) != len(want) {
 		t.Errorf("missing %v, want %v", r.Missing, want)
 	}

@@ -452,6 +452,7 @@ func TestNetBoxWords(t *testing.T) {
 	for want, slugs := range map[string][]string{
 		"switch": {"tor-switch", "core-switch", "router"}, "pdu": {"pdu"}, "patch_panel": {"patch-panel"},
 		"storage": {"nas", "storage-array"}, "server": {"application-server", "sandbox", ""},
+		"ups": {"ups", "rack-ups"}, "cooling": {"crah", "in-row-cooling", "cdu"},
 	} {
 		for _, s := range slugs {
 			if got := guessKind(s, "c9200-48p"); got != want {

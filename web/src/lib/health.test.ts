@@ -49,5 +49,23 @@ describe("faults in words", () => {
     expect(faultLine(t, "en", fault({ code: "power.failover_over", subject: "pdu-b", value: 120, unit: "percent", detail: "UPS-A" }))).toBe(`${words["issue.power.failover_over"]}: pdu-b 120% when UPS-A fails`);
     expect(faultLine(t, "en", fault({ code: "power.single_source", subject: "pdu-a", value: 2, detail: "pdu" }))).toBe(`${words["issue.power.single_source"]}: pdu-a all 2 cords through it`);
     expect(issuePath(7, fault({ code: "power.single_source", subject: "pdu-a" }))).toBe("/devices/7/hardware#feeds");
+    // A UPS says how long it has left on its battery, and how full that is.
+    expect(faultLine(t, "en", fault({ code: "power.on_battery", value: 1080, unit: "seconds" }))).toBe(`${words["issue.power.on_battery"]}: 18 min left`);
+    expect(faultLine(t, "en", fault({ code: "power.on_battery" }))).toBe(words["issue.power.on_battery"]);
+    expect(faultLine(t, "en", fault({ code: "power.battery_low", detail: "depleted", value: 4, unit: "percent" }))).toBe(`${words["issue.power.battery_low"]}: depleted, 4% charged`);
+    expect(faultLine(t, "en", fault({ code: "power.battery_low", detail: "low" }))).toBe(words["issue.power.battery_low"]);
+  });
+  it("leads to the leak detector and the alarm of a cooling unit", () => {
+    const at = (p: string) => p.slice(p.indexOf("#"));
+    const leak = issuePath(7, fault({ code: "leak.detected", subject: "Overflow Float Switch", detail: "Reservoir" }));
+    expect(leak).toBe("/devices/7/bmc#leak.detected/Overflow%20Float%20Switch");
+    expect(rowAt(at(leak), "bmc.leaks", "name")?.({ name: "Overflow Float Switch" })).toBe(true);
+    expect(faultLine(t, "en", fault({ code: "leak.detected", subject: "Overflow Float Switch", detail: "Reservoir" }))).toBe(`${words["issue.leak.detected"]}: Overflow Float Switch Reservoir`);
+    // The unit's own sensor stands with what it says over SNMP.
+    expect(issuePath(7, fault({ code: "leak.detected" }), { snmp_enabled: true, bmc_address: "" })).toBe("/devices/7/hardware");
+    const alarm = issuePath(7, fault({ code: "cooling.alarm", subject: "Air filter clogged" }));
+    expect(alarm).toBe("/devices/7/hardware#cooling.alarm/Air%20filter%20clogged");
+    expect(rowAt(at(alarm), "cooling.alarms", "alarm")?.({ alarm: "Air filter clogged" })).toBe(true);
+    expect(rowAt(at(alarm), "bmc.leaks", "name")).toBeNull();
   });
 });

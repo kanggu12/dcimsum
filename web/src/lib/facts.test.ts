@@ -82,6 +82,10 @@ describe("table facts", () => {
     expect(cellText(row, columns[2]!, rowUnit, "en", en)).toBe("45 °C");
     expect(cellText({ name: "Fan1", value: 7200, unit: "RPM" }, columns[1]!, rowUnit, "en", en)).toBe("7,200 RPM");
   });
+  it("writes a number that names a thing as it is", () => {
+    // The code of a cooling unit's alarm, as APC's units give it.
+    expect(cellText({ alarm: "Air filter clogged", code: 1201 }, { key: "code", type: "integer" } as never, false, "en", en)).toBe("1201");
+  });
   it("compares two versions row by row on the identity column", () => {
     const before = [
       { name: "Inlet", value: 22 },
