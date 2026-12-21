@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/kanggu12/dcimsum/internal/kvm"
 )
 
 // openScreen is a graphical console as the server lists it.
@@ -30,7 +33,9 @@ type openScreen struct {
 }
 
 // screenCmd opens a device's graphical console and passes it to a VNC viewer on this machine: the
-// server signs in to the BMC, and the viewer connects to a port here without a password.
+// server signs in to the BMC, and the viewer connects to a port here with a password that holds for
+// this run only. Without one, anyone else who can reach the port, as another user of a shared jump
+// host, could connect first and have the console signed in with the BMC's account.
 func screenCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	l := newLook("screen", stdout, stderr)
 	openbmc := l.Bool("openbmc", false, "OpenBMC's KVM, a WebSocket at /kvm/0 of the BMC, in the place of plain VNC")
@@ -86,15 +91,20 @@ func screenCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer ln.Close()
+	// The password of this run, which the viewer is asked for.
+	password, err := screenPassword()
+	if err != nil {
+		return err
+	}
 	var got openScreen
 	if _, err := c.do(http.MethodPost, fmt.Sprintf("/devices/%d/kvm", dev), ask, &got); err != nil {
 		return err
 	}
-	fmt.Fprintf(stderr, "[%s: connect a VNC viewer to %s within a minute, without a password. Ctrl-C ends it.]\n", visible(got.Device), ln.Addr())
+	fmt.Fprintf(stderr, "[%s: connect a VNC viewer to %s within a minute, with the password %s. Ctrl-C ends it.]\n", visible(got.Device), ln.Addr(), password)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	// A viewer that does not come: the server ends the console after a minute, and so does this.
-	viewer, err := accept(ctx, ln, time.Minute)
+	viewer, err := acceptViewer(ctx, ln, time.Minute, password, stderr)
 	if err != nil {
 		c.do(http.MethodDelete, "/kvm/"+url.PathEscape(got.ID), nil, nil)
 		return err
@@ -106,6 +116,11 @@ func screenCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	}
 	defer stream.CloseNow()
 	conn := websocket.NetConn(ctx, stream, websocket.MessageBinary)
+	// The server's side asks for no password, as it signed in to the BMC itself; the viewer signed
+	// in here, and from its ClientInit on the two speak the same messages.
+	if err := kvm.SignIn(conn, ""); err != nil {
+		return err
+	}
 	done := make(chan struct{}, 2)
 	go func() { io.Copy(viewer, conn); done <- struct{}{} }()
 	go func() { io.Copy(conn, viewer); done <- struct{}{} }()
@@ -117,6 +132,47 @@ func screenCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	conn.Close()
 	fmt.Fprintf(stderr, "[%s: the graphical console ended.]\n", visible(got.Device))
 	return nil
+}
+
+// screenAlphabet are the letters of a password of one run: none that is read as another, as 0 and
+// o or 1 and l, and 32 of them, so that a byte's last five bits pick one evenly.
+const screenAlphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+
+// screenPassword is a password of chance for one run, of eight letters: VNC keeps no more.
+func screenPassword() (string, error) {
+	b := make([]byte, 8)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = screenAlphabet[b[i]&31]
+	}
+	return string(b), nil
+}
+
+// acceptViewer waits, at most wait, for a viewer that signs in with the password. One that gives
+// another, or none, is let go and said, and the next one is waited for.
+func acceptViewer(ctx context.Context, ln net.Listener, wait time.Duration, password string, stderr io.Writer) (net.Conn, error) {
+	end := time.Now().Add(wait)
+	for {
+		c, err := accept(ctx, ln, time.Until(end))
+		if err != nil {
+			return nil, err
+		}
+		// A viewer has some seconds to sign in, and cannot hold the port longer.
+		_ = c.SetDeadline(time.Now().Add(30 * time.Second))
+		err = kvm.Ask(c, password)
+		_ = c.SetDeadline(time.Time{})
+		if err == nil {
+			return c, nil
+		}
+		c.Close()
+		if errors.Is(err, kvm.ErrPassword) {
+			fmt.Fprintf(stderr, "[a viewer from %s gave a wrong password.]\n", c.RemoteAddr())
+		} else {
+			fmt.Fprintf(stderr, "[what connected from %s did not sign in: %v.]\n", c.RemoteAddr(), err)
+		}
+	}
 }
 
 // accept waits for one connection, at most wait.

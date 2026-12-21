@@ -8,6 +8,8 @@ package kvm
 
 import (
 	"crypto/des"
+	"crypto/rand"
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -158,6 +160,71 @@ func reason(r io.Reader) string {
 // lostErr is a connection that ended in the middle of the sign-in.
 func lostErr(err error) error {
 	return &collect.Error{Class: collect.Unreachable, Detail: "the BMC's VNC server closed the connection while signing in", Err: err}
+}
+
+// ErrPassword is a viewer that answered the challenge with another password.
+var ErrPassword = errors.New("the viewer gave another password")
+
+// Ask is a server's side of the sign-in that asks for a password with VNC's challenge (security type
+// 2, RFC 6143 7.2.2), which every VNC viewer speaks: dcimsum screen asks the viewer on this machine
+// for the password of one run, so that nobody else who can reach the port has the console. On
+// success the viewer's next message is its ClientInit; a wrong password is ErrPassword.
+func Ask(rw io.ReadWriter, password string) error {
+	if _, err := io.WriteString(rw, "RFB 003.008\n"); err != nil {
+		return err
+	}
+	var line [12]byte
+	if _, err := io.ReadFull(rw, line[:]); err != nil {
+		return err
+	}
+	m := version.FindSubmatch(line[:])
+	if m == nil {
+		return errors.New("what connected does not speak VNC")
+	}
+	minor := string(m[2])
+	if minor < "007" {
+		// A viewer of 3.3 is told the type.
+		if err := binary.Write(rw, binary.BigEndian, uint32(secVNC)); err != nil {
+			return err
+		}
+	} else {
+		if _, err := rw.Write([]byte{1, secVNC}); err != nil {
+			return err
+		}
+		var chosen [1]byte
+		if _, err := io.ReadFull(rw, chosen[:]); err != nil {
+			return err
+		}
+		if chosen[0] != secVNC {
+			return fmt.Errorf("the viewer chose the security type %d, which was not offered", chosen[0])
+		}
+	}
+	// A challenge of chance, so that an answer seen once is no good again.
+	var challenge [16]byte
+	if _, err := rand.Read(challenge[:]); err != nil {
+		return err
+	}
+	if _, err := rw.Write(challenge[:]); err != nil {
+		return err
+	}
+	got := make([]byte, 16)
+	if _, err := io.ReadFull(rw, got); err != nil {
+		return err
+	}
+	// In a time that does not tell how much of it was right.
+	if subtle.ConstantTimeCompare(got, answer(challenge, password)) != 1 {
+		if err := binary.Write(rw, binary.BigEndian, uint32(1)); err != nil {
+			return err
+		}
+		if minor >= "008" {
+			// Only 3.8 has a reason after a refusal.
+			why := "the password is wrong"
+			_ = binary.Write(rw, binary.BigEndian, uint32(len(why)))
+			_, _ = io.WriteString(rw, why)
+		}
+		return ErrPassword
+	}
+	return binary.Write(rw, binary.BigEndian, uint32(0))
 }
 
 // Offer is the browser's side of the sign-in: a server of version 3.8 that asks for no password,

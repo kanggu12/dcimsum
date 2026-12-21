@@ -125,6 +125,71 @@ func TestAnswer(t *testing.T) {
 	}
 }
 
+// A viewer is asked for the password with VNC's challenge, in its own version: the right one signs
+// in, another is refused and told so, and a viewer that wants no password is not let in.
+func TestAsk(t *testing.T) {
+	for _, v := range []string{"RFB 003.008\n", "RFB 003.007\n", "RFB 003.003\n"} {
+		for _, password := range []string{"k7mq2xpa", "wrong"} {
+			a, b := net.Pipe()
+			errs := make(chan error, 1)
+			go func() { errs <- Ask(a, "k7mq2xpa") }()
+			line := make([]byte, 12)
+			io.ReadFull(b, line)
+			b.Write([]byte(v))
+			if v == "RFB 003.003\n" {
+				var t32 uint32
+				binary.Read(b, binary.BigEndian, &t32)
+				if t32 != secVNC {
+					t.Errorf("%q: type %d", v, t32)
+				}
+			} else {
+				types := make([]byte, 2)
+				io.ReadFull(b, types)
+				if types[0] != 1 || types[1] != secVNC {
+					t.Errorf("%q: types %v", v, types)
+				}
+				b.Write([]byte{secVNC})
+			}
+			var challenge [16]byte
+			io.ReadFull(b, challenge[:])
+			b.Write(answer(challenge, password))
+			var result uint32
+			binary.Read(b, binary.BigEndian, &result)
+			why := ""
+			if result != 0 && v == "RFB 003.008\n" {
+				why = reason(b)
+			}
+			err := <-errs
+			if right := password == "k7mq2xpa"; right != (err == nil && result == 0) || !right && (err != ErrPassword || v == "RFB 003.008\n" && why != "the password is wrong") {
+				t.Errorf("%q with %q: result %d %q, %v", v, password, result, why, err)
+			}
+			a.Close()
+			b.Close()
+		}
+	}
+	// SignIn as the viewer: what dcimsum's own VNC client makes of it.
+	a, b := net.Pipe()
+	errs := make(chan error, 1)
+	go func() { errs <- Ask(a, "k7mq2xpa") }()
+	if err := SignIn(b, "k7mq2xpa"); err != nil || <-errs != nil {
+		t.Errorf("signing in: %v", err)
+	}
+	a.Close()
+	b.Close()
+	// A viewer that asks for no password.
+	a, b = net.Pipe()
+	go func() { errs <- Ask(a, "k7mq2xpa") }()
+	io.ReadFull(b, make([]byte, 12))
+	b.Write([]byte("RFB 003.008\n"))
+	io.ReadFull(b, make([]byte, 2))
+	b.Write([]byte{secNone})
+	if err := <-errs; err == nil {
+		t.Error("let in without a password")
+	}
+	a.Close()
+	b.Close()
+}
+
 // The browser is told that it needs no password, in its own version.
 func TestOffer(t *testing.T) {
 	for _, v := range []struct{ version, want string }{
