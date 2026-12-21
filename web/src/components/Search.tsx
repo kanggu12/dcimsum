@@ -2,7 +2,7 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, Tag, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -27,11 +27,13 @@ const pathOf = (f: Found) => (f.rack ? `/racks/${f.rack.id}` : `/devices/${f.dev
 const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "devices" }[s.kind]}/${s.id}`;
 const seenIcon = { device: Server, rack: Columns3, room: MapIcon } as const;
 
-// The sign of each page, by its address.
+// The sign of each page, by its address. Every page of the menu has one: a page without one
+// left the palette with nothing to draw, and it took the whole screen down.
 export const icons: Record<string, LucideIcon> = {
   "/": LayoutDashboard,
   "/plan": MapIcon,
   "/racks": Columns3,
+  "/power": Zap,
   "/photos": Images,
   "/devices": Server,
   "/issues": TriangleAlert,
