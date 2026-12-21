@@ -220,6 +220,12 @@ func (w *work) emptied(ctx context.Context, s *stepper, nodes []ClusterNode) err
 					s.step(ctx, model.StepWait, n.Target(), model.StepRefused, err.Error())
 					return &Error{Class: Refused, Detail: n.Target() + ": " + err.Error() + "; nothing was switched", Err: err}
 				}
+				if c := ClassOf(err); c == Permission || c == AuthFailed {
+					// A token that may cordon and not evict, or an account that may not list
+					// jobs, says the same until the time is up: an hour or a day for nothing.
+					s.step(ctx, model.StepWait, n.Target(), model.StepRefused, err.Error())
+					return &Error{Class: c, Detail: n.Target() + ": " + err.Error() + "; nothing was switched", Err: err}
+				}
 				lastErr = err
 				continue
 			}

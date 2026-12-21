@@ -199,6 +199,13 @@ func TestDrainFailuresSwitchNothing(t *testing.T) {
 		{"someone puts it back meanwhile", func(c *cluster) {
 			c.leftErr = Errorf(Refused, "it takes work again (IDLE): someone resumed it")
 		}, Refused, "wait hpc/cn1 refused", true},
+		// Asked again, these say the same until the time is up: the order fails at the first.
+		{"the token may not evict", func(c *cluster) {
+			c.leftErr = Errorf(Permission, "evicting a pod was answered with 403")
+		}, Permission, "wait hpc/cn1 refused", true},
+		{"the cluster refuses the credential", func(c *cluster) {
+			c.leftErr = Errorf(AuthFailed, "the token was refused (401)")
+		}, AuthFailed, "wait hpc/cn1 refused", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, c := drainEnv(t)
@@ -215,6 +222,10 @@ func TestDrainFailuresSwitchNothing(t *testing.T) {
 			got := e.steps(*a.JobID)
 			if !slices.Contains(got, tc.step) {
 				t.Errorf("steps %v", got)
+			}
+			// What asking again cannot change ends the wait at the first look.
+			if (tc.class == Permission || tc.class == AuthFailed) && tc.took && c.looks != 1 {
+				t.Errorf("looked %d times", c.looks)
 			}
 			// Taken out by this order, it goes back; one it never took is not touched.
 			if back := slices.Contains(got, "put_back hpc/cn1 done"); back != tc.took || c.out["cn1"] || tc.took != strings.Contains(a.ErrorDetail, "put back into work: hpc/cn1") {
