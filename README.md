@@ -81,7 +81,7 @@ Drag devices to other units, with the power and the space beside it.
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img alt="Devices that are not as recorded: a cable in another switch port, another serial, and on four GPU servers two InfiniBand links each with no cable recorded." src="docs/assets/screen-drift-dark.png" width="100%"><br>
+<img alt="Devices that are not as recorded: a cable in another switch port, another serial, and InfiniBand links of the GPU servers with no cable recorded." src="docs/assets/screen-drift-dark.png" width="100%"><br>
 <b>See where the record is wrong</b><br>
 The recorded value beside the collected one, taken over with a press.
 </td>
