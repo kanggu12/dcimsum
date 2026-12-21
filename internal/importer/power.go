@@ -141,8 +141,13 @@ func (a *applier) powerSources(d *Document) error {
 		in := model.PowerSourceInput{Name: s.Name, Kind: orStr(s.Kind, "ups"), Side: strings.TrimSpace(s.Side), RatedW: limit(s.RatedW), Description: s.Description}
 		if s.Device != "" {
 			id, err := a.deviceID("power_source", s.Name, "device", s.Device)
-			if err != nil || id == 0 {
+			if err != nil {
 				return err
+			}
+			// A device that is not there was noted as a problem by deviceID; the other sources go on,
+			// so that a dry run lists the problems of all of them and counts the rest.
+			if id == 0 {
+				continue
 			}
 			in.DeviceID = &id
 		}

@@ -138,10 +138,12 @@ func TestRemoveExampleChain(t *testing.T) {
 }
 
 // What the chain names has to be there: every name that leads nowhere is a problem, and nothing
-// is stored.
+// is stored. A source whose UPS is no device does not end the sources: one after it with a kind
+// that is none is a problem too, and the good ones are counted, as a dry run shows them.
 func TestPowerProblems(t *testing.T) {
 	s := openStore(t)
 	d := chain()
+	d.PowerSources = append([]PowerSource{{Name: "UPS-X", Device: "ghost"}}, append(d.PowerSources, PowerSource{Name: "UPS-Y", Kind: "battery"})...)
 	d.PowerPanels = append(d.PowerPanels, PowerPanel{Site: "North", Room: "Hall A", Name: "PP-C", Source: "UPS-Z"})
 	d.PowerCircuits = append(d.PowerCircuits,
 		PowerCircuit{Site: "North", Room: "Hall A", Panel: "PP-Z", Name: "Z-1", Volts: 230, Amps: 16},
@@ -160,11 +162,16 @@ func TestPowerProblems(t *testing.T) {
 	want := map[string]string{
 		"North/Hall A/PP-C source": "not_found", "North/Hall A/PP-Z/Z-1 panel": "not_found", "North/Hall A/PP-A/A-2 pdus": "not_found",
 		"North/Hall A/PP-A/A-3 circuit_id": "invalid", "North/Hall A/PP-A/A-4 amps": "invalid",
+		"UPS-X device": "not_found", "UPS-Y kind": "invalid",
 	}
 	for k, code := range want {
 		if got[k] != code {
 			t.Errorf("%s: %q, want %q in %s", k, got[k], code, asJSON(t, res.Problems))
 		}
+	}
+	// UPS-A and Utility, between the two that are refused.
+	if c := res.Counts["power_source"]; c == nil || c.Created != 2 {
+		t.Errorf("sources counted %s", asJSON(t, res.Counts))
 	}
 	if list, _ := s.ListPowerSources(context.Background(), s.Read()); len(list) != 0 {
 		t.Fatalf("stored with problems: %v", list)
