@@ -49,6 +49,18 @@ func loadExample(t *testing.T, s *store.Store) Env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Every thing it recorded has its version kept: one at 0 is read as never changed, and goes
+	// with the example whatever someone did to it. A kind the example gains and SealExampleItems
+	// has no table for is caught here.
+	items, err := s.ExampleItems(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Version == 0 {
+			t.Fatalf("the example's %s %d was recorded without its version", it.Entity, it.ID)
+		}
+	}
 	return e
 }
 
@@ -98,7 +110,8 @@ func TestRemoveUntouchedExample(t *testing.T) {
 // What someone made in and around the example, and an example device they took over, stop the
 // removal, each said, and nothing goes: a floor object drawn in an example room, an address set
 // aside for an example device, a credential of their own given to one, a rule for an example
-// room, and a device renamed and readdressed.
+// room, a device renamed and readdressed, a spare part taken out and a model given its end of
+// support.
 func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 	ctx := context.Background()
 	s := openStore(t)
@@ -156,6 +169,28 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		renamed = d.ID
 		return s.UpdateDevice(ctx, tx, d.ID, d.Version, &in, false)
 	})
+	// The spares page and the models are used for real: one power supply taken out for a device
+	// of their own, and the day the maker gave for the end of support written down.
+	var spare, kept int64
+	write(func(tx *sql.Tx) error {
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM spares WHERE name = 'Power supply 1600 W'").Scan(&spare); err != nil {
+			return err
+		}
+		if err := s.MoveSpare(ctx, tx, spare, -1, nil); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, "SELECT id FROM device_models WHERE model = 'EN-2400'").Scan(&kept); err != nil {
+			return err
+		}
+		m, err := s.GetStoredModel(ctx, tx, kept)
+		if err != nil {
+			return err
+		}
+		in := m.DeviceModelInput
+		day := "2030-01-31"
+		in.EndOfSupport = &day
+		return s.UpdateStoredModel(ctx, tx, kept, m.Version, &in)
+	})
 	res := removeExample(t, s, e)
 	if res.Applied {
 		t.Fatal("the example went with someone's own things")
@@ -169,6 +204,8 @@ func TestRemoveExampleKeepsWhatIsNotItsOwn(t *testing.T) {
 		{Entity: "device", Code: "in_use", Message: "credential mine for bmc"},
 		{Entity: "device", Key: "my-real-db01", Code: "changed"},
 		{Entity: "room", Key: "Hall A", Code: "in_use", Message: "credential rules name this room"},
+		{Entity: "spare", Key: "Power supply 1600 W", Code: "changed"},
+		{Entity: "device_model", Key: "EN-2400", Code: "changed"},
 	} {
 		found := false
 		for _, p := range res.Problems {

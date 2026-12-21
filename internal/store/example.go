@@ -17,13 +17,16 @@ type ExampleItem struct {
 }
 
 // exampleTables are the tables of the things an example creates, by the name an import gives
-// each kind.
+// each kind. A kind the example records and this has no table for keeps the version 0, which the
+// removal reads as never changed: a spare part someone took out would go with the example.
 var exampleTables = map[string]string{
 	"site": "sites", "room": "rooms", "room_object": "room_objects", "role": "device_roles",
 	"rack": "racks", "credential": "credentials", "access_path": "access_paths",
 	"credential_rule": "credential_rules", "device": "devices", "cable": "cables",
 	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters", "work_order": "work_orders",
 	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits",
+	// The models' days and the spare parts, so that one someone changed stays and is named.
+	"device_model": "device_models", "spare": "spares",
 }
 
 // AddExampleItem records one thing the example created, in the write that created it.

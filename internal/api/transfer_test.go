@@ -190,6 +190,18 @@ func TestRemoveExample(t *testing.T) {
 	if n := e.do(c, "/overview")["devices"].(float64); n < 100 {
 		t.Fatalf("looking deleted %v devices", n)
 	}
+	// Every thing it recorded has its version kept, also what the server adds to the file (its
+	// work orders): one at 0 is read as never changed, and goes with the example whatever someone
+	// did to it.
+	items, err := e.srv.store.ExampleItems(context.Background(), e.srv.store.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.Version == 0 {
+			t.Errorf("the example's %s %d was recorded without its version", it.Entity, it.ID)
+		}
+	}
 	// Its work orders: one for tomorrow, given to whoever loaded the example, and one done last
 	// week that changed nothing the records do not say already.
 	w := c.do("GET", "/work-orders", nil).want(t, 200)
