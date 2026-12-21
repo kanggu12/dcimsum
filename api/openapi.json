@@ -8422,6 +8422,309 @@
         ],
         "type": "object"
       },
+      "OpenDCIM": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "default": "basic",
+            "description": "key sends the user and the API key that openDCIM shows on the user's page, for an openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). basic sends the user name and password to the web server in front of it, for an openDCIM that leaves signing in to the web server, which is its default.",
+            "enum": [
+              "key",
+              "basic"
+            ],
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "has_secret": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "imported_at": {
+            "description": "When what it had was last taken in; null before the first time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "insecure_tls": {
+            "description": "Read an openDCIM whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The openDCIM's address, as its pages open: https://dcim.example.net or https://dcim.example.net/opendcim.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "user": {
+            "description": "The openDCIM user, who needs global read access.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "weights": {
+            "default": "lb",
+            "description": "The unit openDCIM's weights are in, as its configuration sets it: its API does not say.",
+            "enum": [
+              "lb",
+              "kg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "has_secret",
+          "imported_at",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "url",
+          "user"
+        ],
+        "type": "object"
+      },
+      "OpenDCIMImportOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "create_missing": {
+            "description": "Make the sites, rooms, racks and roles that things name but that neither openDCIM nor this installation has.",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "description": "Read openDCIM and work it all out, and store nothing: the answer says what would happen.",
+            "type": "boolean"
+          },
+          "mode": {
+            "default": "create",
+            "description": "create adds what is new and leaves what exists alone; update also changes what exists to what openDCIM has.",
+            "enum": [
+              "create",
+              "update"
+            ],
+            "type": "string"
+          },
+          "skip_problems": {
+            "description": "Leave out the openDCIM objects that cannot be carried over, and take in the rest. Without it, any such object stops the import.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OpenDCIMInput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "default": "basic",
+            "description": "key sends the user and the API key that openDCIM shows on the user's page, for an openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). basic sends the user name and password to the web server in front of it, for an openDCIM that leaves signing in to the web server, which is its default.",
+            "enum": [
+              "key",
+              "basic"
+            ],
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "insecure_tls": {
+            "description": "Read an openDCIM whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The user's API key with auth key, the password with basic. Left out of a change, the stored one stays.",
+            "maxLength": 1000,
+            "type": "string",
+            "writeOnly": true
+          },
+          "url": {
+            "description": "The openDCIM's address, as its pages open: https://dcim.example.net or https://dcim.example.net/opendcim.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "user": {
+            "description": "The openDCIM user, who needs global read access.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "weights": {
+            "default": "lb",
+            "description": "The unit openDCIM's weights are in, as its configuration sets it: its API does not say.",
+            "enum": [
+              "lb",
+              "kg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "user"
+        ],
+        "type": "object"
+      },
+      "OpenDCIMResult": {
+        "additionalProperties": false,
+        "properties": {
+          "left_out": {
+            "description": "With skip_problems, the openDCIM objects left out and why. Without it they are among result.problems, and stop the import.",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "description": "What was carried over with a change, such as a cabinet's units counted from the bottom, or what dcimsum keeps no record of, such as power panels.",
+            "items": {
+              "$ref": "#/components/schemas/ImportNote"
+            },
+            "type": "array"
+          },
+          "read": {
+            "additionalProperties": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "description": "How many objects of each kind openDCIM has: data_centers, zones, rows, cabinets, templates, devices, power_panels, ports, power_ports, connections, power_connections.",
+            "type": "object"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ImportResult"
+          }
+        },
+        "required": [
+          "read",
+          "left_out",
+          "notes",
+          "result"
+        ],
+        "type": "object"
+      },
+      "OpenDCIMTriedBody": {
+        "additionalProperties": false,
+        "properties": {
+          "data_centers": {
+            "description": "How many data centers the user can see.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "data_centers"
+        ],
+        "type": "object"
+      },
+      "OpenDCIMTryInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "default": "basic",
+            "description": "key sends the user and the API key that openDCIM shows on the user's page, for an openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). basic sends the user name and password to the web server in front of it, for an openDCIM that leaves signing in to the web server, which is its default.",
+            "enum": [
+              "key",
+              "basic"
+            ],
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, or that certificate itself, in PEM. Empty trusts the authorities this server's system trusts.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "id": {
+            "description": "The stored openDCIM these are the settings of: its key or password is used when none is sent, for the address, user and way of signing in it was given for.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "insecure_tls": {
+            "description": "Read an openDCIM whose TLS certificate cannot be verified, such as a self-signed one.",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The user's API key with auth key, the password with basic. Left out of a change, the stored one stays.",
+            "maxLength": 1000,
+            "type": "string",
+            "writeOnly": true
+          },
+          "url": {
+            "description": "The openDCIM's address, as its pages open: https://dcim.example.net or https://dcim.example.net/opendcim.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "user": {
+            "description": "The openDCIM user, who needs global read access.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "weights": {
+            "default": "lb",
+            "description": "The unit openDCIM's weights are in, as its configuration sets it: its API does not say.",
+            "enum": [
+              "lb",
+              "kg"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "user"
+        ],
+        "type": "object"
+      },
       "OpenInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -9391,6 +9694,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/NetBoxRun"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageOpenDCIM": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OpenDCIM"
             },
             "type": "array"
           },
@@ -23929,6 +24252,399 @@
           }
         ],
         "summary": "List the runs of a NetBox, the newest first",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/opendcims": {
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "listOpenDCIMs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOpenDCIM"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the openDCIMs that things are taken in from",
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role. The key or password is sealed, and no answer has it again.",
+        "operationId": "createOpenDCIM",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenDCIMInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDCIM"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Store an openDCIM to take things in from, with its user's API key or password",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/opendcims/try": {
+      "post": {
+        "description": "Needs the admin role. One request: it says whether the address, the way of signing in, the user and the key or password are right.",
+        "operationId": "tryOpenDCIM",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenDCIMTryInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDCIMTriedBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Sign in to an openDCIM with the settings sent and read its list of data centers; nothing is stored",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/opendcims/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteOpenDCIM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Forget an openDCIM and its key or password; what came from it stays",
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "get": {
+        "description": "Needs the admin role.",
+        "operationId": "getOpenDCIM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDCIM"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get an opendcim",
+        "tags": [
+          "Transfer"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role. The stored key or password goes only to the address, user and way of signing in it was given for: with another one it has to be sent again.",
+        "operationId": "updateOpenDCIM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenDCIMInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDCIM"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change an openDCIM; its key or password changes only when it is sent",
+        "tags": [
+          "Transfer"
+        ]
+      }
+    },
+    "/opendcims/{id}/import": {
+      "post": {
+        "description": "Needs the admin role. With dry_run it is the preview: everything is worked out and nothing is stored. Things are matched by name. Every problem is listed at once, and with any problem nothing is stored, unless skip_problems leaves those objects out.",
+        "operationId": "importOpenDCIM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenDCIMImportOptions"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenDCIMResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read a stored openDCIM and take in its data centers, cabinets, devices and connections",
         "tags": [
           "Transfer"
         ]

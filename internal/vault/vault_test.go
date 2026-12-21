@@ -131,6 +131,35 @@ func TestEmptyKeyFileIsMadeAnew(t *testing.T) {
 
 // What is sealed for an alert channel opens for that channel alone: not for another, and not for
 // the credential with the same number.
+// An openDCIM's key opens for that openDCIM only, and as nothing else.
+func TestOpenDCIMSecretRoundTrip(t *testing.T) {
+	v, err := Load(filepath.Join(t.TempDir(), "secret.key"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := v.SealOpenDCIM(3, "5e8d2c1f0a9b4c7d")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := v.OpenOpenDCIM(3, sealed); err != nil || got != "5e8d2c1f0a9b4c7d" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if _, err := v.OpenOpenDCIM(4, sealed); err == nil {
+		t.Error("opened for another openDCIM")
+	}
+	if _, err := v.OpenNetBox(3, sealed); err == nil {
+		t.Error("opened as a NetBox's token")
+	}
+	if token, err := v.SealNetBox(3, "x"); err != nil {
+		t.Fatal(err)
+	} else if _, err := v.OpenOpenDCIM(3, token); err == nil {
+		t.Error("a NetBox's token opened as an openDCIM's key")
+	}
+	if got, err := v.OpenOpenDCIM(3, nil); err != nil || got != "" {
+		t.Errorf("none at all: %q %v", got, err)
+	}
+}
+
 func TestChannelSecretRoundTrip(t *testing.T) {
 	v, err := Load(filepath.Join(t.TempDir(), "secret.key"), "")
 	if err != nil {

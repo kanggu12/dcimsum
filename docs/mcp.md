@@ -192,6 +192,10 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `list_netboxes` | admin | the NetBoxes that are followed, and how their last runs went |
 | `preview_netbox` | admin | what the next run would create, change, keep and refuse |
 | `run_netbox` | admin | reads one now and says what that did |
+| **openDCIM** | | |
+| `list_opendcims` | admin | the openDCIMs things are taken in from, and when each was last taken in |
+| `preview_opendcim` | admin | what taking one in would create, change and refuse, and what comes over with a change |
+| `import_opendcim` | admin | takes in an openDCIM's data centers, cabinets, devices and connections, and says what that did |
 | **The installation** | | |
 | `list_audit` | operator | who changed what, and when |
 | `list_users` | admin | the users and their roles |

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/importer/netboxtest"
+	"github.com/kanggu12/dcimsum/internal/importer/opendcimtest"
 	"github.com/kanggu12/dcimsum/internal/pretend"
 )
 
@@ -266,6 +267,18 @@ func TestTools(t *testing.T) {
 	do("api_search", obj{"query": "room picture"}, `"getRoomPicture"`)
 	do("api_describe", obj{"operation": "createDevice"}, `"position_u"`, `"role":"operator"`)
 	do("api_call", obj{"operation": "listSites"}, `"Example campus"`)
+
+	// An openDCIM, stored with its key. Last: its racks have the names of the example's.
+	od := opendcimtest.Serve(t, opendcimtest.APIKeys)
+	do("list_opendcims", nil, `"total":0`)
+	l.api("POST", "/opendcims", obj{"name": "North", "url": od.URL, "auth": "key", "user": opendcimtest.User, "secret": opendcimtest.Key})
+	do("list_opendcims", nil, `"name":"North"`, `"has_secret":true`)
+	do("preview_opendcim", nil, `"opendcim":"North"`, `"would"`, `"applied":false`, `"problems_total":1`, `NRTH-R660-01 (id 14)`, `"devices":19`)
+	do("import_opendcim", obj{"opendcim": "north", "skip_problems": true}, `"did"`, `"applied":true`, `"left_out_total":1`, `"notes_total":11`)
+	do("get_device", obj{"device": "NRTH-SW01"}, `"rack_name":"A01"`)
+	l.fails(admin, "import_opendcim", obj{"opendcim": "other"}, "There is no stored openDCIM")
+	l.fails(operator, "list_opendcims", nil, `"status":403`)
+	l.fails(operator, "import_opendcim", nil, `"status":403`)
 
 	for _, tool := range l.mcp.tools {
 		if _, ok := used[tool.Name]; !ok {

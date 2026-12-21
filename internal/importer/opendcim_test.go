@@ -193,6 +193,22 @@ func TestOpenDCIMKey(t *testing.T) {
 	}
 }
 
+// A try asks for the data centers alone, and says what a read would say of a wrong key.
+func TestTryOpenDCIM(t *testing.T) {
+	o := opendcimtest.Serve(t, opendcimtest.APIKeys)
+	src := OpenDCIMSource{ThisHost: true, URL: o.URL, Auth: OpenDCIMKey, User: opendcimtest.User, Secret: opendcimtest.Key}
+	if n, err := TryOpenDCIM(context.Background(), src); err != nil || n != 2 {
+		t.Fatalf("%d %v", n, err)
+	}
+	if sent := o.Sent(); len(sent) != 1 || !strings.HasPrefix(sent[0], "/api/v1/datacenter?attributes=") {
+		t.Fatalf("%v", sent)
+	}
+	src.Secret = "wrong"
+	if _, err := TryOpenDCIM(context.Background(), src); OpenDCIMClassOf(err) != collect.AuthFailed {
+		t.Fatalf("%v", err)
+	}
+}
+
 // What is read goes into an empty installation whole; a second read changes nothing.
 func TestOpenDCIMDocumentApplies(t *testing.T) {
 	read, _ := readOpenDCIM(t)

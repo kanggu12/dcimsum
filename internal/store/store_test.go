@@ -80,8 +80,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"cluster_nodes":      typeFor[nodeRow](),
 		"netboxes":           typeFor[model.NetBox](),
 		"netbox_runs":        typeFor[model.NetBoxRun](),
-		"work_orders":        typeFor[model.WorkOrder](),
-		"work_steps":         typeFor[model.WorkStep](),
+		"opendcims":          typeFor[model.OpenDCIM](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{
@@ -104,6 +103,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"identity_secrets":    "the secret never goes into a type that the API could send",
 		"cluster_secrets":     "the secret never goes into a type that the API could send",
 		"netbox_secrets":      "the secret never goes into a type that the API could send",
+		"opendcim_secrets":    "the secret never goes into a type that the API could send",
 		"calendar_keys":       "the hash never goes into a type that the API could send",
 		"netbox_items":        "read by NetBoxItems, written by SaveNetBoxItems",
 		"cluster_picks":       "names and ids only, read by matchNodes, written by PickNode",

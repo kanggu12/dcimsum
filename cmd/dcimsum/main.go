@@ -218,6 +218,9 @@ Files in and out:
   dcimsum netbox list | add | set | preview | run | runs | report | remove
                                         follow a NetBox: read it again and again and take in what is
                                         new there (dcimsum netbox -h for the flags)
+  dcimsum opendcim list | add | set | try | preview | import | remove
+                                        take in an openDCIM's data centers, cabinets, devices and
+                                        connections (dcimsum opendcim -h for the flags)
   dcimsum remove-example [--dry-run]    delete the example installation a first run started with
 
 For other programs:
@@ -363,6 +366,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = netboxCmd(args[1:], stdin, stdout, stderr)
 	case "import-netbox":
 		err = importNetBoxCmd(args[1:], stdout, stderr)
+	case "opendcim":
+		err = opendcimCmd(args[1:], stdin, stdout, stderr)
 	case "remove-example":
 		err = removeExampleCmd(args[1:], stdout, stderr)
 	case "mcp":
@@ -696,6 +701,9 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	}
 	if n.NetBoxes > 0 {
 		fmt.Fprintf(stdout, "%d NetBoxes have no token now; give each its own again on the import and export page.\n", n.NetBoxes)
+	}
+	if n.OpenDCIMs > 0 {
+		fmt.Fprintf(stdout, "%d openDCIMs have no key or password now; give each its own again on the import and export page.\n", n.OpenDCIMs)
 	}
 	return nil
 }

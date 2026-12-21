@@ -260,6 +260,23 @@ func (v *Vault) OpenNetBox(id int64, sealed []byte) (string, error) {
 	return string(b), err
 }
 
+// opendcimAAD binds a sealed key or password to its openDCIM.
+func opendcimAAD(id int64) []byte { return append([]byte("opendcim "), aad(id)...) }
+
+// SealOpenDCIM seals an openDCIM's API key or password for storing.
+func (v *Vault) SealOpenDCIM(id int64, secret string) ([]byte, error) {
+	return v.seal(opendcimAAD(id), []byte(secret))
+}
+
+// OpenOpenDCIM opens what SealOpenDCIM sealed. An empty stored value is an openDCIM without one.
+func (v *Vault) OpenOpenDCIM(id int64, sealed []byte) (string, error) {
+	if len(sealed) == 0 {
+		return "", nil
+	}
+	b, err := v.open(opendcimAAD(id), sealed)
+	return string(b), err
+}
+
 // checkText is what the key check seals. Credential ids start at 1, so the check, sealed for id
 // 0, can never be taken for a credential's secret or the other way round.
 var checkText = []byte("dcimsum secret key check")

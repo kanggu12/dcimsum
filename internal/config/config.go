@@ -119,7 +119,7 @@ func AddFlags(fs *flag.FlagSet, data string) *Flags {
 	fs.StringVar(&c.LogFormat, "log-format", "text", "log as text or json")
 	fs.StringVar(&c.LogLevel, "log-level", "info", "debug, info, warn or error")
 	fs.BoolVar(&c.NoCollect, "no-collect", false, "do not collect from devices, read no cluster or NetBox by itself, and send no alerts but tests")
-	fs.BoolVar(&c.AllowThisHost, "allow-this-host", false, "let alerts go to this host's own addresses (127.0.0.1), as for a mail relay on it, and an identity provider, a NetBox or a cluster be there")
+	fs.BoolVar(&c.AllowThisHost, "allow-this-host", false, "let alerts go to this host's own addresses (127.0.0.1), as for a mail relay on it, and an identity provider, a NetBox, an openDCIM or a cluster be there")
 	return f
 }
 

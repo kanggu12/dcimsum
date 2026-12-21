@@ -586,7 +586,7 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, read no cluster, read no NetBox by itself and send no alerts but tests, for a copy of a database. |
-| `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider, a NetBox or a cluster be there. |
+| `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider, a NetBox, an openDCIM or a cluster be there. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
 deletes the history of collected values after 365 days, the record of collection runs after 90 (but for the last run
@@ -888,6 +888,39 @@ Each run is a job, and an entry in the audit log when it changed something. `dci
 last one did, thing by thing, and `dcimsum netbox preview main` what the next one would do. A NetBox that cannot be read
 is tried again after an hour and counted on the overview.
 
+## Importing from openDCIM
+
+The data centers, cabinets, devices and connections of an openDCIM 26.01 come in through its API. An admin stores the
+openDCIM on the Import and export page, or here:
+
+```sh
+dcimsum opendcim add north --address https://dcim.example.net --user dcimsum --secret-file password
+dcimsum opendcim try north
+dcimsum opendcim preview north
+dcimsum opendcim import north
+```
+
+The account is an openDCIM user with Read/Report Access (Global), set in openDCIM's User Administration; nothing is
+changed in openDCIM. How it signs in depends on how openDCIM signs people in:
+
+| openDCIM's Authentication | `--sign-in` | The secret |
+|:---|:---|:---|
+| Apache, the default: the web server in front of openDCIM asks for a user name and password | `basic` | The password the web server takes for that user |
+| LDAP, AD, Saml or OIDC: openDCIM signs people in itself | `key` | The user's API Key, shown on the user's page in User Administration after Generate New Key |
+
+The password or key is sealed when it is stored and goes only to the address, user and way of signing in it was given
+for. `--weights kg` is for an openDCIM whose Measurement Units are Metric; with English, the default, weights are in
+pounds.
+
+A data center becomes a site and each of its zones a room. A cabinet stands in its zone's room, where the data center's
+drawing has it, turned as its front faces there, when every cabinet of the room is on the drawing; otherwise the racks
+of the room stand in rows. Devices keep their units, also in a cabinet numbered from the top, devices in a chassis take
+its bays, and a PDU gets its volts and phases from the breaker it is on. Connections between ports and power
+connections become cables. What dcimsum keeps no record of, such as power panels, is named in a note. Things are matched
+by name, and an openDCIM object that cannot come in, such as a second device with a name that is taken, is named with
+the reason; with any such object nothing is stored, unless `--skip-problems` leaves those out. `--update` also changes
+what is here to what openDCIM has. Every import is in the audit log under the openDCIM's name.
+
 ## Prometheus
 
 `/metrics` has the health, the open issues and the last readings of every device, the height, the units in use, the
@@ -1074,7 +1107,7 @@ sudo systemctl start dcimsum
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
 secrets are then typed again: those of credentials on the Access page, the others where the alert channel, identity
-provider, cluster or NetBox is edited. Neither command runs while a server uses the folder, which holds a lock on
+provider, cluster, NetBox or openDCIM is edited. Neither command runs while a server uses the folder, which holds a lock on
 `dcimsum.lock` there as long as it runs.
 
 ## Upgrade

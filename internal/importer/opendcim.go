@@ -135,6 +135,19 @@ func ReadOpenDCIM(ctx context.Context, src OpenDCIMSource) (*OpenDCIMRead, error
 	return data.convert(), nil
 }
 
+// TryOpenDCIM signs in to an openDCIM and reads its list of data centers, which every user who can
+// read anything can read: whether the address, the sign-in and the key or password are right, in one
+// request. It answers how many data centers there are.
+func TryOpenDCIM(ctx context.Context, src OpenDCIMSource) (int, error) {
+	c, err := newOpenDCIMClient(src)
+	if err != nil {
+		return 0, err
+	}
+	// The client's own timeout bounds the one request.
+	dcs, err := odList[odDataCenter](ctx, c, "datacenter", url.Values{"attributes": {dcAttributes}}, "datacenter")
+	return len(dcs), err
+}
+
 // opendcimClient talks to one openDCIM.
 type opendcimClient struct {
 	// origin is the scheme and host every request goes to, base the same as a URL, and prefix the

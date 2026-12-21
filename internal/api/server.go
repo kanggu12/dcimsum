@@ -217,6 +217,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerAdmin(api)
 	s.registerNetBox(api)
 	s.registerNetBoxes(api)
+	s.registerOpenDCIMs(api)
 	s.registerJobRuns(api)
 	s.registerDrift(api)
 	s.registerHealth(api)
