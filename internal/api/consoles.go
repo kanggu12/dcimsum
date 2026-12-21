@@ -88,7 +88,10 @@ func (s *Server) newConsoles() *console.Manager {
 }
 
 // CloseConsoles ends every console, for the server's stop: net/http does not wait for them.
-func (s *Server) CloseConsoles() { s.consoles.Close() }
+func (s *Server) CloseConsoles() {
+	s.consoles.Close()
+	s.screens.Close()
+}
 
 // noted is what the audit log says about a console.
 func noted(i console.Info) map[string]any {

@@ -38,6 +38,9 @@ func init() {
 		// The Redfish version the service says it speaks, or the IPMI version of the BMC.
 		Fact{Key: "bmc.redfish_version", Type: String, Source: "bmc", Group: "bmc"},
 		Fact{Key: "bmc.ipmi_version", Type: String, Source: "bmc", Group: "bmc"},
+		// The ways the BMC serves a graphical console, as its Redfish manager names them, where it
+		// says that one is turned on.
+		Fact{Key: "bmc.graphical_console", Type: String, Source: "bmc", Group: "bmc"},
 		// The RMCP+ cipher suite the BMC accepted: the earlier tool could not read BMCs that
 		// refuse suite 1, and seeing which one works helps when a BMC stops answering.
 		Fact{Key: "bmc.ipmi_cipher_suite", Type: Integer, Source: "bmc", Group: "bmc"},

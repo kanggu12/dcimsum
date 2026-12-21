@@ -38,6 +38,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/kvm"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
@@ -129,6 +130,8 @@ type Server struct {
 	accounts *auth.Limiter
 	// consoles are the consoles people have open on devices.
 	consoles *console.Manager
+	// screens are the graphical consoles people have open on devices.
+	screens *kvm.Manager
 	// providers are the OpenID Connect providers as they were read not long ago.
 	providers sso.Known
 	// base is the path people open dcimsum under, empty for none: what is sent to a browser to go to
@@ -225,6 +228,8 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerOps(api)
 	s.consoles = s.newConsoles()
 	s.registerConsoles(api)
+	s.screens = s.newScreens()
+	s.registerKVM(api)
 	s.registerAlerts(api)
 	s.registerCalendar(api)
 	s.registerViews(api)

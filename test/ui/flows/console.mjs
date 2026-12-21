@@ -144,7 +144,8 @@ export default async function (t) {
     // The power is at hand beside it: restarted, the machine is seen to start.
     await dock(page).getByRole("button", { name: "Power", exact: true }).click();
     await page.getByRole("menuitem", { name: "Force restart" }).click();
-    await page.getByRole("alertdialog").getByRole("textbox").fill("cn006");
+    // The name typed to confirm; the minutes to wait for its Slurm node stand beside it.
+    await page.getByRole("alertdialog").locator("input.mono").fill("cn006");
     await page.getByRole("alertdialog").getByRole("button", { name: "Force restart" }).click();
     await t.check("serial: the machine is seen to start", (await says(page, "Booting from disk", 60000)) && (await says(page, /Started OpenBSD|ssh\.service/, 90000)), await shown(page));
     await menu(page).click();

@@ -54,6 +54,7 @@ const Settings = later<Mine>(() => import("./pages/Settings"));
 const Account = later<Mine>(() => import("./pages/Account"));
 const Transfer = later<Mine>(() => import("./pages/Transfer"));
 const ConsoleWindow = later<Mine>(() => import("./pages/ConsoleWindow"));
+const ScreenWindow = later<Mine>(() => import("./pages/ScreenWindow"));
 
 // By the first part of the address.
 const pages: Record<string, LaterPage<Mine>> = {
@@ -144,7 +145,8 @@ function routerOnce() {
 
 function SignedIn() {
   const me = useMe().data;
-  const alone = useLocation().pathname.startsWith("/console/");
+  const path = useLocation().pathname;
+  const alone = path.startsWith("/console/") || path.startsWith("/screen/");
   if (!me) return null;
   if (!alone) return <Shell me={me} />;
   // A console in a window of its own has nothing of the app around it.
@@ -153,6 +155,7 @@ function SignedIn() {
       <JobWatch>
         <Routes>
           <Route path="/console/:id" element={<ConsoleWindow me={me} />} />
+          <Route path="/screen/:id" element={<ScreenWindow me={me} />} />
         </Routes>
       </JobWatch>
     </Broken>

@@ -89,6 +89,8 @@ var leftOut = map[string]string{
 	"events":          "its answer is a stream that does not end",
 	"openConsole":     "a console is for a person to type into",
 	"streamConsole":   "a console is for a person to type into",
+	"openKVM":         "a graphical console is for a person to look at",
+	"streamKVM":       "a graphical console is for a person to look at",
 
 	"startOpenID":            "signing in with a provider takes a browser",
 	"finishOpenID":           "signing in with a provider takes a browser",

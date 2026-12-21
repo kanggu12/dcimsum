@@ -1,6 +1,6 @@
 // The button that opens a console on a device: its shell, its serial port, its BMC, or one of
 // those with an account of one's own; and the consoles that are open on it already.
-import { KeyRound, Eye } from "lucide-react";
+import { KeyRound, Eye, Monitor } from "lucide-react";
 import { useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
@@ -12,6 +12,7 @@ import { MoreMenu, type Action } from "../MoreMenu";
 import { useConsoles, useOpenOn, type Own } from "./Dock";
 import { kindIcon } from "./Pane";
 import { loadTerm } from "./Screen";
+import { ScreenOpen } from "./ScreenOpen";
 
 // kindsOf are the consoles a device can have: a shell where it has an address, and the two of its
 // BMC where it has one.
@@ -21,6 +22,7 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
   const { t } = useT();
   const consoles = useConsoles();
   const [own, setOwn] = useState(false);
+  const [screen, setScreen] = useState(false);
   const kinds = kindsOf(d);
   const on = !!consoles && !d.reach_unconfirmed;
   const there = useOpenOn(d.id, on);
@@ -28,11 +30,13 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
   const actions: Action[] = [
     ...there.filter((c) => c.shared || c.opened_by_id === me.user.id).map((c) => ({ label: t("console.opened", { kind: t(`console.kind.${c.kind}`), who: c.opened_by }), icon: Eye, run: () => consoles.join(c) })),
     ...kinds.map((k, i) => ({ label: t(`console.kind.${k}`), icon: kindIcon[k], rule: i === 0 && there.length > 0, run: () => consoles.open(d, k) })),
+    ...(hasWay(d, "bmc") ? [{ label: t("screen.menu"), icon: Monitor, rule: true, run: () => setScreen(true) }] : []),
     { label: t("console.as"), icon: KeyRound, rule: true, run: () => setOwn(true) },
   ];
   return (
     <>
       <MoreMenu label={t("console.menu")} icon={kindIcon.ssh} bare={bare} disabled={kinds.length === 0} title={kinds.length === 0 ? t("console.nothing") : undefined} actions={actions} onOpen={() => void loadTerm().catch(() => {})} />
+      {screen && <ScreenOpen device={d} onClose={() => setScreen(false)} />}
       {own && <OwnAccount name={d.name} kind={kinds[0]!} kinds={kinds} onClose={() => setOwn(false)} onOpen={(k, account) => consoles.open(d, k, account)} />}
     </>
   );

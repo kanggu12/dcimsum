@@ -152,6 +152,18 @@ func (rd *reading) managerFacts() error {
 	}
 	bmc.SetString(f, "bmc.firmware", m.FirmwareVersion)
 	bmc.SetString(f, "bmc.model", m.Model)
+	if g := m.GraphicalConsole; g.ServiceEnabled {
+		// The ways the BMC's own graphical console is reached, as Redfish names them (KVMIP, OEM,
+		// RDP, VNC): the device page offers the BMC's console page where there is one.
+		var ways []string
+		for _, w := range g.ConnectTypesSupported {
+			ways = append(ways, string(w))
+		}
+		if len(ways) == 0 {
+			ways = []string{"KVMIP"}
+		}
+		bmc.SetString(f, "bmc.graphical_console", strings.Join(ways, ", "))
+	}
 	ifaces, err := safely(m.EthernetInterfaces)
 	if err := rd.soft(err, "reading the BMC's network ports", "bmc.mac", "bmc.ip"); err != nil {
 		return err

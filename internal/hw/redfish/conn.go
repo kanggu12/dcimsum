@@ -233,6 +233,14 @@ func (o *sameOrigin) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // tlsConfig is the TLS setting the target asks for.
+// TLSConfig is how the certificate of a BMC's HTTPS server at host and port is checked for
+// another service than Redfish on the same server, such as its KVM: as Redfish checks it, against
+// the same pins.
+func TLSConfig(t collect.BMCTarget, host string, port int) (*tls.Config, error) {
+	c := &conn{t: t, host: host, port: port, pins: map[[32]byte]error{}}
+	return c.tlsConfig()
+}
+
 func (c *conn) tlsConfig() (*tls.Config, error) {
 	switch c.t.TLS {
 	case "verify":

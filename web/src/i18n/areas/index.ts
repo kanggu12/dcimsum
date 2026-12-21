@@ -25,6 +25,7 @@ import clusters from "./clusters";
 import photos from "./photos";
 import netbox from "./netbox";
 import ops from "./ops";
+import screen from "./screen";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -53,4 +54,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   photos,
   netbox,
   ops,
+  screen,
 ];

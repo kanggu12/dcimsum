@@ -445,7 +445,7 @@ func (w *World) bmcInventory(m machine, d *model.Device, at time.Time, res *coll
 	f := res.Facts
 	cpu, sockets := m.cpu()
 	for k, v := range map[string]any{
-		"bmc.vendor": "Example Systems", "bmc.model": "EX-BMC 6", "bmc.firmware": "1.21.4", "bmc.mac": m.mac(99), "bmc.ip": text(d.BMCAddress), "bmc.redfish_version": "1.18.0",
+		"bmc.vendor": "Example Systems", "bmc.model": "EX-BMC 6", "bmc.firmware": "1.21.4", "bmc.mac": m.mac(99), "bmc.ip": text(d.BMCAddress), "bmc.redfish_version": "1.18.0", "bmc.graphical_console": "KVMIP",
 		"bmc.system.manufacturer": d.RecordedManufacturer, "bmc.system.model": d.RecordedModel, "bmc.system.serial": m.seenSerial(d), "bmc.bios.version": "2.4.1",
 		"bmc.cpu_model": cpu, "bmc.cpu_count": sockets, "bmc.cpu_cores": m.cores, "bmc.memory_total_bytes": m.memory,
 	} {

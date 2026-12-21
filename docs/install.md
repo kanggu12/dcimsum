@@ -1022,6 +1022,22 @@ dcimsum_rack_units - dcimsum_rack_units_used
 [deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,
 the power and the space of each rack, temperatures, GPUs and collection. Import it under Dashboards, New, Import.
 
+## Graphical consoles
+
+A device's graphical console is the KVM of its BMC. The dcimsum server connects to it, through the BMC's access path
+when it has one, signs in, and passes the screen on to the page; the browser never reaches the BMC. It speaks two ways:
+
+- VNC, on TCP port 5900 of the BMC address unless another port is given. It signs in with the password of the device's
+  BMC credential, or with a VNC password typed when it is opened, which is used once and not kept. VNC keeps the first
+  eight characters of a password.
+- OpenBMC's KVM, a WebSocket at `/kvm/0` of the BMC's HTTPS server on the port of the BMC address, signed in to with
+  the device's BMC credential. The certificate is checked as for Redfish.
+
+The setting `console.role` says who may open one, as for the other consoles. One ends when its page closes, after
+`console.idle_min` minutes without a key or a move of the pointer, and when its opener's role no longer allows consoles.
+A person has at most 4 open, the server 32. Where a BMC's Redfish says that it has a graphical console, the device page
+also links to the BMC's own console page.
+
 ## MCP clients
 
 Agents and editors that speak the Model Context Protocol find dcimsum's tools at `/mcp`, or start `dcimsum mcp`.

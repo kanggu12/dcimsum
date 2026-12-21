@@ -5,12 +5,14 @@ package hw
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/hw/bmc"
 	"github.com/kanggu12/dcimsum/internal/hw/ipmi"
 	"github.com/kanggu12/dcimsum/internal/hw/redfish"
+	"github.com/kanggu12/dcimsum/internal/kvm"
 )
 
 // Reader picks the protocol for each BMC and reads it.
@@ -158,6 +160,35 @@ func (r *Reader) Open(ctx context.Context, t collect.BMCTarget, o collect.Order)
 // Serial opens the machine's serial port, which BMCs pass on over IPMI whatever else they speak.
 func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (collect.Terminal, error) {
 	return r.ipmi.Serial(ctx, t, force)
+}
+
+// Graphical opens the BMC's graphical console: plain VNC on a TCP port, 5900 unless the way says
+// another, or OpenBMC's websocket on the HTTPS port of the BMC's address, whose certificate is
+// checked as Redfish checks it. Both go through the BMC's access path.
+func (r *Reader) Graphical(ctx context.Context, t collect.BMCTarget, way collect.KVMWay) (io.ReadWriteCloser, error) {
+	a, err := bmc.ParseAddress(t.Address)
+	if err != nil {
+		return nil, collect.Errorf(collect.NotConfigured, "the BMC address of %s is not an address", t.Name)
+	}
+	k := kvm.Target{Way: way.Kind, Host: a.Host, Port: way.Port, Username: t.Username, Password: t.Password, Dial: t.Dial}
+	switch way.Kind {
+	case kvm.VNC:
+		if k.Port == 0 {
+			k.Port = kvm.DefaultPort
+		}
+	case kvm.WebSocket:
+		if k.Port == 0 {
+			// The port of a URL or of a bare address is that of Redfish, which is the same server.
+			k.Port = 443
+			if t.Protocol != "ipmi" || a.Scheme != "" {
+				k.Port = a.PortOr(443)
+			}
+		}
+		if k.TLS, err = redfish.TLSConfig(t, a.Host, k.Port); err != nil {
+			return nil, err
+		}
+	}
+	return kvm.Open(ctx, k)
 }
 
 // Answers tells whether a BMC answers the protocol it was last talked to with, without signing

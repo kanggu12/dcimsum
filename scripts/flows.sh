@@ -7,6 +7,9 @@
 #
 #   scripts/flows.sh OUT_DIR [areas]     areas: a comma-separated list of parts of file names
 #
+# NET puts the browser and the server on a Docker network, such as the lab's (dcimsum-lab-mgmt), and
+# LAB=1 tells the flows that the lab is there.
+#
 # Run scripts/web.sh build first: the binary embeds whatever is in internal/webui/dist.
 set -eu
 cd "$(dirname "$0")/.."
@@ -33,7 +36,8 @@ cp internal/importer/testdata/opendcim/refusals.json "$work/opendcim-refusals.js
 status=0
 tar -c -C "$work" dcimsum pretend flows netbox.mjs opendcim.mjs opendcim-answers.json opendcim-refusals.json | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
-  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" \
+  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" -e LAB="${LAB-}" \
+  ${NET:+--network "$NET"} \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x

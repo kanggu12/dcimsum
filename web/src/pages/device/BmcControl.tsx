@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
+import { ScreenOpen, openbmc } from "../../components/console/ScreenOpen";
 import { Combo, Field, Toggle } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
 import { PowerConfirm, useGive, useOpenOrder } from "../../components/Power";
@@ -14,7 +15,7 @@ import { hasBMC, OrderEnd, useOrderWords } from "../../components/PowerWords";
 import { SkText } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { NodeWork } from "./NodeWork";
-import { Section, useDevice } from "./parts";
+import { Section, useDevice, useFacts } from "./parts";
 
 type Boot = "none" | "network" | "disk" | "cd" | "bios";
 
@@ -29,6 +30,10 @@ export const webPage = (d: S["Device"]) => {
   else if (d.bmc_protocol === "ipmi") host = host.replace(/:\d+$/, "");
   return `https://${host}`;
 };
+
+// consolePage is the BMC's own page of its graphical console: OpenBMC's web interface has one of
+// its own, other BMCs open theirs from their first page.
+export const consolePage = (d: S["Device"], vendor: unknown) => webPage(d) + (openbmc(vendor) ? "/#/operations/kvm" : "");
 
 export function BmcControl() {
   const { device: d, operator } = useDevice();
@@ -64,6 +69,12 @@ function Control({ live }: { live: boolean }) {
   const { what, why } = useOrderWords();
   const [booting, setBooting] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [screen, setScreen] = useState(false);
+  const facts = useFacts(d.id);
+  const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
+  // The BMC's own console where its Redfish says it has one; dcimsum's for whoever may open consoles.
+  const graphical = typeof fact("bmc.graphical_console") === "string";
+  const mayScreen = me.can_console && !d.reach_unconfirmed;
   const now = useQuery({
     queryKey: ["bmc-now", d.id],
     queryFn: () => call(api.GET("/devices/{id}/power", { params: { path: { id: d.id } } })),
@@ -160,7 +171,22 @@ function Control({ live }: { live: boolean }) {
             </button>
           )}
         </Row>
+        {(graphical || mayScreen) && (
+          <Row label={t("bmcctl.screen")}>
+            {graphical && (
+              <a href={consolePage(d, fact("bmc.vendor"))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+                {t("bmcctl.screen.bmc")} <ExternalLink size={14} className="text-ink-3" />
+              </a>
+            )}
+            {mayScreen && (
+              <button className="btn btn-sm" onClick={() => setScreen(true)}>
+                {t("bmcctl.screen.here")}
+              </button>
+            )}
+          </Row>
+        )}
       </dl>
+      {screen && <ScreenOpen device={d} vendor={fact("bmc.vendor")} onClose={() => setScreen(false)} />}
       {booting && s && <BootDialog state={s} onClose={() => setBooting(false)} />}
       {restarting && <PowerConfirm devices={[d]} action="bmc_restart" onClose={() => setRestarting(false)} />}
     </Section>

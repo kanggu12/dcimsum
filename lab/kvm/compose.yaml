@@ -1,0 +1,14 @@
+# The graphical console of the lab: kvm1, a BMC's KVM served as plain VNC on TCP 5900, on the
+# internal network behind the jump host. Its password is lab-only and made up.
+networks:
+  internal:
+    name: dcimsum-lab-internal
+    external: true
+services:
+  kvm1:
+    build: .
+    image: dcimsum-lab-kvm
+    hostname: kvm1
+    environment:
+      LAB_VNC_PASSWORD: Lab-Kvm-Pass1
+    networks: [internal]

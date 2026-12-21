@@ -82,7 +82,7 @@ export default {
 
     "settings.group.console": "Consoles",
     "settings.key.console.role": "Allowed roles",
-    "settings.hint.console.role": "Applies to SSH, the serial port and the BMC command line of every device.",
+    "settings.hint.console.role": "Applies to SSH, the serial port, the BMC command line and the graphical console of every device.",
     "settings.option.console.role.admin": "Admins",
     "settings.option.console.role.operator": "Admins and operators",
     "settings.option.console.role.off": "Nobody",
@@ -172,7 +172,7 @@ export default {
 
     "settings.group.console": "콘솔",
     "settings.key.console.role": "콘솔 권한",
-    "settings.hint.console.role": "모든 장비의 SSH, 시리얼 포트, BMC 명령줄에 적용됩니다.",
+    "settings.hint.console.role": "모든 장비의 SSH, 시리얼 포트, BMC 명령줄, 그래픽 콘솔에 적용됩니다.",
     "settings.option.console.role.admin": "관리자",
     "settings.option.console.role.operator": "관리자와 운영자",
     "settings.option.console.role.off": "사용 안 함",

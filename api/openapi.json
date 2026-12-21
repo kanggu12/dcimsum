@@ -7079,6 +7079,21 @@
         ],
         "type": "object"
       },
+      "ListOutputBody2": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Screen"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "LoginInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8806,6 +8821,35 @@
         },
         "required": [
           "kind"
+        ],
+        "type": "object"
+      },
+      "OpenInputBody1": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "description": "For vnc: a password of your own for the BMC's VNC, in the place of the device's BMC credential. It is used once and not kept.",
+            "maxLength": 256,
+            "type": "string"
+          },
+          "port": {
+            "description": "For vnc the TCP port, 5900 when left out; for websocket the HTTPS port, that of the BMC address when left out.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "way": {
+            "description": "vnc is plain VNC on a TCP port of the BMC, as most BMCs serve their KVM; websocket is OpenBMC's KVM at /kvm/0 of its HTTPS server, signed in to with the device's BMC credential.",
+            "enum": [
+              "vnc",
+              "websocket"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "way"
         ],
         "type": "object"
       },
@@ -11320,10 +11364,8 @@
               "console_busy",
               "console_failed",
               "too_many_consoles",
-              "other_origin",
-              "records_changed",
-              "closed",
-              "unmarked"
+              "console_shown",
+              "other_origin"
             ],
             "type": "string"
           },
@@ -13593,6 +13635,66 @@
         },
         "required": [
           "addresses"
+        ],
+        "type": "object"
+      },
+      "Screen": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "The BMC account it signed in with; empty for a password of the person's own.",
+            "type": "string"
+          },
+          "device": {
+            "description": "The device's name when it was opened.",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "type": "string"
+          },
+          "opened_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "opened_by": {
+            "type": "string"
+          },
+          "opened_by_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "port": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "shown": {
+            "description": "A page shows it. It is shown on one page only, that of the person who opened it.",
+            "type": "boolean"
+          },
+          "way": {
+            "description": "vnc is plain VNC on a TCP port of the BMC, websocket OpenBMC's KVM at /kvm/0.",
+            "enum": [
+              "vnc",
+              "websocket"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "device",
+          "way",
+          "port",
+          "account",
+          "opened_by_id",
+          "opened_by",
+          "opened_at",
+          "shown"
         ],
         "type": "object"
       },
@@ -20856,6 +20958,67 @@
         ]
       }
     },
+    "/devices/{id}/kvm": {
+      "post": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). dcimsum connects to the KVM of the device's BMC, through the BMC's access path, and signs in to it; GET /kvm/{id}/stream then shows it. It is for the person who opened it, on one page, and ends when that page closes, when nothing was typed and no pointer moved for console.idle_min minutes, or when no page took it within a minute. A BMC that cannot be reached or refuses the sign-in is a console_failed problem, whose class is that of a collection run.",
+        "operationId": "openKVM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenInputBody1"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Screen"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Open a device's graphical console",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
     "/devices/{id}/macs": {
       "get": {
         "description": "Needs the viewer role. As the last full read over SNMP had them. A port with more than 64 is the way to other switches: its addresses are not listed here, and the fact switch.macs says how many there are.",
@@ -23964,6 +24127,140 @@
         "summary": "What a job did on each device, the newest first",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/kvm": {
+      "get": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). People see their own, admins all of them.",
+        "operationId": "listKVM",
+        "parameters": [
+          {
+            "description": "Only those of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device_id",
+            "schema": {
+              "description": "Only those of this device.",
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOutputBody2"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the open graphical consoles",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
+    "/kvm/{id}": {
+      "delete": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). The one who opened it may end it, and admins every one.",
+        "operationId": "closeKVM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "End a graphical console",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
+    "/kvm/{id}/stream": {
+      "get": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). The WebSocket carries RFB, VNC's protocol, in binary messages, as noVNC and other viewers speak it over a WebSocket; it asks for no password, as dcimsum has signed in to the BMC. It is for the one who opened the console, once. The console ends with the stream, and the stream when the sign-in or token it was opened with does.",
+        "operationId": "streamKVM",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "The WebSocket"
+          },
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Show a graphical console, over a WebSocket",
+        "tags": [
+          "Consoles"
         ]
       }
     },

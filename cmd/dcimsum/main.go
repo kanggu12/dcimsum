@@ -120,6 +120,9 @@ Devices and how they are doing:
                                         a shell on a device in this terminal, its serial port
                                         through the BMC, or the BMC's own command line
   dcimsum console --list | --join ID    the consoles that are open, or look at one of them
+  dcimsum screen NAME [--openbmc] [--port N] [--password] [--listen ADDR]
+                                        a device's graphical console, for a VNC viewer on this
+                                        machine; --list for the ones that are open
   dcimsum identify NAME on|off [--yes]  switch the light that tells a device from its neighbours
   dcimsum drift [--duplicates | --outliers] [--json]
                                         where records and what collection saw disagree; or the
@@ -359,6 +362,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = bootCmd(args[1:], stdin, stdout, stderr)
 	case "console":
 		err = consoleCmd(args[1:], stdin, stdout, stderr)
+	case "screen":
+		err = screenCmd(args[1:], stdin, stdout, stderr)
 	case "identify":
 		err = identifyCmd(args[1:], stdin, stdout, stderr)
 	case "export":
