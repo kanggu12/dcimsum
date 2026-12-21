@@ -12,7 +12,11 @@ demo data's devices is or has a chassis. The device types and the racks were rec
 reader asked for `weight`, `max_weight` and `weight_unit`; they were added afterwards as `null`, as
 none of the demo data has one. The device types were recorded before the reader asked for
 `end_of_life`, the day a type is no longer supported, which NetBox 4.7 has; it was added afterwards
-as `null` to every type, as none of the demo data has one. Nothing else was changed.
+as `null` to every type, as none of the demo data has one. The front ports and the rear ports,
+which the reader asked for later, were not recorded: their pages are made from the demo data's
+tables `dcim_frontport`, `dcim_rearport` and `dcim_portmapping`, in the form NetBox 4.7 answers
+them (the fields the reader asks for, each device nested as in the other answers, the ports of a
+device in the order of their names) in pages of 50 with NetBox's links. Nothing else was changed.
 
 The data is NetBox's public demo data for 4.7 (netbox-demo-data, `sql/netbox-demo-v4.7.sql`,
 MIT license, see `LICENSE`), with a few objects added through NetBox's own API so that the answers

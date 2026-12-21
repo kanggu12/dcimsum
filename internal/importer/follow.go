@@ -131,7 +131,8 @@ var groups = map[string][]group{
 		single("height_u", "height_u"), single("full_depth", "full_depth"), single("weight_kg", "weight_kg", "null"),
 		single("host_ip", "host_ip", "null"), single("bmc_address", "bmc_address", "null"),
 		single("manufacturer", "recorded_manufacturer", `""`), single("model", "recorded_model", `""`), single("serial", "recorded_serial", `""`),
-		single("asset_tag", "asset_tag", `""`), single("description", "description", `""`), single("tags", "tags", `[]`)},
+		single("asset_tag", "asset_tag", `""`), single("description", "description", `""`), single("tags", "tags", `[]`),
+		single("panel_ports", "panel_ports", "null")},
 	"cable": {single("a", "a"), single("b", "b", "null"), single("kind", "kind"), single("status", "status"), single("length_m", "length_m", "null"),
 		single("color", "color", `""`), single("label", "label", `""`), single("description", "description", `""`)},
 	"prefix": {single("cidr", "cidr"), {"vlan", []string{"vlan", "vlan_name"}, []string{"null", `""`}}, single("site", "site_id", "null"),
@@ -444,6 +445,16 @@ func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(
 		case is("taken", "overlap"):
 			waiting = append(waiting, held{i, slices.Clone(a.res.Problems[n:])})
 			a.res.Problems = a.res.Problems[:n]
+		case slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Entity == "device" && p.Field == "panel_ports" }):
+			// A panel that has pairs now while its cables are still in the ports as NetBox named them
+			// before: the cables come over in the ports of the pairs, and then it can have them.
+			a.res.Problems = a.res.Problems[:n]
+			a.f.later = append(a.f.later, func() error {
+				if done, err := settled(v); err != nil || done {
+					return err
+				}
+				return a.whole(func() error { return take(v) })
+			})
 		case is("too_short"):
 			// A rack that is lower now than the devices in it: they may come down in this run.
 			a.res.Problems = a.res.Problems[:n]

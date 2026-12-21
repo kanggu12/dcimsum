@@ -308,6 +308,10 @@ var TableFields = []Field{
 	{"bay", []string{"bay", "slot", "node slot", "chassis slot", "칸", "가로 칸", "슬롯", "좌우"}},
 	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
 	{"weight_kg", []string{"weight", "weight kg", "mass", "무게", "무게(kg)", "중량", "중량(kg)", "장비 무게", "장비 중량"}},
+	// A patch panel's pairs of front and rear ports. Not "ports" alone: a list of switches has the
+	// number of their ports under it, and only a patch panel has pairs.
+	{"panel_ports", []string{"panel ports", "paired ports", "pairs", "port pairs", "number of pairs", "patch ports", "front ports",
+		"짝 포트 수", "짝 포트", "포트 쌍", "포트 쌍 수", "패널 포트", "패널 포트 수", "패치 포트", "패치 포트 수"}},
 	{"host_ip", []string{"ip", "host ip", "ip address", "os ip", "address", "host address", "주소", "ip 주소", "호스트 ip", "호스트 주소"}},
 	{"bmc_address", []string{"bmc", "bmc ip", "bmc address", "ipmi", "ipmi ip", "idrac", "idrac ip", "ilo", "ilo ip", "imm", "xcc", "oob", "oob ip", "out of band", "bmc 주소", "관리 ip"}},
 	{"snmp", []string{"snmp", "snmp ip", "snmp address", "snmp host", "snmp 주소", "snmp 수집"}},
@@ -569,6 +573,19 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				return false
 			}
 			v.HeightU = &n
+			return true
+		})
+		set("panel_ports", func(s string) bool {
+			n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+			if err != nil || n < 0 {
+				bad("panel_ports", s, fmt.Sprintf("%s is not a number of paired ports", short(s)))
+				return false
+			}
+			// A list that has the column for every device writes 0 for those that are no panels.
+			if n == 0 {
+				return false
+			}
+			v.PanelPorts = &n
 			return true
 		})
 		set("weight_kg", func(s string) bool {

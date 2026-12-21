@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"testing"
@@ -64,5 +65,60 @@ func TestPanelTravels(t *testing.T) {
 	res := run(t, openStore(t), d, Options{Mode: "create"})
 	if res.Applied || len(res.Problems) == 0 {
 		t.Errorf("a port the panel does not have: %+v", res)
+	}
+}
+
+// A list of devices written as a sheet has the panel's pairs in a column that reads back under its
+// own name, in both forms; a sheet of people's words is read as well.
+func TestPanelPortsInSheets(t *testing.T) {
+	ctx := context.Background()
+	s := openStore(t)
+	d := sample()
+	d.Devices = append(d.Devices, Device{Name: "pp01", Kind: "patch_panel", PanelPorts: ptr(int64(24))})
+	if res := run(t, s, d, Options{Mode: "create"}); !res.Applied {
+		t.Fatalf("%+v", res.Problems)
+	}
+	devs, _, err := s.ListDevices(ctx, s.Read(), store.DeviceFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []string{"csv", "xlsx"} {
+		var b bytes.Buffer
+		if err := WriteDevices(&b, format, devs, nil); err != nil {
+			t.Fatal(err)
+		}
+		tab, err := ReadTable(ctx, "devices."+format, b.Bytes(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := GuessMapping(tab.Columns)
+		if c, ok := m["panel_ports"]; !ok || tab.Columns[c] != "panel_ports" {
+			t.Fatalf("%s: the pairs are read from %v", format, m)
+		}
+		back, problems := FromTable(tab, m, Place{})
+		if len(problems) > 0 {
+			t.Fatalf("%s: %+v", format, problems)
+		}
+		for _, v := range back.Devices {
+			switch {
+			case v.Name == "pp01" && (v.PanelPorts == nil || *v.PanelPorts != 24 || !v.Has["panel_ports"]):
+				t.Errorf("%s: the panel came back as %+v", format, v)
+			case v.Name != "pp01" && (v.PanelPorts != nil || v.Has["panel_ports"]):
+				t.Errorf("%s: %s came back with pairs", format, v.Name)
+			}
+		}
+	}
+	// The words of a person's sheet: 0 is a device that is no panel, and a word is no number.
+	tab, err := ReadTable(ctx, "panels.csv", []byte("이름,종류,짝 포트 수\npp-a,패치 패널,48\ncn-a,서버,0\npp-b,패치 패널,many\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, problems := FromTable(tab, GuessMapping(tab.Columns), Place{})
+	if len(back.Devices) != 3 || back.Devices[0].PanelPorts == nil || *back.Devices[0].PanelPorts != 48 || back.Devices[0].Kind != "patch_panel" ||
+		back.Devices[1].Has["panel_ports"] || back.Devices[2].Has["panel_ports"] {
+		t.Errorf("%+v", back.Devices)
+	}
+	if len(problems) != 1 || problems[0].Field != "panel_ports" || problems[0].Key != "row 4" {
+		t.Errorf("%+v", problems)
 	}
 }

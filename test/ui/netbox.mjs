@@ -48,6 +48,9 @@ export async function netbox(port = 0) {
       // One that nobody named cannot be a device here.
       machine(15, null, 2, 11, { serial: "", primary_ip4: null }),
     ],
+    // No patch panels: no front or rear ports.
+    "dcim/front-ports": [],
+    "dcim/rear-ports": [],
     "dcim/cables": [{ id: 31, type: "cat6a", status: { value: "connected" }, a_terminations: end(11, "nb01", "eth0"), b_terminations: end(12, "nb02", "eth0"), label: "N-001", color: "", length: 3, length_unit: { value: "m" }, description: "" }],
     "ipam/prefixes": [{ id: 41, prefix: "198.51.100.0/24", vrf: null, scope_type: "dcim.site", scope: site, vlan: { id: 1, vid: 20, name: "servers" }, description: "" }],
     "ipam/ip-addresses": [],

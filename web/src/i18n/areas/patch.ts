@@ -6,6 +6,7 @@ export default {
 
     "device.section.panel": "Patch panel",
     "device.panel_ports": "Paired ports",
+    "transfer.field.panel_ports": "Paired ports",
     "device.panel_ports.hint": "Front port N is joined to rear port N. The ports are named F1 and R1.",
     "device.error.panel_ports": "1 to 512, and enough for the ports its cables are in.",
 
@@ -64,6 +65,7 @@ export default {
 
     "device.section.panel": "패치 패널",
     "device.panel_ports": "짝 포트 수",
+    "transfer.field.panel_ports": "짝 포트 수",
     "device.panel_ports.hint": "앞 N번 포트와 뒤 N번 포트가 이어집니다. 포트 이름은 F1, R1입니다.",
     "device.error.panel_ports": "1~512이고, 케이블이 꽂힌 포트가 모두 들어가야 합니다.",
 

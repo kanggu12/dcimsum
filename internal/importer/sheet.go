@@ -72,6 +72,13 @@ var deviceColumns = []deviceColumn{
 		return fmt.Sprintf("%d of %d", d.Bay, d.Bays)
 	}},
 	{"weight_kg", 10, func(d *model.Device, _ string) any { return floatOf(d.WeightKG) }},
+	// How many pairs of front and rear ports a patch panel has; nothing for every other device.
+	{"panel_ports", 11, func(d *model.Device, _ string) any {
+		if d.PanelPorts == nil {
+			return nil
+		}
+		return *d.PanelPorts
+	}},
 	{"host_ip", 18, func(d *model.Device, _ string) any { return textOf(d.HostIP) }},
 	{"bmc_address", 18, func(d *model.Device, _ string) any { return textOf(d.BMCAddress) }},
 	// On is SNMP at the host's address; nothing is SNMP turned off.

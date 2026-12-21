@@ -1036,7 +1036,8 @@ func (v *Device) saysOf() map[string]bool {
 		"place": has("rack") && v.Rack != "", "height_u": has("height_u") && v.HeightU != nil, "full_depth": has("full_depth") && v.FullDepth != nil, "weight_kg": has("weight_kg") && v.WeightKG != nil,
 		"host_ip": has("host_ip") && v.HostIP != "", "bmc_address": has("bmc_address") && v.BMCAddress != "",
 		"manufacturer": has("manufacturer") && v.Manufacturer != "", "model": has("model") && v.Model != "", "serial": has("serial") && v.Serial != "",
-		"asset_tag": has("asset_tag") && v.AssetTag != "", "description": has("description") && v.Description != "", "tags": has("tags") && len(v.Tags) > 0}
+		"asset_tag": has("asset_tag") && v.AssetTag != "", "description": has("description") && v.Description != "", "tags": has("tags") && len(v.Tags) > 0,
+		"panel_ports": has("panel_ports") && v.PanelPorts != nil}
 }
 
 func (a *applier) device(v Device) error {
@@ -1201,7 +1202,9 @@ func (a *applier) device(v Device) error {
 	if has("pdu_outlets") {
 		in.PDUOutlets = v.PDUOutlets
 	}
-	if has("panel_ports") {
+	// Only a patch panel has pairs: a NetBox device that is one there and another kind here keeps
+	// the kind people gave it, and no pairs.
+	if has("panel_ports") && (in.Kind == "patch_panel" || !v.KindGuessed) {
 		in.PanelPorts = v.PanelPorts
 	}
 	// The device's own credentials, by name.

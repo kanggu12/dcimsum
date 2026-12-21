@@ -44,8 +44,9 @@ func TestReadNetBox(t *testing.T) {
 	if read.Version != "4.7.7" {
 		t.Fatalf("version %q", read.Version)
 	}
-	// The status page and 16 pages of lists, every one with the token as Bearer.
-	if len(nb.Requests) != 17 {
+	// The status page and 48 pages of lists (19 of them of front ports and 13 of rear ports), every
+	// one with the token as Bearer.
+	if len(nb.Requests) != 49 {
 		t.Fatalf("%d requests: %v", len(nb.Requests), nb.Requests)
 	}
 	for _, h := range nb.Headers {

@@ -29,6 +29,12 @@ package importer
 //     storage, nas and san are storage, anything else is server.
 //     The guess is a new device's kind; a device there already keeps its own. The height, the
 //     full depth and the weight come from the device type.
+//   - A device whose front ports are each joined to a rear port of its own one to one (one
+//     position each, as a patch panel is) has that many pairs of ports: its front ports are F1 to
+//     FN in the order of their names, the rear port each is joined to has the same number, R1 to
+//     RN, and the cables on them come over with those names. Its kind is guessed patch_panel. A
+//     device whose front ports share a rear port of many positions (a splice), or whose ports pair
+//     otherwise, keeps NetBox's port names and has no pairs.
 //   - A device type's end of life (NetBox 4.7 and later) is the end of support of its model, kept
 //     once for all the devices of it. NetBox has no day of purchase or of the end of a warranty.
 //   - A chassis and the devices in its device bays: dcimsum has no chassis, and the nodes are
@@ -434,6 +440,10 @@ const (
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
 	addressFields    = "id,address,vrf,status,assigned_object_type,assigned_object,dns_name,description"
+	// A front port says which rear port it is joined to: NetBox 4.5 and later in rear_ports, by
+	// position, an older one in rear_port and rear_port_position. Both are asked for.
+	frontPortFields = "id,device,name,positions,rear_ports,rear_port,rear_port_position"
+	rearPortFields  = "id,device,positions"
 )
 
 // The objects as NetBox writes them, only the fields that are used.
@@ -570,6 +580,33 @@ type nbCable struct {
 	Description string          `json:"description"`
 }
 
+// nbFrontPort is a front port of a device, and the rear port positions it is joined to.
+type nbFrontPort struct {
+	ID     int64  `json:"id"`
+	Device *nbRef `json:"device"`
+	Name   string `json:"name"`
+	// Positions is how many rear port positions it is joined to; before NetBox 4.5 it is left out,
+	// and was always one.
+	Positions *int64 `json:"positions"`
+	// RearPorts are the rear ports it is joined to, one for each of its positions (NetBox 4.5 and
+	// later).
+	RearPorts []struct {
+		Position         int64 `json:"position"`
+		RearPort         int64 `json:"rear_port"`
+		RearPortPosition int64 `json:"rear_port_position"`
+	} `json:"rear_ports"`
+	// RearPort and RearPortPosition are the one rear port it is joined to before NetBox 4.5.
+	RearPort         *nbRef `json:"rear_port"`
+	RearPortPosition *int64 `json:"rear_port_position"`
+}
+
+// nbRearPort is a rear port of a device, with how many front port positions it can carry.
+type nbRearPort struct {
+	ID        int64  `json:"id"`
+	Device    *nbRef `json:"device"`
+	Positions int64  `json:"positions"`
+}
+
 type nbPrefix struct {
 	ID        int64   `json:"id"`
 	Prefix    string  `json:"prefix"`
@@ -605,9 +642,13 @@ type netboxData struct {
 	roles     []nbRole
 	types     []nbDeviceType
 	devices   []nbDevice
+	fronts    []nbFrontPort
+	rears     []nbRearPort
 	cables    []nbCable
 	prefixes  []nbPrefix
 	addresses []nbAddress
+	// portsRefused is a token that may not read the front and rear ports.
+	portsRefused bool
 }
 
 // fetch reads the status page, to know it is a NetBox of a version this reads, then every list.
@@ -645,6 +686,17 @@ func (c *netboxClient) fetch(ctx context.Context) (*netboxData, error) {
 		return nil, err
 	}
 	if d.devices, err = list[nbDevice](ctx, c, "dcim/devices", deviceFields); err != nil {
+		return nil, err
+	}
+	// The ports of panels came to be read after the rest: a token that reads everything else and
+	// not them reads as it did, and its panels come without pairs.
+	if d.fronts, err = list[nbFrontPort](ctx, c, "dcim/front-ports", frontPortFields); err == nil {
+		d.rears, err = list[nbRearPort](ctx, c, "dcim/rear-ports", rearPortFields)
+	}
+	if nbe := (*NetBoxError)(nil); errors.As(err, &nbe) && nbe.Field == "token" {
+		d.fronts, d.rears, d.portsRefused, err = nil, nil, true, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	if d.cables, err = list[nbCable](ctx, c, "dcim/cables", cableFields); err != nil {
@@ -809,6 +861,10 @@ type converter struct {
 	devName   map[int64]string
 	devGone   map[int64]string
 	siteRooms map[int64][]int64
+	// pairs is how many pairs of ports each device whose ports pair one to one has, and portName
+	// the name of each of their ports, by its object type and id: "dcim.frontport/1489" is F1.
+	pairs    map[int64]int64
+	portName map[string]string
 }
 
 // problem notes a NetBox object that cannot be carried over.
@@ -828,7 +884,7 @@ func (d *netboxData) convert() *NetBoxRead {
 	c := &converter{in: d, doc: &Document{Format: Format, Version: Version},
 		siteName: map[int64]string{}, locRoom: map[int64]string{}, locSite: map[int64]int64{}, rackAt: map[int64]rackPlace{},
 		roleName: map[int64]string{}, types: map[int64]nbDeviceType{}, rackGone: map[int64]string{},
-		devName: map[int64]string{}, devGone: map[int64]string{}, siteRooms: map[int64][]int64{}}
+		devName: map[int64]string{}, devGone: map[int64]string{}, siteRooms: map[int64][]int64{}, pairs: map[int64]int64{}, portName: map[string]string{}}
 	c.out = &NetBoxRead{Version: d.version, Document: c.doc, Problems: []Problem{}, Notes: []Note{}, Has: map[string]bool{}, Counts: map[string]int{
 		"sites": len(d.sites), "locations": len(d.locations), "racks": len(d.racks), "device_roles": len(d.roles),
 		"device_types": len(d.types), "devices": len(d.devices), "cables": len(d.cables), "prefixes": len(d.prefixes),
@@ -840,6 +896,10 @@ func (d *netboxData) convert() *NetBoxRead {
 	c.racks()
 	c.roles()
 	c.models()
+	if d.portsRefused {
+		c.note("front and rear ports", "the token may not read them, so patch panels come without pairs of ports and their cables in the ports as NetBox names them")
+	}
+	c.panels()
 	c.devices()
 	c.cables()
 	c.prefixes()
@@ -1197,6 +1257,11 @@ func (c *converter) devices() {
 		}
 		// NetBox has no kind: it is guessed, for a device that is new here.
 		out.Kind, out.KindGuessed = guessKind(roleSlug, v.DeviceType.Slug), true
+		// Ports that pass straight through, front to rear, are what a patch panel has, whatever its
+		// role is called.
+		if n, ok := c.pairs[v.ID]; ok {
+			out.Kind, out.PanelPorts, out.Has["panel_ports"] = "patch_panel", &n, true
+		}
 		if s, ok := netboxDeviceStatus[v.Status.Value]; ok {
 			out.Status = s
 			out.Has["status"] = true
@@ -1328,7 +1393,91 @@ func (c *converter) cableEnd(side string, t nbTermination) (End, string, string)
 		}
 		return End{}, "not_found", fmt.Sprintf("side %s is on device id %d, which is not carried over: %s", side, t.Object.Device.ID, why)
 	}
-	return End{Device: name, Port: t.Object.Name}, "", ""
+	port := t.Object.Name
+	// A port of a panel whose ports pair one to one has the name of its pair.
+	if paired, ok := c.portName[t.ObjectType+"/"+strconv.FormatInt(t.ObjectID, 10)]; ok {
+		port = paired
+	}
+	return End{Device: name, Port: port}, "", ""
+}
+
+// maxPanelPairs is the most pairs of ports a patch panel has in dcimsum; a device with more keeps
+// NetBox's port names.
+const maxPanelPairs = 512
+
+// panels finds the devices whose front ports are each joined to a rear port of their own, one
+// position to one position, with no rear port left over or shared, and names their ports by pair.
+func (c *converter) panels() {
+	type ports struct {
+		fronts []nbFrontPort
+		rears  map[int64]nbRearPort
+	}
+	of := map[int64]*ports{}
+	at := func(dev *nbRef) *ports {
+		if of[dev.ID] == nil {
+			of[dev.ID] = &ports{rears: map[int64]nbRearPort{}}
+		}
+		return of[dev.ID]
+	}
+	for _, f := range c.in.fronts {
+		if f.Device != nil {
+			at(f.Device).fronts = append(at(f.Device).fronts, f)
+		}
+	}
+	for _, r := range c.in.rears {
+		if r.Device != nil {
+			at(r.Device).rears[r.ID] = r
+		}
+	}
+	for dev, p := range of {
+		n := len(p.fronts)
+		if n == 0 || n != len(p.rears) || n > maxPanelPairs {
+			continue
+		}
+		// The rear port each front port is joined to, when that is one position to one position.
+		rearOf := func(f nbFrontPort) (int64, bool) {
+			if f.Positions != nil && *f.Positions != 1 {
+				return 0, false
+			}
+			if len(f.RearPorts) > 0 {
+				m := f.RearPorts[0]
+				return m.RearPort, len(f.RearPorts) == 1 && m.Position == 1 && m.RearPortPosition == 1
+			}
+			if f.RearPort != nil {
+				return f.RearPort.ID, f.RearPortPosition == nil || *f.RearPortPosition == 1
+			}
+			return 0, false
+		}
+		taken := map[int64]bool{}
+		one := true
+		for _, f := range p.fronts {
+			r, ok := rearOf(f)
+			rear, mine := p.rears[r]
+			if !ok || !mine || rear.Positions != 1 || taken[r] {
+				one = false
+				break
+			}
+			taken[r] = true
+		}
+		if !one {
+			continue
+		}
+		// Numbered in the order people number them: Port 2 before Port 10. Two of one name (NetBox
+		// keeps names unique on a device, but a module's ports can repeat one) by their ids.
+		sort.Slice(p.fronts, func(i, j int) bool {
+			a, b := p.fronts[i], p.fronts[j]
+			if a.Name != b.Name {
+				return naturalLess(a.Name, b.Name)
+			}
+			return a.ID < b.ID
+		})
+		for i, f := range p.fronts {
+			r, _ := rearOf(f)
+			c.portName["dcim.frontport/"+strconv.FormatInt(f.ID, 10)] = "F" + strconv.Itoa(i+1)
+			c.portName["dcim.rearport/"+strconv.FormatInt(r, 10)] = "R" + strconv.Itoa(i+1)
+		}
+		c.pairs[dev] = int64(n)
+	}
 }
 
 // cables carries over the cables between two device ports.
