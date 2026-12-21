@@ -86,7 +86,7 @@ export default async function (t) {
 
     // From the front page to the parts that run low.
     await page.goto(`${page.url().split("/spares")[0]}/`);
-    await page.getByRole("link", { name: /Spare parts below the fewest to keep/ }).click();
+    await page.getByRole("link", { name: /Spare parts below minimum/ }).click();
     await t.check("life: the front page leads to the parts that run low", await waitFor(() => page.url().includes("/spares?low=1")), page.url());
   });
 

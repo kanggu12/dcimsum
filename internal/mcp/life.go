@@ -17,7 +17,7 @@ func lifeTools() []*tool {
 			"Keeps the days a model is sold and supported until, once for all its devices. From the day its support ends every device of it has an issue. An empty text takes a day away.",
 			repeats, operator, updateModel),
 		define("list_spares", "List spare parts",
-			"Lists the spare parts kept in each room: what each is, how many there are, where they are kept, and the fewest to keep. low is set on those of which there are fewer.",
+			"Lists the spare parts kept in each room: what each is, how many there are, where they are kept, and the minimum to keep. low is set on those of which there are fewer.",
 			reads, viewer, listSpares),
 		define("save_spare", "Keep a spare part",
 			"Starts keeping a spare part in a room, or changes one kept there: what is left out stays. quantity is the count after counting the shelf; what is taken out and put back goes through move_spares.",
@@ -187,7 +187,7 @@ func (p *spare) body() map[string]any {
 type listSparesInput struct {
 	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the name, the maker, the part number, the place or the description."`
 	Room  string `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
-	Low   bool   `json:"low,omitempty" doc:"Only the parts of which there are fewer than the fewest to keep."`
+	Low   bool   `json:"low,omitempty" doc:"Only the parts of which there are fewer than the minimum to keep."`
 	Pages
 }
 
@@ -234,7 +234,7 @@ type saveSpareInput struct {
 	Manufacturer *string `json:"manufacturer,omitempty"`
 	PartNumber   *string `json:"part_number,omitempty" doc:"Its model or part number."`
 	Quantity     *int64  `json:"quantity,omitempty" minimum:"0" doc:"How many there are, after counting them."`
-	Minimum      *int64  `json:"minimum,omitempty" minimum:"0" doc:"The fewest to keep; 0 for no fewest."`
+	Minimum      *int64  `json:"minimum,omitempty" minimum:"0" doc:"The minimum to keep; 0 for no minimum."`
 	Location     *string `json:"location,omitempty" doc:"Where in the room they are kept."`
 	Description  *string `json:"description,omitempty"`
 }

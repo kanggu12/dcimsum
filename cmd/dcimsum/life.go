@@ -19,7 +19,7 @@ import (
 const sparesUsage = `Usage:
   dcimsum spares [list] [TEXT] [--room ROOM] [--low] [--json]
                                         the spare parts kept in each room; --low those of which
-                                        there are fewer than the fewest to keep
+                                        there are fewer than the minimum to keep
   dcimsum spares add NAME --room ROOM --quantity N [--minimum N] [--maker M] [--part P] [--where W]
                                         start keeping a part in a room
   dcimsum spares set NAME [--room ROOM] [--name NEW] [--quantity N] [--minimum N] [--maker M]
@@ -399,7 +399,7 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 	roomName := fs.String("room", "", "the room, as ROOM or SITE/ROOM")
 	switch what {
 	case "list":
-		low := fs.Bool("low", false, "only the parts of which there are fewer than the fewest to keep")
+		low := fs.Bool("low", false, "only the parts of which there are fewer than the minimum to keep")
 		asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 		text, err := parseFlags(fs, args)
 		if err != nil {
@@ -409,7 +409,7 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 	case "add", "set":
 		name := fs.String("name", "", "a new name for it")
 		quantity := fs.Int64("quantity", -1, "how many there are")
-		least := fs.Int64("minimum", -1, "the fewest to keep; 0 for no fewest")
+		least := fs.Int64("minimum", -1, "the minimum to keep; 0 for no minimum")
 		maker := fs.String("maker", "\x00", "its maker")
 		part := fs.String("part", "\x00", "its model or part number")
 		where := fs.String("where", "\x00", "where in the room it is kept")
@@ -468,7 +468,7 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "%s in %s: %d kept, %d at the fewest.\n", visible(p.Name), visible(p.RoomName), p.Quantity, p.Minimum)
+		fmt.Fprintf(stdout, "%s in %s: %d kept, minimum %d.\n", visible(p.Name), visible(p.RoomName), p.Quantity, p.Minimum)
 		return nil
 	case "take", "put":
 		count := fs.Int64("count", 1, "how many")
