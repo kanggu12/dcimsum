@@ -4,7 +4,7 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { api, call } from "../api/client";
+import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { StatusDot } from "./Bits";
 import { DropPane } from "./DropPane";
@@ -21,6 +21,7 @@ export function DevicePicker({
   invalid,
   clearable,
   openNow,
+  kinds,
   className = "",
 }: {
   id?: string;
@@ -33,6 +34,8 @@ export function DevicePicker({
   clearable?: boolean;
   // openNow opens the list with the form, where picking a device is all the form was opened for.
   openNow?: boolean;
+  // kinds keeps the list to devices of those kinds, where no other can be chosen (a UPS, a PDU).
+  kinds?: S["Device"]["kind"][];
   className?: string;
 }) {
   const { t } = useT();
@@ -50,8 +53,8 @@ export function DevicePicker({
   });
   const shownName = name || known.data?.name || "";
   const found = useQuery({
-    queryKey: ["devices", "pick", q],
-    queryFn: () => call(api.GET("/devices", { params: { query: { q: q || undefined, limit: 20, sort: "name" } } })),
+    queryKey: ["devices", "pick", q, kinds],
+    queryFn: () => call(api.GET("/devices", { params: { query: { q: q || undefined, limit: 20, sort: "name", kind: kinds } } })),
     enabled: open,
     placeholderData: keepPreviousData,
   });

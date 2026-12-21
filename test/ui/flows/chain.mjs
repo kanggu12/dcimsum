@@ -69,14 +69,16 @@ export default async function (t) {
     await d.getByRole("button", { name: "Plug in a PDU" }).click();
     await t.check("chain: a PDU plugged in from its circuit stands under it", await waitFor(async () => (await api.get("/power/circuits")).items[0]?.pdus.some((p) => p.name === "pdu-a")));
 
-    // A server plugged into the circuit is refused with the words for it, in the dialog.
+    // A server is not offered for a circuit: the list holds only PDUs and UPSs. The server refuses
+    // one all the same, with the words for it.
     await row(page, "A-1").getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Plug a PDU into A-1" }).click();
     await page.getByPlaceholder("Find a device").fill("both");
-    await page.getByRole("option", { name: /both/ }).first().click();
-    await d.getByRole("button", { name: "Plug in a PDU" }).click();
-    await t.check("chain: a server is not plugged into a circuit, and the dialog says why", await waitFor(() => d.getByText("Choose a PDU or a UPS").isVisible()));
+    await t.check("chain: the list of what a circuit feeds has no server", await waitFor(() => page.getByText("No devices match.").isVisible()));
+    await page.keyboard.press("Escape");
     await d.getByRole("button", { name: "Cancel" }).click();
+    const refused = await api.req("PUT", `/devices/${both.id}/circuit`, { circuit_id: (await api.get("/power/circuits")).items[0].id });
+    await t.check("chain: a server is not plugged into a circuit through the API either", refused.status >= 400 && refused.status < 500 && (refused.data?.fields ?? []).some((f) => f.field === "circuit_id"), JSON.stringify(refused));
   });
 
   // The other side through the API, as a script would record it.

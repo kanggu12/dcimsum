@@ -51,6 +51,11 @@ function Loaded<T>({ id, title, read, onClose, children }: { id?: number; title:
   return q.data ? <>{children(q.data)}</> : null;
 }
 
+// The devices the pickers list: the UPS of a source is a UPS, and what a circuit feeds is a PDU or a
+// UPS with outlets of its own, as the server takes it (store.pduKinds).
+const upsKinds: S["Device"]["kind"][] = ["ups"];
+const pduKinds: S["Device"]["kind"][] = ["pdu", "ups"];
+
 const phases = (t: (k: string) => string) => [1, 3].map((p) => ({ value: p, label: t(`device.pdu_phases.${p}`) }));
 
 type SourceForm = { name: string; kind: "ups" | "utility"; side: string; rated: string; device_id: number | null; device_name: string; description: string };
@@ -124,7 +129,7 @@ function SourceSheet({ source, onClose }: { source?: S["PowerSource"]; onClose: 
         </Field>
         {f.kind === "ups" && (
           <Field label={t("chain.form.device")} hint={t("chain.form.device.hint")} error={state.fe("device_id")} optional className="col-span-2">
-            {(id) => <DevicePicker id={id} value={f.device_id} name={f.device_name} clearable onChange={(device_id, device_name) => set({ device_id, device_name })} invalid={!!state.fe("device_id")} />}
+            {(id) => <DevicePicker id={id} value={f.device_id} name={f.device_name} clearable kinds={upsKinds} onChange={(device_id, device_name) => set({ device_id, device_name })} invalid={!!state.fe("device_id")} />}
           </Field>
         )}
         <Field label={t("chain.form.description")} optional className="col-span-2">
@@ -401,7 +406,7 @@ export function PlugDialog({ circuit, onClose }: { circuit: { id: number; name: 
       }
     >
       <Field label={t("chain.form.pdu")} error={refused ? t("chain.error.device") : undefined}>
-        {(id) => <DevicePicker id={id} value={pdu.id} name={pdu.name} openNow onChange={(id, name) => (plug.reset(), setPDU({ id, name }))} invalid={!!refused} />}
+        {(id) => <DevicePicker id={id} value={pdu.id} name={pdu.name} openNow kinds={pduKinds} onChange={(id, name) => (plug.reset(), setPDU({ id, name }))} invalid={!!refused} />}
       </Field>
       {plug.error && !refused && (
         <div className="mt-3">
