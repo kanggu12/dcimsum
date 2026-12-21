@@ -223,6 +223,7 @@ export default {
     "pdu.past": "The PDU is recorded with {n} outlets, but cables go up to outlet {most}.",
     "pdu.outlet.free": "Outlet {port}, free",
     "pdu.outlet.used": "Outlet {port}: {name}",
+    "pdu.outlet.off": "Outlet {port}: {name}, off",
 
     "model.known": "{n} here, {u}U",
     "model.known_one": "1 here, {u}U",
@@ -440,6 +441,7 @@ export default {
     "pdu.past": "아울렛 수는 {n}개로 등록되어 있지만 {most}번까지 케이블이 있습니다.",
     "pdu.outlet.free": "아울렛 {port}: 미사용",
     "pdu.outlet.used": "아울렛 {port}: {name}",
+    "pdu.outlet.off": "아울렛 {port}: {name}, 꺼짐",
 
     "model.known": "{n}대, {u}U",
     "model.filled": "같은 모델의 장비에서 높이, 깊이, 너비를 가져왔습니다.",

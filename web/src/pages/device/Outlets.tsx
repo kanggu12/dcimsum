@@ -4,6 +4,7 @@
 // a strip, free ones too, since the question before plugging in is which one is free. Where the PDU
 // can switch its outlets, each one with a device in it has its switch.
 import { useQuery } from "@tanstack/react-query";
+import { PowerOff } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
@@ -114,8 +115,10 @@ function Load({ load }: { load: S["PDULoad"] }) {
 }
 
 // Strip draws the outlets in a row, as they are on the PDU's side: each a socket with its number,
-// filled where a device is plugged in. An outlet whose name is no number of the PDU's (A1, L2-3)
-// has no place in the row and is in the table under it.
+// filled where a device is plugged in. An outlet the PDU says is off is filled faintly and carries
+// the sign of power off beside its number, so that it is not told by its shade alone. An outlet
+// whose name is no number of the PDU's (A1, L2-3) has no place in the row and is in the table under
+// it.
 function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
   const { t } = useT();
   const at = new Map(load.outlets.map((o) => [outletNumber(o.port), o]));
@@ -129,16 +132,19 @@ function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
     <ul className="mt-4 grid max-w-[620px] grid-cols-8 border-t border-l border-line-2 sm:grid-cols-12" aria-label={t("pdu.title")}>
       {Array.from({ length: most }, (_, i) => {
         const o = at.get(i + 1);
+        const off = o?.state === "off";
+        const fill = !o
+          ? ""
+          : off
+            ? "bg-[color-mix(in_oklab,var(--data),transparent_88%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_80%)]"
+            : "bg-[color-mix(in_oklab,var(--data),transparent_65%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_56%)]";
+        const said = o && t(off ? "pdu.outlet.off" : "pdu.outlet.used", { port: i + 1, name: o.device_name });
         return (
-          <li key={i} className={`border-r border-b border-line-2 ${o ? "bg-[color-mix(in_oklab,var(--data),transparent_65%)] has-[a:hover]:bg-[color-mix(in_oklab,var(--data),transparent_56%)]" : ""}`}>
+          <li key={i} className={`border-r border-b border-line-2 ${fill}`}>
             {o ? (
-              <Link
-                to={`/devices/${o.device_id}`}
-                className="mono flex h-7 items-center justify-center text-xs text-ink"
-                title={t("pdu.outlet.used", { port: i + 1, name: o.device_name })}
-                aria-label={t("pdu.outlet.used", { port: i + 1, name: o.device_name })}
-              >
+              <Link to={`/devices/${o.device_id}`} className={`mono flex h-7 items-center justify-center gap-0.5 text-xs ${off ? "text-ink-2" : "text-ink"}`} title={said} aria-label={said}>
                 {i + 1}
+                {off && <PowerOff size={12} strokeWidth={2} className="shrink-0" aria-hidden />}
               </Link>
             ) : (
               <span className="mono flex h-7 items-center justify-center text-xs text-ink-3" title={t("pdu.outlet.free", { port: i + 1 })}>

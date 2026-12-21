@@ -62,8 +62,11 @@ export default async function (t) {
     const row = page.locator("main tr", { has: page.getByRole("link", { name: "leaf-a01", exact: true }) });
     await row.waitFor({ timeout: 20000 });
     await t.check("pdu: the outlet is said to be off", /Off/.test(await row.innerText()), await row.innerText());
-    await row.getByRole("button", { name: "Power of outlet" }).click();
-    await page.getByRole("menuitem", { name: "Turn on", exact: true }).click();
+    await t.check("pdu: the strip marks the outlet off, in words as well", await page.getByRole("link", { name: `Outlet ${cord.outlet}: leaf-a01, off`, exact: true }).isVisible());
+    await row.getByRole("button", { name: "Switch outlet" }).click();
+    const offered = await page.getByRole("menuitem").allInnerTexts();
+    await t.check("pdu: an outlet that is off is offered only to be switched on", offered.length === 1, offered.join("|"));
+    await page.getByRole("menuitem", { name: "Switch on", exact: true }).click();
     const ask = page.getByRole("alertdialog");
     await t.check("pdu: the window says what gets power again", await ask.getByText("leaf-a01 gets power from this outlet again.").isVisible());
     await ask.getByRole("button", { name: "Turn on" }).click();
@@ -99,6 +102,65 @@ export default async function (t) {
     await t.check("server: off and on again through both outlets", a.state === "confirmed" && a.via === "outlets", JSON.stringify(a));
     const steps = (await api.get(`/power/steps?power_action_id=${a.id}`)).items.filter((s) => s.step === "outlet_cycle" && s.state === "done");
     await t.check("server: a cycle on each PDU", steps.length === 2, JSON.stringify(steps));
+  });
+
+  await t.step("a PDU's outlet of a node in a cluster", async () => {
+    // The nodes are known once the clusters were read the first time.
+    const nodes = await waitFor(async () => (await api.post("/power/nodes", { device_ids: [id("cn001"), id("cn005"), id("cn006")] })).items.filter((n) => n.can_drain).length === 3, 30000);
+    await t.check("cluster: the example's nodes are read", nodes);
+    const pduA = id("pdu-a01-a");
+    // The other power cable of a device, on the other PDU of its rack.
+    const other = async (name) => (await outlets(name)).find((o) => o.pdu_id !== pduA);
+    const switchOff = async (page, name) => {
+      const row = page.locator("main tr", { has: page.getByRole("link", { name, exact: true }) });
+      await row.waitFor({ timeout: 20000 });
+      await row.getByRole("button", { name: "Switch outlet" }).click();
+      await page.getByRole("menuitem", { name: "Switch off", exact: true }).click();
+      const ask = page.getByRole("alertdialog");
+      await ask.getByText("In the clusters").waitFor();
+      return ask;
+    };
+
+    // Kept on by its other power cable: the node runs on, and nothing is asked of it.
+    let { page } = await t.open("admin", `/devices/${pduA}`);
+    let ask = await switchOff(page, "cn001");
+    const kept = await waitFor(() => ask.getByText("cn001 keeps power through its other power cables.").isVisible(), 10000);
+    const said = await ask.innerText();
+    await t.check("cluster: a device kept on by its other cable is said so, with its node, and no drain is asked", kept && /slurm-cn cn001/.test(said) && (await ask.getByRole("radiogroup", { name: "The nodes" }).count()) === 0, said.replaceAll("\n", " "));
+    await page.keyboard.press("Escape");
+
+    // Its only power cable: the node is taken out of work first, by the device's own order through
+    // its outlets, which are this one alone.
+    const cable = (await api.get(`/devices/${(await other("cn005")).pdu_id}/pdu`)).outlets.find((o) => o.device_name === "cn005");
+    await api.del(`/cables/${cable.cable_id}`, (await api.get(`/cables/${cable.cable_id}`)).version);
+    ({ page } = await t.open("admin", `/devices/${pduA}`));
+    ask = await switchOff(page, "cn005");
+    await ask.getByText("cn005 has no other power cable, so it loses power.").waitFor();
+    const choice = ask.getByRole("radiogroup", { name: "The nodes" });
+    await t.check("cluster: the only cable of a node offers to take it out of work first", (await choice.getByRole("radio", { name: "Take out of work first" }).getAttribute("aria-checked")) === "true");
+    await ask.getByLabel("Minutes to wait for the nodes to empty").fill("2");
+    await ask.locator("input.mono").fill("cn005");
+    const sent = page.waitForRequest((q) => q.url().endsWith("/api/v1/power") && q.method() === "POST");
+    await ask.getByRole("button", { name: "Switch off" }).click();
+    const body = JSON.parse((await sent).postData());
+    await t.check("cluster: the order goes to the device through its outlets, with the drain", body.device_ids.join() === String(id("cn005")) && body.via === "outlets" && body.drain === true && body.drain_wait_min === 2 && body.action === "force_off", JSON.stringify(body));
+    const done = await waitFor(async () => (await last("cn005"))?.finished_at, 120000);
+    const a = await last("cn005");
+    const steps = (await api.get(`/power/steps?power_action_id=${a.id}`)).items.map((s) => `${s.step} ${s.target} ${s.state}`);
+    await t.check("cluster: the node was taken out of work, then the outlet switched off", !!done && a.state === "confirmed" && steps.includes("drain slurm-cn/cn005 done") && steps.some((s) => s.startsWith("outlet_off pdu-a01-a/") && s.endsWith(" done")), `${a.state} ${steps.join(" | ")}`);
+
+    // Its other power cable already off: the device's order would switch that one too, so the
+    // person is sent to the device's own power dialog to take the node out of work first.
+    const otherCord = await other("cn006");
+    await api.post("/power", { device_ids: [otherCord.pdu_id], action: "force_off", via: "outlet", outlet: otherCord.outlet });
+    await t.check("cluster: the other cable of cn006 is off", await waitFor(async () => (await other("cn006"))?.state === "off", 30000));
+    ({ page } = await t.open("admin", `/devices/${pduA}`));
+    ask = await switchOff(page, "cn006");
+    await ask.getByText("The other power cables of cn006 are off, so it loses power.").waitFor();
+    await ask.getByRole("button", { name: "Continue with cn006" }).click();
+    const device = page.getByRole("alertdialog").filter({ hasText: "Force cn006 to power off?" });
+    await t.check("cluster: the device's own power dialog opens, with its node and the drain", await waitFor(() => device.getByRole("radiogroup", { name: "The nodes" }).isVisible(), 10000));
+    await page.keyboard.press("Escape");
   });
 
   await t.step("several without a BMC", async () => {

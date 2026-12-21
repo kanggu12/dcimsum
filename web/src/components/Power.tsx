@@ -176,8 +176,9 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
 // several, is not done on a slipped click: the name is typed first, or how many there are.
 // now starts with switching at once chosen, as when the nodes did not empty in time before, and via
 // with the way that order went. among are the devices the menu read the outlets of, which the dialog
-// reads under the same name so that it opens with them.
-export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onDone, now, via: start }: { devices: S["Device"][]; among?: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void; now?: boolean; via?: Via }) {
+// reads under the same name so that it opens with them. drain is what was chosen of the nodes
+// already, in the window of a PDU's outlet that sent the person here.
+export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onDone, now, via: start, drain: chosenDrain }: { devices: S["Device"][]; among?: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void; now?: boolean; via?: Via; drain?: Drain }) {
   const { t } = useT();
   const give = useGive();
   const apart = useApart(devices.length > 1);
@@ -187,7 +188,7 @@ export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onD
   // first is what is offered first, where a cluster lets dcimsum.
   const nodes = useNodesLookup(devices, stops || starts);
   const told = useSignedIn(devices, stops);
-  const [drain, setDrain] = useState<Drain>({ drain: !now, minutes: "60", putBack: true });
+  const [drain, setDrain] = useState<Drain>(chosenDrain ?? { drain: !now, minutes: "60", putBack: true });
   // Through the BMC where every device has one, through the outlets where none does; the person
   // chooses where both can, and the devices that the way chosen cannot reach are left out. Until
   // the person chooses, the way follows what has been read: the outlets may come after the dialog.

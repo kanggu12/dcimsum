@@ -1,6 +1,7 @@
 // Which of the devices a power order reaches, and by which way: through their BMCs, or through the
-// PDU outlets their power cables go to. Kept apart from the dialog (Power.tsx) so that what it
-// decides can be tried without drawing it.
+// PDU outlets their power cables go to; and for one outlet of a PDU, what keeps the device in it on
+// besides. Kept apart from the dialogs (Power.tsx, PowerOutlets.tsx) so that what they decide can be
+// tried without drawing them.
 import type { S } from "../api/client";
 import { hasWay } from "../lib/ways";
 
@@ -36,4 +37,39 @@ export function orderWay<D extends Device>(devices: D[], action: Action, outlets
     // There is something to ask about only once the order reaches a device: never for none.
     ask: chosen.length > 0,
   };
+}
+
+type Plugged = Pick<S["PDUOutlet"], "port" | "device_id" | "cords">;
+
+// What keeps a device on besides one outlet: another power cable to an outlet that its PDU said was
+// on ("on"); no other power cable ("alone"); others whose outlets are all off ("off"); or nothing
+// known of it ("unknown"), when a cable goes to something that is no PDU, a PDU does not say, or the
+// cables could not be read.
+export type Keeps = "on" | "alone" | "off" | "unknown";
+
+// feedOf is what keeps the device in an outlet of a PDU on besides it, and its other power cables to
+// PDU outlets. cords are the device's own (POST /power/outlets), undefined while they are read.
+export function feedOf<O extends Pick<S["PowerOutlet"], "device_id" | "pdu_id" | "outlet" | "state">>(pdu: number, outlet: Plugged, cords: O[] | undefined): { keeps: Keeps; others: O[] } {
+  if (!cords) return { keeps: "unknown", others: [] };
+  const others = cords.filter((c) => c.device_id === outlet.device_id && !(c.pdu_id === pdu && c.outlet === outlet.port));
+  // The device's power cables are counted whatever their other end is; those to no PDU outlet are
+  // not among its outlets.
+  const elsewhere = outlet.cords - 1 - others.length;
+  if (others.some((c) => c.state === "on")) return { keeps: "on", others };
+  if (others.length === 0 && elsewhere <= 0) return { keeps: "alone", others };
+  if (elsewhere <= 0 && others.every((c) => c.state === "off")) return { keeps: "off", others };
+  return { keeps: "unknown", others };
+}
+
+// outletWay is how the order of one outlet of a PDU is carried out, once the person has chosen what
+// to do with the nodes of the device in it. An order to one outlet takes no node out of work (the
+// server's rule: the order is the PDU's, a node of no cluster), so where the nodes are to be taken
+// out first or put back after, the order goes to the device instead, through its outlets: that is
+// this outlet alone when the device has no other power cable ("device"). Where it has others, the
+// device's order would switch them too, and the person is sent to the device's own power dialog
+// ("dialog"). Otherwise the outlet is switched as asked ("outlet").
+export function outletWay(keeps: Keeps, wants: boolean): "outlet" | "device" | "dialog" {
+  // Another cable keeps the device on: switching this outlet ends nothing that runs on it.
+  if (!wants || keeps === "on") return "outlet";
+  return keeps === "alone" ? "device" : "dialog";
 }

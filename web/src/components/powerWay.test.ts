@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { orderWay, type Via } from "./powerWay";
+import { feedOf, orderWay, outletWay, type Via } from "./powerWay";
 
 type Device = Parameters<typeof orderWay>[0][number];
 const device = (id: number, name: string, bmc = false): Device => ({
@@ -62,5 +62,41 @@ describe("orderWay", () => {
     expect(later.reading).toBe(false);
     expect(later.ask).toBe(false);
     expect(orderWay([leaf1], "force_off", undefined, null, true).reading).toBe(false);
+  });
+});
+
+describe("feedOf", () => {
+  // cn-1 in outlet 3 of PDU 10, with a second power cable to outlet 3 of PDU 11.
+  const here = { port: "3", device_id: 1, cords: 2 };
+  const mine = { device_id: 1, pdu_id: 10, outlet: "3", state: "on" as const };
+  const other = (state?: "on" | "off") => ({ device_id: 1, pdu_id: 11, outlet: "3", state });
+
+  it("is kept on by another cable whose outlet is on", () => {
+    expect(feedOf(10, here, [mine, other("on")])).toEqual({ keeps: "on", others: [other("on")] });
+  });
+  it("is alone with no other cable", () => {
+    expect(feedOf(10, { ...here, cords: 1 }, [mine]).keeps).toBe("alone");
+  });
+  it("is off with every other outlet off", () => {
+    expect(feedOf(10, here, [mine, other("off")]).keeps).toBe("off");
+  });
+  it("is not known where a PDU does not say, a cable goes elsewhere, or nothing was read", () => {
+    expect(feedOf(10, here, [mine, other()]).keeps).toBe("unknown");
+    expect(feedOf(10, here, [mine]).keeps).toBe("unknown");
+    expect(feedOf(10, here, undefined).keeps).toBe("unknown");
+  });
+});
+
+describe("outletWay", () => {
+  it("switches the outlet where the nodes need nothing, or another cable keeps the device on", () => {
+    expect(outletWay("alone", false)).toBe("outlet");
+    expect(outletWay("on", true)).toBe("outlet");
+  });
+  it("orders the device through its outlets where this is its only cable", () => {
+    expect(outletWay("alone", true)).toBe("device");
+  });
+  it("sends the person to the device's power dialog where its order would switch other cables too", () => {
+    expect(outletWay("off", true)).toBe("dialog");
+    expect(outletWay("unknown", true)).toBe("dialog");
   });
 });

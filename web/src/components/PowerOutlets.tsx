@@ -6,12 +6,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
+import { ErrorNote } from "./Bits";
 import { Segmented } from "./Fields";
-import { Confirm } from "./Layer";
+import { Confirm, Dialog } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
-import { useGive } from "./Power";
-import { lookupOf, type Lookup, type Named } from "./PowerNodes";
-import { outletOrders, type Via } from "./powerWay";
+import { ends, NodesRead, PowerConfirm, SignedIn, useGive, useSignedIn } from "./Power";
+import { againKey, DrainChoice, drainBody, InClusters, LookupLine, lookupOf, minutesOk, offers, useNodesLookup, type Drain, type Lookup, type Named } from "./PowerNodes";
+import { feedOf, outletOrders, outletWay, type Keeps, type Via } from "./powerWay";
 import { Power, PowerOff, RotateCcw } from "lucide-react";
 
 type Outlet = S["PowerOutlet"];
@@ -53,14 +54,14 @@ export function ViaChoice({ value, onChange }: { value: Via; onChange: (v: Via) 
 }
 
 // OutletList names the outlets an order switches, each with its state as its PDU said it last, and
-// says of those it cannot switch why.
-export function OutletList({ devices, outlets }: { devices: Named[]; outlets: Outlet[] }) {
+// says of those it cannot switch why. label stands over them in place of "PDU outlets".
+export function OutletList({ devices, outlets, label }: { devices: Named[]; outlets: Outlet[]; label?: string }) {
   const { t } = useT();
   if (outlets.length === 0) return null;
   const several = devices.length > 1;
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-ink-3">{t("outlets.list")}</p>
+      <p className="text-ink-3">{label ?? t("outlets.list")}</p>
       <ul className="flex flex-col gap-1">
         {outlets.slice(0, NAMED).map((o) => (
           <li key={`${o.device_id} ${o.pdu_id} ${o.outlet}`} className="flex items-baseline gap-2">
@@ -92,13 +93,15 @@ const outletMenu: { action: Action; icon: typeof Power; rule?: boolean }[] = [
 ];
 
 // OutletSwitch is the button of one outlet of a PDU and its menu, and the window that asks first.
-// Switching it off cuts what is plugged in, so the name of that device is typed first, as for a
-// forced order to it.
+// An outlet its PDU said is off is offered only to be switched on: off again, or off and on, would
+// do nothing to the device in it but say it did.
 export function OutletSwitch({ pdu, outlet }: { pdu: S["Device"]; outlet: S["PDUOutlet"] }) {
   const { t } = useT();
-  const give = useGive();
   const [asking, setAsking] = useState<Action | null>(null);
-  const cuts = asking === "force_off" || asking === "force_restart";
+  // The device's own power dialog, where the person was sent to take its nodes out of work first,
+  // with what they chose of the nodes.
+  const [device, setDevice] = useState<{ action: Action; drain: Drain } | null>(null);
+  const items = outletMenu.filter((m) => outlet.state !== "off" || m.action === "on");
   return (
     <>
       {/* The sign alone: the table of outlets is wide already, and the row says which outlet it is. */}
@@ -107,25 +110,95 @@ export function OutletSwitch({ pdu, outlet }: { pdu: S["Device"]; outlet: S["PDU
         icon={Power}
         bare
         className="btn-sm btn-icon"
-        actions={outletMenu.map((m) => ({ label: t(`outlets.order.${m.action}`), icon: m.icon, rule: m.rule, danger: m.action !== "on", run: () => setAsking(m.action) }))}
+        actions={items.map((m, i) => ({ label: t(`outlets.order.${m.action}`), icon: m.icon, rule: m.rule && i > 0, danger: m.action !== "on", run: () => setAsking(m.action) }))}
       />
-      {asking && (
-        <Confirm
-          title={t(`outlets.ask.${asking}`, { outlet: outlet.port, pdu: pdu.name })}
-          action={t(`outlets.order.${asking}`)}
-          danger={cuts}
-          name={cuts ? outlet.device_name : undefined}
-          onClose={() => setAsking(null)}
-          onConfirm={async () => {
-            await give([pdu], { action: asking, via: "outlet", outlet: outlet.port });
-          }}
-          body={
-            <div className="flex flex-col gap-2">
-              <p>{t(`outlets.does.${asking}`, { name: outlet.device_name })}</p>
-            </div>
-          }
-        />
-      )}
+      {asking && <OutletConfirm pdu={pdu} outlet={outlet} action={asking} onClose={() => setAsking(null)} onDevice={(drain) => setDevice({ action: asking, drain })} />}
+      {device && <DeviceDialog id={outlet.device_id} action={device.action} drain={device.drain} onClose={() => setDevice(null)} />}
     </>
   );
+}
+
+// OutletConfirm asks before one outlet of a PDU is switched. Switching it off cuts what is plugged
+// in, so the name of that device is typed first, as for a forced order to it. What runs on that
+// device is said as the device's own power dialog says it: who is signed in, its nodes in the
+// clusters and the choice to take them out of work first, and whether its other power cables keep
+// it on. An order to one outlet takes no node out of work, so taking them out first is carried out
+// by an order to the device through its outlets, or in the device's own power dialog (outletWay).
+function OutletConfirm({ pdu, outlet, action, onClose, onDevice }: { pdu: S["Device"]; outlet: S["PDUOutlet"]; action: Action; onClose: () => void; onDevice: (d: Drain) => void }) {
+  const { t } = useT();
+  const give = useGive();
+  const plugged: Named = { id: outlet.device_id, name: outlet.device_name };
+  const cuts = action !== "on";
+  const stops = ends.has(action);
+  const starts = action !== "force_off";
+  const nodes = useNodesLookup([plugged]);
+  const told = useSignedIn([plugged], stops);
+  const cords = useOutletsLookup([plugged]);
+  const [drain, setDrain] = useState<Drain>({ drain: true, minutes: "60", putBack: true });
+  const { keeps, others } = feedOf(pdu.id, outlet, cords.items);
+  // Another power cable keeps the device on: nothing that runs on it ends, nor starts again. Until
+  // its cables are read nothing is offered, so that a choice does not come and go.
+  const changes = !cords.waiting && keeps !== "on";
+  const offered = changes ? offers(nodes.items, drain, stops, starts) : { drain: false, back: false };
+  const body = changes ? drainBody(nodes.items, drain, stops, starts) : {};
+  const way = outletWay(keeps, !!(body.drain || body.put_back));
+  const badWait = way !== "outlet" && !!body.drain && !minutesOk(drain);
+  return (
+    <Confirm
+      title={t(`outlets.ask.${action}`, { outlet: outlet.port, pdu: pdu.name })}
+      action={way === "dialog" ? t("outlets.to_device", { name: outlet.device_name }) : t(`outlets.order.${action}`)}
+      danger={cuts && way !== "dialog"}
+      name={cuts && way !== "dialog" ? outlet.device_name : undefined}
+      onClose={onClose}
+      again={againKey(drain, way)}
+      // What the clusters, the sign-ins and the device's power cables say decides what is asked:
+      // the button waits until they have answered, or the dialog says they could not be read.
+      wait={nodes.waiting || told.waiting || cords.waiting || badWait}
+      onConfirm={async () => {
+        if (way === "dialog") onDevice(drain);
+        // The device's own order through its outlets, which are this one alone: as its power
+        // dialog sends it, with its nodes.
+        else if (way === "device") await give([plugged], { action, ...body, via: "outlets" });
+        else await give([pdu], { action, via: "outlet", outlet: outlet.port });
+      }}
+      body={
+        <div className="flex flex-col gap-2">
+          <p>{t(`outlets.does.${action}`, { name: outlet.device_name })}</p>
+          {cuts ? <KeepsOn plugged={plugged} keeps={keeps} others={others} cords={cords} /> : <LookupLine of={cords} reading={t("power.lookup.outlets")} failed={t("power.lookup.outlets.bad")} />}
+          {stops && <SignedIn devices={[plugged]} told={told} />}
+          <NodesRead nodes={nodes} />
+          {stops && <InClusters devices={[plugged]} nodes={nodes.items} />}
+          {(offered.drain || offered.back) && <DrainChoice nodes={nodes.items} value={drain} onChange={setDrain} ends={stops} starts={starts} />}
+          {way === "dialog" && <p>{t("outlets.to_device.body", { name: outlet.device_name })}</p>}
+        </div>
+      }
+    />
+  );
+}
+
+// KeepsOn says whether the device in an outlet stays on through its other power cables, and lists them.
+function KeepsOn({ plugged, keeps, others, cords }: { plugged: Named; keeps: Keeps; others: Outlet[]; cords: Lookup<Outlet> }) {
+  const { t } = useT();
+  if (!cords.items) return <LookupLine of={cords} reading={t("power.lookup.outlets")} failed={t("power.lookup.outlets.bad")} />;
+  return (
+    <>
+      <p className="text-ink">{t(`outlets.keeps.${keeps}`, { name: plugged.name })}</p>
+      <OutletList devices={[plugged]} outlets={others} label={t("outlets.others")} />
+    </>
+  );
+}
+
+// DeviceDialog is the power dialog of the device in an outlet, as its own page opens it, with what
+// was chosen of the nodes already: the device is read first, for its BMC.
+function DeviceDialog({ id, action, drain, onClose }: { id: number; action: Action; drain: Drain; onClose: () => void }) {
+  const { t } = useT();
+  const q = useQuery({ queryKey: ["device", id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id } } })) });
+  if (q.error && !q.data)
+    return (
+      <Dialog title={t(`power.order.${action}`)} onClose={onClose} actions={<button className="btn" onClick={onClose} autoFocus>{t("action.close")}</button>}>
+        <ErrorNote error={q.error} retry={() => q.refetch()} />
+      </Dialog>
+    );
+  if (!q.data) return null;
+  return <PowerConfirm devices={[q.data]} action={action} drain={drain} onClose={onClose} />;
 }
