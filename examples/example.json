@@ -4387,6 +4387,1062 @@
     "device": "pdu-a02-b",
     "port": "11"
    }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn021",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn021",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn022",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn022",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn023",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn023",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn024",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn024",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn025",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn025",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn026",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn026",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn027",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn027",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn028",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn028",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn029",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn029",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn030",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn030",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a03",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a03-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a03",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a03-b",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn031",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn031",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn032",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn032",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn033",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn033",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn034",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn034",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn035",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn035",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn036",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn036",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn037",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn037",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn038",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn038",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn039",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn039",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn040",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn040",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a04",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a04-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a04",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a04-b",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn041",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn041",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn042",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn042",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn043",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn043",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn044",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn044",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn045",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn045",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn046",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn046",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn047",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn047",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn048",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn048",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn049",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn049",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn050",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn050",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a05",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a05-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a05",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a05-b",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn051",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn051",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "1"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn052",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn052",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "2"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn053",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn053",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "3"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn054",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn054",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "4"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn055",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn055",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "5"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn056",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn056",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "6"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn057",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn057",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "7"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn058",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn058",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "8"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn059",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn059",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "9"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn060",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "cn060",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "10"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a06",
+    "port": "PSU1"
+   },
+   "b": {
+    "device": "pdu-a06-a",
+    "port": "11"
+   }
+  },
+  {
+   "kind": "power",
+   "length_m": 1.5,
+   "a": {
+    "device": "leaf-a06",
+    "port": "PSU2"
+   },
+   "b": {
+    "device": "pdu-a06-b",
+    "port": "11"
+   }
   }
  ],
  "prefixes": [

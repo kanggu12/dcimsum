@@ -50,7 +50,7 @@ func TestPowerChainCommands(t *testing.T) {
 	if out := ok("power-chain", "feeds", "cn020"); !strings.Contains(out, "PSU2") || !strings.Contains(out, "All of its cords come through the pdu pdu-a02-a") {
 		t.Fatalf("%s", out)
 	}
-	if out := ok("power-chain", "fail", "source", "UPS-A"); !strings.Contains(out, "dark 1, left on one way 21") || !strings.Contains(out, "cn020") || !strings.Contains(out, "1 of 2") {
+	if out := ok("power-chain", "fail", "source", "UPS-A"); !strings.Contains(out, "dark 1, left on one way 65") || !strings.Contains(out, "cn020") || !strings.Contains(out, "1 of 2") {
 		t.Fatalf("%s", out)
 	}
 	if out := ok("power-chain", "fail", "pdu", "pdu-a02-a"); !strings.Contains(out, "dark 1, left on one way 10") {
