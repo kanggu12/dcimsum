@@ -55,9 +55,9 @@ Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
-                                        channels, the identity providers, the clusters and the
-                                        NetBoxes), when the secret key they were sealed with is
-                                        lost; with the server stopped
+                                        channels, the identity providers, the clusters, the
+                                        NetBoxes and the openDCIMs), when the secret key they were
+                                        sealed with is lost; with the server stopped
                                         These four take --database-url-file and --secret-key-file
                                         when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
@@ -788,9 +788,9 @@ const adminUsage = `Usage:
                                         set a user's password; it is read from the terminal or stdin
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
-                                        channels, the identity providers, the clusters and the
-                                        NetBoxes), when the secret key they were sealed with is
-                                        lost; with the server stopped
+                                        channels, the identity providers, the clusters, the
+                                        NetBoxes and the openDCIMs), when the secret key they were
+                                        sealed with is lost; with the server stopped
 `
 
 // adminCmd is the admin commands that work on the data folder directly, for when nobody can
