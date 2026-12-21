@@ -62,6 +62,22 @@ how much of it is taken and which racks are over it, and how many devices have n
 for all devices of a model. Adding or moving a device says when its rack would be over the limit, and goes through all
 the same.
 
+### Patch panels and labels
+
+A patch panel's front port N is wired to its rear port N, written F3 and R3, and a cable plugs into either. A cable is
+followed from a device's port through the panels to the port at its far end, on the device's network tab, the cables
+page and the cable map, and a way that stops at a panel or comes back on itself says where. LLDP is held against the
+device at the far end, so a cable through a panel is not drift. Labels for cables, one for each end with both ends'
+rack, unit, device and port, and for racks and devices are printed from a list, in the usual sizes or any size in
+millimeters, one to a page or on A4 sheets, with a QR code of the page if wanted.
+
+### Warranties and spare parts
+
+A device has its purchase day, the last day of its warranty and its support contract, and a model the end of its sale
+and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of support
+are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month of the
+coming year. Spare parts are kept by room, put in and taken out, and those below their minimum are marked.
+
 ### Photos
 
 Racks and devices have photos, added from a file, from the clipboard, or straight from the camera of a phone in front of
@@ -76,6 +92,21 @@ every port the cable on record beside the neighbor LLDP sees. Where they disagre
 until one side is fixed; when the machine is right, the value seen is taken into the record from that list, for one
 device or many. The same page finds the serial that two devices have, and the node whose kernel, BIOS or memory is
 unlike the others of its model.
+
+### Checks at the rack
+
+A rack is checked on a phone, opened from the QR code on its door, from the top unit down: each device is as recorded,
+missing or different, with the serial on its label, a note and a photo, and a device that is not on record is added.
+Two people can check one rack together. What was found waits on the drift page until the serial is taken into the
+record, the device found is added, or it is left as it is. The racks list says when each was last checked and sorts by
+it, and a setting makes a rack that was not checked in so many days a warning of the rack.
+
+### Work at the racks
+
+A move, an install or a removal is planned as a work order in steps: move a device, put in a new one, take one out,
+connect or disconnect a cable, or a note. It has an assignee, a time and a link to the ticket, and the racks are drawn
+as it will leave them. A phone goes through the steps one at a time, and each step changes the record when it is marked
+done, after saying what changed since it was planned. Work orders with a time are in the calendar feed.
 
 ### Comparing devices
 
@@ -140,6 +171,18 @@ shows every device of every rack by health, load, power or inlet temperature.
   <img alt="The last 24 hours of the GPU server gpu01: processors, load, memory with its warning line at 95%, and filesystems with theirs at 90 and 97%." src="assets/screen-trends-dark.png" width="100%">
 </p>
 
+### The power chain
+
+The UPSes and utility feeds, the panels they feed, the circuits of each panel with their breakers, and the circuit each
+PDU is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget,
+and the way of each cord of a device. It says what goes dark and what loses its second feed when a source, a panel, a
+circuit or a PDU fails, and a device whose cords all go through one part is an issue.
+
+UPSes and cooling units are devices, read over SNMP (UPS-MIB and APC InRow), and leak detectors are read over Redfish.
+A UPS or a cooling unit drawn on the plan and tied to its device shows what it reads, on the plan and in 3D, and the
+Power page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low and a cooling
+unit's alarm are issues and alerts.
+
 ### Issues and alerts
 
 Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. Devices that fail
@@ -153,8 +196,13 @@ Prometheus.
 
 Devices are turned on, shut down, restarted or forced, one, several or a rack at a time, from the pages, the command
 line or the API. What a machine starts from next and its identify light are set the same way. Each order ends with what
-the BMC then showed: done and seen, or sent and not seen. Before a machine is shut down or restarted it says who was signed in to it at the last collection. Several machines
-start a few seconds apart. A setting says whether admins alone may do it or operators too.
+the BMC then showed: done and seen, or sent and not seen. Before a machine is shut down or restarted it says who was
+signed in to it at the last collection, and what its Slurm and Kubernetes clusters run on it; where a cluster allows it,
+the node is drained or cordoned first and put back into work once the machine is on again. Several machines start a few
+seconds apart. A setting says whether admins alone may do it or operators too.
+
+A device without a BMC is switched through the PDU outlets its power cables go to, over SNMP with a write credential of
+its own, and each outlet is read back before the order is done. A PDU's page switches one outlet.
 
 ### Consoles
 
@@ -162,7 +210,8 @@ A device's shell over SSH, its serial port through the BMC, and the BMC's own co
 and stay open while other pages are looked at. A serial console shows a machine start, from its firmware on, with the
 power button beside it. A console goes on when the page is closed or the connection drops, and is found again where it
 was. Others can watch one and take over the keyboard, its text can be searched and saved as a file, and
-`dcimsum console DEVICE` opens the same ones in a terminal.
+`dcimsum console DEVICE` opens the same ones in a terminal. The screen of a BMC's KVM opens in the browser the same way,
+and `dcimsum screen DEVICE` passes it to a VNC viewer on your own machine.
 
 They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
 time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI, as UDP, so it
@@ -183,8 +232,8 @@ copied with a press. The filters of a list are saved under a name, for yourself 
 
 ### Import and export
 
-Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, or from a
-NetBox. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
+Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, from a
+NetBox or from an openDCIM, which names what it cannot carry over by its openDCIM name and id. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
 a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
 
 ### Following a NetBox

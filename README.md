@@ -95,11 +95,15 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, and cables come from LLDP and MAC tables.
 - **Says what broke.** A failing disk or a lost GPU goes to Slack, Teams, mail or a webhook.
-- **Opens their consoles**, a shell or the serial port, in the browser, and turns them on and off through the BMC.
+- **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through the
+  BMC or the PDU outlet.
+- **Follows the power** from each UPS through its panels and circuits to the plug, and says what a failure takes down.
+- **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
+  panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [58 MCP tools](docs/mcp.md), Prometheus and
-  Grafana, CSV, XLSX, Ansible, and a NetBox read once or followed.
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [89 MCP tools](docs/mcp.md), Prometheus and
+  Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
 
@@ -120,9 +124,9 @@ confirmed. [Architecture](docs/architecture.md) has the rest, with measured size
 ## How it compares
 
 [NetBox](https://github.com/netbox-community/netbox) describes the network a site should have in far more depth, and
-leaves finding out what is there to other tools. [openDCIM](https://github.com/opendcim/openDCIM) goes further into power
-and cabling. dcimsum reads the servers themselves and holds that against the record, and it can start from what a NetBox
-has.
+leaves finding out what is there to other tools. [openDCIM](https://github.com/opendcim/openDCIM) keeps much the same
+record as dcimsum, entered by hand. dcimsum reads the servers themselves and holds that against the record, and it can
+start from what a NetBox or an openDCIM has.
 
 ## What it runs on
 
