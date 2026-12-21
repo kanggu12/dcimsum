@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img alt="The overview of a sample data center: 104 devices, 68 kilowatts, the warmest inlet at 34.2 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, a UPS and the entrance." src="docs/assets/hero-dark.png" width="100%">
+  <img alt="The overview of a sample data center: 110 devices, 68.8 kilowatts, the warmest inlet at 34.1 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, a UPS and the entrance." src="docs/assets/hero-dark.png" width="100%">
 </p>
 
 dcimsum keeps the floor plan, racks, devices, cables and addresses of a server room, and checks them against the
@@ -69,12 +69,12 @@ in. [Installing and running](docs/install.md) has systemd, Docker Compose, HTTPS
 <table>
 <tr>
 <td width="50%" valign="top">
-<img alt="The floor plan being edited: two rows of racks with their devices between two cooling units, and a third row of six racks being drawn." src="docs/assets/screen-plan-dark.png" width="100%"><br>
+<img alt="The floor plan being edited: two rows of racks with their devices between two cooling units, one with an alarm, two UPSes at full charge, and a third row of six racks being drawn." src="docs/assets/screen-plan-dark.png" width="100%"><br>
 <b>Draw the room</b><br>
 Rows of racks, walls, doors and cooling to scale, in 2D and 3D.
 </td>
 <td width="50%" valign="top">
-<img alt="A rack from the front and the rear, each device with its drive bays, name, model and power light." src="docs/assets/screen-rack-dark.png" width="100%"><br>
+<img alt="A rack from the front and the rear, each device with its drive bays, name, model and power light, and in its head the circuits and UPSes it is fed from." src="docs/assets/screen-rack-dark.png" width="100%"><br>
 <b>Fill the racks</b><br>
 Drag devices to other units, with the power and the space beside it.
 </td>

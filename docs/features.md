@@ -178,6 +178,10 @@ PDU is plugged into. The Power page shows each part's load against its rating, w
 and the way of each cord of a device. It says what goes dark and what loses its second feed when a source, a panel, a
 circuit or a PDU fails, and a device whose cords all go through one part is an issue.
 
+<p>
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 81 percent for circuit A1-04, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
+</p>
+
 UPSes and cooling units are devices, read over SNMP (UPS-MIB and APC InRow), and leak detectors are read over Redfish.
 A UPS or a cooling unit drawn on the plan and tied to its device shows what it reads, on the plan and in 3D, and the
 Power page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low and a cooling
