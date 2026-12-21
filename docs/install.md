@@ -862,9 +862,11 @@ with a reason such as `dcimsum: shutdown by alice`; a Kubernetes node is cordone
 `dcimsum/cordoned-by` and its pods are evicted as `kubectl drain` evicts them: those of DaemonSets and the mirrors of
 static pods stay, and the Eviction API keeps to the pods' disruption budgets. A pod that no controller manages is not
 evicted, and the order fails with its name. The device is switched once its node runs nothing more; a node that still
-runs work when the time to wait is up fails the order with `not_empty`, nothing is switched, and the dialog asks again.
-After a device is on again, dcimsum puts back what it took out: it resumes the Slurm node or uncordons the Kubernetes
-node, once the node answers its cluster. A node that someone else drained or cordoned stays as it is.
+runs work when the time to wait is up fails the order with `not_empty`, and the dialog asks again. An order that ends
+without switching anything, so also one stopped by hand, puts back at once the nodes it took out, and its steps and
+its detail say so; only a server that stops meanwhile leaves them out. After a device is on again, dcimsum puts back
+what it took out: it resumes the Slurm node or uncordons the Kubernetes node, once the node answers its cluster. A node
+that someone else drained or cordoned stays as it is.
 
 Every step is in the order's record and in the audit log as `device.power_drain`, `device.power_wait` and
 `device.power_put_back`.

@@ -419,8 +419,9 @@ func TestOutletsChangedDuringDrain(t *testing.T) {
 	if len(e.p.asked) != 0 || e.p.state["192.0.2.41/3"] != "on" || e.p.state["192.0.2.41/4"] != "on" {
 		t.Errorf("switched: %q %v", e.p.asked, e.p.state)
 	}
-	if steps := e.steps(job); !slices.Contains(steps, "outlet_off  refused") {
-		t.Errorf("steps %q", steps)
+	// The node was taken out for nothing, and goes back into work.
+	if steps := e.steps(job); !slices.Contains(steps, "outlet_off  refused") || !slices.Contains(steps, "put_back hpc/st01 done") || c.out["st01"] {
+		t.Errorf("steps %q, out of work %v", steps, c.out["st01"])
 	}
 }
 

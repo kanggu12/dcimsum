@@ -143,9 +143,55 @@ func (w *work) takeOut(ctx context.Context) error {
 			s.step(ctx, model.StepDrain, n.Target(), model.StepAlready, "it took no new work already")
 		} else {
 			s.step(ctx, model.StepDrain, n.Target(), model.StepDone, why)
+			// This order took it out, and is the one to put it back: after a start, or at once
+			// when nothing is switched in the end.
+			w.took = append(w.took, n)
 		}
 	}
 	return w.emptied(ctx, s, nodes)
+}
+
+// giveBack puts back into work, when an order ends without switching anything, the nodes it took
+// out itself: they were taken out for a switch that did not come, and would stay out with nobody
+// told, while a job of many devices shows no button to put them back. An order that found the
+// machine as it asked leaves them out, as the machine is off as wanted. A job stopped by hand
+// still gives them back, in a minute of its own; the server stopping does not wait for clusters.
+// The order's detail says what became of them.
+func (w *work) giveBack(ctx context.Context, out outcome) outcome {
+	if len(w.took) == 0 || w.a.SentAt != nil || out.state == PowerConfirmed || out.state == PowerAlready || w.m.workload == nil {
+		return out
+	}
+	if ctx.Err() != nil {
+		if !errors.Is(context.Cause(ctx), jobs.ErrCanceled) {
+			return out
+		}
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+	}
+	s := &stepper{m: w.m, a: w.a, device: w.d.Name}
+	var back, stay []string
+	for _, n := range w.took {
+		ok, why, err := w.m.workload.PutBack(ctx, n)
+		switch {
+		case err != nil:
+			s.step(ctx, model.StepPutBack, n.Target(), stateOf(err), "nothing was switched, and putting it back failed: "+err.Error())
+			stay = append(stay, n.Target())
+		case !ok:
+			// Someone put it back, or took it over, meanwhile: it is not this order's any more.
+			s.step(ctx, model.StepPutBack, n.Target(), model.StepSkipped, "nothing was switched; "+why)
+		default:
+			s.step(ctx, model.StepPutBack, n.Target(), model.StepDone, "nothing was switched, so it goes back into work: "+why)
+			back = append(back, n.Target())
+		}
+	}
+	if len(back) > 0 {
+		out.detail += "; put back into work: " + strings.Join(back, ", ")
+	}
+	if len(stay) > 0 {
+		out.detail += "; still out of work: " + strings.Join(stay, ", ")
+	}
+	return out
 }
 
 // emptied waits until the nodes run nothing more, asking again and again. A cluster that does not

@@ -405,7 +405,7 @@ func (m *Manager) carryOutOutlets(ctx context.Context, a *model.PowerAction) {
 // back. Nothing is sent unless every PDU was made ready. The PDUs are given the order together, so
 // that the outlets of a device on two of them are off at the same time in a cycle, for as long as
 // the shorter of their waits off.
-func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (outcome, *model.Device, []*pduOutlets) {
+func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out outcome, _ *model.Device, _ []*pduOutlets) {
 	if err := m.store.Write(ctx, func(tx *sql.Tx) error { return m.store.RunPowerAction(ctx, tx, a.ID) }); err != nil {
 		return fail(&Error{Class: Internal, Detail: "writing the order down", Err: err}), nil, nil
 	}
@@ -441,6 +441,8 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 		}
 	}
 	w := &work{hand: &hand{m: m, d: d}, a: a}
+	// Whichever way it ends, an order that switched nothing puts back the nodes it took out.
+	defer func() { out = w.giveBack(ctx, out) }()
 	if a.Drain && endsWork(a.Action) {
 		// The PDUs are made ready once before the nodes are taken out of work, so that one that
 		// cannot take the order is found before the nodes empty for nothing; and let go, as the
@@ -450,11 +452,10 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 			return fail(err), d, nil
 		}
 		closeAll(prep)
-		nodes, _ := w.nodesNow(ctx)
+		// takeOut keeps in took the nodes it took out, also those before one that failed.
 		if err := w.takeOut(ctx); err != nil {
 			return fail(err), d, nil
 		}
-		w.took = nodes
 		// The wait can take a day, and the power cables are records that anyone who may write
 		// changes, as a technician may move a cord meanwhile: the outlets are read again, and an
 		// order whose outlets are not those it read before the wait switches nothing.

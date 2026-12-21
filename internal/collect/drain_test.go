@@ -179,23 +179,26 @@ func TestDrainBeforeSwitchingOff(t *testing.T) {
 	}
 }
 
-// Each way that taking out of work fails leaves the machine as it was: nothing is sent to its BMC.
+// Each way that taking out of work fails leaves the machine as it was: nothing is sent to its BMC,
+// and a node the order took out goes back into work, as it was taken out for nothing.
 func TestDrainFailuresSwitchNothing(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		set   func(c *cluster)
 		class string
 		step  string
+		// took is that the order took the node out before it failed.
+		took bool
 	}{
 		{"the cluster refuses", func(c *cluster) {
 			c.drainErr = Errorf(Permission, "scontrol: slurm_update error: Invalid user id")
-		}, Permission, "drain hpc/cn1 refused"},
-		{"the cluster does not answer", func(c *cluster) { c.drainErr = Errorf(Unreachable, "no route") }, Unreachable, "drain hpc/cn1 failed"},
-		{"work goes on", func(c *cluster) { c.left["cn1"] = []int64{3} }, NotEmpty, "wait hpc/cn1 timeout"},
-		{"the cluster stops answering half way", func(c *cluster) { c.leftErr = Errorf(Timeout, "no answer") }, NotEmpty, "wait hpc/cn1 timeout"},
+		}, Permission, "drain hpc/cn1 refused", false},
+		{"the cluster does not answer", func(c *cluster) { c.drainErr = Errorf(Unreachable, "no route") }, Unreachable, "drain hpc/cn1 failed", false},
+		{"work goes on", func(c *cluster) { c.left["cn1"] = []int64{3} }, NotEmpty, "wait hpc/cn1 timeout", true},
+		{"the cluster stops answering half way", func(c *cluster) { c.leftErr = Errorf(Timeout, "no answer") }, NotEmpty, "wait hpc/cn1 timeout", true},
 		{"someone puts it back meanwhile", func(c *cluster) {
 			c.leftErr = Errorf(Refused, "it takes work again (IDLE): someone resumed it")
-		}, Refused, "wait hpc/cn1 refused"},
+		}, Refused, "wait hpc/cn1 refused", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, c := drainEnv(t)
@@ -209,13 +212,26 @@ func TestDrainFailuresSwitchNothing(t *testing.T) {
 			if !strings.Contains(a.ErrorDetail, "nothing was switched") {
 				t.Errorf("says %q", a.ErrorDetail)
 			}
-			if got := e.steps(*a.JobID); !slices.Contains(got, tc.step) {
+			got := e.steps(*a.JobID)
+			if !slices.Contains(got, tc.step) {
 				t.Errorf("steps %v", got)
+			}
+			// Taken out by this order, it goes back; one it never took is not touched.
+			if back := slices.Contains(got, "put_back hpc/cn1 done"); back != tc.took || c.out["cn1"] || tc.took != strings.Contains(a.ErrorDetail, "put back into work: hpc/cn1") {
+				t.Errorf("put back %v, out of work %v, says %q", back, c.out["cn1"], a.ErrorDetail)
 			}
 		})
 	}
+	// One that took no new work before the order stays as it was, for whoever drained it.
+	e, c := drainEnv(t)
+	dev, _ := e.box("cn1", PowerOn)
+	c.node(dev, "cn1")
+	c.before["cn1"], c.out["cn1"], c.left["cn1"] = true, true, []int64{3}
+	if a := e.order(drained(OrderShutdown), dev)["cn1"]; a.State != PowerFailed || slices.Contains(c.calls, "put back cn1") || !c.out["cn1"] {
+		t.Errorf("drained before: %+v, asked %v", a, c.calls)
+	}
 	// A server that cannot take nodes out of work refuses the order before anything is sent.
-	e := newPowerEnv(t)
+	e = newPowerEnv(t)
 	dev, b := e.box("cn1", PowerOn)
 	a := e.order(drained(OrderShutdown), dev)["cn1"]
 	if a.State != PowerFailed || a.ErrorClass != Unsupported || len(b.sent) != 0 {
@@ -303,8 +319,9 @@ func TestPutBackJob(t *testing.T) {
 	}
 }
 
-// A job stopped while it waits for the nodes to empty sends nothing; one cut off by the end of the
-// server is interrupted, and the node stays out of work for someone to put back.
+// A job stopped while it waits for the nodes to empty sends nothing, and puts the node back; one
+// cut off by the end of the server is interrupted, and the node stays out of work for someone to
+// put back.
 func TestDrainStopped(t *testing.T) {
 	e, c := drainEnv(t)
 	dev, b := e.box("cn1", PowerOn)
@@ -321,6 +338,9 @@ func TestDrainStopped(t *testing.T) {
 	}
 	if a := e.actions(job)["cn1"]; a.State != PowerCanceled || len(b.sent) != 0 {
 		t.Errorf("%+v, sent %v", a, b.sent)
+	}
+	if steps := e.steps(job); c.out["cn1"] || !slices.Contains(steps, "put_back hpc/cn1 done") {
+		t.Errorf("stopped by hand: out of work %v, steps %v", c.out["cn1"], steps)
 	}
 	c.mu.Lock()
 	c.looks = 0

@@ -148,7 +148,7 @@ export default {
     "ops.state.timeout": "시간 초과",
     "ops.state.failed": "실패",
 
-    "power.why.not_empty": "기다린 시간 안에 노드가 비지 않아 아무것도 하지 않음",
+    "power.why.not_empty": "기다린 시간 안에 노드가 비지 않아 전원을 그대로 둠",
     "power.why.half_switched": "일부 아울렛만 전환된 채 남음",
     "job.kind.put_back": "스케줄링 복귀",
     "audit.action.power_drain": "노드 스케줄링 제외",

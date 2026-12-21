@@ -322,6 +322,8 @@ func (m *Manager) carryOut(ctx context.Context, a *model.PowerAction) {
 		defer h.rest(ctx)
 		w := &work{hand: h, a: a}
 		out = w.do(ctx)
+		// Nodes it took out for a switch that did not come go back into work.
+		out = w.giveBack(ctx, out)
 		if a.PutBack && startsAgain(a.Action) && (out.state == PowerConfirmed || out.state == PowerAlready) && ctx.Err() == nil {
 			w.putBack(ctx, w.took)
 		}
@@ -392,7 +394,8 @@ func (m *Manager) changed(a *model.PowerAction) {
 type work struct {
 	*hand
 	a *model.PowerAction
-	// took are the nodes this order took out of work.
+	// took are the nodes this order took out of work itself: not those that took no new work
+	// before it.
 	took []ClusterNode
 }
 
@@ -403,20 +406,11 @@ func (w *work) drainFirst(ctx context.Context, st *BMCState) (*BMCState, error) 
 	if !w.a.Drain || !endsWork(w.order.Action) {
 		return st, nil
 	}
-	nodes, _ := w.nodesNow(ctx)
+	// takeOut keeps in took the nodes it took out, also those before one that failed.
 	if err := w.takeOut(ctx); err != nil {
 		return nil, err
 	}
-	w.took = nodes
 	return w.state(ctx, true)
-}
-
-// nodesNow are the nodes that an order may take out of work, for putting them back after.
-func (w *work) nodesNow(ctx context.Context) ([]ClusterNode, error) {
-	if w.m.workload == nil {
-		return nil, nil
-	}
-	return w.m.workload.Nodes(ctx, w.d.ID, true)
 }
 
 // do carries the order out: the state first, then the order, then the state again until it is
