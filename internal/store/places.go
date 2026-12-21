@@ -159,7 +159,13 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err != nil {
 		return err
 	}
-	if err := inUseError(inUse{blockers, "the room still has racks"}, inUse{rules, "credential rules name this room"}, inUse{channels, "alert channels name this room"}); err != nil {
+	// The spare parts kept there would be gone with nobody having said where they went (life.go).
+	spares, err := refs(ctx, tx, "spare", "SELECT id, name FROM spares WHERE room_id = ? ORDER BY name", id)
+	if err != nil {
+		return err
+	}
+	if err := inUseError(inUse{blockers, "the room still has racks"}, inUse{rules, "credential rules name this room"}, inUse{channels, "alert channels name this room"},
+		inUse{spares, "the room still keeps spare parts"}); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })

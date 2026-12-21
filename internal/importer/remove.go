@@ -24,8 +24,8 @@ type Item struct {
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
 // others goes first.
-var removeOrder = []string{"work_order", "cluster", "reservation", "prefix", "cable", "device", "credential_rule", "access_path",
-	"credential", "room_object", "rack", "role", "room", "site"}
+var removeOrder = []string{"cluster", "reservation", "prefix", "cable", "device", "device_model", "credential_rule", "access_path",
+	"credential", "room_object", "spare", "rack", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
 // own things are a problem each, and the caller rolls the whole write back, as half an example
@@ -253,6 +253,19 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 		// Without its cables: the example's own cables are gone already, so a cable left is
 		// someone's own, and it stops the removal instead of going with the device.
 		return thing{x.Version, x.Name, x.DeviceInput}, func(v int64) error { return st.DeleteDevice(ctx, tx, id, v, false) }, nil
+	case "device_model":
+		x, err := st.GetStoredModel(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		name := strings.TrimSpace(x.Manufacturer + " " + x.Model)
+		return thing{x.Version, name, x.DeviceModelInput}, func(v int64) error { return st.DeleteStoredModel(ctx, tx, id, v) }, nil
+	case "spare":
+		x, err := st.GetSpare(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		return thing{x.Version, strings.Trim(x.RoomName+"/"+x.Name, "/"), x.SpareInput}, func(v int64) error { return st.DeleteSpare(ctx, tx, id, v) }, nil
 	case "credential_rule":
 		x, err := st.GetCredentialRule(ctx, tx, id)
 		if err != nil {

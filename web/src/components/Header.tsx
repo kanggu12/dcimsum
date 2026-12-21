@@ -29,7 +29,7 @@ export const main: Item[] = [
   { to: "/jobs", key: "nav.jobs" },
 ];
 export const more: Item[] = [
-  { to: "/work", key: "nav.work" },
+  { to: "/spares", key: "nav.spares" },
   { to: "/clusters", key: "nav.clusters" },
   { to: "/access", key: "nav.access", role: "operator" },
   { to: "/audit", key: "nav.audit", role: "operator" },

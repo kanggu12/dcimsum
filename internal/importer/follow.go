@@ -74,7 +74,7 @@ type FollowReport struct {
 
 // NetBoxChange is one thing that a run created or changed.
 type NetBoxChange struct {
-	Entity string              `json:"entity" doc:"The kind of thing: site, room, role, rack, device, cable, prefix or reservation."`
+	Entity string              `json:"entity" doc:"The kind of thing: site, room, role, rack, device, cable, prefix, reservation or device_model."`
 	Key    string              `json:"key"`
 	ID     int64               `json:"id" doc:"0 in a preview, for what would be created."`
 	Did    string              `json:"did" enum:"created,updated"`
@@ -137,11 +137,13 @@ var groups = map[string][]group{
 	"prefix": {single("cidr", "cidr"), {"vlan", []string{"vlan", "vlan_name"}, []string{"null", `""`}}, single("site", "site_id", "null"),
 		single("description", "description", `""`)},
 	"reservation": {single("address", "address"), single("name", "name", `""`), single("device", "device_id", "null"), single("description", "description", `""`)},
+	// A NetBox says when a device type is no longer supported, and not when it stops being sold.
+	"device_model": {single("manufacturer", "manufacturer", `""`), single("model", "model"), single("end_of_support", "end_of_support", "null")},
 }
 
 // tables are where the things of a source are, to see at once which of them are there and unchanged.
 var tables = map[string]string{"site": "sites", "room": "rooms", "role": "device_roles", "rack": "racks", "device": "devices",
-	"cable": "cables", "prefix": "prefixes", "reservation": "ip_reservations"}
+	"cable": "cables", "prefix": "prefixes", "reservation": "ip_reservations", "device_model": "device_models"}
 
 // follower is the applier's side of following a source.
 type follower struct {

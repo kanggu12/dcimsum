@@ -1,0 +1,533 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/health"
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// How long devices are kept and looked after: the days of a device's life, the days kept once for
+// each model, and the spare parts kept in each room.
+
+// modelOfDevice is the SQL that holds a row of device_models, as m, to the maker and model a device,
+// as d, is recorded with: in any case, as the list of models takes them. lower() on both sides, as
+// PostgreSQL compares its case-blind type with plain text by the letters' case.
+const modelOfDevice = "lower(m.manufacturer) = lower(d.recorded_manufacturer) AND lower(m.model) = lower(d.recorded_model) AND d.recorded_model <> ''"
+
+// zones are the time zones read so far by name: a recheck of every device asks for the day once
+// for each of them, and reading a zone reads a file.
+var zones sync.Map
+
+// today is the installation's day, in the time zone of its settings, as days are written.
+func today(ctx context.Context, q querier) (string, error) {
+	var raw string
+	err := q.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'install.timezone'").Scan(&raw)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	var name string
+	zone := time.UTC
+	// A zone that cannot be read is UTC, as the settings' own default is.
+	if json.Unmarshal([]byte(raw), &name) == nil && name != "" {
+		if z, ok := zones.Load(name); ok {
+			zone = z.(*time.Location)
+		} else if z, err := time.LoadLocation(name); err == nil {
+			zones.Store(name, z)
+			zone = z
+		}
+	}
+	return model.Day(time.Now(), zone), nil
+}
+
+// Today is the installation's day, in the time zone of its settings, as 2027-03-31.
+func (s *Store) Today(ctx context.Context) (string, error) { return today(ctx, s.Read()) }
+
+// dayAfter is the day n days after a day, as days are written.
+func dayAfter(day string, n int) string {
+	t, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return day
+	}
+	return t.AddDate(0, 0, n).Format(time.DateOnly)
+}
+
+// cleanDay takes the spaces off a day and makes an empty one none; a day that is not one, as
+// 2027-02-30, is refused with the field it is of.
+func cleanDay(day **string, field string) error {
+	if *day == nil {
+		return nil
+	}
+	s := strings.TrimSpace(**day)
+	if s == "" {
+		*day = nil
+		return nil
+	}
+	t, err := time.Parse(time.DateOnly, s)
+	// Parse takes a day of the month past its end for an error, and a year of five digits never
+	// gets here: the text has ten letters.
+	if err != nil || t.Year() < 1900 || t.Year() > 2200 {
+		return &FieldError{Code: "invalid", Field: field, Detail: "not a day written as 2027-03-31"}
+	}
+	*day = &s
+	return nil
+}
+
+// checkLife checks the days of a device's life and tidies its contract.
+func checkLife(l *model.DeviceLife) error {
+	if err := cleanDay(&l.BoughtOn, "bought_on"); err != nil {
+		return err
+	}
+	if err := cleanDay(&l.WarrantyEnds, "warranty_ends"); err != nil {
+		return err
+	}
+	l.SupportContract, l.SupportNumber = strings.TrimSpace(l.SupportContract), strings.TrimSpace(l.SupportNumber)
+	return nil
+}
+
+// lifeOf is what the health rules need of a device's life: the end of its warranty, its model and
+// the end of the model's support, and the day it is.
+func lifeOf(ctx context.Context, q querier, deviceID int64) (health.Life, error) {
+	var l health.Life
+	var warranty, support sql.NullString
+	var maker, name string
+	err := q.QueryRowContext(ctx, `SELECT d.warranty_ends, d.recorded_manufacturer, d.recorded_model,
+		(SELECT m.end_of_support FROM device_models m WHERE `+modelOfDevice+` LIMIT 1)
+		FROM devices d WHERE d.id = ?`, deviceID).Scan(&warranty, &maker, &name, &support)
+	if errors.Is(err, sql.ErrNoRows) {
+		return l, nil
+	}
+	if err != nil {
+		return l, err
+	}
+	l.WarrantyEnds, l.SupportEnds = warranty.String, support.String
+	l.Model = strings.TrimSpace(maker + " " + name)
+	// The day is read only for a device that has one to hold against it.
+	if l.WarrantyEnds != "" || l.SupportEnds != "" {
+		if l.Today, err = today(ctx, q); err != nil {
+			return l, err
+		}
+	}
+	return l, nil
+}
+
+// modelKey is how a model is told from another: its maker and its name in any case.
+func modelKey(maker, name string) string { return strings.ToLower(maker + "\x00" + name) }
+
+// fillModelDates gives each device the days kept for its model.
+func fillModelDates(ctx context.Context, q querier, devs []model.Device) error {
+	if len(devs) == 0 {
+		return nil
+	}
+	kept, err := keptModels(ctx, q)
+	if err != nil {
+		return err
+	}
+	for i := range devs {
+		d := &devs[i]
+		if m, ok := kept[modelKey(d.RecordedManufacturer, d.RecordedModel)]; ok && d.RecordedModel != "" {
+			d.EndOfSale, d.EndOfSupport = m.EndOfSale, m.EndOfSupport
+		}
+	}
+	return nil
+}
+
+// keptModels are the rows of device_models by modelKey. There are as many as models were given a
+// day, which is a few hundred at the most.
+func keptModels(ctx context.Context, q querier) (map[string]model.StoredModel, error) {
+	all, err := queryAll[model.StoredModel](ctx, q, selectFrom[model.StoredModel]("device_models"))
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]model.StoredModel, len(all))
+	for _, m := range all {
+		out[modelKey(m.Manufacturer, m.Model)] = m
+	}
+	return out, nil
+}
+
+// addKeptModels puts the days kept for each model into a list of models, and the models kept that
+// no device is of at its end, so that their days can be seen and changed.
+func addKeptModels(ctx context.Context, q querier, list []model.DeviceModel, at map[string]int) ([]model.DeviceModel, error) {
+	all, err := queryAll[model.StoredModel](ctx, q, selectFrom[model.StoredModel]("device_models")+" ORDER BY model, manufacturer, id")
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range all {
+		rec := model.ModelRecord{ID: m.ID, Version: m.Version, EndOfSale: m.EndOfSale, EndOfSupport: m.EndOfSupport}
+		if i, ok := at[modelKey(m.Manufacturer, m.Model)]; ok {
+			list[i].ModelRecord = rec
+			continue
+		}
+		if len(list) < maxModels {
+			list = append(list, model.DeviceModel{Manufacturer: m.Manufacturer, Model: m.Model, HeightU: 1, Bays: 1, ModelRecord: rec})
+		}
+	}
+	return list, nil
+}
+
+// checkModel tidies what is kept of a model and checks its days.
+func checkModel(in *model.DeviceModelInput) error {
+	in.Manufacturer, in.Model = strings.TrimSpace(in.Manufacturer), strings.TrimSpace(in.Model)
+	if in.Model == "" {
+		return &FieldError{Code: "required", Field: "model", Detail: "a model needs its name"}
+	}
+	if err := cleanDay(&in.EndOfSale, "end_of_sale"); err != nil {
+		return err
+	}
+	return cleanDay(&in.EndOfSupport, "end_of_support")
+}
+
+// GetStoredModel is what is kept of one model, with how many devices are of it.
+func (s *Store) GetStoredModel(ctx context.Context, q querier, id int64) (*model.StoredModel, error) {
+	m, err := queryOne[model.StoredModel](ctx, q, selectFrom[model.StoredModel]("device_models")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	err = q.QueryRowContext(ctx, "SELECT count(*) FROM devices d JOIN device_models m ON "+modelOfDevice+" WHERE m.id = ?", id).Scan(&m.Devices)
+	return m, err
+}
+
+// CreateStoredModel keeps days for a model, and finds the issues of its devices again.
+func (s *Store) CreateStoredModel(ctx context.Context, tx *sql.Tx, in *model.DeviceModelInput) (int64, error) {
+	if err := checkModel(in); err != nil {
+		return 0, err
+	}
+	id, err := insertRow(ctx, tx, "device_models", in)
+	if err != nil {
+		return 0, err
+	}
+	return id, recheckModel(ctx, tx, in.Manufacturer, in.Model)
+}
+
+// UpdateStoredModel replaces what is kept of a model if it is still at version, and finds the
+// issues of its devices again, and of those of its name before when it was renamed.
+func (s *Store) UpdateStoredModel(ctx context.Context, tx *sql.Tx, id, version int64, in *model.DeviceModelInput) error {
+	if err := checkModel(in); err != nil {
+		return err
+	}
+	before, err := s.GetStoredModel(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if err := updateRow(ctx, tx, "device_models", id, version, in, func() (any, error) { return s.GetStoredModel(ctx, tx, id) }); err != nil {
+		return err
+	}
+	if modelKey(before.Manufacturer, before.Model) != modelKey(in.Manufacturer, in.Model) {
+		if err := recheckModel(ctx, tx, before.Manufacturer, before.Model); err != nil {
+			return err
+		}
+	}
+	return recheckModel(ctx, tx, in.Manufacturer, in.Model)
+}
+
+// DeleteStoredModel forgets the days of a model, and the issues of its devices that came of them.
+func (s *Store) DeleteStoredModel(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	before, err := s.GetStoredModel(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if err := deleteRow(ctx, tx, "device_models", id, version, func() (any, error) { return s.GetStoredModel(ctx, tx, id) }); err != nil {
+		return err
+	}
+	return recheckModel(ctx, tx, before.Manufacturer, before.Model)
+}
+
+// StoredModelID finds the days kept for a model by its maker and its name, in any case.
+func (s *Store) StoredModelID(ctx context.Context, q querier, maker, name string) (int64, error) {
+	return idBy(ctx, q, "SELECT id FROM device_models WHERE manufacturer = ? AND model = ?", strings.TrimSpace(maker), strings.TrimSpace(name))
+}
+
+// ListStoredModels is every model days are kept for, by its name.
+func (s *Store) ListStoredModels(ctx context.Context, q querier) ([]model.StoredModel, error) {
+	return queryAll[model.StoredModel](ctx, q, selectFrom[model.StoredModel]("device_models")+" ORDER BY model, manufacturer, id")
+}
+
+// recheckModel finds the faults of the devices of a model again: the end of its support is one.
+func recheckModel(ctx context.Context, tx *sql.Tx, maker, name string) error {
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM devices WHERE lower(recorded_manufacturer) = lower(?) AND lower(recorded_model) = lower(?)", maker, name)
+	if err != nil {
+		return err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := recomputeIssues(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// RecheckLife finds again the faults of the devices whose life issues can change as a day begins:
+// a warranty that comes within the days of the settings or ends, a model whose support ends, and
+// every device that has one open. It gives the devices whose faults changed.
+func (s *Store) RecheckLife(ctx context.Context) ([]int64, error) {
+	r := s.Read()
+	day, err := today(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	limits, err := Limits(ctx, r)
+	if err != nil {
+		return nil, err
+	}
+	// From yesterday, so that a warranty whose last day was yesterday has its issue closed.
+	rows, err := r.QueryContext(ctx, `SELECT id FROM devices WHERE warranty_ends >= ? AND warranty_ends <= ?
+		UNION SELECT device_id FROM issues WHERE closed_at IS NULL AND code IN (?, ?)
+		UNION SELECT d.id FROM devices d JOIN device_models m ON `+modelOfDevice+` WHERE m.end_of_support < ?`,
+		dayAfter(day, -1), dayAfter(day, int(limits.WarrantyDays)), health.WarrantyEnding, health.EndOfSupport, day)
+	if err != nil {
+		return nil, err
+	}
+	var devs []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		devs = append(devs, id)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	return s.recheckDevices(ctx, devs)
+}
+
+// setToday reads the installation's day into a filter that needs one.
+func (f *DeviceFilter) setToday(ctx context.Context, q querier) error {
+	if f.Today != "" || f.WarrantyWithin == 0 && !f.WarrantyEnded && !f.SupportEnded {
+		return nil
+	}
+	var err error
+	f.Today, err = today(ctx, q)
+	return err
+}
+
+// lifeWhere are the conditions of a filter on the days of devices' lives.
+func (f DeviceFilter) lifeWhere() ([]string, []any) {
+	var conds []string
+	var args []any
+	day := f.Today
+	if day == "" {
+		day = model.Day(time.Now(), time.UTC)
+	}
+	if f.WarrantyWithin > 0 {
+		conds, args = append(conds, "d.warranty_ends >= ? AND d.warranty_ends <= ?"), append(args, day, dayAfter(day, f.WarrantyWithin))
+	}
+	if f.WarrantyEnded {
+		conds, args = append(conds, "d.warranty_ends < ?"), append(args, day)
+	}
+	if f.SupportEnded {
+		conds, args = append(conds, "d.id IN (SELECT d.id FROM devices d JOIN device_models m ON "+modelOfDevice+" WHERE m.end_of_support < ?)"), append(args, day)
+	}
+	return conds, args
+}
+
+// Spare parts
+
+// SpareFilter narrows a list of spare parts. Zero values do not filter.
+type SpareFilter struct {
+	RoomID int64
+	// Low is those with fewer than the fewest to keep.
+	Low bool
+	// Q is words to find in the name, the maker, the part number, the place and the description.
+	Q string
+}
+
+// spareLow is the SQL for a part, as p, of which there are fewer than the fewest to keep.
+const spareLow = "p.minimum > 0 AND p.quantity < p.minimum"
+
+// ListSpares lists the spare parts that match f, by room and name.
+func (s *Store) ListSpares(ctx context.Context, q querier, f SpareFilter) ([]model.Spare, error) {
+	var conds []string
+	var args []any
+	if f.RoomID != 0 {
+		conds, args = append(conds, "p.room_id = ?"), append(args, f.RoomID)
+	}
+	if f.Low {
+		conds = append(conds, spareLow)
+	}
+	for _, w := range strings.Fields(f.Q) {
+		like := "%" + likeEscape(w) + "%"
+		conds = append(conds, `(p.name LIKE ? ESCAPE '\' OR p.manufacturer LIKE ? ESCAPE '\' OR p.part_number LIKE ? ESCAPE '\' OR p.location LIKE ? ESCAPE '\' OR p.description LIKE ? ESCAPE '\')`)
+		args = append(args, like, like, like, like, like)
+	}
+	where := ""
+	if len(conds) > 0 {
+		where = " WHERE " + strings.Join(conds, " AND ")
+	}
+	cols := columnsOf(reflect.TypeFor[model.Spare]())
+	list := make([]string, len(cols))
+	for i, c := range cols {
+		list[i] = "p." + c.name
+	}
+	out, err := queryAll[model.Spare](ctx, q, "SELECT "+strings.Join(list, ", ")+" FROM spares p JOIN rooms r ON r.id = p.room_id"+where+" ORDER BY r.name, p.name, p.id", args...)
+	if err != nil {
+		return nil, err
+	}
+	return out, fillSpares(ctx, q, out)
+}
+
+// fillSpares adds the names of the room and site of each part, and whether it runs low.
+func fillSpares(ctx context.Context, q querier, list []model.Spare) error {
+	if len(list) == 0 {
+		return nil
+	}
+	rooms, err := namesBy(ctx, q, "SELECT id, name FROM rooms")
+	if err != nil {
+		return err
+	}
+	sites, err := namesBy(ctx, q, "SELECT r.id, s.name FROM rooms r JOIN sites s ON s.id = r.site_id")
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		p := &list[i]
+		p.RoomName, p.SiteName = rooms[p.RoomID], sites[p.RoomID]
+		p.Low = p.Minimum > 0 && p.Quantity < p.Minimum
+	}
+	return nil
+}
+
+// GetSpare is one spare part.
+func (s *Store) GetSpare(ctx context.Context, q querier, id int64) (*model.Spare, error) {
+	p, err := queryOne[model.Spare](ctx, q, selectFrom[model.Spare]("spares")+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Spare{*p}
+	if err := fillSpares(ctx, q, one); err != nil {
+		return nil, err
+	}
+	return &one[0], nil
+}
+
+// Warranties counts the devices by when their warranties end: in each month of the year to come,
+// within the days of the settings, ended, and not on record.
+func (s *Store) Warranties(ctx context.Context, q querier) (*model.Warranties, error) {
+	day, err := today(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	limits, err := Limits(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	out := &model.Warranties{Today: day, Days: int64(limits.WarrantyDays), Months: []model.WarrantyMonth{}}
+	first, err := time.Parse(time.DateOnly, day[:8]+"01")
+	if err != nil {
+		return nil, err
+	}
+	at := map[string]int{}
+	for i := range 12 {
+		m := first.AddDate(0, i, 0).Format("2006-01")
+		at[m] = i
+		out.Months = append(out.Months, model.WarrantyMonth{Month: m})
+	}
+	// The days compare as text, and the first seven letters of one are its month.
+	rows, err := q.QueryContext(ctx, `SELECT substr(warranty_ends, 1, 7), count(*) FROM devices
+		WHERE warranty_ends >= ? AND warranty_ends < ? GROUP BY substr(warranty_ends, 1, 7)`, day, first.AddDate(0, 12, 0).Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var m string
+		var n int64
+		if err := rows.Scan(&m, &n); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if i, ok := at[m]; ok {
+			out.Months[i].Devices = n
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	err = q.QueryRowContext(ctx, `SELECT
+		COALESCE(sum(CASE WHEN warranty_ends >= ? AND warranty_ends <= ? THEN 1 ELSE 0 END), 0),
+		COALESCE(sum(CASE WHEN warranty_ends < ? THEN 1 ELSE 0 END), 0),
+		COALESCE(sum(CASE WHEN warranty_ends IS NULL THEN 1 ELSE 0 END), 0) FROM devices`,
+		day, dayAfter(day, int(limits.WarrantyDays)), day).Scan(&out.Soon, &out.Ended, &out.None)
+	return out, err
+}
+
+// SpareIDByName finds a spare part of a room by its name, in any case.
+func (s *Store) SpareIDByName(ctx context.Context, q querier, roomID int64, name string) (int64, error) {
+	return idBy(ctx, q, "SELECT id FROM spares WHERE room_id = ? AND name = ?", roomID, strings.TrimSpace(name))
+}
+
+// checkSpare tidies a spare part and checks its room.
+func checkSpare(ctx context.Context, tx *sql.Tx, in *model.SpareInput) error {
+	in.Manufacturer, in.PartNumber, in.Location = strings.TrimSpace(in.Manufacturer), strings.TrimSpace(in.PartNumber), strings.TrimSpace(in.Location)
+	return mustExist(ctx, tx, "rooms", &in.RoomID, "room_id")
+}
+
+// CreateSpare adds a spare part to a room.
+func (s *Store) CreateSpare(ctx context.Context, tx *sql.Tx, in *model.SpareInput) (int64, error) {
+	if err := checkSpare(ctx, tx, in); err != nil {
+		return 0, err
+	}
+	return insertRow(ctx, tx, "spares", in)
+}
+
+// UpdateSpare replaces a spare part if it is still at version.
+func (s *Store) UpdateSpare(ctx context.Context, tx *sql.Tx, id, version int64, in *model.SpareInput) error {
+	if err := checkSpare(ctx, tx, in); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "spares", id, version, in, func() (any, error) { return s.GetSpare(ctx, tx, id) })
+}
+
+// DeleteSpare deletes a spare part.
+func (s *Store) DeleteSpare(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	return deleteRow(ctx, tx, "spares", id, version, func() (any, error) { return s.GetSpare(ctx, tx, id) })
+}
+
+// maxSpares is the most of one part a room keeps, as the API takes it.
+const maxSpares = 1000000
+
+// MoveSpare takes parts out of a room, with a negative by, or puts them in. The count changes in
+// the database itself, so that two people who take the last one at once do not both get it. The
+// device they went into must be on record.
+func (s *Store) MoveSpare(ctx context.Context, tx *sql.Tx, id, by int64, deviceID *int64) error {
+	if err := mustExist(ctx, tx, "devices", deviceID, "device_id"); err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE spares SET quantity = quantity + ?, version = version + 1, updated_at = ? WHERE id = ? AND quantity + ? >= 0 AND quantity + ? <= ?",
+		by, model.Now(), id, by, by, maxSpares)
+	if err != nil {
+		return mapError(err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	p, err := s.GetSpare(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if by < 0 {
+		return &FieldError{Code: "too_many", Field: "count", Detail: fmt.Sprintf("there are %d of %s in %s, fewer than %d", p.Quantity, p.Name, p.RoomName, -by)}
+	}
+	return &FieldError{Code: "invalid", Field: "count", Detail: fmt.Sprintf("a room keeps at most %d of one part", maxSpares)}
+}

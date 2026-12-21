@@ -183,7 +183,8 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		dev := Device{Name: v.Name, Force: force, Kind: v.Kind, Status: v.Status, Face: v.Face, Bays: v.Bays, Bay: v.Bay, SSHPort: v.SSHPort,
 			BMCProtocol: v.BMCProtocol, BMCTLS: v.BMCTLS, Hostname: v.RecordedHostname, Manufacturer: v.RecordedManufacturer,
 			Model: v.RecordedModel, Serial: v.RecordedSerial, AssetTag: v.AssetTag, Description: v.Description, Tags: v.Tags,
-			PositionU: v.PositionU, WeightKG: v.WeightKG, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID]}
+			PositionU: v.PositionU, WeightKG: v.WeightKG, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID],
+			BoughtOn: deref(v.BoughtOn), WarrantyEnds: deref(v.WarrantyEnds), SupportContract: v.SupportContract, SupportNumber: v.SupportNumber}
 		h, fd, ce := v.HeightU, v.FullDepth, v.CollectEnabled
 		dev.HeightU, dev.FullDepth, dev.CollectEnabled = &h, &fd, &ce
 		// A server has no rating, and its file does not say it has one phase.
@@ -259,6 +260,9 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	}
 	for _, r := range reservations {
 		d.Reservations = append(d.Reservations, Reservation{Address: r.Address, Name: r.Name, Description: r.Description, Device: r.DeviceName})
+	}
+	if err := exportLife(ctx, st, q, d, o.RoomID); err != nil {
+		return nil, err
 	}
 	if o.RoomID != 0 {
 		d.roomAlone()

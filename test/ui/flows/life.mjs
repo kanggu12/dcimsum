@@ -1,0 +1,97 @@
+// How long devices are looked after, as a person keeps it: the warranty and contract of a device in
+// its form, the days of its model kept once from its page, the devices whose warranty ends soon with
+// the months it ends in, and the spare parts of a room taken out into a device and counted again.
+import { device, place, user, waitFor } from "./lib.mjs";
+
+// after is the day n days after a day, both written 2027-03-31.
+const after = (day, n) => {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+export default async function (t) {
+  const { api } = t;
+  const { room, rack } = await place(api);
+  const today = (await api.get("/warranties")).today;
+  const gpu = await api.post("/devices", device("gpu01", { rack_id: rack.id, position_u: 1, height_u: 4, recorded_manufacturer: "Example Systems", recorded_model: "EX-4400G" }));
+  await api.post("/devices", device("gpu02", { rack_id: rack.id, position_u: 5, height_u: 4, recorded_manufacturer: "Example Systems", recorded_model: "EX-4400G" }));
+  await user(api, "vera", "viewer");
+  const soon = after(today, 20);
+
+  await t.step("the warranty of a device in its form", async () => {
+    const { page } = await t.open("admin", `/devices/${gpu.id}`);
+    await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Bought").fill("2025-07-14");
+    await sheet.getByLabel("Warranty until").fill(soon);
+    await sheet.getByLabel("Support contract").fill("Example Systems next business day");
+    await sheet.getByLabel("Contract number").fill("ESC-25-0714");
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    const kept = await waitFor(async () => (await api.get(`/devices/${gpu.id}`)).warranty_ends === soon);
+    t.check("life: the form keeps the days and the contract", kept && (await api.get(`/devices/${gpu.id}`)).support_number === "ESC-25-0714");
+    const about = page.locator("#life");
+    await t.check("life: the page says how many days are left", await waitFor(() => about.getByText("20 days left").isVisible()));
+    await t.check("life: and the contract with its number", await waitFor(() => about.getByText("ESC-25-0714").isVisible()));
+  });
+
+  await t.step("the days of its model, kept once", async () => {
+    const { page } = await t.open("admin", `/devices/${gpu.id}`);
+    const about = page.locator("#life");
+    await about.getByRole("button", { name: "Edit", exact: true }).click();
+    // A question of the page is an alert dialog; the sheets are dialogs.
+    const dialog = page.getByRole("alertdialog");
+    await t.check("life: the dialog says it is for both devices of the model", await waitFor(() => dialog.getByText("For all 2 devices of this model at once.").isVisible()));
+    await dialog.getByLabel("Supported until").fill(after(today, -1));
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    const models = async () => (await api.get("/device-models")).items.filter((m) => m.model === "EX-4400G" && m.end_of_support === after(today, -1));
+    await t.check("life: the model keeps the day", await waitFor(async () => (await models()).length === 1));
+    await t.check("life: the device says its model is no longer supported", await waitFor(() => about.getByText("no longer supported").isVisible()));
+    const other = (await api.get("/devices?q=gpu02")).items[0];
+    await t.check("life: the other device of the model has the issue too", await waitFor(async () => (await api.get(`/devices/${other.id}`)).issues.some((i) => i.code === "life.end_of_support")));
+  });
+
+  await t.step("the devices whose warranty ends soon", async () => {
+    // As the issue's link and a saved view open it.
+    const { page } = await t.open("vera", "/devices?warranty_within=90");
+    const rows = page.locator("table tbody tr");
+    await t.check("life: the list holds the device whose warranty ends", await waitFor(async () => (await rows.count()) === 1 && (await rows.first().innerText()).includes(soon)), (await rows.allInnerTexts()).join("|"));
+    const chart = page.getByRole("list", { name: "Warranties ending by month" });
+    await t.check("life: the months the warranties end in are drawn over it", await waitFor(() => chart.isVisible()));
+    await t.check("life: and one of them ends within the days", await waitFor(() => page.getByText("1 within 90 days").isVisible()));
+  });
+
+  await t.step("spare parts, taken out and counted", async () => {
+    const { page } = await t.open("admin", "/spares");
+    await page.getByRole("button", { name: "Add spare part" }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Name", { exact: true }).fill("Power supply 1600 W");
+    await sheet.getByLabel("Kept", { exact: true }).fill("3");
+    await sheet.getByLabel("Fewest to keep").fill("2");
+    await sheet.getByLabel("Where").fill("Cabinet 1");
+    await sheet.getByRole("button", { name: "Create" }).click();
+    const part = async () => (await api.get("/spares")).items.find((p) => p.name === "Power supply 1600 W");
+    await t.check("life: the part is kept in the only room", await waitFor(async () => (await part())?.room_id === room.id));
+    const row = page.locator("table tbody tr", { hasText: "Power supply 1600 W" });
+    await row.getByRole("button", { name: "Take out" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByLabel("How many").fill("2");
+    await dialog.getByLabel("Note").fill("PSU 2 of gpu01");
+    await dialog.getByRole("button", { name: "Take out" }).click();
+    await t.check("life: two were taken out", await waitFor(async () => (await part())?.quantity === 1));
+    await t.check("life: the part is marked as fewer than the fewest", await waitFor(async () => (await row.locator(".dot-warn").count()) === 1));
+    const log = await api.get("/audit?entity=spare");
+    t.check("life: the audit log has the step", log.items.some((i) => i.action === "spare.take"), JSON.stringify(log.items.map((i) => i.action)));
+
+    // From the front page to the parts that run low.
+    await page.goto(`${page.url().split("/spares")[0]}/`);
+    await page.getByRole("link", { name: /Spare parts below the fewest to keep/ }).click();
+    await t.check("life: the front page leads to the parts that run low", await waitFor(() => page.url().includes("/spares?low=1")), page.url());
+  });
+
+  await t.step("a viewer reads the parts and changes none", async () => {
+    const { page } = await t.open("vera", "/spares");
+    await page.locator("table tbody tr", { hasText: "Power supply 1600 W" }).waitFor();
+    t.check("life: a viewer has no button to add, take out or put back", (await page.getByRole("button", { name: /Add spare part|Take out|Put back/ }).count()) === 0);
+  });
+}

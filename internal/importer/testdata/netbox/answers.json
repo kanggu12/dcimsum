@@ -8056,7 +8056,7 @@
    }
   ]
  },
- "/api/dcim/device-types/?fields=id%2Cslug%2Cmodel%2Cmanufacturer%2Cu_height%2Cis_full_depth%2Cweight%2Cweight_unit&limit=50": {
+ "/api/dcim/device-types/?fields=id%2Cslug%2Cmodel%2Cmanufacturer%2Cu_height%2Cis_full_depth%2Cweight%2Cweight_unit%2Cend_of_life&limit=50": {
   "count": 16,
   "next": null,
   "previous": null,
@@ -8076,7 +8076,8 @@
     "slug": "ap7901",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 16,
@@ -8093,7 +8094,8 @@
     "slug": "half-u-cable-shelf",
     "u_height": 0.5,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 7,
@@ -8110,7 +8112,8 @@
     "slug": "c9200-48p",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 6,
@@ -8127,7 +8130,8 @@
     "slug": "isr1111",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 11,
@@ -8144,7 +8148,8 @@
     "slug": "48-pair-fiber-panel",
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 4,
@@ -8161,7 +8166,8 @@
     "slug": "ex4200-48t",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 3,
@@ -8178,7 +8184,8 @@
     "slug": "ex9214",
     "u_height": 16.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 1,
@@ -8195,7 +8202,8 @@
     "slug": "mx480",
     "u_height": 8.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 2,
@@ -8212,7 +8220,8 @@
     "slug": "mx80",
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 13,
@@ -8229,7 +8238,8 @@
     "slug": "qfx10002-36q",
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 5,
@@ -8246,7 +8256,8 @@
     "slug": "qfx5100-48t-6q",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 12,
@@ -8263,7 +8274,8 @@
     "slug": "qfx5110-48s-4c",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 14,
@@ -8280,7 +8292,8 @@
     "slug": "flex-system",
     "u_height": 10.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 15,
@@ -8297,7 +8310,8 @@
     "slug": "thinksystem-sr630",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 9,
@@ -8314,7 +8328,8 @@
     "slug": "24-port-patch-panel",
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    },
    {
     "id": 10,
@@ -8331,7 +8346,8 @@
     "slug": "48-port-patch-panel",
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null
+    "weight_unit": null,
+    "end_of_life": null
    }
   ]
  },

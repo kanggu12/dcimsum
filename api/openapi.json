@@ -1195,6 +1195,11 @@
             "minimum": 0,
             "type": "integer"
           },
+          "bought_on": {
+            "description": "The day they were bought, as 2027-03-31; empty takes it away.",
+            "maxLength": 10,
+            "type": "string"
+          },
           "collect_enabled": {
             "type": "boolean"
           },
@@ -1219,6 +1224,16 @@
             ],
             "type": "string"
           },
+          "support_contract": {
+            "description": "The support contract they are under; empty takes it away.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "support_number": {
+            "description": "The contract's number; empty takes it away.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "tags_add": {
             "items": {
               "type": "string"
@@ -1238,6 +1253,11 @@
               "array",
               "null"
             ]
+          },
+          "warranty_ends": {
+            "description": "The last day of their warranty, as 2027-03-31; empty takes it away.",
+            "maxLength": 10,
+            "type": "string"
           },
           "weight_kg": {
             "description": "What each weighs, in kilograms; 0 takes the weight away.",
@@ -3269,6 +3289,14 @@
             ],
             "type": "string"
           },
+          "bought_on": {
+            "description": "The day it was bought, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "collect_enabled": {
             "description": "Collect from this device on the schedule. Left out, true.",
             "type": "boolean"
@@ -3294,6 +3322,22 @@
           "drift_count": {
             "format": "int64",
             "type": "integer"
+          },
+          "end_of_sale": {
+            "description": "The day its model is no longer sold, kept for the model; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_of_support": {
+            "description": "The last day its model is supported, kept for the model; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "face": {
             "default": "front",
@@ -3504,6 +3548,16 @@
             ],
             "type": "string"
           },
+          "support_contract": {
+            "description": "The support contract it is under, by the name people know it by.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "support_number": {
+            "description": "The contract's number with whoever supports it.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -3518,6 +3572,14 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "warranty_ends": {
+            "description": "The last day of its warranty, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "weight_kg": {
             "description": "What it weighs, in kilograms; null when nobody has said.",
@@ -3549,7 +3611,9 @@
           "created_at",
           "updated_at",
           "name",
-          "kind"
+          "kind",
+          "end_of_sale",
+          "end_of_support"
         ],
         "type": "object"
       },
@@ -3655,6 +3719,14 @@
               "insecure"
             ],
             "type": "string"
+          },
+          "bought_on": {
+            "description": "The day it was bought, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "collect_enabled": {
             "description": "Collect from this device on the schedule. Left out, true.",
@@ -3830,12 +3902,30 @@
             ],
             "type": "string"
           },
+          "support_contract": {
+            "description": "The support contract it is under, by the name people know it by.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "support_number": {
+            "description": "The contract's number with whoever supports it.",
+            "maxLength": 100,
+            "type": "string"
+          },
           "tags": {
             "items": {
               "type": "string"
             },
             "maxItems": 50,
             "type": "array"
+          },
+          "warranty_ends": {
+            "description": "The last day of its warranty, as 2027-03-31; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "weight_kg": {
             "description": "What it weighs, in kilograms; null when nobody has said.",
@@ -3921,10 +4011,31 @@
             "format": "int64",
             "type": "integer"
           },
+          "end_of_sale": {
+            "description": "The day the maker stops selling it; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_of_support": {
+            "description": "The last day the maker supports it; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "full_depth": {
             "type": "boolean"
           },
           "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "description": "The id of what is kept of the model, for getDeviceModel and updateDeviceModel; 0 when nothing is kept yet.",
             "format": "int64",
             "type": "integer"
           },
@@ -3936,6 +4047,11 @@
           },
           "model": {
             "type": "string"
+          },
+          "version": {
+            "description": "Its version; 0 when nothing is kept yet.",
+            "format": "int64",
+            "type": "integer"
           },
           "weight_kg": {
             "description": "What most of those with a weight weigh, in kilograms; null when none has one.",
@@ -3953,7 +4069,48 @@
           "height_u",
           "full_depth",
           "bays",
-          "devices"
+          "devices",
+          "id",
+          "version",
+          "end_of_sale",
+          "end_of_support"
+        ],
+        "type": "object"
+      },
+      "DeviceModelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "end_of_sale": {
+            "description": "The day the maker stops selling it; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_of_support": {
+            "description": "The last day the maker supports it; null when nobody has said. Every device of the model has an issue from the day after.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "manufacturer": {
+            "description": "The maker, as devices are recorded with it; empty for devices recorded with none.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model name, as devices are recorded with it.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "manufacturer",
+          "model"
         ],
         "type": "object"
       },
@@ -5641,6 +5798,10 @@
           "bmc_tls": {
             "type": "string"
           },
+          "bought_on": {
+            "description": "Written as 2027-03-31.",
+            "type": "string"
+          },
           "collect_enabled": {
             "type": "boolean"
           },
@@ -5737,6 +5898,12 @@
           "status": {
             "type": "string"
           },
+          "support_contract": {
+            "type": "string"
+          },
+          "support_number": {
+            "type": "string"
+          },
           "tags": {
             "items": {
               "type": "string"
@@ -5745,6 +5912,10 @@
               "array",
               "null"
             ]
+          },
+          "warranty_ends": {
+            "description": "The last day of its warranty, written as 2027-03-31.",
+            "type": "string"
           },
           "weight_kg": {
             "description": "In kilograms.",
@@ -5798,6 +5969,12 @@
             "description": "Always dcimsum.",
             "type": "string"
           },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ImportModel"
+            },
+            "type": "array"
+          },
           "prefixes": {
             "items": {
               "$ref": "#/components/schemas/ImportPrefix"
@@ -5837,6 +6014,12 @@
           "sites": {
             "items": {
               "$ref": "#/components/schemas/ImportSite"
+            },
+            "type": "array"
+          },
+          "spares": {
+            "items": {
+              "$ref": "#/components/schemas/ImportSpare"
             },
             "type": "array"
           },
@@ -5888,6 +6071,29 @@
         ],
         "type": "object"
       },
+      "ImportModel": {
+        "additionalProperties": false,
+        "properties": {
+          "end_of_sale": {
+            "description": "The last day it is sold, written as 2027-03-31.",
+            "type": "string"
+          },
+          "end_of_support": {
+            "description": "The last day its maker supports it, written as 2027-03-31.",
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
       "ImportNetBoxChange": {
         "additionalProperties": false,
         "properties": {
@@ -5899,7 +6105,7 @@
             "type": "string"
           },
           "entity": {
-            "description": "The kind of thing: site, room, role, rack, device, cable, prefix or reservation.",
+            "description": "The kind of thing: site, room, role, rack, device, cable, prefix, reservation or device_model.",
             "type": "string"
           },
           "fields": {
@@ -6373,6 +6579,49 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "ImportSpare": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "location": {
+            "description": "Where in the room they are kept.",
+            "type": "string"
+          },
+          "manufacturer": {
+            "type": "string"
+          },
+          "minimum": {
+            "description": "The fewest to keep.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "part_number": {
+            "type": "string"
+          },
+          "quantity": {
+            "description": "How many are kept.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "room": {
+            "type": "string"
+          },
+          "site": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "room",
+          "name",
+          "quantity"
         ],
         "type": "object"
       },
@@ -9096,6 +9345,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "spares_low": {
+            "format": "int64",
+            "type": "integer"
+          },
           "units_total": {
             "format": "int64",
             "type": "integer"
@@ -9140,7 +9393,8 @@
           "clusters_failing",
           "nodes",
           "nodes_unmatched",
-          "netboxes_failing"
+          "netboxes_failing",
+          "spares_low"
         ],
         "type": "object"
       },
@@ -10217,6 +10471,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Site"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageSpare": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Spare"
             },
             "type": "array"
           },
@@ -14232,126 +14506,239 @@
         ],
         "type": "object"
       },
-      "StepChange": {
+      "Spare": {
         "additionalProperties": false,
         "properties": {
-          "code": {
-            "description": "What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken.",
-            "enum": [
-              "device_gone",
-              "device_moved",
-              "rack_gone",
-              "units_taken",
-              "port_taken",
-              "cable_gone",
-              "cable_changed",
-              "name_taken"
-            ],
+          "created_at": {
+            "format": "date-time",
             "type": "string"
           },
-          "detail": {
-            "description": "The change in a sentence.",
+          "description": {
+            "maxLength": 2000,
             "type": "string"
           },
-          "names": {
-            "description": "What is in the way: the devices in those units, or the cable at that port.",
-            "items": {
-              "type": "string"
-            },
-            "type": [
-              "array",
-              "null"
-            ]
+          "id": {
+            "format": "int64",
+            "type": "integer"
           },
-          "now": {
-            "description": "What it is now.",
+          "location": {
+            "description": "Where in the room they are kept: a shelf, a cabinet, a box.",
+            "maxLength": 200,
             "type": "string"
           },
-          "was": {
-            "description": "What it was, such as R03 U12.",
+          "low": {
+            "description": "There are fewer than the fewest to keep.",
+            "type": "boolean"
+          },
+          "manufacturer": {
+            "maxLength": 255,
             "type": "string"
+          },
+          "minimum": {
+            "description": "The fewest to keep; 0 for no fewest.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the part is. Unique in its room.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "part_number": {
+            "description": "Its model or part number.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "How many there are.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "room_id": {
+            "description": "The room it is kept in.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "site_name": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
-          "code",
-          "detail"
+          "room_name",
+          "site_name",
+          "low",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "room_id",
+          "name",
+          "quantity"
         ],
         "type": "object"
       },
-      "StepDoneInputBody": {
+      "SpareInput": {
         "additionalProperties": false,
         "properties": {
-          "anyway": {
-            "description": "Do it although the records changed since it was planned, and put a device there although another one takes some of those units.",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "StepOrderInputBody": {
-        "additionalProperties": false,
-        "properties": {
-          "steps": {
-            "description": "The ids of all the steps, in their new order.",
-            "items": {
-              "format": "int64",
-              "type": "integer"
-            },
-            "maxItems": 1000,
-            "minItems": 1,
-            "type": "array"
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "location": {
+            "description": "Where in the room they are kept: a shelf, a cabinet, a box.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "manufacturer": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "minimum": {
+            "description": "The fewest to keep; 0 for no fewest.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "description": "What the part is. Unique in its room.",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "part_number": {
+            "description": "Its model or part number.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "quantity": {
+            "description": "How many there are.",
+            "format": "int64",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "room_id": {
+            "description": "The room it is kept in.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
-          "steps"
+          "room_id",
+          "name",
+          "quantity"
         ],
         "type": "object"
       },
-      "StepPlace": {
+      "SpareMove": {
         "additionalProperties": false,
         "properties": {
-          "bay": {
+          "count": {
+            "description": "How many.",
             "format": "int64",
+            "maximum": 10000,
+            "minimum": 1,
             "type": "integer"
           },
-          "bays": {
+          "device_id": {
+            "description": "The device they went into or came out of; null for none.",
             "format": "int64",
-            "type": "integer"
-          },
-          "face": {
-            "type": "string"
-          },
-          "full_depth": {
-            "type": "boolean"
-          },
-          "height_u": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "position_u": {
-            "format": "int64",
+            "minimum": 1,
             "type": [
               "integer",
               "null"
             ]
           },
-          "rack_id": {
-            "format": "int64",
-            "type": "integer"
-          },
-          "rack_name": {
+          "note": {
+            "description": "Why, in a few words, for the audit log.",
+            "maxLength": 500,
             "type": "string"
           }
         },
         "required": [
-          "rack_id",
-          "rack_name",
-          "position_u",
-          "height_u",
-          "face",
-          "full_depth",
-          "bays",
-          "bay"
+          "count"
+        ],
+        "type": "object"
+      },
+      "StoredModel": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "devices": {
+            "description": "How many devices are recorded with this maker and model.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "end_of_sale": {
+            "description": "The day the maker stops selling it; null when nobody has said.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "end_of_support": {
+            "description": "The last day the maker supports it; null when nobody has said. Every device of the model has an issue from the day after.",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "manufacturer": {
+            "description": "The maker, as devices are recorded with it; empty for devices recorded with none.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "model": {
+            "description": "The model name, as devices are recorded with it.",
+            "maxLength": 255,
+            "minLength": 1,
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "devices",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "manufacturer",
+          "model"
         ],
         "type": "object"
       },
@@ -14839,6 +15226,69 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "Warranties": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "From how many days before its end a warranty is an issue (setting health.warranty_days).",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended": {
+            "description": "Devices whose warranty has ended.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "months": {
+            "description": "This month and the eleven after it, with how many warranties end in each from today on.",
+            "items": {
+              "$ref": "#/components/schemas/WarrantyMonth"
+            },
+            "type": "array"
+          },
+          "none": {
+            "description": "Devices with no end of warranty on record.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "soon": {
+            "description": "Warranties that end within the days.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "today": {
+            "description": "The installation's day, in the time zone of its settings.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "today",
+          "days",
+          "months",
+          "soon",
+          "ended",
+          "none"
+        ],
+        "type": "object"
+      },
+      "WarrantyMonth": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "month": {
+            "description": "The month, as 2027-03.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "devices"
         ],
         "type": "object"
       },
@@ -19304,6 +19754,248 @@
         "tags": [
           "Devices"
         ]
+      },
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createDeviceModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceModelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredModel"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a device model",
+        "tags": [
+          "Devices"
+        ]
+      }
+    },
+    "/device-models/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteDeviceModel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a device model",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getDeviceModel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a device model",
+        "tags": [
+          "Devices"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateDeviceModel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceModelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredModel"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a device model",
+        "tags": [
+          "Devices"
+        ]
       }
     },
     "/devices": {
@@ -19571,13 +20263,46 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_within",
+            "schema": {
+              "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose warranty has ended.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_ended",
+            "schema": {
+              "description": "Only devices whose warranty has ended.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose model is no longer supported by its maker.",
+            "explode": false,
+            "in": "query",
+            "name": "support_ended",
+            "schema": {
+              "description": "Only devices whose model is no longer supported by its maker.",
+              "type": "boolean"
             }
           },
           {
@@ -20187,13 +20912,46 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_within",
+            "schema": {
+              "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose warranty has ended.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_ended",
+            "schema": {
+              "description": "Only devices whose warranty has ended.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose model is no longer supported by its maker.",
+            "explode": false,
+            "in": "query",
+            "name": "support_ended",
+            "schema": {
+              "description": "Only devices whose model is no longer supported by its maker.",
+              "type": "boolean"
             }
           },
           {
@@ -22376,13 +23134,46 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_within",
+            "schema": {
+              "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose warranty has ended.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_ended",
+            "schema": {
+              "description": "Only devices whose warranty has ended.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose model is no longer supported by its maker.",
+            "explode": false,
+            "in": "query",
+            "name": "support_ended",
+            "schema": {
+              "description": "Only devices whose model is no longer supported by its maker.",
+              "type": "boolean"
             }
           }
         ],
@@ -22701,13 +23492,46 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
+            }
+          },
+          {
+            "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_within",
+            "schema": {
+              "description": "Only devices whose warranty ends from today to this many days on; 0 for any.",
+              "format": "int64",
+              "maximum": 3650,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose warranty has ended.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_ended",
+            "schema": {
+              "description": "Only devices whose warranty has ended.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only devices whose model is no longer supported by its maker.",
+            "explode": false,
+            "in": "query",
+            "name": "support_ended",
+            "schema": {
+              "description": "Only devices whose model is no longer supported by its maker.",
+              "type": "boolean"
             }
           }
         ],
@@ -30982,6 +31806,483 @@
         ]
       }
     },
+    "/spares": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listSpares",
+        "parameters": [
+          {
+            "description": "Only the parts kept in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the parts kept in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the parts of which there are fewer than the fewest to keep.",
+            "explode": false,
+            "in": "query",
+            "name": "low",
+            "schema": {
+              "description": "Only the parts of which there are fewer than the fewest to keep.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Text found in the name, the maker, the part number, the place or the description.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the name, the maker, the part number, the place or the description.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 500,
+              "format": "int64",
+              "maximum": 5000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSpare"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the spare parts kept in each room, by room and name",
+        "tags": [
+          "Spare parts"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "createSpare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpareInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spare"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a spare",
+        "tags": [
+          "Spare parts"
+        ]
+      }
+    },
+    "/spares/{id}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteSpare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a spare",
+        "tags": [
+          "Spare parts"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getSpare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spare"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a spare",
+        "tags": [
+          "Spare parts"
+        ]
+      },
+      "put": {
+        "description": "Needs the operator role.",
+        "operationId": "updateSpare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpareInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spare"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a spare",
+        "tags": [
+          "Spare parts"
+        ]
+      }
+    },
+    "/spares/{id}/put": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "putSpare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpareMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spare"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put spare parts back into their room, out of a device or not",
+        "tags": [
+          "Spare parts"
+        ]
+      }
+    },
+    "/spares/{id}/take": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "takeSpare",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpareMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spare"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Take spare parts out of their room, into a device or not",
+        "tags": [
+          "Spare parts"
+        ]
+      }
+    },
     "/tls-pins": {
       "get": {
         "description": "Needs the operator role.",
@@ -31959,317 +33260,16 @@
         ]
       }
     },
-    "/work-orders": {
+    "/warranties": {
       "get": {
         "description": "Needs the viewer role.",
-        "operationId": "listWorkOrders",
-        "parameters": [
-          {
-            "description": "Only those in these states.",
-            "explode": false,
-            "in": "query",
-            "name": "state",
-            "schema": {
-              "description": "Only those in these states.",
-              "items": {
-                "enum": [
-                  "draft",
-                  "planned",
-                  "under_way",
-                  "done",
-                  "called_off"
-                ],
-                "type": "string"
-              },
-              "type": [
-                "array",
-                "null"
-              ]
-            }
-          },
-          {
-            "description": "Only those still to be done: neither done nor called off.",
-            "explode": false,
-            "in": "query",
-            "name": "open",
-            "schema": {
-              "description": "Only those still to be done: neither done nor called off.",
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Only those the user who asks does.",
-            "explode": false,
-            "in": "query",
-            "name": "mine",
-            "schema": {
-              "description": "Only those the user who asks does.",
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Only those this user does.",
-            "explode": false,
-            "in": "query",
-            "name": "assignee",
-            "schema": {
-              "description": "Only those this user does.",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Only those with a step at this rack.",
-            "explode": false,
-            "in": "query",
-            "name": "rack",
-            "schema": {
-              "description": "Only those with a step at this rack.",
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Words that are each in the title, the ticket's address or the notes.",
-            "explode": false,
-            "in": "query",
-            "name": "q",
-            "schema": {
-              "description": "Words that are each in the title, the ticket's address or the notes.",
-              "maxLength": 200,
-              "type": "string"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "limit",
-            "schema": {
-              "default": 200,
-              "format": "int64",
-              "maximum": 1000,
-              "minimum": 0,
-              "type": "integer"
-            }
-          },
-          {
-            "explode": false,
-            "in": "query",
-            "name": "offset",
-            "schema": {
-              "format": "int64",
-              "minimum": 0,
-              "type": "integer"
-            }
-          }
-        ],
+        "operationId": "warranties",
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageWorkOrder"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "List work orders: those to be done first, the soonest first",
-        "tags": [
-          "Work"
-        ]
-      },
-      "post": {
-        "description": "Needs the operator role.",
-        "operationId": "createWorkOrder",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkOrderInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkOrder"
-                }
-              }
-            },
-            "description": "Created",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Create a work order",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/people": {
-      "get": {
-        "description": "Needs the viewer role.",
-        "operationId": "listWorkPeople",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PageWorkPerson"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "List the users a work order can be given to: operators and admins",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/{id}": {
-      "delete": {
-        "description": "Needs the operator role. What the steps that were done changed in the records stays changed.",
-        "operationId": "deleteWorkOrder",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version being deleted: the ETag the thing was read with. Required.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version being deleted: the ETag the thing was read with. Required.",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Delete a work order with its steps",
-        "tags": [
-          "Work"
-        ]
-      },
-      "get": {
-        "description": "Needs the viewer role.",
-        "operationId": "getWorkOrder",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkOrder"
+                  "$ref": "#/components/schemas/Warranties"
                 }
               }
             },
@@ -32301,547 +33301,9 @@
             "token": []
           }
         ],
-        "summary": "Get a work order with its steps",
+        "summary": "Count the devices by when their warranties end, month by month for a year",
         "tags": [
-          "Work"
-        ]
-      },
-      "put": {
-        "description": "Needs the operator role.",
-        "operationId": "updateWorkOrder",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkOrderInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkOrder"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Replace a work order, its steps aside",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/{id}/steps": {
-      "post": {
-        "description": "Needs the operator role. It is planned against the records as they are now, and changes nothing until it is marked done.",
-        "operationId": "addWorkStep",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkStepInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkStep"
-                }
-              }
-            },
-            "description": "Created",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Plan a step at the end of a work order",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/{id}/steps/order": {
-      "post": {
-        "description": "Needs the operator role.",
-        "operationId": "orderWorkSteps",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version of the work order the order is changed from. Required.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version of the work order the order is changed from. Required.",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StepOrderInputBody"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkOrder"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Put the steps of a work order in another order",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/{id}/steps/{step}": {
-      "delete": {
-        "description": "Needs the operator role.",
-        "operationId": "deleteWorkStep",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "step",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version being deleted: the ETag the step was read with. Required.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version being deleted: the ETag the step was read with. Required.",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Delete a step that is not done",
-        "tags": [
-          "Work"
-        ]
-      },
-      "put": {
-        "description": "Needs the operator role.",
-        "operationId": "updateWorkStep",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "step",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version the change is made from: the ETag the step was read with. Required.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version the change is made from: the ETag the step was read with. Required.",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WorkStepInput"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkStep"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Plan a step again, against the records as they are now",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/{id}/steps/{step}/done": {
-      "post": {
-        "description": "Needs the operator role. The change is made as if by hand, with its own entry in the audit log. When the records changed since the step was planned, nothing is done and the answer, records_changed, has the step with what changed in current; anyway does it all the same.",
-        "operationId": "doWorkStep",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "step",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version of the step as it was read. Required: of two people who mark it at once, the second is told it is done.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version of the step as it was read. Required: of two people who mark it at once, the second is told it is done.",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/StepDoneInputBody"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkStep"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Mark a step done, which makes its change in the records",
-        "tags": [
-          "Work"
-        ]
-      }
-    },
-    "/work-orders/{id}/steps/{step}/undo": {
-      "post": {
-        "description": "Needs the operator role.",
-        "operationId": "undoWorkStep",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "step",
-            "required": true,
-            "schema": {
-              "format": "int64",
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          {
-            "description": "The version of the step as it was read. Required.",
-            "in": "header",
-            "name": "If-Match",
-            "schema": {
-              "description": "The version of the step as it was read. Required.",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkStep"
-                }
-              }
-            },
-            "description": "OK",
-            "headers": {
-              "ETag": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            },
-            "description": "Error"
-          }
-        },
-        "security": [
-          {
-            "session": []
-          },
-          {
-            "token": []
-          }
-        ],
-        "summary": "Mark a note step not done again",
-        "tags": [
-          "Work"
+          "Devices"
         ]
       }
     }

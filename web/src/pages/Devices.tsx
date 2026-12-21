@@ -35,6 +35,7 @@ import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
+import { WarrantyMonths } from "../components/WarrantyMonths";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "patch_panel", "other"] as const;
@@ -78,7 +79,12 @@ export function Devices({ me }: { me: S["Me"] }) {
   // What the clusters say: a state, a cluster, or a state in a cluster.
   const cluster = joinFilter(get("cluster"), get("node"));
   // "Show" narrows to one kind of trouble; it is one of these at a time.
-  const show = (["drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off"] as const).find((k) => get(k) === "1") ?? "";
+  // The warranties that end soon go by the days of the settings, which the address carries: a link
+  // sent keeps the days it was sent with.
+  const within = Math.min(3650, Math.max(0, Math.trunc(Number(get("warranty_within")) || 0)));
+  const show =
+    (["drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off", "warranty_ended", "support_ended"] as const).find((k) => get(k) === "1") ??
+    (within > 0 ? ("warranty_within" as const) : "");
   const flags = {
     drift: show === "drift",
     failing: show === "failing",
@@ -130,6 +136,9 @@ export function Devices({ me }: { me: S["Me"] }) {
     unplaced: flags.unplaced || undefined,
     mounted: flags.mounted || undefined,
     collect_off: flags.collect_off || undefined,
+    warranty_within: show === "warranty_within" ? within : undefined,
+    warranty_ended: show === "warranty_ended" || undefined,
+    support_ended: show === "support_ended" || undefined,
     sort,
     limit: PAGE,
     offset,
@@ -146,6 +155,10 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The watts and the model make room for it on a narrower window: with all of them when the last
   // collection was stood outside the list.
   const modelAt = clustered ? "hidden min-[1640px]:table-cell" : "hidden min-[1400px]:table-cell";
+  // The days of the warranty and of the model's support are columns while the list is about them.
+  const life = show === "warranty_within" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
+  const warranties = useQuery({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) });
+  const days = warranties.data?.days ?? 90;
   const wattsAt = clustered ? "hidden min-[1400px]:table-cell" : "hidden xl:table-cell";
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
@@ -324,10 +337,18 @@ export function Devices({ me }: { me: S["Me"] }) {
         <Combo
           id={id}
           value={show}
-          onChange={(v) => update({ drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, mounted: null, collect_off: null, ...(v ? { [v]: "1" } : {}) })}
+          onChange={(v) => {
+            const next: Record<string, string | number | null> = { drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, mounted: null, collect_off: null, warranty_within: null, warranty_ended: null, support_ended: null };
+            if (v === "warranty_within") next.warranty_within = days;
+            else if (v) next[v] = "1";
+            update(next);
+          }}
           options={[
             { value: "" as typeof show, label: t("devices.show_all") },
             ...(["failing", "drift", "unconfirmed", "never", "collect_off", "unplaced", "mounted"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
+            // The days of the devices' lives, apart from the troubles of collection.
+            { value: "warranty_within" as typeof show, label: t("devices.only_warranty_within", { n: show === "warranty_within" ? within : days }), rule: true },
+            ...(["warranty_ended", "support_ended"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
           ]}
         />
       ),
@@ -446,6 +467,8 @@ export function Devices({ me }: { me: S["Me"] }) {
         </Sheet>
       )}
 
+      {/* While the list is about warranties: when they end, month by month. */}
+      {(show === "warranty_within" || show === "warranty_ended" || /^-?warranty$/.test(sort)) && warranties.data && <WarrantyMonths data={warranties.data} />}
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
@@ -489,6 +512,16 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("devices.col.ip")}
                   </Th>
                   <Th className={modelAt}>{t("devices.col.model")}</Th>
+                  {life && (
+                    <>
+                      <Th col="warranty" className="hidden sm:table-cell">
+                        {t("devices.col.warranty")}
+                      </Th>
+                      <Th col="support" className="hidden md:table-cell">
+                        {t("devices.col.support")}
+                      </Th>
+                    </>
+                  )}
                   {/* How busy, full and hot it is, each a column to sort by: the busiest first. */}
                   <Th col="cpu" high className="num hidden xl:table-cell">
                     {t("devices.col.cpu")}
@@ -519,7 +552,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-0", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden lg:table-cell"] : []), "hidden 2xl:table-cell", "", "hidden lg:table-cell", modelAt, ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
+                    cols={["!pr-0", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden lg:table-cell"] : []), "hidden 2xl:table-cell", "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -577,6 +610,16 @@ export function Devices({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className={`${modelAt} max-w-[200px] truncate text-ink-2`}>{d.observed.model || d.recorded_model}</td>
+                      {life && (
+                        <>
+                          <td className="hidden whitespace-nowrap sm:table-cell">
+                            <LifeDay day={d.warranty_ends} warn={d.issues.some((i) => i.code === "life.warranty_ending")} />
+                          </td>
+                          <td className="hidden whitespace-nowrap md:table-cell">
+                            <LifeDay day={d.end_of_support} warn={d.issues.some((i) => i.code === "life.end_of_support")} />
+                          </td>
+                        </>
+                      )}
                       <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className="hidden xl:table-cell" />
@@ -707,6 +750,18 @@ export function Devices({ me }: { me: S["Me"] }) {
       {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={operator} onClose={() => setTaking(false)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
+  );
+}
+
+// LifeDay is the end of a warranty or of a model's support in a cell: with the amber dot of its
+// issue while there is one, and a dash where none is on record.
+function LifeDay({ day, warn }: { day?: string | null; warn: boolean }) {
+  if (!day) return <span className="text-ink-3">-</span>;
+  return (
+    <span className="mono inline-flex items-center gap-2">
+      {warn && <span className="dot dot-warn" />}
+      {day}
+    </span>
   );
 }
 

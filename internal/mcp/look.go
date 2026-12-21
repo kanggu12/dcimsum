@@ -163,6 +163,9 @@ type deviceRow struct {
 	CPUBusy    *float64 `json:"cpu_busy"`
 	MemoryUsed *float64 `json:"memory_used"`
 	InletC     *float64 `json:"inlet_c"`
+	// The last day of its warranty and of its model's support, left out when none is on record.
+	WarrantyEnds *string `json:"warranty_ends,omitempty"`
+	SupportEnds  *string `json:"support_ends,omitempty"`
 }
 
 func deviceRows(devs []device) []deviceRow {
@@ -171,7 +174,8 @@ func deviceRows(devs []device) []deviceRow {
 		r := deviceRow{ID: d.ID, Name: d.Name, Kind: d.Kind, Status: d.Status, Role: d.RoleName, Room: d.RoomName, Rack: d.RackName,
 			PositionU: d.PositionU, HeightU: d.HeightU, WeightKG: d.WeightKG, OS: d.Observed.OS, HostIP: d.HostIP, BMCAddress: d.BMCAddress, Tags: d.Tags,
 			Health: d.Health, Drift: d.DriftCount, Power: d.Observed.PowerState, PowerW: rounded(d.Observed.PowerWatts),
-			CPUBusy: rounded(d.Observed.CPUBusy), MemoryUsed: rounded(d.Observed.MemoryUsed), InletC: rounded(d.Observed.InletC)}
+			CPUBusy: rounded(d.Observed.CPUBusy), MemoryUsed: rounded(d.Observed.MemoryUsed), InletC: rounded(d.Observed.InletC),
+			WarrantyEnds: d.WarrantyEnds, SupportEnds: d.EndOfSupport}
 		// What was recorded is what people call it; what was seen stands in for a gap.
 		if r.Model = strings.TrimSpace(d.RecordedManufacturer + " " + d.RecordedModel); d.RecordedModel == "" {
 			r.Model = strings.TrimSpace(d.Observed.Manufacturer + " " + d.Observed.Model)

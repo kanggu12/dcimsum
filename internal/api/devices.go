@@ -41,13 +41,15 @@ type DeviceFilters struct {
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	Mounted     bool    `query:"mounted" doc:"Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
-	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen."`
+	// By the days of their lives (life.go).
+	LifeFilters
 }
 
 func (in *DeviceFilters) filter() store.DeviceFilter {
 	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
 		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
-		Sort: in.Sort}
+		WarrantyWithin: in.WarrantyWithin, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}
 }
 
 // DevicesInput filters and sorts the device list.
@@ -595,6 +597,8 @@ type BulkSet struct {
 	WeightKG       *float64 `json:"weight_kg,omitempty" minimum:"0" maximum:"10000" doc:"What each weighs, in kilograms; 0 takes the weight away."`
 	TagsAdd        []string `json:"tags_add,omitempty" maxItems:"50"`
 	TagsRemove     []string `json:"tags_remove,omitempty" maxItems:"50"`
+	// The days of their lives (life.go).
+	BulkLife
 }
 
 // BulkItem is a device to change and the version the change is made from.
@@ -734,6 +738,7 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	if set.WeightKG != nil {
 		d.WeightKG = zeroNil(*set.WeightKG)
 	}
+	applyLife(&d.DeviceLife, set.BulkLife)
 	tags := slices.Clone([]string(d.Tags))
 	for _, t := range set.TagsAdd {
 		if !slices.Contains(tags, t) {

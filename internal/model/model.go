@@ -431,6 +431,9 @@ type DeviceInput struct {
 	PDUAmps    *int64 `db:"pdu_amps" json:"pdu_amps" required:"false" minimum:"1" maximum:"1000" doc:"For a PDU: its rated current."`
 	PDUPhases  int64  `db:"pdu_phases" json:"pdu_phases,omitempty" enum:"1,3" default:"1" doc:"For a PDU: 1 or 3 phases."`
 	PDUOutlets *int64 `db:"pdu_outlets" json:"pdu_outlets" required:"false" minimum:"1" maximum:"200" doc:"For a PDU: how many outlets it has."`
+
+	// When it was bought, its warranty and its support contract (life.go).
+	DeviceLife
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what
@@ -463,6 +466,8 @@ type Device struct {
 	Issues []DeviceIssue `db:"-" json:"issues" nullable:"false"`
 	// Nodes are what the clusters say of it, the worst first.
 	Nodes []DeviceNode `db:"-" json:"nodes" nullable:"false" doc:"What the clusters that are read say of it, the worst first."`
+	// The days kept for its model (life.go).
+	ModelDates
 }
 
 // Glance is what collection saw of a device, the few values a list shows.
@@ -1042,6 +1047,8 @@ type DeviceModel struct {
 	Bays         int64    `json:"bays"`
 	Devices      int64    `json:"devices" doc:"How many devices are of this model."`
 	WeightKG     *float64 `json:"weight_kg" required:"false" doc:"What most of those with a weight weigh, in kilograms; null when none has one."`
+	// The days kept for the model (life.go).
+	ModelRecord
 }
 
 // Kilos is a sum of weights to the gram: tenths of a kilogram added up are a hair more or less than

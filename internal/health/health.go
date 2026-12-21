@@ -67,7 +67,7 @@ const (
 )
 
 // Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, ClusterNode, ClusterAlert, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, PoweredOff, ClusterNode, ClusterAlert, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, Filesystem, Memory, Link, IBPort, GPULink, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {
@@ -77,11 +77,13 @@ type Limits struct {
 	GPUWarning, GPUCritical     float64
 	// CertificateDays is how long before a certificate runs out it is said.
 	CertificateDays float64
+	// WarrantyDays is how long before a warranty ends it is said (life.go).
+	WarrantyDays float64
 }
 
 // DefaultLimits are the limits of an installation that set none. 32 degrees is the top of
 // ASHRAE's allowable range for class A1 equipment, 40 that of class A3.
-var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14}
+var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14, WarrantyDays: 90}
 
 // Run is how the last run by one way ended.
 type Run struct {
@@ -121,6 +123,8 @@ type Input struct {
 	Limits Limits
 	// Now is the time certificates are held against.
 	Now time.Time
+	// Life is what is on record of how long it is looked after (life.go).
+	Life Life
 }
 
 // Issue is one fault.
@@ -159,6 +163,7 @@ func Check(in Input) []Issue {
 	c.ports()
 	c.system()
 	c.clusters()
+	c.life()
 	slices.SortStableFunc(c.out, compare)
 	// Cut after the sorting, so that the ones left out are the least of their kind: the one critical
 	// sensor after twelve warnings was not there, and the device looked less ill than it was.

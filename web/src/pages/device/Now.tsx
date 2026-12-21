@@ -43,11 +43,14 @@ function Issues() {
   }).data?.items;
   if (d.issues.length === 0) return null;
   return (
-    <ul className="border-t border-line-soft" aria-label={t("issues.here", { n: d.issues.length })}>
+    // Each row draws the line at its foot, and the last one's falls outside the pane and is cut
+    // where nothing comes under the list: a pane of issues alone ends at its last row, as one of
+    // rows of a table does.
+    <ul className="-mb-px border-t border-line-soft" aria-label={t("issues.here", { n: d.issues.length })}>
       {d.issues.map((i) => {
         const said = i.acked ? seen?.find((x) => x.id === i.id) : undefined;
         return (
-          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line-soft px-5 py-2 first:border-t-0 sm:min-h-12 sm:flex-nowrap">
+          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-5 py-2 sm:min-h-12 sm:flex-nowrap">
             <HealthDot state={i.level} />
             {/* On a phone the fault has the line for itself, and who can do what stands under it. */}
             <Link to={issuePath(d.id, i, d)} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>

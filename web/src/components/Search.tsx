@@ -2,7 +2,7 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -28,7 +28,7 @@ const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "device
 const seenIcon = { device: Server, rack: Columns3, room: MapIcon } as const;
 
 // The sign of each page, by its address.
-const icons: Record<string, LucideIcon> = {
+export const icons: Record<string, LucideIcon> = {
   "/": LayoutDashboard,
   "/plan": MapIcon,
   "/racks": Columns3,
@@ -41,6 +41,7 @@ const icons: Record<string, LucideIcon> = {
   "/jobs": ListChecks,
   "/work": ClipboardList,
   "/clusters": Boxes,
+  "/spares": Package,
   "/access": KeyRound,
   "/audit": ScrollText,
   "/import": ArrowLeftRight,

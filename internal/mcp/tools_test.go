@@ -261,6 +261,20 @@ func TestTools(t *testing.T) {
 	do("make_backup", nil, `"made"`)
 	do("list_backups", nil, `"total":1`)
 
+	// Warranties, the models' days and the spare parts.
+	do("list_devices", obj{"warranty_within": 90, "sort": "warranty"}, `"st01"`)
+	do("update_devices", obj{"devices": []string{"gpu-new"}, "warranty_ends": "2027-01-15", "support_number": "ESC-9"}, `"gpu-new"`)
+	do("get_device", obj{"device": "gpu-new"}, `"2027-01-15"`)
+	do("list_models", obj{"query": "ex-1100"}, `"EX-1100"`, `"end_of_support":`)
+	do("update_model", obj{"model": "EX-1100", "end_of_support": ""}, `"EX-1100"`)
+	do("list_devices", obj{"support_ended": true}, `"total":0`)
+	do("list_spares", obj{"low": true}, `"NVMe drive 3.84 TB"`)
+	do("save_spare", obj{"name": "Rail kit", "room": "Hall B", "quantity": 2, "minimum": 1}, `"Rail kit"`)
+	do("move_spares", obj{"name": "Rail kit", "way": "take", "count": 2, "device": "gpu-new", "note": "new rails"}, `"quantity":0`)
+	do("move_spares", obj{"name": "rail kit", "way": "put"}, `"quantity":1`)
+	l.fails(operator, "move_spares", obj{"name": "Rail kit", "way": "take", "count": 5}, "fewer than 5")
+	do("delete_spare", obj{"name": "Rail kit"}, `"Rail kit"`)
+
 	do("delete_devices", obj{"devices": []string{"gpu-new"}})
 	l.fails(viewer, "get_device", obj{"device": "gpu-new"}, `gpu-new`)
 

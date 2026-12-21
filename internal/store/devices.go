@@ -44,7 +44,14 @@ type DeviceFilter struct {
 	Power      string
 	Unplaced   bool
 	Mounted    bool
-	IDs        []int64
+	// WarrantyWithin is devices whose warranty ends from today to that many days on, WarrantyEnded
+	// those whose warranty is over, and SupportEnded those whose model's support is over. Today
+	// is the installation's day, read from the settings when it is left empty (life.go).
+	WarrantyWithin int
+	WarrantyEnded  bool
+	SupportEnded   bool
+	Today          string
+	IDs            []int64
 	// Sort is a column name, with "-" in front for the other way.
 	Sort   string
 	Limit  int
@@ -77,6 +84,10 @@ var sortColumns = map[string][]string{
 	// What the clusters say, the worst of it: one in no cluster comes last either way.
 	"cluster": {"iif(1 = 1, (SELECT max(CASE " + nodeNow + " WHEN 'down' THEN 5 WHEN 'firing' THEN 4 WHEN 'drained' THEN 3 WHEN 'unknown' THEN 2 ELSE 1 END) FROM " + readNodes + " AND n.device_id = d.id), NULL)"},
 	"seen":    {"max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0))"},
+	// The last day of the warranty, and the day its model's support ends: one with none on record
+	// comes last either way.
+	"warranty": {"d.warranty_ends"},
+	"support":  {"iif(1 = 1, (SELECT m.end_of_support FROM device_models m WHERE " + modelOfDevice + " LIMIT 1), NULL)"},
 }
 
 // readNodes are the nodes of the clusters that are read, for what follows with AND.
@@ -87,7 +98,7 @@ const readNodes = "cluster_nodes n JOIN clusters c ON c.id = n.cluster_id WHERE 
 const nodeNow = "CASE WHEN c.error <> '' THEN 'unknown' ELSE n.state END"
 
 // sometimes are the columns of these that a device can be without, which puts it last either way.
-var sometimes = []string{"r.name", "d.position_u", "d.host_ip"}
+var sometimes = []string{"r.name", "d.position_u", "d.host_ip", "d.warranty_ends"}
 
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
 // way, each from its own way. Adding DESC to the end of each did not: a column that was already
@@ -226,6 +237,9 @@ func (f DeviceFilter) where() (string, []any) {
 	if f.Mounted {
 		conds = append(conds, "d.position_u IS NOT NULL AND d.height_u > 0")
 	}
+	if c, a := f.lifeWhere(); c != nil {
+		conds, args = append(conds, c...), append(args, a...)
+	}
 	if len(f.IDs) == 1 {
 		// One device, as GetDevice reads it: the plain lookup.
 		conds, args = append(conds, "d.id = ?"), append(args, f.IDs[0])
@@ -250,6 +264,9 @@ func (f DeviceFilter) where() (string, []any) {
 
 // ListDevices lists devices that match f, with the total that match before the page is cut.
 func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]model.Device, int64, error) {
+	if err := f.setToday(ctx, q); err != nil {
+		return nil, 0, err
+	}
 	where, args := f.where()
 	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id"
 	var total int64
@@ -315,7 +332,8 @@ func fillDevices(ctx context.Context, q querier, devs []model.Device) error {
 			return err
 		}
 	}
-	return nil
+	// The days kept for each one's model (life.go).
+	return fillModelDates(ctx, q, devs)
 }
 
 // fillSome is fillDevices for at most fillChunk devices.
@@ -644,7 +662,8 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 	if in.Bay > in.Bays {
 		return &FieldError{Code: "invalid", Field: "bay", Detail: fmt.Sprintf("the units are split into %d bays; there is no bay %d", in.Bays, in.Bay)}
 	}
-	return nil
+	// The days of its life, also when a file and not the API writes them (life.go).
+	return checkLife(&in.DeviceLife)
 }
 
 // standing takes the unit from a device of no height: a PDU that stands along the rack is in none.

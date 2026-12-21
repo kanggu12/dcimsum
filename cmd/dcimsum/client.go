@@ -468,6 +468,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	narrow := deviceFlags(fs)
 	health := fs.String("health", "", "only devices in this state: ok, warning, critical or unknown")
+	life := lifeFilterFlags(fs)
 	ofView := viewFlag(fs, "devices")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
@@ -485,6 +486,7 @@ func devicesCmd(args []string, stdout, stderr io.Writer) error {
 	if *health != "" {
 		q.Set("health", *health)
 	}
+	life(q)
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
 	}

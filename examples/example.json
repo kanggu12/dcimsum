@@ -1,6 +1,7 @@
 {
  "format": "dcimsum",
  "version": 1,
+ "exported_at": "2026-12-21T00:00:00Z",
  "sites": [
   {
    "name": "Example campus",
@@ -397,7 +398,11 @@
    "serial": "EX001007",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -416,7 +421,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.21"
+   "snmp_address": "192.0.2.21",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -435,7 +442,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.22"
+   "snmp_address": "192.0.2.22",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -453,7 +462,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001028",
-   "hostname": "cn001.example.net"
+   "hostname": "cn001.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -471,7 +484,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001035",
-   "hostname": "cn002.example.net"
+   "hostname": "cn002.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -489,7 +506,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001042",
-   "hostname": "cn003.example.net"
+   "hostname": "cn003.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -507,7 +528,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001049",
-   "hostname": "cn004.example.net"
+   "hostname": "cn004.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -525,7 +550,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001056",
-   "hostname": "cn005.example.net"
+   "hostname": "cn005.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -543,7 +572,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001063",
-   "hostname": "cn006.example.net"
+   "hostname": "cn006.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -562,7 +595,11 @@
    "model": "EX-2200",
    "serial": "EX001070",
    "hostname": "cn007.example.net",
-   "status": "failed"
+   "status": "failed",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -580,7 +617,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001077",
-   "hostname": "cn008.example.net"
+   "hostname": "cn008.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -598,7 +639,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001084",
-   "hostname": "cn009.example.net"
+   "hostname": "cn009.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -616,7 +661,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001091",
-   "hostname": "cn010.example.net"
+   "hostname": "cn010.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -634,7 +683,11 @@
    "serial": "EX001098",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -653,7 +706,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.23"
+   "snmp_address": "192.0.2.23",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -672,7 +727,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.24"
+   "snmp_address": "192.0.2.24",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -690,7 +747,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001119",
-   "hostname": "cn011.example.net"
+   "hostname": "cn011.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -708,7 +769,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001126",
-   "hostname": "cn012.example.net"
+   "hostname": "cn012.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -726,7 +791,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001133",
-   "hostname": "cn013.example.net"
+   "hostname": "cn013.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -744,7 +813,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001140",
-   "hostname": "cn014.example.net"
+   "hostname": "cn014.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -762,7 +835,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001147",
-   "hostname": "cn015.example.net"
+   "hostname": "cn015.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -780,7 +857,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001154",
-   "hostname": "cn016.example.net"
+   "hostname": "cn016.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -798,7 +879,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001161",
-   "hostname": "cn017.example.net"
+   "hostname": "cn017.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -816,7 +901,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001168",
-   "hostname": "cn018.example.net"
+   "hostname": "cn018.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -834,7 +923,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001175",
-   "hostname": "cn019.example.net"
+   "hostname": "cn019.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -852,7 +945,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001182",
-   "hostname": "cn020.example.net"
+   "hostname": "cn020.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -870,7 +967,11 @@
    "serial": "EX001189",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -889,7 +990,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.25"
+   "snmp_address": "192.0.2.25",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -908,7 +1011,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.26"
+   "snmp_address": "192.0.2.26",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -926,7 +1031,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001210",
-   "hostname": "cn021.example.net"
+   "hostname": "cn021.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -944,7 +1053,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001217",
-   "hostname": "cn022.example.net"
+   "hostname": "cn022.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -963,7 +1076,11 @@
    "model": "EX-2200",
    "serial": "EX001224",
    "hostname": "cn023.example.net",
-   "status": "offline"
+   "status": "offline",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -981,7 +1098,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001231",
-   "hostname": "cn024.example.net"
+   "hostname": "cn024.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -999,7 +1120,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001238",
-   "hostname": "cn025.example.net"
+   "hostname": "cn025.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -1017,7 +1142,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001245",
-   "hostname": "cn026.example.net"
+   "hostname": "cn026.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -1035,7 +1164,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001252",
-   "hostname": "cn027.example.net"
+   "hostname": "cn027.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -1053,7 +1186,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001259",
-   "hostname": "cn028.example.net"
+   "hostname": "cn028.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -1071,7 +1208,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001266",
-   "hostname": "cn029.example.net"
+   "hostname": "cn029.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -1089,7 +1230,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001273",
-   "hostname": "cn030.example.net"
+   "hostname": "cn030.example.net",
+   "bought_on": "2023-09-18",
+   "warranty_ends": "2028-09-17",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-23-0918"
   },
   {
    "collect_enabled": false,
@@ -1107,7 +1252,11 @@
    "serial": "EX001280",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -1125,7 +1274,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.27"
+   "snmp_address": "192.0.2.27",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -1143,7 +1294,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.28"
+   "snmp_address": "192.0.2.28",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -1162,7 +1315,11 @@
    "model": "EX-2200",
    "serial": "EX001301",
    "hostname": "cn031.example.net",
-   "status": "decommissioning"
+   "status": "decommissioning",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1180,7 +1337,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001308",
-   "hostname": "cn032.example.net"
+   "hostname": "cn032.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1198,7 +1359,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001315",
-   "hostname": "cn033.example.net"
+   "hostname": "cn033.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1216,7 +1381,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001322",
-   "hostname": "cn034.example.net"
+   "hostname": "cn034.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1234,7 +1403,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001329",
-   "hostname": "cn035.example.net"
+   "hostname": "cn035.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1252,7 +1425,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001336",
-   "hostname": "cn036.example.net"
+   "hostname": "cn036.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1270,7 +1447,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001343",
-   "hostname": "cn037.example.net"
+   "hostname": "cn037.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1288,7 +1469,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001350",
-   "hostname": "cn038.example.net"
+   "hostname": "cn038.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1306,7 +1491,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001357",
-   "hostname": "cn039.example.net"
+   "hostname": "cn039.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1324,7 +1513,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001364",
-   "hostname": "cn040.example.net"
+   "hostname": "cn040.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1342,7 +1535,11 @@
    "serial": "EX001371",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -1360,7 +1557,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.29"
+   "snmp_address": "192.0.2.29",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -1378,7 +1577,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.30"
+   "snmp_address": "192.0.2.30",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -1396,7 +1597,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001392",
-   "hostname": "cn041.example.net"
+   "hostname": "cn041.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1414,7 +1619,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001399",
-   "hostname": "cn042.example.net"
+   "hostname": "cn042.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1432,7 +1641,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001406",
-   "hostname": "cn043.example.net"
+   "hostname": "cn043.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1450,7 +1663,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001413",
-   "hostname": "cn044.example.net"
+   "hostname": "cn044.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1468,7 +1685,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001420",
-   "hostname": "cn045.example.net"
+   "hostname": "cn045.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1486,7 +1707,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001427",
-   "hostname": "cn046.example.net"
+   "hostname": "cn046.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1504,7 +1729,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001434",
-   "hostname": "cn047.example.net"
+   "hostname": "cn047.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1522,7 +1751,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001441",
-   "hostname": "cn048.example.net"
+   "hostname": "cn048.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1540,7 +1773,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001448",
-   "hostname": "cn049.example.net"
+   "hostname": "cn049.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1558,7 +1795,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001455",
-   "hostname": "cn050.example.net"
+   "hostname": "cn050.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1576,7 +1817,11 @@
    "serial": "EX001462",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -1594,7 +1839,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.31"
+   "snmp_address": "192.0.2.31",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -1612,7 +1859,9 @@
    "pdu_amps": 32,
    "pdu_outlets": 24,
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.32"
+   "snmp_address": "192.0.2.32",
+   "bought_on": "2022-06-10",
+   "warranty_ends": "2027-06-09"
   },
   {
    "collect_enabled": false,
@@ -1632,7 +1881,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001483",
-   "hostname": "cn051.example.net"
+   "hostname": "cn051.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1652,7 +1905,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001490",
-   "hostname": "cn052.example.net"
+   "hostname": "cn052.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1672,7 +1929,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001497",
-   "hostname": "cn053.example.net"
+   "hostname": "cn053.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1692,7 +1953,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001504",
-   "hostname": "cn054.example.net"
+   "hostname": "cn054.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1712,7 +1977,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001511",
-   "hostname": "cn055.example.net"
+   "hostname": "cn055.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1732,7 +2001,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001518",
-   "hostname": "cn056.example.net"
+   "hostname": "cn056.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1752,7 +2025,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001525",
-   "hostname": "cn057.example.net"
+   "hostname": "cn057.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1772,7 +2049,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200N4",
    "serial": "EX001532",
-   "hostname": "cn058.example.net"
+   "hostname": "cn058.example.net",
+   "bought_on": "2024-02-05",
+   "warranty_ends": "2029-02-04",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-0205"
   },
   {
    "collect_enabled": false,
@@ -1790,7 +2071,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001539",
-   "hostname": "cn059.example.net"
+   "hostname": "cn059.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1808,7 +2093,11 @@
    "manufacturer": "Example Systems",
    "model": "EX-2200",
    "serial": "EX001546",
-   "hostname": "cn060.example.net"
+   "hostname": "cn060.example.net",
+   "bought_on": "2024-11-04",
+   "warranty_ends": "2029-11-03",
+   "support_contract": "Example Systems next business day",
+   "support_number": "ESC-24-1104"
   },
   {
    "collect_enabled": false,
@@ -1826,7 +2115,11 @@
    "serial": "EX001553",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -1847,7 +2140,11 @@
    "hostname": "gpu01.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -1868,7 +2165,11 @@
    "hostname": "gpu02.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -1889,7 +2190,11 @@
    "hostname": "gpu03.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -1910,7 +2215,11 @@
    "hostname": "gpu04.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -1928,7 +2237,11 @@
    "serial": "EX001588",
    "full_depth": false,
    "weight_kg": 10.2,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks next business day",
+   "support_number": "ENC-23-0403"
   },
   {
    "collect_enabled": false,
@@ -1949,7 +2262,11 @@
    "hostname": "gpu05.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -1970,7 +2287,11 @@
    "hostname": "gpu06.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -1991,7 +2312,11 @@
    "hostname": "gpu07.example.net",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2025-07-14",
+   "warranty_ends": "2028-07-13",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-25-0714"
   },
   {
    "collect_enabled": false,
@@ -2013,7 +2338,11 @@
    "status": "staged",
    "tags": [
     "gpu"
-   ]
+   ],
+   "bought_on": "2026-11-02",
+   "warranty_ends": "2029-11-01",
+   "support_contract": "Example Systems four hours on site",
+   "support_number": "ESG-26-1102"
   },
   {
    "collect_enabled": false,
@@ -2034,7 +2363,11 @@
    "hostname": "st01.example.net",
    "tags": [
     "ceph"
-   ]
+   ],
+   "bought_on": "2022-01-31",
+   "warranty_ends": "2027-01-31",
+   "support_contract": "Example Storage parts and labour",
+   "support_number": "EST-22-0131"
   },
   {
    "collect_enabled": false,
@@ -2055,7 +2388,11 @@
    "hostname": "st02.example.net",
    "tags": [
     "ceph"
-   ]
+   ],
+   "bought_on": "2022-01-31",
+   "warranty_ends": "2027-01-31",
+   "support_contract": "Example Storage parts and labour",
+   "support_number": "EST-22-0131"
   },
   {
    "collect_enabled": false,
@@ -2076,7 +2413,11 @@
    "hostname": "st03.example.net",
    "tags": [
     "ceph"
-   ]
+   ],
+   "bought_on": "2022-01-31",
+   "warranty_ends": "2027-01-31",
+   "support_contract": "Example Storage parts and labour",
+   "support_number": "EST-22-0131"
   },
   {
    "collect_enabled": false,
@@ -2097,7 +2438,11 @@
    "hostname": "st04.example.net",
    "tags": [
     "ceph"
-   ]
+   ],
+   "bought_on": "2022-06-30",
+   "warranty_ends": "2027-06-30",
+   "support_contract": "Example Storage parts and labour",
+   "support_number": "EST-22-0630"
   },
   {
    "collect_enabled": false,
@@ -2118,7 +2463,11 @@
    "hostname": "st05.example.net",
    "tags": [
     "ceph"
-   ]
+   ],
+   "bought_on": "2022-06-30",
+   "warranty_ends": "2027-06-30",
+   "support_contract": "Example Storage parts and labour",
+   "support_number": "EST-22-0630"
   },
   {
    "collect_enabled": false,
@@ -2139,7 +2488,11 @@
    "hostname": "st06.example.net",
    "tags": [
     "ceph"
-   ]
+   ],
+   "bought_on": "2022-06-30",
+   "warranty_ends": "2027-06-30",
+   "support_contract": "Example Storage parts and labour",
+   "support_number": "EST-22-0630"
   },
   {
    "collect_enabled": false,
@@ -2217,7 +2570,11 @@
    "serial": "EX001665",
    "full_depth": false,
    "weight_kg": 16.8,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks four hours on site",
+   "support_number": "ENC-23-0404"
   },
   {
    "collect_enabled": false,
@@ -2235,7 +2592,11 @@
    "serial": "EX001672",
    "full_depth": false,
    "weight_kg": 16.8,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2023-04-03",
+   "warranty_ends": "2028-04-02",
+   "support_contract": "Example Networks four hours on site",
+   "support_number": "ENC-23-0404"
   },
   {
    "collect_enabled": false,
@@ -2250,7 +2611,9 @@
    "host_ip": "192.0.2.10",
    "manufacturer": "Example Systems",
    "model": "EX-1100",
-   "serial": "EX001679"
+   "serial": "EX001679",
+   "bought_on": "2019-05-20",
+   "warranty_ends": "2022-05-19"
   },
   {
    "collect_enabled": false,
@@ -2267,7 +2630,9 @@
    "model": "EN-2400",
    "serial": "EX001686",
    "full_depth": false,
-   "snmp_enabled": true
+   "snmp_enabled": true,
+   "bought_on": "2020-09-01",
+   "warranty_ends": "2025-08-31"
   },
   {
    "collect_enabled": false,
@@ -3861,6 +4226,90 @@
    "address": "198.51.100.250",
    "name": "Load balancer VIP",
    "description": "Kept free for the load balancer"
+  }
+ ],
+ "models": [
+  {
+   "manufacturer": "Example Systems",
+   "model": "EX-1100",
+   "end_of_sale": "2023-12-31",
+   "end_of_support": "2026-06-30"
+  },
+  {
+   "manufacturer": "Example Networks",
+   "model": "EN-2400",
+   "end_of_sale": "2025-03-31",
+   "end_of_support": "2028-03-31"
+  },
+  {
+   "manufacturer": "Example Storage",
+   "model": "EX-S60",
+   "end_of_sale": "2026-09-30",
+   "end_of_support": "2029-09-30"
+  }
+ ],
+ "spares": [
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "Power supply 1600 W",
+   "manufacturer": "Example Systems",
+   "part_number": "EX-PSU-1600",
+   "quantity": 4,
+   "minimum": 2,
+   "location": "Cabinet S1, shelf 2"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "Memory 64 GB DDR5",
+   "manufacturer": "Example Systems",
+   "part_number": "EX-MEM-64G5",
+   "quantity": 12,
+   "minimum": 8,
+   "location": "Cabinet S1, shelf 1"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "NVMe drive 3.84 TB",
+   "manufacturer": "Example Storage",
+   "part_number": "EX-NV-3T8",
+   "quantity": 1,
+   "minimum": 4,
+   "location": "Cabinet S1, shelf 3",
+   "description": "For the storage nodes"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "name": "QSFP28 100G SR4",
+   "manufacturer": "Example Networks",
+   "part_number": "EN-QSFP-100SR4",
+   "quantity": 10,
+   "minimum": 6,
+   "location": "Cabinet S2, drawer 1"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "SFP+ 10G SR",
+   "manufacturer": "Example Networks",
+   "part_number": "EN-SFP-10SR",
+   "quantity": 6,
+   "minimum": 4,
+   "location": "Shelf by the door"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall B",
+   "name": "Fan module",
+   "manufacturer": "Example Networks",
+   "part_number": "EN-6400-FAN",
+   "quantity": 2,
+   "minimum": 1,
+   "location": "Shelf by the door",
+   "description": "For the spine switches"
   }
  ]
 }

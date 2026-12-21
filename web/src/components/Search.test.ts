@@ -1,6 +1,12 @@
 import { expect, test } from "vitest";
 import type { S } from "../api/client";
-import { foundOf, whyOf } from "./Search";
+import { main, more } from "./Header";
+import { foundOf, icons, whyOf } from "./Search";
+
+test("every page of the menus has a sign in the search", () => {
+  // A page without one breaks the search as it opens, which no build notices.
+  expect([...main, ...more, { to: "/photos" }].filter((i) => !icons[i.to]).map((i) => i.to)).toEqual([]);
+});
 
 test("a rack named as the text starts comes before the devices, another after them", () => {
   const racks = [{ id: 1, name: "B07" }, { id: 2, name: "A01" }] as S["Rack"][];

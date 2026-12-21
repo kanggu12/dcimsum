@@ -316,6 +316,12 @@ var TableFields = []Field{
 	{"serial", []string{"serial", "serial number", "s/n", "sn", "service tag", "시리얼", "시리얼 번호", "일련번호", "제조번호"}},
 	{"hostname", []string{"hostname", "host name", "fqdn", "호스트네임", "호스트명", "호스트 이름"}},
 	{"asset_tag", []string{"asset", "asset tag", "asset number", "asset no", "자산번호", "자산 번호", "자산 태그", "자산태그"}},
+	// The days and the support contract of a device (life.go).
+	{"bought_on", []string{"bought", "bought on", "purchased", "purchase date", "date of purchase", "구매일", "구입일", "도입일", "취득일", "구매 일자", "구입 일자"}},
+	{"warranty_ends", []string{"warranty", "warranty end", "warranty ends", "warranty until", "warranty expiry", "warranty expiration", "end of warranty",
+		"보증", "보증 만료", "보증 만료일", "보증 종료", "보증 종료일", "무상 보증 만료일"}},
+	{"support_contract", []string{"support", "support contract", "contract", "maintenance contract", "지원 계약", "유지보수 계약", "유지보수", "계약"}},
+	{"support_number", []string{"contract number", "contract no", "contract id", "support number", "계약 번호", "계약번호"}},
 	{"tags", []string{"tags", "labels", "태그"}},
 	{"description", []string{"description", "notes", "note", "comment", "comments", "remarks", "비고", "메모", "설명"}},
 }
@@ -601,6 +607,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			"asset_tag": &v.AssetTag, "description": &v.Description} {
 			set(field, func(s string) bool { *dst = s; return true })
 		}
+		tableLife(&v, set, bad)
 		// A site or room without a rack names where the rack is, and moves nothing on its own:
 		// the applier changes the place only when the rack is given.
 		if !v.Has["rack"] {

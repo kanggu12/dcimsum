@@ -89,6 +89,14 @@ var deviceColumns = []deviceColumn{
 	{"serial", 18, func(d *model.Device, _ string) any { return d.RecordedSerial }},
 	{"hostname", 22, func(d *model.Device, _ string) any { return d.RecordedHostname }},
 	{"asset_tag", 14, func(d *model.Device, _ string) any { return d.AssetTag }},
+	// Days as 2027-03-31, which a spreadsheet reads as a day and an import reads back.
+	{"bought_on", 12, func(d *model.Device, _ string) any { return textOf(d.BoughtOn) }},
+	{"warranty_ends", 14, func(d *model.Device, _ string) any { return textOf(d.WarrantyEnds) }},
+	{"support_contract", 22, func(d *model.Device, _ string) any { return d.SupportContract }},
+	{"support_number", 16, func(d *model.Device, _ string) any { return d.SupportNumber }},
+	// The model's days, kept once for all its devices: no import of a device list takes them.
+	{"end_of_sale", 12, func(d *model.Device, _ string) any { return textOf(d.EndOfSale) }},
+	{"end_of_support", 14, func(d *model.Device, _ string) any { return textOf(d.EndOfSupport) }},
 	{"tags", 20, func(d *model.Device, _ string) any { return strings.Join(d.Tags, ", ") }},
 	{"description", 30, func(d *model.Device, _ string) any { return d.Description }},
 	// What collection saw has names of its own, which no import takes for the record.

@@ -11,8 +11,12 @@ describe("faults in words", () => {
   it("has a name and a tab for every kind", () => {
     for (const c of codes) {
       expect(words[`issue.${c}`], c).toBeTruthy();
-      expect(tabOf(c) === "overview", c).toBe(c.startsWith("cluster_"));
+      expect(tabOf(c) === "overview", c).toBe(c.startsWith("cluster_") || c.startsWith("life."));
     }
+  });
+  it("leads the days of a device to where they are written", () => {
+    expect(issuePath(7, fault({ code: "life.warranty_ending", detail: "2027-03-31" }))).toBe("/devices/7#life");
+    expect(issuePath(7, fault({ code: "life.end_of_support", subject: "Example EX-1100" }))).toBe("/devices/7#life");
   });
   it("writes a kind it does not know as its code", () => {
     expect(faultName(t, "tape_drive")).toBe("tape drive");

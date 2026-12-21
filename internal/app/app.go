@@ -369,7 +369,17 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 	hourly := time.NewTicker(time.Hour)
 	defer hourly.Stop()
 	lastPrune := time.Time{}
+	// The day the issues of warranties and models were last found for: they change as a day
+	// begins, in the installation's time zone, and once a day is enough (store/life.go).
+	lifeDay := ""
 	for {
+		if day, err := st.Today(ctx); err == nil && day != lifeDay {
+			if _, err := st.RecheckLife(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("finding the issues of warranties and models", "error", err)
+			} else {
+				lifeDay = day
+			}
+		}
 		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.DeleteExpiredSessions(ctx, tx) }); err != nil && ctx.Err() == nil {
 			log.Warn("deleting expired sessions", "error", err)
 		}

@@ -66,6 +66,13 @@ func (s *Server) loadExample(ctx context.Context) error {
 	if err := json.Unmarshal(s.cfg.Example, &d); err != nil {
 		return fmt.Errorf("the example data: %w", err)
 	}
+	// Its warranties end and its models stop being supported as long after today as after the
+	// day the file was written.
+	today, err := s.store.Today(ctx)
+	if err != nil {
+		return err
+	}
+	d.MoveDaysTo(today)
 	if s.cfg.Machines != nil {
 		// Off in the file, as someone who imports it elsewhere has no machines to collect from.
 		on := true

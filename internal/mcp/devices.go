@@ -61,14 +61,16 @@ type listDevicesInput struct {
 	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were."`
 	Unconfirmed bool     `json:"unconfirmed,omitempty" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	Unplaced    bool     `json:"unplaced,omitempty" doc:"Only devices in no rack."`
-	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, cpu, memory, disk, gpu, power, inlet, health, cluster or seen; with - in front for the other way, as -power."`
+	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, warranty, support, cpu, memory, disk, gpu, power, inlet, health, cluster or seen; with - in front for the other way, as -power."`
+	LifeFilter
 	Pages
 }
 
 func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error) {
 	q := query("q", in.Query, "status", strings.Join(in.Status, ","), "kind", strings.Join(in.Kind, ","), "tag", in.Tag, "health", in.Health,
 		"issue", in.Issue, "node", in.Node, "power", in.Power, "drift", yes(in.Drift), "failing", yes(in.Failing), "never", yes(in.Never),
-		"unconfirmed", yes(in.Unconfirmed), "unplaced", yes(in.Unplaced), "sort", in.Sort, "limit", num(in.size()), "offset", num(in.Offset))
+		"unconfirmed", yes(in.Unconfirmed), "unplaced", yes(in.Unplaced), "sort", in.Sort, "limit", num(in.size()), "offset", num(in.Offset),
+		"warranty_within", num(int64(in.WarrantyWithin)), "warranty_ended", yes(in.WarrantyEnded), "support_ended", yes(in.SupportEnded))
 	if in.Role != "" {
 		r, err := c.role(ctx, "role", in.Role)
 		if err != nil {
@@ -540,6 +542,8 @@ type DeviceFields struct {
 	PDUAmps      *int64   `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
 	PDUPhases    *int64   `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
 	PDUOutlets   *int64   `json:"pdu_outlets,omitempty" minimum:"1" doc:"For a PDU."`
+	// When it was bought, its warranty and its support contract (life.go).
+	LifeFields
 }
 
 // put writes the fields given into a record as the API has it. Finding the role and the access
@@ -575,6 +579,7 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 			record["weight_kg"] = nil
 		}
 	}
+	f.LifeFields.put(record, false)
 	for name, v := range map[string]*bool{"snmp_enabled": f.SNMPEnabled, "full_depth": f.FullDepth, "collect_enabled": f.Collect} {
 		if v != nil {
 			record[name] = *v
@@ -709,7 +714,7 @@ type updateDevicesInput struct {
 }
 
 // together are the fields the API changes on many devices at once, all of them or none.
-var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "snmp_enabled"}
+var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number"}
 
 func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, error) {
 	set := map[string]any{}
@@ -746,6 +751,8 @@ func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, e
 				set[name] = 0
 			}
 		}
+		// And an empty text for a day, where the record has null.
+		in.LifeFields.put(set, true)
 		set["tags_add"], set["tags_remove"] = in.TagsAdd, in.TagsOff
 		var done struct {
 			Items []struct {

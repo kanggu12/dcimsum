@@ -70,7 +70,8 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
 
 Devices and how they are doing:
   dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
-                  [--cluster C] [--node STATE] [--view NAME] [--json]
+                  [--cluster C] [--node STATE] [--warranty-within DAYS] [--warranty-ended]
+                  [--support-ended] [--view NAME] [--json]
                                         list devices, all of them, those that match TEXT, or those
                                         of a saved view; issues, racks and audit take --view too
   dcimsum views list | save NAME ADDRESS | set NAME | delete NAME
@@ -170,7 +171,20 @@ Rooms and racks:
   dcimsum delete NAME... [--with-cables] [--yes]
                                         delete devices, all of them or none, after asking
   dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off] [--snmp on|off]
+                    [--bought DAY] [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
                                         change many devices at once
+  dcimsum warranty [TEXT] [--warranty-within DAYS] [--warranty-ended] [--support-ended] [--json]
+                                        devices with the day they were bought, the end of their
+                                        warranty, their support contract and their model's support
+  dcimsum warranty --by-month [--json]  how many warranties end in each month of the year to come
+  dcimsum models [TEXT] [--json]        the models devices are recorded with, and the days kept for
+                                        each
+  dcimsum set-model MODEL [--maker M] [--end-of-sale DAY] [--end-of-support DAY]
+                                        keep when a model is sold and supported until, for all its
+                                        devices at once; none takes a day away
+  dcimsum spares list | add | set | take | put | delete
+                                        the spare parts kept in each room, and taking them out and
+                                        putting them back (dcimsum spares -h for how)
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating and what it
                                         measures itself
   dcimsum photos [TEXT] [--device NAME] [--rack NAME] [--room ROOM] [--out FOLDER] [--json]
@@ -353,6 +367,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = deleteCmd(args[1:], stdin, stdout, stderr)
 	case "set":
 		err = setCmd(args[1:], stdout, stderr)
+	case "warranty":
+		err = warrantyCmd(args[1:], stdout, stderr)
+	case "models":
+		err = modelsCmd(args[1:], stdout, stderr)
+	case "set-model":
+		err = setModelCmd(args[1:], stdout, stderr)
+	case "spares":
+		err = sparesCmd(args[1:], stdout, stderr)
 	case "add-racks":
 		err = addRacksCmd(args[1:], stdout, stderr)
 	case "copy-rack":

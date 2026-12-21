@@ -28,6 +28,8 @@ package importer
 //     is pdu, patch is patch_panel, storage, nas and san are storage, anything else is server.
 //     The guess is a new device's kind; a device there already keeps its own. The height, the
 //     full depth and the weight come from the device type.
+//   - A device type's end of life (NetBox 4.7 and later) is the end of support of its model, kept
+//     once for all the devices of it. NetBox has no day of purchase or of the end of a warranty.
 //   - A chassis and the devices in its device bays: dcimsum has no chassis, and the nodes are
 //     devices of their own that share its units side by side, in the order of the bays. The
 //     chassis stays in the rack with no units of its own, and a note says so.
@@ -426,7 +428,7 @@ const (
 	locationFields   = "id,name,site,parent,description"
 	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags"
 	roleFields       = "id,name,slug,color,description"
-	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth,weight,weight_unit"
+	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth,weight,weight_unit,end_of_life"
 	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags"
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
@@ -502,6 +504,9 @@ type nbDeviceType struct {
 	// Weight is of one device of the type, in WeightUnit: kg, g, lb or oz.
 	Weight     *float64  `json:"weight"`
 	WeightUnit *nbChoice `json:"weight_unit"`
+	// EndOfLife is the day the type is no longer supported, written 2027-03-31. NetBox has it from
+	// 4.7 on; an older one leaves out a field it does not have, and it is nil.
+	EndOfLife *string `json:"end_of_life"`
 }
 
 // nbIP is an address nested in a device: "192.0.2.10/24".
@@ -829,6 +834,7 @@ func (d *netboxData) convert() *NetBoxRead {
 	c.rooms()
 	c.racks()
 	c.roles()
+	c.models()
 	c.devices()
 	c.cables()
 	c.prefixes()
@@ -1045,6 +1051,20 @@ func (c *converter) roles() {
 	}
 	for _, t := range c.in.types {
 		c.types[t.ID] = t
+	}
+}
+
+// models carries the day each device type is no longer supported over as the end of support of
+// its model. Every type goes into the file, also one with no day, so that a day taken away in
+// NetBox is taken away here too; a model with no day that is not kept here is passed over.
+func (c *converter) models() {
+	for _, t := range c.in.types {
+		m := Model{Ref: ref("devicetype", t.ID), Manufacturer: t.Manufacturer.Name, Model: t.Model}
+		if t.EndOfLife != nil {
+			m.EndOfSupport = *t.EndOfLife
+		}
+		c.doc.Models = append(c.doc.Models, m)
+		c.has("devicetype", t.ID)
 	}
 }
 

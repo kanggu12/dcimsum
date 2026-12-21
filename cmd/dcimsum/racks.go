@@ -804,6 +804,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	var tag, untag wordsFlag
 	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
 	fs.Var(&untag, "untag", "a tag to take away; may be given more than once")
+	life := lifeSetFlags(fs)
 	dry := fs.Bool("dry-run", false, "say what would change, and change nothing")
 	names, err := parseFlags(fs, args)
 	if err != nil {
@@ -834,8 +835,9 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	if *weight >= 0 {
 		set["weight_kg"] = *weight
 	}
+	life(set)
 	if len(set) == 0 && *role == "" {
-		return errors.New("say what to change: --status, --role, --weight, --tag, --untag, --collect or --snmp")
+		return errors.New("say what to change: --status, --role, --weight, --tag, --untag, --collect, --snmp, --bought, --warranty, --contract or --contract-number")
 	}
 	c, err := loadClient()
 	if err != nil {

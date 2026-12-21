@@ -78,13 +78,16 @@ export default async function (t) {
     let marked = 0;
     for (const i of kinds) {
       await page.goto(`${t.base}/issues?q=${i.device_name}`);
-      const link = page.locator("main tbody tr", { hasText: i.subject || undefined }).locator(`a[href*="/devices/${i.device_id}/"]`).filter({ hasText: i.subject }).first();
+      // A tab of the device, or its first tab (which has no name in the address) with a part of it.
+      const link = page.locator("main tbody tr", { hasText: i.subject || undefined }).locator(`a[href*="/devices/${i.device_id}/"], a[href*="/devices/${i.device_id}#"]`).filter({ hasText: i.subject }).first();
       const to = await link.getAttribute("href");
       await link.click();
       await page.waitForURL((u) => u.href.endsWith(to));
       const [, part] = to.split("#");
-      // Without a part it is the history, and with a word alone one of the graphs.
-      const there = !part || (part.includes("/") ? page.locator(".row-marked").first() : page.locator(`#trend-${part}`));
+      // Without a part it is the history, and with a word alone one of the graphs, or on the first
+      // tab the panel of that name.
+      const first = !to.split("#")[0].slice(`/devices/${i.device_id}`.length);
+      const there = !part || (part.includes("/") ? page.locator(".row-marked").first() : page.locator(first ? `#${part}` : `#trend-${part}`));
       if (there !== true && !(await waitFor(() => there.isVisible(), 5000))) lost.push(`${i.code} ${to}`);
       if (part?.includes("/")) marked++;
     }

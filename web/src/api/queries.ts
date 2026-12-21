@@ -90,8 +90,8 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order"],
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "warranties"],
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare"],
   room: ["rooms", "room", "racks", "overview", "photos", "compare"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
@@ -113,7 +113,7 @@ export const affects: Record<string, string[]> = {
   view: ["views"],
   token: ["tokens"],
   // Who may turn devices on and off is a setting, and what the page offers follows it.
-  settings: ["settings", "info", "backups", "me"],
+  settings: ["settings", "info", "backups", "me", "warranties"],
   backup: ["backups"],
   alert_channel: ["alert-channels"],
   identity_provider: ["identity-providers", "users"],
@@ -127,6 +127,9 @@ export const affects: Record<string, string[]> = {
   calendar: ["calendar"],
   // A console that was opened or has ended, or whose keyboard somebody else has now.
   console: ["consoles"],
+  // The days kept for a model are shown on each device of it; a spare part only on its own page.
+  device_model: ["device-models", "devices", "device", "issues", "overview", "warranties"],
+  spare: ["spares", "overview"],
   job: ["jobs"],
   // A cluster that was read, and a node that was said to be a device.
   cluster: ["clusters", "cluster-nodes", "overview"],

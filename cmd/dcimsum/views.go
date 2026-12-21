@@ -98,9 +98,9 @@ func viewFilters(v savedView, now time.Time) (url.Values, error) {
 	for k := range kept {
 		x := kept.Get(k)
 		switch {
-		case v.Page == "devices" && slices.Contains([]string{"drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off"}, k):
+		case v.Page == "devices" && slices.Contains([]string{"drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off", "warranty_ended", "support_ended"}, k):
 			q.Set(k, strconv.FormatBool(x == "1"))
-		case v.Page == "devices" && slices.Contains([]string{"q", "status", "kind", "room", "power", "health", "issue", "cluster", "node", "sort"}, k),
+		case v.Page == "devices" && slices.Contains([]string{"q", "status", "kind", "room", "power", "health", "issue", "cluster", "node", "sort", "warranty_within"}, k),
 			v.Page == "issues" && slices.Contains([]string{"q", "state", "level", "code", "room", "acked"}, k),
 			v.Page == "audit" && slices.Contains([]string{"q", "entity", "action"}, k),
 			v.Page == "racks" && k == "q":

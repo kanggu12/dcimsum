@@ -20,9 +20,7 @@ var faultNames = map[string]map[string]string{
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
 		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "memory": "Low memory",
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
-		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert",
-		// A fault of a rack, not of a device: it was not checked at the rack in time.
-		"check.overdue": "Rack check due",
+		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert", "life.warranty_ending": "Warranty ending", "life.end_of_support": "Model out of support",
 	},
 	"ko": {
 		"ssh": "SSH 수집 실패", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
@@ -30,8 +28,7 @@ var faultNames = map[string]map[string]string{
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
-		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림",
-		"check.overdue": "랙 현장 점검 기한 지남",
+		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림", "life.warranty_ending": "보증 만료 임박", "life.end_of_support": "모델 지원 종료",
 	},
 }
 
@@ -47,7 +44,8 @@ var detailWords = map[string]map[string]string{
 		"gpu_lost.n_one": "1 missing from the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
 		"gpu_link.width": "{now} of {full} lanes", "clock.off": "off by {value}", "clock.unsynced": "not synchronized",
 		"certificate.expired": "expired", "certificate.soon": "{n} days left", "certificate.soon_one": "1 day left",
-		"check.overdue.never": "never checked", "check.overdue.days": "last checked {n} days ago", "check.overdue.days_one": "last checked 1 day ago",
+		"life.warranty_ending.soon": "ends {day}, {n} days left", "life.warranty_ending.soon_one": "ends {day}, 1 day left", "life.warranty_ending.today": "ends today",
+		"life.end_of_support.ended": "since {day}",
 	},
 	"ko": {
 		"drive.smart": "SMART 자체 검사 실패", "drive.pending": "읽을 수 없는 섹터 {n}개", "drive.wear": "수명 사용률 {value}",
@@ -57,7 +55,7 @@ var detailWords = map[string]map[string]string{
 		"array.rebuilding": "재구성 중 {value}",
 		"gpu_lost.n":       "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full}레인 중 {now}레인",
 		"clock.off": "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
-		"check.overdue.never": "점검 기록 없음", "check.overdue.days": "마지막 점검 {n}일 전",
+		"life.warranty_ending.soon": "{day} 만료, {n}일 남음", "life.warranty_ending.today": "오늘 만료", "life.end_of_support.ended": "{day}부터",
 	},
 }
 
@@ -178,12 +176,14 @@ func faultDetail(lang string, i *model.Issue) string {
 		return of("clock.off")
 	case "ib_port", "service":
 		return i.Detail
-	case model.CheckOverdue:
-		// The days since the rack's last check, or that it never had one.
-		if i.Detail == "never" {
-			return of("check.overdue.never")
+	case "life.warranty_ending":
+		// The value is the days left, and the detail the warranty's last day.
+		if n == 0 {
+			return of("life.warranty_ending.today")
 		}
-		return of("check.overdue.days")
+		return of("life.warranty_ending.soon", "day", i.Detail)
+	case "life.end_of_support":
+		return of("life.end_of_support.ended", "day", i.Detail)
 	}
 	if value != "" {
 		return value

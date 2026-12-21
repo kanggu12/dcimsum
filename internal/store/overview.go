@@ -71,6 +71,8 @@ type Overview struct {
 	// NetBoxesFailing counts the NetBoxes whose last run stored nothing: it could not read them, or
 	// something was refused.
 	NetBoxesFailing int64 `json:"netboxes_failing"`
+	// SparesLow counts the spare parts of which a room has fewer than the fewest to keep (life.go).
+	SparesLow int64 `json:"spares_low"`
 }
 
 // GetOverview counts.
@@ -155,6 +157,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		{&o.NetBoxesFailing, "SELECT count(*) FROM netboxes WHERE outcome IN ('failed', 'refused')"},
 		{&o.ClustersFailing, "SELECT count(*) FROM clusters WHERE enabled = 1 AND error <> ''"},
 		{&o.NodesUnmatched, "SELECT count(*) FROM " + readNodes + " AND n.matched IN ('', 'many')"},
+		{&o.SparesLow, "SELECT count(*) FROM spares p WHERE " + spareLow},
 	} {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err

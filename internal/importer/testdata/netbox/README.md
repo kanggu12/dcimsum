@@ -10,7 +10,9 @@ one included). The device list was recorded before the reader asked for `parent_
 `device_bay_count`; they were added afterwards as `null` and `0` for every device, as none of the
 demo data's devices is or has a chassis. The device types and the racks were recorded before the
 reader asked for `weight`, `max_weight` and `weight_unit`; they were added afterwards as `null`, as
-none of the demo data has one. Nothing else was changed.
+none of the demo data has one. The device types were recorded before the reader asked for
+`end_of_life`, the day a type is no longer supported, which NetBox 4.7 has; it was added afterwards
+as `null` to every type, as none of the demo data has one. Nothing else was changed.
 
 The data is NetBox's public demo data for 4.7 (netbox-demo-data, `sql/netbox-demo-v4.7.sql`,
 MIT license, see `LICENSE`), with a few objects added through NetBox's own API so that the answers

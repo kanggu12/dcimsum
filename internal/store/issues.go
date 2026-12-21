@@ -31,7 +31,7 @@ func Limits(ctx context.Context, q querier) (health.Limits, error) {
 		"health.disk_warning_percent": &l.DiskWarning, "health.disk_critical_percent": &l.DiskCritical,
 		"health.memory_warning_percent": &l.MemoryWarning, "health.inlet_warning_c": &l.InletWarning, "health.inlet_critical_c": &l.InletCritical,
 		"health.gpu_warning_c": &l.GPUWarning, "health.gpu_critical_c": &l.GPUCritical,
-		"health.certificate_days": &l.CertificateDays,
+		"health.certificate_days": &l.CertificateDays, "health.warranty_days": &l.WarrantyDays,
 	}
 	for rows.Next() {
 		var k, v string
@@ -79,6 +79,12 @@ func (s *Store) RecheckIssues(ctx context.Context) ([]int64, error) {
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
+	return s.recheckDevices(ctx, devs)
+}
+
+// recheckDevices finds the faults of some devices again, in writes of some hundred devices, and
+// gives those whose faults changed.
+func (s *Store) recheckDevices(ctx context.Context, devs []int64) ([]int64, error) {
 	var changed []int64
 	for part := range slices.Chunk(devs, 200) {
 		err := s.Write(ctx, func(tx *sql.Tx) error {
@@ -155,6 +161,10 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	if in.TurnedOff, in.Starting, in.BMCRestarting, err = powerOrders(ctx, tx, deviceID); err != nil {
+		return err
+	}
+	// Its warranty and the support of its model, against the installation's day (life.go).
+	if in.Life, err = lifeOf(ctx, tx, deviceID); err != nil {
 		return err
 	}
 	args := []any{deviceID}

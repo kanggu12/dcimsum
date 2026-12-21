@@ -729,6 +729,10 @@ func (s *Store) DeviceModels(ctx context.Context, q querier) ([]model.DeviceMode
 	}); err != nil {
 		return nil, err
 	}
+	// The days kept for each, and the models kept that no device is of (life.go).
+	if out, err = addKeptModels(ctx, q, out, at); err != nil {
+		return nil, err
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Devices > out[j].Devices })
 	return out, nil
 }

@@ -103,7 +103,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 	}
 	d.tidyNames()
 	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.credentials, a.accessPaths,
-		a.credentialRules, a.devices, a.cables, a.prefixes, a.reservations}
+		a.credentialRules, a.models, a.devices, a.cables, a.prefixes, a.reservations, a.spares}
 	for _, step := range steps {
 		if err := step(d); err != nil {
 			return nil, err
@@ -1172,6 +1172,7 @@ func (a *applier) device(v Device) error {
 	if has("asset_tag") {
 		in.AssetTag = v.AssetTag
 	}
+	v.life(&in.DeviceLife, has)
 	if has("description") {
 		in.Description = v.Description
 	}

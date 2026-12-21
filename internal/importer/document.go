@@ -40,6 +40,9 @@ type Document struct {
 	Cables          []Cable          `json:"cables,omitempty" nullable:"false"`
 	Prefixes        []Prefix         `json:"prefixes,omitempty" nullable:"false"`
 	Reservations    []Reservation    `json:"reservations,omitempty" nullable:"false"`
+	// The days kept for models, and the spare parts of the rooms (life.go).
+	Models []Model `json:"models,omitempty" nullable:"false"`
+	Spares []Spare `json:"spares,omitempty" nullable:"false"`
 }
 
 // Site is a site.
@@ -215,6 +218,12 @@ type Device struct {
 	PDUPhases  int64  `json:"pdu_phases,omitempty"`
 	PDUOutlets *int64 `json:"pdu_outlets,omitempty"`
 
+	// When it was bought, the last day of its warranty and its support contract (life.go).
+	BoughtOn        string `json:"bought_on,omitempty" doc:"Written as 2027-03-31."`
+	WarrantyEnds    string `json:"warranty_ends,omitempty" doc:"The last day of its warranty, written as 2027-03-31."`
+	SupportContract string `json:"support_contract,omitempty"`
+	SupportNumber   string `json:"support_number,omitempty"`
+
 	// KindGuessed is a kind that is a guess (from the words of a NetBox role or type): it is given
 	// to a new device and does not change the kind of one that is there, which people set.
 	KindGuessed bool `json:"-"`
@@ -353,5 +362,11 @@ func (d *Document) tidyNames() {
 	}
 	for i := range d.Reservations {
 		trim(&d.Reservations[i].Name, &d.Reservations[i].Device)
+	}
+	for i := range d.Models {
+		trim(&d.Models[i].Manufacturer, &d.Models[i].Model)
+	}
+	for i := range d.Spares {
+		trim(&d.Spares[i].Site, &d.Spares[i].Room, &d.Spares[i].Name)
 	}
 }

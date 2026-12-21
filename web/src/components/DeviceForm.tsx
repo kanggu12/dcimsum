@@ -60,6 +60,10 @@ export const blankDevice = (): In => ({
   pdu_amps: null,
   pdu_phases: 1,
   pdu_outlets: null,
+  bought_on: null,
+  warranty_ends: null,
+  support_contract: "",
+  support_number: "",
 });
 
 export function inputOf(d: S["Device"]): In {
@@ -102,7 +106,13 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
     case "recorded_hostname":
       return t("field.chars", { n: 255 });
     case "asset_tag":
+    case "support_number":
       return t("field.chars", { n: 100 });
+    case "support_contract":
+      return t("field.chars", { n: 200 });
+    case "bought_on":
+    case "warranty_ends":
+      return t("life.error.day");
     case "description":
       return t("field.chars", { n: 4000 });
     case "tags":
@@ -585,6 +595,23 @@ export function DeviceForm({
         </Field>
         <Field label={t("device.description")} error={fe("description")} className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={text("description")} aria-invalid={!!fe("description")} />}
+        </Field>
+      </Section>
+
+      {/* When it was bought and how long it is looked after: the days are the browser's own day
+          fields, which write 2027-03-31 whatever the language. */}
+      <Section title={t("life.section")}>
+        <Field label={t("life.bought")} optional error={fe("bought_on")}>
+          {(id) => <input id={id} type="date" className="field mono" value={f.bought_on ?? ""} onChange={nullable("bought_on")} aria-invalid={!!fe("bought_on")} />}
+        </Field>
+        <Field label={t("life.warranty")} optional error={fe("warranty_ends")}>
+          {(id) => <input id={id} type="date" className="field mono" value={f.warranty_ends ?? ""} onChange={nullable("warranty_ends")} aria-invalid={!!fe("warranty_ends")} />}
+        </Field>
+        <Field label={t("life.contract")} optional error={fe("support_contract")}>
+          {(id) => <input id={id} className="field" value={f.support_contract ?? ""} onChange={text("support_contract")} aria-invalid={!!fe("support_contract")} />}
+        </Field>
+        <Field label={t("life.contract_number")} optional error={fe("support_number")}>
+          {(id) => <input id={id} className="field mono" value={f.support_number ?? ""} onChange={text("support_number")} aria-invalid={!!fe("support_number")} />}
         </Field>
       </Section>
 

@@ -142,7 +142,9 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 		AssetTag     string   `json:"asset_tag"`
 		Tags         []string `json:"tags"`
 		Description  string   `json:"description"`
-		Nodes        []struct {
+		// How long it is looked after (life.go).
+		lifeOfDevice
+		Nodes []struct {
 			Cluster string `json:"cluster"`
 			clusterNode
 			Node string `json:"node"`
@@ -214,6 +216,8 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 			{"host", via(d.HostIP, d.Via)}, {"bmc", via(d.BMC, d.BMCVia)}, {"snmp", snmp}, {"hostname", d.Hostname},
 			{"model", strings.TrimSpace(d.Manufacturer + " " + d.Model)}, {"serial", d.Serial}, {"asset tag", d.AssetTag},
 			{"weight", weight}, {"tags", strings.Join(d.Tags, ", ")}, {"description", d.Description},
+			{"bought", day(d.BoughtOn)}, {"warranty ends", day(d.WarrantyEnds)}, {"support", d.contract()},
+			{"model sold until", day(d.EndOfSale)}, {"model supported until", day(d.EndOfSupport)},
 		} {
 			if r[1] != "" {
 				rows = append(rows, r)

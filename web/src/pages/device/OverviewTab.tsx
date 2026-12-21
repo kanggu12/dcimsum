@@ -3,10 +3,11 @@
 // people keep on it.
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { ModelDays } from "../../components/ModelDays";
 import { Copyable } from "../../components/Copyable";
 import { PhotoPane } from "../../components/photos/album";
 import { ShellCopy } from "../../components/ShellCopy";
@@ -393,6 +394,72 @@ function Collection() {
   );
 }
 
+// LifeRows are the days of the device's life in the list of what people wrote about it: when it
+// was bought, the end of its warranty, its support contract, and the days kept for its model, which
+// an operator changes here for all the devices of the model at once.
+function LifeRows() {
+  const { t } = useT();
+  const { device: d, operator } = useDevice();
+  const [editing, setEditing] = useState(false);
+  // How long is left is the server's word, in the device's issue: from the days of the settings on.
+  const soon = d.issues.find((i) => i.code === "life.warranty_ending");
+  const ended = !soon && !!d.warranty_ends && d.warranty_ends < today();
+  const unsupported = d.issues.some((i) => i.code === "life.end_of_support");
+  const contract = [d.support_contract, d.support_number].filter(Boolean);
+  // An issue of the warranty or of the model's support leads here.
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#life") document.getElementById("life")?.scrollIntoView({ block: "center" });
+  }, [hash]);
+  return (
+    <>
+      <dt className="text-ink-3">{t("life.bought")}</dt>
+      <dd className={d.bought_on ? "mono" : ""}>{d.bought_on || <Dash />}</dd>
+      <dt className="text-ink-3">{t("life.warranty")}</dt>
+      <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {d.warranty_ends ? <span className="mono">{d.warranty_ends}</span> : <Dash />}
+        {soon && <span className="tag tag-warn">{soon.value ? t("life.left", { n: soon.value }) : t("life.today")}</span>}
+        {ended && <span className="tag">{t("life.ended")}</span>}
+      </dd>
+      <dt className="text-ink-3">{t("life.contract")}</dt>
+      <dd className="break-words">
+        {contract.length ? (
+          <>
+            {d.support_contract}
+            {d.support_number && <span className={`mono ${d.support_contract ? "ml-2 text-ink-2" : ""}`}>{d.support_number}</span>}
+          </>
+        ) : (
+          <Dash />
+        )}
+      </dd>
+      {/* A model's days belong to its maker and model as recorded: none without a model. */}
+      {d.recorded_model && (
+        <>
+          <dt className="text-ink-3">{t("life.model_support")}</dt>
+          <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {d.end_of_support ? <span className="mono">{d.end_of_support}</span> : <Dash />}
+            {unsupported && <span className="tag tag-warn">{t("life.unsupported")}</span>}
+            {d.end_of_sale && <span className="text-ink-3">{t("life.sold_until", { day: d.end_of_sale })}</span>}
+            {operator && (
+              <button className="btn btn-quiet btn-sm -my-1" onClick={() => setEditing(true)}>
+                {t("action.edit")}
+              </button>
+            )}
+          </dd>
+        </>
+      )}
+      {editing && <ModelDays maker={d.recorded_manufacturer ?? ""} model={d.recorded_model ?? ""} onClose={() => setEditing(false)} />}
+    </>
+  );
+}
+
+// today is this browser's day, written as the days are: the end of a warranty is said as ended from
+// the day after it.
+const today = () => {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+};
+
 // About is what people wrote about the device beyond what it is: role, tags, asset tag, notes.
 // wide lays it out in two columns, where it has the room.
 function About({ wide = false }: { wide?: boolean }) {
@@ -401,7 +468,8 @@ function About({ wide = false }: { wide?: boolean }) {
   const { device: d } = useDevice();
   const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
-    <section className={`panel ${d.kind === "pdu" ? "" : "flex-1"}`}>
+    // An issue of its warranty or its model's support leads here.
+    <section id="life" className={`panel ${d.kind === "pdu" ? "" : "flex-1"}`}>
       <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>
       <dl className={`grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5 ${wide ? "md:grid-cols-[104px_minmax(0,1fr)_104px_minmax(0,1fr)]" : ""}`}>
         <dt className="text-ink-3">{t("device.kind")}</dt>
@@ -424,6 +492,7 @@ function About({ wide = false }: { wide?: boolean }) {
             <dd>{kgText(ctx.locale, d.weight_kg, 3)} kg</dd>
           </>
         )}
+        <LifeRows />
         <dt className="text-ink-3">{t("detail.edited")}</dt>
         <dd title={formatTime(ctx, d.updated_at, "long")}>
           <Since at={d.updated_at} />

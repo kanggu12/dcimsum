@@ -15,17 +15,16 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
   "ssh", "bmc", "snmp", "power_off", "cluster_node", "cluster_alert", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "filesystem", "memory", "link", "ib_port", "gpu_link",
-  "service", "certificate", "clock",
+  "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
-// rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue.
-// Their issues name the rack and lead to it.
-export const rackCodes = ["check.overdue"] as const;
-
-// The tab of a device that shows what a fault is about. What a cluster says of it stands on the first.
+// The tab of a device that shows what a fault is about. What a cluster says of it stands on the first,
+// and so do the days of its warranty and of its model.
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
+  // The days of a device stand with what is on record of it, on the first tab.
+  "life.warranty_ending": "overview", "life.end_of_support": "overview",
 };
 // A switch or a PDU has no BMC: what one would say of its fans and temperatures it says over SNMP,
 // and that stands with its hardware.
@@ -53,7 +52,9 @@ const rowsOfFaults: Record<string, string[]> = {
 };
 // The parts of a tab that show what faults are about: the graphs of their readings, and what the
 // clusters say.
-const parts: Record<string, string> = { memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes" };
+const parts: Record<string, string> = {
+  memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes", "life.warranty_ending": "life", "life.end_of_support": "life",
+};
 
 // issuePath is where a fault is seen: the tab of its device, and on it the row of the very part.
 export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "detail">, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string {
@@ -148,9 +149,12 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "service":
       text = i.detail;
       break;
-    case "check.overdue":
-      // A rack never checked has no days to count; else the days since its last check.
-      text = i.detail === "never" ? say("check.overdue.never") : say("check.overdue.days", { n: i.value ?? 0 });
+    case "life.warranty_ending":
+      // The value is the days left, and the detail the warranty's last day.
+      text = i.value === 0 ? say("life.warranty_ending.today") : say("life.warranty_ending.soon", { n: i.value ?? 0, day: i.detail });
+      break;
+    case "life.end_of_support":
+      text = say("life.end_of_support.ended", { day: i.detail });
       break;
     default:
       text = value || i.detail;

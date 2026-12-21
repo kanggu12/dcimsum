@@ -68,6 +68,9 @@ type device struct {
 	RecordedManufacturer string   `json:"recorded_manufacturer"`
 	RecordedModel        string   `json:"recorded_model"`
 	WeightKG             *float64 `json:"weight_kg"`
+	// The end of its warranty and of its model's support (life.go).
+	WarrantyEnds *string `json:"warranty_ends"`
+	EndOfSupport *string `json:"end_of_support"`
 }
 
 // device finds one device by its name or id.
