@@ -319,6 +319,11 @@ type stepWas struct {
 	// From is where a device that was moved or taken out stood when the step was done; a done
 	// step shows it, as the device stands elsewhere since.
 	From *model.StepPlace `json:"from,omitempty"`
+	// Made says the step made its change when it was marked done and kept what taking it back
+	// needs: From for a move (none for a device that was in no rack), and for a connect the
+	// version the cable it made had then. The example's done steps changed nothing and have none.
+	Made         bool  `json:"made,omitempty"`
+	CableVersion int64 `json:"cable_version,omitempty"`
 }
 
 // stepDevice is a device as a step sees it: where it stands and what a drawing of it needs.
@@ -774,8 +779,15 @@ func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
 			st.To = to
 		}
 	}
-	// A step that is done was done to the records as they were then.
+	// A step that is done was done to the records as they were then. Whether it can be taken back
+	// is whether they are still as it left them.
 	if st.DoneAt != nil {
+		err := undoBlock(ctx, q, st, w, d)
+		var ue *UndoError
+		if err != nil && !errors.As(err, &ue) {
+			return err
+		}
+		st.Undoable = err == nil
 		return nil
 	}
 	changes, err := stepChanges(ctx, q, st, w, d)
@@ -1067,7 +1079,13 @@ func (s *Store) ClaimWorkStep(ctx context.Context, tx *sql.Tx, order, id, versio
 		return err
 	}
 	w := wasOf(&model.WorkStep{Was: was})
-	w.From = d.place()
+	// A device gone by now was not moved: the step made no change to take back.
+	w.From, w.Made = d.place(), d != nil
+	return setWas(ctx, tx, id, w)
+}
+
+// setWas stores what a step keeps of the records.
+func setWas(ctx context.Context, tx *sql.Tx, id int64, w stepWas) error {
 	b, err := json.Marshal(w)
 	if err != nil {
 		return err
@@ -1076,33 +1094,166 @@ func (s *Store) ClaimWorkStep(ctx context.Context, tx *sql.Tx, order, id, versio
 	return err
 }
 
-// UndoWorkStep marks a note step not done again. A step that changed the records is not undone:
-// the change stays, and is changed back by hand like any other.
-func (s *Store) UndoWorkStep(ctx context.Context, tx *sql.Tx, order, id, version int64) error {
+// UndoError is a step that is not taken back. Code says why: not_done, it is not done;
+// cannot_undo, its kind is changed back by hand, or it kept nothing to do it with; changed_since,
+// the records are no longer as the step left them.
+type UndoError struct{ Code, Detail string }
+
+func (e *UndoError) Error() string { return e.Detail }
+
+// undoBlock says why a step that is done cannot be taken back now, nil when it can: a note always
+// can; a move while its device stands where the step put it and the rack it came from is there;
+// a connect while the cable it made is as it made it. d is the step's device as it is now.
+func undoBlock(ctx context.Context, q querier, st *model.WorkStep, w stepWas, d *stepDevice) error {
+	changed := func(f string, a ...any) error { return &UndoError{Code: "changed_since", Detail: fmt.Sprintf(f, a...)} }
+	switch st.Kind {
+	case "note":
+		return nil
+	case "move":
+		if !w.Made {
+			return &UndoError{Code: "cannot_undo", Detail: "the step kept no record of where the device stood"}
+		}
+		if d == nil {
+			return changed("%s was deleted after the step was done", w.Device)
+		}
+		// Where the step put it: its rack, unit and face. The rack of a step is null once that
+		// rack is deleted, which moved the device out of it as well.
+		if st.RackID == nil || !samePtr(d.RackID, st.RackID) || !samePtr(d.PositionU, st.PositionU) || d.Face != st.Face {
+			return changed("%s was moved after the step was done, and is at %s now", d.Name, orNone(placeWords(d.RackName, d.PositionU)))
+		}
+		if w.From != nil {
+			ok, err := exists(ctx, q, "racks", w.From.RackID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return changed("the rack %s stood in was deleted after the step was done", d.Name)
+			}
+		}
+		return nil
+	case "connect":
+		if !w.Made || w.CableVersion == 0 {
+			return &UndoError{Code: "cannot_undo", Detail: "the step kept no record of the cable it made"}
+		}
+		// The step's cable is null once the cable it made is deleted.
+		var version int64
+		err := sql.ErrNoRows
+		if st.CableID != nil {
+			err = q.QueryRowContext(ctx, "SELECT version FROM cables WHERE id = ?", *st.CableID).Scan(&version)
+		}
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return changed("the cable %s was deleted after the step was done", st.Subject)
+		case err != nil:
+			return err
+		case version != w.CableVersion:
+			return changed("the cable %s was changed after the step was done", st.Subject)
+		}
+		return nil
+	}
+	return &UndoError{Code: "cannot_undo", Detail: "the step changed the records in a way that is changed back by hand"}
+}
+
+// StepUndone is what taking a step back put back, for the audit log: the device as it stood
+// before it was moved back, or the cable that was deleted.
+type StepUndone struct {
+	Device *model.Device
+	Cable  *model.Cable
+}
+
+// UndoWorkStep takes back a step that is done, if it is still at version: a note is marked not
+// done; a move puts its device back where it stood, and a connect deletes the cable it made, while
+// the records are as the step left them (otherwise an *UndoError, and nothing changes). Any other
+// step changed the records in a way that is changed back by hand. The device is moved as ctx's
+// writer moves it.
+func (s *Store) UndoWorkStep(ctx context.Context, tx *sql.Tx, order, id, version int64) (*StepUndone, error) {
 	cur, err := s.GetWorkStep(ctx, tx, order, id)
 	if err != nil {
-		return err
-	}
-	if cur.Kind != "note" {
-		return &ClosedError{Detail: "the step changed the records; change them back by hand"}
+		return nil, err
 	}
 	if w, err := s.GetWorkOrder(ctx, tx, order); err != nil {
-		return err
+		return nil, err
 	} else if w.State == "called_off" {
-		return &ClosedError{Detail: "the work order is called off; its steps stay as they are"}
+		return nil, &ClosedError{Detail: "the work order is called off; its steps stay as they are"}
 	}
-	res, err := tx.ExecContext(ctx, "UPDATE work_steps SET done_at = NULL, done_by = '', version = version + 1, updated_at = ? WHERE id = ? AND work_order_id = ? AND version = ?",
+	// Of two people who take it back at once, the second finds it changed, before anything is put
+	// back twice.
+	if cur.Version != version {
+		return nil, &VersionError{Current: cur}
+	}
+	if cur.DoneAt == nil {
+		return nil, &UndoError{Code: "not_done", Detail: "the step is not done"}
+	}
+	w := wasOf(cur)
+	d, err := deviceOfStep(ctx, tx, cur.DeviceID)
+	if err != nil {
+		return nil, err
+	}
+	if err := undoBlock(ctx, tx, cur, w, d); err != nil {
+		return nil, err
+	}
+	out := &StepUndone{}
+	switch cur.Kind {
+	case "move":
+		if out.Device, err = s.GetDevice(ctx, tx, d.ID); err != nil {
+			return nil, err
+		}
+		// Back where it stood, or out of any rack when it was in none.
+		m := Move{ID: d.ID, Version: d.Version, Face: d.Face, Bays: d.Bays, Bay: d.Bay}
+		if f := w.From; f != nil {
+			m.RackID, m.PositionU, m.Face, m.Bays, m.Bay = &f.RackID, f.PositionU, f.Face, f.Bays, f.Bay
+		}
+		if err := s.MoveDevices(ctx, tx, []Move{m}, false); err != nil {
+			// Another device took the units it stood in.
+			var fe *FieldError
+			if errors.As(err, &fe) {
+				return nil, &UndoError{Code: "changed_since", Detail: "it cannot go back where it stood: " + fe.Detail}
+			}
+			return nil, err
+		}
+	case "connect":
+		if out.Cable, err = s.GetCable(ctx, tx, *cur.CableID); err != nil {
+			return nil, err
+		}
+		if err := s.DeleteCable(ctx, tx, out.Cable.ID, out.Cable.Version); err != nil {
+			return nil, err
+		}
+	}
+	// What it kept for being taken back goes with it; marked done again, it keeps it anew. A
+	// connect names no cable while it is not done.
+	w.From, w.Made, w.CableVersion = nil, false, 0
+	if err := setWas(ctx, tx, id, w); err != nil {
+		return nil, err
+	}
+	cable := "cable_id"
+	if cur.Kind == "connect" {
+		cable = "NULL"
+	}
+	res, err := tx.ExecContext(ctx, "UPDATE work_steps SET done_at = NULL, done_by = '', cable_id = "+cable+", version = version + 1, updated_at = ? WHERE id = ? AND work_order_id = ? AND version = ?",
 		model.Now(), id, order, version)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return checkOne(res, func() (any, error) { return s.GetWorkStep(ctx, tx, order, id) })
+	return out, checkOne(res, func() (any, error) { return s.GetWorkStep(ctx, tx, order, id) })
 }
 
 // SetStepMade names what a step that was done made: the device it put in, the cable it connected.
+// Of a cable it keeps the version it has now, which taking the step back looks for.
 func (s *Store) SetStepMade(ctx context.Context, tx *sql.Tx, id int64, device, cable *int64) error {
-	_, err := tx.ExecContext(ctx, "UPDATE work_steps SET device_id = coalesce(?, device_id), cable_id = coalesce(?, cable_id) WHERE id = ?", device, cable, id)
-	return err
+	if _, err := tx.ExecContext(ctx, "UPDATE work_steps SET device_id = coalesce(?, device_id), cable_id = coalesce(?, cable_id) WHERE id = ?", device, cable, id); err != nil {
+		return err
+	}
+	if cable == nil {
+		return nil
+	}
+	var was string
+	var version int64
+	if err := tx.QueryRowContext(ctx, "SELECT s.was, c.version FROM work_steps s, cables c WHERE s.id = ? AND c.id = ?", id, *cable).Scan(&was, &version); err != nil {
+		return err
+	}
+	w := wasOf(&model.WorkStep{Was: was})
+	w.Made, w.CableVersion = true, version
+	return setWas(ctx, tx, id, w)
 }
 
 // FollowWorkOrder moves a work order on after its steps changed: begun once a step is done, done

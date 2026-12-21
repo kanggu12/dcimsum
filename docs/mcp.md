@@ -174,6 +174,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_work_order` | operator | changes its title, state, assignee, time, ticket or notes |
 | `add_work_step` | operator | plans one more step |
 | `do_work_step` | operator | marks a step done, which makes its change in the records |
+| `undo_work_step` | operator | takes a done step back: a note, or a move or a connect while the records are as it left them |
 | **Rack checks** | | |
 | `list_rack_checks` | viewer | checks of racks done at the racks, with what each found |
 | `racks_checked` | viewer | when each rack was last checked with every device marked, and which are past the days of the setting |

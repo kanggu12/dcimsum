@@ -29,6 +29,9 @@ func workTools() []*tool {
 		define("do_work_step", "Mark a step done",
 			"Marks a step of a work order done, which makes its change in the records: moves or takes out the device, puts in the new one, connects or disconnects the cable. When the records changed since the step was planned, nothing is done and the answer says what changed; anyway does it all the same.",
 			destroys, operator, doWorkStep),
+		define("undo_work_step", "Take back a step that is done",
+			"Takes back a step of a work order that is done: a note is marked not done, a move puts its device back where it stood, and a connect deletes the cable it made, while the records are as the step left them (undoable in get_work_order says so). Any other step is changed back by hand.",
+			destroys, operator, undoWorkStep),
 	}
 }
 
@@ -75,6 +78,7 @@ type stepRow struct {
 	To           *place `json:"to"`
 	DoneAt       string `json:"done_at"`
 	DoneBy       string `json:"done_by"`
+	Undoable     bool   `json:"undoable"`
 	Changes      []struct {
 		Code   string `json:"code"`
 		Detail string `json:"detail"`
@@ -482,4 +486,29 @@ func doWorkStep(ctx context.Context, c *call, in *doWorkStepInput) (any, error) 
 		return nil, err
 	}
 	return map[string]any{"done": out}, nil
+}
+
+type undoWorkStepInput struct {
+	WorkOrder int64 `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+	Step      int64 `json:"step" minimum:"1" doc:"The step's number in the work order, from 1."`
+}
+
+func undoWorkStep(ctx context.Context, c *call, in *undoWorkStepInput) (any, error) {
+	var w workRow
+	if err := c.get(ctx, byID("/work-orders", in.WorkOrder), nil, &w); err != nil {
+		return nil, err
+	}
+	if in.Step > int64(len(w.Steps)) {
+		return nil, wrong("step", "The work order has "+num(int64(len(w.Steps)))+" steps.")
+	}
+	s := w.Steps[in.Step-1]
+	// Said plainly, where the server would only say it is not done.
+	if s.DoneAt == "" {
+		return nil, wrong("step", "Step "+num(in.Step)+" is not done.")
+	}
+	var out stepRow
+	if err := c.send(ctx, "POST", byID("/work-orders", w.ID, "/steps/", num(s.ID), "/undo"), nil, s.Version, nil, &out); err != nil {
+		return nil, err
+	}
+	return map[string]any{"taken_back": out}, nil
 }

@@ -13132,7 +13132,10 @@
               "other_origin",
               "records_changed",
               "closed",
-              "unmarked"
+              "unmarked",
+              "changed_since",
+              "cannot_undo",
+              "not_done"
             ],
             "type": "string"
           },
@@ -17457,6 +17460,10 @@
             "$ref": "#/components/schemas/StepPlace",
             "description": "move and install: where it goes."
           },
+          "undoable": {
+            "description": "Whether undo takes this done step back now: a note, or a move or a connect while the records are as it left them. Any other done step is changed back by hand. The steps of a work order called off stay as they are, whatever this says.",
+            "type": "boolean"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -17480,6 +17487,7 @@
           "to",
           "cables",
           "changes",
+          "undoable",
           "id",
           "version",
           "created_at",
@@ -37376,7 +37384,7 @@
     },
     "/work-orders/{id}/steps/{step}/undo": {
       "post": {
-        "description": "Needs the operator role.",
+        "description": "Needs the operator role. A note is marked not done. A move puts its device back where it stood, and a connect deletes the cable it made, while the records are as the step left them (the step's undoable says so); otherwise the answer is changed_since and nothing is done. Any other step is changed back by hand (cannot_undo). Each change is in the audit log, as by hand.",
         "operationId": "undoWorkStep",
         "parameters": [
           {
@@ -37446,7 +37454,7 @@
             "token": []
           }
         ],
-        "summary": "Mark a note step not done again",
+        "summary": "Take back a step that is done",
         "tags": [
           "Work"
         ]

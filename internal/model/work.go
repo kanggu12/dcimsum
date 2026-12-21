@@ -100,6 +100,8 @@ type WorkStep struct {
 	Cables  int64      `db:"-" json:"cables" doc:"remove: how many cables the device has, which are disconnected with it."`
 	// Changes are what is different in the records since the step was planned.
 	Changes []StepChange `db:"-" json:"changes" nullable:"false" doc:"What changed in the records since the step was planned, which marking it done says first. Empty once it is done."`
+	// Undoable is whether a done step can be taken back now, which undo does.
+	Undoable bool `db:"-" json:"undoable" doc:"Whether undo takes this done step back now: a note, or a move or a connect while the records are as it left them. Any other done step is changed back by hand. The steps of a work order called off stay as they are, whatever this says."`
 }
 
 // StepPlace is where a device stands, or will, with what a drawing of the rack needs of it.

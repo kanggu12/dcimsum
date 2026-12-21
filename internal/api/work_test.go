@@ -370,7 +370,7 @@ func TestWorkStepTakeOut(t *testing.T) {
 }
 
 // The order of the steps is changed as a whole, from the work order's version; a note step is
-// undone, one that changed the records is not.
+// undone, and a move while its device stands where it put it, back where it stood.
 func TestWorkStepOrderAndUndo(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()
@@ -391,7 +391,36 @@ func TestWorkStepOrderAndUndo(t *testing.T) {
 	r := done(a, id, note["id"], fmt.Sprintf(`"%v"`, note["version"]), nil).want(t, 200)
 	a.do("POST", fmt.Sprintf("%s/steps/%v/undo", path, note["id"]), nil, "If-Match", r.header.Get("ETag")).want(t, 200)
 	r = done(a, id, list[0]["id"], fmt.Sprintf(`"%v"`, list[0]["version"]), nil).want(t, 200)
-	a.do("POST", fmt.Sprintf("%s/steps/%v/undo", path, list[0]["id"]), nil, "If-Match", r.header.Get("ETag")).want(t, 409, "closed")
+	if r.body["undoable"] != true {
+		t.Fatalf("a move just done: %v", r.body)
+	}
+	// Taken back by an operator: web1 is back in A01 at U10, the work order is under way again,
+	// and the log says so as if by hand.
+	o := e.user(a, "otto", "operator")
+	u := o.do("POST", fmt.Sprintf("%s/steps/%v/undo", path, list[0]["id"]), nil, "If-Match", r.header.Get("ETag")).want(t, 200)
+	if u.body["done_at"] != nil || u.body["undoable"] != false {
+		t.Fatalf("taken back: %v", u.body)
+	}
+	if d := a.do("GET", "/devices/1", nil).want(t, 200).body; d["rack_id"] != 1.0 || d["position_u"] != 10.0 {
+		t.Fatalf("web1 is in %v at %v", d["rack_id"], d["position_u"])
+	}
+	log := string(a.do("GET", "/audit?limit=100", nil).want(t, 200).raw)
+	for _, want := range []string{"work_step.undo", `"device.move"`} {
+		if strings.Count(log, want) < 1 {
+			t.Errorf("the log has no %s", want)
+		}
+	}
+	// Moved again, and then by hand: the records changed since, and it stays as it is.
+	r = done(a, id, list[0]["id"], u.header.Get("ETag"), nil).want(t, 200)
+	d := a.do("GET", "/devices/1", nil).want(t, 200).body
+	a.do("POST", "/devices/move", map[string]any{"items": []map[string]any{{"id": 1, "version": d["version"], "rack_id": 2, "position_u": 30}}}).want(t, 200)
+	if s := steps(t, a, id)[0]; s["undoable"] != false {
+		t.Fatalf("a move whose device moved since: %v", s)
+	}
+	a.do("POST", fmt.Sprintf("%s/steps/%v/undo", path, list[0]["id"]), nil, "If-Match", r.header.Get("ETag")).want(t, 409, "changed_since")
+	if d := a.do("GET", "/devices/1", nil).want(t, 200).body; d["rack_id"] != 2.0 || d["position_u"] != 30.0 {
+		t.Fatalf("after a refusal web1 is in %v at %v", d["rack_id"], d["position_u"])
+	}
 	// A step not done is deleted; one done is not.
 	a.do("DELETE", fmt.Sprintf("%s/steps/%v", path, list[0]["id"]), nil, "If-Match", r.header.Get("ETag")).want(t, 409, "closed")
 	cur := steps(t, a, id)[1]

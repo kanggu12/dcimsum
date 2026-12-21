@@ -179,6 +179,11 @@ func TestTools(t *testing.T) {
 	do("do_work_step", obj{"work_order": work, "step": 2}, `"done"`, `"done_by":"the.operator (token test)"`)
 	do("get_device", obj{"device": "gpu-new"}, `"N04"`)
 	l.fails(operator, "do_work_step", obj{"work_order": work, "step": 9}, "has 4 steps")
+	// Taken back: gpu-new goes back where it stood, and the step is done again after.
+	l.fails(viewer, "undo_work_step", obj{"work_order": work, "step": 2}, "only reads")
+	l.fails(operator, "undo_work_step", obj{"work_order": work, "step": 1}, "is not done")
+	do("undo_work_step", obj{"work_order": work, "step": 2}, `"taken_back"`, `"undoable":false`)
+	do("do_work_step", obj{"work_order": work, "step": 2}, `"done"`, `"undoable":true`)
 
 	// Checks of racks: the example's three, the one with a finding settled, and one done here.
 	do("list_rack_checks", obj{"unsettled": true}, `"total":1`, `"serial":"7HX2K93"`, `"verdict":"different"`)

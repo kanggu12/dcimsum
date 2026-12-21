@@ -42,7 +42,10 @@ const workUsage = `Usage:
                                         --delete deletes its record too
   dcimsum work done ID N [--anyway]     mark step N done, which makes its change in the records;
                                         --anyway when they changed since it was planned
-  dcimsum work undo ID N                mark note step N not done again
+  dcimsum work undo ID N                take back step N, which is done: a note is marked not done,
+                                        a move puts its device back where it stood and a connect
+                                        deletes the cable it made, while the records are as the
+                                        step left them; other steps are changed back by hand
   dcimsum work drop ID N                delete step N, which is not done
 
 STATE is draft, planned, under_way, done or called_off.
@@ -311,10 +314,14 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stdout, "Deleted step %d: %s\n", n, visible(s.what()))
 			return nil
 		case "undo":
+			// Told plainly, where the server would only say the step is not done.
+			if s.DoneAt == nil {
+				return fmt.Errorf("step %d is not done", n)
+			}
 			if _, err := c.ask(http.MethodPost, path+"/undo", s.Version, nil, nil); err != nil {
 				return err
 			}
-			fmt.Fprintf(stdout, "Step %d is not done: %s\n", n, visible(s.what()))
+			fmt.Fprintf(stdout, "Took back step %d: %s\n", n, visible(s.what()))
 			return nil
 		}
 		// Told plainly, where the server would only say the step changed since it was read.

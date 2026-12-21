@@ -323,32 +323,61 @@ func (s *Server) registerWork(api huma.API) {
 		WorkStepPath
 		IfMatch string `header:"If-Match" doc:"The version of the step as it was read. Required."`
 	}
-	huma.Register(api, op("undoWorkStep", http.MethodPost, "/work-orders/{id}/steps/{step}/undo", operator, "Mark a note step not done again", "Work"),
-		func(ctx context.Context, in *StepUndoInput) (*One[model.WorkStep], error) {
-			version, err := ifMatch(in.IfMatch)
+	undo := op("undoWorkStep", http.MethodPost, "/work-orders/{id}/steps/{step}/undo", operator, "Take back a step that is done", "Work")
+	undo.Description += " A note is marked not done. A move puts its device back where it stood, and a connect deletes the cable it made, while the records are as the step left them (the step's undoable says so); otherwise the answer is changed_since and nothing is done. Any other step is changed back by hand (cannot_undo). Each change is in the audit log, as by hand."
+	huma.Register(api, undo, func(ctx context.Context, in *StepUndoInput) (*One[model.WorkStep], error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		var out *model.WorkStep
+		var made []*edit
+		err = s.store.Write(ctx, func(tx *sql.Tx) error {
+			made = nil
+			// The device goes back as the step moved it: written as by someone who is not an admin.
+			planned, err := s.asPlanned(ctx, tx, &model.WorkStep{WorkOrderID: in.ID})
 			if err != nil {
-				return nil, err
+				return err
 			}
-			var out *model.WorkStep
-			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
-				if err := s.store.UndoWorkStep(ctx, tx, in.ID, in.Step, version); err != nil {
-					return nil, err
-				}
-				if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID); err != nil {
-					return nil, err
-				}
-				var err error
-				if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
-					return nil, err
-				}
-				return s.stepEdit(ctx, tx, "undo", out, nil, nil)
-			})
+			back, err := s.store.UndoWorkStep(planned, tx, in.ID, in.Step, version)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			s.events.Changed("work_order", in.ID)
-			return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+			switch {
+			case back.Device != nil:
+				a, err := s.store.GetDevice(ctx, tx, back.Device.ID)
+				if err != nil {
+					return err
+				}
+				x, y := changedFields(back.Device, a)
+				made = append(made, &edit{Action: "move", Entity: "device", ID: a.ID, Summary: a.Name, Before: []any{x}, After: []any{y}})
+			case back.Cable != nil:
+				made = append(made, &edit{Action: "delete", Entity: "cable", ID: back.Cable.ID, Summary: back.Cable.EndNames(":"), Before: back.Cable})
+			}
+			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID); err != nil {
+				return err
+			}
+			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+				return err
+			}
+			e, err := s.stepEdit(ctx, tx, "undo", out, nil, nil)
+			if err != nil {
+				return err
+			}
+			made = append(made, e)
+			for _, e := range made {
+				if err := s.audit(ctx, tx, e); err != nil {
+					return err
+				}
+			}
+			return nil
 		})
+		if err != nil {
+			return nil, s.fail(ctx, workProblem(err))
+		}
+		s.told(in.ID, made)
+		return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+	})
 }
 
 // workChange is change for work orders: a change to what is over is a conflict, said as one before
@@ -622,6 +651,19 @@ func workProblem(err error) error {
 	var c *store.ClosedError
 	if errors.As(err, &c) {
 		return problem(http.StatusConflict, "closed", strings.ToUpper(c.Detail[:1])+c.Detail[1:]+".")
+	}
+	// A step that is not taken back says why, by its own code; written out, which the test of the
+	// codes that are listed reads.
+	var u *store.UndoError
+	if errors.As(err, &u) {
+		p := problem(http.StatusConflict, "cannot_undo", strings.ToUpper(u.Detail[:1])+u.Detail[1:]+". Nothing was changed.")
+		switch u.Code {
+		case "changed_since":
+			p.Code = "changed_since"
+		case "not_done":
+			p.Code = "not_done"
+		}
+		return p
 	}
 	return err
 }

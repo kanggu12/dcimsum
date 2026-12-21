@@ -47,10 +47,20 @@ func TestWorkCommands(t *testing.T) {
 	want(t, []string{"work", "done", "3", "2", "--anyway"}, "Done, step 2")
 	want(t, []string{"device", "cn060"}, "N04")
 	wantError(t, []string{"work", "done", "3", "2"}, "step 2 was done ")
-	wantError(t, []string{"work", "undo", "3", "2"}, "change them back by hand")
+	// A move is taken back while its device stands where it put it: back where it stood.
+	want(t, []string{"work", "undo", "3", "2"}, "Took back step 2: move cn060 to N04 U20")
+	want(t, []string{"device", "cn060"}, "N03")
+	wantError(t, []string{"work", "undo", "3", "2"}, "step 2 is not done")
+	want(t, []string{"work", "done", "3", "2", "--anyway"}, "Done, step 2")
+	// A disconnect is changed back by hand.
+	wantError(t, []string{"work", "undo", "3", "1"}, "changed back by hand")
 	want(t, []string{"work", "done", "3", "4"}, "Done, step 4")
-	want(t, []string{"work", "undo", "3", "4"}, "Step 4 is not done")
+	want(t, []string{"work", "undo", "3", "4"}, "Took back step 4: Label both ends.")
 	want(t, []string{"work", "drop", "3", "4"}, "Deleted step 4: Label both ends.")
+	want(t, []string{"work", "done", "3", "3"}, "Done, step 3")
+	// A connect taken back deletes the cable it made, and the work order is under way again.
+	want(t, []string{"work", "undo", "3", "3"}, "Took back step 3: connect cn060 eth0 - patch-n04 F20")
+	want(t, []string{"work", "show", "3"}, "under way")
 	want(t, []string{"work", "done", "3", "3"}, "Done, step 3")
 	want(t, []string{"work", "list", "--state", "done"}, "Move cn060", "3/3")
 	want(t, []string{"work", "set", "3", "--notes", "Done early."}, "Changed work order 3: Move cn060 (done)")
