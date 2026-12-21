@@ -97,7 +97,7 @@ export default async function (t) {
     ask = await pick(page, "Restart");
     const choice = ask.getByRole("radiogroup", { name: "The nodes" });
     await t.check("setting: once on, the window asks", await waitFor(() => choice.isVisible(), 10000));
-    await choice.getByRole("radio", { name: "Switch now" }).click();
+    await choice.getByRole("radio", { name: "Go ahead now" }).click();
     await t.check("now: switching at once says what becomes of the work", await ask.getByText("Jobs and pods on the nodes end with the device.").isVisible());
     await ask.getByRole("button", { name: "Restart" }).click();
     await t.check("now: the order goes without taking the node out", await waitFor(async () => (await last("gpu02"))?.drain === false, 10000), JSON.stringify(await last("gpu02")));

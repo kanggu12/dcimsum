@@ -59,7 +59,7 @@ export default async function (t) {
     await ask.locator("input.mono").fill("cn002");
     await t.check("force off: the button works once the name is typed", before && half && (await go.isEnabled()));
     // cn002 is a node of the example's Slurm, whose jobs take a while: this is about the switch alone.
-    await ask.getByRole("radiogroup", { name: "The nodes" }).getByRole("radio", { name: "Switch now" }).click();
+    await ask.getByRole("radiogroup", { name: "The nodes" }).getByRole("radio", { name: "Go ahead now" }).click();
     await go.click();
     await t.check("force off: done", await waitFor(async () => (await orders(`device_id=${id("cn002")}`))[0]?.state === "confirmed", 30000));
   });

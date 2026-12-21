@@ -40,7 +40,7 @@ export default async function (t) {
     await ask.getByText("PDU outlets", { exact: true }).waitFor();
     const said = await ask.innerText();
     await t.check("switch: the window names each outlet it switches, with its state", before.every((o) => said.includes(`${o.pdu_name}, outlet ${o.outlet}`)) && /, on/.test(said), said.replaceAll("\n", " "));
-    await t.check("switch: there is no choice of the BMC", (await ask.getByRole("radiogroup", { name: "Switch through" }).count()) === 0);
+    await t.check("switch: there is no choice of the BMC", (await ask.getByRole("radiogroup", { name: "Control through" }).count()) === 0);
     await ask.locator("input.mono").fill("leaf-a01");
     await ask.getByRole("button", { name: "Force power off" }).click();
     await t.check("switch: the order ends", await ended("leaf-a01"));
@@ -62,20 +62,20 @@ export default async function (t) {
     const row = page.locator("main tr", { has: page.getByRole("link", { name: "leaf-a01", exact: true }) });
     await row.waitFor({ timeout: 20000 });
     await t.check("pdu: the outlet is said to be off", /Off/.test(await row.innerText()), await row.innerText());
-    await row.getByRole("button", { name: "Switch outlet" }).click();
-    await page.getByRole("menuitem", { name: "Switch on", exact: true }).click();
+    await row.getByRole("button", { name: "Power of outlet" }).click();
+    await page.getByRole("menuitem", { name: "Turn on", exact: true }).click();
     const ask = page.getByRole("alertdialog");
     await t.check("pdu: the window says what gets power again", await ask.getByText("leaf-a01 gets power from this outlet again.").isVisible());
-    await ask.getByRole("button", { name: "Switch on" }).click();
+    await ask.getByRole("button", { name: "Turn on" }).click();
     const pdu = devices.find((d) => d.id === cord.pdu_id).name;
     await t.check("pdu: the order ends", await ended(pdu));
     const a = await last(pdu);
     await t.check("pdu: one outlet of the PDU, as asked", a.state === "confirmed" && a.via === "outlet" && a.outlet === cord.outlet, JSON.stringify(a));
     // Off again, which asks for the name of what is plugged in.
-    await row.getByRole("button", { name: "Switch outlet" }).click();
-    await page.getByRole("menuitem", { name: "Switch off", exact: true }).click();
+    await row.getByRole("button", { name: "Power of outlet" }).click();
+    await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
     const off = page.getByRole("alertdialog");
-    const confirm = off.getByRole("button", { name: "Switch off" });
+    const confirm = off.getByRole("button", { name: "Turn off" });
     await t.check("pdu: switching off waits for the name of the device in it", await confirm.isDisabled());
     await page.keyboard.press("Escape");
   });
@@ -85,7 +85,7 @@ export default async function (t) {
     await menu(page).click();
     await page.getByRole("menuitem", { name: "Force restart", exact: true }).click();
     const ask = page.getByRole("alertdialog");
-    const choice = ask.getByRole("radiogroup", { name: "Switch through" });
+    const choice = ask.getByRole("radiogroup", { name: "Control through" });
     await choice.waitFor();
     await t.check("server: the BMC is what it offers first", (await choice.getByRole("radio", { name: "BMC" }).getAttribute("aria-checked")) === "true");
     await choice.getByRole("radio", { name: "PDU outlets" }).click();
@@ -106,7 +106,7 @@ export default async function (t) {
     for (const who of ["vera", "otto"]) {
       const { page } = await t.open(who, `/devices/${cord.pdu_id}`);
       await page.locator("main tr", { has: page.getByRole("link", { name: "leaf-a02", exact: true }) }).waitFor({ timeout: 20000 });
-      await t.check(`${who}: no switch on the PDU's page`, (await page.getByRole("button", { name: "Switch outlet" }).count()) === 0);
+      await t.check(`${who}: no switch on the PDU's page`, (await page.getByRole("button", { name: "Power of outlet" }).count()) === 0);
       await page.goto(`${t.base}/devices/${id("leaf-a02")}`);
       await page.locator("main h1").first().waitFor();
       await t.check(`${who}: no power menu`, (await menu(page).count()) === 0);

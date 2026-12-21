@@ -106,7 +106,7 @@ export async function run({ page: other, theme, locale, shot }) {
   await take("outlets-pdu", true);
   const row = page.locator("main tr", { has: page.getByRole("link", { name: "cn004", exact: true }) });
   await row.getByRole("button").click();
-  await page.getByRole("menuitem", { name: ko ? "켜기" : "Switch on", exact: true }).click();
+  await page.getByRole("menuitem", { name: ko ? "켜기" : "Turn on", exact: true }).click();
   await page.getByRole("alertdialog").waitFor();
   await take("outlets-switch");
   await page.keyboard.press("Escape");
