@@ -25,8 +25,8 @@ const (
 	// settle is how long a message waits for what belongs with it when little has happened.
 	settle = 30 * time.Second
 	// A rack that lost its power is found over several rounds of collection, which start a minute
-	// apart: once wave devices have something new, the message waits until waveGap has passed
-	// without another, and no longer than waveMax.
+	// apart: once wave devices, or racks with a fault of their own, have something new, the
+	// message waits until waveGap has passed without another, and no longer than waveMax.
 	wave    = 3
 	waveGap = 70 * time.Second
 	waveMax = 3 * time.Minute
@@ -222,7 +222,10 @@ func hasChannel(list []model.AlertChannel, id int64) bool {
 func (e *Engine) ripe(channel int64, opened, ended []model.Issue, last, now time.Time) bool {
 	before := e.seen[channel]
 	seen := make(map[news]time.Time, len(opened)+len(ended))
-	devices := map[int64]bool{}
+	// What the faults are of, each device and each rack once: a rack's own fault (check.overdue) has
+	// no device, and twenty racks overdue at once are a wave as twenty devices are.
+	type thing struct{ device, rack int64 }
+	things := map[thing]bool{}
 	var first, newest time.Time
 	note := func(i *model.Issue, what string) {
 		k := news{i.ID, what}
@@ -232,7 +235,12 @@ func (e *Engine) ripe(channel int64, opened, ended []model.Issue, last, now time
 			at = now
 		}
 		seen[k] = at
-		devices[i.DeviceID] = true
+		// A device's fault is the device's, whatever rack it is in; one of no device is its rack's.
+		of := thing{device: i.DeviceID}
+		if i.DeviceID == 0 && i.RackID != nil {
+			of = thing{rack: *i.RackID}
+		}
+		things[of] = true
 		if first.IsZero() || at.Before(first) {
 			first = at
 		}
@@ -254,7 +262,7 @@ func (e *Engine) ripe(channel int64, opened, ended []model.Issue, last, now time
 	if since := now.Sub(last); since >= 0 && since < between {
 		return false
 	}
-	if len(devices) >= wave {
+	if len(things) >= wave {
 		return now.Sub(newest) >= waveGap || now.Sub(first) >= waveMax
 	}
 	return now.Sub(first) >= settle

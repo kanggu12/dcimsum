@@ -212,6 +212,44 @@ func TestARackIsOneMessage(t *testing.T) {
 	}
 }
 
+// Racks that are all overdue for their check at once are as many things gone wrong as devices
+// would be, and wait as a wave does for what may come with them. A rack's fault has no device: all
+// of them taken for one went out after the short wait of one device's fault.
+func TestOverdueRacksAreAWave(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	b.channel("ops", r.URL)
+	ctx := context.Background()
+	b.write(func(tx *sql.Tx) error {
+		site, err := b.st.CreateSite(ctx, tx, &model.SiteInput{Name: "North"})
+		if err != nil {
+			return err
+		}
+		room, err := b.st.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "Hall A", WidthMM: 12000, DepthMM: 9000, TileMM: 600})
+		if err != nil {
+			return err
+		}
+		// As many racks as make a wave, none of them ever checked.
+		for i := range wave {
+			in := model.RackInput{RoomID: room, Name: fmt.Sprintf("A%02d", i+1), XMM: int64(i) * 600, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}}
+			if _, err := b.st.CreateRack(ctx, tx, &in); err != nil {
+				return err
+			}
+		}
+		_, err = b.st.RecheckOverdue(ctx, tx, 30)
+		return err
+	})
+	// Past the wait of a few faults, and before the wave has been quiet for long enough.
+	b.pass(40 * time.Second)
+	if n := r.count(); n != 0 {
+		t.Fatalf("%d messages while the wave may still grow", n)
+	}
+	b.pass(time.Minute)
+	if p := r.posts(t); len(p) != 1 || p[0].Opened != wave {
+		t.Fatalf("%+v", p)
+	}
+}
+
 // A UPS that goes on its battery and runs low, and a leak under a cooling unit, are told as soon as
 // they are read, and told over when the utility is back.
 func TestPlantFaultsAreTold(t *testing.T) {
