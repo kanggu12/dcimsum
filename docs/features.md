@@ -106,7 +106,9 @@ it, and a setting makes a rack that was not checked in so many days a warning of
 A move, an install or a removal is planned as a work order in steps: move a device, put in a new one, take one out,
 connect or disconnect a cable, or a note. It has an assignee, a time and a link to the ticket, and the racks are drawn
 as it will leave them. A phone goes through the steps one at a time, and each step changes the record when it is marked
-done, after saying what changed since it was planned. Work orders with a time are in the calendar feed.
+done, after saying what changed since it was planned. A device that a step puts in with an address, or moves to where
+another credential fits it, waits for an admin to confirm how it is reached, whoever marks the step done. Work orders
+with a time are in the calendar feed.
 
 ### Comparing devices
 

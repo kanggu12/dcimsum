@@ -235,6 +235,71 @@ func TestWorkStepRecordsChanged(t *testing.T) {
 	done(a, id, cut["id"], fmt.Sprintf(`"%v"`, cut["version"]), map[string]any{"anyway": true}).want(t, 200)
 }
 
+// A step's plan is written by whoever plans it, and an admin who marks it done has confirmed the
+// work at the rack, not the addresses in it. A device that an install step makes with an address
+// waits for an admin as one an operator makes by hand does, and so does one that a move step takes
+// to a room where it gets another credential. A plan with no address has nothing to wait for.
+func TestWorkStepAddressesWaitForAnAdmin(t *testing.T) {
+	r := newReachEnv(t)
+	p := r.places()
+	r.strongRule("room", p.roomB)
+	// mark plans a step as c in a work order of its own, and the admin marks it done.
+	mark := func(c *client, title string, step map[string]any) {
+		t.Helper()
+		w := c.do("POST", "/work-orders", map[string]any{"title": title}).want(t, 201)
+		st := c.do("POST", fmt.Sprintf("/work-orders/%v/steps", w.body["id"]), step).want(t, 201)
+		done(r.a, w.body["id"], st.body["id"], st.header.Get("ETag"), nil).want(t, 200)
+	}
+	// byName is the device of that name as the admin reads it.
+	byName := func(name string) map[string]any {
+		t.Helper()
+		return r.a.do("GET", "/devices?q="+name, nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+	}
+
+	// The operator's addresses, marked done by the admin: they wait, and the device names the work
+	// order as whose change it is.
+	mark(r.o, "Install web9", map[string]any{"kind": "install", "device": map[string]any{
+		"name": "web9", "kind": "server", "status": "active", "rack_id": p.rackA, "position_u": 5,
+		"bmc_address": "192.0.2.99", "host_ip": "192.0.2.98", "snmp_enabled": true, "snmp_address": "192.0.2.97",
+	}})
+	if d := byName("web9"); d["reach_unconfirmed"] != true || d["reach_changed_by"] != `Work order "Install web9"` {
+		t.Errorf("web9 counts as confirmed: %v by %v", d["reach_unconfirmed"], d["reach_changed_by"])
+	}
+	// The admin's own plan is a plan too: whoever changed it last is not on record.
+	mark(r.a, "Install web10", map[string]any{"kind": "install", "device": map[string]any{
+		"name": "web10", "kind": "server", "status": "active", "rack_id": p.rackA, "position_u": 7, "host_ip": "192.0.2.96",
+	}})
+	if d := byName("web10"); d["reach_unconfirmed"] != true {
+		t.Errorf("web10 counts as confirmed")
+	}
+	// No address: nothing is sent anywhere, and the device does not wait.
+	mark(r.o, "Install shelf", map[string]any{"kind": "install", "device": map[string]any{
+		"name": "shelf1", "kind": "other", "status": "active", "rack_id": p.rackA, "position_u": 9,
+	}})
+	if d := byName("shelf1"); d["reach_unconfirmed"] != false {
+		t.Errorf("shelf1 waits with no address")
+	}
+
+	// A device an admin confirmed, moved by a step to the room whose rule gives the strong
+	// credential: the new credential waits, as it does for an operator's move by hand.
+	g := newSSHTrap(t)
+	d := r.a.do("POST", "/devices", map[string]any{"name": "lab1", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA, "position_u": 20}).want(t, 201)
+	if d.body["reach_unconfirmed"] != false {
+		t.Fatalf("the admin's device waits: %s", d.raw)
+	}
+	mark(r.o, "Move lab1", map[string]any{"kind": "move", "device_id": d.body["id"], "rack_id": p.rackB, "position_u": 20})
+	got := r.device(d.body["id"]).body
+	if got["rack_id"] != p.rackB || got["reach_unconfirmed"] != true || got["reach_changed_by"] != `Work order "Move lab1"` {
+		t.Errorf("lab1 in %v counts as confirmed: %v by %v", got["rack_id"], got["reach_unconfirmed"], got["reach_changed_by"])
+	}
+	if runs := r.collect(r.a, d.body["id"], "ssh"); len(runs) != 1 || runs[0].(map[string]any)["error_class"] != "reach_unconfirmed" {
+		t.Errorf("the job does not say why nothing was collected: %v", runs)
+	}
+	if n, _ := g.got(); n != 0 || g.saw(dbSecret) {
+		t.Errorf("lab1 was contacted %d times; the strong secret arrived: %v", n, g.saw(dbSecret))
+	}
+}
+
 // Two people who mark the same step done at once: one of them does it, the other is told it was
 // done, and the device moved once.
 func TestWorkStepTwoAtOnce(t *testing.T) {

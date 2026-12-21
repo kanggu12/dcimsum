@@ -438,6 +438,23 @@ func changeWords(list []model.StepChange) string {
 	return strings.Join(words, " ")
 }
 
+// asPlanned is ctx for the writes that a step's plan makes. Anyone who may change the records plans
+// a step and changes it, also after an admin looked at it, and an admin who marks it done says
+// that the work was done at the rack, not that the addresses of a device it makes are right, nor
+// the room it moves one to, which can give the device another credential. So the plan is written
+// as by someone who is not an admin: an address in it, or another credential, waits for an admin
+// to confirm it on the device, as when an operator writes the device by hand. The device names
+// the work order as whose change waits.
+func (s *Server) asPlanned(ctx context.Context, tx *sql.Tx, st *model.WorkStep) (context.Context, error) {
+	// The work order's title is how people know it; the step has no name of its own.
+	w, err := s.store.GetWorkOrder(ctx, tx, st.WorkOrderID)
+	if err != nil {
+		return nil, err
+	}
+	// Admin is false: the writer's role is not the planner's, and the planner is not on record.
+	return store.WithWriter(ctx, store.Writer{Name: "Work order " + strconv.Quote(w.Title)}), nil
+}
+
 // told tells open pages of what a write changed, and that the audit log has new entries.
 func (s *Server) told(order int64, list []*edit) {
 	for _, e := range list {
@@ -451,6 +468,11 @@ func (s *Server) told(order int64, list []*edit) {
 // and gives the audit entries of what it changed. What is gone since the step was planned is not
 // there to change: the step is marked done without it, which anyway said to do.
 func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, anyway bool) ([]*edit, error) {
+	// The change is the plan's, written as by someone who is not an admin, whoever marks it done.
+	ctx, err := s.asPlanned(ctx, tx, st)
+	if err != nil {
+		return nil, err
+	}
 	switch st.Kind {
 	case "move":
 		if st.DeviceID == nil || st.RackID == nil {
