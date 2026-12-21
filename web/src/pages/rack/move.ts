@@ -30,6 +30,8 @@ async function sendMove(devices: Device[], to: Place[], force: boolean) {
 // Step is a move that was made: where its devices stood before and where they were put. over and
 // overNow are whether they lay over another device there, which is how they go back to it.
 type Step = { names: Map<number, string>; was: Place[]; now: Place[]; over: boolean; overNow: boolean };
+type Steps = { past: Step[]; future: Step[] };
+const none: Steps = { past: [], future: [] };
 
 const samePlace = (a: Place, b: Place) => a.rack_id === b.rack_id && (a.position_u ?? null) === (b.position_u ?? null) && a.face === b.face && a.bay === b.bay && a.bays === b.bays;
 
@@ -56,41 +58,53 @@ export function useMoves() {
   const toast = useToast();
   const qc = useQueryClient();
   const problem = useProblemText();
-  const [steps, setSteps] = useState<{ past: Step[]; future: Step[] }>({ past: [], future: [] });
+  const [steps, setSteps] = useState<Steps>(none);
   const [busy, setBusy] = useState(false);
-  const now = useRef({ steps, busy: false });
-  now.current.steps = steps;
+  // The steps as they are, also between a change and the render that shows it: a step asked for
+  // right after another is read from here.
+  const now = useRef({ steps: none });
+  const keep = (f: (s: Steps) => Steps) => {
+    now.current.steps = f(now.current.steps);
+    setSteps(now.current.steps);
+  };
+  // Moves, and steps taken back or done again, one at a time, each after the one before: pressed
+  // twice at once, the keys take two steps back, and pressed as a device is put down, they take
+  // that move back once it is made. The one asked for second was lost: while the page read its
+  // racks again after the first, or before the server had answered the move.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const inTurn = <T>(f: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(f);
+    queue.current = run.catch(() => undefined);
+    return run;
+  };
   const refresh = () => Promise.all(rackKeys.map((k) => qc.invalidateQueries({ queryKey: [k] })));
   const without = (list: Step[], s: Step) => list.filter((x) => x !== s);
 
   // take moves the devices of a step the other way: back to where they stood, or there again.
   // Devices someone else has moved since stay where they were put, and the step is forgotten.
   const take = async (step: Step, undo: boolean) => {
-    if (now.current.busy) return;
-    now.current.busy = true;
     setBusy(true);
     const [from, to, force] = undo ? [step.now, step.was, step.over] : [step.was, step.now, step.overNow];
     try {
       const here = await asTheyAre(from);
       const astray = from.filter((p) => !here.has(p.id) || !samePlace(placeOf(here.get(p.id)!), p));
       if (astray.length) {
-        setSteps((s) => ({ past: without(s.past, step), future: without(s.future, step) }));
+        keep((s) => ({ past: without(s.past, step), future: without(s.future, step) }));
         toast(t("rack.undo.astray", { names: astray.map((p) => step.names.get(p.id)).join(", ") }), "bad");
         return;
       }
       await sendMove([...here.values()], to, force);
-      setSteps((s) => (undo ? { past: without(s.past, step), future: [...s.future, step] } : { past: [...s.past, step], future: without(s.future, step) }));
+      keep((s) => (undo ? { past: without(s.past, step), future: [...s.future, step] } : { past: [...s.past, step], future: without(s.future, step) }));
       toast(t(undo ? "rack.undone" : "rack.redone"));
     } catch (e) {
       toast(t(undo ? "rack.undo.refused" : "rack.redo.refused", { why: problem(e) }), "bad");
     } finally {
       await refresh();
-      now.current.busy = false;
       setBusy(false);
     }
   };
 
-  const move: Move = async (devices, to, opts = {}) => {
+  const moveNow: Move = async (devices, to, opts = {}) => {
     const moved = devices.filter((d) => to.some((p) => p.id === d.id));
     try {
       await sendMove(devices, to, !!opts.force);
@@ -101,7 +115,7 @@ export function useMoves() {
     }
     const step: Step = { names: new Map(moved.map((d) => [d.id, d.name])), was: moved.map(placeOf), now: to, over: !!opts.overlapped, overNow: !!opts.force };
     // A new move ends what could be done again.
-    setSteps((s) => ({ past: [...s.past, step], future: [] }));
+    keep((s) => ({ past: [...s.past, step], future: [] }));
     await refresh();
     const one = to.length === 1 ? devices.find((d) => d.id === to[0]!.id) : undefined;
     const u = to[0]!.position_u;
@@ -118,14 +132,22 @@ export function useMoves() {
               ? t("rack.moved.n_to", { n: to.length, rack: opts.rack })
               : t("rack.moved.n", { n: to.length });
     // Pressed after the step was taken back by the keys, the button has nothing left to do.
-    toast(opts.note ? `${text} ${opts.note}` : text, "ok", { action: { label: t("rack.undo"), run: () => void (now.current.steps.past.includes(step) && take(step, true)) } });
+    toast(opts.note ? `${text} ${opts.note}` : text, "ok", { action: { label: t("rack.undo"), run: () => void inTurn(async () => void (now.current.steps.past.includes(step) && (await take(step, true)))) } });
   };
+  const move: Move = (devices, to, opts) => inTurn(() => moveNow(devices, to, opts));
   const last = (list: Step[]) => list[list.length - 1];
+  // The step is the last one when its turn comes, which may be another than when it was asked.
+  const back = () => void inTurn(async () => void (last(now.current.steps.past) && (await take(last(now.current.steps.past)!, true))));
+  const again = () => void inTurn(async () => void (last(now.current.steps.future) && (await take(last(now.current.steps.future)!, false))));
   return {
     move,
     busy,
-    undo: last(steps.past) && (() => void take(last(now.current.steps.past)!, true)),
-    redo: last(steps.future) && (() => void take(last(now.current.steps.future)!, false)),
+    // For the buttons, which are there when there is a step to take.
+    undo: last(steps.past) && back,
+    redo: last(steps.future) && again,
+    // For the keys, which may be pressed while a move is under way: it is taken back once made.
+    back,
+    again,
   };
 }
 

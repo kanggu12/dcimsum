@@ -168,8 +168,8 @@ function RackView({ me }: { me: S["Me"] }) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || (k !== "z" && k !== "y")) return;
       if ((e.target as HTMLElement)?.closest?.("input:not([type=checkbox]), textarea, [contenteditable=true]") || document.querySelector("[role=dialog]")) return;
       e.preventDefault();
-      if (k === "y" || e.shiftKey) keys.current.redo?.();
-      else keys.current.undo?.();
+      if (k === "y" || e.shiftKey) keys.current.again();
+      else keys.current.back();
     };
     window.addEventListener("keydown", on);
     return () => window.removeEventListener("keydown", on);

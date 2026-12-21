@@ -67,8 +67,10 @@ export default async function (t) {
     await t.check("row: front and rear change together, and the address says which", (await waitFor(() => page.url().includes("row=rear"))) && (await waitFor(async () => (await inRack(page, rack).locator("[data-units] [title='one (rear)']").count()) === 1 && (await inRack(page, low).locator("[data-units] [title='there (rear)']").count()) === 1)), page.url());
     await page.getByRole("link", { name: /^Next rack/ }).click();
     await t.check("row: the next rack keeps the row", await waitFor(() => page.url().includes("row=rear") && !page.url().includes(`/racks/${rack.id}?`)), page.url());
-    // The search is that of the page that comes, not of the one that goes.
-    await page.getByRole("heading", { level: 1, name: "RK2" }).waitFor();
+    // The search is that of the page that comes, not of the one that goes. The heading's name has
+    // the steps to the racks beside in it, so the page that goes has "RK2" in its heading too: what
+    // was typed there went with it.
+    await waitFor(async () => (await page.locator("h1").innerText()).trim() === "RK2", 8000);
     await page.getByLabel("Find in this row").fill("needle");
     const seen = () =>
       inRack(page, far[4]).evaluate((e) => {
@@ -129,8 +131,10 @@ export default async function (t) {
     await carry(page, rack, high, low, 0);
     await page.mouse.up();
     await t.check("row: from above a lower rack it goes to its top unit", await is(high, low, 12), await at(high));
+    // Pressed as soon as the move is made, which may be before the page has heard so: it was lost
+    // then, and the steps after this one found the device in the other rack.
     await page.keyboard.press("Control+z");
-    await is(high, rack, 40);
+    await t.check("row: the keys take a move back as soon as it is made", await waitFor(async () => (await at(high)) === `${rack.id} U40 1/1`, 8000), await at(high));
   });
 
   await t.step("by the keys", async () => {
@@ -160,10 +164,12 @@ export default async function (t) {
     await page.keyboard.press("Enter");
     await t.check("row: past the last bay a node goes to the next rack's first", await is(node, far[0], 20, 1, 4), await at(node));
     await waitFor(() => page.getByText("Moved node to RK4 U20.").isVisible());
+    // Twice at once: the second waits for the first to be done. It was lost while the page read
+    // the racks again after the first, and the steps after this one found the device elsewhere.
     await page.keyboard.press("Control+z");
-    await is(node, last, 20, 4, 4);
     await page.keyboard.press("Control+z");
-    await is(one, rack, 3);
+    const back = async () => (await at(node)) === `${last.id} U20 4/4` && (await at(one)) === `${rack.id} U3 1/1`;
+    await t.check("row: two moves pressed back at once are both taken back", await waitFor(back, 8000), `${await at(node)}, ${await at(one)}`);
   });
 
   await t.step("several, from two racks", async () => {
