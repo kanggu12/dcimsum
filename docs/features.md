@@ -219,9 +219,9 @@ A device's shell over SSH, its serial port through the BMC, and the BMC's own co
 and stay open while other pages are looked at. A serial console shows a machine start, from its firmware on, with the
 power button beside it. A console goes on when the page is closed or the connection drops, and is found again where it
 was. Others can watch one and take over the keyboard, its text can be searched and saved as a file, and
-`dcimsum console DEVICE` opens the same ones in a terminal. The screen of a BMC's KVM opens in the browser the same way,
-and `dcimsum screen DEVICE` passes it to a VNC viewer on your own machine, which signs in with a password that it
-prints for that run only.
+`dcimsum console NAME` opens the same ones in a terminal. The screen of a BMC's KVM opens in the browser on a page of its
+own, is its opener's alone, and ends when that page closes. `dcimsum screen NAME` passes it to a VNC viewer on your own
+machine, which signs in with a password that it prints for that run only.
 
 They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
 time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI, as UDP, so it
