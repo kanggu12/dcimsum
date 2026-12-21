@@ -96,10 +96,11 @@ export default async function (t) {
     await user(api, "vera", "viewer");
     const { page } = await t.open("vera", `/devices/${sw.id}/network`);
     await row(page, "Ethernet1").waitFor();
-    // Following a cable's way only reads, and is a viewer's too.
+    // Tracing a cable only reads, and is a viewer's too; its name has "cable" in it, so it is left
+    // out of both counts.
     const table = page.locator("main table").first();
-    const follow = await table.getByRole("button", { name: "Trace the cable", exact: true }).count();
-    const n = (await table.getByRole("button").count()) - follow + (await page.getByRole("button", { name: /cable|device links?/i }).count());
+    const trace = (where) => where.getByRole("button", { name: "Trace the cable", exact: true }).count();
+    const n = (await table.getByRole("button").count()) - (await trace(table)) + (await page.getByRole("button", { name: /cable|device links?/i }).count()) - (await trace(page));
     await t.check("device: a viewer sees the ports without buttons", n === 0, `${n} buttons`);
   });
 }

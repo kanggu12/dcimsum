@@ -102,7 +102,7 @@ export default async function (t) {
 
   await t.step("labels chosen from the lists and printed", async () => {
     const { page } = await t.open("vera", "/labels");
-    await t.check("patch: the page says what to do with nothing chosen", await waitFor(() => page.getByText("Choose cables, racks or devices from the lists").isVisible()));
+    await t.check("patch: the page says what to do with nothing chosen", await waitFor(() => page.getByText("Select cables, racks or devices from the lists").isVisible()));
     await page.getByRole("checkbox", { name: "P-002" }).check();
     await t.check("patch: a cable has a label for each end", await waitFor(async () => (await page.locator("[data-label]").count()) === 2));
     await page.getByRole("radio", { name: "Racks" }).click();
