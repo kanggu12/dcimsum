@@ -108,8 +108,8 @@ test/operators.sh dcimsum:ci                # the same with CloudNativePG and th
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 ```
 
-The tests that need the lab, real SSH servers, a NetBox or an openDCIM are built with the tags `lab`, `ssh`, `netbox` and
-`opendcim`; the first lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to
+The tests that need the lab, real SSH servers, a NetBox or an openDCIM are built with the tags `lab`, `ssh`, `netbox`
+and `opendcim`; the first lines of each such test file say how to run it, and [lab/README.md](../lab/README.md) how to
 start the lab.
 
 `test/service.sh` installs and removes the service on a real systemd. It changes the machine it runs on, so it is for

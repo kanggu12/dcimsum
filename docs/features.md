@@ -178,7 +178,8 @@ shows every device of every rack by health, load, power or inlet temperature.
 The UPSes and utility feeds, the panels they feed, the circuits of each panel with their breakers, and the circuit each
 PDU is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget,
 and the way of each cord of a device. It says what goes dark and what loses its second feed when a source, a panel, a
-circuit or a PDU fails, and a device whose cords all go through one part is an issue.
+circuit or a PDU fails. A device whose cords all go through one part, and a part that would be over its rating if the
+other side failed, are issues.
 
 <p>
   <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 81 percent for circuit A1-04, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
@@ -219,14 +220,15 @@ A device's shell over SSH, its serial port through the BMC, and the BMC's own co
 and stay open while other pages are looked at. A serial console shows a machine start, from its firmware on, with the
 power button beside it. A console goes on when the page is closed or the connection drops, and is found again where it
 was. Others can watch one and take over the keyboard, its text can be searched and saved as a file, and
-`dcimsum console NAME` opens the same ones in a terminal. The screen of a BMC's KVM opens in the browser on a page of its
-own, is its opener's alone, and ends when that page closes. `dcimsum screen NAME` passes it to a VNC viewer on your own
-machine, which signs in with a password that it prints for that run only.
+`dcimsum console NAME` opens the same ones in a terminal. The screen of a BMC's KVM opens in the browser on a page of
+its own, is its opener's alone, and ends when that page closes. `dcimsum screen NAME` passes it to a VNC viewer on your
+own machine, which signs in with a password that it prints for that run only.
 
 They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
 time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI, as UDP, so it
-needs a way from the dcimsum server to the BMC, also for a BMC that is read over Redfish, and no jump host between them. Admins have them; a setting gives them to operators too or turns them off. The audit log has
-who opened which, who watched and who took over, and not what was typed.
+needs a way from the dcimsum server to the BMC, also for a BMC that is read over Redfish, and no jump host between them.
+Admins have them; a setting gives them to operators too or turns them off. The audit log has who opened which, who
+watched and who took over, and not what was typed.
 
 <p>
   <img alt="A shell on a GPU server at the foot of its page: the uptime, the file systems and a line for each of its 8 GPUs." src="assets/screen-console-dark.png" width="100%">
@@ -243,15 +245,18 @@ copied with a press. The filters of a list are saved under a name, for yourself 
 ### Import and export
 
 Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, from a
-NetBox or from an openDCIM, which names what it cannot carry over by its openDCIM name and id. The whole record, or one room of it, goes out as one JSON file, and any filtered list of devices as
-a spreadsheet, an ssh_config or an Ansible inventory. The database is backed up every day.
+NetBox or from an openDCIM, which names what it cannot carry over by its openDCIM name and id. A patch panel comes in
+with its paired ports from each of them: a sheet has a column for how many pairs it has, and a NetBox panel whose front
+ports each go to one rear port becomes one with as many pairs. The whole record, or one room of it, goes out as one JSON
+file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory. The database is backed
+up every day.
 
 ### Following a NetBox
 
 A NetBox is read once, or every hour, day or week from then on. A value that came from it follows it; one that someone
-changed here stays, and the report of each run names it with what NetBox has. A setting has NetBox's values win
-instead, or only adds what is new. Nothing is deleted: what is gone from
-NetBox is listed. The first look shows what would come in before anything is stored.
+changed here stays, and the report of each run names it with what NetBox has. A setting has NetBox's values win instead,
+or only adds what is new. Nothing is deleted: what is gone from NetBox is listed. The first look shows what would come
+in before anything is stored.
 
 ### The database and a second server
 

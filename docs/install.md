@@ -19,7 +19,11 @@ stand by.
 - [A server that stands by](#a-server-that-stands-by)
 - [Alerts](#alerts)
 - [Clusters](#clusters)
+- [Following a NetBox](#following-a-netbox)
+- [Importing from openDCIM](#importing-from-opendcim)
 - [Prometheus](#prometheus)
+- [Graphical consoles](#graphical-consoles)
+- [Switching PDU outlets](#switching-pdu-outlets)
 - [MCP clients](#mcp-clients)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [HTTPS without a proxy](#https-without-a-proxy)
@@ -1078,9 +1082,9 @@ it, and a device is drained by ordering the device itself through its outlets.
 The outlets switched are those at the PDU end of the device's power cables, so the cables have to be on record and
 the PDU has to be collected over SNMP. An outlet takes one cable however it is written (7, Outlet 7 and outlet-07 are
 one), a device does not become a PDU while two of its cables are in one outlet, and an order is refused while another
-device's cable is on record in one of the outlets it would switch. The PDU switches with a credential of its own, given on its page or by a rule on
-the Access page under the purpose `snmp_write`: an SNMP v2c community the PDU writes with, or an SNMP v3 user it lets
-write. The credential for reading (`snmp`) is not used to write.
+device's cable is on record in one of the outlets it would switch. The PDU switches with a credential of its own, given
+on its page or by a rule on the Access page under the purpose `snmp_write`: an SNMP v2c community the PDU writes with,
+or an SNMP v3 user it lets write. The credential for reading (`snmp`) is not used to write.
 
 | PDU | Order (SET) | State read back |
 | --- | --- | --- |
@@ -1090,14 +1094,14 @@ write. The credential for reading (`snmp`) is not used to write.
 
 Off and on again is the PDU's own reboot of the outlet, which waits the time set on the PDU (APC
 `rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
-`outletPowerCyclingPowerOffPeriod`). Each outlet is read back after
-the order, until it is in the state asked for or the wait for it is over, and the order is done when every outlet is.
-A device on outlets of several PDUs has all of them switched at once. Every PDU is reached with its `snmp_write`
-credential and its outlets are read first, and before the nodes are taken out of work when the order does that: a PDU
-that does not answer, refuses the credential, switches no outlets or lacks one of the device's stops the order before
-anything is switched. A PDU that refuses the order itself after another took it leaves the device switched on one side
-only. An off or an off and on then switches back on what went off, and an order whose outlets could not all be put
-back ends as `half_switched` with the outlets left switched in its detail. A PDU takes one order at a time.
+`outletPowerCyclingPowerOffPeriod`). Each outlet is read back after the order, until it is in the state asked for or the
+wait for it is over, and the order is done when every outlet is. A device on outlets of several PDUs has all of them
+switched at once. Every PDU is reached with its `snmp_write` credential and its outlets are read first, and before the
+nodes are taken out of work when the order does that: a PDU that does not answer, refuses the credential, switches no
+outlets or lacks one of the device's stops the order before anything is switched. A PDU that refuses the order itself
+after another took it leaves the device switched on one side only. An off or an off and on then switches back on what
+went off, and an order whose outlets could not all be put back ends as `half_switched` with the outlets left switched in
+its detail. A PDU takes one order at a time.
 
 ## MCP clients
 
@@ -1244,8 +1248,8 @@ sudo systemctl start dcimsum
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
 secrets are then typed again: those of credentials on the Access page, the others where the alert channel, identity
-provider, cluster, NetBox or openDCIM is edited. Neither command runs while a server uses the folder, which holds a lock on
-`dcimsum.lock` there as long as it runs.
+provider, cluster, NetBox or openDCIM is edited. Neither command runs while a server uses the folder, which holds a lock
+on `dcimsum.lock` there as long as it runs.
 
 ## Upgrade
 
