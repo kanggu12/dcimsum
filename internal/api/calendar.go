@@ -19,9 +19,9 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// The maintenance windows as a calendar. A calendar program subscribes to an address and cannot sign in,
-// so the address itself has a key in it. Each user makes their own, which ends with the account and opens
-// these windows and nothing else.
+// The maintenance windows and the work orders as a calendar. A calendar program subscribes to an address
+// and cannot sign in, so the address itself has a key in it. Each user makes their own, which ends with the
+// account and opens these and nothing else.
 
 // calendarPath is where the addresses begin, after which comes the key.
 const calendarPath = "/calendar/"
@@ -103,7 +103,7 @@ type CalendarAddress struct {
 // registerCalendar declares the calendar and the address a user has for it.
 func (s *Server) registerCalendar(api huma.API) {
 	const tag = "Alerts"
-	huma.Register(api, op("getCalendar", http.MethodGet, "/calendar", viewer, "When your calendar address for the maintenance windows was made and last read", tag),
+	huma.Register(api, op("getCalendar", http.MethodGet, "/calendar", viewer, "When your calendar address was made and last read", tag),
 		func(ctx context.Context, _ *struct{}) (*struct{ Body model.Calendar }, error) {
 			v, err := s.store.Calendar(ctx, s.store.Read(), principal(ctx).UserID)
 			if err != nil {
@@ -117,9 +117,9 @@ func (s *Server) registerCalendar(api huma.API) {
 			Locale string `json:"locale,omitempty" enum:"en,ko" doc:"The language of the calendar for a user who has not chosen one; English when left out."`
 		}
 	}
-	mk := op("createCalendar", http.MethodPost, "/calendar", viewer, "Make your calendar address for the maintenance windows", tag)
+	mk := op("createCalendar", http.MethodPost, "/calendar", viewer, "Make your calendar address for the maintenance windows and work orders", tag)
 	mk.DefaultStatus = http.StatusCreated
-	mk.Description += " Whoever has the address can read the maintenance windows with it, and nothing else. A user has one: the one before stops working. It also ends with the account and with a change of the password."
+	mk.Description += " Whoever has the address can read the maintenance windows and the work orders that have a time with it, with their titles, notes and racks, and nothing else. A user has one: the one before stops working. It also ends with the account and with a change of the password."
 	huma.Register(api, mk, func(ctx context.Context, in *MakeInput) (*struct{ Body CalendarAddress }, error) {
 		// A token makes one as well, for the command line: what the address opens is less than what any
 		// token does.
@@ -152,7 +152,7 @@ func (s *Server) registerCalendar(api huma.API) {
 		return &struct{ Body CalendarAddress }{Body: out}, nil
 	})
 
-	rm := op("deleteCalendar", http.MethodDelete, "/calendar", viewer, "End your calendar address for the maintenance windows", tag)
+	rm := op("deleteCalendar", http.MethodDelete, "/calendar", viewer, "End your calendar address", tag)
 	rm.DefaultStatus = http.StatusNoContent
 	huma.Register(api, rm, func(ctx context.Context, _ *struct{}) (*Empty, error) {
 		p := principal(ctx)
@@ -177,7 +177,7 @@ func (s *Server) registerCalendar(api huma.API) {
 		ContentDisposition string `header:"Content-Disposition"`
 		Body               []byte
 	}
-	rd := op("readCalendar", http.MethodGet, calendarPath+"{key}/maintenance.ics", public, "The maintenance windows as a calendar, for a program that has the address", tag)
+	rd := op("readCalendar", http.MethodGet, calendarPath+"{key}/maintenance.ics", public, "The maintenance windows and work orders as a calendar, for a program that has the address", tag)
 	rd.Description = "Needs no sign-in: the key in the address stands for one. As iCalendar (RFC 5545): the windows that run, those to come and those that are kept of the past, 1000 at most; and the work orders that have a time and are not called off, 1000 at most."
 	rd.Responses = map[string]*huma.Response{"200": {Description: "The calendar.",
 		Content: map[string]*huma.MediaType{"text/calendar": {Schema: &huma.Schema{Type: huma.TypeString}}}}}

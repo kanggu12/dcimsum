@@ -30,8 +30,8 @@ const quietUsage = `Usage:
                                         "2026-12-24 18:00", in this machine's time zone
   dcimsum quiet end ID                  end one now, or drop one that has not started
   dcimsum quiet calendar [--new | --off] [--json]
-                                        your address at which a calendar program reads these times:
-                                        whether you have one, --new to make one in place of the one
+                                        your address at which a calendar program reads these times
+                                        and the work orders that have one: whether you have one, --new to make one in place of the one
                                         before, --off to end it
 `
 

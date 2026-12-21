@@ -19872,7 +19872,7 @@
             "token": []
           }
         ],
-        "summary": "End your calendar address for the maintenance windows",
+        "summary": "End your calendar address",
         "tags": [
           "Alerts"
         ]
@@ -19910,13 +19910,13 @@
             "token": []
           }
         ],
-        "summary": "When your calendar address for the maintenance windows was made and last read",
+        "summary": "When your calendar address was made and last read",
         "tags": [
           "Alerts"
         ]
       },
       "post": {
-        "description": "Needs the viewer role. Whoever has the address can read the maintenance windows with it, and nothing else. A user has one: the one before stops working. It also ends with the account and with a change of the password.",
+        "description": "Needs the viewer role. Whoever has the address can read the maintenance windows and the work orders that have a time with it, with their titles, notes and racks, and nothing else. A user has one: the one before stops working. It also ends with the account and with a change of the password.",
         "operationId": "createCalendar",
         "requestBody": {
           "content": {
@@ -19958,7 +19958,7 @@
             "token": []
           }
         ],
-        "summary": "Make your calendar address for the maintenance windows",
+        "summary": "Make your calendar address for the maintenance windows and work orders",
         "tags": [
           "Alerts"
         ]
@@ -20015,7 +20015,7 @@
             "description": "Error"
           }
         },
-        "summary": "The maintenance windows as a calendar, for a program that has the address",
+        "summary": "The maintenance windows and work orders as a calendar, for a program that has the address",
         "tags": [
           "Alerts"
         ]

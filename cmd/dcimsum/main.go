@@ -91,7 +91,8 @@ Devices and how they are doing:
                                         where issues are told, a test message, and what was sent
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
                                         or anything (dcimsum quiet -h for how to add one)
-  dcimsum quiet calendar                your address at which a calendar program reads them
+  dcimsum quiet calendar                your address at which a calendar program reads them and
+                                        the work orders
   dcimsum work list | show ID | add | set ID | step ID ... | done ID N
                                         work orders: work at the racks in steps, each of which makes
                                         its change in the records when it is done (dcimsum work -h)
