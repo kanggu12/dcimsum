@@ -390,6 +390,40 @@ func TestOutletSharedOnRecord(t *testing.T) {
 	}
 }
 
+// The outlets are read again after the nodes emptied: a cord moved to another outlet meanwhile
+// would have the order cut whatever is plugged there now, so nothing is switched.
+func TestOutletsChangedDuringDrain(t *testing.T) {
+	e := newOutletEnv(t)
+	c := newCluster()
+	e.m.SetWorkload(c)
+	e.m.powerTimes.drainPoll, e.m.powerTimes.drainUnit = 5*time.Millisecond, time.Millisecond
+	dev := e.plain("st01")
+	e.cord(dev, "PSU1", e.pduA, "3")
+	c.node(dev, "st01")
+	c.left["st01"] = []int64{2, 0}
+	// While the node empties, someone moves the cord to outlet 4 on record.
+	c.onLook = func() {
+		e.write(func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE cable_ends SET port = '4' WHERE device_id = ? AND port = '3'", e.pduA)
+			return err
+		})
+	}
+	o := via(OrderForceOff)
+	o.Options.Drain, o.Options.DrainWait = true, 200
+	job := e.start(o, dev)
+	e.wait(job)
+	a := e.actions(job)["st01"]
+	if a.State != PowerFailed || a.ErrorClass != NotConfigured || a.SentAt != nil || !strings.Contains(a.ErrorDetail, "pdu-a/3 before, pdu-a/4 now") {
+		t.Errorf("%+v", a)
+	}
+	if len(e.p.asked) != 0 || e.p.state["192.0.2.41/3"] != "on" || e.p.state["192.0.2.41/4"] != "on" {
+		t.Errorf("switched: %q %v", e.p.asked, e.p.state)
+	}
+	if steps := e.steps(job); !slices.Contains(steps, "outlet_off  refused") {
+		t.Errorf("steps %q", steps)
+	}
+}
+
 // One outlet of a PDU, from its own page: only that outlet, and the PDU stays on in the record.
 func TestOneOutlet(t *testing.T) {
 	e := newOutletEnv(t)

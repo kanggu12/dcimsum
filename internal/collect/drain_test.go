@@ -34,6 +34,8 @@ type cluster struct {
 	back    []string
 	// calls are what was asked, in order.
 	calls []string
+	// onLook is done once, at the next look at a node, as something that happens during the wait.
+	onLook func()
 }
 
 func (c *cluster) Nodes(_ context.Context, device int64, drain bool) ([]ClusterNode, error) {
@@ -62,6 +64,13 @@ func (c *cluster) Drain(_ context.Context, n ClusterNode, why string) (bool, err
 }
 
 func (c *cluster) Left(_ context.Context, n ClusterNode) (int64, string, error) {
+	c.mu.Lock()
+	hook := c.onLook
+	c.onLook = nil
+	c.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.looks++

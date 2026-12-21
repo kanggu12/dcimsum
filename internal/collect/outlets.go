@@ -455,6 +455,26 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 			return fail(err), d, nil
 		}
 		w.took = nodes
+		// The wait can take a day, and the power cables are records that anyone who may write
+		// changes, as a technician may move a cord meanwhile: the outlets are read again, and an
+		// order whose outlets are not those it read before the wait switches nothing.
+		again, err := m.outletsOf(ctx, d, a)
+		if err != nil {
+			return fail(err), d, nil
+		}
+		if was, now := outletList(groups), outletList(again); was != now {
+			err := Errorf(NotConfigured, "the power cables changed while the nodes emptied: %s before, %s now; nothing was switched", was, now)
+			s.step(ctx, stepOf(order), "", model.StepRefused, err.Detail)
+			return fail(err), d, nil
+		}
+		// The PDUs as they are now, with the credentials they have now.
+		groups = again
+		for _, g := range groups {
+			if g.err != nil {
+				s.step(ctx, stepOf(order), g.pdu.Name, stateOf(g.err), g.err.Error())
+				return fail(g.err), d, nil
+			}
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return fail(err), d, nil
@@ -496,6 +516,18 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 		w.putBack(ctx, w.took)
 	}
 	return out, d, groups
+}
+
+// outletList is the outlets of an order as PDU/outlet, in the order outletsOf gives them, to tell
+// whether two readings of them are the same.
+func outletList(groups []*pduOutlets) string {
+	var list []string
+	for _, g := range groups {
+		for _, o := range g.outlets {
+			list = append(list, g.pdu.Name+"/"+o)
+		}
+	}
+	return strings.Join(list, ", ")
 }
 
 // anySent tells whether any outlet was sent the order.

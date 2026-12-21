@@ -1047,9 +1047,10 @@ A device without a BMC is turned on, off and off and on again by switching the P
 A device with a BMC can be switched that way too, chosen in the power window, with `--outlets` of `dcimsum power`,
 or `via` of the API and of MCP's `set_power`. A PDU's page switches one of its outlets, as does `--outlet N` with the
 PDU named. The orders take the same role, confirmation and audit entries as those given to a BMC, and the
-nodes of a device can be taken out of work before them in the same way. One outlet of a PDU is switched without that:
-the order is the PDU's, which is a node of no cluster, so drain and put back are refused with it, and a device is
-drained by ordering the device itself through its outlets.
+nodes of a device can be taken out of work before them in the same way. Once the nodes are empty the power cables are
+read again, and when they go to other outlets than before the wait, nothing is switched. One outlet of a PDU is
+switched without that: the order is the PDU's, which is a node of no cluster, so drain and put back are refused with
+it, and a device is drained by ordering the device itself through its outlets.
 
 The outlets switched are those at the PDU end of the device's power cables, so the cables have to be on record and
 the PDU has to be collected over SNMP. An outlet takes one cable however it is written (7, Outlet 7 and outlet-07 are
