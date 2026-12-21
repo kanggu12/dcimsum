@@ -335,7 +335,7 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("drift-cable-form");
   await page.keyboard.press("Escape");
   await page.locator("aside[role=dialog]").waitFor({ state: "detached" });
-  await page.getByRole("button", { name: ko ? /장비 간 링크 \d+개 기록/ : /^Record \d+ device links?$/ }).click();
+  await page.getByRole("button", { name: ko ? /장비 간 링크 \d+개 등록/ : /^Record \d+ device links?$/ }).click();
   await page.locator("aside[role=dialog] table").waitFor();
   await shot("links-sheet");
   await page.keyboard.press("Escape");

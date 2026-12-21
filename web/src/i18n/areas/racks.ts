@@ -422,7 +422,7 @@ export default {
 
     "pdu.title": "아울렛",
     "pdu.rated": "정격",
-    "pdu.rated.none": "정격 미입력",
+    "pdu.rated.none": "정격 미등록",
     "pdu.load": "현재 부하",
     "pdu.devices": "연결된 장비의 전력 합계",
     "pdu.measures": "PDU 측정값",

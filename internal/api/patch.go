@@ -42,7 +42,7 @@ type LabelSheet struct {
 // labelWords are the few words of a label that are no names.
 var labelWords = map[string]map[string]string{
 	"en": {"to": "to", "open": "other end not on record", "no_rack": "not in a rack", "row": "row %s"},
-	"ko": {"to": "상대", "open": "상대 기록 없음", "no_rack": "랙 없음", "row": "%s열"},
+	"ko": {"to": "상대", "open": "상대 미등록", "no_rack": "랙 없음", "row": "%s열"},
 }
 
 func (s *Server) registerPatch(api huma.API) {

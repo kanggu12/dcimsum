@@ -738,7 +738,7 @@ export default {
     "cables.sees.mac": "MAC 주소로 찾은 상대 장비:",
     "cables.sees.use": "이 값으로 채우기",
     "cables.sees.unknown": "이 이름으로 등록된 장비가 없습니다.",
-    "links.open": "장비 간 링크 {n}개 기록",
+    "links.open": "장비 간 링크 {n}개 등록",
     "links.title": "케이블로 등록되지 않은 링크",
     "links.kind": "등록할 케이블 종류",
     "links.search": "검색",

@@ -160,7 +160,7 @@ export default {
     "audit.action.power_outlet_cycle": "아울렛 껐다 켜기",
     "audit.action.power_read_back": "아울렛 상태 다시 읽기",
 
-    "power.no_way": "BMC나 기록된 PDU 아울렛이 있는 장비가 없습니다.",
+    "power.no_way": "BMC나 등록된 PDU 아울렛이 있는 장비가 없습니다.",
     "access.purpose.snmp_write": "SNMP 전원 제어",
     "outlets.end.confirmed": "완료, PDU에서 다시 읽어 확인",
     "outlets.what.on": "아울렛 {outlet} 켜기",
@@ -179,7 +179,7 @@ export default {
     "outlets.does_n.on": "전원 케이블이 꽂힌 PDU 아울렛을 켭니다.",
     "outlets.does_n.force_off": "전원 케이블이 꽂힌 PDU 아울렛을 바로 끕니다. 저장하지 않은 데이터는 사라집니다.",
     "outlets.does_n.force_restart": "전원 케이블이 꽂힌 PDU 아울렛을 껐다가 PDU에 설정된 대기 시간이 지나면 다시 켭니다. 저장하지 않은 데이터는 사라집니다.",
-    "outlets.skipped": "기록된 PDU 아울렛이 없는 장비 {n}대는 제외됩니다.",
+    "outlets.skipped": "등록된 PDU 아울렛이 없는 장비 {n}대는 제외됩니다.",
     "outlets.switch.of": "아울렛 {outlet} 전원",
     "outlets.order.on": "켜기",
     "outlets.order.force_off": "끄기",
