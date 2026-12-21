@@ -62,6 +62,18 @@ func until(t *testing.T, what string, ok func() bool) {
 	}
 }
 
+// untilSaid is until, and on failure says what the console showed.
+func untilSaid(t *testing.T, what string, ok func() bool, shown func() string) {
+	t.Helper()
+	for i := 0; !ok(); i++ {
+		if i > 1500 {
+			s := shown()
+			t.Fatalf("it did not come to: %s; %d lines of loss, the last of what was shown: %q", what, strings.Count(s, "lost some"), s[max(0, len(s)-300):])
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 func TestSerial(t *testing.T) {
 	s, machine := port(t)
 	r := New(nil)
@@ -390,9 +402,9 @@ func TestSerialGoesOn(t *testing.T) {
 		deaf.Store(true)
 		time.Sleep(2 * time.Second)
 		deaf.Store(false)
-		until(t, "it goes on and says that some is missing", func() bool {
+		untilSaid(t, "it goes on and says that some is missing", func() bool {
 			return strings.Count(printed(), "lost some") == i+1 && strings.HasSuffix(printed(), ".....")
-		})
+		}, printed)
 		io.WriteString(term, "k")
 		until(t, "what is typed arrives", func() bool { return machine.TXString() == strings.Repeat("k", i+1) })
 	}
