@@ -15,7 +15,8 @@ type ExportOptions struct {
 	// Pictures puts the background pictures of the plans into it: they are most of its size.
 	Pictures bool
 	// RoomID, when given, is the one room that goes into it: its plan, its racks with their
-	// devices, the roles of those and the cables between them.
+	// devices, the cooling units and UPSes its plan stands for that are in no rack, the roles of
+	// those and the cables between them.
 	RoomID int64
 }
 
@@ -73,6 +74,8 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err != nil {
 		return nil, err
 	}
+	// The devices the objects stand for: of one room, those in no rack come into the file with it.
+	var tied []int64
 	for _, b := range objects {
 		p := roomOf[b.RoomID]
 		// The device a cooling unit or a UPS stands for, by its name.
@@ -81,6 +84,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			if err := q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", *b.DeviceID).Scan(&device); err != nil {
 				return nil, err
 			}
+			tied = append(tied, *b.DeviceID)
 		}
 		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: b.Kind, Label: b.Label,
 			XMM: b.XMM, YMM: b.YMM, WMM: b.WMM, DMM: b.DMM, Rotation: b.Rotation, Locked: b.Locked, TextSize: b.TextSize, Device: device})
@@ -169,6 +173,21 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err != nil {
 		return nil, err
 	}
+	// Of one room, also the cooling units and UPSes its plan stands for that stand in no rack, after
+	// those in its racks: they are the room's all the same, and without them its objects and the UPS
+	// of its power named devices the file has not, which another installation refuses.
+	if o.RoomID != 0 && len(tied) > 0 {
+		more, _, err := st.ListDevices(ctx, q, store.DeviceFilter{IDs: tied})
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range more {
+			// One in a rack is in the list already, or in a rack of another room, which stays out.
+			if v.RackID == nil {
+				devices = append(devices, v)
+			}
+		}
+	}
 	own, err := st.DeviceCredentialNames(ctx, q)
 	if err != nil {
 		return nil, err
@@ -232,10 +251,15 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err != nil {
 		return nil, err
 	}
+	inFile := map[string]bool{}
+	for _, v := range d.Devices {
+		inFile[v.Name] = true
+	}
 	for _, c := range cables {
-		// Of one room, the cables between its devices: one that leaves it has an end that the
-		// file does not. One whose other end is not on record is in the room it starts in.
-		if o.RoomID != 0 && (c.A.RoomID != o.RoomID || c.B != nil && c.B.RoomID != o.RoomID) {
+		// Of one room, the cables between its devices, also one to a UPS of its plan that is in no
+		// rack: one that leaves it has an end that the file does not. One whose other end is not on
+		// record is in the room it starts in.
+		if o.RoomID != 0 && (!inFile[c.A.DeviceName] || c.B != nil && !inFile[c.B.DeviceName]) {
 			continue
 		}
 		out := Cable{Kind: c.Kind, Status: c.Status, LengthM: c.LengthM, Color: c.Color, Label: c.Label,
@@ -287,10 +311,20 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 func (d *Document) roomAlone() {
 	d.Credentials, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil
 	used := map[string]bool{}
+	inFile := map[string]bool{}
 	for i := range d.Devices {
 		v := &d.Devices[i]
 		v.AccessPath, v.BMCAccessPath, v.Credentials = "", "", nil
 		used[v.Role] = true
+		inFile[v.Name] = true
 	}
 	d.Roles = slices.DeleteFunc(d.Roles, func(r Role) bool { return !used[r.Name] })
+	// An object that stands for a device in a rack of another room stands for none in the file, as
+	// a source's UPS does (exportPower): the name would lead nowhere in another installation, or to
+	// another device of that name.
+	for i := range d.RoomObjects {
+		if o := &d.RoomObjects[i]; !inFile[o.Device] {
+			o.Device = ""
+		}
+	}
 }
