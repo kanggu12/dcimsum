@@ -56,7 +56,7 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("#life").waitFor();
   await page.locator("#life").scrollIntoViewIfNeeded();
   await shot("life-device", width < 1000);
-  await page.locator("#life").getByRole("button", { name: L("Edit", "편집"), exact: true }).click();
+  await page.locator("#life").getByRole("button", { name: ko ? /판매와 지원 종료일 수정$/ : /^Edit when .+ is sold and supported$/ }).click();
   await page.getByRole("alertdialog").waitFor();
   await shot("life-model");
   await page.keyboard.press("Escape");

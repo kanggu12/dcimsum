@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { opendcim, opendcimPassword, opendcimUser } from "../opendcim.mjs";
 
-const base = "http://127.0.0.1:8749";
+const base = "http://127.0.0.1:8764";
 const at = {};
 let cookie = null;
 
@@ -20,7 +20,7 @@ const until = async (what, done) => {
 };
 
 export async function seed() {
-  const proc = spawn("./dcimsum", ["serve", "--data", "/w/opendcim", "--listen", "127.0.0.1:8749", "--log-level", "warn", "--no-collect"], { cwd: "/w", stdio: "ignore", env: { ...process.env, DCIMSUM_ALLOW_THIS_HOST: "1" } });
+  const proc = spawn("./dcimsum", ["serve", "--data", "/w/opendcim", "--listen", "127.0.0.1:8764", "--log-level", "warn", "--no-collect"], { cwd: "/w", stdio: "ignore", env: { ...process.env, DCIMSUM_ALLOW_THIS_HOST: "1" } });
   // It ends with the walk, and does not keep the walk from ending.
   proc.unref();
   process.on("exit", () => proc.kill());

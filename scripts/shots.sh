@@ -19,6 +19,13 @@ set -eu
 cd "$(dirname "$0")/.."
 out=${1:?usage: scripts/shots.sh OUT_DIR [filter]}
 mkdir -p "$out"
+# Each page that starts a server of its own takes a port of its own: a second one on the same port
+# would find the first page's server and fail far from the cause.
+dup=$(grep -ho '"--listen", "127\.0\.0\.1:[0-9]*"' test/ui/pages/*.mjs | sort | uniq -d)
+if [ -n "$dup" ]; then
+  echo "shots: two pages listen on one port: $dup" >&2
+  exit 1
+fi
 # The mark of an earlier run into the same folder is not this one's.
 rm -f "$out/FAILED"
 work=$(mktemp -d)

@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 
-const base = "http://127.0.0.1:8749";
+const base = "http://127.0.0.1:8765";
 const at = {};
 let cookie = null;
 
@@ -18,7 +18,7 @@ function freeAt(devices, height, h) {
 }
 
 export async function seed() {
-  const proc = spawn("./dcimsum", ["serve", "--data", "/w/work", "--listen", "127.0.0.1:8749", "--log-level", "warn"], { cwd: "/w", stdio: "ignore" });
+  const proc = spawn("./dcimsum", ["serve", "--data", "/w/work", "--listen", "127.0.0.1:8765", "--log-level", "warn"], { cwd: "/w", stdio: "ignore" });
   // It ends with the walk, and does not keep the walk from ending.
   proc.unref();
   process.on("exit", () => proc.kill());
