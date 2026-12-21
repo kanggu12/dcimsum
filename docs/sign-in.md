@@ -166,8 +166,8 @@ openssl s_client -connect dc1.example.com:636 -showcerts </dev/null | openssl x5
   while they are disabled.
 - **API tokens** belong to a user and work until they run out, are revoked, or their user is disabled, deleted or left
   without a role. A script that must not depend on one person has an account of dcimsum's own.
-- **The calendar address** of a user, which a calendar program reads the maintenance windows at, works until it is
-  replaced or turned off, the password changes, or the user is disabled, deleted or left without a role.
+- **The calendar address** of a user, which a calendar program reads the maintenance windows and work orders at, works
+  until it is replaced or turned off, the password changes, or the user is disabled, deleted or left without a role.
 - **The command line** signs in with a name and password, dcimsum's own or a directory's: `dcimsum login
   https://dcim.example.com`. Someone who signs in with OpenID Connect makes a token on the page **Account** and sets it
   as `DCIMSUM_TOKEN`, with the address as `DCIMSUM_SERVER`.

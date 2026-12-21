@@ -49,7 +49,7 @@ so. This is where they are.
 | `internal/discover` | The look around a network for SSH servers and BMCs. |
 | `internal/clusters` | What Kubernetes, Slurm and Prometheus say of the machines, put on the devices they are. |
 | `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
-| `internal/ical` | Writes the maintenance windows as a calendar (RFC 5545). |
+| `internal/ical` | Writes the maintenance windows and work orders as a calendar (RFC 5545). |
 | `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
 | `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, the background picture of a room, and the photos, with what is not the picture taken out. |
 | `internal/console` | The consoles open on devices: who looks, who types, what was printed last, and when one ends. |

@@ -191,12 +191,12 @@ unit's alarm are issues and alerts.
 
 ### Issues and alerts
 
-Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. Devices that fail
-together, as when a rack loses its power, come as one message, a message that does not get through is tried again for a day, and a
-maintenance window keeps a device, a rack or a room silent while someone works on it. Everyone can have the windows in
-their own calendar program, which subscribes to an address with a key in it. The health and the last readings of every
-device, the units and the power and weight limits of every rack and the clusters' nodes are at `/metrics` for
-Prometheus.
+Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. Devices that
+fail together, as when a rack loses its power, come as one message, a message that does not get through is tried again
+for a day, and a maintenance window keeps a device, a rack or a room silent while someone works on it. Everyone can have
+the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
+health and the last readings of every device, the units and the power and weight limits of every rack and the clusters'
+nodes are at `/metrics` for Prometheus.
 
 ### Power control
 

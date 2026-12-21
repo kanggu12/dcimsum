@@ -92,7 +92,7 @@ different from "has no disks".
 | `/api/v1/` | Scripts, the command line, the pages | The session, or an API token with a role |
 | `/mcp` | Agents and editors, over [MCP](mcp.md) | An API token |
 | `/metrics` | [Prometheus](install.md#prometheus) | An API token |
-| `/api/v1/calendar/` | Calendar programs, which read the [maintenance windows](install.md#alerts) | The key in a user's calendar address |
+| `/api/v1/calendar/` | Calendar programs, which read the [maintenance windows](install.md#alerts) and work orders | The key in a user's calendar address |
 | `/api/v1/health` | Monitors and load balancers | Open; it says only whether the server works |
 
 There are three roles. A viewer reads, an operator also changes the record and collects, and an admin also manages

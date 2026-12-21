@@ -733,13 +733,14 @@ fail together, as when a rack loses its power, come as one message. A message th
 with growing gaps for a day, also after a restart of the server. A maintenance window, `dcimsum quiet` on the
 command line, stops the alerts of a device, a rack, a room or everything while someone works on it.
 
-Maintenance windows also show in a calendar program. Everyone makes an address of their own, in the sheet that
-"Maintenance window" opens on the Issues page or with `dcimsum quiet calendar --new`, and adds it to the program as a
-subscription. The address has a long random key in it and opens the maintenance windows and nothing else, without a
-sign-in. It is shown once and kept as a hash. It ends when it is replaced or turned off, when the password changes,
-and with the account. The program has to reach the server: a calendar service on the internet reads nothing from a
-server inside a network. The address begins with `--public-url`, or without one with the address that the page was
-opened at. The key is left out of dcimsum's own log; a proxy in front of it has a log of its own.
+Maintenance windows, and the work orders that have a time and are not called off, also show in a calendar program.
+Everyone makes an address of their own, in the sheet that "Maintenance window" opens on the Issues page or with
+`dcimsum quiet calendar --new`, and adds it to the program as a subscription. The address has a long random key in it
+and opens the maintenance windows and those work orders and nothing else, without a sign-in; a work order shows there
+with its title, notes and racks. It is shown once and kept as a hash. It ends when it is replaced or turned off, when
+the password changes, and with the account. The program has to reach the server: a calendar service on the internet
+reads nothing from a server inside a network. The address begins with `--public-url`, or without one with the address
+that the page was opened at. The key is left out of dcimsum's own log; a proxy in front of it has a log of its own.
 
 - Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages.
 - Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received".
