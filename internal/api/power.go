@@ -84,6 +84,8 @@ func (s *Server) registerPower(api huma.API) {
 			Action     string  `json:"action" enum:"on,shutdown,restart,force_off,force_restart,boot,identify_on,identify_off,bmc_restart" doc:"shutdown and restart ask the operating system; force_off and force_restart do not. boot sets what the machine starts from. bmc_restart restarts the BMC alone."`
 			BootDevice string  `json:"boot_device,omitempty" enum:"none,network,disk,cd,bios" doc:"For boot: what to start from. cd is an optical drive or the BMC's virtual media; none takes an earlier choice away."`
 			BootAlways bool    `json:"boot_always,omitempty" doc:"For boot: at every start from now on, not only the next."`
+			// What happens besides the order (ops.go).
+			OrderOptions
 		}
 	}
 	type JobStarted struct {
@@ -110,6 +112,10 @@ func (s *Server) registerPower(api huma.API) {
 		if b.Action != collect.OrderBoot && (b.BootDevice != "" || b.BootAlways) {
 			return nil, fieldProblem("boot_device", "invalid", "Only the boot action takes a boot device.")
 		}
+		opts, err := b.OrderOptions.check(b.Action)
+		if err != nil {
+			return nil, err
+		}
 		ids := uniq(b.DeviceIDs)
 		// Written with the job, in one change: no order goes out that the audit log does not know of.
 		with := func(tx *sql.Tx, jobID int64) error {
@@ -130,11 +136,12 @@ func (s *Server) registerPower(api huma.API) {
 			if b.Action == collect.OrderBoot {
 				after["boot_device"], after["boot_always"] = b.BootDevice, b.BootAlways
 			}
+			noteOptions(after, opts)
 			e.After = after
 			return s.audit(ctx, tx, e)
 		}
 		p := principal(ctx)
-		id, err := s.collect.Power(ctx, ids, collect.Order{Action: b.Action, Device: b.BootDevice, Always: b.BootAlways}, &p.UserID, p.Actor(), with)
+		id, err := s.collect.Power(ctx, ids, collect.Order{Action: b.Action, Device: b.BootDevice, Always: b.BootAlways, Options: opts}, &p.UserID, p.Actor(), with)
 		var busy *store.PowerBusyError
 		if errors.As(err, &busy) {
 			return nil, problem(http.StatusConflict, "power_busy", "Nothing was sent: "+busy.Error()+".")

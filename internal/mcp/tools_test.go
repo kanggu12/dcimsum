@@ -235,6 +235,7 @@ func TestTools(t *testing.T) {
 	do("set_boot_device", obj{"devices": []string{"cn001"}, "boot_device": "network"}, `"network"`)
 	do("set_identify_light", obj{"devices": []string{"cn001"}, "on": true}, `"identify_on"`)
 	do("set_identify_light", obj{"devices": []string{"cn001"}, "on": false}, `"identify_off"`)
+	do("put_back_nodes", obj{"devices": []string{"cn001"}}, `"kind":"put_back"`)
 
 	// Discovery, on the loopback of this container.
 	for i, h := range []string{"127.0.5.1", "127.0.5.2"} {

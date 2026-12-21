@@ -918,7 +918,7 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 // source: the device list, the overview and drift read the last run, and without it a device
 // collected long ago showed as never collected, and its addresses were no longer compared.
 func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore, issuesBefore model.Millis) error {
-	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore, issuesBefore, auditBefore} {
+	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore, issuesBefore, auditBefore, auditBefore} {
 		if at <= 0 {
 			continue
 		}
@@ -947,8 +947,8 @@ func (s *Store) LastActivity(ctx context.Context) (time.Time, error) {
 // A backup is written compact (VACUUM INTO), and its WAL goes back to WALLimit by itself.
 
 // prunes are the deletes of Prune, in the order of its cut-off times: changes, runs, jobs
-// (by the time of runs), audit entries, faults that are over, and orders (by the time of the
-// audit log, which says who asked for them).
+// (by the time of runs), audit entries, faults that are over, and orders and their steps (by the
+// time of the audit log, which says who asked for them).
 var prunes = []string{
 	"DELETE FROM fact_changes WHERE at < ?",
 	// The last finished run is kept by source, not by SSH and BMC: the failing count looks at
@@ -959,6 +959,9 @@ var prunes = []string{
 	"DELETE FROM audit WHERE at < ?",
 	"DELETE FROM issues WHERE closed_at IS NOT NULL AND closed_at < ?",
 	"DELETE FROM power_actions WHERE finished_at IS NOT NULL AND finished_at < ?",
+	// The steps of orders go with their orders; those of putting nodes back, which have none, go
+	// by their own time.
+	"DELETE FROM power_steps WHERE power_action_id IS NULL AND at < ?",
 }
 
 // PruneStatusRuns deletes the short reads that went well before a time. There is one every few

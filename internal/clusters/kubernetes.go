@@ -35,8 +35,9 @@ const (
 // k8sNode is the part of a node that is read.
 type k8sNode struct {
 	Metadata struct {
-		Name   string            `json:"name"`
-		Labels map[string]string `json:"labels"`
+		Name        string            `json:"name"`
+		Labels      map[string]string `json:"labels"`
+		Annotations map[string]string `json:"annotations"`
 	} `json:"metadata"`
 	Spec struct {
 		Unschedulable bool       `json:"unschedulable"`
@@ -280,6 +281,11 @@ func (n *k8sNode) fields(now time.Time) model.NodeFields {
 		// In the words of kubectl get nodes.
 		out.Says += ",SchedulingDisabled"
 		about.Drained = true
+		// dcimsum marks a node it cordons with the name of who asked; the node is then its to
+		// uncordon.
+		if by, ok := n.Metadata.Annotations[cordonMark]; ok {
+			about.Ours, out.SetBy = true, by
+		}
 		if out.State != model.NodeDown {
 			out.State, out.Since = model.NodeDrained, 0
 			if since != nil {

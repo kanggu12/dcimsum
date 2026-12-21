@@ -65,16 +65,18 @@ func powerCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	yes := fs.Bool("yes", false, "do not ask")
 	noWait := fs.Bool("no-wait", false, "do not wait for the result; print the job")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
+	// The devices' nodes in their clusters (ops.go).
+	nodes := addNodeFlags(fs)
 	words, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	const takes = "power takes status, on, off, restart, force-off, force-restart or bmc-restart, and then the devices"
+	const takes = "power takes status, on, off, restart, force-off, force-restart, bmc-restart or put-back, and then the devices"
 	if len(words) == 0 {
 		return errors.New(takes)
 	}
 	order, known := orders[words[0]]
-	if !known && words[0] != "status" {
+	if !known && words[0] != "status" && words[0] != "put-back" {
 		return fmt.Errorf("%s; %q is none of them", takes, words[0])
 	}
 	if len(words) == 1 && *rack == "" {
@@ -91,15 +93,24 @@ func powerCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if words[0] == "status" {
 		return c.powerStatus(devs, *asJSON, stdout)
 	}
+	if words[0] == "put-back" {
+		if !*yes {
+			if err := confirm(stdin, stderr, "Put back into work the nodes that dcimsum took out", devs, false); err != nil {
+				return err
+			}
+		}
+		return c.putBack(devs, stdout, stderr)
+	}
 	if !*yes {
 		if order.ends {
 			c.signedIn(devs, stderr)
+			c.nodes(devs, stderr)
 		}
 		if err := confirm(stdin, stderr, order.does, devs, order.forced); err != nil {
 			return err
 		}
 	}
-	return c.order(devs, map[string]any{"action": order.action}, *noWait, *asJSON, stdout, stderr)
+	return c.order(devs, nodes.body(order.action), *noWait, *asJSON, stdout, stderr)
 }
 
 // bootCmd sets what a device starts from.
@@ -387,6 +398,10 @@ func (c *apiClient) order(devs []mounted, body map[string]any, noWait, asJSON bo
 			fmt.Fprintf(w, "%s\t%s\n", visible(a.Device), text)
 		}
 		if err := w.Flush(); err != nil {
+			return err
+		}
+		// What the job did besides switching, as taking nodes out of work (ops.go).
+		if err := c.steps(job.JobID, devs, stdout); err != nil {
 			return err
 		}
 	}

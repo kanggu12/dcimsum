@@ -1,11 +1,14 @@
 # A Slurm cluster in one container: the controller, two compute nodes that are at work, two that are
 # in its settings and do not exist, and an SSH server to sign in to, as on the login node of a
-# cluster. Account: ops / Lab-Slurm-Pass1 (lab-only, made up).
+# cluster. Accounts: ops / Lab-Slurm-Pass1, which may read and run jobs, and slurm / Lab-Slurm-Pass2,
+# the SlurmUser, which may also drain and resume nodes (lab-only, made up).
 FROM debian:13-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends slurm-wlm munge openssh-server \
  && rm -rf /var/lib/apt/lists/* \
  && useradd -m -s /bin/bash ops && echo 'ops:Lab-Slurm-Pass1' | chpasswd \
+ && mkdir -p /home/slurm && chown slurm /home/slurm && usermod -d /home/slurm -s /bin/bash slurm \
+ && echo 'slurm:Lab-Slurm-Pass2' | chpasswd \
  && mkdir -p /run/sshd /run/munge /var/spool/slurmctld /var/spool/slurmd \
  && chown munge /run/munge && chown slurm /var/spool/slurmctld
 COPY slurm.conf cgroup.conf /etc/slurm/

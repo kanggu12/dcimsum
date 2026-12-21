@@ -833,6 +833,8 @@ type PowerAction struct {
 	CreatedAt   Millis  `db:"created_at" json:"created_at"`
 	SentAt      *Millis `db:"sent_at" json:"sent_at" doc:"When the order went out; none when nothing was sent."`
 	FinishedAt  *Millis `db:"finished_at" json:"finished_at"`
+	// PowerOptions is how the order reaches the device and what it does besides (ops.go).
+	PowerOptions
 }
 
 // Fact is a value collection saw on a device.

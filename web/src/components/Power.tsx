@@ -8,11 +8,13 @@ import { api, call, type S } from "../api/client";
 import { ago, useT } from "../i18n";
 import { Confirm, useToast } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
+import { DrainChoice, InClusters, drainBody, minutesOk, usePowerNodes, type Drain } from "./PowerNodes";
 import { hasBMC, useOrderWords } from "./PowerWords";
 import { useWatchJob } from "./Watch";
 
 type Action = S["PowerAction"]["action"];
-type Order = { action: Action; boot_device?: "none" | "network" | "disk" | "cd" | "bios"; boot_always?: boolean };
+// The nodes of the devices in their clusters go with an order too (PowerNodes.tsx).
+type Order = { action: Action; boot_device?: "none" | "network" | "disk" | "cd" | "bios"; boot_always?: boolean; drain?: boolean; drain_wait_min?: number; put_back?: boolean };
 
 // What the menu offers: first what asks the operating system, then what does not.
 const menu: { action: Action; icon: LucideIcon; rule?: boolean }[] = [
@@ -103,7 +105,9 @@ export function useGive() {
   return async (devices: S["Device"][], order: Order) => {
     const r = await call(api.POST("/power", { body: { device_ids: devices.map((d) => d.id), ...order } }));
     const one = devices.length === 1 ? devices[0] : undefined;
-    const to = one ? `/devices/${one.id}` : `/jobs/${r.job_id}`;
+    // A device whose nodes are taken out of work first is followed where its steps are, and where it
+    // is asked again if they do not empty in time.
+    const to = one ? `/devices/${one.id}${order.drain || order.put_back ? "/bmc" : ""}` : `/jobs/${r.job_id}`;
     if (one) toast(t("power.started"));
     else toast(t("power.started_n", { n: devices.length }), "ok", { action: { label: t("watch.open"), run: () => nav(to) } });
     watch({ job: r.job_id, to, name: one?.name, n: devices.length, always: true });
@@ -124,6 +128,7 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
   const able = devices.filter(hasBMC);
   useApart(able.length > 1);
   useSignedIn(able);
+  usePowerNodes(able);
   return (
     <>
       <MoreMenu
@@ -143,13 +148,18 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
 
 // PowerConfirm says what will happen to which devices. Something that is forced, or done to
 // several, is not done on a slipped click: the name is typed first, or how many there are.
-export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone }: { devices: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void }) {
+// now starts with switching at once chosen, as when the nodes did not empty in time before.
+export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone, now }: { devices: S["Device"][]; skipped?: number; action: Action; onClose: () => void; onDone?: () => void; now?: boolean }) {
   const { t } = useT();
   const give = useGive();
   const one = devices.length === 1 ? devices[0]! : undefined;
   const n = devices.length;
   const apart = useApart(n > 1);
   const starts = action === "on" || action === "restart" || action === "force_restart";
+  // What the clusters say of the devices, and what to do with their nodes; taking them out of work
+  // first is what is offered first, where a cluster lets dcimsum.
+  const nodes = usePowerNodes(devices, ends.has(action) || starts);
+  const [drain, setDrain] = useState<Drain>({ drain: !now, minutes: "60", putBack: true });
   const notes: ReactNode[] = [
     t(`power.does.${action}`),
     n > 1 && starts && apart > 0 ? t("power.apart", { n: apart }) : "",
@@ -163,8 +173,11 @@ export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone }: 
       name={one ? (forced(action) ? one.name : undefined) : String(n)}
       nameLabel={one ? undefined : t("power.type_n", { n })}
       onClose={onClose}
+      again={drain}
       onConfirm={async () => {
-        await give(devices, { action });
+        const body = drainBody(nodes, drain, ends.has(action), starts);
+        if (body.drain && !minutesOk(drain)) throw new Error(t("ops.wait.bad"));
+        await give(devices, { action, ...body });
         onDone?.();
       }}
       body={
@@ -176,9 +189,11 @@ export function PowerConfirm({ devices, skipped = 0, action, onClose, onDone }: 
             </p>
           )}
           {ends.has(action) && <SignedIn devices={devices} />}
+          {ends.has(action) && <InClusters devices={devices} nodes={nodes} />}
           {notes.map((x, i) => (
             <p key={i}>{x}</p>
           ))}
+          <DrainChoice nodes={nodes} value={drain} onChange={setDrain} ends={ends.has(action)} starts={starts} />
         </div>
       }
     />

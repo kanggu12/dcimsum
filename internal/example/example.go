@@ -39,6 +39,8 @@ type World struct {
 	behind map[string][]string
 	// orders are what the machines were told since the server started.
 	orders orders
+	// out are the nodes of its clusters that dcimsum took out of work (drain.go).
+	out outOfWork
 	// st is the installation it is in, for the clusters; nil until Know.
 	st *store.Store
 }

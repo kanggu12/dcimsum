@@ -19,13 +19,14 @@ const kinds = ["kubernetes", "slurm", "prometheus"] as const;
 type Kind = (typeof kinds)[number];
 type SignIn = "none" | "token" | "basic";
 
-type Form = { name: string; kind: Kind; enabled: boolean; issues: boolean; url: string; signin: SignIn; username: string; secret: string; ca: string; labels: string[]; device_id: number | null; device_name: string; description: string };
+type Form = { name: string; kind: Kind; enabled: boolean; issues: boolean; drain: boolean; url: string; signin: SignIn; username: string; secret: string; ca: string; labels: string[]; device_id: number | null; device_name: string; description: string };
 
 const shape = (c?: S["Cluster"]): Form => ({
   name: c?.name ?? "",
   kind: c?.kind ?? "kubernetes",
   enabled: c?.enabled ?? true,
   issues: c?.issues ?? true,
+  drain: c?.drain ?? false,
   url: c?.url ?? "",
   signin: c?.username ? "basic" : c?.has_secret ? "token" : "none",
   username: c?.username ?? "",
@@ -45,6 +46,8 @@ function bodyOf(f: Form): S["ClusterInput"] {
     kind: f.kind,
     enabled: f.enabled,
     issues: f.issues,
+    // Alerts have no nodes to take out of work.
+    drain: !prometheus && f.drain,
     description: f.description.trim(),
     ...(f.kind === "slurm" ? { device_id: f.device_id ?? undefined } : { url: f.url.trim(), ca: f.ca.trim() }),
     ...(prometheus && { labels: f.labels, username: f.signin === "basic" ? f.username.trim() : "" }),
@@ -195,6 +198,13 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
         <div className="col-span-2">
           <Toggle checked={f.issues} onChange={(v) => set({ issues: v })} label={t(prometheus ? "clusters.form.issues.prometheus" : "clusters.form.issues")} />
         </div>
+        {/* Off unless someone turns it on: it lets dcimsum change the cluster (docs/install.md). */}
+        {!prometheus && (
+          <div className="col-span-2 flex flex-col gap-1">
+            <Toggle checked={f.drain} onChange={(v) => set({ drain: v })} label={t("ops.form.drain")} />
+            <div className="hint">{t(f.kind === "slurm" ? "ops.form.drain.hint.slurm" : "ops.form.drain.hint.kubernetes")}</div>
+          </div>
+        )}
         <Field label={t("clusters.form.description")} optional className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
         </Field>

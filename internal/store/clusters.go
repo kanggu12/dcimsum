@@ -106,6 +106,9 @@ func tidyCluster(ctx context.Context, tx querier, in *model.ClusterFields) error
 	in.Labels = labels
 	if in.Kind != "prometheus" {
 		in.Username, in.Labels = "", model.Tags{}
+	} else {
+		// Alerts have no nodes to take out of work.
+		in.Drain = false
 	}
 	if in.Kind == "slurm" {
 		in.URL, in.CA = "", ""

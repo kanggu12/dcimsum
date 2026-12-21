@@ -2,10 +2,12 @@
 // one of its machines, and a Prometheus or Alertmanager for the alerts that fire for a machine. The
 // store puts what they say beside the devices that the nodes are.
 //
-// Nothing is changed in a cluster: every request reads.
+// Reading changes nothing in a cluster. Where a cluster lets it (its drain setting), an order that
+// switches a device off first takes the device's node out of work, and puts it back after (drain.go).
 package clusters
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -203,11 +205,23 @@ type answer struct {
 // get asks for a path under the address. Anything but an answer that was read whole is an error;
 // the status is for the caller to judge, and refusal turns it into the usual error.
 func (c *client) get(ctx context.Context, path string, query url.Values, accept string) (*answer, error) {
+	return c.do(ctx, http.MethodGet, path, query, accept, "", nil)
+}
+
+// do is get with another method and a body of a type.
+func (c *client) do(ctx context.Context, method, path string, query url.Values, accept, kind string, body []byte) (*answer, error) {
 	u := c.base.JoinPath(path)
 	u.RawQuery = query.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	var in io.Reader
+	if body != nil {
+		in = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), in)
 	if err != nil {
 		return nil, collect.Errorf(collect.NotConfigured, "%v", err)
+	}
+	if kind != "" {
+		req.Header.Set("Content-Type", kind)
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", "dcimsum")
@@ -230,14 +244,14 @@ func (c *client) get(ctx context.Context, path string, query url.Values, accept 
 		}
 		return nil, collect.Errorf(collect.Protocol, "it leads on to %s, which is not followed with the token; give the address it ends at", c.told(where))
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxPage+1))
+	got, err := io.ReadAll(io.LimitReader(res.Body, maxPage+1))
 	if err != nil {
 		return nil, c.classify(err)
 	}
-	if len(body) > maxPage {
+	if len(got) > maxPage {
 		return nil, tooLarge(fmt.Sprintf("one page has more than %d MiB", maxPage>>20))
 	}
-	return &answer{res.StatusCode, body}, nil
+	return &answer{res.StatusCode, got}, nil
 }
 
 // refusal is the error of an answer that is not what was asked for, nil for one that is. what names

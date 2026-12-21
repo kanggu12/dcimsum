@@ -53,8 +53,12 @@ func (s *Store) OpenPowerActions(ctx context.Context, tx *sql.Tx, jobID int64, d
 	}
 	now := model.Now()
 	for _, id := range deviceIDs {
-		if _, err := tx.ExecContext(ctx, "INSERT INTO power_actions (device_id, job_id, action, boot_device, boot_always, actor, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-			id, jobID, a.Action, a.BootDevice, a.BootAlways, a.Actor, now); err != nil {
+		via := a.Via
+		if via == "" {
+			via = model.ViaBMC
+		}
+		if _, err := tx.ExecContext(ctx, "INSERT INTO power_actions (device_id, job_id, action, boot_device, boot_always, actor, created_at, via, outlet, drain, drain_wait, put_back) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			id, jobID, a.Action, a.BootDevice, a.BootAlways, a.Actor, now, via, a.Outlet, a.Drain, a.DrainWait, a.PutBack); err != nil {
 			return err
 		}
 	}

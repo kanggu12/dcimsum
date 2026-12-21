@@ -37,7 +37,7 @@ function took(locale: "en" | "ko", j: { started_at: string | null; finished_at: 
 }
 
 // mayStop: orders to devices are stopped by those who may give them.
-const mayStop = (me: S["Me"], j: S["Job"]) => (j.kind === "power" ? me.can_power : can(me, "operator"));
+const mayStop = (me: S["Me"], j: S["Job"]) => (j.kind === "power" || j.kind === "put_back" ? me.can_power : can(me, "operator"));
 
 // stopBody is what becomes of a job's work when it is stopped, by what it does.
 const stopBody = (kind: string) => (kind === "power" ? "job.power.stop" : kind === "scan" ? "find.stop.body" : kind === "netbox" ? "netbox.job.stop" : "job.stop.body");
@@ -400,8 +400,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
 
         {/* A look around the network leaves no runs: what it found is on its own page. Nor does a
             NetBox, whose results are with it. */}
-        {j.kind === "scan" || j.kind === "netbox" ? null : j.kind === "power" ? (
-          <PowerResults job={j.id} />
+        {j.kind === "scan" || j.kind === "netbox" ? null : j.kind === "power" || j.kind === "put_back" ? (
+          <PowerResults job={j.id} steps={j.kind === "put_back" ? "only" : "also"} />
         ) : (
           <Section
             title={t("job.results")}

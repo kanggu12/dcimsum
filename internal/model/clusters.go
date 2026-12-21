@@ -37,6 +37,7 @@ type ClusterFields struct {
 	Username string `db:"username" json:"username,omitempty" maxLength:"255" doc:"For prometheus: the user of basic auth. Empty sends the secret as a bearer token."`
 	Labels   Tags   `db:"labels" json:"labels,omitempty" maxItems:"5" nullable:"false" doc:"For prometheus: the labels of an alert that name the machine; the first one an alert has is taken. Empty is instance."`
 	DeviceID *int64 `db:"device_id" json:"device_id,omitempty" minimum:"1" doc:"For slurm: the device whose commands are used, reached over SSH as collection reaches it."`
+	Drain    bool   `db:"drain" json:"drain,omitempty" doc:"For kubernetes and slurm: before a device is switched off, dcimsum may take its node out of work, to drain it in Slurm or to cordon it and evict its pods in Kubernetes, and put it back after. Off unless it is turned on."`
 
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
 }
@@ -92,6 +93,8 @@ type NodeAbout struct {
 	Taints     []string       `json:"taints,omitempty"`
 	Pressure   []string       `json:"pressure,omitempty" doc:"What the node is short of: MemoryPressure, DiskPressure, PIDPressure or NetworkUnavailable."`
 	Pods       *int64         `json:"pods,omitempty"`
+	Jobs       *int64         `json:"jobs,omitempty" doc:"For slurm: the jobs that run on it, are suspended on it or are completing."`
+	Ours       bool           `json:"ours,omitempty" doc:"dcimsum took it out of work before its device was switched off: the reason of its drain, or a mark on the node, says so."`
 	CPUs       int64          `json:"cpus,omitempty"`
 	CPUsUsed   int64          `json:"cpus_used,omitempty"`
 	GRES       string         `json:"gres,omitempty" doc:"What Slurm calls generic resources, as gpu:8."`

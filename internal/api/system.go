@@ -200,7 +200,7 @@ func (s *Server) registerSystem(api huma.API) {
 			if err != nil {
 				return err
 			}
-			if j.Kind == collect.PowerJob && !s.roleCanPower(principal(ctx).Role) {
+			if (j.Kind == collect.PowerJob || j.Kind == collect.PutBackJob) && !s.roleCanPower(principal(ctx).Role) {
 				return problem(http.StatusForbidden, "forbidden", "Orders to devices need the "+s.settings.String("power.role")+" role, and so does stopping them.")
 			}
 			return s.audit(ctx, tx, &edit{Action: "cancel", Entity: "job", ID: in.ID, Summary: "job " + itoa(int(in.ID))})

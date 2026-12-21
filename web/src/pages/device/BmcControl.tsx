@@ -13,6 +13,7 @@ import { PowerConfirm, useGive, useOpenOrder } from "../../components/Power";
 import { hasBMC, OrderEnd, useOrderWords } from "../../components/PowerWords";
 import { SkText } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
+import { NodeWork } from "./NodeWork";
 import { Section, useDevice } from "./parts";
 
 type Boot = "none" | "network" | "disk" | "cd" | "bios";
@@ -35,6 +36,7 @@ export function BmcControl() {
   return (
     <>
       <Control key={d.id} live={operator && !d.reach_unconfirmed} />
+      <NodeWork />
       <Last />
     </>
   );

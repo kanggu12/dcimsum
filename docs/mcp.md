@@ -184,10 +184,11 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_scan` | operator | what the last scan found |
 | `add_found` | operator | records the machines it found |
 | **Power** | | |
-| `get_power` | operator | the power state, boot device and light, as the BMC says now, and who was signed in to the device when it was last collected |
-| `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC |
+| `get_power` | operator | the power state, boot device and light, as the BMC says now, who was signed in to the device when it was last collected, and its nodes in the clusters |
+| `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC; with `drain`, the nodes are taken out of work first |
 | `set_boot_device` | the same | what a machine starts from next |
 | `set_identify_light` | the same | the light that tells a device from its neighbors |
+| `put_back_nodes` | the same | puts back into work the cluster nodes that dcimsum took out before switching their devices off |
 | **NetBox** | | |
 | `list_netboxes` | admin | the NetBoxes that are followed, and how their last runs went |
 | `preview_netbox` | admin | what the next run would create, change, keep and refuse |

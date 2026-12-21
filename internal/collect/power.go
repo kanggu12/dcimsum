@@ -58,12 +58,21 @@ type powerTimes struct {
 	// idle is the longest a session is held without a question, while a machine waits for its
 	// turn: IPMI ends one after a minute, and BMCs have few of them.
 	idle time.Duration
+	// drainPoll is the time between two looks at nodes that are being emptied: each look signs in
+	// to a machine of the cluster or asks its API.
+	drainPoll time.Duration
+	// answerWait is how long a machine that was turned on may take until its nodes answer their
+	// clusters, before they are left out of work; answerPoll is the time between two looks.
+	answerWait, answerPoll time.Duration
+	// drainUnit is what one of an order's drain_wait counts: a second, and less in tests.
+	drainUnit time.Duration
 }
 
 var defaultPowerTimes = powerTimes{
 	poll: 2 * time.Second, slowPoll: 5 * time.Second, slowAfter: 30 * time.Second,
 	switching: 90 * time.Second, blind: time.Minute, setting: 15 * time.Second,
 	bmcGone: time.Minute, bmcBack: 10 * time.Minute, idle: 5 * time.Second,
+	drainPoll: 15 * time.Second, answerWait: 20 * time.Minute, answerPoll: 15 * time.Second, drainUnit: time.Second,
 }
 
 // Power gives an order to devices' BMCs, as a job, and returns the job's id. A device that has
@@ -87,6 +96,16 @@ func (m *Manager) Power(ctx context.Context, deviceIDs []int64, o Order, userID 
 	if o.Action == OrderBoot {
 		row.BootDevice, row.BootAlways = o.Device, o.Always
 		params["boot_device"], params["boot_always"] = o.Device, o.Always
+	}
+	// Taking nodes out of work goes with orders that end what runs, and putting them back with
+	// those that leave the machine on; elsewhere the options mean nothing and are not kept.
+	if o.Options.Drain && endsWork(o.Action) {
+		row.Drain, row.DrainWait = true, min(max(o.Options.DrainWait, 60), maxDrainWait)
+		params["drain"], params["drain_wait"] = true, row.DrainWait
+	}
+	if o.Options.PutBack && startsAgain(o.Action) {
+		row.PutBack = true
+		params["put_back"] = true
 	}
 	spec := jobs.Spec{Kind: PowerJob, UserID: userID, Actor: actor, Total: int64(len(ids)), Params: params,
 		// The orders are there as soon as the job is: whoever looks next sees that the devices
@@ -280,6 +299,9 @@ func (m *Manager) carryOut(ctx context.Context, a *model.PowerAction) {
 		defer h.rest(ctx)
 		w := &work{hand: h, a: a}
 		out = w.do(ctx)
+		if a.PutBack && startsAgain(a.Action) && (out.state == PowerConfirmed || out.state == PowerAlready) && ctx.Err() == nil {
+			w.putBack(ctx, w.took)
+		}
 		return nil
 	})
 	if err != nil {
@@ -347,6 +369,31 @@ func (m *Manager) changed(a *model.PowerAction) {
 type work struct {
 	*hand
 	a *model.PowerAction
+	// took are the nodes this order took out of work.
+	took []ClusterNode
+}
+
+// drainFirst takes the device's nodes out of work before an order that ends what runs on it, when
+// the order says so, and reads the machine again after the wait: someone may have pressed its
+// button meanwhile. An error is a failure, with nothing switched.
+func (w *work) drainFirst(ctx context.Context, st *BMCState) (*BMCState, error) {
+	if !w.a.Drain || !endsWork(w.order.Action) {
+		return st, nil
+	}
+	nodes, _ := w.nodesNow(ctx)
+	if err := w.takeOut(ctx); err != nil {
+		return nil, err
+	}
+	w.took = nodes
+	return w.state(ctx, true)
+}
+
+// nodesNow are the nodes that an order may take out of work, for putting them back after.
+func (w *work) nodesNow(ctx context.Context) ([]ClusterNode, error) {
+	if w.m.workload == nil {
+		return nil, nil
+	}
+	return w.m.workload.Nodes(ctx, w.d.ID, true)
 }
 
 // do carries the order out: the state first, then the order, then the state again until it is
@@ -521,6 +568,16 @@ func (w *work) switchPower(ctx context.Context, st *BMCState) outcome {
 			return outcome{state: PowerAlready, after: st.Power}
 		}
 	}
+	if w.order.Action != OrderOn {
+		// What runs on it ends first, where the order says so.
+		var err error
+		if st, err = w.drainFirst(ctx, st); err != nil {
+			return fail(err)
+		}
+		if st.Power == want {
+			return outcome{state: PowerAlready, after: st.Power}
+		}
+	}
 	if w.order.Action == OrderShutdown {
 		limit = w.waitTime()
 	}
@@ -568,6 +625,18 @@ func (w *work) turn(ctx context.Context, st *BMCState) (*BMCState, error) {
 func (w *work) restart(ctx context.Context, st *BMCState) outcome {
 	if st.Power == PowerOff {
 		return outcome{state: PowerFailed, after: st.Power, class: IsOff, detail: w.d.Name + " is off; turn it on instead"}
+	}
+	// Only an order that can be carried out takes the nodes out of work: its own restart, or one
+	// made of a shutdown and a start.
+	if w.takes(st, w.order.Action) == nil || w.order.Action == OrderRestart && slices.Contains(st.Actions, OrderShutdown) && slices.Contains(st.Actions, OrderOn) {
+		var err error
+		if st, err = w.drainFirst(ctx, st); err != nil {
+			return fail(err)
+		}
+		if st.Power == PowerOff {
+			// It went off while its nodes emptied.
+			return outcome{state: PowerFailed, after: st.Power, class: IsOff, detail: w.d.Name + " is off; turn it on instead"}
+		}
 	}
 	if w.order.Action == OrderRestart && !slices.Contains(st.Actions, OrderRestart) {
 		return w.offAndOn(ctx, st)

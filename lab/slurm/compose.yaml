@@ -1,4 +1,5 @@
-# The Slurm side of the lab: a cluster of four nodes to ask over SSH. Account: ops / Lab-Slurm-Pass1
+# The Slurm side of the lab: a cluster of four nodes to ask over SSH. Accounts: ops / Lab-Slurm-Pass1,
+# and slurm / Lab-Slurm-Pass2, the SlurmUser, which may drain and resume nodes
 # (lab-only, made up).
 #
 #   lab1   idle

@@ -52,6 +52,8 @@ slurm() {
   healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$p-slurm")" = healthy ] && docker logs "$p-slurm" 2>&1 | grep -q 'Server listening'; }
   until_true healthy
   live TestLabSlurm "$p" DCIMSUM_LAB_SLURM="$p-slurm"
+  step "a Slurm node taken out of work and put back"
+  live TestLabSlurmDrain "$p" DCIMSUM_LAB_SLURM="$p-slurm"
 }
 
 prometheus() {
@@ -95,6 +97,33 @@ exec prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/tmp/data 
   live TestLabPrometheus "$p" DCIMSUM_LAB_PROMETHEUS="http://$p-prometheus:9090" DCIMSUM_LAB_ALERTMANAGER="http://$p-alertmanager:9093"
 }
 
+# drain_it takes the second worker out of work and puts it back, with the rights of the docs for it: a
+# pod that no controller manages stops it until it is gone, and a disruption budget holds one of two
+# pods of a Deployment until it is gone. What it makes is gone after, and the worker takes pods again.
+drain_it() {
+  step "a Kubernetes node taken out of work and put back"
+  w="$p-worker2"
+  on_worker='"spec":{"nodeSelector":{"kubernetes.io/hostname":"'"$w"'"},"terminationGracePeriodSeconds":1}'
+  kubectl run alone --image=registry.k8s.io/pause:3.10 --overrides='{"apiVersion":"v1",'"$on_worker"'}' >/dev/null
+  kubectl create deployment web --image=registry.k8s.io/pause:3.10 --replicas=2 >/dev/null
+  kubectl patch deployment web -p '{"spec":{"template":{'"$on_worker"'}}}' >/dev/null
+  kubectl create poddisruptionbudget web --selector=app=web --min-available=1 >/dev/null
+  kubectl rollout status deployment/web --timeout=120s >/dev/null
+  kubectl wait --for=condition=Ready pod/alone --timeout=120s >/dev/null
+  drain_phase() {
+    live TestLabKubernetesDrain kind DCIMSUM_LAB_KUBERNETES="https://$p-control-plane:6443" DCIMSUM_LAB_CA="$(secret 'ca\.crt')" \
+      DCIMSUM_LAB_TOKEN="$(secret token | base64 -d)" DCIMSUM_LAB_PREFIX="$p" DCIMSUM_LAB_DRAIN="$1"
+  }
+  drain_phase 0
+  awk '/^# dcimsum-drainer.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/install.md | kubectl apply -f - >/dev/null
+  drain_phase 1
+  kubectl delete pod alone --wait=true >/dev/null
+  drain_phase 2
+  kubectl delete poddisruptionbudget web >/dev/null
+  drain_phase 3
+  kubectl delete deployment web --wait=true >/dev/null
+}
+
 kubernetes() {
   step "a Kubernetes of three nodes, by kind"
   made=1
@@ -116,6 +145,7 @@ kubernetes() {
       DCIMSUM_LAB_TOKEN="$(secret token | base64 -d)" DCIMSUM_LAB_NO_RIGHTS="$nothing" DCIMSUM_LAB_PREFIX="$p" DCIMSUM_LAB_PHASE="$1"
   }
   read_it 1
+  drain_it
   step "the kubelet of a worker stops"
   docker exec "$p-worker2" systemctl stop kubelet
   kubectl wait --for=condition=Ready=Unknown "node/$p-worker2" --timeout=120s >/dev/null

@@ -10,10 +10,10 @@ import (
 func powerTools() []*tool {
 	return []*tool{
 		define("get_power", "Get a device's power",
-			"Asks a device's BMC for its power state, its boot device and its identify light, and for the orders it takes. Says who was signed in to the device when it was last collected, which a restart would end.",
+			"Asks a device's BMC for its power state, its boot device and its identify light, and for the orders it takes. Says who was signed in to the device when it was last collected, and what its clusters said last of the nodes it is: the jobs or pods on them and whether they take work. A restart would end all of it.",
 			reads|outside, operator, getPower),
 		define("set_power", "Turn devices on or off",
-			"Turns devices on or off or restarts them through their BMCs, and waits for the end. shutdown and restart ask the operating system; force_off and force_restart cut the power without asking it. bmc_restart restarts the BMC alone.",
+			"Turns devices on or off or restarts them through their BMCs, and waits for the end. shutdown and restart ask the operating system; force_off and force_restart cut the power without asking it. bmc_restart restarts the BMC alone. drain takes the nodes out of work in their clusters first; put_back puts them back after.",
 			destroys|outside, orders, setPower),
 		define("set_boot_device", "Set the boot device",
 			"Sets what devices start from the next time, or every time.",
@@ -21,6 +21,10 @@ func powerTools() []*tool {
 		define("set_identify_light", "Switch the identify light",
 			"Switches the light on or off that tells a device from its neighbors in the rack.",
 			repeats|outside, orders, setIdentifyLight),
+		// ops.go
+		define("put_back_nodes", "Put nodes back into work",
+			"Puts the nodes of devices back into work in their clusters where dcimsum took them out before switching the devices off: resumes them in Slurm, uncordons them in Kubernetes. A node that someone else took out of work stays as it is.",
+			repeats|outside, orders, putBackNodes),
 	}
 }
 
@@ -45,12 +49,18 @@ func getPower(ctx context.Context, c *call, in *getPowerInput) (any, error) {
 	if err := c.post(ctx, "/power/signed-in", map[string]any{"device_ids": []int64{d.ID}}, &who); err != nil {
 		return nil, err
 	}
+	// What runs on it, as its clusters said last (ops.go).
+	nodes, err := c.powerNodes(ctx, d.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := struct {
 		Device   string          `json:"device"`
 		Now      json.RawMessage `json:"now"`
 		Last     []actionRow     `json:"last_orders"`
 		SignedIn *signedInRow    `json:"signed_in,omitempty"`
-	}{d.Name, now, last.Items, nil}
+		Nodes    []powerNodeRow  `json:"cluster_nodes,omitempty"`
+	}{d.Name, now, last.Items, nil, nodes}
 	if len(who.Items) > 0 {
 		out.SignedIn = &who.Items[0]
 		out.SignedIn.People = len(out.SignedIn.Users)
@@ -83,6 +93,8 @@ type setPowerInput struct {
 	Devices []string `json:"devices,omitempty" maxItems:"1000" doc:"The devices, by name or id."`
 	Rack    string   `json:"rack,omitempty" doc:"Instead: every device with a BMC in a rack but planned ones, by the rack's name, ROOM/RACK or id."`
 	Action  string   `json:"action" enum:"on,shutdown,restart,force_off,force_restart,bmc_restart"`
+	// ops.go
+	nodeOptions
 	Wait
 }
 
@@ -95,7 +107,7 @@ func setPower(ctx context.Context, c *call, in *setPowerInput) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return c.order(ctx, devs, map[string]any{"action": in.Action}, in.Wait)
+		return c.order(ctx, devs, in.nodeOptions.body(in.Action), in.Wait)
 	}
 	r, err := c.rack(ctx, "rack", in.Rack)
 	if err != nil {
@@ -110,7 +122,7 @@ func setPower(ctx context.Context, c *call, in *setPowerInput) (any, error) {
 	if len(devs) == 0 {
 		return nil, wrong("rack", "No device in "+r.Name+" has a BMC.")
 	}
-	return c.order(ctx, devs, map[string]any{"action": in.Action}, in.Wait)
+	return c.order(ctx, devs, in.nodeOptions.body(in.Action), in.Wait)
 }
 
 // order gives an order to devices and waits for how it went.

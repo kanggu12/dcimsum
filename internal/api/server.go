@@ -222,6 +222,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerDrift(api)
 	s.registerHealth(api)
 	s.registerPower(api)
+	s.registerOps(api)
 	s.consoles = s.newConsoles()
 	s.registerConsoles(api)
 	s.registerAlerts(api)

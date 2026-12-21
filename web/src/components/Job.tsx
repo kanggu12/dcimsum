@@ -100,6 +100,13 @@ export function useJobEnd() {
   const powerEnd = usePowerEnd();
   return async (job: S["Job"], who: { page: true } | { name?: string; n: number }): Promise<JobEnd> => {
     if (job.kind === "power") return powerEnd(job, "page" in who ? { n: 1 } : who);
+    if (job.kind === "put_back") {
+      // Putting nodes back is no collection: its end says whether they all take work again.
+      const one = "page" in who ? "" : (who.name ?? "");
+      const many = "page" in who ? 1 : who.n;
+      const ok = job.state === "done" && job.failed === 0;
+      return { text: t(`ops.watch.${ok ? "done" : "failed"}${one ? "" : "_n"}`, { name: one, n: many }), tone: ok ? "ok" : "bad" };
+    }
     const page = "page" in who;
     const name = page ? "" : who.name ?? "";
     // The keys of the words: the device's page, a note about one device, or about many.

@@ -20,7 +20,8 @@ const clustersUsage = `Usage:
   dcimsum clusters nodes [TEXT] [--cluster NAME] [--state down|firing|drained|unknown|ready]
                 [--unmatched] [--json]  the nodes, the worst first, with the device each is
   dcimsum clusters add NAME --kind kubernetes --address URL --secret-file FILE [--ca-file FILE]
-  dcimsum clusters add NAME --kind slurm --device NAME
+                [--drain yes|no]
+  dcimsum clusters add NAME --kind slurm --device NAME [--drain yes|no]
   dcimsum clusters add NAME --kind prometheus --address URL [--user NAME] [--secret-file FILE]
                 [--ca-file FILE] [--label LABEL,...]
                                         add one and read it; --dry-run tries it and adds nothing
@@ -41,6 +42,7 @@ type cluster struct {
 	Kind        string   `json:"kind"`
 	Enabled     bool     `json:"enabled"`
 	Issues      bool     `json:"issues"`
+	Drain       bool     `json:"drain"`
 	URL         string   `json:"url"`
 	CA          string   `json:"ca"`
 	Username    string   `json:"username"`
@@ -70,6 +72,7 @@ type clusterIn struct {
 	Kind        string   `json:"kind"`
 	Enabled     bool     `json:"enabled"`
 	Issues      bool     `json:"issues"`
+	Drain       bool     `json:"drain,omitempty"`
 	URL         string   `json:"url,omitempty"`
 	CA          string   `json:"ca,omitempty"`
 	Username    string   `json:"username,omitempty"`
@@ -312,6 +315,7 @@ func clustersPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 	label := fs.String("label", "", "for prometheus: the labels of an alert that name the machine, the first one that an alert has; instance without it")
 	deviceName := fs.String("device", "", "for slurm: the device whose commands are used, reached over SSH as collection reaches it")
 	issues := fs.String("issues", "yes", "yes or no: whether a node that is down, or an alert that fires, is an issue of its device")
+	drain := fs.String("drain", "no", "yes or no, for kubernetes and slurm: whether dcimsum may take a device's node out of work before switching the device off, and put it back after")
 	off := fs.Bool("off", false, "do not read it every minute")
 	text := fs.String("description", "", "a line about it")
 	dry := fs.Bool("dry-run", false, "only try it with these settings, and store nothing")
@@ -327,6 +331,9 @@ func clustersPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 	}
 	if *issues != "yes" && *issues != "no" {
 		return fmt.Errorf("--issues is yes or no, not %q", *issues)
+	}
+	if *drain != "yes" && *drain != "no" {
+		return fmt.Errorf("--drain is yes or no, not %q", *drain)
 	}
 	if *on && *off {
 		return errors.New("it is either --on or --off")
@@ -346,7 +353,7 @@ func clustersPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 			return err
 		}
 		path, version = path+"/"+strconv.FormatInt(was.ID, 10), was.Version
-		in = clusterIn{ID: was.ID, Name: was.Name, Kind: was.Kind, Enabled: was.Enabled, Issues: was.Issues, URL: was.URL, CA: was.CA,
+		in = clusterIn{ID: was.ID, Name: was.Name, Kind: was.Kind, Enabled: was.Enabled, Issues: was.Issues, Drain: was.Drain, URL: was.URL, CA: was.CA,
 			Username: was.Username, Labels: was.Labels, DeviceID: was.DeviceID, Description: was.Description}
 	}
 	var wrong error
@@ -362,6 +369,8 @@ func clustersPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 			in.Labels = strings.FieldsFunc(*label, func(r rune) bool { return r == ',' || r == ' ' })
 		case "issues":
 			in.Issues = *issues == "yes"
+		case "drain":
+			in.Drain = *drain == "yes"
 		case "on":
 			in.Enabled = *on
 		case "off":

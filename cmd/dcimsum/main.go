@@ -111,6 +111,9 @@ Devices and how they are doing:
                                         ask BMCs for the power state, or turn devices on and off;
                                         off and restart ask the operating system, the forced ones
                                         do not; bmc-restart restarts the BMC alone
+                [--drain [--drain-wait MIN]] [--put-back]
+                                        take the nodes out of work in their clusters first, and put
+                                        them back after; put-back NAME... does that alone
   dcimsum boot NAME none|network|disk|cd|bios [--always] [--yes]
                                         what a device starts from, the next time or every time
   dcimsum console NAME [--serial | --bmc] [--user NAME] [--take] [--force]

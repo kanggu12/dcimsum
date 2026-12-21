@@ -5,6 +5,7 @@ import { Fragment, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote, Pager } from "../../components/Bits";
+import { StepList, useSteps } from "../../components/PowerNodes";
 import { OrderEnd } from "../../components/PowerWords";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
@@ -20,7 +21,31 @@ function PowerWord({ state }: { state: string }) {
   return <Dash />;
 }
 
-export function PowerResults({ job }: { job: number }) {
+// steps: a job of orders shows what it did besides switching under its results ("also"); one that
+// only puts nodes back has nothing else ("only").
+export function PowerResults({ job, steps = "also" }: { job: number; steps?: "also" | "only" }) {
+  if (steps === "only") return <JobSteps job={job} />;
+  return (
+    <>
+      <Orders job={job} />
+      <JobSteps job={job} />
+    </>
+  );
+}
+
+// JobSteps are the steps of a job, under the name of the device each was for (PowerNodes.tsx).
+function JobSteps({ job }: { job: number }) {
+  const { t } = useT();
+  const steps = useSteps({ job_id: job });
+  if (!steps?.length) return null;
+  return (
+    <Section title={t("ops.steps")}>
+      <StepList steps={steps} named />
+    </Section>
+  );
+}
+
+function Orders({ job }: { job: number }) {
   const ctx = useT();
   const { t } = ctx;
   const [offset, setOffset] = useState(0);

@@ -118,6 +118,9 @@ type Manager struct {
 	log     *slog.Logger
 	// standin answers for the example's machines; nil where there are none.
 	standin Standin
+	// workload takes nodes out of work in their clusters before an order switches them off; nil
+	// where there are no clusters.
+	workload Workload
 
 	sshLimit  *limiter
 	bmcLimit  *limiter

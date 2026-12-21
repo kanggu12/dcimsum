@@ -104,6 +104,7 @@ func (c *call) jobAnswer(ctx context.Context, j *job) (any, error) {
 		Job     *job        `json:"job"`
 		Failed  *pageOfRuns `json:"failed_runs,omitempty"`
 		Actions []actionRow `json:"devices,omitempty"`
+		Steps   []stepRow   `json:"steps,omitempty"`
 		Note    string      `json:"note"`
 	}{Job: j, Note: still(j)}
 	if j.Failed > 0 || j.Held > 0 {
@@ -121,6 +122,12 @@ func (c *call) jobAnswer(ctx context.Context, j *job) (any, error) {
 		return nil, err
 	}
 	out.Actions = acts.Items
+	// And what it did besides: the nodes it took out of work and put back (ops.go).
+	steps, err := c.jobSteps(ctx, j.ID)
+	out.Steps = steps
+	if err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

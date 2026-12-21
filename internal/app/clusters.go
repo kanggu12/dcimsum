@@ -6,6 +6,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/clusters"
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
@@ -35,7 +36,13 @@ func startClusters(ctx context.Context, c *config.Config, st *store.Store, v *va
 		world.Know(st)
 		o.Standin = world
 	}
+	// The example's nodes are taken out of work in memory, as its machines are switched.
+	var _ clusters.StandinWorkload = world
 	e := clusters.New(o)
+	// Orders that switch a machine off take its nodes out of work through the engine first.
+	if m, ok := collector.(interface{ SetWorkload(collect.Workload) }); ok {
+		m.SetWorkload(e)
+	}
 	e.Start(ctx)
 	return e, e.Stop
 }

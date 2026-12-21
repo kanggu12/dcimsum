@@ -14,25 +14,37 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
-// Slurm: what scontrol says of the nodes, on a machine of the cluster that has the command. Its text
-// with a line for each node is read and not its JSON, which older versions do not have and whose form
-// changes with each version of its API. Nothing else is run, and nothing as another user.
+// Slurm: what scontrol says of the nodes, on a machine of the cluster that has the command, and on
+// which nodes squeue says jobs run. Their text is read and not their JSON, which older versions do
+// not have and whose form changes with each version of its API. Nothing else is run, and nothing as
+// another user.
 
-// slurmScript prints the version and the nodes, each after a line that starts with the mark. Times are
-// in UTC and in the usual form, whatever the machine or the account has set. A program may be where
-// only a login shell finds it.
-const slurmScript = `mark=dcimsum-slurm
+// slurmEnv finds Slurm's commands and has them write times in UTC and in the usual form, whatever
+// the machine or the account has set. A program may be where only a login shell finds it.
+const slurmEnv = `mark=dcimsum-slurm
 PATH="$PATH:/usr/local/bin:/usr/bin:/bin:/opt/slurm/bin:/usr/local/slurm/bin:/opt/slurm/current/bin:/cm/shared/apps/slurm/current/bin"
 command -v scontrol >/dev/null 2>&1 || . /etc/profile >/dev/null 2>&1 || :
 LC_ALL=C TZ=UTC0 SLURM_TIME_FORMAT=standard
 export PATH LC_ALL TZ SLURM_TIME_FORMAT
 echo "$mark begin"
 command -v scontrol >/dev/null 2>&1 || { echo "$mark none"; exit 0; }
-scontrol --version 2>&1
+`
+
+// slurmScript prints the version and the nodes, and then the nodes of each job that holds some, each
+// after a line that starts with the mark. A job that runs on several nodes is one line with all of
+// them. That the jobs could not be listed costs their count and nothing else.
+const slurmScript = slurmEnv + `scontrol --version 2>&1
 echo "$mark nodes"
 scontrol --all --oneliner show nodes 2>&1
 echo "$mark end $?"
+echo "$mark jobs"
+squeue --noheader --all --states=RUNNING,SUSPENDED,COMPLETING --format=%N 2>/dev/null
+echo "$mark jobs end $?"
 `
+
+// maxJobNodes is the most nodes of all the jobs together that are counted: a cluster of 20,000 nodes
+// with a job on each of their cores. Past it no node has a count.
+const maxJobNodes = 5_000_000
 
 // slurm reads the nodes of a Slurm.
 func slurm(ctx context.Context, src *Source) (*model.ClusterReading, error) {
@@ -66,7 +78,8 @@ func parseSlurm(raw []byte, now time.Time) (*model.ClusterReading, error) {
 	if f := strings.Fields(string(head)); len(f) == 2 && strings.HasPrefix(f[0], "slurm") {
 		out.Software = "Slurm " + f[1]
 	}
-	if status := strings.TrimSpace(string(tail)); status != "0" {
+	status, jobs, _ := bytes.Cut(tail, []byte("\n"))
+	if status := strings.TrimSpace(string(status)); status != "0" {
 		says := short(string(nodes), maxText)
 		switch {
 		case strings.Contains(says, "denied"):
@@ -91,7 +104,43 @@ func parseSlurm(raw []byte, now time.Time) (*model.ClusterReading, error) {
 			return nil, tooLarge("more than " + strconv.Itoa(maxNodes) + " nodes")
 		}
 	}
+	if counts := slurmJobs(jobs); counts != nil {
+		for i := range out.Nodes {
+			n := counts[out.Nodes[i].Name]
+			out.Nodes[i].About.Jobs = &n
+		}
+	}
 	return out, nil
+}
+
+// slurmJobs counts the jobs on each node from what squeue printed after the nodes: nil when it did
+// not run, or said more than is counted.
+func slurmJobs(raw []byte) map[string]int64 {
+	list, tail, ok := bytes.Cut(raw, []byte("dcimsum-slurm jobs end "))
+	if !ok || strings.TrimSpace(string(tail)) != "0" {
+		return nil
+	}
+	_, list, ok = bytes.Cut(list, []byte("dcimsum-slurm jobs\n"))
+	if !ok {
+		return nil
+	}
+	out, seen := map[string]int64{}, 0
+	for line := range bytes.Lines(list) {
+		hosts := strings.TrimSpace(string(line))
+		// A job that holds no node has none to say.
+		if hosts == "" || hosts == "(null)" {
+			continue
+		}
+		names, ok := expandHosts(hosts, maxJobNodes-seen)
+		if !ok {
+			return nil
+		}
+		seen += len(names)
+		for _, n := range names {
+			out[n]++
+		}
+	}
+	return out
 }
 
 // slurmKeys are the names that start a value in a line of scontrol show nodes -o, as far as they
@@ -142,6 +191,8 @@ func slurmNode(line string) (model.NodeFields, bool) {
 			}
 		}
 	}
+	// A drain that dcimsum gave has a reason that begins with its name.
+	n.About.Ours = n.About.Drained && strings.HasPrefix(n.Reason, drainMark)
 	n.About.Version = v["Version"]
 	if p := v["Partitions"]; p != "" {
 		n.About.Partitions = strings.Split(p, ",")

@@ -768,8 +768,8 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
 ## Clusters
 
 A Kubernetes, a Slurm or a Prometheus says how its nodes are, and dcimsum puts that beside the devices that the nodes
-are. An admin adds one on the Clusters page or with `dcimsum clusters add`. It is read every minute, and nothing is
-changed in it. A node is found to be a device by its name, its hostname or its address; the page lists those that are
+are. An admin adds one on the Clusters page or with `dcimsum clusters add`. It is read every minute, and reading
+changes nothing in it. A node is found to be a device by its name, its hostname or its address; the page lists those that are
 none of them, for someone to say which device each is. A node that is down, and an alert that fires, is an issue of its
 device and is told like any other; that can be turned off for each cluster. A node that someone cordoned or drained
 shows as such and is no issue.
@@ -831,8 +831,8 @@ dcimsum clusters add gpu --kind kubernetes --address https://203.0.113.10:6443 -
 ### A Slurm
 
 A Slurm is asked with `scontrol show nodes` on one of its machines, such as a login node, over SSH. The machine is a
-device on record, and is reached with the credential and the jump hosts that collection uses for it. Its account needs
-no rights in Slurm, and what is run does not use sudo.
+device on record, and is reached with the credential and the jump hosts that collection uses for it. For reading, its
+account needs no rights in Slurm, and what is run does not use sudo.
 
 ```sh
 dcimsum clusters add hpc --kind slurm --device login01
@@ -852,6 +852,66 @@ dcimsum clusters add alerts --kind prometheus --address https://prometheus.examp
 
 Addresses on private networks are allowed, and loopback addresses with `--allow-this-host`. A redirect is not followed,
 so the address is the one that answers.
+
+### Before a device is switched off
+
+The power dialog shows what the clusters said last of each device it switches off or restarts: the node, its state, the
+jobs or pods on it, and when the cluster said so. A Kubernetes or a Slurm whose setting "Take nodes out of work" is on
+(`--drain yes`, off unless it is turned on) also lets dcimsum take the node out of work first. A Slurm node is drained
+with a reason such as `dcimsum: shutdown by alice`; a Kubernetes node is cordoned with the annotation
+`dcimsum/cordoned-by` and its pods are evicted as `kubectl drain` evicts them: those of DaemonSets and the mirrors of
+static pods stay, and the Eviction API keeps to the pods' disruption budgets. A pod that no controller manages is not
+evicted, and the order fails with its name. The device is switched once its node runs nothing more; a node that still
+runs work when the time to wait is up fails the order with `not_empty`, nothing is switched, and the dialog asks again.
+After a device is on again, dcimsum puts back what it took out: it resumes the Slurm node or uncordons the Kubernetes
+node, once the node answers its cluster. A node that someone else drained or cordoned stays as it is.
+
+Every step is in the order's record and in the audit log as `device.power_drain`, `device.power_wait` and
+`device.power_put_back`.
+
+The token of a Kubernetes needs these rights besides those for reading:
+
+```yaml
+# dcimsum-drainer.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dcimsum-drainer
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dcimsum-drainer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dcimsum-drainer
+subjects:
+  - kind: ServiceAccount
+    name: dcimsum-reader
+    namespace: kube-system
+```
+
+```sh
+kubectl apply -f dcimsum-drainer.yaml
+dcimsum clusters set gpu --drain yes
+```
+
+In a Slurm, `scontrol update` is run on the same machine with the same account, which then has to be root, the
+`SlurmUser`, or a user with the admin level `operator` in the accounting database
+(`sacctmgr modify user NAME set adminlevel=operator`). The jobs on each node are counted with `squeue`, which needs
+no rights.
+
+```sh
+dcimsum clusters set hpc --drain yes
+```
 
 ## Following a NetBox
 

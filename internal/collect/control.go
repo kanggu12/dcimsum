@@ -75,6 +75,9 @@ type Order struct {
 	// start only or for every one from then on.
 	Device string
 	Always bool
+	// Options are what the job does besides the order itself, as taking nodes out of work first;
+	// a BMC never sees them.
+	Options model.PowerOptions
 }
 
 // BMCState is what a BMC says of the things orders change.

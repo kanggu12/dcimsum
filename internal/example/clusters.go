@@ -29,7 +29,9 @@ func Clusters(login int64) []model.ClusterFields {
 		Description: "The GPU servers",
 	}}
 	if login != 0 {
-		out = append(out, model.ClusterFields{Name: "slurm-cn", Kind: "slurm", Enabled: true, Issues: true, DeviceID: &login, Labels: model.Tags{}, Description: "The compute nodes"})
+		// Slurm lets dcimsum drain its nodes before they are turned off, to show how it goes; the
+		// Kubernetes does not until someone turns it on.
+		out = append(out, model.ClusterFields{Name: "slurm-cn", Kind: "slurm", Enabled: true, Issues: true, Drain: true, DeviceID: &login, Labels: model.Tags{}, Description: "The compute nodes"})
 	}
 	return out
 }
@@ -57,7 +59,7 @@ func (w *World) Cluster(ctx context.Context, c *model.Cluster, at time.Time) (r 
 			now[d.Name] = w.machineAt(d, at)
 		}
 	}
-	nodes := nodes{at: at, made: c.CreatedAt.Time(), told: now}
+	nodes := nodes{at: at, made: c.CreatedAt.Time(), told: now, w: w}
 	switch c.Kind {
 	case "kubernetes":
 		u, err := url.Parse(c.URL)
@@ -88,6 +90,36 @@ type nodes struct {
 	made time.Time
 	// told are the machines that were told something since the server started, by name.
 	told map[string]machine
+	// w has the nodes dcimsum took out of work.
+	w *World
+}
+
+// takenOut marks a node that dcimsum took out of work as its cluster would show it: drained, with
+// dcimsum's reason, and what still runs on it.
+func (c *nodes) takenOut(kind string, n *model.NodeFields) {
+	d, left := c.w.outNow(kind, n.Name, c.at)
+	if d == nil {
+		return
+	}
+	n.About.Drained, n.About.Ours, n.Reason, n.Since = true, true, d.why, model.Millis(d.at.UnixMilli())
+	if kind == "kubernetes" {
+		n.SetBy, n.About.Taints = d.why, []string{"node.kubernetes.io/unschedulable:NoSchedule"}
+		pods := daemonPods + left
+		n.About.Pods = &pods
+		if n.State != model.NodeDown {
+			n.State, n.Says = model.NodeDrained, "Ready,SchedulingDisabled"
+		}
+		return
+	}
+	n.SetBy, n.About.Jobs = "slurm", &left
+	if n.State != model.NodeDown {
+		n.State, n.Says = model.NodeDrained, "IDLE+DRAIN"
+		if left > 0 {
+			n.Says = "MIXED+DRAIN"
+		} else {
+			n.About.CPUsUsed = 0
+		}
+	}
 }
 
 func (c *nodes) machine(name, modelName string) machine {
@@ -134,6 +166,7 @@ func (c *nodes) kubernetes() *model.ClusterReading {
 				n.State, n.Since = model.NodeDrained, c.before(8*time.Hour)
 			}
 		}
+		c.takenOut("kubernetes", &n)
 		out.Nodes = append(out.Nodes, n)
 	}
 	return out
@@ -165,6 +198,9 @@ func (c *nodes) slurm() *model.ClusterReading {
 			n.About.Partitions = []string{"batch", "debug"}
 		}
 		busy := m.work(c.at)
+		// Its jobs, as squeue counts them: some small ones on a node that is half busy.
+		jobs := workOf(&model.Cluster{ClusterFields: model.ClusterFields{Kind: "slurm"}}, m, c.at)
+		n.About.Jobs = &jobs
 		if busy > 0.1 {
 			n.Says, n.About.CPUsUsed = "MIXED", int64(float64(n.About.CPUs)*busy)
 			if busy > 0.9 {
@@ -182,6 +218,10 @@ func (c *nodes) slurm() *model.ClusterReading {
 			n.State, n.Says, n.Since, n.About.CPUsUsed = model.NodeDown, "DOWN+NOT_RESPONDING", c.silentSince(name), 0
 			n.Reason, n.SetBy = "Not responding", "slurm"
 		}
+		if n.State != model.NodeReady {
+			jobs = 0
+		}
+		c.takenOut("slurm", &n)
 		out.Nodes = append(out.Nodes, n)
 	}
 	return out
