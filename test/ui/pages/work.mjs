@@ -123,7 +123,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("work-step");
   await sheet.getByRole("radio", { name: L("Connect", "연결"), exact: true }).click();
   await take("work-step-connect");
-  await sheet.getByRole("radio", { name: L("Put in", "설치"), exact: true }).click();
+  await sheet.getByRole("radio", { name: L("Install", "설치"), exact: true }).click();
   await page.getByRole("dialog").getByLabel(L("Name", "별명")).first().waitFor();
   await take("work-step-install");
   await page.keyboard.press("Escape");

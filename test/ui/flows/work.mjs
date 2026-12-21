@@ -89,7 +89,7 @@ export default async function (t) {
     await page.getByRole("option", { name: /cn002/ }).first().click();
     await s.getByLabel("Rack", { exact: true }).click();
     await page.getByRole("option", { name: /^A08/ }).first().click();
-    await s.getByLabel("Lowest unit").fill(String(to));
+    await s.getByLabel("Position (lowest unit)").fill(String(to));
     await s.getByRole("button", { name: "Add the step" }).click();
     await s.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add a step" }).click();
