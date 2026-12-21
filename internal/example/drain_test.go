@@ -1,12 +1,78 @@
 package example
 
 import (
+	"context"
+	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
+
+// A node of the example stops answering while its machine restarts, and answers again with a new
+// boot, as a cluster tells a start: an order that puts it back waits for that.
+func TestExampleNodeStarts(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	w, machines := world(t)
+	// A machine's second is a millisecond here.
+	w.SetPace(time.Millisecond)
+	w.Know(st)
+	var dev *model.Device
+	err = st.Write(ctx, func(tx *sql.Tx) error {
+		for _, d := range machines {
+			if d.Name != "cn002" {
+				continue
+			}
+			in := d.DeviceInput
+			in.Status, in.CollectEnabled, in.HeightU, in.Face, in.Bays, in.Bay, in.PDUPhases, in.SSHPort, in.BMCProtocol, in.BMCTLS = "active", true, 1, "front", 1, 1, 1, 22, "auto", "pin"
+			id, err := st.CreateDevice(ctx, tx, &in, false)
+			if err != nil {
+				return err
+			}
+			dev, err = st.GetDevice(ctx, tx, id)
+			return err
+		}
+		return nil
+	})
+	if err != nil || dev == nil {
+		t.Fatal(err)
+	}
+	slurm := &model.Cluster{ClusterFields: model.ClusterFields{Name: "slurm-cn", Kind: "slurm"}}
+	before, err := w.Answers(ctx, slurm, "cn002")
+	if err != nil || !before.Answers || before.Boot == "" {
+		t.Fatalf("before: %+v %v", before, err)
+	}
+	if err := w.Control(dev).Send(ctx, collect.Order{Action: collect.OrderForceRestart}); err != nil {
+		t.Fatal(err)
+	}
+	// look waits until the node answers or not, as asked.
+	look := func(answers bool) collect.NodeSeen {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+			if seen, err := w.Answers(ctx, slurm, "cn002"); err == nil && seen.Answers == answers {
+				return seen
+			}
+		}
+		t.Fatalf("it never answered %v", answers)
+		return collect.NodeSeen{}
+	}
+	look(false)
+	if after := look(true); after.Boot == before.Boot {
+		t.Errorf("the same boot after a restart: %q", after.Boot)
+	}
+	if _, err := w.Answers(ctx, slurm, "cn099"); collect.ClassOf(err) != collect.NotConfigured {
+		t.Errorf("a node that is not there: %v", err)
+	}
+}
 
 // The example's nodes go out of work and back as a Slurm and a Kubernetes would take them, and what
 // someone else set aside stays so.

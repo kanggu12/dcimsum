@@ -1,6 +1,7 @@
 package example
 
 import (
+	"context"
 	"math"
 	"strconv"
 	"strings"
@@ -145,6 +146,37 @@ func (w *World) PutBack(c *model.Cluster, node string) (bool, string, error) {
 	}
 	delete(w.out.nodes, nodeKey(c, node))
 	return true, "", nil
+}
+
+// Answers is how a node of the example looks to its cluster now: it answers unless its machine is
+// off, hangs or still starts, and its boot is when its machine last started.
+func (w *World) Answers(ctx context.Context, c *model.Cluster, node string) (collect.NodeSeen, error) {
+	if !isNode(c, node) {
+		return collect.NodeSeen{}, collect.Errorf(collect.NotConfigured, "%s has no node %s", c.Name, node)
+	}
+	now := time.Now()
+	m := w.nodeNow(ctx, c, node, now)
+	return collect.NodeSeen{Answers: !m.silent(), Boot: m.booted(now).UTC().Format(time.RFC3339Nano)}, nil
+}
+
+// nodeNow is the machine of a node at a time, after what it was told: the clusters' reading finds
+// the device of a node by its name the same way.
+func (w *World) nodeNow(ctx context.Context, c *model.Cluster, node string, at time.Time) machine {
+	if w.st != nil {
+		w.orders.mu.Lock()
+		var told []int64
+		for id := range w.orders.told {
+			told = append(told, id)
+		}
+		w.orders.mu.Unlock()
+		for _, id := range told {
+			if d, err := w.st.GetStoredDevice(ctx, w.st.Read(), id); err == nil && d.Name == node {
+				return w.machineAt(d, at)
+			}
+		}
+	}
+	// Told nothing since the server started: as the reading has it.
+	return nodeMachine(c, node)
 }
 
 // outNow is how a node dcimsum took out of work reads at a time, or nil.

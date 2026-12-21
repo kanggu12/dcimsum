@@ -63,6 +63,11 @@ func slurmOne(ctx context.Context, src *Source, node string) (*model.NodeFields,
 	if err != nil {
 		return nil, err
 	}
+	return slurmOneOf(raw, node)
+}
+
+// slurmOneOf is the node in what slurmNodeScript printed.
+func slurmOneOf(raw []byte, node string) (*model.NodeFields, error) {
 	r, err := parseSlurm(raw, time.Now())
 	if err != nil {
 		if strings.Contains(err.Error(), "not found") {
@@ -156,13 +161,33 @@ func slurmPutBack(ctx context.Context, src *Source, node string) (bool, string, 
 	return true, "resumed", nil
 }
 
-// slurmAnswers tells whether a node's slurmd answers the controller.
-func slurmAnswers(ctx context.Context, src *Source, node string) (bool, error) {
-	n, err := slurmOne(ctx, src, node)
-	if err != nil {
-		return false, err
+// slurmAnswers tells whether a node's slurmd answers the controller, and when its machine started
+// as the node last told the controller.
+func slurmAnswers(ctx context.Context, src *Source, node string) (collect.NodeSeen, error) {
+	if src.Run == nil || src.Fields.DeviceID == nil {
+		return collect.NodeSeen{}, collect.Errorf(collect.NotConfigured, "the cluster has no device to ask it on")
 	}
-	return n.State != model.NodeDown && n.State != model.NodeUnknown, nil
+	raw, err := src.Run(ctx, slurmNodeScript(node))
+	if err != nil {
+		return collect.NodeSeen{}, err
+	}
+	n, err := slurmOneOf(raw, node)
+	if err != nil {
+		return collect.NodeSeen{}, err
+	}
+	return collect.NodeSeen{Answers: n.State != model.NodeDown && n.State != model.NodeUnknown, Boot: slurmBoot(raw, node)}, nil
+}
+
+// slurmBoot is the BootTime of a node in what slurmNodeScript printed: slurmd tells it each time it
+// starts, so it changes with every start of the machine. Empty for none, as Slurm says None for a
+// node that never told it.
+func slurmBoot(raw []byte, node string) string {
+	for line := range bytes.Lines(raw) {
+		if v := slurmValues(string(bytes.TrimSpace(line))); v["NodeName"] == node && v["BootTime"] != "None" {
+			return v["BootTime"]
+		}
+	}
+	return ""
 }
 
 // plural is a count of things in words.
@@ -423,18 +448,20 @@ func (c *client) k8sEvict(ctx context.Context, p *k8sPod) (bool, error) {
 	return true, c.said(a, "evicting "+p.name())
 }
 
-// k8sAnswers tells whether a node's kubelet says it is ready.
-func (c *client) k8sAnswers(ctx context.Context, name string) (bool, error) {
+// k8sAnswers tells whether a node's kubelet says it is ready, and the boot id it gives, which the
+// kubelet reads from the system and which is new with every start of the machine.
+func (c *client) k8sAnswers(ctx context.Context, name string) (collect.NodeSeen, error) {
 	n, err := c.k8sNodeNow(ctx, name)
 	if err != nil {
-		return false, err
+		return collect.NodeSeen{}, err
 	}
+	seen := collect.NodeSeen{Boot: n.Status.NodeInfo.BootID}
 	for _, v := range n.Status.Conditions {
 		if v.Type == "Ready" {
-			return v.Status == "True", nil
+			seen.Answers = v.Status == "True"
 		}
 	}
-	return false, nil
+	return seen, nil
 }
 
 // k8sPutBack uncordons a node that dcimsum cordoned, and takes its mark away.
@@ -488,17 +515,17 @@ func Left(ctx context.Context, src *Source, node string) (left int64, what strin
 	return left, what, err
 }
 
-// Answers is whether a node answers its cluster.
-func Answers(ctx context.Context, src *Source, node string) (ok bool, err error) {
+// Answers is whether a node answers its cluster, and since which start of its machine.
+func Answers(ctx context.Context, src *Source, node string) (seen collect.NodeSeen, err error) {
 	err = withCluster(ctx, src, func(ctx context.Context, c *client) (err error) {
 		if c == nil {
-			ok, err = slurmAnswers(ctx, src, node)
+			seen, err = slurmAnswers(ctx, src, node)
 		} else {
-			ok, err = c.k8sAnswers(ctx, node)
+			seen, err = c.k8sAnswers(ctx, node)
 		}
 		return err
 	})
-	return ok, err
+	return seen, err
 }
 
 // PutBack puts a node back into work if dcimsum took it out.
@@ -549,6 +576,12 @@ type StandinWorkload interface {
 	Drain(c *model.Cluster, node, why string) (already bool, err error)
 	Left(c *model.Cluster, node string) (int64, string, error)
 	PutBack(c *model.Cluster, node string) (bool, string, error)
+}
+
+// StandinAnswers is a StandinWorkload that tells how a node of the example looks to its cluster, as
+// its machine goes off and starts again.
+type StandinAnswers interface {
+	Answers(ctx context.Context, c *model.Cluster, node string) (collect.NodeSeen, error)
 }
 
 // Nodes are the nodes a device is in the Kubernetes and Slurm clusters that are read; with drain,
@@ -633,14 +666,18 @@ func (e *Engine) Left(ctx context.Context, n collect.ClusterNode) (int64, string
 	return Left(ctx, src, n.Name)
 }
 
-// Answers is whether a node answers its cluster.
-func (e *Engine) Answers(ctx context.Context, n collect.ClusterNode) (bool, error) {
-	src, _, standin, err := e.orderSource(ctx, n.ClusterID)
+// Answers is whether a node answers its cluster, and since which start of its machine.
+func (e *Engine) Answers(ctx context.Context, n collect.ClusterNode) (collect.NodeSeen, error) {
+	src, c, standin, err := e.orderSource(ctx, n.ClusterID)
 	switch {
 	case err != nil:
-		return false, err
+		return collect.NodeSeen{}, err
 	case standin != nil:
-		return true, nil
+		if a, ok := standin.(StandinAnswers); ok {
+			return a.Answers(ctx, c, n.Name)
+		}
+		// One that cannot tell answers, and its machine never starts again.
+		return collect.NodeSeen{Answers: true}, nil
 	}
 	return Answers(ctx, src, n.Name)
 }

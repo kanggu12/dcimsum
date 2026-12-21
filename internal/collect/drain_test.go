@@ -3,6 +3,7 @@ package collect
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -29,7 +30,12 @@ type cluster struct {
 	leftErr error
 	looks   int
 	// silent nodes do not answer their cluster after a start.
-	silent  bool
+	silent bool
+	// seen is how the n-th look at a node reads, counted from 1 in answers, which a test sets
+	// back to 0; nil answers at every look and tells no boot. A test that starts machines gives
+	// one whose boot changes with them, as Slurm's BootTime does.
+	seen    func(n int) NodeSeen
+	answers int
 	backErr error
 	back    []string
 	// calls are what was asked, in order.
@@ -88,13 +94,31 @@ func (c *cluster) Left(_ context.Context, n ClusterNode) (int64, string, error) 
 	return v, strings.Repeat("job ", int(v)), nil
 }
 
-func (c *cluster) Answers(context.Context, ClusterNode) (bool, error) {
+func (c *cluster) Answers(context.Context, ClusterNode) (NodeSeen, error) {
+	c.mu.Lock()
+	c.answers++
+	seen, n, silent := c.seen, c.answers, c.silent
+	c.mu.Unlock()
+	if silent {
+		return NodeSeen{}, Errorf(Timeout, "the node does not answer")
+	}
+	if seen == nil {
+		return NodeSeen{Answers: true}, nil
+	}
+	// Outside the lock: it may read the machine.
+	return seen(n), nil
+}
+
+// startsWith has the boot of a node change each time the BMC of a box is sent an order, as a
+// machine that is turned on or restarted starts again.
+func (c *cluster) startsWith(e *powerEnv, b *box) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.silent {
-		return false, Errorf(Timeout, "the node does not answer")
+	c.seen = func(int) NodeSeen {
+		e.p.mu.Lock()
+		defer e.p.mu.Unlock()
+		return NodeSeen{Answers: true, Boot: strconv.Itoa(len(b.sent))}
 	}
-	return true, nil
 }
 
 func (c *cluster) PutBack(_ context.Context, n ClusterNode) (bool, string, error) {
@@ -277,6 +301,7 @@ func TestPutBackAfterRestart(t *testing.T) {
 	e, c := drainEnv(t)
 	dev, b := e.box("cn1", PowerOn)
 	c.node(dev, "cn1")
+	c.startsWith(e, b)
 	o := drained(OrderForceRestart)
 	o.Options.PutBack = true
 	a := e.order(o, dev)["cn1"]
@@ -301,6 +326,65 @@ func TestPutBackAfterRestart(t *testing.T) {
 	a = e.order(Order{Action: OrderOn, Options: model.PowerOptions{PutBack: true}}, dev)["cn1"]
 	if a.State != PowerConfirmed || len(c.back) != 2 {
 		t.Errorf("%+v, put back %v", a, c.back)
+	}
+}
+
+// After a start only an answer of the machine that started counts: a cluster that still shows the
+// node as before it went, which Slurm does until its SlurmdTimeout, does not have it put back while
+// it boots.
+func TestPutBackWaitsForTheStart(t *testing.T) {
+	e, c := drainEnv(t)
+	dev, _ := e.box("cn1", PowerOn)
+	c.node(dev, "cn1")
+	o := drained(OrderForceRestart)
+	o.Options.PutBack = true
+	// detail is the put back step's.
+	detail := func(job int64) string {
+		list, err := e.s.ListPowerSteps(e.ctx, e.s.Read(), store.PowerStepFilter{JobID: job})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range list {
+			if s.Step == model.StepPutBack {
+				return s.State + ": " + s.Detail
+			}
+		}
+		return ""
+	}
+	// The cluster goes on answering with the boot of before: the node stays out of work, and the
+	// step says why.
+	before := NodeSeen{Answers: true, Boot: "2026-12-01T08:00:00"}
+	c.seen = func(int) NodeSeen { return before }
+	a := e.order(o, dev)["cn1"]
+	if got := detail(*a.JobID); a.State != PowerConfirmed || len(c.back) != 0 || !c.out["cn1"] || !strings.Contains(got, "timeout: it answered its cluster all along, and was not seen to start again") {
+		t.Errorf("%+v, put back %v, step %q", a, c.back, got)
+	}
+	// The boot changes some looks after the order: put back then, and not at the first look. The
+	// first look is the one before the order.
+	c.seen = func(n int) NodeSeen {
+		if n < 4 {
+			return before
+		}
+		return NodeSeen{Answers: true, Boot: "2026-12-22T09:30:00"}
+	}
+	c.answers = 0
+	a = e.order(o, dev)["cn1"]
+	if got := detail(*a.JobID); len(c.back) != 1 || c.answers != 4 || got != "done: it started again and answers its cluster; resumed" {
+		t.Errorf("put back %v after %d looks, step %q", c.back, c.answers, got)
+	}
+	// A cluster that tells no boot: put back once the node was seen not answering and answers
+	// again. Before the order and at the first look after it answers still, at the next two not.
+	c.seen = func(n int) NodeSeen { return NodeSeen{Answers: n != 3 && n != 4} }
+	c.answers = 0
+	a = e.order(o, dev)["cn1"]
+	if got := detail(*a.JobID); len(c.back) != 2 || c.answers != 5 || got != "done: it answers its cluster again, after it was seen not answering; resumed" {
+		t.Errorf("put back %v after %d looks, step %q", c.back, c.answers, got)
+	}
+	// Found on already, nothing starts: the node goes back as soon as it answers.
+	c.out["cn1"], c.seen = true, func(int) NodeSeen { return before }
+	a = e.order(Order{Action: OrderOn, Options: model.PowerOptions{PutBack: true}}, dev)["cn1"]
+	if got := detail(*a.JobID); a.State != PowerAlready || len(c.back) != 3 || got != "done: resumed" {
+		t.Errorf("%+v, put back %v, step %q", a, c.back, got)
 	}
 }
 

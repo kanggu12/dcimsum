@@ -2,6 +2,7 @@ package clusters
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -148,5 +149,26 @@ func TestKubernetesPathNames(t *testing.T) {
 	}
 	if got := names(slices.Repeat([]k8sPod{{}}, 7)); !strings.HasSuffix(got, "and 2 more") {
 		t.Error(got)
+	}
+}
+
+// What tells a start of a node's machine: Slurm's BootTime, which a node that never told one has as
+// None, and the boot id that the kubelet gives.
+func TestNodeBoot(t *testing.T) {
+	raw := recorded(t, "slurm.txt")
+	if got := slurmBoot(raw, "lab1"); got != "2026-12-01T08:00:00" {
+		t.Errorf("lab1 %q", got)
+	}
+	if got := slurmBoot(raw, "lab3"); got != "" {
+		t.Errorf("lab3 %q", got)
+	}
+	if got := slurmBoot(raw, "lab9"); got != "" {
+		t.Errorf("lab9, which is not there, %q", got)
+	}
+	var list struct {
+		Items []k8sNode `json:"items"`
+	}
+	if err := json.Unmarshal(recorded(t, "k8s-nodes.json"), &list); err != nil || len(list.Items) == 0 || list.Items[0].Status.NodeInfo.BootID == "" {
+		t.Errorf("%v %+v", err, list.Items)
 	}
 }

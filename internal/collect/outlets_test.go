@@ -544,6 +544,12 @@ func TestOutletsWithNodes(t *testing.T) {
 	dev := e.plain("st01")
 	e.cord(dev, "PSU1", e.pduA, "3")
 	c.node(dev, "st01")
+	// The machine starts again with each order a PDU is sent.
+	c.seen = func(int) NodeSeen {
+		e.p.mu.Lock()
+		defer e.p.mu.Unlock()
+		return NodeSeen{Answers: true, Boot: strconv.Itoa(len(e.p.asked))}
+	}
 	o := via(OrderForceRestart)
 	o.Options.Drain, o.Options.DrainWait, o.Options.PutBack = true, 200, true
 	job := e.start(o, dev)
@@ -552,7 +558,35 @@ func TestOutletsWithNodes(t *testing.T) {
 		t.Fatalf("%+v", a)
 	}
 	steps := e.steps(job)
-	if len(steps) < 3 || steps[0] != "drain hpc/st01 done" || !slices.Contains(steps, "outlet_cycle pdu-a/3 done") || !strings.HasPrefix(steps[len(steps)-1], "put_back hpc/st01") {
+	if len(steps) < 3 || steps[0] != "drain hpc/st01 done" || !slices.Contains(steps, "outlet_cycle pdu-a/3 done") || steps[len(steps)-1] != "put_back hpc/st01 done" {
+		t.Errorf("steps %q", steps)
+	}
+	// Switched on with a power supply that had power all along, the machine does not start again,
+	// and its node goes back as soon as it answers.
+	two := e.plain("st02")
+	e.cord(two, "PSU1", e.pduA, "5")
+	e.cord(two, "PSU2", e.pduB, "5")
+	e.p.mu.Lock()
+	e.p.state["192.0.2.42/5"] = "off"
+	e.p.mu.Unlock()
+	c.node(two, "st02")
+	c.out["st02"] = true
+	c.seen = func(int) NodeSeen { return NodeSeen{Answers: true, Boot: "2026-12-01T08:00:00"} }
+	on := via(OrderOn)
+	on.Options.PutBack = true
+	job = e.start(on, two)
+	e.wait(job)
+	if steps := e.steps(job); e.actions(job)["st02"].State != PowerConfirmed || !slices.Contains(steps, "put_back hpc/st02 done") {
+		t.Errorf("%+v, steps %q", e.actions(job)["st02"], steps)
+	}
+	// With every supply off before, it starts, and the same cluster has it wait.
+	e.p.mu.Lock()
+	e.p.state["192.0.2.41/5"], e.p.state["192.0.2.42/5"] = "off", "off"
+	e.p.mu.Unlock()
+	c.out["st02"] = true
+	job = e.start(on, two)
+	e.wait(job)
+	if steps := e.steps(job); !slices.Contains(steps, "put_back hpc/st02 timeout") || !c.out["st02"] {
 		t.Errorf("steps %q", steps)
 	}
 }

@@ -480,6 +480,8 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 	if err := ctx.Err(); err != nil {
 		return fail(err), d, nil
 	}
+	// The nodes to put back are looked at before any PDU is held or told anything.
+	w.lookBefore(ctx)
 	// Every PDU ready, or none is sent anything.
 	prep, err := m.prepareAll(ctx, s, groups, order)
 	if err != nil {
@@ -514,9 +516,32 @@ func (m *Manager) throughOutlets(ctx context.Context, a *model.PowerAction) (out
 		a.SentAt = nil
 	}
 	if a.PutBack && startsAgain(a.Action) && (out.state == PowerConfirmed || out.state == PowerAlready) && ctx.Err() == nil {
-		w.putBack(ctx, w.took)
+		w.putBack(ctx, w.took, startedAgain(results, order, out))
 	}
 	return out, d, groups
+}
+
+// startedAgain tells whether an outlet order that was done started its machine: a cycle that went
+// out does, and so does switching on a machine none of whose outlets was on before. One that had
+// an outlet on already ran on it all along, as a machine with two power supplies does.
+func startedAgain(results [][]OutletResult, order string, out outcome) bool {
+	if out.state != PowerConfirmed || !anySent(results) {
+		// Nothing went out, or not as asked.
+		return false
+	}
+	if order != OutletOn {
+		// A cycle took the power of every outlet of the device away.
+		return true
+	}
+	for _, rs := range results {
+		for _, r := range rs {
+			if r.Before == OutletOn {
+				// It had power from this outlet before the order.
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // outletList is the outlets of an order as PDU/outlet, in the order outletsOf gives them, to tell

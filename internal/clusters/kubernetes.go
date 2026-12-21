@@ -57,6 +57,8 @@ type k8sNode struct {
 		} `json:"addresses"`
 		NodeInfo struct {
 			KubeletVersion string `json:"kubeletVersion"`
+			// BootID is the system's own, new with every start of the machine.
+			BootID string `json:"bootID"`
 		} `json:"nodeInfo"`
 	} `json:"status"`
 }

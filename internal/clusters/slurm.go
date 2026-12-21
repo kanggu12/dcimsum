@@ -151,9 +151,13 @@ var slurmKeys = regexp.MustCompile(`(?:^| )(NodeName|Arch|CoresPerSocket|CPUAllo
 // slurmReason is the end of a reason: who gave it and when.
 var slurmReason = regexp.MustCompile(`^(.*?) ?\[([^\[\]@]+)@(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d|[^\[\]]*)\]$`)
 
-// slurmNode reads one line of scontrol show nodes -o. ok is false for one that is no node.
-func slurmNode(line string) (model.NodeFields, bool) {
+// slurmValues are the values of one line of scontrol show nodes -o by name; nil for a line that
+// does not begin with a name, which is no node.
+func slurmValues(line string) map[string]string {
 	at := slurmKeys.FindAllStringSubmatchIndex(line, -1)
+	if len(at) == 0 || at[0][0] != 0 {
+		return nil
+	}
 	v := map[string]string{}
 	for i, m := range at {
 		end := len(line)
@@ -165,8 +169,14 @@ func slurmNode(line string) (model.NodeFields, bool) {
 			v[k] = strings.TrimSpace(line[m[1]:end])
 		}
 	}
+	return v
+}
+
+// slurmNode reads one line of scontrol show nodes -o. ok is false for one that is no node.
+func slurmNode(line string) (model.NodeFields, bool) {
+	v := slurmValues(line)
 	name := v["NodeName"]
-	if name == "" || len(at) == 0 || at[0][0] != 0 {
+	if name == "" {
 		return model.NodeFields{}, false
 	}
 	n := model.NodeFields{Name: name, Addresses: model.Tags{}}

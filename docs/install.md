@@ -867,7 +867,11 @@ refuses the token or the account while dcimsum waits, as one that may cordon and
 without waiting out the time. An order that ends without switching anything, so also one stopped by hand, puts back
 at once the nodes it took out, and its steps and its detail say so; only a server that stops meanwhile leaves them
 out. After a device is on again, dcimsum puts back what it took out: it resumes the Slurm node or uncordons the
-Kubernetes node, once the node answers its cluster. A node that someone else drained or cordoned stays as it is.
+Kubernetes node, once the node answers its cluster. After an order that started the machine, only an answer of the
+machine that started counts, as a cluster goes on showing a node that went away for minutes: dcimsum waits until the
+node's boot time in Slurm or its boot id in Kubernetes is new, or until the cluster was seen to lose the node. A node
+that was not seen to start again within 20 minutes stays out of work, and its step says so. A node that someone else
+drained or cordoned stays as it is.
 
 Every step is in the order's record and in the audit log as `device.power_drain`, `device.power_wait` and
 `device.power_put_back`.

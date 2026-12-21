@@ -325,7 +325,8 @@ func (m *Manager) carryOut(ctx context.Context, a *model.PowerAction) {
 		// Nodes it took out for a switch that did not come go back into work.
 		out = w.giveBack(ctx, out)
 		if a.PutBack && startsAgain(a.Action) && (out.state == PowerConfirmed || out.state == PowerAlready) && ctx.Err() == nil {
-			w.putBack(ctx, w.took)
+			// An order that went out and was done started the machine; one that found it on did not.
+			w.putBack(ctx, w.took, a.SentAt != nil && out.state == PowerConfirmed)
 		}
 		return nil
 	})
@@ -397,6 +398,9 @@ type work struct {
 	// took are the nodes this order took out of work itself: not those that took no new work
 	// before it.
 	took []ClusterNode
+	// before is how the nodes to put back looked to their clusters just before the order went
+	// out, by nodeKey; nil until lookBefore ran.
+	before map[string]NodeSeen
 }
 
 // drainFirst takes the device's nodes out of work before an order that ends what runs on it, when
@@ -465,6 +469,8 @@ func (w *work) send(ctx context.Context, o Order, before string) (unanswered boo
 	first := w.a.SentAt == nil
 	if first {
 		w.a.Source, w.a.PowerBefore = w.source, before
+		// The nodes to put back are looked at before the machine is told anything.
+		w.lookBefore(ctx)
 	}
 	if err := w.m.store.Write(ctx, func(tx *sql.Tx) error { return w.m.store.SendPowerAction(ctx, tx, w.a) }); err != nil {
 		// Not written down, not sent: an order nobody can see is worse than none.

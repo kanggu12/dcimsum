@@ -110,10 +110,11 @@ func TestLabSlurmDrain(t *testing.T) {
 	}
 
 	// dcimsum's own goes back, once the node answers.
-	if ok, err := Answers(ctx, admin, "lab1"); !ok || err != nil {
-		t.Errorf("lab1 answers: %v %v", ok, err)
+	// slurmd tells the controller when its machine started.
+	if seen, err := Answers(ctx, admin, "lab1"); !seen.Answers || seen.Boot == "" || err != nil {
+		t.Errorf("lab1 answers: %+v %v", seen, err)
 	}
-	if ok, _ := Answers(ctx, admin, "lab4"); ok {
+	if seen, _ := Answers(ctx, admin, "lab4"); seen.Answers {
 		t.Error("lab4, which does not exist, answers")
 	}
 	if done, _, err := PutBack(ctx, admin, "lab1"); err != nil || !done {
@@ -207,8 +208,9 @@ func TestLabKubernetesDrain(t *testing.T) {
 			}
 			return left == 0
 		})
-		if ok, err := Answers(ctx, drainer, worker); !ok || err != nil {
-			t.Errorf("answers: %v %v", ok, err)
+		// The kubelet gives the boot id of its machine.
+		if seen, err := Answers(ctx, drainer, worker); !seen.Answers || seen.Boot == "" || err != nil {
+			t.Errorf("answers: %+v %v", seen, err)
 		}
 		if done, _, err := PutBack(ctx, drainer, worker); err != nil || !done {
 			t.Fatalf("uncordon: %v %v", done, err)

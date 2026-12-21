@@ -47,12 +47,43 @@ type Workload interface {
 	// Left is how much work still runs on a node, and in words which. A node that was put back
 	// into work meanwhile is an error of the class Refused.
 	Left(ctx context.Context, n ClusterNode) (left int64, what string, err error)
-	// Answers is whether the node answers its cluster.
-	Answers(ctx context.Context, n ClusterNode) (bool, error)
+	// Answers is how the node looks to its cluster now: whether it answers, and since which start
+	// of its machine.
+	Answers(ctx context.Context, n ClusterNode) (NodeSeen, error)
 	// PutBack puts a node back into work if dcimsum took it out; done is false for one that was
 	// not dcimsum's to put back, or was back already.
 	PutBack(ctx context.Context, n ClusterNode) (done bool, why string, err error)
 }
+
+// NodeSeen is how a node looks to its cluster at one look.
+type NodeSeen struct {
+	// Answers is that it answers its cluster: its slurmd answers the controller, or its kubelet
+	// says it is ready.
+	Answers bool
+	// Boot changes each time its machine starts, as Slurm's BootTime or the kubelet's boot id do;
+	// empty where the cluster gives none. It is compared only with itself, so the clock of the
+	// cluster does not count.
+	Boot string
+}
+
+// startWait is how putting back waits for each node after an order that left its machine on.
+type startWait struct {
+	// fresh is that the order started the machine again, so that only an answer of the machine
+	// that started counts: a cluster goes on showing a node that went away as it was for minutes,
+	// Slurm until its SlurmdTimeout and Kubernetes for its node monitor's grace period.
+	fresh bool
+	// before is how each node looked just before the order went out, by nodeKey; a node whose
+	// look failed is not in it.
+	before map[string]NodeSeen
+}
+
+// nodeKey is a node, whichever cluster it is in.
+func nodeKey(n ClusterNode) string { return fmt.Sprint(n.ClusterID) + "/" + n.Name }
+
+// lookLimit is how long the look at the nodes before an order may take: a cluster that does not
+// answer in that time is not waited for, and its nodes then count as started once they were seen
+// not answering.
+const lookLimit = 30 * time.Second
 
 // SetWorkload gives the manager what takes nodes out of work; without one, orders that ask for it
 // fail before anything is switched.
@@ -252,25 +283,37 @@ func (w *work) emptied(ctx context.Context, s *stepper, nodes []ClusterNode) err
 	}
 }
 
-// putBack puts the device's nodes that dcimsum took out of work back, once each answers its cluster
-// again. took are those this order took out itself, which the last reading may not know of yet.
-func (w *work) putBack(ctx context.Context, took []ClusterNode) {
-	s := &stepper{m: w.m, a: w.a, device: w.d.Name}
-	putBack(ctx, w.m, s, w.d.ID, took, true)
+// lookBefore reads how the nodes that the order is to put back look to their clusters, just before
+// it goes out: after it, a node that answered then counts as started again only once its boot
+// changed or it was seen not answering. Once per order, and only for one that puts nodes back.
+func (w *work) lookBefore(ctx context.Context) {
+	if !w.a.PutBack || !startsAgain(w.a.Action) || w.m.workload == nil || w.before != nil {
+		return
+	}
+	// Not nil from here on, also when nothing could be read: a second send does not look again.
+	w.before = map[string]NodeSeen{}
+	// A cluster that is slow now is not to hold up the order.
+	ctx, cancel := context.WithTimeout(ctx, lookLimit)
+	defer cancel()
+	nodes, err := ourNodes(ctx, w.m, w.d.ID, w.took)
+	if err != nil {
+		// Without a look, a node counts as started once it was seen not answering.
+		return
+	}
+	for _, n := range nodes {
+		// A look that fails leaves the node out, which is the same as above.
+		if seen, err := w.m.workload.Answers(ctx, n); err == nil {
+			w.before[nodeKey(n)] = seen
+		}
+	}
 }
 
-// putBack is the same for an order and for putting nodes back on its own; wait says to wait first
-// until a node answers its cluster, as after a start.
-func putBack(ctx context.Context, m *Manager, s *stepper, device int64, took []ClusterNode, wait bool) (done, failed int) {
-	wl := m.workload
-	if wl == nil {
-		s.step(ctx, model.StepPutBack, "", model.StepRefused, "this server cannot put nodes back into work")
-		return 0, 1
-	}
-	nodes, err := wl.Nodes(ctx, device, false)
+// ourNodes are the device's nodes that dcimsum took out of work: those the last reading says so of,
+// and took, which this order took out itself and the last reading may not know of yet.
+func ourNodes(ctx context.Context, m *Manager, device int64, took []ClusterNode) ([]ClusterNode, error) {
+	nodes, err := m.workload.Nodes(ctx, device, false)
 	if err != nil {
-		s.step(ctx, model.StepPutBack, "", stateOf(err), err.Error())
-		return 0, 1
+		return nil, err
 	}
 	var list []ClusterNode
 	for _, n := range nodes {
@@ -278,24 +321,56 @@ func putBack(ctx context.Context, m *Manager, s *stepper, device int64, took []C
 			list = append(list, n)
 		}
 	}
+	return list, nil
+}
+
+// putBack puts the device's nodes that dcimsum took out of work back, once each answers its cluster
+// again. took are those this order took out itself, which the last reading may not know of yet;
+// fresh is that the order started the machine again.
+func (w *work) putBack(ctx context.Context, took []ClusterNode, fresh bool) {
+	s := &stepper{m: w.m, a: w.a, device: w.d.Name}
+	putBack(ctx, w.m, s, w.d.ID, took, &startWait{fresh: fresh, before: w.before})
+}
+
+// putBack is the same for an order and for putting nodes back on its own; after says to wait first
+// until a node answers its cluster, as after a start, and nil not to wait.
+func putBack(ctx context.Context, m *Manager, s *stepper, device int64, took []ClusterNode, after *startWait) (done, failed int) {
+	wl := m.workload
+	if wl == nil {
+		s.step(ctx, model.StepPutBack, "", model.StepRefused, "this server cannot put nodes back into work")
+		return 0, 1
+	}
+	list, err := ourNodes(ctx, m, device, took)
+	if err != nil {
+		s.step(ctx, model.StepPutBack, "", stateOf(err), err.Error())
+		return 0, 1
+	}
 	if len(list) == 0 {
 		s.step(ctx, model.StepPutBack, "", model.StepSkipped, "dcimsum took none of its nodes out of work")
 		return 0, 0
 	}
 	for _, n := range list {
-		if wait {
-			if ok, err := answers(ctx, m, n); !ok {
-				detail := "it did not answer its cluster within " + minutes(m.powerTimes.answerWait) + ", and stays out of work"
+		// how says what was seen of the machine's start, for the step.
+		how := ""
+		if after != nil {
+			ok, said, err := answers(ctx, m, n, after)
+			if !ok {
+				if ctx.Err() != nil {
+					// The job was stopped, or the server: nothing more is written.
+					return done, failed
+				}
+				detail := said
+				if detail == "" {
+					detail = "it did not answer its cluster within " + minutes(m.powerTimes.answerWait) + ", and stays out of work"
+				}
 				if err != nil {
 					detail += ": " + err.Error()
-				}
-				if ctx.Err() != nil {
-					return done, failed
 				}
 				s.step(ctx, model.StepPutBack, n.Target(), model.StepTimeout, detail)
 				failed++
 				continue
 			}
+			how = said
 		}
 		ok, why, err := wl.PutBack(ctx, n)
 		switch {
@@ -305,7 +380,8 @@ func putBack(ctx context.Context, m *Manager, s *stepper, device int64, took []C
 		case !ok:
 			s.step(ctx, model.StepPutBack, n.Target(), model.StepSkipped, why)
 		default:
-			s.step(ctx, model.StepPutBack, n.Target(), model.StepDone, why)
+			// What was seen of the start first, then what the cluster did.
+			s.step(ctx, model.StepPutBack, n.Target(), model.StepDone, strings.TrimPrefix(strings.TrimSuffix(how+"; "+why, "; "), "; "))
 			done++
 		}
 	}
@@ -313,17 +389,40 @@ func putBack(ctx context.Context, m *Manager, s *stepper, device int64, took []C
 }
 
 // answers waits until a node answers its cluster, as a machine that starts takes minutes for it.
-func answers(ctx context.Context, m *Manager, n ClusterNode) (bool, error) {
+// After an order that started the machine, only an answer of the machine that started counts: one
+// with a boot other than before the order, or one after a look that found the node not answering.
+// said tells how it was found, and why not when ok is false and the cluster answered all along.
+func answers(ctx context.Context, m *Manager, n ClusterNode, after *startWait) (ok bool, said string, last error) {
 	start := time.Now()
-	var last error
+	before, looked := after.before[nodeKey(n)]
+	// A node that did not answer before the order answers next from the machine that started.
+	gone := looked && !before.Answers
+	// answered is that the last look that worked found the node answering.
+	answered := false
 	for {
-		ok, err := m.workload.Answers(ctx, n)
-		if ok {
-			return true, nil
-		}
+		seen, err := m.workload.Answers(ctx, n)
 		last = err
+		switch {
+		case err != nil:
+			// The cluster did not answer, which says nothing of the node; answered is kept.
+		case !seen.Answers:
+			gone, answered = true, false
+		case !after.fresh:
+			// Nothing was started: an answer is what is waited for.
+			return true, "", nil
+		case gone:
+			return true, "it answers its cluster again, after it was seen not answering", nil
+		case looked && before.Boot != "" && seen.Boot != "" && seen.Boot != before.Boot:
+			return true, "it started again and answers its cluster", nil
+		default:
+			// Answering with the boot of before: the cluster has not seen the machine go yet.
+			answered = true
+		}
 		if time.Since(start) >= m.powerTimes.answerWait || !wait(ctx, m.powerTimes.answerPoll) {
-			return false, last
+			if answered {
+				return false, "it answered its cluster all along, and was not seen to start again within " + minutes(m.powerTimes.answerWait) + ", so it stays out of work: put it back once it is up", nil
+			}
+			return false, "", last
 		}
 	}
 }
@@ -356,7 +455,7 @@ func (m *Manager) PutBack(ctx context.Context, deviceIDs []int64, userID *int64,
 			}
 			jobID := j.ID
 			s := &stepper{m: m, a: &model.PowerAction{DeviceID: id, JobID: &jobID, Actor: actor}, device: names[i]}
-			done, failed := putBack(ctx, m, s, id, nil, false)
+			done, failed := putBack(ctx, m, s, id, nil, nil)
 			counts["done"] += done
 			counts["failed"] += failed
 			j.Step(failed > 0)
