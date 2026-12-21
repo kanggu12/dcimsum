@@ -70,7 +70,7 @@ type CheckItemPath struct {
 
 // CheckEnd is how a check is ended.
 type CheckEnd struct {
-	Rest string `json:"rest,omitempty" enum:"as_recorded," doc:"as_recorded marks the devices not marked yet as there as recorded. Left out, a check with devices not marked is not ended: the answer is unmarked, with them in current."`
+	Rest string `json:"rest,omitempty" enum:"as_recorded,leave," doc:"as_recorded marks the devices not marked yet as there as recorded. leave ends it with them not marked: the check is partial, keeps how many in unmarked, and does not count as the rack checked. Left out, a check with devices not marked is not ended: the answer is unmarked, with them in current."`
 }
 
 // CheckSettle is how a finding was settled.
@@ -257,7 +257,7 @@ func (s *Server) registerChecks(api huma.API) {
 			err := s.store.EndCheck(ctx, tx, in.ID, rest, principal(ctx).Actor())
 			var u *store.UnmarkedError
 			if errors.As(err, &u) {
-				p := problem(http.StatusConflict, "unmarked", fmt.Sprintf("%s. Mark them, or end it with rest as_recorded.", strings.ToUpper(u.Error()[:1])+u.Error()[1:]))
+				p := problem(http.StatusConflict, "unmarked", fmt.Sprintf("%s. Mark them, or end it with rest as_recorded or leave.", strings.ToUpper(u.Error()[:1])+u.Error()[1:]))
 				p.Current = u.Devices
 				return nil, p
 			}
@@ -272,7 +272,7 @@ func (s *Server) registerChecks(api huma.API) {
 				return nil, err
 			}
 			return &edit{Action: "end", Entity: "rack_check", ID: in.ID, Summary: out.RackName + ": " + foundWords(out), After: map[string]any{
-				"as_recorded": out.AsRecorded, "missing": out.Missing, "different": out.Different, "added": out.Added}}, nil
+				"as_recorded": out.AsRecorded, "missing": out.Missing, "different": out.Different, "added": out.Added, "unmarked": out.Unmarked}}, nil
 		})
 		if err != nil {
 			return nil, err
@@ -426,8 +426,18 @@ func placeWords(i *model.RackCheckItem) string {
 
 // foundWords is what a check found, for the audit log.
 func foundWords(c *model.RackCheck) string {
-	if c.Missing+c.Different+c.Added == 0 {
-		return "all as recorded"
+	var words string
+	switch {
+	case c.Missing+c.Different+c.Added > 0:
+		words = fmt.Sprintf("%d missing, %d different, %d not on record", c.Missing, c.Different, c.Added)
+	case c.Unmarked > 0:
+		// What it did not look at is not said to be as recorded.
+		words = "nothing found"
+	default:
+		words = "all as recorded"
 	}
-	return fmt.Sprintf("%d missing, %d different, %d not on record", c.Missing, c.Different, c.Added)
+	if c.Unmarked > 0 {
+		words += fmt.Sprintf("; partial, %d not checked", c.Unmarked)
+	}
+	return words
 }

@@ -12,7 +12,7 @@ func checkTools() []*tool {
 			"Lists checks of racks done at the racks: those being done first, then the last ended first, each with what it found that is not as recorded.",
 			reads, viewer, listRackChecks),
 		define("racks_checked", "When racks were last checked",
-			"Lists each rack with when it was last checked at the rack, by whom, how many findings that check had, and whether it is past the days of the setting health.rack_check_days.",
+			"Lists each rack with when it was last checked at the rack with every device marked, by whom, how many findings that check had, and whether it is past the days of the setting health.rack_check_days; partial is a later check that left devices not marked, which does not count.",
 			reads, viewer, racksChecked),
 		define("get_rack_check", "Get a check of a rack",
 			"Gets a check with every mark, top to bottom, and while it is open the devices of the rack still to mark.",
@@ -30,7 +30,7 @@ func checkTools() []*tool {
 			"Takes a mark of an open check back, by its id from get_rack_check: the device is to mark again, or one added is not there after all.",
 			destroys, operator, unmarkRackDevice),
 		define("end_rack_check", "End a check",
-			"Ends a check, which keeps who ended it, when and what it found. rest marks the devices not marked yet as there as recorded; without it a check with devices not marked is not ended.",
+			"Ends a check, which keeps who ended it, when and what it found. rest as_recorded marks the devices not marked yet as there as recorded, and rest leave leaves them not marked, which makes the check partial; without rest a check with devices not marked is not ended.",
 			0, operator, endRackCheck),
 		define("delete_rack_check", "Delete a check being done",
 			"Deletes a check that is being done, with its marks. One that was ended is the record of what was found, and stays.",
@@ -49,6 +49,7 @@ type checkRow struct {
 	StartedBy  string    `json:"started_by"`
 	EndedAt    *string   `json:"ended_at"`
 	EndedBy    string    `json:"ended_by"`
+	Unmarked   int64     `json:"unmarked"`
 	AsRecorded int64     `json:"as_recorded"`
 	Missing    int64     `json:"missing"`
 	Different  int64     `json:"different"`
@@ -124,6 +125,13 @@ func racksChecked(ctx context.Context, c *call, in *racksCheckedInput) (any, err
 		Open     int64   `json:"open"`
 		Checking *int64  `json:"checking"`
 		Overdue  bool    `json:"overdue"`
+		// A check ended later with devices not marked: not the rack's last check, but said.
+		Partial *struct {
+			CheckID  int64  `json:"check_id"`
+			EndedAt  string `json:"ended_at"`
+			EndedBy  string `json:"ended_by"`
+			Unmarked int64  `json:"unmarked"`
+		} `json:"partial,omitempty"`
 	}
 	var page paged[checked]
 	if err := c.get(ctx, "/rack-checks/racks", nil, &page); err != nil {
@@ -250,14 +258,14 @@ func unmarkRackDevice(ctx context.Context, c *call, in *rackMarkInput) (any, err
 }
 
 type endRackCheckInput struct {
-	Check int64 `json:"check" minimum:"1" doc:"The check's id."`
-	Rest  bool  `json:"rest,omitempty" doc:"Mark the devices not marked yet as there as recorded."`
+	Check int64  `json:"check" minimum:"1" doc:"The check's id."`
+	Rest  string `json:"rest,omitempty" enum:"as_recorded,leave" doc:"What becomes of the devices not marked yet: as_recorded marks them as there as recorded; leave leaves them not marked, and the check is partial: it does not count as the rack checked."`
 }
 
 func endRackCheck(ctx context.Context, c *call, in *endRackCheckInput) (any, error) {
 	body := map[string]any{}
-	if in.Rest {
-		body["rest"] = "as_recorded"
+	if in.Rest != "" {
+		body["rest"] = in.Rest
 	}
 	var out checkRow
 	if err := c.post(ctx, byID("/rack-checks", in.Check, "/end"), body, &out); err != nil {

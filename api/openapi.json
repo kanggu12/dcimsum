@@ -1744,9 +1744,10 @@
         "additionalProperties": false,
         "properties": {
           "rest": {
-            "description": "as_recorded marks the devices not marked yet as there as recorded. Left out, a check with devices not marked is not ended: the answer is unmarked, with them in current.",
+            "description": "as_recorded marks the devices not marked yet as there as recorded. leave ends it with them not marked: the check is partial, keeps how many in unmarked, and does not count as the rack checked. Left out, a check with devices not marked is not ended: the answer is unmarked, with them in current.",
             "enum": [
               "as_recorded",
+              "leave",
               ""
             ],
             "type": "string"
@@ -1866,6 +1867,34 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CheckPartial": {
+        "additionalProperties": false,
+        "properties": {
+          "check_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ended_by": {
+            "type": "string"
+          },
+          "unmarked": {
+            "description": "How many devices of the rack it left not marked.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check_id",
+          "ended_at",
+          "ended_by",
+          "unmarked"
         ],
         "type": "object"
       },
@@ -13571,6 +13600,11 @@
               "null"
             ]
           },
+          "unmarked": {
+            "description": "How many devices of the rack it left not marked when it was ended (rest leave). A check with any is partial: it does not count as the rack checked.",
+            "format": "int64",
+            "type": "integer"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -13586,6 +13620,7 @@
           "started_by",
           "ended_at",
           "ended_by",
+          "unmarked",
           "as_recorded",
           "missing",
           "different",
@@ -13722,6 +13757,7 @@
         "additionalProperties": false,
         "properties": {
           "check_id": {
+            "description": "Its last check that was ended with every device of the rack marked; null when none was.",
             "format": "int64",
             "type": [
               "integer",
@@ -13737,6 +13773,7 @@
             ]
           },
           "ended_at": {
+            "description": "When that check was ended: the rack's last check, which health.rack_check_days counts from.",
             "format": "date-time",
             "type": "string"
           },
@@ -13755,6 +13792,10 @@
             "description": "Not checked within health.rack_check_days; always false while that is 0.",
             "type": "boolean"
           },
+          "partial": {
+            "$ref": "#/components/schemas/CheckPartial",
+            "description": "Its last check that was ended with devices not marked, when that is later than check_id; null when there is none."
+          },
           "rack_id": {
             "format": "int64",
             "type": "integer"
@@ -13769,6 +13810,7 @@
           "check_id",
           "ended_at",
           "ended_by",
+          "partial",
           "found",
           "open",
           "checking",

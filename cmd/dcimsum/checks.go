@@ -30,8 +30,11 @@ const checksUsage = `Usage:
   dcimsum checks found ID [--u N] [--height N] [--model TEXT] [--serial TEXT] [--note TEXT]
                                         add a device that is there and not on record
   dcimsum checks unmark ID N            take mark N back (the numbers of dcimsum checks show)
-  dcimsum checks end ID [--rest]        end it; --rest marks the devices not marked yet as there
-                                        as recorded
+  dcimsum checks end ID [--rest as_recorded|leave]
+                                        end it; with devices not marked yet, --rest as_recorded
+                                        marks them as there as recorded, and --rest leave leaves
+                                        them not marked: the check is partial, and does not count
+                                        as the rack checked
   dcimsum checks delete ID              delete a check that is being done
   dcimsum checks settle ID N serial|added|left [--device NAME]
                                         settle finding N of an ended check: serial puts the serial
@@ -49,6 +52,7 @@ type rackCheck struct {
 	CreatedAt  string      `json:"created_at"`
 	EndedAt    *string     `json:"ended_at"`
 	EndedBy    string      `json:"ended_by"`
+	Unmarked   int64       `json:"unmarked"`
 	AsRecorded int64       `json:"as_recorded"`
 	Missing    int64       `json:"missing"`
 	Different  int64       `json:"different"`
@@ -91,11 +95,8 @@ func unit(u *int64) string {
 	return "U" + strconv.FormatInt(*u, 10)
 }
 
-// found is what a check found, in a few words.
+// found is what a check found, in a few words, and how many devices a partial one did not check.
 func (c rackCheck) found() string {
-	if c.Missing+c.Different+c.Added == 0 {
-		return "all as recorded"
-	}
 	var out []string
 	for _, n := range []struct {
 		n    int64
@@ -104,6 +105,17 @@ func (c rackCheck) found() string {
 		if n.n > 0 {
 			out = append(out, fmt.Sprintf("%d %s", n.n, n.what))
 		}
+	}
+	switch {
+	case len(out) > 0:
+	case c.Unmarked > 0:
+		// What it did not look at is not said to be as recorded.
+		out = append(out, "nothing found")
+	default:
+		out = append(out, "all as recorded")
+	}
+	if c.Unmarked > 0 {
+		out = append(out, fmt.Sprintf("partial: %d not checked", c.Unmarked))
 	}
 	return strings.Join(out, ", ")
 }
@@ -220,6 +232,10 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 			Open     int64   `json:"open"`
 			Checking *int64  `json:"checking"`
 			Overdue  bool    `json:"overdue"`
+			Partial  *struct {
+				EndedAt  string `json:"ended_at"`
+				Unmarked int64  `json:"unmarked"`
+			} `json:"partial"`
 		}
 		list, raw, err := listOf[checked](c, "/rack-checks/racks")
 		if err != nil {
@@ -241,6 +257,14 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 				state = "being checked"
 			case r.Overdue:
 				state = "overdue"
+			}
+			// A partial check since the last whole one is said, and is not the last check.
+			if r.Partial != nil && r.Checking == nil {
+				part := fmt.Sprintf("partly checked %s, %d not checked", when(r.Partial.EndedAt), r.Partial.Unmarked)
+				if state != "" {
+					part = state + "; " + part
+				}
+				state = part
 			}
 			found := ""
 			if r.EndedAt != nil {
@@ -434,7 +458,7 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "Settled %d (%s): %s.\n", out.ID, visible(cmpName(&out)), out.settled())
 		return nil
 	case "end":
-		restAs := l.Bool("rest", false, "mark the devices not marked yet as there as recorded")
+		restAs := l.String("rest", "", "as_recorded marks the devices not marked yet as there as recorded; leave leaves them not marked")
 		words, err := parseFlags(l.FlagSet, rest)
 		if err != nil {
 			return err
@@ -443,19 +467,23 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
+		// Told here, before anything is asked of the server.
+		if *restAs != "" && *restAs != "as_recorded" && *restAs != "leave" {
+			return fmt.Errorf("--rest is as_recorded or leave, not %q", *restAs)
+		}
 		c, err := loadClient()
 		if err != nil {
 			return err
 		}
 		body := map[string]any{}
-		if *restAs {
-			body["rest"] = "as_recorded"
+		if *restAs != "" {
+			body["rest"] = *restAs
 		}
 		var k rackCheck
 		if _, err := c.do(http.MethodPost, "/rack-checks/"+id+"/end", body, &k); err != nil {
 			var p *apiError
 			if errors.As(err, &p) && p.Code == "unmarked" {
-				return errors.New(visible(p.Detail) + " (--rest marks them as there as recorded)")
+				return errors.New(visible(p.Detail) + " (--rest as_recorded marks them as there as recorded, --rest leave leaves them not marked)")
 			}
 			return err
 		}

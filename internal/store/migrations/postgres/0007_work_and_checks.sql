@@ -55,6 +55,7 @@ CREATE TABLE rack_checks (
   started_by TEXT COLLATE "C" NOT NULL DEFAULT '',
   ended_at BIGINT,
   ended_by TEXT COLLATE "C" NOT NULL DEFAULT '',
+  unmarked BIGINT NOT NULL DEFAULT 0,
   version BIGINT NOT NULL DEFAULT 1,
   created_at BIGINT NOT NULL,
   updated_at BIGINT NOT NULL,

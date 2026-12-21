@@ -38,14 +38,14 @@ type CheckFilter struct {
 }
 
 // checkColumns are what a check is read as, with the name of its rack.
-const checkColumns = "c.id, c.version, c.created_at, c.updated_at, c.rack_id, r.name, c.started_by, c.ended_at, c.ended_by"
+const checkColumns = "c.id, c.version, c.created_at, c.updated_at, c.rack_id, r.name, c.started_by, c.ended_at, c.ended_by, c.unmarked"
 
 // scanChecks reads checks as checkColumns has them.
 func scanChecks(rows *sql.Rows) ([]model.RackCheck, error) {
 	out := []model.RackCheck{}
 	for rows.Next() {
 		var c model.RackCheck
-		if err := rows.Scan(&c.ID, &c.Version, &c.CreatedAt, &c.UpdatedAt, &c.RackID, &c.RackName, &c.StartedBy, &c.EndedAt, &c.EndedBy); err != nil {
+		if err := rows.Scan(&c.ID, &c.Version, &c.CreatedAt, &c.UpdatedAt, &c.RackID, &c.RackName, &c.StartedBy, &c.EndedAt, &c.EndedBy, &c.Unmarked); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -435,8 +435,9 @@ func (s *Store) DeleteCheckItem(ctx context.Context, tx *sql.Tx, check, id, vers
 }
 
 // EndCheck ends a check. The devices of the rack it did not mark are refused as an
-// *UnmarkedError, or with rest "as_recorded" are marked as there as recorded first: a person who
-// went through the rack and found nothing else says so once.
+// *UnmarkedError; with rest "as_recorded" they are marked as there as recorded first, as a person
+// who went through the rack and found nothing else says so once; with rest "leave" they stay not
+// marked, and the check is partial: it keeps how many, and does not count as the rack checked.
 func (s *Store) EndCheck(ctx context.Context, tx *sql.Tx, check int64, rest, by string) error {
 	rack, err := openCheck(ctx, tx, check)
 	if err != nil {
@@ -446,17 +447,25 @@ func (s *Store) EndCheck(ctx context.Context, tx *sql.Tx, check int64, rest, by 
 	if err != nil {
 		return err
 	}
-	if len(left) > 0 && rest != "as_recorded" {
+	now := model.Now()
+	// How many are left not marked: none, unless they are left so.
+	var leftOut int
+	switch {
+	case len(left) == 0:
+	case rest == "as_recorded":
+		for _, d := range left {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO rack_check_items (rack_check_id, device_id, verdict, name, position_u, height_u, marked_by, version, created_at, updated_at)
+				VALUES (?, ?, 'as_recorded', ?, ?, ?, ?, 1, ?, ?)`, check, d.ID, d.Name, d.PositionU, d.HeightU, by, now, now); err != nil {
+				return mapError(err)
+			}
+		}
+	case rest == "leave":
+		leftOut = len(left)
+	default:
 		return &UnmarkedError{Devices: left}
 	}
-	now := model.Now()
-	for _, d := range left {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO rack_check_items (rack_check_id, device_id, verdict, name, position_u, height_u, marked_by, version, created_at, updated_at)
-			VALUES (?, ?, 'as_recorded', ?, ?, ?, ?, 1, ?, ?)`, check, d.ID, d.Name, d.PositionU, d.HeightU, by, now, now); err != nil {
-			return mapError(err)
-		}
-	}
-	_, err = tx.ExecContext(ctx, "UPDATE rack_checks SET open_rack = NULL, ended_at = ?, ended_by = ?, version = version + 1, updated_at = ? WHERE id = ?", now, by, now, check)
+	_, err = tx.ExecContext(ctx, "UPDATE rack_checks SET open_rack = NULL, ended_at = ?, ended_by = ?, unmarked = ?, version = version + 1, updated_at = ? WHERE id = ?",
+		now, by, leftOut, now, check)
 	return err
 }
 
@@ -524,7 +533,9 @@ func (s *Store) SettleItem(ctx context.Context, tx *sql.Tx, check, id, version i
 }
 
 // RacksChecked is when each rack was last checked (of one rack, with rack not 0), and whether that
-// is longer ago than days allow (0: never).
+// is longer ago than days allow (0: never). Only a check that marked every device of the rack
+// counts: a partial one that came after it is given beside it, and leaves the rack as due as it
+// was.
 func (s *Store) RacksChecked(ctx context.Context, q querier, rack int64, days int) ([]model.RackChecked, error) {
 	only, args := "", []any{}
 	if rack != 0 {
@@ -534,7 +545,8 @@ func (s *Store) RacksChecked(ctx context.Context, q querier, rack int64, days in
 		(SELECT count(*) FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded'),
 		(SELECT count(*) FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded' AND x.settled_at IS NULL),
 		(SELECT o.id FROM rack_checks o WHERE o.open_rack = r.id)
-		FROM racks r LEFT JOIN rack_checks c ON c.id = (SELECT l.id FROM rack_checks l WHERE l.rack_id = r.id AND l.ended_at IS NOT NULL ORDER BY l.ended_at DESC, l.id DESC LIMIT 1)`+only+`
+		FROM racks r LEFT JOIN rack_checks c ON c.id = (SELECT l.id FROM rack_checks l WHERE l.rack_id = r.id AND l.ended_at IS NOT NULL AND l.unmarked = 0
+			ORDER BY l.ended_at DESC, l.id DESC LIMIT 1)`+only+`
 		ORDER BY r.name, r.id`, args...)
 	if err != nil {
 		return nil, err
@@ -550,7 +562,35 @@ func (s *Store) RacksChecked(ctx context.Context, q querier, rack int64, days in
 		r.Overdue = days > 0 && (r.EndedAt == nil || *r.EndedAt < since)
 		out = append(out, r)
 	}
-	return out, closeRows(rows)
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The last partial check of each rack, given where it is later than the last whole one.
+	rows, err = q.QueryContext(ctx, `SELECT r.id, p.id, p.ended_at, p.ended_by, p.unmarked FROM racks r
+		JOIN rack_checks p ON p.id = (SELECT l.id FROM rack_checks l WHERE l.rack_id = r.id AND l.ended_at IS NOT NULL AND l.unmarked > 0
+			ORDER BY l.ended_at DESC, l.id DESC LIMIT 1)`+only, args...)
+	if err != nil {
+		return nil, err
+	}
+	partial := map[int64]*model.CheckPartial{}
+	for rows.Next() {
+		var id int64
+		var p model.CheckPartial
+		if err := rows.Scan(&id, &p.CheckID, &p.EndedAt, &p.EndedBy, &p.Unmarked); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		partial[id] = &p
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if p := partial[out[i].RackID]; p != nil && (out[i].EndedAt == nil || p.EndedAt > *out[i].EndedAt) {
+			out[i].Partial = p
+		}
+	}
+	return out, nil
 }
 
 // RecheckOverdue opens a fault of each rack not checked within days (check.overdue), keeps the

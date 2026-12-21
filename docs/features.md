@@ -97,9 +97,11 @@ unlike the others of its model.
 
 A rack is checked on a phone, opened from the QR code on its door, from the top unit down: each device is as recorded,
 missing or different, with the serial on its label, a note and a photo, and a device that is not on record is added.
-Two people can check one rack together. What was found waits on the drift page until the serial is taken into the
-record, the device found is added, or it is left as it is. The racks list says when each was last checked and sorts by
-it, and a setting makes a rack that was not checked in so many days a warning of the rack.
+Two people can check one rack together. A check ended early leaves the devices nobody looked at not marked, or marks
+them as recorded when the person says so. One that leaves any is partial: it says how many, and does not count as the
+rack checked. What was found waits on the drift page until the serial is taken into the record, the device found is
+added, or it is left as it is. The racks list says when each was last checked and sorts by it, and a setting makes a
+rack that was not checked in so many days a warning of the rack.
 
 ### Work at the racks
 

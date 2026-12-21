@@ -194,7 +194,7 @@ func TestTools(t *testing.T) {
 	found := in(t, text, "id")
 	do("unmark_rack_device", obj{"check": check, "mark": found}, `"taken_back"`)
 	l.fails(operator, "end_rack_check", obj{"check": check}, "not marked")
-	text = do("end_rack_check", obj{"check": check, "rest": true}, `"ended_by":"the.operator (token test)"`, `"missing":1`)
+	text = do("end_rack_check", obj{"check": check, "rest": "as_recorded"}, `"ended_by":"the.operator (token test)"`, `"missing":1`, `"unmarked":0`)
 	missing := in(t, text, "findings", 0, "id")
 	do("settle_rack_finding", obj{"check": check, "mark": missing, "how": "left"}, `"settled_how":"left"`)
 	l.fails(operator, "delete_rack_check", obj{"check": check}, "was ended")
@@ -202,6 +202,10 @@ func TestTools(t *testing.T) {
 	// One begun at the wrong rack goes.
 	text = do("start_rack_check", obj{"rack": "A01"}, `"rack_name":"A01"`)
 	do("delete_rack_check", obj{"check": in(t, text, "id")}, `"deleted"`)
+	// One ended early leaves the rest not marked: partial, and said so beside the rack's last check.
+	text = do("start_rack_check", obj{"rack": "A02"}, `"rack_name":"A02"`)
+	do("end_rack_check", obj{"check": in(t, text, "id"), "rest": "leave"}, `"ended_by":"the.operator (token test)"`)
+	do("racks_checked", nil, `"partial":{"check_id":`)
 
 	got := make(chan bool, 1)
 	in1 := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { got <- true }))

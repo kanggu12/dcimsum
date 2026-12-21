@@ -27,9 +27,16 @@ func TestCheckCommands(t *testing.T) {
 	wantError(t, []string{"checks", "mark", "4", "gpu05", "missing"}, "not in the rack of the check")
 	want(t, []string{"checks", "found", "4", "--u", "40", "--model", "R760"}, "U40, not on record")
 	want(t, []string{"checks", "show", "4"}, "Check 4 of A02 (being done", "cn011", "missing, empty rails", "not marked")
-	wantError(t, []string{"checks", "end", "4"}, "--rest")
-	want(t, []string{"checks", "end", "4", "--rest"}, "Ended check 4 of A02: 1 missing, 1 different, 1 not on record.")
+	wantError(t, []string{"checks", "end", "4"}, "--rest leave")
+	wantError(t, []string{"checks", "end", "4", "--rest", "all"}, "as_recorded or leave")
+	want(t, []string{"checks", "end", "4", "--rest", "as_recorded"}, "Ended check 4 of A02: 1 missing, 1 different, 1 not on record.")
 	wantError(t, []string{"checks", "delete", "4"}, "was ended")
+
+	// One ended early leaves the rest not marked: partial, and not the rack's last check.
+	want(t, []string{"checks", "start", "A03"}, "Check 5 of A03:")
+	want(t, []string{"checks", "end", "5", "--rest", "leave"}, "Ended check 5 of A03: nothing found, partial: ")
+	want(t, []string{"checks", "racks"}, "partly checked")
+	want(t, []string{"checks", "list", "--rack", "A03"}, "partial: ")
 
 	// The example's finding: the serial read goes into gpu05's record.
 	var item string

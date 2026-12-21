@@ -66,7 +66,9 @@ CREATE INDEX work_steps_cable ON work_steps (cable_id) WHERE cable_id IS NOT NUL
 -- A check of a rack at the rack itself: someone went through it with a phone from its top unit to
 -- its bottom and said of each device on record whether it is there as recorded, missing, or there
 -- but different, and added what is there and not on record. It is open while it is walked, by one
--- person or more, and done once ended; ended_at and ended_by say when and by whom.
+-- person or more, and done once ended; ended_at and ended_by say when and by whom. unmarked is how
+-- many devices of the rack it left not marked when it was ended early: such a check is partial,
+-- and does not count as the rack checked.
 CREATE TABLE rack_checks (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   rack_id    INTEGER NOT NULL REFERENCES racks (id) ON DELETE CASCADE,
@@ -76,6 +78,7 @@ CREATE TABLE rack_checks (
   started_by TEXT    NOT NULL DEFAULT '',
   ended_at   INTEGER,
   ended_by   TEXT    NOT NULL DEFAULT '',
+  unmarked   INTEGER NOT NULL DEFAULT 0,
   version    INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,

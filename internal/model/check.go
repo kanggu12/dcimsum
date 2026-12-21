@@ -18,6 +18,8 @@ type RackCheck struct {
 	// EndedAt is when it was ended, null while it is open.
 	EndedAt *Millis `db:"ended_at" json:"ended_at" doc:"When it was ended; null while it is being done."`
 	EndedBy string  `db:"ended_by" json:"ended_by"`
+	// Unmarked is how many devices of the rack were left not marked when it was ended early.
+	Unmarked int64 `db:"unmarked" json:"unmarked" doc:"How many devices of the rack it left not marked when it was ended (rest leave). A check with any is partial: it does not count as the rack checked."`
 	// Counts of what it found, for a list.
 	AsRecorded int64 `db:"-" json:"as_recorded" doc:"Devices that are there as recorded."`
 	Missing    int64 `db:"-" json:"missing" doc:"Devices on record that are not there."`
@@ -93,10 +95,14 @@ type CheckDevice struct {
 type RackChecked struct {
 	RackID   int64  `json:"rack_id"`
 	RackName string `json:"rack_name"`
-	// CheckID and EndedAt are those of its last check that was ended; null when it was never checked.
-	CheckID *int64  `json:"check_id"`
-	EndedAt *Millis `json:"ended_at"`
+	// CheckID and EndedAt are those of its last check that was ended with every device marked; null
+	// when it was never checked so.
+	CheckID *int64  `json:"check_id" doc:"Its last check that was ended with every device of the rack marked; null when none was."`
+	EndedAt *Millis `json:"ended_at" doc:"When that check was ended: the rack's last check, which health.rack_check_days counts from."`
 	EndedBy string  `json:"ended_by"`
+	// Partial is a check ended later with devices of the rack not marked: shown as one, and not
+	// counted as the rack checked.
+	Partial *CheckPartial `json:"partial" doc:"Its last check that was ended with devices not marked, when that is later than check_id; null when there is none."`
 	// Found counts what that check found that is not as recorded, and Open what of that is not settled.
 	Found int64 `json:"found"`
 	Open  int64 `json:"open"`
@@ -104,4 +110,12 @@ type RackChecked struct {
 	Checking *int64 `json:"checking" doc:"The id of a check of it that is being done now; null when none is."`
 	// Overdue says it was not checked within the days the setting health.rack_check_days allows.
 	Overdue bool `json:"overdue" doc:"Not checked within health.rack_check_days; always false while that is 0."`
+}
+
+// CheckPartial is a check of a rack that was ended with devices of the rack not marked.
+type CheckPartial struct {
+	CheckID  int64  `json:"check_id"`
+	EndedAt  Millis `json:"ended_at"`
+	EndedBy  string `json:"ended_by"`
+	Unmarked int64  `json:"unmarked" doc:"How many devices of the rack it left not marked."`
 }

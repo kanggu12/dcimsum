@@ -233,10 +233,27 @@ func TestRackCheckOverdue(t *testing.T) {
 	if h := a.do("GET", "/overview", nil).want(t, 200).body["health"].(map[string]any); h["warning"] != 0.0 {
 		t.Fatalf("overview: %v", h)
 	}
+	// A check ended early with its devices not marked is partial: the rack stays due, and the
+	// partial check is given beside the last whole one.
+	part := a.do("POST", "/rack-checks", map[string]any{"rack_id": 1}).want(t, 201).body["id"]
+	if b := a.do("POST", fmt.Sprintf("/rack-checks/%v/end", part), map[string]any{"rest": "leave"}).want(t, 200).body; b["unmarked"] != 3.0 || b["as_recorded"] != 0.0 {
+		t.Fatalf("ended early: %v", b)
+	}
+	if n := a.do("GET", "/issues?code=check.overdue", nil).want(t, 200).body["total"]; n != 2.0 {
+		t.Fatalf("overdue after a partial check of A01: %v", n)
+	}
+	a01 := a.do("GET", "/rack-checks/racks?rack=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+	if p, _ := a01["partial"].(map[string]any); a01["ended_at"] != nil || a01["overdue"] != true || p == nil || p["unmarked"] != 3.0 || p["check_id"] != part {
+		t.Fatalf("A01 after a partial check: %v", a01)
+	}
 	id := a.do("POST", "/rack-checks", map[string]any{"rack_id": 1}).want(t, 201).body["id"]
 	a.do("POST", fmt.Sprintf("/rack-checks/%v/end", id), map[string]any{"rest": "as_recorded"}).want(t, 200)
 	if n := a.do("GET", "/issues?code=check.overdue", nil).want(t, 200).body["total"]; n != 1.0 {
 		t.Fatalf("overdue after A01 was checked: %v", n)
+	}
+	// The whole check is later than the partial one, which is then not said.
+	if a01 := a.do("GET", "/rack-checks/racks?rack=1", nil).want(t, 200).body["items"].([]any)[0].(map[string]any); a01["check_id"] != id || a01["partial"] != nil {
+		t.Fatalf("A01 after a whole check: %v", a01)
 	}
 	set(0)
 	if n := a.do("GET", "/issues?code=check.overdue", nil).want(t, 200).body["total"]; n != 0.0 {
