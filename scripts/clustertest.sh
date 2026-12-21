@@ -130,6 +130,8 @@ kubernetes() {
   printf 'kind: Cluster\napiVersion: kind.x-k8s.io/v1alpha4\nnodes: [{role: control-plane}, {role: worker}, {role: worker}]\n' >"$tmp/kind.yaml"
   export KUBECONFIG="$tmp/kubeconfig"
   kind create cluster --name "$p" --config "$tmp/kind.yaml" --wait 120s -q
+  # kind waits for the control plane alone; a busy machine has the workers ready some seconds later.
+  kubectl wait --for=condition=Ready nodes --all --timeout=180s >/dev/null
   # The rights of the docs, as they are there.
   awk '/^# dcimsum-reader.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/install.md | kubectl apply -f - >/dev/null
   secret() { kubectl -n kube-system get secret dcimsum-reader -o jsonpath="{.data.$1}"; }
