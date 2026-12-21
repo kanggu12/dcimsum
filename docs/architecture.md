@@ -139,10 +139,11 @@ Each of these times is a setting.
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
-- **The secrets of clusters and NetBoxes** are sealed in the same way, and go only to the address they were given for:
-  with another one they have to be given again.
-- **Addresses people type in** (a webhook, an identity provider, a cluster, a NetBox) cannot be link-local ones, such as a cloud's
-  metadata service, nor this machine itself unless the server is started with `--allow-this-host`.
+- **The secrets of clusters, NetBoxes and openDCIMs** are sealed in the same way, and go only to the address,
+  certificate authority and check of the certificate they were given for: with another one they have to be given again.
+- **Addresses people type in** (a webhook, an identity provider, a cluster, a NetBox, an openDCIM) cannot be link-local
+  ones, such as a cloud's metadata service, nor this machine itself unless the server is started with
+  `--allow-this-host`.
 - **The first admin** is made with a setup code that only the server's own output and data folder have.
 
 [Security](../.github/SECURITY.md) says what counts as a vulnerability and how to report one.
