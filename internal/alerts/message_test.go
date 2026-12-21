@@ -95,8 +95,8 @@ func TestOneFaultInWords(t *testing.T) {
 	one.Subject, one.Value, one.Detail = "pdu-a", ptr(2.0), "pdu"
 	m = Message{Event: "issues", Site: "Lab", OpenedCount: 2, Opened: []Fault{over, one}}
 	for lang, want := range map[string][]string{
-		"en": {"Over rating if a feed fails, pdu-b 120% when UPS-A fails", "Power not redundant, pdu-a all 2 cords through it"},
-		"ko": {"한쪽 전원 장애 시 정격 초과, pdu-b UPS-A 장애 시 120%", "전원 이중화 안 됨, pdu-a 전원선 2개 모두 이곳을 거침"},
+		"en": {"Over rating if a feed fails, pdu-b 120% when UPS-A fails", "Power not redundant, pdu-a all 2 power cables through it"},
+		"ko": {"한쪽 전원 장애 시 정격 초과, pdu-b UPS-A 장애 시 120%", "전원 이중화 안 됨, pdu-a 전원 케이블 2개 모두 이곳을 거침"},
 	} {
 		words := m.words(lang, time.UTC)
 		got := words.plainText()

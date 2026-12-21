@@ -183,7 +183,12 @@ func chainShow(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if v.OneSource > 0 {
-		fmt.Fprintf(stdout, "\n%d devices have all their cords through one part (dcimsum issues power.single_source).\n", v.OneSource)
+		// The page's word is power cable, and one device is said as one.
+		if v.OneSource == 1 {
+			fmt.Fprintln(stdout, "\n1 device has all its power cables through one part (dcimsum issues power.single_source).")
+		} else {
+			fmt.Fprintf(stdout, "\n%d devices have all their power cables through one part (dcimsum issues power.single_source).\n", v.OneSource)
+		}
 	}
 	if v.Unplugged > 0 {
 		fmt.Fprintf(stdout, "\n%d PDUs are on no circuit (dcimsum power-chain plug).\n", v.Unplugged)
@@ -320,7 +325,7 @@ func chainFeeds(args []string, stdout, stderr io.Writer) error {
 		return printJSON(stdout, v)
 	}
 	if len(v.Cords) == 0 {
-		fmt.Fprintf(stdout, "%s has no power cords on record.\n", visible(devices[0].Name))
+		fmt.Fprintf(stdout, "%s has no power cables on record.\n", visible(devices[0].Name))
 		return nil
 	}
 	name := func(r *model.PowerRef) string {
@@ -338,7 +343,7 @@ func chainFeeds(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if v.Shared != nil {
-		fmt.Fprintf(stdout, "\nAll of its cords come through the %s %s.\n", v.Shared.Level, visible(v.Shared.Name))
+		fmt.Fprintf(stdout, "\nAll of its power cables come through the %s %s.\n", v.Shared.Level, visible(v.Shared.Name))
 	}
 	return nil
 }

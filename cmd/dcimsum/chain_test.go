@@ -31,7 +31,7 @@ func TestPowerChainCommands(t *testing.T) {
 	}
 	// The example's chain, each part under the one above it.
 	out := ok("power-chain")
-	for _, want := range []string{"UPS-A", "  PP-A1", "    A1-02", "      pdu-a02-a", "A01", "1 devices have all their cords through one part"} {
+	for _, want := range []string{"UPS-A", "  PP-A1", "    A1-02", "      pdu-a02-a", "A01", "1 device has all its power cables through one part"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%q not in\n%s", want, out)
 		}
@@ -47,7 +47,7 @@ func TestPowerChainCommands(t *testing.T) {
 	if json.Unmarshal([]byte(ok("power-chain", "--rack", "A01", "--json")), &chain) != nil || len(chain.Nodes) != 8 {
 		t.Fatalf("%+v", chain)
 	}
-	if out := ok("power-chain", "feeds", "cn020"); !strings.Contains(out, "PSU2") || !strings.Contains(out, "All of its cords come through the pdu pdu-a02-a") {
+	if out := ok("power-chain", "feeds", "cn020"); !strings.Contains(out, "PSU2") || !strings.Contains(out, "All of its power cables come through the pdu pdu-a02-a") {
 		t.Fatalf("%s", out)
 	}
 	if out := ok("power-chain", "fail", "source", "UPS-A"); !strings.Contains(out, "dark 1, left on one way 65") || !strings.Contains(out, "cn020") || !strings.Contains(out, "1 of 2") {
@@ -66,7 +66,7 @@ func TestPowerChainCommands(t *testing.T) {
 	refused("amps", "power-chain", "add", "circuit", "PP-C1/C1-02", "--volts", "230")
 	ok("power-chain", "set", "circuit", "C1-01", "--amps", "20", "--name", "C1-1")
 	ok("power-chain", "plug", "pdu-a03-a", "C1-1")
-	if out := ok("power-chain", "feeds", "pdu-a03-a"); !strings.Contains(out, "no power cords") {
+	if out := ok("power-chain", "feeds", "pdu-a03-a"); !strings.Contains(out, "no power cables") {
 		t.Fatalf("%s", out)
 	}
 	if out := ok("power-chain", "--room", "Hall B"); !strings.Contains(out, "C1-1") || !strings.Contains(out, "pdu-a03-a") || !strings.Contains(out, "4.6") {

@@ -47,7 +47,7 @@ describe("faults in words", () => {
     expect(faultLine(t, "en", fault({ code: "power_off" }))).toBe(words["issue.power_off"]);
     // The faults of the chain of power name the part, and the one whose failure would put it over.
     expect(faultLine(t, "en", fault({ code: "power.failover_over", subject: "pdu-b", value: 120, unit: "percent", detail: "UPS-A" }))).toBe(`${words["issue.power.failover_over"]}: pdu-b 120% when UPS-A fails`);
-    expect(faultLine(t, "en", fault({ code: "power.single_source", subject: "pdu-a", value: 2, detail: "pdu" }))).toBe(`${words["issue.power.single_source"]}: pdu-a all 2 cords through it`);
+    expect(faultLine(t, "en", fault({ code: "power.single_source", subject: "pdu-a", value: 2, detail: "pdu" }))).toBe(`${words["issue.power.single_source"]}: pdu-a all 2 power cables through it`);
     expect(issuePath(7, fault({ code: "power.single_source", subject: "pdu-a" }))).toBe("/devices/7/hardware#feeds");
     // A UPS says how long it has left on its battery, and how full that is.
     expect(faultLine(t, "en", fault({ code: "power.on_battery", value: 1080, unit: "seconds" }))).toBe(`${words["issue.power.on_battery"]}: 18 min left`);

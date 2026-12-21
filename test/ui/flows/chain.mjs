@@ -95,7 +95,7 @@ export default async function (t) {
     await row(page, "UPS-A").getByRole("button", { name: "What if UPS-A fails" }).click();
     const pane = page.locator("main section", { hasText: "If Source UPS-A fails" });
     await pane.waitFor();
-    await t.check("chain: a failure of a source says what goes dark and what is left on one way", await waitFor(() => pane.getByText("1 go dark, 1 left on one way").isVisible()), await pane.innerText());
+    await t.check("chain: a failure of a source says what goes dark and what is down to one feed", await waitFor(() => pane.getByText("1 go dark, 1 down to one feed").isVisible()), await pane.innerText());
     await t.check("chain: the failure is in the address", page.url().includes(`fail=source%3A${upsA.id}`) || page.url().includes(`fail=source:${upsA.id}`), page.url());
     const dark = pane.locator("svg g.cabinet rect").filter({ has: page.locator("xpath=self::*[contains(@style,'bad-dot')]") });
     await t.check("chain: the rack is marked on the plan of its room", await waitFor(async () => (await pane.locator("svg g.cabinet").count()) === 1 && (await pane.locator("svg g.cabinet rect[style*='bad-dot']").count()) === 1), `${await dark.count()}`);
@@ -108,7 +108,7 @@ export default async function (t) {
     await page.goto(`${t.base}/devices/${pduA.id}`);
     await t.check("chain: the PDU's page names its circuit, panel and source", await waitFor(() => page.getByRole("link", { name: "A-1, PP-A, UPS-A (A)" }).isVisible()));
     await page.goto(`${t.base}/devices/${lone.id}/hardware#feeds`);
-    await t.check("chain: the device's feeds say that every cord comes through one PDU", await waitFor(() => page.locator("#feeds").getByText("All of its cords come through the PDU pdu-a.").isVisible()));
+    await t.check("chain: the device's feeds say that every power cable comes through one PDU", await waitFor(() => page.locator("#feeds").getByText("All of its power cables come through the PDU pdu-a.").isVisible()));
   });
 
   await t.step("a viewer", async () => {
@@ -116,7 +116,7 @@ export default async function (t) {
     await row(page, "UPS-A").waitFor();
     await t.check("chain: a viewer has no button to change the chain", (await page.getByRole("button", { name: /Add source|Add panel|More/ }).count()) === 0);
     await row(page, "B-1").getByRole("button", { name: "What if B-1 fails" }).click();
-    await t.check("chain: a viewer asks what a failure does", await waitFor(() => page.getByText("0 go dark, 1 left on one way").isVisible()));
+    await t.check("chain: a viewer asks what a failure does", await waitFor(() => page.getByText("0 go dark, 1 down to one feed").isVisible()));
   });
 
   await t.step("a circuit deleted", async () => {

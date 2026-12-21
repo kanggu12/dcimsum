@@ -56,7 +56,7 @@ var detailWords = map[string]map[string]string{
 		"check.overdue.never": "never checked", "check.overdue.days": "last checked {n} days ago", "check.overdue.days_one": "last checked 1 day ago",
 		"life.warranty_ending.soon": "ends {day}, {n} days left", "life.warranty_ending.soon_one": "ends {day}, 1 day left", "life.warranty_ending.today": "ends today",
 		"life.end_of_support.ended": "since {day}",
-		"power.single_source.n":     "all {n} cords through it", "power.failover_over.if": "{value} when {part} fails",
+		"power.single_source.n":     "all {n} power cables through it", "power.failover_over.if": "{value} when {part} fails",
 		"power.on_battery.left": "{value} left", "power.battery_low.charge": "{value} charged", "power.battery_low.depleted": "depleted",
 	},
 	"ko": {
@@ -69,7 +69,7 @@ var detailWords = map[string]map[string]string{
 		"clock.off": "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
 		"check.overdue.never": "점검 기록 없음", "check.overdue.days": "마지막 점검 {n}일 전",
 		"life.warranty_ending.soon": "{day} 만료, {n}일 남음", "life.warranty_ending.today": "오늘 만료", "life.end_of_support.ended": "{day}부터",
-		"power.single_source.n": "전원선 {n}개 모두 이곳을 거침", "power.failover_over.if": "{part} 장애 시 {value}",
+		"power.single_source.n": "전원 케이블 {n}개 모두 이곳을 거침", "power.failover_over.if": "{part} 장애 시 {value}",
 		"power.on_battery.left": "{value} 남음", "power.battery_low.charge": "충전량 {value}", "power.battery_low.depleted": "방전됨",
 	},
 }

@@ -177,8 +177,8 @@ shows every device of every rack by health, load, power or inlet temperature.
 
 The UPSes and utility feeds, the panels they feed, the circuits of each panel with their breakers, and the circuit each
 PDU is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget,
-and the way of each cord of a device. It says what goes dark and what loses its second feed when a source, a panel, a
-circuit or a PDU fails. A device whose cords all go through one part, and a part that would be over its rating if the
+and the way of each power cable of a device. It says what goes dark and what loses its second feed when a source, a panel, a
+circuit or a PDU fails. A device whose power cables all go through one part, and a part that would be over its rating if the
 other side failed, are issues.
 
 <p>
