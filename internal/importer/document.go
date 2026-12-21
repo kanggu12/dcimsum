@@ -272,6 +272,10 @@ type Cable struct {
 	A           End      `json:"a"`
 	// B is left out when the other end is not on record.
 	B *End `json:"b,omitempty"`
+	// AWas and BWas are the names the source gives the ports of the two ends, where they come over
+	// named otherwise: NetBox's names of a patch panel's ports, which are F1 and R1 here. A cable
+	// taken in before under those names, by a dcimsum that did not read pairs, is found by them.
+	AWas, BWas string `json:"-"`
 }
 
 // End is a port of a device, by the device's name.

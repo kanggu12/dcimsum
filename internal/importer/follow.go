@@ -167,9 +167,6 @@ type follower struct {
 	// gives and wants are what each thing that is set aside gives up and takes, by ref, as claims
 	// has them.
 	gives, wants map[string][]string
-	// later are things to take in again once the rest is in: a rack made lower than the devices in
-	// it are now, which the run may move down.
-	later []func() error
 }
 
 // aside is a thing that gave up its name, its place or its ports for the time, as it was before.
@@ -440,16 +437,20 @@ func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(
 		is := func(codes ...string) bool {
 			return slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return slices.Contains(codes, p.Code) })
 		}
+		panel := slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Entity == "device" && p.Field == "panel_ports" })
 		switch {
-		case a.f == nil:
-		case is("taken", "overlap"):
+		case a.f == nil && !panel:
+			// Of an import made once, a problem stays: with any, nothing is stored.
+		case a.f != nil && is("taken", "overlap"):
 			waiting = append(waiting, held{i, slices.Clone(a.res.Problems[n:])})
 			a.res.Problems = a.res.Problems[:n]
-		case slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Entity == "device" && p.Field == "panel_ports" }):
+		case panel:
 			// A panel that has pairs now while its cables are still in the ports as NetBox named them
-			// before: the cables come over in the ports of the pairs, and then it can have them.
+			// before: the cables come over in the ports of the pairs, and then it can have them. An
+			// import made once too: one by 0.2.1, which read no pairs, left the cables so. The panel's
+			// write refuses before it changes anything, so the turn it had left nothing to undo.
 			a.res.Problems = a.res.Problems[:n]
-			a.f.later = append(a.f.later, func() error {
+			a.later = append(a.later, func() error {
 				if done, err := settled(v); err != nil || done {
 					return err
 				}
@@ -458,7 +459,7 @@ func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(
 		case is("too_short"):
 			// A rack that is lower now than the devices in it: they may come down in this run.
 			a.res.Problems = a.res.Problems[:n]
-			a.f.later = append(a.f.later, func() error {
+			a.later = append(a.later, func() error {
 				if done, err := settled(v); err != nil || done {
 					return err
 				}

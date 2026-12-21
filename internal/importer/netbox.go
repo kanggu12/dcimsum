@@ -34,7 +34,9 @@ package importer
 //     FN in the order of their names, the rear port each is joined to has the same number, R1 to
 //     RN, and the cables on them come over with those names. Its kind is guessed patch_panel. A
 //     device whose front ports share a rear port of many positions (a splice), or whose ports pair
-//     otherwise, keeps NetBox's port names and has no pairs.
+//     otherwise, keeps NetBox's port names and has no pairs. A panel taken in before without its
+//     pairs, by 0.2.1, gets them on an update or a run, and its cables move from NetBox's names to
+//     the ports of the pairs.
 //   - A device type's end of life (NetBox 4.7 and later) is the end of support of its model, kept
 //     once for all the devices of it. NetBox has no day of purchase or of the end of a warranty.
 //   - A chassis and the devices in its device bays: dcimsum has no chassis, and the nodes are
@@ -1501,6 +1503,11 @@ func (c *converter) cables() {
 			continue
 		}
 		out := Cable{Ref: ref("cable", k.ID), Kind: cableKind(k.Type), Status: netboxCableStatus[k.Status.Value], Label: k.Label, Description: k.Description, A: a}
+		// A port of a panel comes over by its pair; NetBox's own name finds the cable where an
+		// import that did not read pairs put it.
+		if a.Port != k.A[0].Object.Name {
+			out.AWas = k.A[0].Object.Name
+		}
 		if len(k.B) == 1 {
 			b, code, why := c.cableEnd("B", k.B[0])
 			if code != "" {
@@ -1508,6 +1515,9 @@ func (c *converter) cables() {
 				continue
 			}
 			out.B = &b
+			if b.Port != k.B[0].Object.Name {
+				out.BWas = k.B[0].Object.Name
+			}
 		}
 		if hexColor.MatchString(k.Color) {
 			out.Color = "#" + strings.ToLower(k.Color)

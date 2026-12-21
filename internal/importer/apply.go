@@ -109,11 +109,9 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 			return nil, err
 		}
 	}
-	if a.f != nil {
-		for _, again := range a.f.later {
-			if err := again(); err != nil {
-				return nil, err
-			}
+	for _, again := range a.later {
+		if err := again(); err != nil {
+			return nil, err
 		}
 	}
 	if err := a.growRooms(); err != nil {
@@ -148,6 +146,10 @@ type applier struct {
 	// madeObjects are the floor objects this import made, by their keys: only those are tied to the
 	// devices they stand for, as one there already is left as it is.
 	madeObjects map[string]int64
+	// later are things to take in again once the rest is in: a patch panel that has pairs now while
+	// its cables are still in the ports as its source named them before, and of a followed source a
+	// rack made lower than the devices in it are now, which the run may move down.
+	later []func() error
 	// f is set when a source is followed.
 	f *follower
 }
@@ -1381,7 +1383,7 @@ func (a *applier) cables(d *Document) error {
 		}
 		_, _, err = a.put("cable", key, src,
 			func() (int64, error) {
-				return a.lookup("cable", key, c.Ref, func() (int64, error) { return a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port) })
+				return a.lookup("cable", key, c.Ref, func() (int64, error) { return a.cableAt(da, c, &in) })
 			},
 			func() (int64, error) { return a.st.CreateCable(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -1400,6 +1402,29 @@ func (a *applier) cables(d *Document) error {
 			func(id, version int64) error { return a.st.UpdateCable(a.ctx, a.tx, id, version, &in) }, &in)
 		return err
 	})
+}
+
+// cableAt finds a cable of the file here by its first end. One whose port the file names otherwise
+// than its source does (a NetBox panel's port by its pair) is also found where the source's name put
+// it, at either end: a dcimsum that did not read pairs took it in so, and made anew it would be a
+// second cable in the panel, whose far port the first one takes.
+func (a *applier) cableAt(da int64, c Cable, in *model.CableInput) (int64, error) {
+	id, err := a.st.CableIDByEnd(a.ctx, a.tx, da, c.A.Port)
+	// Found, or a failure of the database: either is the answer.
+	if !errors.Is(err, store.ErrNotFound) {
+		return id, err
+	}
+	// The first end under the source's name of its port.
+	if c.AWas != "" {
+		if id, err = a.st.CableIDByEnd(a.ctx, a.tx, da, c.AWas); !errors.Is(err, store.ErrNotFound) {
+			return id, err
+		}
+	}
+	// The other end under the source's name, when the first end's port has no cable here at all.
+	if c.BWas != "" && in.B != nil {
+		return a.st.CableIDByEnd(a.ctx, a.tx, in.B.DeviceID, c.BWas)
+	}
+	return id, err
 }
 
 // otherWay is whether the ends of in are those of was when they are taken the other way round: both

@@ -106,6 +106,10 @@ func TestNetBoxPanelPairs(t *testing.T) {
 		if into.B == nil || into.B.Port != "F4" || trunk.A.Port != "R4" || trunk.B == nil || trunk.B.Port != "Rear Splice" || splice.B == nil || splice.B.Port != "Port 1" {
 			t.Errorf("old %v: %s", old, asJSON(t, []Cable{into, trunk, splice}))
 		}
+		// NetBox's names of the ports that have other names now, to find a cable put there before.
+		if into.AWas != "" || into.BWas != "Port 10" || trunk.AWas != "Rear 10" || trunk.BWas != "" || splice.BWas != "" {
+			t.Errorf("old %v: was %q %q, %q %q, %q", old, into.AWas, into.BWas, trunk.AWas, trunk.BWas, splice.BWas)
+		}
 		if len(read.Problems) != 0 {
 			t.Errorf("old %v: %s", old, asJSON(t, read.Problems))
 		}
@@ -209,6 +213,101 @@ func TestFollowPanelPairs(t *testing.T) {
 	f.good()
 	if d := f.device("pp02"); d.Kind != "switch" || d.PanelPorts != nil {
 		t.Errorf("%s", asJSON(t, d))
+	}
+}
+
+// A NetBox taken in once by 0.2.1, which read no ports: its panels came in as patch panels by their
+// role, with their cables in the ports as NetBox names them. Taken in once more with update, and
+// not followed, the panels get their pairs and the cables move to them as in a run of a followed
+// NetBox: one into a panel, one from a panel to a splice, and a trunk between two panels whose
+// ports both have other names now. Nothing is made twice.
+func TestNetBoxUpdateGivesPanelsTheirPairs(t *testing.T) {
+	nb := withPanels(false)
+	// 0.2.1 guessed patch_panel from a role whose slug says patch.
+	for i := range nb.roles {
+		if nb.roles[i].ID == 4 {
+			nb.roles[i].Slug = "patch-panel"
+		}
+	}
+	pp01 := nb.devices[slices.IndexFunc(nb.devices, func(d nbDevice) bool { return d.ID == 24 })]
+	// pp03, a panel of two pairs above them, with a trunk from pp01's rear of Port 2 (R2) to its
+	// rear of Port 1 (R1).
+	pp03 := pp01
+	pp03.ID, pp03.Name, pp03.Position = 26, ptr("pp03"), ptr(38.0)
+	nb.devices = append(nb.devices, pp03)
+	for i := range nb.devices {
+		if d := &nb.devices[i]; d.Role != nil && d.Role.ID == 4 {
+			d.Role = &nbRef{ID: 4, Name: "Cabling", Slug: "patch-panel"}
+		}
+	}
+	at := &nbRef{ID: 26, Name: "pp03"}
+	for i, name := range []string{"Port 1", "Port 2"} {
+		f := nbFrontPort{ID: int64(130 + i), Device: at, Name: name, RearPort: &nbRef{ID: int64(230 + i)}}
+		nb.fronts = append(nb.fronts, f)
+		nb.rears = append(nb.rears, nbRearPort{ID: int64(230 + i), Device: at, Positions: 1})
+	}
+	end := func(id int64, dev *nbRef, port string) []nbTermination {
+		e := nbTermination{ObjectType: "dcim.rearport", ObjectID: id}
+		e.Object.Name, e.Object.Device = port, dev
+		return []nbTermination{e}
+	}
+	nb.cables = append(nb.cables, nbCable{ID: 35, Type: "smf", Status: nbChoice{"connected"},
+		A: end(201, &nbRef{ID: 24, Name: "pp01"}, "Rear 2"), B: end(230, at, "Rear 1")})
+	// As 0.2.1 read it: no ports, so no pairs.
+	fronts, rears := nb.fronts, nb.rears
+	nb.fronts, nb.rears = nil, nil
+	s := openStore(t)
+	first := nb.convert()
+	if res := run(t, s, first.Document, Options{}); !res.Applied {
+		t.Fatalf("%s", asJSON(t, res.Problems))
+	}
+	if d := deviceOf(t, first, "pp01"); d.Kind != "patch_panel" || d.PanelPorts != nil {
+		t.Fatalf("%s", asJSON(t, d))
+	}
+	// Read again with its ports, and taken in with update.
+	nb.fronts, nb.rears = fronts, rears
+	res := run(t, s, nb.convert().Document, Options{Mode: "update"})
+	if !res.Applied || len(res.Problems) != 0 {
+		t.Fatalf("%s", asJSON(t, res.Problems))
+	}
+	ctx := context.Background()
+	for name, pairs := range map[string]int64{"pp01": 4, "pp03": 2} {
+		id, err := s.DeviceIDByName(ctx, s.Read(), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d, err := s.GetStoredDevice(ctx, s.Read(), id); err != nil || d.PanelPorts == nil || *d.PanelPorts != pairs {
+			t.Errorf("%s: %+v %v", name, d, err)
+		}
+	}
+	cables, _, err := s.ListCables(ctx, s.Read(), store.CableFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The ports of the panels that have cables, and how many cables those are.
+	var ports []string
+	n := 0
+	for _, c := range cables {
+		at := len(ports)
+		for _, e := range append([]*model.CableEnd{&c.A}, c.B) {
+			if e != nil && strings.HasPrefix(e.DeviceName, "pp") {
+				ports = append(ports, e.DeviceName+" "+e.Port)
+			}
+		}
+		if len(ports) > at {
+			n++
+		}
+	}
+	slices.Sort(ports)
+	if want := []string{"pp01 F4", "pp01 R2", "pp01 R4", "pp02 Port 1", "pp02 Rear Splice", "pp03 R1"}; n != 4 || !slices.Equal(ports, want) {
+		t.Errorf("%d cables of the panels, %v, want 4, %v", n, ports, want)
+	}
+	// Taken in again, nothing changes.
+	res = run(t, s, nb.convert().Document, Options{Mode: "update"})
+	for _, entity := range []string{"device", "cable"} {
+		if c := res.Counts[entity]; !res.Applied || c == nil || c.Created+c.Updated != 0 {
+			t.Errorf("%s: %s %s", entity, asJSON(t, res.Counts), asJSON(t, res.Problems))
+		}
 	}
 }
 
