@@ -177,11 +177,24 @@ func (r *Reader) Graphical(ctx context.Context, t collect.BMCTarget, way collect
 			k.Port = kvm.DefaultPort
 		}
 	case kvm.WebSocket:
+		// The port of a URL or of a bare address is that of Redfish, which is the same server.
+		https := 443
+		if t.Protocol != "ipmi" || a.Scheme != "" {
+			https = a.PortOr(443)
+		}
 		if k.Port == 0 {
-			// The port of a URL or of a bare address is that of Redfish, which is the same server.
-			k.Port = 443
-			if t.Protocol != "ipmi" || a.Scheme != "" {
-				k.Port = a.PortOr(443)
+			k.Port = https
+		}
+		if k.Port != https {
+			// The account goes with the request, and a pin is trusted at first sight: another port
+			// is one whose certificate was trusted already, or none, as where the BMC's address is a
+			// host of many it may be another machine's.
+			known, err := knownPin(ctx, t, a.Host, k.Port)
+			if err != nil {
+				return nil, err
+			}
+			if !known {
+				return nil, collect.Errorf(collect.NotConfigured, "the KVM's websocket is opened on the BMC's HTTPS port %d, or on a port whose certificate dcimsum trusts already; port %d is neither", https, k.Port)
 			}
 		}
 		if k.TLS, err = redfish.TLSConfig(t, a.Host, k.Port); err != nil {
@@ -189,6 +202,23 @@ func (r *Reader) Graphical(ctx context.Context, t collect.BMCTarget, way collect
 		}
 	}
 	return kvm.Open(ctx, k)
+}
+
+// knownPin tells whether the certificate of a port of the BMC's host was trusted already, through the
+// BMC's access path.
+func knownPin(ctx context.Context, t collect.BMCTarget, host string, port int) (bool, error) {
+	k, ok := t.Pins.(interface {
+		Known(ctx context.Context, address string, port int) (bool, error)
+	})
+	if !ok {
+		// A store that cannot say has trusted nothing.
+		return false, nil
+	}
+	known, err := k.Known(ctx, host, port)
+	if err != nil {
+		return false, &collect.Error{Class: collect.Internal, Detail: "reading the trusted certificates", Err: err}
+	}
+	return known, nil
 }
 
 // Answers tells whether a BMC answers the protocol it was last talked to with, without signing

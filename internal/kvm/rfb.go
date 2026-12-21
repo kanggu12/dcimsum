@@ -42,7 +42,9 @@ func SignIn(rw io.ReadWriter, password string) error {
 	}
 	m := version.FindSubmatch(line[:])
 	if m == nil || string(m[1]) != "003" {
-		return collect.Errorf(collect.Protocol, "what answers is no VNC server: it began with %q", strings.TrimSpace(string(line[:])))
+		// What it said is not repeated: the port may be any service's, and its first bytes are not
+		// for whoever asked to open the console.
+		return collect.Errorf(collect.Protocol, "what answers on that port is no VNC server")
 	}
 	// 3.3 and 3.7 are answered in their own version, all later ones in 3.8; 3.5 is 3.3, as RFC 6143
 	// says of versions that were never published.

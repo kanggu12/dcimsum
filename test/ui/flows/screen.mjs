@@ -95,6 +95,19 @@ export default async function (t) {
     const otto = await t.open("otto", `/screen/${s.id}`);
     await t.check("operator: another person's is gone", await waitFor(async () => (await otto.page.getByText("This graphical console has ended.").count()) === 1, 8000));
     await api.del(`/kvm/${s.id}`);
+    // VNC on another port than 5900 is for admins: an operator's dialog has no port for it, and the
+    // server refuses one.
+    await otto.page.goto(`${t.base}/devices/${id("cn001")}`);
+    await otto.page.getByRole("button", { name: "Console", exact: true }).click();
+    await otto.page.getByRole("menuitem", { name: "Graphical console", exact: true }).click();
+    const ask = otto.page.getByRole("alertdialog");
+    await ask.waitFor({ timeout: 10000 });
+    await t.check("operator: no port for VNC", (await ask.getByLabel("Port").count()) === 0);
+    await ask.getByRole("radio", { name: "OpenBMC KVM" }).click();
+    await t.check("operator: a port for the OpenBMC KVM", (await ask.getByLabel("Port").count()) === 1);
+    await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+    const r = await (await login(t.base, "otto")).req("POST", `/devices/${id("cn001")}/kvm`, { way: "vnc", port: 5901 });
+    await t.check("operator: the server refuses another VNC port", r.status === 403, `${r.status}`);
   });
 
   if (!process.env.LAB) return;

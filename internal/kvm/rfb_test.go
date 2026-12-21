@@ -112,6 +112,10 @@ func TestSignIn(t *testing.T) {
 			if c.reasonHas != "" && !strings.Contains(err.Error(), c.reasonHas) {
 				t.Errorf("%v", err)
 			}
+			// What another service said first is not repeated to whoever asked for the console.
+			if c.name == "no VNC" && strings.Contains(err.Error(), "SSH") {
+				t.Errorf("the banner is in the error: %v", err)
+			}
 		})
 	}
 }

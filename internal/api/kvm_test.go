@@ -206,8 +206,14 @@ func TestGraphicalConsole(t *testing.T) {
 		t.Errorf("still open: %d", n)
 	}
 
+	// Another VNC port is for admins: on a host of many, as a hypervisor with virtual BMCs, it is
+	// another machine, or a service that would be told the password.
+	ops.do("POST", path, map[string]any{"way": "vnc", "port": 5901}).want(t, 403, "forbidden")
+	wide := a.do("POST", path, map[string]any{"way": "vnc", "port": 5901}).want(t, 201).body["id"].(string)
+	a.do("DELETE", "/kvm/"+wide, nil).want(t, 204)
+
 	// Ended by its owner while a page shows it: the page's stream ends.
-	id = ops.do("POST", path, map[string]any{"way": "vnc", "port": 5901}).want(t, 201).body["id"].(string)
+	id = ops.do("POST", path, map[string]any{"way": "vnc"}).want(t, 201).body["id"].(string)
 	c, _ = ops.screen(t, id)
 	look(t, c)
 	ops.do("DELETE", "/kvm/"+id, nil).want(t, 204)

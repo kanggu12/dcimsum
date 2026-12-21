@@ -1043,11 +1043,12 @@ the power and the space of each rack, temperatures, GPUs and collection. Import 
 A device's graphical console is the KVM of its BMC. The dcimsum server connects to it, through the BMC's access path
 when it has one, signs in, and passes the screen on to the page; the browser never reaches the BMC. It speaks two ways:
 
-- VNC, on TCP port 5900 of the BMC address unless another port is given. It signs in with the password of the device's
-  BMC credential, or with a VNC password typed when it is opened, which is used once and not kept. VNC keeps the first
-  eight characters of a password.
+- VNC, on TCP port 5900 of the BMC address unless an admin gives another port. It signs in with the password of the
+  device's BMC credential, or with a VNC password typed when it is opened, which is used once and not kept. VNC keeps
+  the first eight characters of a password.
 - OpenBMC's KVM, a WebSocket at `/kvm/0` of the BMC's HTTPS server on the port of the BMC address, signed in to with
-  the device's BMC credential. The certificate is checked as for Redfish.
+  the device's BMC credential. The certificate is checked as for Redfish. Another port is taken only where dcimsum
+  trusts that port's certificate already, as the account goes with the request.
 
 The setting `console.role` says who may open one, as for the other consoles. One ends when its page closes, after
 `console.idle_min` minutes without a key or a move of the pointer, and when its opener's role no longer allows consoles.

@@ -9443,7 +9443,7 @@
             "type": "string"
           },
           "port": {
-            "description": "For vnc the TCP port, 5900 when left out; for websocket the HTTPS port, that of the BMC address when left out.",
+            "description": "For vnc the TCP port, 5900 when left out, and another one for admins only; for websocket the HTTPS port, that of the BMC address when left out, and another one only where dcimsum has trusted that port's certificate already.",
             "format": "int64",
             "maximum": 65535,
             "minimum": 1,

@@ -116,7 +116,7 @@ func (s *Server) registerKVM(api huma.API) {
 		ID   int64 `path:"id"`
 		Body struct {
 			Way      string `json:"way" enum:"vnc,websocket" doc:"vnc is plain VNC on a TCP port of the BMC, as most BMCs serve their KVM; websocket is OpenBMC's KVM at /kvm/0 of its HTTPS server, signed in to with the device's BMC credential."`
-			Port     int    `json:"port,omitempty" minimum:"1" maximum:"65535" doc:"For vnc the TCP port, 5900 when left out; for websocket the HTTPS port, that of the BMC address when left out."`
+			Port     int    `json:"port,omitempty" minimum:"1" maximum:"65535" doc:"For vnc the TCP port, 5900 when left out, and another one for admins only; for websocket the HTTPS port, that of the BMC address when left out, and another one only where dcimsum has trusted that port's certificate already."`
 			Password string `json:"password,omitempty" maxLength:"256" doc:"For vnc: a password of your own for the BMC's VNC, in the place of the device's BMC credential. It is used once and not kept."`
 		}
 	}
@@ -146,6 +146,11 @@ func (s *Server) registerKVM(api huma.API) {
 		port := b.Port
 		if port == 0 && b.Way == kvm.VNC {
 			port = kvm.DefaultPort
+		}
+		if b.Way == kvm.VNC && port != kvm.DefaultPort && !p.Can(admin) {
+			// Where the BMC's address is a host of many, as a hypervisor with virtual BMCs, another
+			// port is another machine, or a service that is told the password.
+			return nil, problem(http.StatusForbidden, "forbidden", "Only admins open VNC on another port than 5900.")
 		}
 		tried := func(error) {}
 		if b.Password != "" {

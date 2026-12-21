@@ -39,7 +39,7 @@ type openScreen struct {
 func screenCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	l := newLook("screen", stdout, stderr)
 	openbmc := l.Bool("openbmc", false, "OpenBMC's KVM, a WebSocket at /kvm/0 of the BMC, in the place of plain VNC")
-	port := l.Int("port", 0, "the BMC's port: VNC's, 5900 unless given; for --openbmc its HTTPS port")
+	port := l.Int("port", 0, "the BMC's port: VNC's, 5900 unless an admin gives another; for --openbmc its HTTPS port")
 	own := l.Bool("password", false, "sign in to the BMC's VNC with a password of your own, which is asked for, and not with the device's credential")
 	listen := l.String("listen", "127.0.0.1:5900", "where the VNC viewer connects")
 	list := l.Bool("list", false, "list the graphical consoles that are open")

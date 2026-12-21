@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, ApiError, call, type S } from "../../api/client";
+import { useMe } from "../../api/queries";
 import { useT } from "../../i18n";
 import { keep, recall } from "../../lib/keep";
 import { useErrorText } from "../../pages/device/parts";
 import { ProblemLine } from "../Bits";
 import { Field, PasswordField, Segmented, Toggle } from "../Fields";
+import { can } from "../Header";
 import { Dialog } from "../Layer";
 
 type Way = "vnc" | "websocket";
@@ -37,7 +39,11 @@ export function ScreenOpen({ device: d, vendor, onClose }: { device: Pick<S["Dev
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const n = port.trim() === "" ? undefined : Number(port);
+  // VNC on another port than 5900 is for admins, as the server has it: for others there is no port
+  // to give, and one kept from before is not sent.
+  const admin = can(useMe().data, "admin");
+  const portShown = way !== "vnc" || admin;
+  const n = !portShown || port.trim() === "" ? undefined : Number(port);
   const portOk = n === undefined || (Number.isInteger(n) && n >= 1 && n <= 65535);
   const ok = portOk && (!own || way !== "vnc" || password !== "") && !busy;
   const go = async () => {
@@ -89,11 +95,13 @@ export function ScreenOpen({ device: d, vendor, onClose }: { device: Pick<S["Dev
             />
           )}
         </Field>
-        <Field label={t("screen.port")} error={portOk ? undefined : t("access.error.port")}>
-          {(id) => (
-            <input id={id} className="field w-32" inputMode="numeric" autoComplete="off" placeholder={way === "vnc" ? "5900" : "443"} value={port} onChange={(e) => setPort(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} />
-          )}
-        </Field>
+        {portShown && (
+          <Field label={t("screen.port")} error={portOk ? undefined : t("access.error.port")}>
+            {(id) => (
+              <input id={id} className="field w-32" inputMode="numeric" autoComplete="off" placeholder={way === "vnc" ? "5900" : "443"} value={port} onChange={(e) => setPort(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} />
+            )}
+          </Field>
+        )}
         {way === "vnc" && (
           <>
             <Toggle checked={own} onChange={setOwn} label={t("screen.own")} />
