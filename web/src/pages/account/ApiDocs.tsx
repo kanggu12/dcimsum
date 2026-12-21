@@ -47,7 +47,9 @@ export default function ApiDocs() {
   if (doc.error && !doc.data) return <ErrorNote error={doc.error} retry={() => doc.refetch()} />;
   return (
     <>
-      <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-2">
+      {/* The two panes share their rows: a description of one line beside one of two put the boxes
+          out of line. */}
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <CommandPane title={t("apidoc.call")} body={t("apidoc.call.body")} text={`curl -H "Authorization: Bearer $DCIMSUM_TOKEN" \\\n  '${server}/devices'`} />
         {/* The same for agents and editors, whose clients take an address and the token's header. */}
         <CommandPane title={t("apidoc.mcp")} body={t("apidoc.mcp.body")} text={`${window.location.origin}${at("/mcp")}\nAuthorization: Bearer $DCIMSUM_TOKEN`} />
@@ -207,7 +209,7 @@ function Command({ text }: { text: string }) {
 
 // CommandPane is a pane with a command line to copy. Its button stands under the line, so that
 // the line has the pane's whole width: beside the line, at 1024 px, it broke the token's name in
-// two. The box grows to fill the pane, so that two panes side by side end as one.
+// two. Its four parts are rows of the grid it is in, so that two panes side by side line up.
 function CommandPane({ title, body, text }: { title: string; body: string; text: string }) {
   const { t } = useT();
   const [copied, setCopied] = useState(false);
@@ -215,12 +217,13 @@ function CommandPane({ title, body, text }: { title: string; body: string; text:
     if (await copyText(text)) setCopied(true);
   };
   return (
-    <section className="panel flex min-w-0 flex-col px-5 pt-4 pb-5">
+    <section className="panel row-span-4 grid min-w-0 grid-rows-subgrid gap-0 px-5 pt-4 pb-5">
       <h2 className="mb-1">{title}</h2>
       <p className="mb-3 text-ink-2">{body}</p>
-      {/* A long address breaks where there is a space, and within a word only when it is longer than the line. */}
-      <pre className="field mono !h-auto flex-1 !py-1.5 [overflow-wrap:anywhere] whitespace-pre-wrap">{text}</pre>
-      <button className="btn mt-2 self-end" onClick={copy}>
+      {/* Line for line as it is copied: a line longer than the box goes on past its side, and the
+          box scrolls. Broken to fit a phone, the address stood a line below its indent. */}
+      <pre className="field mono !h-auto overflow-x-auto !py-1.5 whitespace-pre">{text}</pre>
+      <button className="btn mt-2 justify-self-end" onClick={copy}>
         {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
       </button>
     </section>

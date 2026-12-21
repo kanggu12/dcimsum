@@ -485,10 +485,15 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
       ) : (
         // The names take the width of the longest, so that the fault has what is left of the row. The
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
-        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 pb-1 max-sm:pb-2 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
-          {items.map((i) => (
+        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
+          {items.map((i, n) => (
             <li key={i.id} className="col-span-full -mx-5 grid grid-cols-subgrid border-b border-line-soft px-5 last:border-b-0">
-              <Link to={issuePath(i.device_id, i)} className="col-span-full -mx-5 grid min-h-9 grid-cols-subgrid items-center px-5 py-1.5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+              {/* The last row has the pane's foot in it, so that its tone under the pointer runs to
+                  the edge: 4 px short of it, it was a second line beside the pane's. */}
+              <Link
+                to={issuePath(i.device_id, i)}
+                className={`col-span-full -mx-5 grid grid-cols-subgrid items-center px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
+              >
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
                   <span className="font-medium">{i.device_name}</span>
