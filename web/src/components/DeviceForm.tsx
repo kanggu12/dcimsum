@@ -129,6 +129,7 @@ export function DeviceForm({
   onClose,
   onSaved,
   plan,
+  one,
 }: {
   device?: S["Device"];
   initial?: Partial<In>;
@@ -140,6 +141,9 @@ export function DeviceForm({
   // plan takes the new device into a step of a work order, under its title, instead of adding
   // it now: the step adds it when it is marked done. Its refusal names the fields as this form does.
   plan?: { title: string; save: (body: In) => Promise<void> };
+  // one is a device added for one thing, such as a device a check of its rack found: onSaved
+  // takes it there, so no next one is offered after it.
+  one?: boolean;
 }) {
   const { t } = useT();
   const toast = useToast();
@@ -313,7 +317,7 @@ export function DeviceForm({
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          {!device && !plan && (
+          {!device && !plan && !one && (
             <button className="btn" disabled={busy || seeking || !f.name.trim()} onClick={() => save(base, f, true)}>
               {t("device.save_another")}
             </button>

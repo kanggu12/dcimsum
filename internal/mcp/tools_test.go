@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -167,6 +168,29 @@ func TestTools(t *testing.T) {
 	do("do_work_step", obj{"work_order": work, "step": 2}, `"done"`, `"done_by":"the.operator (token test)"`)
 	do("get_device", obj{"device": "gpu-new"}, `"N04"`)
 	l.fails(operator, "do_work_step", obj{"work_order": work, "step": 9}, "has 4 steps")
+
+	// Checks of racks: the example's three, the one with a finding settled, and one done here.
+	do("list_rack_checks", obj{"unsettled": true}, `"total":1`, `"serial":"7HX2K93"`, `"verdict":"different"`)
+	do("racks_checked", nil, `"rack_name":"A08"`, `"found":1`)
+	l.fails(viewer, "start_rack_check", obj{"rack": "N04"}, "only reads")
+	text = do("start_rack_check", obj{"rack": "N04"}, `"rack_name":"N04"`, `"to_check"`)
+	check := in(t, text, "id")
+	// The second one at the rack joins it.
+	do("start_rack_check", obj{"rack": "N04"}, `"id":`+fmt.Sprint(check))
+	do("mark_rack_device", obj{"check": check, "device": "gpu-new", "verdict": "different", "serial": "SN-LABEL"}, `"serial":"SN-LABEL"`)
+	do("mark_rack_device", obj{"check": check, "device": "gpu-new", "verdict": "missing", "note": "not there"}, `"verdict":"missing"`)
+	text = do("add_rack_check_found", obj{"check": check, "position_u": 30, "model": "R760"}, `"verdict":"added"`)
+	found := in(t, text, "id")
+	do("unmark_rack_device", obj{"check": check, "mark": found}, `"taken_back"`)
+	l.fails(operator, "end_rack_check", obj{"check": check}, "not marked")
+	text = do("end_rack_check", obj{"check": check, "rest": true}, `"ended_by":"the.operator (token test)"`, `"missing":1`)
+	missing := in(t, text, "findings", 0, "id")
+	do("settle_rack_finding", obj{"check": check, "mark": missing, "how": "left"}, `"settled_how":"left"`)
+	l.fails(operator, "delete_rack_check", obj{"check": check}, "was ended")
+	do("get_rack_check", obj{"check": check}, `"settled_by":"the.operator (token test)"`, `"items"`)
+	// One begun at the wrong rack goes.
+	text = do("start_rack_check", obj{"rack": "A01"}, `"rack_name":"A01"`)
+	do("delete_rack_check", obj{"check": in(t, text, "id")}, `"deleted"`)
 
 	got := make(chan bool, 1)
 	in1 := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { got <- true }))

@@ -20,6 +20,7 @@ import { ago, formatTime, useT } from "../i18n";
 import { driftKinds, driftWhat, takeField } from "../lib/drift";
 import { isData } from "../lib/facts";
 import { pastEnd } from "../lib/route";
+import { Checks } from "./drift/Checks";
 import { DriftTabs, Duplicates, Outliers } from "./drift/Fleet";
 
 type Kind = (typeof driftKinds)[number];
@@ -33,6 +34,7 @@ export default function Drift({ me }: { me: S["Me"] }) {
   const { part } = useParams();
   if (part === "duplicates") return <Duplicates />;
   if (part === "outliers") return <Outliers />;
+  if (part === "checks") return <Checks me={me} />;
   return <Records me={me} />;
 }
 

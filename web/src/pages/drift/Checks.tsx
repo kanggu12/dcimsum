@@ -1,0 +1,243 @@
+// The part of the drift page that holds what checks at the racks found: a device missing, one
+// whose label has another serial, one there that is not on record. Each is settled from here in
+// the ways the records are set right elsewhere: the serial taken into the record, the device
+// added with the device form, or left as it is. A check that found nothing stands as clean.
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { api, call, ifMatch, type S } from "../../api/client";
+import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../../components/Bits";
+import { DeviceForm } from "../../components/DeviceForm";
+import { Segmented } from "../../components/Fields";
+import { can } from "../../components/Header";
+import { useToast } from "../../components/Layer";
+import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { ago, formatTime, useT } from "../../i18n";
+import { ReadSerial, units, VerdictWord, Where } from "../rack/Checked";
+import { DriftTabs } from "./Fleet";
+
+type Check = S["RackCheck"];
+type Item = S["RackCheckItem"];
+
+// Checks a page shows.
+const PAGE = 40;
+
+export function Checks({ me }: { me: S["Me"] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const operator = can(me, "operator");
+  const [params, setParams] = useSearchParams();
+  const show = params.get("show") === "all" ? "all" : "open";
+  const offset = Number(params.get("offset")) || 0;
+  const query = { state: "done" as const, unsettled: show === "open" || undefined, limit: PAGE, offset };
+  const list = useQuery({ queryKey: ["rack-checks", query], queryFn: () => call(api.GET("/rack-checks", { params: { query } })), placeholderData: keepPreviousData });
+  const arrive = useArrive(!!list.data);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [adding, setAdding] = useState<{ check: Check; item: Item } | null>(null);
+  const refresh = () => Promise.all(["rack-checks", "rack-check", "racks-checked", "device", "devices", "drift"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+
+  // settle settles a finding, and with how "serial" puts the serial read into its device's record.
+  const settle = async (c: Check, i: Item, how: "serial" | "added" | "left", device?: number) => {
+    setBusy(i.id);
+    try {
+      await call(api.POST("/rack-checks/{id}/items/{item}/settle", { params: { path: { id: c.id, item: i.id } }, body: { how, device_id: device }, headers: ifMatch(i.version) }));
+      toast(how === "serial" ? t("drift.checks.serial_taken", { name: i.name }) : how === "left" ? t("drift.checks.left") : t("drift.checks.added", { name: i.model || units(t, i.position_u, i.height_u) }));
+      await refresh();
+    } catch (e) {
+      toast(problem(e), "bad");
+      await refresh();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // settling is the ways a finding not settled yet can be: the serial read taken into the record,
+  // the device found added with the device form, the device missing opened to see to it, or left.
+  const settling = (c: Check, i: Item) => (
+    <>
+      {i.verdict === "different" && i.serial && i.device_id && (
+        <button className="btn btn-sm" disabled={busy === i.id} onClick={() => void settle(c, i, "serial")}>
+          {t("drift.checks.take_serial")}
+        </button>
+      )}
+      {i.verdict === "added" && (
+        <button className="btn btn-sm" disabled={busy === i.id} onClick={() => setAdding({ check: c, item: i })}>
+          {t("drift.checks.add")}
+        </button>
+      )}
+      {i.verdict === "missing" && i.device_id && (
+        <Link to={`/devices/${i.device_id}`} className="btn btn-sm">
+          {t("drift.checks.open_device")}
+        </Link>
+      )}
+      <button className="btn btn-sm btn-quiet" disabled={busy === i.id} onClick={() => void settle(c, i, "left")}>
+        {t("drift.checks.leave")}
+      </button>
+    </>
+  );
+
+  const total = list.data?.total ?? 0;
+  const open = (list.data?.items ?? []).reduce((n, c) => n + c.open, 0);
+  return (
+    <>
+      <PageHead title={t("drift.title")} facts={<span>{t("drift.checks.lead")}</span>} />
+      <DriftTabs />
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Segmented
+          value={show}
+          label={t("drift.tab.checks")}
+          onChange={(v) => setParams(v === "all" ? { show: "all" } : {}, { replace: true })}
+          options={[
+            { value: "open", label: t("drift.checks.show.open") },
+            { value: "all", label: t("drift.checks.show.all") },
+          ]}
+        />
+        {show === "open" && list.data && open > 0 && <span className="text-ink-2">{t("drift.checks.count", { n: open })}</span>}
+      </div>
+      {list.error && !list.data ? (
+        <ErrorNote error={list.error} retry={() => list.refetch()} />
+      ) : list.data && total === 0 ? (
+        <div className="panel">
+          <Empty
+            title={
+              show === "open" ? (
+                <span className="inline-flex items-center gap-2.5 text-ink">
+                  <span className="dot dot-ok" />
+                  {t("drift.checks.none_open")}
+                </span>
+              ) : (
+                t("drift.checks.none")
+              )
+            }
+            action={
+              show === "open" ? (
+                <button className="btn" onClick={() => setParams({ show: "all" }, { replace: true })}>
+                  {t("drift.checks.show.all")}
+                </button>
+              ) : (
+                <Link to="/racks" className="btn">
+                  {t("check.to_racks")}
+                </Link>
+              )
+            }
+          />
+        </div>
+      ) : (
+        <div className="panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t("check.col.rack")}</th>
+                  <th>{t("check.col.device")}</th>
+                  <th>{t("check.col.found")}</th>
+                  {operator && <th className="hidden w-[1%] sm:table-cell" aria-label={t("action.more")} />}
+                </tr>
+              </thead>
+              <tbody className={arrive}>
+                {!list.data && <SkeletonRows rows={6} cols={["", "", "", ...(operator ? ["hidden sm:table-cell"] : [])]} />}
+                {(list.data?.items ?? []).map((c) => {
+                  const when = (
+                    <span className="flex flex-col">
+                      <Link to={`/checks/${c.id}`} className="mono font-medium hover:underline">
+                        {c.rack_name}
+                      </Link>
+                      <span className="text-xs leading-4 text-ink-3" title={formatTime(ctx, c.ended_at, "long")}>
+                        {ago(ctx, c.ended_at)}, {c.ended_by}
+                      </span>
+                    </span>
+                  );
+                  // The findings to show: in "to settle" those not settled, else all of them.
+                  const shown = c.findings.filter((i) => show === "all" || !i.settled_at);
+                  if (shown.length === 0)
+                    return (
+                      <tr key={c.id}>
+                        <td className="py-2">{when}</td>
+                        <td className="text-ink-3">-</td>
+                        <td>
+                          <span className="inline-flex items-center gap-2">
+                            <span className="dot dot-ok" aria-hidden="true" />
+                            {t("check.clean")}
+                          </span>
+                        </td>
+                        {operator && <td className="hidden sm:table-cell" />}
+                      </tr>
+                    );
+                  // Lines of two or more rows of words, held at their tops 8 px under the line
+                  // over them, so that a finding's rack, device and verdict read across.
+                  return (
+                    <Fragment key={c.id}>
+                      {shown.map((i, n) => (
+                        <tr key={i.id}>
+                          <td className="py-2 align-top">{n === 0 ? when : null}</td>
+                          <td className="py-2 align-top !whitespace-normal">
+                            <span className="flex flex-col">
+                              {i.device_id ? (
+                                <Link to={`/devices/${i.device_id}`} className="font-medium hover:underline">
+                                  {i.name}
+                                </Link>
+                              ) : (
+                                <span className="font-medium">{i.name || i.model || t("check.verdict.added")}</span>
+                              )}
+                              <span className="text-xs leading-4 text-ink-3">
+                                <Where pos={i.position_u} height={i.height_u} />
+                              </span>
+                            </span>
+                          </td>
+                          <td className="py-2 align-top !whitespace-normal">
+                            <span className="flex flex-col gap-0.5">
+                              <VerdictWord verdict={i.verdict} />
+                              {i.serial && (
+                                <span className="text-ink-2">
+                                  <ReadSerial serial={i.serial} recorded={i.recorded_serial} />
+                                </span>
+                              )}
+                              {i.note && <span className="text-ink-2 [overflow-wrap:anywhere]">{i.note}</span>}
+                              {i.verdict === "missing" && !i.device_id && <span className="text-ink-3">{t("drift.checks.gone_device")}</span>}
+                              {i.settled_at && (
+                                <span className="text-ink-3" title={formatTime(ctx, i.settled_at, "long")}>
+                                  {t(`drift.checks.settled.${i.settled_how}`, { who: i.settled_by })}
+                                </span>
+                              )}
+                              {/* On a phone the ways to settle it are under what was found: as a
+                                  column of their own they stood past the edge of the screen. */}
+                              {operator && !i.settled_at && <span className="mt-1.5 flex flex-wrap gap-2.5 sm:hidden">{settling(c, i)}</span>}
+                            </span>
+                          </td>
+                          {operator && <td className="hidden py-2 align-top sm:table-cell">{!i.settled_at && <span className="flex justify-end gap-2.5">{settling(c, i)}</span>}</td>}
+                        </tr>
+                      ))}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {total > PAGE && (
+            <div className="flex justify-end border-t border-line px-3 py-2">
+              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => setParams({ ...(show === "all" ? { show: "all" } : {}), ...(o ? { offset: String(o) } : {}) }, { replace: true })} />
+            </div>
+          )}
+        </div>
+      )}
+      {adding && (
+        <DeviceForm
+          initial={{
+            rack_id: adding.check.rack_id,
+            position_u: adding.item.position_u ?? null,
+            height_u: adding.item.height_u,
+            recorded_model: adding.item.model,
+            recorded_serial: adding.item.serial,
+            description: adding.item.note,
+          }}
+          onClose={() => setAdding(null)}
+          onSaved={(id) => void settle(adding.check, adding.item, "added", id)}
+          one
+        />
+      )}
+    </>
+  );
+}

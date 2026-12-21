@@ -97,6 +97,9 @@ func (s *Server) loadExample(ctx context.Context) error {
 		if err := s.exampleClusters(ctx, tx, env.Audit); err != nil {
 			return err
 		}
+		if err := s.exampleChecks(ctx, tx, env.Audit); err != nil {
+			return err
+		}
 		if err := s.exampleWork(ctx, tx, env.Audit); err != nil {
 			return err
 		}
@@ -383,7 +386,16 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 	}
 	// An open console may be over with the new ones: all are, once nobody may have any.
 	s.consoles.Recheck()
+	if _, ok := checked["health.rack_check_days"]; ok {
+		// The racks against the new days at once, and not at the next hour.
+		if err := s.recheckRacks(ctx); err != nil {
+			return err
+		}
+	}
 	for k := range checked {
+		if k == "health.rack_check_days" {
+			continue
+		}
 		if strings.HasPrefix(k, "health.") {
 			// Against the new limits at once.
 			changed, err := s.store.RecheckIssues(ctx)

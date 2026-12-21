@@ -122,6 +122,8 @@ export const affects: Record<string, string[]> = {
   quiet_time: ["quiet-times", "issues", "work-orders", "work-order"],
   // A work order's steps name devices, racks and cables, whose changes those steps show.
   work_order: ["work-orders", "work-order", "calendar"],
+  // A check of a rack begun, marked, ended or settled: the check, the lists of them, the racks' last checks.
+  rack_check: ["rack-check", "rack-checks", "racks-checked"],
   calendar: ["calendar"],
   // A console that was opened or has ended, or whose keyboard somebody else has now.
   console: ["consoles"],

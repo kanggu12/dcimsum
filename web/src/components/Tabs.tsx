@@ -6,7 +6,33 @@ import { NavLink } from "react-router";
 
 export type Tab = { to: string; label: ReactNode; badge?: ReactNode; end?: boolean };
 
-export function Tabs({ items, label }: { items: Tab[]; label: string }) {
+export function Tabs({ items, label, pairs }: { items: Tab[]; label: string; pairs?: boolean }) {
+  // pairs: on a phone the tabs stand two to a row, each row on a line of its own, as a device's
+  // tabs do: four tabs of Drift did not fit in one row, and a row that scrolls hides tabs
+  // without saying so.
+  if (pairs)
+    return (
+      <nav aria-label={label} className="mb-4">
+        <div className="grid grid-cols-2 sm:flex sm:items-center sm:gap-5 sm:border-b sm:border-line">
+          {items.map((i) => (
+            <NavLink
+              key={i.to}
+              to={i.to}
+              end={i.end}
+              className={({ isActive }) =>
+                // On a phone each tab draws the line under its own row.
+                `relative flex h-9 min-w-0 items-center justify-center gap-1 border-b border-line px-0.5 whitespace-nowrap transition-colors duration-150 sm:justify-start sm:gap-1.5 sm:border-b-0 ${
+                  isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
+                }`
+              }
+            >
+              {i.label}
+              {i.badge}
+            </NavLink>
+          ))}
+        </div>
+      </nav>
+    );
   return (
     // A narrow window scrolls the row sideways rather than wrapping it into two lines of tabs.
     // The nav reaches 4px past the page edges so a focus ring is not cut; the line under the

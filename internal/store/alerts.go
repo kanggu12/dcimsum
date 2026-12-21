@@ -82,7 +82,8 @@ func fillAlertChannels(ctx context.Context, q querier, list []model.AlertChannel
 func tidyChannel(ctx context.Context, tx *sql.Tx, in *model.AlertChannelFields) error {
 	invalid := func(field, detail string) error { return &FieldError{Code: "invalid", Field: field, Detail: detail} }
 	for _, c := range in.Codes {
-		if !slices.Contains(health.Codes, c) {
+		// The kinds of fault of devices, and that of a rack not checked in time.
+		if !slices.Contains(health.Codes, c) && c != model.CheckOverdue {
 			return invalid("codes", "there is no kind of fault "+c)
 		}
 	}
@@ -249,7 +250,7 @@ func (s *Store) SettleAlerts(ctx context.Context, tx *sql.Tx, channels []model.A
 	// wrong then is told, once, and what ended meanwhile is not. A fault that ended before the
 	// quiet time began stays, and its end is told.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM alert_told WHERE issue_id IN (
-		SELECT i.id FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = d.rack_id
+		SELECT i.id FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id)
 		WHERE i.id IN (SELECT issue_id FROM (SELECT DISTINCT issue_id FROM alert_told) told) AND EXISTS (SELECT 1 `+quietNow+` AND ifnull(i.closed_at, q.starts_at) >= q.starts_at))`, now, now); err != nil {
 		return err
 	}

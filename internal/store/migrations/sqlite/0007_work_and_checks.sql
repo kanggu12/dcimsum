@@ -1,5 +1,5 @@
--- Work orders: what is to be done at the racks, in steps planned against the records, and who
--- does it when.
+-- Work orders, with their steps; checks of racks done at the racks, with what they found; and
+-- faults of a rack, besides those of a device.
 
 -- A work order is work to be done at the racks: moving devices, putting new ones in, taking some
 -- out, cabling, or anything else, described in steps. It is done by one person (the assignee), at a
@@ -62,3 +62,91 @@ CREATE INDEX work_steps_order ON work_steps (work_order_id, seq);
 CREATE INDEX work_steps_device ON work_steps (device_id) WHERE device_id IS NOT NULL;
 CREATE INDEX work_steps_rack ON work_steps (rack_id) WHERE rack_id IS NOT NULL;
 CREATE INDEX work_steps_cable ON work_steps (cable_id) WHERE cable_id IS NOT NULL;
+
+-- A check of a rack at the rack itself: someone went through it with a phone from its top unit to
+-- its bottom and said of each device on record whether it is there as recorded, missing, or there
+-- but different, and added what is there and not on record. It is open while it is walked, by one
+-- person or more, and done once ended; ended_at and ended_by say when and by whom.
+CREATE TABLE rack_checks (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  rack_id    INTEGER NOT NULL REFERENCES racks (id) ON DELETE CASCADE,
+  -- The rack again while the check is open, and null once it is ended: a unique index on it lets a
+  -- rack have one open check at a time in every database, as they all take many nulls in one.
+  open_rack  INTEGER,
+  started_by TEXT    NOT NULL DEFAULT '',
+  ended_at   INTEGER,
+  ended_by   TEXT    NOT NULL DEFAULT '',
+  version    INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((open_rack IS NULL) = (ended_at IS NOT NULL)),
+  CHECK (open_rack IS NULL OR open_rack = rack_id)
+) STRICT;
+CREATE UNIQUE INDEX rack_checks__open_rack ON rack_checks (open_rack);
+CREATE INDEX rack_checks_rack ON rack_checks (rack_id, ended_at);
+
+-- What a check found: one row for each device on record that was marked, and one for each device
+-- found that is not on record (verdict added, device_id null until it is added to the records).
+-- name, position_u and height_u are the device's when it was marked, kept when it is gone. A
+-- device that is different has the serial read from its label, a note and a photo (of the photos of
+-- the device); one that was added has its model and serial as read, and where it is. A finding
+-- (missing, different, added) is settled once the records were set right from it, or it was left
+-- as it is: settled_how says which (serial taken, device added, left).
+CREATE TABLE rack_check_items (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  rack_check_id INTEGER NOT NULL REFERENCES rack_checks (id) ON DELETE CASCADE,
+  device_id     INTEGER REFERENCES devices (id) ON DELETE SET NULL,
+  verdict       TEXT    NOT NULL CHECK (verdict IN ('as_recorded', 'missing', 'different', 'added')),
+  name          TEXT    NOT NULL DEFAULT '',
+  position_u    INTEGER,
+  height_u      INTEGER NOT NULL DEFAULT 1,
+  model         TEXT    NOT NULL DEFAULT '',
+  serial        TEXT    NOT NULL DEFAULT '',
+  note          TEXT    NOT NULL DEFAULT '',
+  photo_id      INTEGER REFERENCES photos (id) ON DELETE SET NULL,
+  marked_by     TEXT    NOT NULL DEFAULT '',
+  settled_at    INTEGER,
+  settled_by    TEXT    NOT NULL DEFAULT '',
+  settled_how   TEXT    NOT NULL DEFAULT '' CHECK (settled_how IN ('', 'serial', 'added', 'left')),
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  CHECK ((settled_at IS NULL) = (settled_how = ''))
+) STRICT;
+CREATE UNIQUE INDEX rack_check_items__rack_check_id__device_id ON rack_check_items (rack_check_id, device_id);
+CREATE INDEX rack_check_items_device ON rack_check_items (device_id) WHERE device_id IS NOT NULL;
+CREATE INDEX rack_check_items_photo ON rack_check_items (photo_id) WHERE photo_id IS NOT NULL;
+CREATE INDEX rack_check_items_open ON rack_check_items (rack_check_id) WHERE settled_at IS NULL AND verdict <> 'as_recorded';
+
+-- A fault is of a device or of a rack: a rack that was not checked at the rack for longer than the
+-- setting allows (check.overdue) is the rack's own. The table is made again with device_id that may
+-- be null and rack_id beside it; the rows and their ids stay, which the alerts that were told of
+-- them point at.
+CREATE TABLE issues_new (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  device_id INTEGER REFERENCES devices (id) ON DELETE CASCADE,
+  rack_id   INTEGER REFERENCES racks (id) ON DELETE CASCADE,
+  code      TEXT    NOT NULL,
+  subject   TEXT    NOT NULL DEFAULT '',
+  level     TEXT    NOT NULL CHECK (level IN ('warning', 'critical')),
+  value     REAL,
+  unit      TEXT    NOT NULL DEFAULT '',
+  detail    TEXT    NOT NULL DEFAULT '',
+  opened_at INTEGER NOT NULL,
+  closed_at INTEGER,
+  acked_at  INTEGER,
+  acked_by  TEXT    NOT NULL DEFAULT '',
+  ack_note  TEXT    NOT NULL DEFAULT '',
+  CHECK ((device_id IS NULL) <> (rack_id IS NULL))
+) STRICT;
+INSERT INTO issues_new (id, device_id, code, subject, level, value, unit, detail, opened_at, closed_at, acked_at, acked_by, ack_note)
+  SELECT id, device_id, code, subject, level, value, unit, detail, opened_at, closed_at, acked_at, acked_by, ack_note FROM issues;
+DROP TABLE issues;
+ALTER TABLE issues_new RENAME TO issues;
+-- A fault is open once, of a device or of a rack.
+CREATE UNIQUE INDEX issues_open ON issues (device_id, code, subject) WHERE closed_at IS NULL;
+CREATE UNIQUE INDEX issues__rack_id__code__subject ON issues (rack_id, code, subject) WHERE closed_at IS NULL AND rack_id IS NOT NULL;
+CREATE INDEX issues_level ON issues (level, device_id) WHERE closed_at IS NULL AND acked_at IS NULL;
+CREATE INDEX issues_device ON issues (device_id, opened_at);
+CREATE INDEX issues_rack ON issues (rack_id, opened_at) WHERE rack_id IS NOT NULL;
+CREATE INDEX issues_closed ON issues (closed_at) WHERE closed_at IS NOT NULL;

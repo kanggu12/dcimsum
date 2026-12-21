@@ -1666,6 +1666,146 @@
         ],
         "type": "object"
       },
+      "CheckDevice": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_tag": {
+            "type": "string"
+          },
+          "face": {
+            "type": "string"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "model": {
+            "description": "The model on record.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serial": {
+            "description": "The serial on record.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "position_u",
+          "height_u",
+          "face",
+          "kind",
+          "model",
+          "serial",
+          "asset_tag"
+        ],
+        "type": "object"
+      },
+      "CheckEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "rest": {
+            "description": "as_recorded marks the devices not marked yet as there as recorded. Left out, a check with devices not marked is not ended: the answer is unmarked, with them in current.",
+            "enum": [
+              "as_recorded",
+              ""
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CheckFound": {
+        "additionalProperties": false,
+        "properties": {
+          "height_u": {
+            "default": 1,
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "model": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "note": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "photo_id": {
+            "description": "A photo of it, added through /photos to the rack first.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "position_u": {
+            "description": "The lowest unit it takes; null for one in no unit.",
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "serial": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CheckMark": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "description": "different: what is not as recorded.",
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "photo_id": {
+            "description": "different: a photo of it, added through /photos to the device first.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "serial": {
+            "description": "different: the serial as read from the label.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "as_recorded",
+              "missing",
+              "different"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict"
+        ],
+        "type": "object"
+      },
       "CheckOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1678,6 +1818,44 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CheckSettle": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "description": "added: the device that was added to the records for it.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "how": {
+            "description": "serial: the serial read from the label goes into the device's record (different); added: the device was added to the records, device_id (added); left: nothing is changed from here (any).",
+            "enum": [
+              "serial",
+              "added",
+              "left"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "how"
+        ],
+        "type": "object"
+      },
+      "CheckStart": {
+        "additionalProperties": false,
+        "properties": {
+          "rack_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rack_id"
         ],
         "type": "object"
       },
@@ -6263,6 +6441,7 @@
             "type": "string"
           },
           "device_id": {
+            "description": "The device; 0 for a fault of a rack, such as check.overdue, which rack_id names.",
             "format": "int64",
             "type": "integer"
           },
@@ -9366,6 +9545,46 @@
         ],
         "type": "object"
       },
+      "PageRackCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RackCheck"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageRackChecked": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RackChecked"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageRackUplink": {
         "additionalProperties": false,
         "properties": {
@@ -10486,7 +10705,8 @@
               "too_many_consoles",
               "other_origin",
               "records_changed",
-              "closed"
+              "closed",
+              "unmarked"
             ],
             "type": "string"
           },
@@ -10841,6 +11061,293 @@
           "name",
           "x_mm",
           "y_mm"
+        ],
+        "type": "object"
+      },
+      "RackCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "description": "Devices there that are not on record.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "as_recorded": {
+            "description": "Devices that are there as recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "different": {
+            "description": "Devices that are there but not as recorded.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "ended_at": {
+            "description": "When it was ended; null while it is being done.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "ended_by": {
+            "type": "string"
+          },
+          "findings": {
+            "description": "What it found that is not as recorded: missing, different and added, settled or not.",
+            "items": {
+              "$ref": "#/components/schemas/RackCheckItem"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "items": {
+            "description": "Every mark, top to bottom; with one check, not in a list.",
+            "items": {
+              "$ref": "#/components/schemas/RackCheckItem"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "missing": {
+            "description": "Devices on record that are not there.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "Findings (missing, different, added) that were not settled yet.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "started_by": {
+            "description": "Who began it, by the name the audit log has.",
+            "type": "string"
+          },
+          "to_check": {
+            "description": "The devices of the rack not marked yet, top to bottom; with one open check, not in a list.",
+            "items": {
+              "$ref": "#/components/schemas/CheckDevice"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rack_id",
+          "rack_name",
+          "started_by",
+          "ended_at",
+          "ended_by",
+          "as_recorded",
+          "missing",
+          "different",
+          "added",
+          "open",
+          "findings",
+          "id",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "RackCheckItem": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device on record; null for one that was added and not put in the records, or that was deleted since.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "marked_by": {
+            "type": "string"
+          },
+          "model": {
+            "description": "added: the model as read on it.",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "photo_id": {
+            "description": "A photo of what was found, one of the photos of the device or the rack.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_check_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recorded_serial": {
+            "type": "string"
+          },
+          "serial": {
+            "description": "different and added: the serial as read from its label.",
+            "type": "string"
+          },
+          "settled_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "settled_by": {
+            "type": "string"
+          },
+          "settled_how": {
+            "description": "How it was settled: serial taken into the record, device added to the records, or left as it is; empty while it is not.",
+            "enum": [
+              "",
+              "serial",
+              "added",
+              "left"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "as_recorded",
+              "missing",
+              "different",
+              "added"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rack_check_id",
+          "device_id",
+          "verdict",
+          "name",
+          "position_u",
+          "height_u",
+          "model",
+          "serial",
+          "note",
+          "photo_id",
+          "marked_by",
+          "settled_at",
+          "settled_by",
+          "settled_how",
+          "id",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "type": "object"
+      },
+      "RackChecked": {
+        "additionalProperties": false,
+        "properties": {
+          "check_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checking": {
+            "description": "The id of a check of it that is being done now; null when none is.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "ended_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ended_by": {
+            "type": "string"
+          },
+          "found": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "overdue": {
+            "description": "Not checked within health.rack_check_days; always false while that is 0.",
+            "type": "boolean"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "rack_id",
+          "rack_name",
+          "check_id",
+          "ended_at",
+          "ended_by",
+          "found",
+          "open",
+          "checking",
+          "overdue"
         ],
         "type": "object"
       },
@@ -22395,12 +22902,12 @@
             }
           },
           {
-            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node or cluster_alert.",
+            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node, cluster_alert, or check.overdue for a rack not checked at the rack in time.",
             "explode": false,
             "in": "query",
             "name": "code",
             "schema": {
-              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node or cluster_alert.",
+              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node, cluster_alert, or check.overdue for a rack not checked at the rack in time.",
               "maxLength": 40,
               "type": "string"
             }
@@ -25021,6 +25528,714 @@
         "summary": "End a quiet time now",
         "tags": [
           "Alerts"
+        ]
+      }
+    },
+    "/rack-checks": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listRackChecks",
+        "parameters": [
+          {
+            "description": "Only the checks of this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only the checks of this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "open: being done; done: ended; empty for both.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "description": "open: being done; done: ended; empty for both.",
+              "enum": [
+                "open",
+                "done",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only those that found something not as recorded.",
+            "explode": false,
+            "in": "query",
+            "name": "found",
+            "schema": {
+              "description": "Only those that found something not as recorded.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those with a finding not settled yet.",
+            "explode": false,
+            "in": "query",
+            "name": "unsettled",
+            "schema": {
+              "description": "Only those with a finding not settled yet.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRackCheck"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List checks of racks done at the racks, with what each found",
+        "tags": [
+          "Checks"
+        ]
+      },
+      "post": {
+        "description": "Needs the operator role. A rack has one check at a time: a second person at the rack joins it, and the answer is 200 with it.",
+        "operationId": "startRackCheck",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackCheck"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Begin a check of a rack, or join the one being done",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/racks": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listRacksChecked",
+        "parameters": [
+          {
+            "description": "Only this rack.",
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "description": "Only this rack.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageRackChecked"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "When each rack was last checked at the rack",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/{id}": {
+      "delete": {
+        "description": "Needs the operator role. One that was ended is the record of what was found, and stays.",
+        "operationId": "deleteRackCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a check that is being done, with its marks",
+        "tags": [
+          "Checks"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRackCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackCheck"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a check with every mark and the devices still to mark",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/{id}/end": {
+      "post": {
+        "description": "Needs the operator role. Racks not checked in time (health.rack_check_days) are looked at again at once.",
+        "operationId": "endRackCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckEnd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackCheck"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "End a check, keeping who, when and what was found",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/{id}/found": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "addRackCheckFound",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckFound"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackCheckItem"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add a device a check found that is not on record",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/{id}/items/{item}": {
+      "delete": {
+        "description": "Needs the operator role.",
+        "operationId": "deleteRackCheckItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the mark as it was read. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the mark as it was read. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Take a mark of a check back while it is being done",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/{id}/items/{item}/settle": {
+      "post": {
+        "description": "Needs the operator role. serial puts the serial read from the label into the device's record, as an edit of the device with its own entry in the audit log.",
+        "operationId": "settleRackCheckItem",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the finding as it was read. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the finding as it was read. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckSettle"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackCheckItem"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Settle a finding of an ended check",
+        "tags": [
+          "Checks"
+        ]
+      }
+    },
+    "/rack-checks/{id}/marks/{device}": {
+      "put": {
+        "description": "Needs the operator role. different takes the serial read from the label, a note or a photo (added to the device through /photos first).",
+        "operationId": "markRackCheck",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "device",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version of the device's mark as it was read, to mark it again; left out for a device not marked yet. A device marked already is marked again only with it: the answer to the second of two people is version_conflict, with the first one's mark in current.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the device's mark as it was read, to mark it again; left out for a device not marked yet. A device marked already is marked again only with it: the answer to the second of two people is version_conflict, with the first one's mark in current.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckMark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackCheckItem"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Mark a device of the rack in a check",
+        "tags": [
+          "Checks"
         ]
       }
     },

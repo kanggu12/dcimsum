@@ -119,7 +119,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	var critical, warning, seenUnwell int64
 	if err := q.QueryRowContext(ctx, `SELECT count(iif(level = 1, 1, NULL)), count(iif(level = 0, 1, NULL)), count(iif(device_id IN (`+known+`), 1, NULL))
 		FROM (SELECT device_id, max(level) AS level FROM (
-			SELECT device_id, iif(level = 'critical', 1, 0) AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL
+			SELECT device_id, iif(level = 'critical', 1, 0) AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL AND device_id IS NOT NULL
 			UNION ALL SELECT id, 1 FROM devices WHERE status = 'failed') found GROUP BY device_id) worst`, seenSince()).
 		Scan(&critical, &warning, &seenUnwell); err != nil {
 		return nil, err

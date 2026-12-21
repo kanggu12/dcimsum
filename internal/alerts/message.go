@@ -59,7 +59,8 @@ type Fault struct {
 func faultsOf(list []model.Issue) []Fault {
 	out := make([]Fault, 0, min(len(list), maxFaults))
 	for _, i := range list[:min(len(list), maxFaults)] {
-		out = append(out, Fault{ID: i.ID, DeviceID: i.DeviceID, Device: plain(i.DeviceName), Room: plain(i.RoomName), Rack: plain(i.RackName),
+		// A fault of a rack (one not checked in time) has no device: the rack stands in its place.
+		out = append(out, Fault{ID: i.ID, DeviceID: i.DeviceID, Device: plain(cmp.Or(i.DeviceName, i.RackName)), Room: plain(i.RoomName), Rack: plain(i.RackName),
 			Code: i.Code, Level: i.Level, Subject: plain(i.Subject), Value: i.Value, Unit: i.Unit, Detail: plain(i.Detail), OpenedAt: i.OpenedAt, EndedAt: i.ClosedAt})
 	}
 	return out
@@ -178,10 +179,15 @@ func gather(list []Fault, key func(f *Fault) string) []group {
 // devices are the names of a group's devices, each once.
 func (g *group) devices() []string {
 	var out []string
-	seen := map[int64]bool{}
+	// By id and name: the faults of racks all have device 0, and are told apart by their racks.
+	type who struct {
+		id   int64
+		name string
+	}
+	seen := map[who]bool{}
 	for i := range g.faults {
-		if f := &g.faults[i]; !seen[f.DeviceID] {
-			seen[f.DeviceID] = true
+		if f := &g.faults[i]; !seen[who{f.DeviceID, f.Device}] {
+			seen[who{f.DeviceID, f.Device}] = true
 			out = append(out, f.Device)
 		}
 	}

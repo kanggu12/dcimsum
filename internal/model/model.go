@@ -544,7 +544,7 @@ type DeviceIssue struct {
 // Issue is a fault of a device with where the device is, open or over.
 type Issue struct {
 	ID         int64  `json:"id"`
-	DeviceID   int64  `json:"device_id"`
+	DeviceID   int64  `json:"device_id" doc:"The device; 0 for a fault of a rack, such as check.overdue, which rack_id names."`
 	DeviceName string `json:"device_name"`
 	RackID     *int64 `json:"rack_id"`
 	RackName   string `json:"rack_name"`

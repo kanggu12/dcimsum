@@ -1,0 +1,523 @@
+// A check of a rack at the rack, for a phone held in one hand: the device in view large in the
+// middle, the rack's devices top to bottom under it, and at the foot, under the thumb, what was
+// found of the one in view. A mark moves on to the next device not marked yet. Two people at the
+// rack work in one check; the second to mark a device is told what the first said.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Camera, Check as CheckIcon, Plus, Trash2, Undo2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
+import { Field } from "../components/Fields";
+import { can } from "../components/Header";
+import { Confirm, Sheet, useToast } from "../components/Layer";
+import { MoreMenu } from "../components/MoreMenu";
+import { SkText, SkeletonPanel } from "../components/Skeleton";
+import { ago, formatTime, useT } from "../i18n";
+import { base64 } from "../lib/file";
+import { shrink } from "../lib/shrink";
+import { ReadSerial, units, VerdictWord, Where } from "./rack/Checked";
+
+type Check = S["RackCheck"];
+type Item = S["RackCheckItem"];
+type Device = S["CheckDevice"];
+type Verdict = "as_recorded" | "missing" | "different";
+
+// Every query a mark changes: the check, the lists of checks, and the racks' last checks.
+const touched = ["rack-check", "rack-checks", "racks-checked", "issues"];
+
+// Row is a line of the rack as the check goes through it: a device on record, marked or not, or
+// one that was added.
+type Row = { key: string; device?: number; name: string; pos: number | null; height: number; item?: Item; recorded?: Device };
+
+// rowsOf are the rack's devices and what was added, top to bottom, those in no unit last.
+function rowsOf(c: Check): Row[] {
+  const rows: Row[] = [
+    ...(c.items ?? []).map((i) => ({ key: `i${i.id}`, device: i.device_id ?? undefined, name: i.name, pos: i.position_u ?? null, height: i.height_u, item: i })),
+    ...(c.to_check ?? []).map((d) => ({ key: `d${d.id}`, device: d.id, name: d.name, pos: d.position_u ?? null, height: d.height_u, recorded: d })),
+  ];
+  const top = (r: Row) => (r.pos == null ? -1 : r.pos + Math.max(1, r.height) - 1);
+  return rows.sort((a, b) => top(b) - top(a) || (b.pos ?? -1) - (a.pos ?? -1) || a.name.localeCompare(b.name));
+}
+
+function useCheck(id: number) {
+  return useQuery({ queryKey: ["rack-check", id], queryFn: () => call(api.GET("/rack-checks/{id}", { params: { path: { id } } })) });
+}
+
+export default function CheckPage({ me }: { me: S["Me"] }) {
+  const { id: raw } = useParams();
+  const id = Number(raw);
+  const ctx = useT();
+  const { t } = ctx;
+  const q = useCheck(id);
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const nav = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [busy, setBusy] = useState(false);
+  const [differing, setDiffering] = useState<Row | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const [unmarking, setUnmarking] = useState<Item | null>(null);
+
+  const c = q.data;
+  const rows = c ? rowsOf(c) : [];
+  // The device in view is in the address, so that a reload stays on it; at first it is the top
+  // one not marked yet.
+  const asked = params.get("at");
+  const firstOpen = rows.find((r) => !r.item);
+  // With every device marked, none is in view until one is picked from the list to mark again.
+  const row = rows.find((r) => r.key === asked) ?? firstOpen;
+  const goTo = (r?: Row) => setParams(r ? { at: r.key } : {}, { replace: true });
+  // A device's row changes its key once it is marked; the one in view follows it there.
+  useEffect(() => {
+    if (asked && c && !rows.some((r) => r.key === asked) && asked.startsWith("d")) {
+      const was = rows.find((r) => r.device === Number(asked.slice(1)));
+      if (was) goTo(was);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked, c]);
+  // Each device from the top of the page: on a phone the list under it may be scrolled.
+  useEffect(() => window.scrollTo({ top: 0 }), [row?.key]);
+
+  if (q.error && !c)
+    return q.error instanceof ApiError && q.error.status === 404 ? (
+      <Empty title={t("check.gone")} action={<Link to="/racks" className="btn">{t("check.to_racks")}</Link>} />
+    ) : (
+      <ErrorNote error={q.error} retry={() => q.refetch()} />
+    );
+  if (!c)
+    return (
+      <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4">
+        <SkText w={120} />
+        <SkeletonPanel lines={5} />
+      </div>
+    );
+
+  const open = !c.ended_at;
+  const operator = can(me, "operator") && open;
+  const marked = (c.items ?? []).filter((i) => i.device_id != null || i.verdict !== "added").length;
+  const total = marked + (c.to_check ?? []).length;
+  const refresh = () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+
+  // mark says what was found of a device; the second of two people is told what the first said.
+  const mark = async (r: Row, verdict: Verdict, extra: { serial?: string; note?: string; photo_id?: number } = {}) => {
+    if (!r.device) return;
+    setBusy(true);
+    try {
+      const body = { verdict, serial: extra.serial ?? "", note: extra.note ?? "", photo_id: extra.photo_id };
+      const headers = r.item ? ifMatch(r.item.version) : {};
+      const out = await call(api.PUT("/rack-checks/{id}/marks/{device}", { params: { path: { id, device: r.device } }, body, headers }));
+      toast(t("check.mark.saved", { name: out.name, verdict: t(`check.verdict.${out.verdict}`) }));
+      // On to the next device not marked yet below this one, or the first above it; with none
+      // left, to none, where the page says so. Gone to before the check is read again: read first, the
+      // device's line had another key, and the page followed the device there instead.
+      const rest = rows.filter((x) => !x.item && x.key !== r.key);
+      const at = rows.indexOf(r);
+      goTo(rest.find((x) => rows.indexOf(x) > at) ?? rest[0]);
+      setDiffering(null);
+      await refresh();
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "version_conflict") {
+        const cur = e.problem.current as Item | undefined;
+        toast(t("check.mark.taken", { name: r.name, verdict: t(`check.verdict.${cur?.verdict ?? "as_recorded"}`) }), "bad");
+        await refresh();
+      } else toast(problem(e), "bad");
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const tap = (v: Verdict) => () => {
+    if (!row) return;
+    if (v === "different") setDiffering(row);
+    else void mark(row, v).catch(() => {});
+  };
+
+  const back = (
+    <Link to={`/racks/${c.rack_id}`} className="btn btn-quiet -ml-2.5 self-start">
+      <ArrowLeft size={14} /> {c.rack_name}
+    </Link>
+  );
+  const facts = open ? t("check.begun_by", { who: c.started_by, when: ago(ctx, c.created_at) }) : t("check.ended_by", { who: c.ended_by, when: formatTime(ctx, c.ended_at) });
+  const found = c.missing + c.different + c.added;
+  return (
+    <div className={`mx-auto flex max-w-[560px] flex-col gap-4 pt-4 ${operator ? "pb-[72px]" : ""}`}>
+      {back}
+      <PageHead
+        title={t("check.title", { rack: c.rack_name })}
+        facts={<span>{facts}</span>}
+        actions={
+          operator && (
+            <MoreMenu
+              label={t("action.more")}
+              actions={[
+                { label: t("check.add_found"), icon: Plus, run: () => setAdding(true) },
+                { label: t("check.delete"), icon: Trash2, run: () => setDropping(true), danger: true },
+              ]}
+            />
+          )
+        }
+      />
+      {/* How far: a bar across, the share of the rack's devices marked. */}
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between text-ink-2">
+          <span className="tabular-nums">{t("check.marked", { done: marked, n: total })}</span>
+          {!open && <span>{found ? t("check.found.some", { n: found }) : t("check.clean")}</span>}
+        </div>
+        <span data-drawing className="track block h-1.5" aria-hidden="true">
+          <span className="block h-full bg-[var(--data)]" style={{ width: `${total ? (100 * marked) / total : 100}%` }} />
+        </span>
+      </div>
+
+      {open && row && (
+        <section className="panel px-5 py-4" aria-live="polite">
+          <div className="text-ink-2">
+            <Where pos={row.pos} height={row.height} />
+          </div>
+          <div className="mt-1 text-[22px] leading-7 font-semibold [overflow-wrap:anywhere]">{row.name || t("check.verdict.added")}</div>
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+            {(row.recorded?.model || row.item?.model) && (
+              <>
+                {/* A device not on record has the model read off it, the others the one recorded. */}
+                <dt className="text-ink-2">{t(row.item?.verdict === "added" ? "check.found.model" : "check.recorded_model")}</dt>
+                <dd className="[overflow-wrap:anywhere]">{row.recorded?.model || row.item?.model}</dd>
+              </>
+            )}
+            {(row.recorded?.serial || row.item?.recorded_serial) && (
+              <>
+                <dt className="text-ink-2">{t("check.recorded_serial")}</dt>
+                <dd className="mono [overflow-wrap:anywhere]">{row.recorded?.serial || row.item?.recorded_serial}</dd>
+              </>
+            )}
+            {row.recorded?.asset_tag && (
+              <>
+                <dt className="text-ink-2">{t("check.asset_tag")}</dt>
+                <dd className="mono">{row.recorded.asset_tag}</dd>
+              </>
+            )}
+            {row.item && (
+              <>
+                <dt className="text-ink-2">{t("check.col.found")}</dt>
+                <dd className="flex flex-col gap-0.5">
+                  <VerdictWord verdict={row.item.verdict} />
+                  {row.item.serial && <span className="text-ink-2"><ReadSerial serial={row.item.serial} /></span>}
+                  {row.item.note && <span className="text-ink-2 [overflow-wrap:anywhere]">{row.item.note}</span>}
+                </dd>
+              </>
+            )}
+          </dl>
+          {/* A mark made in error is taken back here; a device added in error goes with it. */}
+          {operator && row.item && (
+            <button className="btn btn-sm btn-quiet mt-3 -ml-2.5" disabled={busy} onClick={() => setUnmarking(row.item!)}>
+              <Undo2 size={14} /> {t("check.unmark")}
+            </button>
+          )}
+        </section>
+      )}
+      {open && !firstOpen && (
+        <section className="panel flex flex-col gap-3 px-5 py-4">
+          <p className="flex items-center gap-2.5">
+            <span className="dot dot-ok" aria-hidden="true" />
+            {t("check.all_marked")}
+          </p>
+          <p className="text-ink-2">{t("check.all_marked.body")}</p>
+          {operator && (
+            <button className="btn btn-primary self-start" onClick={() => setEnding(true)}>
+              {t("check.end")}
+            </button>
+          )}
+        </section>
+      )}
+      {!open && found > 0 && (
+        <Link to="/drift/checks" className="btn self-start">
+          {t("check.to_drift")}
+        </Link>
+      )}
+
+      {/* The rack top to bottom, each line what was found of it; a line brings that device into view. */}
+      <section className="panel overflow-hidden">
+        <table className="table">
+          <thead>
+            <tr>
+              <th className="w-[84px]">{t("check.col.unit")}</th>
+              <th>{t("check.col.device")}</th>
+              {/* Found holds what was read off a device: held to its share, it left the names no room. */}
+              <th className="w-[45%]">{t("check.col.found")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key} className={open ? "cursor-pointer" : ""} aria-current={open && r.key === row?.key ? "true" : undefined} onClick={open ? () => goTo(r) : undefined}>
+                <td className="text-ink-2">
+                  <Where pos={r.pos} height={r.height} />
+                </td>
+                <td className="!whitespace-normal [overflow-wrap:anywhere]">
+                  {open ? (
+                    <button className={`text-left hover:underline ${r.key === row?.key ? "font-semibold" : ""}`} onClick={(e) => (e.stopPropagation(), goTo(r))}>
+                      {r.name || r.item?.model || t("check.verdict.added")}
+                    </button>
+                  ) : r.device ? (
+                    <Link to={`/devices/${r.device}`} className="hover:underline">
+                      {r.name}
+                    </Link>
+                  ) : (
+                    r.name || r.item?.model || t("check.verdict.added")
+                  )}
+                </td>
+                {/* What was read off a device and said of it, under the mark, so that an ended
+                    check keeps it in sight. */}
+                <td className={r.item?.serial || r.item?.note ? "py-2 !whitespace-normal" : ""}>
+                  <span className="flex flex-col gap-0.5">
+                    <VerdictWord verdict={r.item?.verdict} />
+                    {r.item?.serial && <span className="text-xs leading-4 text-ink-2"><ReadSerial serial={r.item.serial} /></span>}
+                    {r.item?.note && <span className="text-xs leading-4 text-ink-2 [overflow-wrap:anywhere]">{r.item.note}</span>}
+                  </span>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={3} className="text-ink-2">
+                  {t("rack.empty")}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
+      {operator && (
+        <div className="flex flex-wrap gap-2.5">
+          <button className="btn" onClick={() => setAdding(true)}>
+            <Plus size={14} /> {t("check.add_found")}
+          </button>
+          {firstOpen && (
+            <button className="btn" onClick={() => setEnding(true)}>
+              {t("check.end")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* The thumb's bar: fixed at the foot, what was found of the device in view. */}
+      {operator && row?.device && (
+        <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0">
+          <div className="mx-auto grid max-w-[560px] grid-cols-3 gap-2.5 px-4 py-3">
+            <button className="btn justify-center" disabled={busy} onClick={tap("missing")}>
+              <X size={14} /> {t("check.verdict.missing")}
+            </button>
+            <button className="btn justify-center" disabled={busy} onClick={tap("different")}>
+              {t("check.verdict.different")}
+            </button>
+            <button className="btn btn-primary justify-center" disabled={busy} onClick={tap("as_recorded")}>
+              <CheckIcon size={14} /> {t("check.verdict.as_recorded")}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {differing && <Different row={differing} onClose={() => setDiffering(null)} onSave={(x) => mark(differing, "different", x)} />}
+      {unmarking && (
+        <Confirm
+          title={t("check.unmark")}
+          body={`${unmarking.name || unmarking.model || t("check.verdict.added")}, ${units(t, unmarking.position_u, unmarking.height_u)}: ${t(`check.verdict.${unmarking.verdict}`)}`}
+          action={t("check.unmark")}
+          danger={false}
+          onClose={() => setUnmarking(null)}
+          onConfirm={async () => {
+            await call(api.DELETE("/rack-checks/{id}/items/{item}", { params: { path: { id, item: unmarking.id } }, headers: ifMatch(unmarking.version) }));
+            await refresh();
+            // The device stays in view, to be marked again; one that was added is gone.
+            if (unmarking.device_id) goTo({ key: `d${unmarking.device_id}`, name: "", pos: null, height: 1 });
+            else goTo(undefined);
+          }}
+        />
+      )}
+      {adding && <Found check={c} onClose={() => setAdding(false)} onDone={refresh} />}
+      {ending && (
+        <Confirm
+          title={t("check.end.title")}
+          body={firstOpen ? t("check.end.rest", { n: (c.to_check ?? []).length }) : undefined}
+          action={firstOpen ? t("check.end.action") : t("check.end")}
+          danger={false}
+          onClose={() => setEnding(false)}
+          onConfirm={async () => {
+            const out = await call(api.POST("/rack-checks/{id}/end", { params: { path: { id } }, body: { rest: "as_recorded" } }));
+            const n = out.missing + out.different + out.added;
+            toast(t("check.ended", { found: n ? t("check.found.some", { n }) : t("check.found.none") }));
+            await refresh();
+            setParams({}, { replace: true });
+          }}
+        />
+      )}
+      {dropping && (
+        <Confirm
+          title={t("check.delete.title")}
+          body={t("check.delete.body", { rack: c.rack_name })}
+          action={t("action.delete")}
+          onClose={() => setDropping(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/rack-checks/{id}", { params: { path: { id } }, headers: ifMatch(c.version) }));
+            toast(t("check.deleted"));
+            await refresh();
+            void nav(`/racks/${c.rack_id}`);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Different asks what is not as recorded: the serial on the label, a note, and a photo, which
+// goes to the device's photos first.
+function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; onSave: (x: { serial: string; note: string; photo_id?: number }) => Promise<unknown> }) {
+  const { t } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const [serial, setSerial] = useState(row.item?.serial ?? "");
+  const [note, setNote] = useState(row.item?.note ?? "");
+  const [photo, setPhoto] = useState<number | undefined>(row.item?.photo_id ?? undefined);
+  const [sending, setSending] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const camera = useRef<HTMLInputElement>(null);
+  const ok = !!(serial.trim() || note.trim() || photo);
+  const take = async (f?: File) => {
+    if (!f || !row.device) return;
+    setSending(true);
+    try {
+      const small = await shrink(f);
+      const p = await call(api.POST("/photos", { body: { device_id: row.device, caption: note.trim().slice(0, 200), file: await base64(small) } }));
+      setPhoto(p.id);
+      toast(t("check.different.photo_added"));
+    } catch (e) {
+      toast(problem(e), "bad");
+    } finally {
+      setSending(false);
+    }
+  };
+  const save = async () => {
+    setBusy(true);
+    try {
+      await onSave({ serial: serial.trim(), note: note.trim(), photo_id: photo });
+    } catch {
+      // What went wrong was told; the sheet stays for another try.
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      title={t("check.different.title", { name: row.name })}
+      subtitle={units(t, row.pos, row.height)}
+      onClose={onClose}
+      width={420}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={!ok || busy || sending} onClick={() => void save()}>
+            {busy ? t("action.saving") : t("check.verdict.different")}
+          </button>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        <Field label={t("check.different.serial")} hint={row.recorded?.serial ? `${t("check.recorded_serial")}: ${row.recorded.serial}` : undefined}>
+          {(id) => <input id={id} className="field mono" autoFocus maxLength={200} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={serial} onChange={(e) => setSerial(e.target.value)} />}
+        </Field>
+        <Field label={t("check.different.note")} optional>
+          {(id) => <textarea id={id} className="field min-h-[88px]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
+        </Field>
+        <Field label={t("check.different.photo")} optional>
+          {() => (
+            <div className="flex items-center gap-2.5">
+              <button type="button" className="btn" disabled={sending} onClick={() => camera.current?.click()}>
+                <Camera size={14} /> {sending ? t("action.saving") : t("check.different.take")}
+              </button>
+              {photo && (
+                <span className="flex items-center gap-2 text-ink-2">
+                  <span className="dot dot-ok" aria-hidden="true" />
+                  {t("check.different.photo_added")}
+                </span>
+              )}
+              <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => (void take(e.target.files?.[0]), (e.target.value = ""))} />
+            </div>
+          )}
+        </Field>
+        {!ok && <p className="text-ink-3">{t("check.different.need")}</p>}
+      </div>
+    </Sheet>
+  );
+}
+
+// Found adds a device that is in the rack and not on record: where it is, and what its label says.
+function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; onDone: () => Promise<unknown> }) {
+  const { t } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const [unit, setUnit] = useState("");
+  const [height, setHeight] = useState("1");
+  const [model, setModel] = useState("");
+  const [serial, setSerial] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const pos = unit.trim() ? Number(unit) : null;
+  const tall = Number(height) || 1;
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const out = await call(api.POST("/rack-checks/{id}/found", { params: { path: { id: check.id } }, body: { position_u: pos, height_u: tall, model: model.trim(), serial: serial.trim(), note } }));
+      toast(t("check.found.added", { where: units(t, out.position_u, out.height_u) }));
+      await onDone();
+      onClose();
+    } catch (e) {
+      if (e instanceof ApiError) setErr(e);
+      toast(problem(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const fe = (f: string) => err?.field(f)?.message;
+  return (
+    <Sheet
+      title={t("check.found.title")}
+      subtitle={check.rack_name}
+      onClose={onClose}
+      width={420}
+      problem={err}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={busy || (pos != null && !(pos >= 1))} onClick={() => void save()}>
+            {busy ? t("action.saving") : t("action.add")}
+          </button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-2 gap-4">
+        <Field label={t("check.found.unit")} hint={t("check.found.unit.hint")} error={fe("position_u")}>
+          {(id) => <input id={id} className="field" inputMode="numeric" autoFocus value={unit} onChange={(e) => setUnit(e.target.value.replace(/\D/g, ""))} aria-invalid={!!fe("position_u")} />}
+        </Field>
+        <Field label={t("check.found.height")} error={fe("height_u")}>
+          {(id) => <input id={id} className="field" inputMode="numeric" value={height} onChange={(e) => setHeight(e.target.value.replace(/\D/g, ""))} />}
+        </Field>
+        <Field label={t("check.found.model")} className="col-span-2" optional>
+          {(id) => <input id={id} className="field" maxLength={200} value={model} onChange={(e) => setModel(e.target.value)} />}
+        </Field>
+        <Field label={t("check.found.serial")} className="col-span-2" optional>
+          {(id) => <input id={id} className="field mono" maxLength={200} autoCapitalize="characters" autoComplete="off" spellCheck={false} value={serial} onChange={(e) => setSerial(e.target.value)} />}
+        </Field>
+        <Field label={t("check.found.note")} className="col-span-2" optional>
+          {(id) => <textarea id={id} className="field min-h-[72px]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
+        </Field>
+      </div>
+    </Sheet>
+  );
+}

@@ -5,7 +5,7 @@
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
 // The same page shows the racks of its row beside each other, between which devices are carried.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, ClipboardList, Copy, FileImage, Image as ImageIcon, ImagePlus, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
+import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, ClipboardList, Copy, FileImage, Image as ImageIcon, ImagePlus, ListChecks, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -39,6 +39,7 @@ import { useUnit } from "../lib/unit";
 import { kgText, tooHeavy, weightText } from "../lib/weight";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
+import { CheckFact, useStartCheck } from "./rack/Checked";
 import { CopyRack } from "./rack/CopyRack";
 import { AddModes, ManySheet, MountSheet, SendSheet, useRackDevices, type AddMode } from "./rack/Place";
 import { overIn, RackRow, standsOf, useRoomRacks, useRow } from "./rack/Row";
@@ -135,6 +136,8 @@ function RackView({ me }: { me: S["Me"] }) {
   // free units.
   const narrow = useMatch("(max-width: 1023.98px)");
   const phone = useMatch("(max-width: 639.98px)");
+  // A check of this rack at the rack, begun or joined from here.
+  const check = useStartCheck(id);
   const image = useRackImage(rack);
   const { album, layers } = useAlbum({ rack_id: id }, rack?.name ?? "", operator);
 
@@ -351,6 +354,7 @@ function RackView({ me }: { me: S["Me"] }) {
               </button>
             )}
             <PhotoFact album={album} />
+            <CheckFact rack={rack.id} />
             <QuietMark place={{ rack: rack.id, room: rack.room_id }} onOpen={() => setOpen("quiet")} />
           </>
         }
@@ -361,7 +365,10 @@ function RackView({ me }: { me: S["Me"] }) {
               actions={[
                 { label: t("rack.on_plan"), icon: MapIcon, run: () => nav(`/plan/${rack.room_id}?rack=${rack.id}`) },
                 { label: t("work.racks_here"), icon: ClipboardList, run: () => nav(`/work?rack=${rack.id}&show=all`) },
-                // A phone's row has room for two buttons beside this one.
+                // A phone's row has room for two buttons beside this one: at the rack, checking it
+                // stands there in place of collecting, which comes in here.
+                ...(operator && !phone ? [{ label: t("check.start"), icon: ListChecks, run: () => void check.start() }] : []),
+                ...(operator && phone ? [{ label: t("rack.collect"), icon: RefreshCw, run: collectRack }] : []),
                 ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
                 ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
                 ...(operator ? [{ label: t("photos.add"), icon: ImagePlus, run: album.pick }] : []),
@@ -373,9 +380,14 @@ function RackView({ me }: { me: S["Me"] }) {
                 { label: t("rack.qr"), icon: QrCode, run: () => setOpen("qr") },
               ]}
             />
-            {operator && (
+            {operator && !phone && (
               <button className="btn" onClick={collectRack} disabled={collect.isPending || devicesWaiting}>
                 <RefreshCw size={14} /> {t("rack.collect")}
+              </button>
+            )}
+            {operator && phone && (
+              <button className="btn" onClick={() => void check.start()} disabled={check.busy}>
+                <ListChecks size={14} /> {t("check.start")}
               </button>
             )}
             {operator && !phone && (

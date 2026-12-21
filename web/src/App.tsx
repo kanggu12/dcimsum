@@ -34,6 +34,7 @@ type Mine = { me: S["Me"] };
 const Plan = later<Mine>(() => import("./pages/Plan"));
 const Racks = later<Mine>(() => import("./pages/Racks"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
+const CheckPage = later<Mine>(() => import("./pages/Check"));
 const Photos = later<Mine>(() => import("./pages/Photos"));
 const DevicePage = later<Mine>(() => import("./pages/Device"));
 const Find = later<Mine>(() => import("./pages/Find"));
@@ -248,6 +249,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/plan/:room" element={<Plan me={me} />} />
               <Route path="/racks" element={<Racks me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
+              <Route path="/checks/:id" element={<CheckPage me={me} />} />
               <Route path="/devices" element={<Devices me={me} />} />
               {/* Before a device's page, which would take "find" and "compare" for a device. */}
               <Route path="/devices/compare" element={<Compare me={me} />} />

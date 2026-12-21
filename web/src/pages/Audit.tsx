@@ -42,6 +42,7 @@ const entities = [
   "quiet_time",
   "work_order",
   "work_step",
+  "rack_check",
   "calendar",
   "cluster",
   "cluster_node",
@@ -85,6 +86,10 @@ const actions = [
   "setup",
   "done",
   "undo",
+  "mark",
+  "found",
+  "unmark",
+  "settle",
 ] as const;
 const periods = { "1d": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000 } as const;
 type Period = keyof typeof periods | "";

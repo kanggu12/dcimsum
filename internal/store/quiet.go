@@ -10,10 +10,10 @@ import (
 // Quiet times: while one holds, the alerts of what it covers are not sent. The faults are found
 // and listed as always, marked as in a quiet time.
 
-// quietNow is the SQL from FROM on for the quiet times that cover device d in rack r at a time,
-// which is its two arguments.
+// quietNow is the SQL from FROM on for the quiet times that cover device d in rack r (or rack r
+// alone, for a fault of the rack) at a time, which is its two arguments.
 const quietNow = `FROM quiet_times q WHERE q.starts_at <= ? AND q.ends_at > ?
-		AND (q.device_id = d.id OR q.rack_id = d.rack_id OR q.room_id = r.room_id OR coalesce(q.device_id, q.rack_id, q.room_id) IS NULL)`
+		AND (q.device_id = d.id OR q.rack_id = r.id OR q.room_id = r.room_id OR coalesce(q.device_id, q.rack_id, q.room_id) IS NULL)`
 
 // quietRow is the stored part of a quiet time: what is sent in, and who sent it.
 type quietRow struct {

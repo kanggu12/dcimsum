@@ -373,7 +373,8 @@ func (f IssueFilter) where() (string, []any) {
 		add("r.room_id = ?", f.RoomID)
 	}
 	if f.RackID != 0 {
-		add("d.rack_id = ?", f.RackID)
+		// The faults of its devices and its own.
+		add("r.id = ?", f.RackID)
 	}
 	if f.Level != "" {
 		add("i.level = ?", f.Level)
@@ -415,12 +416,13 @@ func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]mod
 	return out, total, err
 }
 
-// issueFrom is where a fault's place comes from: its device's rack and that rack's room.
-const issueFrom = " FROM issues i JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id"
+// issueFrom is where a fault's place comes from: its device's rack, or the rack it is of (one
+// that was not checked at the rack in time has no device), and that rack's room.
+const issueFrom = " FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id) LEFT JOIN rooms m ON m.id = r.room_id"
 
 // issueQuery selects faults for scanIssues. Its first two arguments are the present time, for
-// the quiet time the device may be in.
-const issueQuery = `SELECT i.id, i.device_id, d.name, ifnull(r.name, ''), d.rack_id, d.position_u, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
+// the quiet time the device may be in. A fault of a rack has device 0 and no device name.
+const issueQuery = `SELECT i.id, ifnull(i.device_id, 0), ifnull(d.name, ''), ifnull(r.name, ''), r.id, d.position_u, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
 		i.opened_at, i.closed_at, i.acked_at, i.acked_by, i.ack_note, (SELECT max(q.ends_at) ` + quietNow + `)` + issueFrom
 
 // scanIssues reads what issueQuery selects.
@@ -463,30 +465,23 @@ func (s *Store) AckIssue(ctx context.Context, tx *sql.Tx, id int64, ack bool, by
 
 // GetIssue is one fault.
 func (s *Store) GetIssue(ctx context.Context, q querier, id int64) (*model.Issue, error) {
-	var dev int64
-	err := q.QueryRowContext(ctx, "SELECT device_id FROM issues WHERE id = ?", id).Scan(&dev)
-	if err == sql.ErrNoRows {
+	// By its id alone: a fault of a rack has no device to list it by.
+	now := model.Now()
+	all, err := scanIssues(ctx, q, issueQuery+" WHERE i.id = ?", now, now, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(all) == 0 {
 		return nil, ErrNotFound
 	}
-	if err != nil {
-		return nil, err
-	}
-	all, _, err := s.ListIssues(ctx, q, IssueFilter{DeviceID: dev, State: "all"})
-	if err != nil {
-		return nil, err
-	}
-	for i := range all {
-		if all[i].ID == id {
-			return &all[i], nil
-		}
-	}
-	return nil, ErrNotFound
+	return &all[0], nil
 }
 
 // unwell is the SQL for the ids of devices with an open fault of a level that nobody has said
 // they know of.
 func unwell(level string) string {
-	return "SELECT device_id FROM issues WHERE closed_at IS NULL AND acked_at IS NULL AND level = '" + level + "'"
+	// Of devices only: a null among the ids would make every "NOT IN" of them unknown, and false.
+	return "SELECT device_id FROM issues WHERE closed_at IS NULL AND acked_at IS NULL AND level = '" + level + "' AND device_id IS NOT NULL"
 }
 
 // isCritical and isWarning are the SQL for the devices, as d, in those states of health: by the

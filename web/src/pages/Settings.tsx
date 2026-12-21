@@ -66,7 +66,8 @@ function useShow() {
       return t("settings.n_min", { n });
     }
     if (unit === "sec") return n > 0 && n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
-    if (unit === "days") return t("settings.n_days", { n });
+    // 0 days is only offered where it turns the setting off.
+    if (unit === "days") return n === 0 ? t("settings.off") : t("settings.n_days", { n });
     if (unit === "at_once") return t("settings.n_at_once", { n });
     if (unit === "percent") return `${n}%`;
     if (unit === "celsius") return `${n} °C`;

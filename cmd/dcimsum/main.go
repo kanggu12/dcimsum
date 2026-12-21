@@ -94,6 +94,9 @@ Devices and how they are doing:
   dcimsum work list | show ID | add | set ID | step ID ... | done ID N
                                         work orders: work at the racks in steps, each of which makes
                                         its change in the records when it is done (dcimsum work -h)
+  dcimsum checks list | racks | show ID | start RACK | mark ID DEVICE ... | end ID | settle ID N ...
+                                        checks of racks at the racks, and what they found
+                                        (dcimsum checks -h)
   dcimsum clusters list | nodes [TEXT] | add | set | read | match | remove
                                         the Kubernetes, Slurm and Prometheus whose nodes are devices,
                                         and what they say of them (dcimsum clusters -h for the flags)
@@ -274,6 +277,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = clustersCmd(args[1:], stdin, stdout, stderr)
 	case "quiet":
 		err = quietCmd(args[1:], stdout, stderr)
+	case "checks":
+		err = checksCmd(args[1:], stdout, stderr)
 	case "work":
 		err = workCmd(args[1:], stdout, stderr)
 	case "ports":

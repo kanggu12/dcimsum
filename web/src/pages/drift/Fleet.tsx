@@ -20,7 +20,7 @@ const useDuplicates = (offset = 0) =>
 const useOutliers = (offset = 0) =>
   useQuery({ queryKey: ["fleet", "outliers", offset], queryFn: () => call(api.GET("/drift/outliers", { params: { query: { limit: PAGE, offset } } })), placeholderData: keepPreviousData });
 
-// DriftTabs are the three parts with how much each holds. The page of the first has its number
+// DriftTabs are the four parts with how much each holds. The page of the first has its number
 // already and gives it as n, undefined while it waits; the others ask for it here.
 export function DriftTabs(props: { n?: number }) {
   const { t } = useT();
@@ -29,14 +29,18 @@ export function DriftTabs(props: { n?: number }) {
   const n = given ? props.n : first.data?.all.items;
   const twins = useDuplicates().data?.total;
   const odd = useOutliers().data?.total;
+  // The checks at the racks with a finding not settled yet: what that part still holds to do.
+  const unsettled = useQuery({ queryKey: ["rack-checks", "unsettled"], queryFn: () => call(api.GET("/rack-checks", { params: { query: { state: "done", unsettled: true, limit: 1 } } })) }).data?.total;
   const count = (v?: number) => (v ? <span className="text-xs text-ink-3">{v}</span> : null);
   return (
     <Tabs
       label={t("drift.title")}
+      pairs
       items={[
         { to: "/drift", end: true, label: t("drift.tab.record"), badge: count(n) },
         { to: "/drift/duplicates", label: t("drift.tab.duplicates"), badge: count(twins) },
         { to: "/drift/outliers", label: t("drift.tab.outliers"), badge: count(odd) },
+        { to: "/drift/checks", label: t("drift.tab.checks"), badge: count(unsettled) },
       ]}
     />
   );

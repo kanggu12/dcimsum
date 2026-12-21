@@ -491,14 +491,15 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
               {/* The last row has the pane's foot in it, so that its tone under the pointer runs to
                   the edge: 4 px short of it, it was a second line beside the pane's. */}
               <Link
-                to={issuePath(i.device_id, i)}
+                to={i.device_id ? issuePath(i.device_id, i) : `/racks/${i.rack_id}`}
                 className={`col-span-full -mx-5 grid grid-cols-subgrid items-center px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
               >
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
-                  <span className="font-medium">{i.device_name}</span>
+                  {/* A fault of a rack names the rack alone; a device's has its rack beside it. */}
+                  <span className={`font-medium ${i.device_id ? "" : "mono"}`}>{i.device_name || i.rack_name}</span>
                   {/* Where to walk to, beside the name. */}
-                  {i.rack_name && (
+                  {i.device_id > 0 && i.rack_name && (
                     <span className="mono ml-2 text-xs text-ink-3">
                       {i.rack_name}
                       {i.position_u != null && ` U${i.position_u}`}

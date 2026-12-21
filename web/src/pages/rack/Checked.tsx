@@ -1,0 +1,147 @@
+// The small parts the pages of checks at the racks share: where a device is in a rack, what was
+// found of it, and when each rack was last checked.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { api, call, type S } from "../../api/client";
+import { useProblemText } from "../../components/Bits";
+import { useToast } from "../../components/Layer";
+import { ago, formatTime, useT } from "../../i18n";
+
+// units is where a device is, as a rack's labels say it: U17, U17-U18, or none.
+export function units(t: (k: string) => string, pos: number | null | undefined, height: number | null | undefined): string {
+  if (pos == null) return t("check.no_unit");
+  const top = pos + Math.max(1, height ?? 1) - 1;
+  return top > pos ? `U${pos}-U${top}` : `U${pos}`;
+}
+
+// Where is a device's place in its rack: units in the face of machine names, as the rack's labels
+// are; no unit in words, which that face spaced apart.
+export function Where({ pos, height }: { pos: number | null | undefined; height: number | null | undefined }) {
+  const { t } = useT();
+  return <span className={pos == null ? "" : "mono"}>{units(t, pos, height)}</span>;
+}
+
+// ReadSerial is the serial read off a device, and the one on record when it is another: the
+// words in the page's face, the serials in that of machine names.
+export function ReadSerial({ serial, recorded }: { serial: string; recorded?: string }) {
+  const { t } = useT();
+  return (
+    <span>
+      {t("drift.checks.read")} <span className="mono">{serial}</span>
+      {recorded && recorded !== serial && (
+        <>
+          , {t("drift.checks.recorded")} <span className="mono">{recorded}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+// VerdictWord is a mark as a dot with its word: what was found, never by its color alone. A device
+// as recorded is lit as well; missing is the bad light; different and not on record want a look.
+export function VerdictWord({ verdict }: { verdict?: string }) {
+  const { t } = useT();
+  const dot = verdict === "as_recorded" ? "dot-ok" : verdict === "missing" ? "dot-bad" : verdict ? "dot-warn" : "";
+  return (
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
+      <span className={`dot ${dot}`} aria-hidden="true" />
+      {t(`check.verdict.${verdict ?? "none"}`)}
+    </span>
+  );
+}
+
+// useRacksChecked is when each rack, or the one asked for, was last checked at the rack, keyed by rack.
+export function useRacksChecked(rack?: number) {
+  const q = useQuery({
+    queryKey: ["racks-checked", rack ?? 0],
+    queryFn: () => call(api.GET("/rack-checks/racks", { params: { query: rack ? { rack } : {} } })),
+  });
+  const by = new Map<number, S["RackChecked"]>((q.data?.items ?? []).map((r) => [r.rack_id, r]));
+  return { ...q, by };
+}
+
+// useStartCheck begins a check of the rack, or joins the one under way there, and opens it.
+export function useStartCheck(rack: number) {
+  const { t } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const qc = useQueryClient();
+  const go = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const start = async () => {
+    setBusy(true);
+    try {
+      const sent = await api.POST("/rack-checks", { body: { rack_id: rack } });
+      // call turns a refusal into the error the toast words; the answer's status is kept apart.
+      const data = await call(Promise.resolve(sent));
+      // 201 is a check begun now; 200 one somebody else began, which the person is now in too.
+      toast(t(sent.response.status === 201 ? "check.started" : "check.joined", { rack: data.rack_name }));
+      for (const k of ["racks-checked", "rack-checks"]) void qc.invalidateQueries({ queryKey: [k] });
+      void go(`/checks/${data.id}`);
+    } catch (e) {
+      toast(problem(e), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { start, busy };
+}
+
+// CheckFact is the rack page's fact of its checks: the one under way, which it opens; the last
+// one, which it opens too; or, when one is due, that it is. Nothing when none was ever done and
+// none is asked for.
+export function CheckFact({ rack }: { rack: number }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const c = useRacksChecked(rack).by.get(rack);
+  if (!c) return null;
+  if (c.checking)
+    return (
+      <Link to={`/checks/${c.checking}`} className="flex items-center gap-2 hover:text-ink hover:underline">
+        <span className="dot dot-info dot-wait" aria-hidden="true" />
+        {t("check.under_way")}
+      </Link>
+    );
+  if (!c.ended_at && !c.overdue) return null;
+  const last = { when: ago(ctx, c.ended_at), who: c.ended_by };
+  const words = c.ended_at ? t(c.overdue ? "check.fact.due" : "check.fact", last) : t("check.fact.due_never");
+  // The warning's tone with the words that say it, never the tone alone.
+  const tone = c.overdue ? "text-warn" : "";
+  return c.check_id ? (
+    <Link to={`/checks/${c.check_id}`} className={`hover:underline ${tone || "hover:text-ink"}`} title={formatTime(ctx, c.ended_at, "long")}>
+      {words}
+    </Link>
+  ) : (
+    <span className={tone}>{words}</span>
+  );
+}
+
+// LastChecked is a rack's last check in a few words: being checked now, how long ago and by whom,
+// or never. One whose check is due says so with the warning's light and its word.
+export function LastChecked({ c }: { c?: S["RackChecked"] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  if (!c) return <span className="text-ink-3">-</span>;
+  if (c.checking)
+    return (
+      <span className="inline-flex items-center gap-2 whitespace-nowrap">
+        <span className="dot dot-info dot-wait" aria-hidden="true" />
+        {t("check.under_way")}
+      </span>
+    );
+  const when = c.ended_at ? ago(ctx, c.ended_at) : t("check.never");
+  const title = c.ended_at ? `${formatTime(ctx, c.ended_at, "long")}, ${c.ended_by}` : undefined;
+  if (c.overdue)
+    return (
+      <span className="inline-flex items-center gap-2 whitespace-nowrap" title={title}>
+        <span className="dot dot-warn" role="img" aria-label={t("check.overdue")} title={t("check.overdue")} />
+        {when}
+      </span>
+    );
+  return (
+    <span className={`whitespace-nowrap ${c.ended_at ? "" : "text-ink-3"}`} title={title}>
+      {when}
+    </span>
+  );
+}

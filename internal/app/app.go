@@ -378,6 +378,13 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 		}); err != nil && ctx.Err() == nil {
 			log.Warn("deleting short reads of a day ago", "error", err)
 		}
+		// Racks that went past the days a check may be due, and the days since in those that did.
+		if err := st.Write(ctx, func(tx *sql.Tx) error {
+			_, err := st.RecheckOverdue(ctx, tx, sc.Int("health.rack_check_days", 0))
+			return err
+		}); err != nil && ctx.Err() == nil {
+			log.Warn("looking for racks not checked in time", "error", err)
+		}
 		if time.Since(lastPrune) > 24*time.Hour {
 			lastPrune = time.Now()
 			// Counted back from now, but from no later than a day after the last thing stored

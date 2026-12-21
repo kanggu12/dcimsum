@@ -18,7 +18,7 @@ import { ListBox } from "../components/ListBox";
 import { ViewActions, ViewRow } from "../components/Views";
 import { ago, formatTime, useT } from "../i18n";
 import { duration } from "../lib/facts";
-import { codes, faultLine, faultName, issuePath } from "../lib/health";
+import { codes, faultLine, faultName, issuePath, rackCodes } from "../lib/health";
 import { pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
 
@@ -36,7 +36,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const state = (["closed", "all"].includes(get("state")) ? get("state") : "open") as State;
   // A kind of fault or a level there is not is left out, as on the list of devices.
   const level = (["critical", "warning"] as const).find((l) => l === get("level")) ?? "";
-  const code = codes.find((c) => c === get("code")) ?? "";
+  const code = [...codes, ...rackCodes].find((c) => c === get("code")) ?? "";
   const room = Number(get("room")) || 0;
   const unseen = get("acked") === "no";
   const offset = Number(get("offset")) || 0;
@@ -138,7 +138,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           />
         </div>
         <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_190px]">
-          <Combo<string> value={code} onChange={(v) => update({ code: v })} options={[{ value: "", label: t("issues.any_code") }, ...codes.map((c) => ({ value: c as string, label: faultName(t, c), text: faultName(t, c) }))]} />
+          <Combo<string> value={code} onChange={(v) => update({ code: v })} options={[{ value: "", label: t("issues.any_code") }, ...[...codes, ...rackCodes].map((c) => ({ value: c as string, label: faultName(t, c), text: faultName(t, c) }))]} />
         </div>
         {((rooms.data?.items.length ?? 0) > 1 || (room > 0 && rooms.data)) && (
           <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_160px]">
@@ -188,20 +188,21 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   return (
                     <tr key={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
-                        <td className="!pr-0">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${i.device_name}, ${faultLine(t, locale, i)}`} />}</td>
+                        <td className="!pr-0">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${i.device_name || i.rack_name}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
                       <td className="hidden sm:table-cell">
-                        <Link to={`/devices/${i.device_id}`} className="font-medium hover:underline">
-                          {i.device_name}
+                        {/* A fault of a rack, such as a check due, has the rack where a device stands. */}
+                        <Link to={i.device_id ? `/devices/${i.device_id}` : `/racks/${i.rack_id}`} className={`font-medium hover:underline ${i.device_id ? "" : "mono"}`}>
+                          {i.device_name || i.rack_name}
                         </Link>
                       </td>
                       <td className="!whitespace-normal">
-                        <Link to={issuePath(i.device_id, i)} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
+                        <Link to={i.device_id ? issuePath(i.device_id, i) : `/racks/${i.rack_id}`} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
                                 pushed the button to acknowledge out of the screen. */}
-                            <span className="basis-full font-medium sm:hidden">{i.device_name}</span>
+                            <span className="basis-full font-medium sm:hidden">{i.device_name || i.rack_name}</span>
                             <FaultText fault={i} />
                             {!i.closed_at && <QuietTag until={i.quiet_until} />}
                             {/* Where the columns for them have no room, the place and the time are
@@ -240,7 +241,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden max-w-[240px] truncate lg:table-cell">
                         <AckedBy issue={i} />
                       </td>
-                      {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${i.device_name}, ${faultLine(t, locale, i)}`} />}</td>}
+                      {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${i.device_name || i.rack_name}, ${faultLine(t, locale, i)}`} />}</td>}
                     </tr>
                   );
                 })}

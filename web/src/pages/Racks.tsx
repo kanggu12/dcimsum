@@ -17,6 +17,7 @@ import { can } from "../components/Header";
 import { ViewActions, ViewRow } from "../components/Views";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
+import { LastChecked, useRacksChecked } from "./rack/Checked";
 import { useT } from "../i18n";
 import { kwText } from "../lib/facts";
 import { useAdding } from "../lib/adding";
@@ -120,6 +121,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
 
   const list = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
   const all = list.data?.items;
+  // When each rack was last checked at the rack, asked once for all of them.
+  const checked = useRacksChecked().by;
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
   const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort), [all, room, show, q, sort]);
   const arrive = useArrive(!!all);
@@ -237,11 +240,12 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="drift" className="num hidden md:table-cell">
                     {t("racks.col.drift")}
                   </Th>
+                  <th className="hidden xl:table-cell">{t("check.last")}</th>
                 </tr>
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell"]} />
+                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell", "hidden xl:table-cell"]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -327,6 +331,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         )}
                       </td>
                       <td className="num hidden md:table-cell">{count(s?.drift ?? 0, "text-warn")}</td>
+                      <td className="hidden xl:table-cell">
+                        <LastChecked c={checked.get(r.id)} />
+                      </td>
                     </tr>
                   );
                 })}

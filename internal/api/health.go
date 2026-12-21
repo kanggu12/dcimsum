@@ -54,7 +54,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name or in what has the fault."`
 		State  string `query:"state" enum:"open,closed,all" default:"open" doc:"open is what is wrong now, closed what was."`
 		Level  string `query:"level" enum:",warning,critical"`
-		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node or cluster_alert."`
+		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node, cluster_alert, or check.overdue for a rack not checked at the rack in time."`
 		Acked  string `query:"acked" enum:",yes,no" doc:"yes keeps those someone said they know of, no the others."`
 		Device int64  `query:"device" minimum:"0"`
 		Room   int64  `query:"room" minimum:"0"`
@@ -64,7 +64,7 @@ func (s *Server) registerHealth(api huma.API) {
 	}
 	huma.Register(api, op("listIssues", http.MethodGet, "/issues", viewer, "What is wrong with devices, worst first", "Health"),
 		func(ctx context.Context, in *IssuesInput) (*List[model.Issue], error) {
-			if in.Code != "" && !known(health.Codes, in.Code) {
+			if in.Code != "" && !known(health.Codes, in.Code) && in.Code != model.CheckOverdue {
 				return nil, fieldProblem("code", "invalid", "There is no kind of fault called "+in.Code+".")
 			}
 			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Limit: in.Limit, Offset: in.Offset}
@@ -107,6 +107,10 @@ func (s *Server) registerHealth(api huma.API) {
 				action := "acknowledge"
 				if !in.Body.Acked {
 					action = "unacknowledge"
+				}
+				// A fault of a rack is in the rack's history.
+				if out.DeviceID == 0 && out.RackID != nil {
+					return &edit{Action: action, Entity: "rack", ID: *out.RackID, Summary: out.RackName + ": " + out.Code, Before: before, After: out}, nil
 				}
 				return &edit{Action: action, Entity: "device", ID: out.DeviceID, Summary: out.DeviceName + ": " + out.Code + " " + out.Subject, Before: before, After: out}, nil
 			})

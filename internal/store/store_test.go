@@ -112,6 +112,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"sample_series":       "read by seriesNames, written by seriesIDs",
 		"samples":             "packed readings, read by DeviceGraph",
 		"sample_hours":        "packed readings, read by DeviceGraph and GetPlaceGraph",
+		"rack_checks":         "read with its counts by ListChecks and GetCheck, written by StartCheck and EndCheck",
+		"rack_check_items":    "read with the device's serial by checkItems, written by MarkDevice, AddFound and SettleItem",
 	}
 	// Fields worked out when a row is read, each listed with the readers that work it out: a plain
 	// selectFrom of the type would ask for a column that is not there.

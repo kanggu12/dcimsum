@@ -161,6 +161,17 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_work_order` | operator | changes its title, state, assignee, time, ticket or notes |
 | `add_work_step` | operator | plans one more step |
 | `do_work_step` | operator | marks a step done, which makes its change in the records |
+| **Rack checks** | | |
+| `list_rack_checks` | viewer | checks of racks done at the racks, with what each found |
+| `racks_checked` | viewer | when each rack was last checked, and which are past the days of the setting |
+| `get_rack_check` | viewer | one with every mark, and the devices still to mark |
+| `start_rack_check` | operator | begins a check of a rack, or joins the one being done |
+| `mark_rack_device` | operator | says of a device whether it is there as recorded, missing or different |
+| `add_rack_check_found` | operator | adds a device that is in the rack and not on record |
+| `unmark_rack_device` | operator | takes a mark of an open check back |
+| `end_rack_check` | operator | ends a check, keeping who, when and what it found |
+| `delete_rack_check` | operator | deletes a check that is being done |
+| `settle_rack_finding` | operator | puts a finding into the records, or leaves it as it is |
 | **Clusters** | | |
 | `list_clusters` | viewer | the Kubernetes, Slurm and Prometheus that are read, and how their nodes are |
 | `list_cluster_nodes` | viewer | their nodes with the device each is, the state, since when and why |
