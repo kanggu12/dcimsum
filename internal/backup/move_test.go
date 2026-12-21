@@ -280,6 +280,16 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO netbox_secrets (netbox_id, sealed) VALUES (1, ?)", []any{every}},
 			{"INSERT INTO netbox_items (netbox_id, ref, entity, item_id, name, source, version, fields) VALUES (1, 'dcim.device:1', 'device', 1, 'cn001', 'x', 1, '{\"position_u\":3}')", nil},
 			{"INSERT INTO netbox_runs (netbox_id, job_id, started_at, finished_at, outcome, report) VALUES (1, 1, 1, 2, 'partly', '{\"items\":[]}')", nil},
+			{"INSERT INTO work_orders (id, title, kind, state, assignee_id, starts_at, ends_at, ticket_url, notes, created_by, created_at, updated_at) VALUES (1, 'A03 이전 ''급함''', 'move', 'under_way', 1, 1, 2, 'https://tickets.example/42', 'trailing  ', 'Kim', 1, 1)", nil},
+			{"INSERT INTO work_steps (work_order_id, seq, kind, device_id, rack_id, position_u, face, plan, was, done_at, done_by, created_at, updated_at) VALUES (1, 1, 'move', 1, 1, 40, 'rear', '{\"position_u\":40}', '{\"position_u\":1}', 2, 'Kim', 1, 2)", nil},
+			{"INSERT INTO work_steps (work_order_id, seq, kind, text, created_at, updated_at) VALUES (1, 2, 'note', 'line\nand line', 1, 1)", nil},
+			{"INSERT INTO rack_checks (id, rack_id, started_by, ended_at, ended_by, created_at, updated_at) VALUES (1, 1, 'Kim', 2, 'Kim', 1, 2)", nil},
+			{"INSERT INTO rack_checks (id, rack_id, open_rack, created_at, updated_at) VALUES (2, 2, 2, 1, 1)", nil},
+			{"INSERT INTO rack_check_items (rack_check_id, device_id, verdict, serial, note, settled_at, settled_by, settled_how, created_at, updated_at) VALUES (1, 1, 'different', 'SN  ', '앞면 라벨', 2, 'Kim', 'left', 1, 2)", nil},
+			{"INSERT INTO rack_check_items (rack_check_id, verdict, name, position_u, created_at, updated_at) VALUES (1, 'added', 'unknown 1U', 41, 1, 1)", nil},
+			{"INSERT INTO power_steps (job_id, device_id, at, step, target, state, detail) VALUES (1, 1, 1, 'outlet_off', 'pdu-a01-a/1', 'done', 'a \t tab')", nil},
+			{"INSERT INTO opendcims (id, name, url, auth, username, ca, weights, has_secret, imported_at, created_at, updated_at) VALUES (1, 'north', 'https://dcim.example', 'key', 'reader', '-----BEGIN CERTIFICATE-----\n', 'kg', 1, 2, 1, 1)", nil},
+			{"INSERT INTO opendcim_secrets (opendcim_id, sealed) VALUES (1, ?)", []any{every}},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
