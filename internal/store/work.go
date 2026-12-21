@@ -566,6 +566,17 @@ func planStep(ctx context.Context, tx *sql.Tx, in *model.WorkStepInput) (plan, w
 			if err := mustExist(ctx, tx, "devices", &e.DeviceID, "cable."+side+".device_id"); err != nil {
 				return "", "", err
 			}
+			// A patch panel with paired ports takes them in one form, F3 and R3, as a cable does
+			// (cables.go): a port it does not have is said when the step is planned, not when it is done.
+			pairs, err := pairsOf(ctx, tx, e.DeviceID)
+			if err != nil {
+				return "", "", err
+			}
+			if pairs > 0 {
+				if e.Port, err = cleanPanelPort(e.Port, pairs); err != nil {
+					return "", "", &FieldError{Code: "invalid", Field: "cable." + side + ".port", Detail: err.Error()}
+				}
+			}
 			at, err := plugged(ctx, tx, e.DeviceID, e.Port)
 			if err != nil {
 				return "", "", err

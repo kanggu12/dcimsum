@@ -27,7 +27,8 @@ func TestWorkCommands(t *testing.T) {
 
 	want(t, []string{"work", "step", "3", "disconnect", "cn060", "eth0"}, "Planned step 1: disconnect cn060 eth0 - leaf-a06 Ethernet10")
 	want(t, []string{"work", "step", "3", "move", "cn060", "N04", "U20"}, "Planned step 2: move cn060 to N04 U20")
-	want(t, []string{"work", "step", "3", "connect", "cn060", "eth0", "patch-n04", "20"}, "Planned step 3: connect cn060 eth0 - patch-n04 20")
+	wantError(t, []string{"work", "step", "3", "connect", "cn060", "eth0", "patch-n04", "20"}, "F1 to F24 at the front")
+	want(t, []string{"work", "step", "3", "connect", "cn060", "eth0", "patch-n04", "front 20"}, "Planned step 3: connect cn060 eth0 - patch-n04 F20")
 	want(t, []string{"work", "step", "3", "note", "Label both ends."}, "Planned step 4: Label both ends.")
 	wantError(t, []string{"work", "step", "3", "move", "cn060", "N04", "U47"}, "position_u")
 	wantError(t, []string{"work", "step", "3", "disconnect", "cn060", "eth9"}, `no cable on record in port "eth9"`)
