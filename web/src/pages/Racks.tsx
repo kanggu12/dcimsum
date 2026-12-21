@@ -46,16 +46,26 @@ const by = {
   weight: (r: RackRow) => weighs(r),
   inlet: (r: RackRow) => r.stats?.inlet_max_c ?? undefined,
   drift: (r: RackRow) => r.stats?.drift ?? 0,
-  // One critical device comes before any number of those with a warning.
-  issues: (r: RackRow) => (r.stats?.critical ?? 0) * 1e6 + (r.stats?.warning ?? 0),
+  // One critical device comes before any number of those with a warning. What is open on the rack
+  // itself (its check at the rack overdue) counts as one device more of its level.
+  issues: (r: RackRow) => ((r.stats?.critical ?? 0) + (r.own_health === "critical" ? 1 : 0)) * 1e6 + (r.stats?.warning ?? 0) + (r.own_health === "warning" ? 1 : 0),
+  // When it was last checked at the rack: the page fills it in from its own question (sorted's
+  // checked), and a rack never checked is the oldest of all.
+  checked: () => undefined as number | undefined,
 } as const;
 type Col = keyof typeof by;
 
 // sorted puts racks in the order asked for, and those that are equal in the order of their rooms
 // and names.
-export function sorted(racks: RackRow[], sort: string): RackRow[] {
+export function sorted(racks: RackRow[], sort: string, checked?: Map<number, S["RackChecked"]>): RackRow[] {
   const down = sort.startsWith("-");
-  const key = by[(down ? sort.slice(1) : sort) as Col] ?? by.name;
+  const col = (down ? sort.slice(1) : sort) as Col;
+  // Until the checks are known no rack says, and all go in their usual order.
+  const lastChecked = (r: RackRow) => {
+    const c = checked?.get(r.id);
+    return c ? (c.ended_at ? Date.parse(c.ended_at) : 0) : undefined;
+  };
+  const key: (r: RackRow) => string | number | undefined = col === "checked" ? lastChecked : (by[col] ?? by.name);
   const usual = (a: RackRow, b: RackRow) => inOrder(a.room_name, b.room_name) || inOrder(a.name, b.name);
   return [...racks].sort((a, b) => {
     const x = key(a);
@@ -80,7 +90,7 @@ export function matching(racks: RackRow[], text: string): RackRow[] {
 // What the list can be cut down to, and whether a rack is of it.
 const shows = ["issues", "over", "heavy", "free"] as const;
 const shown: Record<(typeof shows)[number], (r: RackRow) => boolean> = {
-  issues: (r) => (r.stats?.critical ?? 0) + (r.stats?.warning ?? 0) > 0,
+  issues: (r) => (r.stats?.critical ?? 0) + (r.stats?.warning ?? 0) > 0 || !!r.own_health,
   over: (r) => !!r.power_budget_w && (r.stats?.power_w ?? 0) > r.power_budget_w,
   heavy: (r) => tooHeavy(r.weight_kg, r.max_weight_kg),
   free: (r) => r.used_u < r.height_u,
@@ -124,7 +134,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // When each rack was last checked at the rack, asked once for all of them.
   const checked = useRacksChecked().by;
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
-  const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort), [all, room, show, q, sort]);
+  const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort, checked), [all, room, show, q, sort, checked]);
   const arrive = useArrive(!!all);
   const filtered = !!(q || room || show);
   const clear = () => {
@@ -140,14 +150,15 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const drifted = rows.reduce((n, r) => n + (r.stats?.drift ?? 0), 0);
   const critical = rows.reduce((n, r) => n + (r.stats?.critical ?? 0), 0);
   const warning = rows.reduce((n, r) => n + (r.stats?.warning ?? 0), 0);
+  const due = rows.filter((r) => r.own_health).length;
   const kw = (w: number) => kwText(locale, w);
 
   const Th = ({ col, className, children }: { col: Col; className?: string; children: ReactNode }) => {
     const on = sort === col || sort === `-${col}`;
     return (
       <th className={className} aria-sort={on ? (sort === col ? "ascending" : "descending") : undefined}>
-        {/* Words start from A; a number is asked for to see the most of it. */}
-        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" ? col : `-${col}` })}>
+        {/* Words start from A, and checks from the oldest; a number is asked for to see the most of it. */}
+        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "checked" ? col : `-${col}` })}>
           {children}
           {on && (sort === col ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
         </button>
@@ -171,6 +182,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               {critical > 0 && <span className="text-bad">{t("rack.critical", { n: critical })}</span>}
               {warning > 0 && <span className="text-warn">{t("rack.warning", { n: warning })}</span>}
               {drifted > 0 && <span className="text-warn">{t("rack.drift", { n: drifted })}</span>}
+              {due > 0 && <span className="text-warn">{t("racks.check_due", { n: due })}</span>}
               <ViewActions page="racks" me={me} />
             </>
           ) : (
@@ -240,7 +252,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="drift" className="num hidden md:table-cell">
                     {t("racks.col.drift")}
                   </Th>
-                  <th className="hidden xl:table-cell">{t("check.last")}</th>
+                  <Th col="checked" className="hidden xl:table-cell">
+                    {t("check.last")}
+                  </Th>
                 </tr>
               </thead>
               <tbody className={arrive}>
@@ -270,16 +284,23 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
                       <td>
                         {/* Each level by its own sign, as the devices have them. */}
-                        {s && s.critical + s.warning > 0 ? (
+                        {(s && s.critical + s.warning > 0) || r.own_health ? (
                           <span className="flex items-center gap-3 tabular-nums">
                             {(["critical", "warning"] as const).map(
                               (level) =>
-                                s[level] > 0 && (
+                                !!s?.[level] && (
                                   <span key={level} className="flex items-center gap-1.5">
                                     <HealthDot state={level} />
                                     {s[level]}
                                   </span>
                                 ),
+                            )}
+                            {/* What is open on the rack itself, by its words: the one kind there is, a check at the rack overdue. */}
+                            {r.own_health && (
+                              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                                <HealthDot state={r.own_health} />
+                                {t("check.overdue")}
+                              </span>
                             )}
                           </span>
                         ) : (

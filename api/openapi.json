@@ -1795,6 +1795,32 @@
         },
         "type": "object"
       },
+      "CheckListBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RackCheck"
+            },
+            "type": "array"
+          },
+          "open": {
+            "description": "What all the checks asked for found that is not as recorded and is not settled yet, of every page.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "open"
+        ],
+        "type": "object"
+      },
       "CheckMark": {
         "additionalProperties": false,
         "properties": {
@@ -10716,26 +10742,6 @@
         ],
         "type": "object"
       },
-      "PageRackCheck": {
-        "additionalProperties": false,
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/RackCheck"
-            },
-            "type": "array"
-          },
-          "total": {
-            "format": "int64",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "items",
-          "total"
-        ],
-        "type": "object"
-      },
       "PageRackChecked": {
         "additionalProperties": false,
         "properties": {
@@ -13348,6 +13354,15 @@
             "minLength": 1,
             "type": "string"
           },
+          "own_health": {
+            "description": "The worst issue open on the rack itself and not on a device in it, such as a check at the rack that is overdue (check.overdue), that nobody has said they know of; empty when there is none.",
+            "enum": [
+              "",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
           "power_budget_w": {
             "description": "Power the rack may draw, in watts; null when nobody has said.",
             "format": "int64",
@@ -13462,6 +13477,7 @@
           "unweighed",
           "worst_status",
           "worst_health",
+          "own_health",
           "id",
           "version",
           "created_at",
@@ -31287,7 +31303,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PageRackCheck"
+                  "$ref": "#/components/schemas/CheckListBody"
                 }
               }
             },

@@ -80,7 +80,8 @@ export function Checks({ me }: { me: S["Me"] }) {
   );
 
   const total = list.data?.total ?? 0;
-  const open = (list.data?.items ?? []).reduce((n, c) => n + c.open, 0);
+  // Of every page, not only of the one shown.
+  const open = list.data?.open ?? 0;
   return (
     <>
       <PageHead title={t("drift.title")} facts={<span>{t("drift.checks.lead")}</span>} />

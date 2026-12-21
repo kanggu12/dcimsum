@@ -58,28 +58,7 @@ func scanChecks(rows *sql.Rows) ([]model.RackCheck, error) {
 // ListChecks lists checks: those being done first, then the last ended first, each with what it
 // found, and how many there are before the page is cut.
 func (s *Store) ListChecks(ctx context.Context, q querier, f CheckFilter) ([]model.RackCheck, int64, error) {
-	var conds []string
-	var args []any
-	add := func(cond string, of ...any) { conds, args = append(conds, cond), append(args, of...) }
-	if f.RackID != 0 {
-		add("c.rack_id = ?", f.RackID)
-	}
-	switch f.State {
-	case "open":
-		add("c.ended_at IS NULL")
-	case "done":
-		add("c.ended_at IS NOT NULL")
-	}
-	if f.Found {
-		add("EXISTS (SELECT 1 FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded')")
-	}
-	if f.Unsettled {
-		add("EXISTS (SELECT 1 FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded' AND x.settled_at IS NULL)")
-	}
-	where := ""
-	if len(conds) > 0 {
-		where = " WHERE " + strings.Join(conds, " AND ")
-	}
+	where, args := checkWhere(f)
 	const from = " FROM rack_checks c JOIN racks r ON r.id = c.rack_id"
 	var total int64
 	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
@@ -98,6 +77,45 @@ func (s *Store) ListChecks(ctx context.Context, q querier, f CheckFilter) ([]mod
 		return nil, 0, err
 	}
 	return out, total, s.fillFindings(ctx, q, out)
+}
+
+// OpenFindings counts what the checks f gives found that is not as recorded and is not settled,
+// of all of them and not of one page: what is left to see to.
+func (s *Store) OpenFindings(ctx context.Context, q querier, f CheckFilter) (int64, error) {
+	where, args := checkWhere(f)
+	if where == "" {
+		where = " WHERE 1 = 1"
+	}
+	var n int64
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM rack_check_items x JOIN rack_checks c ON c.id = x.rack_check_id JOIN racks r ON r.id = c.rack_id`+
+		where+" AND x.verdict <> 'as_recorded' AND x.settled_at IS NULL", args...).Scan(&n)
+	return n, err
+}
+
+// checkWhere is the condition of the checks f gives, on rack_checks c, with its arguments.
+func checkWhere(f CheckFilter) (string, []any) {
+	var conds []string
+	var args []any
+	add := func(cond string, of ...any) { conds, args = append(conds, cond), append(args, of...) }
+	if f.RackID != 0 {
+		add("c.rack_id = ?", f.RackID)
+	}
+	switch f.State {
+	case "open":
+		add("c.ended_at IS NULL")
+	case "done":
+		add("c.ended_at IS NOT NULL")
+	}
+	if f.Found {
+		add("EXISTS (SELECT 1 FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded')")
+	}
+	if f.Unsettled {
+		add("EXISTS (SELECT 1 FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded' AND x.settled_at IS NULL)")
+	}
+	if len(conds) == 0 {
+		return "", args
+	}
+	return " WHERE " + strings.Join(conds, " AND "), args
 }
 
 // fillFindings counts the marks of each check and puts in what it found that is not as recorded.

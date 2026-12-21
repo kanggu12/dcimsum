@@ -88,8 +88,12 @@ func TestRackCheck(t *testing.T) {
 	if a02 := racks[1].(map[string]any); a02["check_id"] != nil {
 		t.Fatalf("A02 was never checked: %v", a02)
 	}
-	if n := v.do("GET", "/rack-checks?found=true&unsettled=true", nil).want(t, 200).body["total"]; n != 1.0 {
-		t.Fatalf("checks with something to settle: %v", n)
+	if b := v.do("GET", "/rack-checks?found=true&unsettled=true&limit=1", nil).want(t, 200).body; b["total"] != 1.0 || b["open"] != 2.0 {
+		t.Fatalf("checks with something to settle, and what is left of all: %v", b)
+	}
+	// What is left is of all the checks asked for, a page past the last too.
+	if n := v.do("GET", "/rack-checks?unsettled=true&offset=40", nil).want(t, 200).body["open"]; n != 2.0 {
+		t.Fatalf("left to settle past the last page: %v", n)
 	}
 
 	// The serial read goes into the record from the finding, with an edit of the device in the log.
@@ -117,8 +121,8 @@ func TestRackCheck(t *testing.T) {
 	settle(o, added, tag(added), map[string]any{"how": "added"}).want(t, 422, "required")
 	nd := a.do("POST", "/devices", map[string]any{"name": "found1", "kind": "server", "status": "active", "rack_id": 1, "position_u": 30, "height_u": 2, "recorded_serial": "SN-X"}).want(t, 201)
 	settle(o, added, tag(added), map[string]any{"how": "added", "device_id": nd.body["id"]}).want(t, 200)
-	if n := v.do("GET", "/rack-checks?unsettled=true", nil).want(t, 200).body["total"]; n != 0.0 {
-		t.Fatalf("left to settle: %v", n)
+	if b := v.do("GET", "/rack-checks?unsettled=true", nil).want(t, 200).body; b["total"] != 0.0 || b["open"] != 0.0 {
+		t.Fatalf("left to settle: %v", b)
 	}
 	// Each change is in the log, by who made it.
 	actions := map[string]int{}
@@ -209,6 +213,18 @@ func TestRackCheckOverdue(t *testing.T) {
 	}
 	// It can be acknowledged, in the rack's history.
 	a.do("POST", fmt.Sprintf("/issues/%v/ack", i["id"]), map[string]any{"acked": true}).want(t, 200)
+	// The racks say what is open on themselves, of what nobody has said they know of: the one acknowledged
+	// says nothing, the other a warning.
+	for _, r := range a.do("GET", "/racks", nil).want(t, 200).body["items"].([]any) {
+		r := r.(map[string]any)
+		want := "warning"
+		if r["name"] == i["rack_name"] {
+			want = ""
+		}
+		if r["own_health"] != want {
+			t.Fatalf("own health of %v: %q, not %q", r["name"], r["own_health"], want)
+		}
+	}
 	// The rack of a rack issue filters it.
 	if n := a.do("GET", "/issues?rack=1&code=check.overdue", nil).want(t, 200).body["total"]; n != 1.0 {
 		t.Fatalf("A01's: %v", n)

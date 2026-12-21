@@ -169,6 +169,8 @@ export default {
 
     "racks.title": "Racks",
     "racks.count": "{n} racks",
+    "racks.check_due": "{n} racks due a check",
+    "racks.check_due_one": "1 rack due a check",
     "racks.count_one": "1 rack",
     "racks.find": "Find a rack by name, room or tag",
     "racks.show_all": "All racks",
@@ -388,6 +390,7 @@ export default {
 
     "racks.title": "랙",
     "racks.count": "랙 {n}개",
+    "racks.check_due": "점검 기한 지난 랙 {n}개",
     "racks.find": "랙 이름, 서버룸, 태그 검색",
     "racks.show_all": "모든 랙",
     "racks.only_issues": "문제 있음",

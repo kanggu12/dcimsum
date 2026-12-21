@@ -32,6 +32,8 @@ test("a rack is as well as the worst of its devices in service", () => {
   // A list of racks says the same of them without their devices.
   const told = (status: string, worst_status: string, worst_health: string) => rackTrouble({ ...rack(1, status), worst_status, worst_health } as S["Rack"]);
   expect([told("active", "failed", ""), told("failed", "", ""), told("active", "active", "warning"), told("active", "offline", "")]).toEqual(["critical", "critical", "warning", null]);
+  // What is open on the rack itself, its check at the rack overdue, is a trouble of it as well.
+  expect(rackTrouble({ ...rack(1, "active"), worst_status: "active", worst_health: "ok", own_health: "warning" } as S["Rack"])).toBe("warning");
 });
 
 test("power stands as high as its share of the budget, or of the most a rack draws", () => {

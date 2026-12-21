@@ -18,6 +18,15 @@ import (
 // to its bottom and marks each device on record as there as recorded, missing, or different, and
 // adds what is there and not on record. What a check found is settled from the drift page.
 
+// CheckList is a page of checks, with what all the checks asked for have left to settle.
+type CheckList struct {
+	Body struct {
+		Items []model.RackCheck `json:"items" nullable:"false"`
+		Total int64             `json:"total"`
+		Open  int64             `json:"open" doc:"What all the checks asked for found that is not as recorded and is not settled yet, of every page."`
+	}
+}
+
 // CheckListInput narrows the list of checks.
 type CheckListInput struct {
 	Rack      int64  `query:"rack" minimum:"0" doc:"Only the checks of this rack."`
@@ -72,13 +81,19 @@ type CheckSettle struct {
 
 func (s *Server) registerChecks(api huma.API) {
 	huma.Register(api, op("listRackChecks", http.MethodGet, "/rack-checks", viewer, "List checks of racks done at the racks, with what each found", "Checks"),
-		func(ctx context.Context, in *CheckListInput) (*List[model.RackCheck], error) {
+		func(ctx context.Context, in *CheckListInput) (*CheckList, error) {
 			f := store.CheckFilter{RackID: in.Rack, State: in.State, Found: in.Found, Unsettled: in.Unsettled, Limit: in.Limit, Offset: in.Offset}
 			items, total, err := s.store.ListChecks(ctx, s.store.Read(), f)
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &List[model.RackCheck]{Body: Page[model.RackCheck]{Items: items, Total: total}}, nil
+			open, err := s.store.OpenFindings(ctx, s.store.Read(), f)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			out := &CheckList{}
+			out.Body.Items, out.Body.Total, out.Body.Open = items, total, open
+			return out, nil
 		})
 
 	type RackCheckedInput struct {

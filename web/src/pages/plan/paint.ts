@@ -69,8 +69,9 @@ export function rackHealth(own: string, s: RackStats | undefined): Health {
 // rackTrouble is what is wrong in a rack, as far as a list of racks says it without their devices:
 // the same as rackHealth comes to with them.
 export function rackTrouble(r: S["Rack"]): "critical" | "warning" | null {
-  if (r.status === "failed" || r.worst_status === "failed" || r.worst_health === "critical") return "critical";
-  return r.worst_health === "warning" ? "warning" : null;
+  // What is open on the rack itself (its check at the rack overdue) counts as the devices' does.
+  if (r.status === "failed" || r.worst_status === "failed" || r.worst_health === "critical" || r.own_health === "critical") return "critical";
+  return r.worst_health === "warning" || r.own_health === "warning" ? "warning" : null;
 }
 
 export function rackStats(devices: S["Device"][]): Map<number, RackStats> {

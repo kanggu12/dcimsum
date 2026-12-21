@@ -258,6 +258,10 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
+	own, err := rackOwnHealth(ctx, q, only, args...)
+	if err != nil {
+		return err
+	}
 	used, err := unitsUsed(ctx, q, only, args...)
 	if err != nil {
 		return err
@@ -274,6 +278,7 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].UsedU = used[racks[i].ID]
 		racks[i].WorstStatus = worst[racks[i].ID]
 		racks[i].WorstHealth = ill[racks[i].ID]
+		racks[i].OwnHealth = own[racks[i].ID]
 	}
 	return nil
 }
@@ -376,6 +381,29 @@ func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[
 			return nil, err
 		}
 		if slices.Index(worse, level) > slices.Index(worse, out[rack]) {
+			out[rack] = level
+		}
+	}
+	return out, closeRows(rows)
+}
+
+// rackOwnHealth is the worst issue open on each rack itself, not on a device in it (a check at the
+// rack overdue, checks.go), that nobody has said they know of.
+func rackOwnHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT rack_id, level FROM issues WHERE rack_id IS NOT NULL AND device_id IS NULL
+		AND closed_at IS NULL AND acked_at IS NULL AND level IN ('critical', 'warning')`+only, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]string{}
+	for rows.Next() {
+		var rack int64
+		var level string
+		if err := rows.Scan(&rack, &level); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if out[rack] != "critical" {
 			out[rack] = level
 		}
 	}

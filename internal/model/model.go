@@ -290,6 +290,9 @@ type Rack struct {
 	WorstStatus string `db:"-" json:"worst_status" doc:"The worst status of the devices in it; empty for a rack without any."`
 	// WorstHealth is the worst that is open on its devices and nobody has said they know of.
 	WorstHealth string `db:"-" json:"worst_health" doc:"The worst health of the devices in it, critical or warning; ok when nothing is wrong that is known of, unknown when nothing is known of any, and empty for a rack without devices."`
+	// OwnHealth is what is open on the rack itself and on none of its devices, as a check at the rack
+	// that is overdue: the devices' health does not say it.
+	OwnHealth string `db:"-" json:"own_health" enum:",warning,critical" doc:"The worst issue open on the rack itself and not on a device in it, such as a check at the rack that is overdue (check.overdue), that nobody has said they know of; empty when there is none."`
 	// Stats are worked out from what collection saw, so they come only where they are asked for.
 	Stats *RackStats `db:"-" json:"stats,omitempty" doc:"What the rack's devices say together, when the list is asked for with stats."`
 }
