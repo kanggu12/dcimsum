@@ -348,6 +348,48 @@ func TestOutletOrdersAcrossPDUs(t *testing.T) {
 	}
 }
 
+// Two devices' cables on record in one outlet of a PDU, as 7 and Outlet 7: records from a device
+// made a PDU before that was refused. An order through the outlets of one would cut the other, so
+// it is refused with the other named, and the list of outlets says so before.
+func TestOutletSharedOnRecord(t *testing.T) {
+	e := newOutletEnv(t)
+	pc := e.device("pdu-c", func(d *model.DeviceInput) {
+		d.Kind, d.HostIP, d.SNMPEnabled = "other", ptr("192.0.2.43"), true
+	})
+	a, b := e.plain("st01"), e.plain("st02")
+	e.cord(a, "PSU1", pc, "7")
+	e.cord(b, "PSU1", pc, "Outlet 7")
+	e.cord(a, "PSU2", e.pduA, "3")
+	e.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE devices SET kind = 'pdu' WHERE id = ?", pc)
+		return err
+	})
+	e.give(pc, "snmp", e.readCred)
+	e.give(pc, PurposeSNMPWrite, e.writeCred)
+
+	job := e.start(via(OrderForceOff), a)
+	e.wait(job)
+	act := e.actions(job)["st01"]
+	if act.State != PowerFailed || act.ErrorClass != NotConfigured || act.SentAt != nil || !strings.Contains(act.ErrorDetail, "st02 PSU1 is on record in pdu-c outlet Outlet 7 too") {
+		t.Errorf("%+v", act)
+	}
+	if len(e.p.prepared)+len(e.p.asked) != 0 || e.p.state["192.0.2.41/3"] != "on" {
+		t.Errorf("a PDU was asked: %q %q", e.p.prepared, e.p.asked)
+	}
+	list, err := e.s.PowerOutlets(e.ctx, e.s.Read(), []int64{a})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.Switchable(e.ctx, list); err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	for _, o := range list {
+		if shared := o.PDUName == "pdu-c"; o.Switchable == shared || shared && !strings.Contains(o.Why, "st02 PSU1") {
+			t.Errorf("%+v", o)
+		}
+	}
+}
+
 // One outlet of a PDU, from its own page: only that outlet, and the PDU stays on in the record.
 func TestOneOutlet(t *testing.T) {
 	e := newOutletEnv(t)

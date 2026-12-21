@@ -1052,7 +1052,9 @@ the order is the PDU's, which is a node of no cluster, so drain and put back are
 drained by ordering the device itself through its outlets.
 
 The outlets switched are those at the PDU end of the device's power cables, so the cables have to be on record and
-the PDU has to be collected over SNMP. The PDU switches with a credential of its own, given on its page or by a rule on
+the PDU has to be collected over SNMP. An outlet takes one cable however it is written (7, Outlet 7 and outlet-07 are
+one), a device does not become a PDU while two of its cables are in one outlet, and an order is refused while another
+device's cable is on record in one of the outlets it would switch. The PDU switches with a credential of its own, given on its page or by a rule on
 the Access page under the purpose `snmp_write`: an SNMP v2c community the PDU writes with, or an SNMP v3 user it lets
 write. The credential for reading (`snmp`) is not used to write.
 

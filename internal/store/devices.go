@@ -719,9 +719,17 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		return err
 	}
 	// The devices at the other ends of its cables say its name where what they see disagrees.
-	var name string
-	if err := tx.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", id).Scan(&name); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	var name, kind string
+	if err := tx.QueryRowContext(ctx, "SELECT name, kind FROM devices WHERE id = ?", id).Scan(&name, &kind); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
+	}
+	// A device that becomes a PDU has outlets for ports, and one outlet takes one cable however it
+	// is spelled: two that were recorded as 7 and Outlet 7 before would be one outlet now, and an
+	// order through it would cut both devices.
+	if in.Kind == "pdu" && kind != "" && kind != "pdu" {
+		if err := oneCablePerOutlet(ctx, tx, id); err != nil {
+			return err
+		}
 	}
 	// Which credentials it got before, when the write could give it another one unconfirmed:
 	// a write by someone who is not an admin, of a device left with an address to send to. An

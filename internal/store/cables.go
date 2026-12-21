@@ -195,6 +195,70 @@ func plugged(ctx context.Context, tx querier, device int64, port string) (int64,
 	return cable, closeRows(rows)
 }
 
+// oneCablePerOutlet refuses to make a device a PDU while two of its cables are in ports that are one
+// outlet of a PDU (7, Outlet 7, outlet-07). The error names the cables, so they can be put right.
+func oneCablePerOutlet(ctx context.Context, tx *sql.Tx, device int64) error {
+	rows, err := tx.QueryContext(ctx, "SELECT cable_id, port FROM cable_ends WHERE device_id = ? ORDER BY cable_id", device)
+	if err != nil {
+		return err
+	}
+	// The first cable seen in each outlet and its port's name, and the cables of the outlets that
+	// have two, with the two names.
+	type seen struct {
+		cable int64
+		port  string
+	}
+	first := map[string]seen{}
+	var twice []int64
+	var ports []string
+	for rows.Next() {
+		var id int64
+		var port string
+		if err := rows.Scan(&id, &port); err != nil {
+			rows.Close()
+			return err
+		}
+		key := portKey("pdu", port)
+		if was, ok := first[key]; ok && was.cable != id {
+			if !slices.Contains(twice, was.cable) {
+				twice = append(twice, was.cable)
+			}
+			twice, ports = append(twice, id), append(ports, was.port+" and "+port)
+			continue
+		}
+		first[key] = seen{id, port}
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	if len(twice) == 0 {
+		return nil
+	}
+	// Each cable by its two ends, as the refusal of a taken port names it.
+	refs := make([]Ref, 0, len(twice))
+	for _, id := range twice {
+		var names []string
+		ends, err := tx.QueryContext(ctx, "SELECT d.name, e.port FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ? ORDER BY e.side", id)
+		if err != nil {
+			return err
+		}
+		for ends.Next() {
+			var dev, port string
+			if err := ends.Scan(&dev, &port); err != nil {
+				ends.Close()
+				return err
+			}
+			names = append(names, dev+" "+port)
+		}
+		if err := closeRows(ends); err != nil {
+			return err
+		}
+		refs = append(refs, Ref{Entity: "cable", ID: id, Name: strings.Join(names, " - ")})
+	}
+	return &FieldError{Code: "taken", Field: "kind", Blockers: refs,
+		Detail: "a PDU's ports are its outlets, and two of its cables would be in one outlet: " + strings.Join(ports, "; ") + "; move or delete one of them first"}
+}
+
 // writeEnds replaces the ends of a cable, the other one only when it is on record. A port that
 // already has a cable is refused; the error names the port.
 func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *model.CableEnd) error {

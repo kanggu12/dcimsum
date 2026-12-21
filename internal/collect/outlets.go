@@ -139,11 +139,29 @@ func (m *Manager) outletsOf(ctx context.Context, d *model.Device, a *model.Power
 		if len(groups) == 0 {
 			return nil, Errorf(NotConfigured, "%s has no power cable on record that goes to an outlet of a PDU", d.Name)
 		}
+		// Another device's cable in one of these outlets, however it spells the outlet, would
+		// lose its power too, and nothing would name it: the records are put right first.
+		shared, err := m.store.OutletSharers(ctx, q, cords)
+		if err != nil {
+			return nil, &Error{Class: Internal, Detail: "reading the power cables", Err: err}
+		}
+		if len(shared) > 0 {
+			return nil, Errorf(NotConfigured, "%s; switching would cut them too, so put the power cables right first; nothing was switched", sharedWords(shared))
+		}
 	}
 	for _, g := range groups {
 		g.standin, g.write, g.read, g.err = m.reachPDU(ctx, q, g.pdu)
 	}
 	return groups, nil
+}
+
+// sharedWords names the other devices' cables in the outlets of a device's own, in a sentence.
+func sharedWords(shared []store.OutletSharer) string {
+	var why []string
+	for _, x := range shared {
+		why = append(why, fmt.Sprintf("%s %s is on record in %s outlet %s too, where %s %s is", x.Device, x.Port, x.Cord.PDUName, x.Outlet, x.Cord.DeviceName, x.Cord.DevicePort))
+	}
+	return joinWhy(why)
 }
 
 // reachPDU works out how an order reaches a PDU: in memory for one of the example, or over SNMP
@@ -199,6 +217,19 @@ func (m *Manager) Switchable(ctx context.Context, list []model.PowerOutlet) erro
 			why[o.PDUID] = w
 		}
 		o.Switchable, o.Why = w == "", w
+	}
+	// An outlet where another device's cable is on record too is refused by an order, and is
+	// said so here first.
+	shared, err := m.store.OutletSharers(ctx, m.store.Read(), list)
+	if err != nil {
+		return err
+	}
+	for _, x := range shared {
+		for i := range list {
+			if o := &list[i]; o.Switchable && o.DeviceID == x.Cord.DeviceID && o.PDUID == x.Cord.PDUID && o.Outlet == x.Cord.Outlet {
+				o.Switchable, o.Why = false, fmt.Sprintf("%s %s is on record in this outlet too", x.Device, x.Port)
+			}
+		}
 	}
 	return nil
 }

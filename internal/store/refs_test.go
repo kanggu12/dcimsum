@@ -6,6 +6,7 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -211,6 +212,31 @@ func TestPortNamesInEverySpelling(t *testing.T) {
 			t.Errorf("%s %s to %s %s: %v, want %q at %q", c.a, c.aPort, c.b, c.bPort, err, c.code, c.field)
 		}
 	}
+	// a has cables in 2 and outlet 2, two ports of a server. Made a PDU, they would be one outlet,
+	// and an order through it would cut both devices: that is refused, with both cables named.
+	err := s.Write(ctx, func(tx *sql.Tx) error {
+		d, err := s.GetStoredDevice(ctx, tx, ids["a"])
+		if err != nil {
+			return err
+		}
+		in := d.DeviceInput
+		in.Kind = "pdu"
+		return s.UpdateDevice(ctx, tx, d.ID, d.Version, &in, false)
+	})
+	var taken *FieldError
+	if !errors.As(err, &taken) || taken.Code != "taken" || taken.Field != "kind" || len(taken.Blockers) != 2 || !strings.Contains(taken.Detail, "2 and outlet 2") {
+		t.Errorf("a made a PDU with two cables in one outlet: %v %+v", err, taken)
+	}
+	// b has one cable in each port that is an outlet: it may become a PDU.
+	write(t, s, func(tx *sql.Tx) error {
+		d, err := s.GetStoredDevice(ctx, tx, ids["b"])
+		if err != nil {
+			return err
+		}
+		in := d.DeviceInput
+		in.Kind = "pdu"
+		return s.UpdateDevice(ctx, tx, d.ID, d.Version, &in, false)
+	})
 	// A cable saved again keeps its ports, and may have the spelling of one changed.
 	cables, _, err := s.ListCables(ctx, s.Read(), CableFilter{DeviceID: ids["leaf"]})
 	if err != nil || len(cables) != 2 {

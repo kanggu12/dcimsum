@@ -79,6 +79,68 @@ func (s *Store) PowerOutlets(ctx context.Context, q querier, deviceIDs []int64) 
 	return out, nil
 }
 
+// OutletSharer is the power cable of another device on record in an outlet that a device's own
+// cable goes to.
+type OutletSharer struct {
+	// Cord is the device's own cable to the outlet, as PowerOutlets has it.
+	Cord model.PowerOutlet
+	// Device and Port are the other device and its inlet; Outlet is the outlet as its cable
+	// spells it.
+	Device, Port, Outlet string
+}
+
+// OutletSharers are the power cables of other devices that are on record in the outlets of cords,
+// however each spells the outlet: an order to the outlets would switch those devices too. A PDU's
+// cables cannot share an outlet once it is a PDU, but a device made a PDU after its cables were
+// recorded may have them, as may records from before that rule.
+func (s *Store) OutletSharers(ctx context.Context, q querier, cords []model.PowerOutlet) ([]OutletSharer, error) {
+	type end struct {
+		device          int64
+		name, inlet     string
+		outlet, spelled string
+	}
+	// The ends at each PDU, read once for all the cords to it.
+	at := map[int64][]end{}
+	for _, c := range cords {
+		if _, ok := at[c.PDUID]; ok {
+			continue
+		}
+		rows, err := q.QueryContext(ctx, `SELECT o.device_id, d.name, o.port, e.port
+			FROM cable_ends e JOIN cables c ON c.id = e.cable_id JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
+			JOIN devices d ON d.id = o.device_id
+			WHERE e.device_id = ? AND c.kind = 'power' AND c.status = 'connected'`, c.PDUID)
+		if err != nil {
+			return nil, err
+		}
+		list := []end{}
+		for rows.Next() {
+			var x end
+			if err := rows.Scan(&x.device, &x.name, &x.inlet, &x.spelled); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			// The outlet in the spelling a PDU's ports compare in: 7, Outlet 7 and outlet-07 are one.
+			x.outlet = portKey("pdu", x.spelled)
+			list = append(list, x)
+		}
+		if err := closeRows(rows); err != nil {
+			return nil, err
+		}
+		at[c.PDUID] = list
+	}
+	var out []OutletSharer
+	for _, c := range cords {
+		key := portKey("pdu", c.Outlet)
+		for _, x := range at[c.PDUID] {
+			// The device's own other cables are not another device's.
+			if x.device != c.DeviceID && x.outlet == key {
+				out = append(out, OutletSharer{Cord: c, Device: x.name, Port: x.inlet, Outlet: x.spelled})
+			}
+		}
+	}
+	return out, nil
+}
+
 // outletStates are the states of a PDU's outlets by their names in the spelling that compares, as it
 // said them the last time it answered SNMP; none when it no longer answers.
 func outletStates(ctx context.Context, q querier, pdu int64) (map[string]string, error) {
