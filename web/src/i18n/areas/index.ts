@@ -26,6 +26,7 @@ import photos from "./photos";
 import netbox from "./netbox";
 import work from "./work";
 import checks from "./checks";
+import opendcim from "./opendcim";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -55,4 +56,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   netbox,
   work,
   checks,
+  opendcim,
 ];

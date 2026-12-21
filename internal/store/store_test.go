@@ -80,6 +80,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"cluster_nodes":      typeFor[nodeRow](),
 		"netboxes":           typeFor[model.NetBox](),
 		"netbox_runs":        typeFor[model.NetBoxRun](),
+		"work_orders":        typeFor[model.WorkOrder](),
+		"work_steps":         typeFor[model.WorkStep](),
 		"opendcims":          typeFor[model.OpenDCIM](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.

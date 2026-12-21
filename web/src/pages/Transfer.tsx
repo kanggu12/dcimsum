@@ -1,6 +1,6 @@
 // Import and export: a few tiles, each for one way in or out, and a stepped sheet at the
 // window's edge for the ways in. A spreadsheet goes file, columns, check; a dcimsum file goes
-// file, check; a NetBox goes connect, check. Every import is checked first (a dry run on the server) and stores all or nothing,
+// file, check; a NetBox or an openDCIM goes connect, check. Every import is checked first (a dry run on the server) and stores all or nothing,
 // so the last step shows exactly what was or would be done, row by row where something is wrong.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileUp, Network } from "lucide-react";
@@ -16,6 +16,7 @@ import { useT } from "../i18n";
 import { base64 } from "../lib/file";
 import { base } from "../lib/base";
 import { NetBoxes } from "./transfer/NetBoxes";
+import { OpenDCIMImport } from "./transfer/OpenDCIM";
 import { Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
 import { Steps } from "./transfer/Steps";
 
@@ -28,7 +29,7 @@ const entities = ["site", "room", "room_object", "room_picture", "photo", "role"
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
-  const [open, setOpen] = useState<"" | "sheet" | "file" | "netbox" | "devices">("");
+  const [open, setOpen] = useState<"" | "sheet" | "file" | "netbox" | "opendcim" | "devices">("");
   const admin = can(me, "admin");
   return (
     <>
@@ -51,11 +52,17 @@ export default function Transfer({ me }: { me: S["Me"] }) {
               </button>
             </Tile>
           )}
+          {/* NetBox and openDCIM in one tile: both are another DCIM read over its API, and a tile
+              each made the row five long while the example is there. */}
           {admin && (
-            <Tile title={t("transfer.netbox.title")} body={t("transfer.netbox.body")}>
+            <Tile title={t("opendcim.tile.title")} body={t("opendcim.tile.body")}>
               <button className="btn" onClick={() => setOpen("netbox")}>
                 <Network size={14} />
                 {t("transfer.netbox.open")}
+              </button>
+              <button className="btn" onClick={() => setOpen("opendcim")}>
+                <Network size={14} />
+                {t("opendcim.open")}
               </button>
             </Tile>
           )}
@@ -75,6 +82,7 @@ export default function Transfer({ me }: { me: S["Me"] }) {
       {open === "sheet" && <SheetImport onClose={() => setOpen("")} />}
       {open === "file" && <FileImport onClose={() => setOpen("")} />}
       {open === "netbox" && <NetBoxImport onClose={() => setOpen("")} />}
+      {open === "opendcim" && <OpenDCIMImport onClose={() => setOpen("")} />}
       {open === "devices" && <DevicesFile query={{}} operator onClose={() => setOpen("")} />}
     </>
   );
@@ -96,7 +104,8 @@ function Tile({ title, body, children }: { title: string; body: ReactNode; child
     <section className="panel flex flex-col gap-3 px-5 pt-4 pb-5">
       <h2>{title}</h2>
       <p className="flex-1 text-ink-2">{body}</p>
-      <div className="flex flex-wrap gap-2">{children}</div>
+      {/* 12 px: two buttons that wrap on a narrow window stand clearly apart, not 8 px close. */}
+      <div className="flex flex-wrap gap-3">{children}</div>
     </section>
   );
 }
@@ -480,7 +489,8 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Options({ mode, setMode, missing, setMissing }: { mode: Mode; setMode: (m: Mode) => void; missing: boolean; setMissing: (v: boolean) => void }) {
+// update names the second choice by where the values come from: a file, unless said otherwise.
+export function Options({ mode, setMode, missing, setMissing, update }: { mode: Mode; setMode: (m: Mode) => void; missing: boolean; setMissing: (v: boolean) => void; update?: string }) {
   const { t } = useT();
   return (
     <>
@@ -491,7 +501,7 @@ function Options({ mode, setMode, missing, setMissing }: { mode: Mode; setMode: 
             onChange={setMode}
             options={[
               { value: "create", label: t("transfer.mode.create") },
-              { value: "update", label: t("transfer.mode.update") },
+              { value: "update", label: update ?? t("transfer.mode.update") },
             ]}
           />
         )}
@@ -503,13 +513,14 @@ function Options({ mode, setMode, missing, setMissing }: { mode: Mode; setMode: 
 
 // Outcome is what an import did or would do: a line of counts, then every problem.
 // canMake: the import may be told to make what is missing, and was not.
-function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
+export function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
   const { t } = useT();
   const rows = entities.filter((e) => result.counts[e]).map((e) => [e, result.counts[e]!] as const);
   const problems = result.problems ?? [];
   return (
     <div className="flex flex-col gap-4">
-      <div className={`flex items-center gap-2 ${problems.length ? "text-bad" : result.applied ? "text-ok" : ""}`}>
+      {/* Done is said by the dot: green words on a glass sheet fall under 4.5:1 on a light page. */}
+      <div className={`flex items-center gap-2 ${problems.length ? "text-bad" : ""}`}>
         <span className={`dot ${problems.length ? "dot-bad" : "dot-ok"}`} />
         {problems.length
           ? t("transfer.outcome.problems", { n: problems.length })
@@ -792,7 +803,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
           <p className="text-ink-2">{has(out.netbox_version, out.read)}</p>
           {step === 1 && (
             <>
-              <Options mode={mode} setMode={(m) => (setMode(m), again())} missing={missing} setMissing={(v) => (setMissing(v), again())} />
+              <Options mode={mode} setMode={(m) => (setMode(m), again())} missing={missing} setMissing={(v) => (setMissing(v), again())} update={t("transfer.netbox.mode.update")} />
               <Toggle checked={skip} onChange={(v) => (setSkip(v), again())} label={t("transfer.netbox.skip")} />
             </>
           )}

@@ -35,6 +35,17 @@ function useProblemWords() {
             : own(`error.${p.code}`) || t("admin.field.invalid");
       return { text, said: p.message };
     }
+    // The same for openDCIM, whose sentences name the openDCIM object to put right and the field
+    // there (Label, Location), which the page's words cannot.
+    if (p.entity === "opendcim") {
+      const text =
+        p.code === "invalid" && ["Name", "Label", "Location"].includes(p.field ?? "")
+          ? t(p.field === "Label" ? "opendcim.problem.no_label" : "opendcim.problem.no_name")
+          : p.code === "not_found"
+            ? t("transfer.problem.netbox_gone")
+            : own(`error.${p.code}`) || t("admin.field.invalid");
+      return { text, said: p.message };
+    }
     switch (p.code) {
       case "required":
         // No name given and none there: the row needs one.
@@ -87,6 +98,21 @@ export function useNetboxKey() {
   };
 }
 
+// openDCIM things are named the same way ("cabinet A01 (id 3)"), and a connection by both of its
+// ends' sides: the kinds are said in the page's language, the names and ids as they are.
+const opendcimKinds = ["data center", "zone", "cabinet", "device", "power panel", "status"] as const;
+export function useOpenDCIMKey() {
+  const { t } = useT();
+  return (key: string) => {
+    const joined = key.match(/^(power connection|connection) of device (.+) port (.+) \(id (\d+), port (-?\d+)\)$/);
+    if (joined) return t(`opendcim.key.${joined[1] === "connection" ? "connection" : "power_connection"}`, { device: joined[2]!, port: joined[3]!, id: joined[4]!, n: joined[5]! });
+    const room = key.match(/^data center (.+), room (.+)$/);
+    if (room) return t("opendcim.key.room", { site: room[1]!, room: room[2]! });
+    const k = opendcimKinds.find((x) => key === x || key.startsWith(x + " "));
+    return k ? t(`opendcim.kind.${k.replace(" ", "_")}`) + key.slice(k.length) : key;
+  };
+}
+
 // useNetBoxHas says what a NetBox has, by kind, from how many objects of each were read.
 export function useNetBoxHas() {
   const { t } = useT();
@@ -115,6 +141,7 @@ export function Problems({ problems }: { problems: S["ImportProblem"][] }) {
   const { t } = useT();
   const words = useProblemWords();
   const netboxKey = useNetboxKey();
+  const opendcimKey = useOpenDCIMKey();
   const fieldWords = (p: S["ImportProblem"]) => {
     const device = p.entity === "device" || (p.entity === "netbox" && p.key.startsWith("device"));
     const key = p.field === "name" && !device ? "transfer.field.name_other" : `transfer.field.${p.field}`;
@@ -123,7 +150,7 @@ export function Problems({ problems }: { problems: S["ImportProblem"][] }) {
   // Where: a sheet's row by its number, the rest by their names.
   const where = (p: S["ImportProblem"]) => {
     const row = p.key.match(/^row (\d+)$/)?.[1];
-    return row ? t("transfer.problem.row", { row }) : p.entity === "netbox" ? netboxKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
+    return row ? t("transfer.problem.row", { row }) : p.entity === "netbox" ? netboxKey(p.key) : p.entity === "opendcim" ? opendcimKey(p.key) : p.key || t(`transfer.entity.${p.entity}`);
   };
   // One thing wrong in many places is said once, with the places: a rack that is not there was
   // the same sentence for every device of a sheet.

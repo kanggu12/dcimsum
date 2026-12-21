@@ -28,10 +28,13 @@ trap 'rm -rf "$work"' EXIT
 ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
   'CGO_ENABLED=0 go build -trimpath -ldflags "-X github.com/kanggu12/dcimsum/internal/version.Version=v0.10.0" -o /tmp/dcimsum ./cmd/dcimsum >&2 && cat /tmp/dcimsum' > "$work/dcimsum"
 chmod +x "$work/dcimsum"
-cp test/ui/shots.mjs test/ui/measure.mjs test/ui/defects.html test/ui/netbox.mjs "$work/"
+cp test/ui/shots.mjs test/ui/measure.mjs test/ui/defects.html test/ui/netbox.mjs test/ui/opendcim.mjs "$work/"
+# What a real openDCIM 26.01 answered, for the openDCIM of the pictures (test/ui/opendcim.mjs).
+cp internal/importer/testdata/opendcim/answers.json "$work/opendcim-answers.json"
+cp internal/importer/testdata/opendcim/refusals.json "$work/opendcim-refusals.json"
 cp -R test/ui/pages "$work/pages"
 
-tar -c -C "$work" dcimsum shots.mjs measure.mjs defects.html netbox.mjs pages | docker run --rm -i \
+tar -c -C "$work" dcimsum shots.mjs measure.mjs defects.html netbox.mjs opendcim.mjs opendcim-answers.json opendcim-refusals.json pages | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" -e AREAS="${AREAS-}" -e WIDTHS="${WIDTHS-}" -e THEMES="${THEMES-}" -e SELFTEST="${SELFTEST-}" \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '

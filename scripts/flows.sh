@@ -25,10 +25,13 @@ ALSO=internal/webui/dist scripts/throwaway.sh sh -c \
 cp -R test/ui/flows "$work/flows"
 # A photo as a phone writes it, with where and by whom it was taken, which the server's tests have.
 cp internal/picture/testdata/photo.jpg "$work/flows/"
-cp test/ui/netbox.mjs "$work/"
+cp test/ui/netbox.mjs test/ui/opendcim.mjs "$work/"
+# What a real openDCIM 26.01 answered, for the openDCIM of the flows (test/ui/opendcim.mjs).
+cp internal/importer/testdata/opendcim/answers.json "$work/opendcim-answers.json"
+cp internal/importer/testdata/opendcim/refusals.json "$work/opendcim-refusals.json"
 
 status=0
-tar -c -C "$work" dcimsum pretend flows netbox.mjs | docker run --rm -i \
+tar -c -C "$work" dcimsum pretend flows netbox.mjs opendcim.mjs opendcim-answers.json opendcim-refusals.json | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
   -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FLOWS="${2-}" \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
