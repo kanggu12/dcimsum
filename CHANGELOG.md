@@ -5,6 +5,30 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.2.1] - 2026-12-21
+
+A fix release: moves taken back by the keys on a rack's page, an IPMI console that could stand still, the audit log on
+MariaDB 13.1, and four pages where a button was out of sight, or a pane out of line, at some window widths.
+
+### Fixed
+
+- On a rack's page and in its row, Ctrl+Z pressed twice at once took one move back, and pressed as a device was put down
+  it took none. Each now waits for the one before.
+- An IPMI serial console could stand still for good when the network lost the BMC's packets for a few seconds while the
+  machine printed: once their numbers had gone more than half way round, the BMC and dcimsum sent one packet back and
+  forth thousands of times a second, with nothing shown. The console now opens the port again, says that some output is
+  missing, and goes on.
+- On MariaDB 13.1 the audit log, narrowed to a kind of thing and what was done to it, could be empty: the server's filter
+  of row ids gave no rows when they were read newest first. dcimsum leaves that filter off on MariaDB.
+- In the list of jobs, Stop was past the side of the table at 744 and 1024 px. Below 1280 px the end of a job is left to
+  its start and duration, and below 768 px the count of what waits is left to the bar.
+- In the ports of a switch, Edit cable was past the side of the table at 744 and 1024 px. A cable's state goes under its
+  device when the row has no room for it beside.
+- At the top of the API reference, the token's name broke in two at 1024 px, and the two boxes stood out of line when
+  one description was longer. Copy stands under the command now.
+- On the overview, the pane of what needs attention was farther from its foot than from its top when its head had a
+  button, and the tone under the pointer on the last open issue stopped short of its pane's edge.
+
 ## [0.2.0] - 2026-12-21
 
 Consoles in the browser, the state of the clusters the machines work in, photos, weights, and a NetBox that is followed.
