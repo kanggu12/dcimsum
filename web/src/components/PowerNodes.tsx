@@ -220,7 +220,7 @@ export function StepList({ steps, named }: { steps: Step[]; named?: boolean }) {
               </>
             )}
             , {t(`ops.state.${s.state}`)}
-            {s.detail && <span className="mono block text-[12px] text-ink-3">{s.detail}</span>}
+            {s.detail && <span className="mono block text-xs text-ink-3">{s.detail}</span>}
           </span>
         </li>
       ))}

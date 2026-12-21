@@ -104,7 +104,7 @@ function Orders({ job }: { job: number }) {
                   {o.error_detail && (
                     <tr>
                       <td colSpan={5} className="!h-auto !pt-0 !pb-2.5 whitespace-normal [overflow-wrap:anywhere]">
-                        <span className="mono text-[12px] text-ink-3">{o.error_detail}</span>
+                        <span className="mono text-xs text-ink-3">{o.error_detail}</span>
                       </td>
                     </tr>
                   )}
