@@ -1,0 +1,485 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// workTools plan work at the racks in steps and mark the steps done, which makes their changes in
+// the records as the API does.
+func workTools() []*tool {
+	return []*tool{
+		define("list_work_orders", "List work orders",
+			"Lists work orders: those to be done first, the soonest first, with how many of their steps are done and the racks they are at.",
+			reads, viewer, listWorkOrders),
+		define("get_work_order", "Get a work order",
+			"Gets a work order with its steps in order, and for each step what changed in the records since it was planned.",
+			reads, viewer, getWorkOrder),
+		define("add_work_order", "Add a work order",
+			"Adds a work order, with its steps when they are given. Steps are planned against the records as they are now and change nothing until each is marked done.",
+			0, operator, addWorkOrder),
+		define("update_work_order", "Change a work order",
+			"Changes a work order's title, state, assignee, time, ticket or notes; what is not given stays. State done or called_off ends it.",
+			repeats, operator, updateWorkOrder),
+		define("add_work_step", "Add a step to a work order",
+			"Plans one more step at the end of a work order.",
+			0, operator, addWorkStep),
+		define("do_work_step", "Mark a step done",
+			"Marks a step of a work order done, which makes its change in the records: moves or takes out the device, puts in the new one, connects or disconnects the cable. When the records changed since the step was planned, nothing is done and the answer says what changed; anyway does it all the same.",
+			destroys, operator, doWorkStep),
+	}
+}
+
+// workRow is a work order in an answer.
+type workRow struct {
+	ID        int64     `json:"id"`
+	Version   int64     `json:"version"`
+	Title     string    `json:"title"`
+	Kind      string    `json:"kind"`
+	State     string    `json:"state"`
+	Assignee  string    `json:"assignee"`
+	From      string    `json:"from"`
+	To        string    `json:"to"`
+	Window    string    `json:"window"`
+	Ticket    string    `json:"ticket_url"`
+	Notes     string    `json:"notes"`
+	StepCount int64     `json:"step_count"`
+	StepsDone int64     `json:"steps_done"`
+	Racks     []rackRef `json:"racks"`
+	Steps     []stepRow `json:"steps,omitempty"`
+	// What the API calls them, read and not sent on.
+	AssigneeID  *int64  `json:"assignee_id"`
+	QuietTimeID *int64  `json:"quiet_time_id"`
+	StartsAt    *string `json:"starts_at"`
+	EndsAt      *string `json:"ends_at"`
+}
+
+// rackRef is a rack by its name.
+type rackRef struct {
+	Name string `json:"name"`
+}
+
+// stepRow is a step in an answer.
+type stepRow struct {
+	ID           int64  `json:"id"`
+	Version      int64  `json:"version"`
+	Seq          int64  `json:"seq"`
+	Kind         string `json:"kind"`
+	Subject      string `json:"subject"`
+	Text         string `json:"text"`
+	DeleteRecord bool   `json:"delete_record"`
+	Cables       int64  `json:"cables"`
+	From         *place `json:"from"`
+	To           *place `json:"to"`
+	DoneAt       string `json:"done_at"`
+	DoneBy       string `json:"done_by"`
+	Changes      []struct {
+		Code   string `json:"code"`
+		Detail string `json:"detail"`
+	} `json:"changes"`
+}
+
+// place is where a device stands or goes.
+type place struct {
+	RackName  string `json:"rack_name"`
+	PositionU *int64 `json:"position_u"`
+}
+
+// shown is the row as it is answered: what the API calls them is left out.
+func (w *workRow) shown() map[string]any {
+	out := map[string]any{"id": w.ID, "title": w.Title, "kind": w.Kind, "state": w.State, "assignee": w.Assignee, "from": w.From, "to": w.To,
+		"window": w.Window, "ticket_url": w.Ticket, "notes": w.Notes, "steps_done": w.StepsDone, "step_count": w.StepCount}
+	var racks []string
+	for _, r := range w.Racks {
+		racks = append(racks, r.Name)
+	}
+	out["racks"] = racks
+	if w.Steps != nil {
+		out["steps"] = w.Steps
+	}
+	return out
+}
+
+type listWorkOrdersInput struct {
+	State string `json:"state,omitempty" enum:"draft,planned,under_way,done,called_off"`
+	Open  bool   `json:"open,omitempty" doc:"Only those still to be done: neither done nor called off."`
+	Mine  bool   `json:"mine,omitempty" doc:"Only those of the user the token is of."`
+	Rack  string `json:"rack,omitempty" doc:"Only those with a step at this rack, by name, ROOM/RACK or id."`
+	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the title, the ticket's address or the notes."`
+	Pages
+}
+
+func listWorkOrders(ctx context.Context, c *call, in *listWorkOrdersInput) (any, error) {
+	var rack int64
+	if in.Rack != "" {
+		r, err := c.rack(ctx, "rack", in.Rack)
+		if err != nil {
+			return nil, err
+		}
+		rack = r.ID
+	}
+	var page paged[workRow]
+	if err := c.get(ctx, "/work-orders", query("state", in.State, "open", yes(in.Open), "mine", yes(in.Mine), "rack", num(rack), "q", in.Query,
+		"limit", num(in.size()), "offset", num(in.Offset)), &page); err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(page.Items))
+	for i := range page.Items {
+		out[i] = page.Items[i].shown()
+	}
+	return &list{total: page.Total, rows: rows(out), offset: in.Offset, narrow: "state, open, mine, rack and query"}, nil
+}
+
+type getWorkOrderInput struct {
+	WorkOrder int64 `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+}
+
+func getWorkOrder(ctx context.Context, c *call, in *getWorkOrderInput) (any, error) {
+	var w workRow
+	if err := c.get(ctx, byID("/work-orders", in.WorkOrder), nil, &w); err != nil {
+		return nil, err
+	}
+	return w.shown(), nil
+}
+
+// StepFields is a step as a tool takes it: things by their names.
+type StepFields struct {
+	Kind      string `json:"kind" enum:"move,install,remove,connect,disconnect,note"`
+	Text      string `json:"text,omitempty" maxLength:"4000" doc:"note: what is to be done. Any other: words that go with it."`
+	Device    string `json:"device,omitempty" doc:"move, remove, connect, disconnect: the device, by name or id."`
+	Rack      string `json:"rack,omitempty" doc:"move, install: the rack it goes to, by name, ROOM/RACK or id."`
+	PositionU int64  `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`
+	Rear      bool   `json:"rear,omitempty" doc:"move, install: mounted from the rear."`
+	Delete    bool   `json:"delete_record,omitempty" doc:"remove: delete its record too. Without it the device stays on record, offline and in no rack, without its cables."`
+	Name      string `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name."`
+	HeightU   int64  `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`
+	Is        string `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" doc:"install: what it is; a server when left out."`
+	Model     string `json:"model,omitempty" maxLength:"255" doc:"install: its model."`
+	Serial    string `json:"serial,omitempty" maxLength:"255" doc:"install: its serial number."`
+	Port      string `json:"port,omitempty" maxLength:"100" doc:"connect: the port of device. disconnect: the port the cable is in."`
+	ToDevice  string `json:"to_device,omitempty" doc:"connect: the device at the other end, by name or id; left out for a cable whose other end is not on record."`
+	ToPort    string `json:"to_port,omitempty" maxLength:"100" doc:"connect: its port."`
+	CableKind string `json:"cable_kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"connect: copper when left out."`
+}
+
+// body is the step as the API takes it.
+func (s *StepFields) body(ctx context.Context, c *call, field string) (map[string]any, error) {
+	face := "front"
+	if s.Rear {
+		face = "rear"
+	}
+	out := map[string]any{"kind": s.Kind, "text": s.Text}
+	need := func(v, name string) error {
+		if strings.TrimSpace(v) == "" {
+			return wrong(field+name, "A "+s.Kind+" step needs "+name+".")
+		}
+		return nil
+	}
+	deviceID := func() (int64, error) {
+		if err := need(s.Device, "device"); err != nil {
+			return 0, err
+		}
+		d, err := c.device(ctx, field+"device", s.Device)
+		if err != nil {
+			return 0, err
+		}
+		return d.ID, nil
+	}
+	rackID := func() (int64, error) {
+		if err := need(s.Rack, "rack"); err != nil {
+			return 0, err
+		}
+		r, err := c.rack(ctx, field+"rack", s.Rack)
+		if err != nil {
+			return 0, err
+		}
+		return r.ID, nil
+	}
+	switch s.Kind {
+	case "note":
+		if err := need(s.Text, "text"); err != nil {
+			return nil, err
+		}
+	case "move", "remove":
+		id, err := deviceID()
+		if err != nil {
+			return nil, err
+		}
+		out["device_id"] = id
+		if s.Kind == "remove" {
+			out["delete_record"] = s.Delete
+			break
+		}
+		if out["rack_id"], err = rackID(); err != nil {
+			return nil, err
+		}
+		out["position_u"], out["face"] = s.PositionU, face
+	case "install":
+		if err := need(s.Name, "name"); err != nil {
+			return nil, err
+		}
+		rack, err := rackID()
+		if err != nil {
+			return nil, err
+		}
+		height := s.HeightU
+		if height == 0 {
+			height = 1
+		}
+		out["device"] = map[string]any{"name": s.Name, "kind": orElse(s.Is, "server"), "status": "active", "rack_id": rack, "position_u": s.PositionU,
+			"height_u": height, "face": face, "recorded_model": s.Model, "recorded_serial": s.Serial}
+	case "connect":
+		a, err := deviceID()
+		if err != nil {
+			return nil, err
+		}
+		if err := need(s.Port, "port"); err != nil {
+			return nil, err
+		}
+		cable := map[string]any{"kind": orElse(s.CableKind, "copper"), "a": map[string]any{"device_id": a, "port": s.Port}}
+		if s.ToDevice != "" {
+			b, err := c.device(ctx, field+"to_device", s.ToDevice)
+			if err != nil {
+				return nil, err
+			}
+			cable["b"] = map[string]any{"device_id": b.ID, "port": s.ToPort}
+		}
+		out["cable"] = cable
+	case "disconnect":
+		id, err := deviceID()
+		if err != nil {
+			return nil, err
+		}
+		if err := need(s.Port, "port"); err != nil {
+			return nil, err
+		}
+		var page paged[struct {
+			ID int64   `json:"id"`
+			A  cableAt `json:"a"`
+			B  cableAt `json:"b"`
+		}]
+		if err := c.get(ctx, "/cables", query("device_id", num(id), "limit", "10000"), &page); err != nil {
+			return nil, err
+		}
+		for _, x := range page.Items {
+			for _, e := range []cableAt{x.A, x.B} {
+				if e.DeviceID == id && same(e.Port, s.Port) {
+					out["cable_id"] = x.ID
+				}
+			}
+		}
+		if out["cable_id"] == nil {
+			return nil, wrong(field+"port", "There is no cable on record in port "+s.Port+" of "+s.Device+".")
+		}
+	}
+	return out, nil
+}
+
+// cableAt is an end of a cable.
+type cableAt struct {
+	DeviceID int64  `json:"device_id"`
+	Port     string `json:"port"`
+}
+
+// orElse is s, or what stands for it when it is empty.
+func orElse(s, otherwise string) string {
+	if s == "" {
+		return otherwise
+	}
+	return s
+}
+
+// WorkFields are what a work order has that a tool sets.
+type WorkFields struct {
+	Kind     string `json:"kind,omitempty" enum:"move,install,remove,other"`
+	State    string `json:"state,omitempty" enum:"draft,planned,under_way,done,called_off"`
+	Assignee string `json:"assignee,omitempty" doc:"The operator or admin who does it, by username or name; none to give it to nobody."`
+	At       string `json:"at,omitempty" doc:"When it is done: a time as 2026-12-24T18:00:00+09:00, or how far ahead as 2h or 3d; none for no time."`
+	Until    string `json:"until,omitempty" doc:"Until when, the same way, counted from at."`
+	Window   int64  `json:"window,omitempty" minimum:"0" doc:"The id of the maintenance window it is done in, from list_maintenance. A time given by at takes its place."`
+	Ticket   string `json:"ticket_url,omitempty" maxLength:"2000" doc:"The address of its ticket in another system."`
+	Notes    string `json:"notes,omitempty" maxLength:"10000"`
+}
+
+// apply puts the fields that were given on a work order as the API takes it.
+func (f *WorkFields) apply(ctx context.Context, c *call, given map[string]bool, body map[string]any) error {
+	for _, k := range []string{"kind", "state", "notes"} {
+		if given[k] {
+			body[k] = map[string]string{"kind": f.Kind, "state": f.State, "notes": f.Notes}[k]
+		}
+	}
+	if given["ticket_url"] {
+		body["ticket_url"] = f.Ticket
+	}
+	if given["assignee"] {
+		body["assignee_id"] = nil
+		if f.Assignee != "" && f.Assignee != "none" {
+			var page paged[struct {
+				ID       int64  `json:"id"`
+				Username string `json:"username"`
+				Name     string `json:"name"`
+			}]
+			if err := c.get(ctx, "/work-orders/people", nil, &page); err != nil {
+				return err
+			}
+			for _, p := range page.Items {
+				if same(p.Username, f.Assignee) || same(p.Name, f.Assignee) {
+					body["assignee_id"] = p.ID
+				}
+			}
+			if body["assignee_id"] == nil {
+				return wrong("assignee", "There is no operator or admin "+f.Assignee+" to give it to.")
+			}
+		}
+	}
+	if given["window"] {
+		body["quiet_time_id"], body["starts_at"], body["ends_at"] = nil, nil, nil
+		if f.Window > 0 {
+			body["quiet_time_id"] = f.Window
+		}
+	}
+	if given["at"] || given["until"] {
+		body["quiet_time_id"] = nil
+		start := time.Now()
+		if given["at"] {
+			body["starts_at"], body["ends_at"] = nil, nil
+			if f.At != "" && f.At != "none" {
+				t, err := moment("at", f.At, start, true)
+				if err != nil {
+					return err
+				}
+				start, body["starts_at"] = t, t.UTC().Format(time.RFC3339)
+			}
+		} else if s, ok := body["starts_at"].(*string); ok && s != nil {
+			// The start it has: the end counts from there.
+			start, _ = time.Parse(time.RFC3339, *s)
+		}
+		if given["until"] {
+			body["ends_at"] = nil
+			if f.Until != "" && f.Until != "none" {
+				t, err := moment("until", f.Until, start, true)
+				if err != nil {
+					return err
+				}
+				body["ends_at"] = t.UTC().Format(time.RFC3339)
+			}
+		}
+	}
+	return nil
+}
+
+// givenOf are the arguments a call was given, by their names.
+func givenOf(v any) map[string]bool {
+	b, _ := json.Marshal(v)
+	var m map[string]json.RawMessage
+	_ = json.Unmarshal(b, &m)
+	out := map[string]bool{}
+	for k := range m {
+		out[k] = true
+	}
+	return out
+}
+
+type addWorkOrderInput struct {
+	Title string `json:"title" minLength:"1" maxLength:"200"`
+	WorkFields
+	Steps []StepFields `json:"steps,omitempty" maxItems:"200" doc:"Its steps, in order."`
+}
+
+func addWorkOrder(ctx context.Context, c *call, in *addWorkOrderInput) (any, error) {
+	body := map[string]any{"title": in.Title}
+	if err := in.WorkFields.apply(ctx, c, givenOf(in.WorkFields), body); err != nil {
+		return nil, err
+	}
+	// Each step is checked before anything is added: a name that is not there stops it all.
+	steps := make([]map[string]any, len(in.Steps))
+	for i := range in.Steps {
+		var err error
+		if steps[i], err = in.Steps[i].body(ctx, c, "steps["+num(int64(i))+"]."); err != nil {
+			return nil, err
+		}
+	}
+	var w workRow
+	if err := c.post(ctx, "/work-orders", body, &w); err != nil {
+		return nil, err
+	}
+	var done []string
+	for i, s := range steps {
+		if err := c.post(ctx, byID("/work-orders", w.ID, "/steps"), s, nil); err != nil {
+			return nil, partly(err, "step "+num(int64(i+1)), "work order "+num(w.ID)+" was added with its steps before this one", done)
+		}
+		done = append(done, num(int64(i+1)))
+	}
+	return getWorkOrder(ctx, c, &getWorkOrderInput{WorkOrder: w.ID})
+}
+
+type updateWorkOrderInput struct {
+	WorkOrder int64  `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+	Title     string `json:"title,omitempty" maxLength:"200"`
+	WorkFields
+}
+
+func updateWorkOrder(ctx context.Context, c *call, in *updateWorkOrderInput) (any, error) {
+	var w workRow
+	path := byID("/work-orders", in.WorkOrder)
+	if err := c.get(ctx, path, nil, &w); err != nil {
+		return nil, err
+	}
+	body := map[string]any{"title": w.Title, "kind": w.Kind, "state": w.State, "assignee_id": w.AssigneeID, "quiet_time_id": w.QuietTimeID,
+		"starts_at": w.StartsAt, "ends_at": w.EndsAt, "ticket_url": w.Ticket, "notes": w.Notes}
+	if in.Title != "" {
+		body["title"] = in.Title
+	}
+	if err := in.WorkFields.apply(ctx, c, givenOf(in.WorkFields), body); err != nil {
+		return nil, err
+	}
+	if err := c.send(ctx, "PUT", path, nil, w.Version, body, nil); err != nil {
+		return nil, err
+	}
+	return getWorkOrder(ctx, c, &getWorkOrderInput{WorkOrder: in.WorkOrder})
+}
+
+type addWorkStepInput struct {
+	WorkOrder int64 `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+	StepFields
+}
+
+func addWorkStep(ctx context.Context, c *call, in *addWorkStepInput) (any, error) {
+	body, err := in.StepFields.body(ctx, c, "")
+	if err != nil {
+		return nil, err
+	}
+	var s stepRow
+	if err := c.post(ctx, byID("/work-orders", in.WorkOrder, "/steps"), body, &s); err != nil {
+		return nil, err
+	}
+	return map[string]any{"added": s}, nil
+}
+
+type doWorkStepInput struct {
+	WorkOrder int64 `json:"work_order" minimum:"1" doc:"The work order's id, from list_work_orders."`
+	Step      int64 `json:"step" minimum:"1" doc:"The step's number in the work order, from 1."`
+	Anyway    bool  `json:"anyway,omitempty" doc:"Do it although the records changed since the step was planned, and put a device there although another one takes some of those units."`
+}
+
+func doWorkStep(ctx context.Context, c *call, in *doWorkStepInput) (any, error) {
+	var w workRow
+	if err := c.get(ctx, byID("/work-orders", in.WorkOrder), nil, &w); err != nil {
+		return nil, err
+	}
+	if in.Step > int64(len(w.Steps)) {
+		return nil, wrong("step", "The work order has "+num(int64(len(w.Steps)))+" steps.")
+	}
+	s := w.Steps[in.Step-1]
+	var body any
+	if in.Anyway {
+		body = map[string]any{"anyway": true}
+	}
+	var out stepRow
+	if err := c.send(ctx, "POST", byID("/work-orders", w.ID, "/steps/", num(s.ID), "/done"), nil, s.Version, body, &out); err != nil {
+		return nil, err
+	}
+	return map[string]any{"done": out}, nil
+}

@@ -151,6 +151,23 @@ func TestTools(t *testing.T) {
 	do("end_maintenance", obj{"id": in(t, text, "added", "id")}, `"ended"`)
 	do("add_maintenance", obj{"everything": true, "from": "1d", "until": "2h"}, `"state":"coming"`)
 
+	// Work orders: the example's two, and one planned and begun here.
+	do("list_work_orders", obj{"open": true}, `"Put in gpu09 at A08"`, `"total":1`)
+	do("list_work_orders", obj{"rack": "A08", "state": "done"}, `"Rack gpu08 for burn-in"`, `"steps_done":3`)
+	text = do("add_work_order", obj{"title": "Rack gpu-new", "kind": "move", "state": "planned", "assignee": "the.operator", "at": "1d", "until": "2h",
+		"ticket_url": "https://tickets.example.net/browse/OPS-7", "steps": []obj{{"kind": "note", "text": "Bring rails."},
+			{"kind": "move", "device": "gpu-new", "rack": "N04", "position_u": 20}, {"kind": "connect", "device": "gpu-new", "port": "eth0"}}},
+		`"title":"Rack gpu-new"`, `"step_count":3`, `"assignee":"the.operator"`, `"racks":["N04"]`, `"subject":"gpu-new eth0 - ?"`)
+	work := in(t, text, "id")
+	l.fails(operator, "add_work_order", obj{"title": "Nobody", "steps": []obj{{"kind": "move", "device": "gpu-new"}}}, "steps[0].rack", "needs rack")
+	do("get_work_order", obj{"work_order": work}, `"subject":"gpu-new"`, `"rack_name":"N04"`)
+	do("update_work_order", obj{"work_order": work, "notes": "Rails are in the store room."}, `"state":"planned"`, `"Rails are in the store room."`, `OPS-7`)
+	do("add_work_step", obj{"work_order": work, "kind": "note", "text": "Label the cable."}, `"added"`, `"seq":4`)
+	l.fails(viewer, "do_work_step", obj{"work_order": work, "step": 2}, "only reads")
+	do("do_work_step", obj{"work_order": work, "step": 2}, `"done"`, `"done_by":"the.operator (token test)"`)
+	do("get_device", obj{"device": "gpu-new"}, `"N04"`)
+	l.fails(operator, "do_work_step", obj{"work_order": work, "step": 9}, "has 4 steps")
+
 	got := make(chan bool, 1)
 	in1 := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { got <- true }))
 	defer in1.Close()

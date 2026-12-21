@@ -1,0 +1,111 @@
+// The steps one at a time, for a phone held in one hand at the rack: the step large in the middle,
+// and at the foot, under the thumb, the way back, "Done" and the way on. A step marked done moves
+// on to the next one still to do.
+import { ArrowLeft, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router";
+import { ApiError, type S } from "../../api/client";
+import { ErrorNote } from "../../components/Bits";
+import { can } from "../../components/Header";
+import { SkText, SkeletonPanel } from "../../components/Skeleton";
+import { useT } from "../../i18n";
+import { useMatch } from "../../lib/match";
+import { over } from "../../lib/work";
+import { useDoStep } from "./DoStep";
+import { Gone, StepBody, useOrder } from "./Order";
+import { Preview } from "./Preview";
+
+export function Through({ id, me }: { id: number; me: S["Me"] }) {
+  const { t } = useT();
+  const q = useOrder(id);
+  const [params, setParams] = useSearchParams();
+  const steps = q.data?.steps ?? [];
+  // The step in view is in the address, so that a reload or a link stays on it; at first it is
+  // the first step still to do.
+  const asked = Number(params.get("step")) || 0;
+  const first = steps.find((s) => !s.done_at) ?? steps[steps.length - 1];
+  const at = Math.max(0, steps.findIndex((s) => s.seq === (asked || first?.seq)));
+  const step = steps[at];
+  const goTo = (i: number) => setParams(steps[i] ? { step: String(steps[i].seq) } : {}, { replace: true });
+  const doing = useDoStep(q.data ?? ({ id, steps: [] } as unknown as S["WorkOrder"]), (done) => {
+    // On to the next step still to do after this one, or the first one before it.
+    const rest = steps.filter((s) => !s.done_at && s.id !== done.id);
+    const next = rest.find((s) => s.seq > done.seq) ?? rest[0];
+    if (next) setParams({ step: String(next.seq) }, { replace: true });
+  });
+  // Scrolled to the top for each step: on a phone the last one's end may be far down.
+  useEffect(() => window.scrollTo({ top: 0 }), [at]);
+  const [showRack, setShowRack] = useState(false);
+  // On a phone the buttons beside Done are their arrows alone, as icon buttons are elsewhere.
+  const phone = useMatch("(max-width: 639.98px)");
+
+  if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
+  const back = (
+    <Link to={`/work/${id}`} className="btn btn-quiet -ml-2.5 self-start">
+      <ArrowLeft size={14} /> {q.data ? q.data.title : <SkText w={140} />}
+    </Link>
+  );
+  if (!q.data)
+    return (
+      <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4">
+        {back}
+        <SkeletonPanel lines={5} />
+      </div>
+    );
+  const w = q.data;
+  const operator = can(me, "operator") && !over(w);
+  const noRack = t("device.no_rack");
+  const placed = step && (step.kind === "move" || step.kind === "install" || step.kind === "remove");
+  return (
+    <div className="mx-auto flex max-w-[560px] flex-col gap-4 pt-4 pb-[72px]">
+      {back}
+      {/* How far: a bar across, a mark per step, the one in view outlined. */}
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between text-ink-2">
+          <span>{step ? t("work.through.of", { n: step.seq, total: steps.length }) : ""}</span>
+          <span className="tabular-nums">{t("work.steps_of", { done: w.steps_done, n: w.step_count })}</span>
+        </div>
+        <div className="flex gap-[3px]" aria-hidden="true">
+          {steps.map((s, i) => (
+            <span key={s.id} className={`h-1.5 flex-1 rounded-[1px] ${s.done_at ? "bg-[var(--data)]" : "bg-[var(--track)]"} ${i === at ? "outline-[1.5px] outline-offset-1 outline-[var(--accent)] outline-solid" : ""}`} />
+          ))}
+        </div>
+      </div>
+      {!step ? (
+        <section className="panel px-5 py-4 text-ink-2">{t("work.through.empty")}</section>
+      ) : (
+        <section className="panel px-5 py-4">
+          <StepBody step={step} noRack={noRack} large />
+        </section>
+      )}
+      {/* Where the device goes, drawn on its rack under the step when asked: on the page's ground,
+          as racks are drawn, and only then, as it scrolls the step's buttons away on a phone. */}
+      {step && placed && step.kind !== "remove" && !step.done_at && (showRack ? <Preview steps={[step]} compact /> : (
+        <button className="btn self-start" onClick={() => setShowRack(true)}>
+          {t("work.preview.title")}
+        </button>
+      ))}
+      {steps.length > 0 && w.steps_done === steps.length && <p className="flex items-center gap-2.5 text-ink-2"><span className="dot dot-ok" />{t("work.through.finished")}</p>}
+      {/* The thumb's bar: fixed at the foot, the main button in the middle taking what the two
+          beside it leave; on a phone those two are their arrows alone. */}
+      <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0">
+        <div className="mx-auto grid max-w-[560px] grid-cols-[auto_minmax(0,1fr)_auto] gap-2.5 px-4 py-3">
+          <button className="btn justify-center" disabled={at <= 0} onClick={() => goTo(at - 1)} aria-label={t("work.through.prev")}>
+            <ChevronLeft size={phone ? 16 : 14} /> {!phone && t("work.through.prev")}
+          </button>
+          {operator && step && !step.done_at ? (
+            <button className="btn btn-primary justify-center" disabled={doing.busy !== null} onClick={() => doing.run(step)}>
+              <Check size={14} /> {doing.busy !== null ? t("action.saving") : t("work.step.mark")}
+            </button>
+          ) : (
+            <span className="flex items-center justify-center gap-2 text-ink-2">{step?.done_at && <><span className="dot dot-ok" />{t("work.state.done")}</>}</span>
+          )}
+          <button className="btn justify-center" disabled={at >= steps.length - 1} onClick={() => goTo(at + 1)} aria-label={t("work.through.next")}>
+            {!phone && t("work.through.next")} <ChevronRight size={phone ? 16 : 14} />
+          </button>
+        </div>
+      </div>
+      {doing.dialogs}
+    </div>
+  );
+}

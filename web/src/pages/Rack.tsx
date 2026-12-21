@@ -5,7 +5,7 @@
 // moves them by dragging or with the arrow keys, and picks several to do one thing with them all.
 // The same page shows the racks of its row beside each other, between which devices are carried.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, Copy, FileImage, Image as ImageIcon, ImagePlus, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
+import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, ClipboardList, Copy, FileImage, Image as ImageIcon, ImagePlus, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Undo2, Weight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -360,6 +360,7 @@ function RackView({ me }: { me: S["Me"] }) {
               label={t("rack.more")}
               actions={[
                 { label: t("rack.on_plan"), icon: MapIcon, run: () => nav(`/plan/${rack.room_id}?rack=${rack.id}`) },
+                { label: t("work.racks_here"), icon: ClipboardList, run: () => nav(`/work?rack=${rack.id}&show=all`) },
                 // A phone's row has room for two buttons beside this one.
                 ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
                 ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),

@@ -2,7 +2,7 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Plus, ScrollText, Search, Server, Settings, TriangleAlert, Users, X, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -39,6 +39,7 @@ const icons: Record<string, LucideIcon> = {
   "/ip": Network,
   "/drift": GitCompare,
   "/jobs": ListChecks,
+  "/work": ClipboardList,
   "/clusters": Boxes,
   "/access": KeyRound,
   "/audit": ScrollText,

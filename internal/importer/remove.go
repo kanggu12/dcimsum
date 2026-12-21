@@ -24,7 +24,7 @@ type Item struct {
 
 // removeOrder is the order that leaves nothing pointing at a deleted thing: what points at
 // others goes first.
-var removeOrder = []string{"cluster", "reservation", "prefix", "cable", "device", "credential_rule", "access_path",
+var removeOrder = []string{"work_order", "cluster", "reservation", "prefix", "cable", "device", "credential_rule", "access_path",
 	"credential", "room_object", "rack", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
@@ -107,6 +107,24 @@ func (r *remover) carriedAlong() error {
 		}
 		if from += len(photos); len(photos) == 0 || int64(from) >= total {
 			break
+		}
+	}
+	// A step of someone's own work order loses the device, rack or cable it is about.
+	uses, err := st.WorkStepUses(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, u := range uses {
+		if ours("work_order", u.OrderID) {
+			continue
+		}
+		for _, x := range []struct {
+			entity string
+			id     *int64
+		}{{"device", u.DeviceID}, {"rack", u.RackID}, {"cable", u.CableID}} {
+			if x.id != nil && ours(x.entity, *x.id) {
+				r.problem("work_order", u.Title, "in_use", fmt.Sprintf("its step %d is about the example's %s with id %d", u.Seq, x.entity, *x.id))
+			}
 		}
 	}
 	// An address set aside for a device loses its device.
@@ -195,6 +213,13 @@ func (r *remover) remove(it Item) error {
 func (r *remover) find(entity string, id int64) (thing, func(version int64) error, error) {
 	ctx, tx, st := r.ctx, r.tx, r.st
 	switch entity {
+	case "work_order":
+		x, err := st.GetWorkOrder(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		// Its steps go with it.
+		return thing{x.Version, x.Title, x.WorkOrderInput}, func(v int64) error { return st.DeleteWorkOrder(ctx, tx, id, v) }, nil
 	case "cluster":
 		x, err := st.GetCluster(ctx, tx, id)
 		if err != nil {

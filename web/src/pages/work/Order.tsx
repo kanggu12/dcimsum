@@ -1,0 +1,292 @@
+// One work order: its steps in order, each with where its device stands and goes and what changed
+// in the records since it was planned, and beside them the racks as the plan will leave them. The
+// steps are planned and marked done here; at the rack the step-through does the same on a phone.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowRight, ArrowUp, Check, ExternalLink, Footprints, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { Empty, ErrorNote, PageHead, useProblemText } from "../../components/Bits";
+import { can } from "../../components/Header";
+import { Confirm, useToast } from "../../components/Layer";
+import { MoreMenu, type Action } from "../../components/MoreMenu";
+import { SkText, SkeletonPanel } from "../../components/Skeleton";
+import { formatTime, useT } from "../../i18n";
+import { shortTime, spanOf } from "../../lib/quiet";
+import { changeText, extraOf, over, placeOf, racksOf, subjectOf, whenOf, type Order, type Step } from "../../lib/work";
+import { useDoStep } from "./DoStep";
+import { Progress, StateWord } from "./List";
+import { OrderForm } from "./OrderForm";
+import { Preview } from "./Preview";
+import { StepForm } from "./StepForm";
+
+// useOrder is one work order with its steps.
+export function useOrder(id: number) {
+  return useQuery({ queryKey: ["work-order", id], queryFn: () => call(api.GET("/work-orders/{id}", { params: { path: { id } } })), enabled: id > 0 });
+}
+
+// Gone says the work order is not there, with the way back to the list.
+export function Gone() {
+  const { t } = useT();
+  return (
+    <Empty
+      title={t("work.gone")}
+      action={
+        <Link to="/work" className="btn">
+          {t("work.to_list")}
+        </Link>
+      }
+    />
+  );
+}
+
+export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
+  const ctx = useT();
+  const { t, tz } = ctx;
+  const operator = can(me, "operator");
+  const go = useNavigate();
+  const q = useOrder(id);
+  const [editing, setEditing] = useState(false);
+  const [stepping, setStepping] = useState<Step | "new" | null>(null);
+  if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
+  if (!q.data) return <Skeleton />;
+  const w = q.data;
+  const steps = w.steps ?? [];
+  const open = !over(w);
+  const when = whenOf(w, (a, b) => spanOf(a, b, tz), (a) => shortTime(a, tz));
+  const left = steps.some((s) => !s.done_at);
+  return (
+    <>
+      <PageHead
+        title={w.title}
+        facts={
+          <>
+            <StateWord state={w.state ?? "draft"} />
+            <span>{t(`work.kind.${w.kind ?? "other"}`)}</span>
+            <span className="mono">{when || (w.window ? t("work.in_window") : <span className="font-sans text-ink-3">{t("work.no_time")}</span>)}</span>
+            {w.assignee && <span>{w.assignee}</span>}
+            {w.ticket_url && (
+              <a href={w.ticket_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:underline">
+                {t("work.ticket")} <ExternalLink size={12} />
+              </a>
+            )}
+          </>
+        }
+        actions={
+          <>
+            {operator && (
+              <button className="btn" onClick={() => setEditing(true)}>
+                <Pencil size={14} /> {t("action.edit")}
+              </button>
+            )}
+            {operator && open && left && (
+              <Link to={`/work/${w.id}/steps`} className="btn btn-primary">
+                <Footprints size={14} /> {t("work.go")}
+              </Link>
+            )}
+          </>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {w.notes && (
+            <section className="panel">
+              <div className="pane-head">
+                <h2>{t("work.notes")}</h2>
+              </div>
+              <p className="px-5 pb-4 whitespace-pre-wrap text-ink-2">{w.notes}</p>
+            </section>
+          )}
+          <Steps order={w} operator={operator && open} onEdit={(s) => setStepping(s)} onAdd={() => setStepping("new")} />
+          <p className="text-xs text-ink-3">
+            {t("work.made_by", { who: w.created_by })}, {formatTime(ctx, w.created_at)}
+          </p>
+        </div>
+        {/* On the page's ground, as the rack page draws its racks: a drawing is not put in a box. */}
+        {racksOf(steps).length > 0 && (
+          <section className="min-w-0 self-start" aria-labelledby="work-plan">
+            <h2 id="work-plan" className="mb-3">
+              {t("work.preview.title")}
+            </h2>
+            <Preview steps={steps} />
+          </section>
+        )}
+      </div>
+      {editing && <OrderForm order={w} onClose={() => setEditing(false)} onDeleted={() => void go("/work")} />}
+      {stepping && <StepForm order={w} step={stepping === "new" ? undefined : stepping} onClose={() => setStepping(null)} />}
+    </>
+  );
+}
+
+function Skeleton() {
+  return (
+    <>
+      <div className="mb-6 flex flex-col gap-3 pt-6">
+        <SkText w={260} h={16} />
+        <SkText w={340} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <SkeletonPanel lines={6} />
+        <SkeletonPanel lines={10} className="max-lg:hidden" />
+      </div>
+    </>
+  );
+}
+
+// Steps is the list of steps, each with what can be done to it.
+function Steps({ order: w, operator, onEdit, onAdd }: { order: Order; operator: boolean; onEdit: (s: Step) => void; onAdd: () => void }) {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const problem = useProblemText();
+  const steps = w.steps ?? [];
+  const doing = useDoStep(w);
+  const [dropping, setDropping] = useState<Step | null>(null);
+  const refresh = () => {
+    for (const k of ["work-order", "work-orders", "calendar"]) qc.invalidateQueries({ queryKey: [k] });
+  };
+  // Moving a step names every step in its new order, at the version of the work order.
+  const order = useMutation({
+    mutationFn: (ids: number[]) => call(api.POST("/work-orders/{id}/steps/order", { params: { path: { id: w.id } }, body: { steps: ids }, headers: ifMatch(w.version) })),
+    onError: (e) => toast(problem(e), "bad"),
+    onSettled: refresh,
+  });
+  const undo = useMutation({
+    mutationFn: (s: Step) => call(api.POST("/work-orders/{id}/steps/{step}/undo", { params: { path: { id: w.id, step: s.id } }, headers: ifMatch(s.version) })),
+    onSuccess: (_, s) => toast(t("work.undone", { n: s.seq })),
+    onError: (e) => toast(problem(e), "bad"),
+    onSettled: refresh,
+  });
+  const shift = (i: number, by: number) => {
+    const ids = steps.map((s) => s.id);
+    const [moved] = ids.splice(i, 1);
+    ids.splice(i + by, 0, moved!);
+    order.mutate(ids);
+  };
+  const noRack = t("device.no_rack");
+  return (
+    <section className="panel">
+      <div className="pane-head">
+        <h2>{t("work.steps")}</h2>
+        <span className="text-ink-2">
+          <Progress done={w.steps_done} n={w.step_count} />
+        </span>
+        {operator && (
+          <button className="btn btn-sm ml-auto" onClick={onAdd}>
+            <Plus size={14} /> {t("work.add_step")}
+          </button>
+        )}
+      </div>
+      {steps.length === 0 ? (
+        <p className="px-5 pb-5 text-ink-2">{t("work.through.empty")}</p>
+      ) : (
+        // A table, as the lists are: its rows run to the pane's edges, each with its line under it.
+        <table className="table border-t border-line-soft">
+          <tbody>
+          {steps.map((s, i) => {
+            const actions: Action[] = [];
+            if (operator && !s.done_at) {
+              actions.push({ label: t("action.edit"), icon: Pencil, run: () => onEdit(s) });
+              if (i > 0) actions.push({ label: t("work.step.up", { n: s.seq }), icon: ArrowUp, run: () => shift(i, -1) });
+              if (i < steps.length - 1) actions.push({ label: t("work.step.down", { n: s.seq }), icon: ArrowDown, run: () => shift(i, 1) });
+              actions.push({ label: t("action.delete"), icon: Trash2, run: () => setDropping(s), danger: true, rule: true });
+            }
+            if (operator && s.done_at && s.kind === "note") actions.push({ label: t("work.step.undo"), icon: Undo2, run: () => undo.mutate(s) });
+            return (
+              <tr key={s.id}>
+                {/* The number, the step and its buttons all start at the top: a step may take
+                    several lines, and its number stands beside its first. */}
+                <td className={`mono w-12 py-2.5 !pl-5 align-top ${s.done_at ? "text-ink-3" : ""}`}>{s.seq}</td>
+                <td className="py-2.5 align-top !whitespace-normal">
+                  <StepBody step={s} noRack={noRack} />
+                </td>
+                <td className="w-[1%] py-1.5 !pr-5 align-top">
+                  {/* At least 10 px between the two buttons' edges, as between any two lines side by side. */}
+                  <span className="flex items-center justify-end gap-2.5">
+                    {operator && !s.done_at && (
+                      <button className="btn btn-sm" disabled={doing.busy !== null} onClick={() => doing.run(s)} aria-label={t("work.step.mark_what", { n: s.seq })}>
+                        <Check size={14} /> {t("work.step.mark")}
+                      </button>
+                    )}
+                    {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare />}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+          </tbody>
+        </table>
+      )}
+      {doing.dialogs}
+      {dropping && (
+        <Confirm
+          title={t("work.step.delete_title", { n: dropping.seq })}
+          body={subjectOf(dropping)}
+          action={t("action.delete")}
+          onClose={() => setDropping(null)}
+          onConfirm={async () => {
+            await call(api.DELETE("/work-orders/{id}/steps/{step}", { params: { path: { id: w.id, step: dropping.id } }, headers: ifMatch(dropping.version) }));
+            toast(t("work.step.deleted", { n: dropping.seq }));
+            refresh();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+// StepBody is what a step does, in a line or two: the device or cable, where it stands and goes,
+// the words that go with it, what changed since it was planned, and who did it.
+export function StepBody({ step: s, noRack, large }: { step: Step; noRack: string; large?: boolean }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const from = placeOf(s.from);
+  const to = placeOf(s.to);
+  const extra = extraOf(t, s);
+  return (
+    <div className={`min-w-0 ${s.done_at ? "text-ink-2" : ""}`}>
+      <div className={`flex flex-wrap items-baseline gap-x-2 ${large ? "text-[15px]" : ""}`}>
+        <span className="text-ink-3">{t(`work.step.short.${s.kind}`)}</span>
+        {s.kind === "note" ? (
+          <span className="whitespace-pre-wrap">{s.text}</span>
+        ) : s.device_id && (s.kind !== "install" || s.done_at) ? (
+          <Link to={`/devices/${s.device_id}`} className="font-medium hover:underline">
+            {s.subject}
+          </Link>
+        ) : (
+          <span className="font-medium">{s.subject}</span>
+        )}
+        {extra && <span className="text-ink-2">{extra}</span>}
+      </div>
+      {(s.kind === "move" || s.kind === "remove" || s.kind === "install") && (from || to || s.kind === "remove") && (
+        <div className={`mono mt-0.5 flex flex-wrap items-center gap-x-2 ${large ? "text-[15px]" : "text-ink-2"}`}>
+          {s.kind !== "install" && <span>{from || <span className="font-sans text-ink-3">{noRack}</span>}</span>}
+          {s.kind !== "remove" && to && (
+            <>
+              {s.kind !== "install" && <ArrowRight size={14} className="text-ink-3" aria-hidden="true" />}
+              <span className="font-medium text-ink">{to}</span>
+              {s.to?.face === "rear" && <span className="font-sans text-ink-3">{t("rack.rear")}</span>}
+            </>
+          )}
+        </div>
+      )}
+      {s.kind !== "note" && s.text && <p className="mt-1 whitespace-pre-wrap text-ink-2">{s.text}</p>}
+      {!s.done_at && s.changes.length > 0 && (
+        <div className="mt-1.5">
+          <span className="tag tag-warn">{t("work.step.changed")}</span>
+          <ul className="mt-1 flex flex-col gap-0.5 text-ink-2">
+            {s.changes.map((c, i) => (
+              <li key={i}>{changeText(t, c, s, noRack)}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {s.done_at && (
+        <p className="mt-0.5 flex items-center gap-2 text-xs text-ink-3">
+          <span className="dot dot-ok !h-[6px] !w-[6px]" />
+          {t("work.step.done_by", { when: formatTime(ctx, s.done_at), who: s.done_by })}
+        </p>
+      )}
+    </div>
+  );
+}

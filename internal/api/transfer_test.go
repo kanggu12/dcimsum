@@ -190,12 +190,39 @@ func TestRemoveExample(t *testing.T) {
 	if n := e.do(c, "/overview")["devices"].(float64); n < 100 {
 		t.Fatalf("looking deleted %v devices", n)
 	}
+	// Its work orders: one for tomorrow, given to whoever loaded the example, and one done last
+	// week that changed nothing the records do not say already.
+	w := c.do("GET", "/work-orders", nil).want(t, 200)
+	if s := string(w.raw); w.body["total"].(float64) != 2 || !strings.Contains(s, `"title":"Put in gpu09 at A08","kind":"install","state":"planned"`) ||
+		!strings.Contains(s, `"assignee":"admin"`) || !strings.Contains(s, `"state":"done"`) {
+		t.Fatalf("the example's work orders: %s", s)
+	}
+	done := c.do("GET", "/work-orders/2", nil).want(t, 200)
+	if s := string(done.raw); !strings.Contains(s, `"steps_done":3`) || !strings.Contains(s, `"subject":"gpu08 eth0 - leaf-a08 Ethernet4"`) ||
+		strings.Contains(s, `"changes":[{`) || !strings.Contains(s, `"from":null`) {
+		t.Fatalf("the done work order: %s", s)
+	}
+	if strings.Contains(string(c.do("GET", "/devices?q=gpu09", nil).want(t, 200).raw), "gpu09") {
+		t.Fatal("the planned work order put its device in before it was done")
+	}
+	// A work order of someone's own that is about one of the example's devices keeps the example
+	// in: its step would lose the device.
+	mine := c.do("POST", "/work-orders", map[string]any{"title": "Swap a disk"}).want(t, 201)
+	cn := c.do("GET", "/devices?q=cn001", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
+	c.do("POST", fmt.Sprintf("/work-orders/%v/steps", mine.body["id"]), map[string]any{"kind": "remove", "device_id": cn}).want(t, 201)
+	if r := c.do("GET", "/example", nil).want(t, 200); !strings.Contains(string(r.raw), `its step 1 is about the example's device`) {
+		t.Fatalf("%s", r.raw)
+	}
+	c.do("DELETE", fmt.Sprintf("/work-orders/%v", mine.body["id"]), nil, "If-Match", `"1"`).want(t, 204)
 	r = c.do("POST", "/example/remove", nil).want(t, 200)
 	if r.body["applied"] != true {
 		t.Fatalf("%s", r.raw)
 	}
 	if ov := e.do(c, "/overview"); ov["devices"].(float64) != 0 || ov["racks"].(float64) != 0 {
 		t.Fatalf("%v", ov)
+	}
+	if w := c.do("GET", "/work-orders", nil).want(t, 200); w.body["total"].(float64) != 0 {
+		t.Fatalf("the example's work orders stayed: %s", w.raw)
 	}
 	// The audit log says it was the removal.
 	if a := c.do("GET", "/audit?limit=5", nil).want(t, 200); !strings.Contains(string(a.raw), "example removed: ") {

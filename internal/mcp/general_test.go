@@ -199,7 +199,7 @@ func TestToolList(t *testing.T) {
 	if len(s.byName) != len(s.tools) {
 		t.Error("two tools have one name")
 	}
-	stops := []string{"delete_devices", "delete_cables", "release_address", "set_power", "api_call"}
+	stops := []string{"delete_devices", "delete_cables", "release_address", "set_power", "do_work_step", "api_call"}
 	total := 0
 	for _, tool := range s.tools {
 		total += len(tool.listed)

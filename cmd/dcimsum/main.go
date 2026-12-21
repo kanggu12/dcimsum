@@ -91,6 +91,9 @@ Devices and how they are doing:
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
                                         or anything (dcimsum quiet -h for how to add one)
   dcimsum quiet calendar                your address at which a calendar program reads them
+  dcimsum work list | show ID | add | set ID | step ID ... | done ID N
+                                        work orders: work at the racks in steps, each of which makes
+                                        its change in the records when it is done (dcimsum work -h)
   dcimsum clusters list | nodes [TEXT] | add | set | read | match | remove
                                         the Kubernetes, Slurm and Prometheus whose nodes are devices,
                                         and what they say of them (dcimsum clusters -h for the flags)
@@ -271,6 +274,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = clustersCmd(args[1:], stdin, stdout, stderr)
 	case "quiet":
 		err = quietCmd(args[1:], stdout, stderr)
+	case "work":
+		err = workCmd(args[1:], stdout, stderr)
 	case "ports":
 		err = portsCmd(args[1:], stdout, stderr)
 	case "macs":

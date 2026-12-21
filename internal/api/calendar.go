@@ -178,7 +178,7 @@ func (s *Server) registerCalendar(api huma.API) {
 		Body               []byte
 	}
 	rd := op("readCalendar", http.MethodGet, calendarPath+"{key}/maintenance.ics", public, "The maintenance windows as a calendar, for a program that has the address", tag)
-	rd.Description = "Needs no sign-in: the key in the address stands for one. As iCalendar (RFC 5545): the windows that run, those to come and those that are kept of the past, 1000 at most."
+	rd.Description = "Needs no sign-in: the key in the address stands for one. As iCalendar (RFC 5545): the windows that run, those to come and those that are kept of the past, 1000 at most; and the work orders that have a time and are not called off, 1000 at most."
 	rd.Responses = map[string]*huma.Response{"200": {Description: "The calendar.",
 		Content: map[string]*huma.MediaType{"text/calendar": {Schema: &huma.Schema{Type: huma.TypeString}}}}}
 	huma.Register(api, rd, func(ctx context.Context, in *ReadInput) (*ReadOutput, error) {
@@ -236,9 +236,44 @@ func (s *Server) calendarUser(ctx context.Context, hash string) (*model.User, er
 }
 
 // calendarWords are what the calendar says, by language.
-var calendarWords = map[string]struct{ calendar, window, all, room, rack string }{
-	"en": {"%s maintenance", "Maintenance: %s", "everything", "room %s", "rack %s"},
-	"ko": {"%s 점검 시간", "점검: %s", "전체", "서버룸 %s", "랙 %s"},
+var calendarWords = map[string]struct{ calendar, window, all, room, rack, work string }{
+	"en": {"%s maintenance", "Maintenance: %s", "everything", "room %s", "rack %s", "Work order: %s"},
+	"ko": {"%s 점검 시간", "점검: %s", "전체", "서버룸 %s", "랙 %s", "현장 작업: %s"},
+}
+
+// workEvents are the work orders that have a time, as events: those called off are not done at
+// that time. One without an end takes an hour, as a calendar has to draw it somewhere.
+func (s *Server) workEvents(ctx context.Context, w string, here, origin string) ([]ical.Event, error) {
+	list, _, err := s.store.ListWorkOrders(ctx, s.store.Read(), store.WorkFilter{States: []string{"draft", "planned", "under_way", "done"}, Limit: store.MaxPage})
+	if err != nil {
+		return nil, err
+	}
+	var out []ical.Event
+	for _, v := range list {
+		if v.From == nil {
+			continue
+		}
+		end := v.From.Time().Add(time.Hour)
+		if v.To != nil {
+			end = v.To.Time()
+		}
+		racks := make([]string, len(v.Racks))
+		for i, r := range v.Racks {
+			racks[i] = r.Name
+		}
+		e := ical.Event{
+			// With when it was made, as for the windows: a restore gives new work orders the numbers
+			// of those made since the backup.
+			UID: "work-" + strconv.FormatInt(v.ID, 10) + "-" + strconv.FormatInt(int64(v.CreatedAt), 10) + "@" + here, Sequence: v.Version - 1,
+			Created: v.CreatedAt.Time(), Changed: v.UpdatedAt.Time(), Start: v.From.Time(), End: end,
+			Summary: strings.ReplaceAll(w, "%s", v.Title), Description: v.Notes, Location: strings.Join(racks, ", "),
+		}
+		if at, err := url.Parse(origin + "/work/" + strconv.FormatInt(v.ID, 10)); err == nil {
+			e.URL = at.String()
+		}
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // calendarOf is the calendar as a user reads it.
@@ -284,5 +319,10 @@ func (s *Server) calendarOf(ctx context.Context, u *model.User) (*ical.Calendar,
 		}
 		c.Events = append(c.Events, e)
 	}
+	work, err := s.workEvents(ctx, w.work, here, origin)
+	if err != nil {
+		return nil, err
+	}
+	c.Events = append(c.Events, work...)
 	return c, nil
 }

@@ -154,6 +154,13 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `end_maintenance` | operator | ends one |
 | `list_alerts` | admin | the alert channels and the messages sent |
 | `test_alert_channel` | admin | sends a test message |
+| **Work orders** | | |
+| `list_work_orders` | viewer | work to be done at the racks, the soonest first, with how far each is |
+| `get_work_order` | viewer | one with its steps, and what changed in the records since each was planned |
+| `add_work_order` | operator | adds one, with its steps |
+| `update_work_order` | operator | changes its title, state, assignee, time, ticket or notes |
+| `add_work_step` | operator | plans one more step |
+| `do_work_step` | operator | marks a step done, which makes its change in the records |
 | **Clusters** | | |
 | `list_clusters` | viewer | the Kubernetes, Slurm and Prometheus that are read, and how their nodes are |
 | `list_cluster_nodes` | viewer | their nodes with the device each is, the state, since when and why |

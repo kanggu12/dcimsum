@@ -226,6 +226,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerAlerts(api)
 	s.registerCalendar(api)
 	s.registerViews(api)
+	s.registerWork(api)
 	s.registerClusters(api)
 	s.registerIdentity(api)
 	return s, asDeclared(mux)

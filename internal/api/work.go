@@ -1,0 +1,618 @@
+package api
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
+	"github.com/kanggu12/dcimsum/internal/store"
+)
+
+// WorkStepPath is a step of a work order, by the ids of both.
+type WorkStepPath struct {
+	ID   int64 `path:"id" minimum:"1"`
+	Step int64 `path:"step" minimum:"1"`
+}
+
+// registerWork declares the work orders: work to be done at the racks, in steps. A step that
+// changes the records is planned against the records as they are, and makes its change when it is
+// marked done, as if it was made by hand, with its own entry in the audit log.
+func (s *Server) registerWork(api huma.API) {
+	type WorkListInput struct {
+		State    []string `query:"state" enum:"draft,planned,under_way,done,called_off" doc:"Only those in these states."`
+		Open     bool     `query:"open" doc:"Only those still to be done: neither done nor called off."`
+		Mine     bool     `query:"mine" doc:"Only those the user who asks does."`
+		Assignee int64    `query:"assignee" minimum:"0" doc:"Only those this user does."`
+		Rack     int64    `query:"rack" minimum:"0" doc:"Only those with a step at this rack."`
+		Q        string   `query:"q" maxLength:"200" doc:"Words that are each in the title, the ticket's address or the notes."`
+		Limit    int      `query:"limit" minimum:"0" maximum:"1000" default:"200"`
+		Offset   int      `query:"offset" minimum:"0"`
+	}
+	huma.Register(api, op("listWorkOrders", http.MethodGet, "/work-orders", viewer, "List work orders: those to be done first, the soonest first", "Work"),
+		func(ctx context.Context, in *WorkListInput) (*List[model.WorkOrder], error) {
+			f := store.WorkFilter{States: in.State, Open: in.Open, AssigneeID: in.Assignee, RackID: in.Rack, Query: in.Q, Limit: in.Limit, Offset: in.Offset}
+			if in.Mine {
+				f.AssigneeID = principal(ctx).UserID
+			}
+			items, total, err := s.store.ListWorkOrders(ctx, s.store.Read(), f)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &List[model.WorkOrder]{Body: Page[model.WorkOrder]{Items: nonNil(items), Total: total}}, nil
+		})
+
+	huma.Register(api, op("listWorkPeople", http.MethodGet, "/work-orders/people", viewer, "List the users a work order can be given to: operators and admins", "Work"),
+		func(ctx context.Context, _ *struct{}) (*List[model.WorkPerson], error) {
+			v, err := s.store.WorkPeople(ctx, s.store.Read())
+			return listOf(s, ctx, v, err)
+		})
+
+	huma.Register(api, op("getWorkOrder", http.MethodGet, "/work-orders/{id}", viewer, "Get a work order with its steps", "Work"),
+		func(ctx context.Context, in *IDInput) (*One[model.WorkOrder], error) {
+			w, err := s.workOrder(ctx, s.store.Read(), in.ID)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[model.WorkOrder]{ETag: etag(w.Version), Body: w}, nil
+		})
+
+	create := op("createWorkOrder", http.MethodPost, "/work-orders", operator, "Create a work order", "Work")
+	create.DefaultStatus = http.StatusCreated
+	huma.Register(api, create, func(ctx context.Context, in *CreateInput[model.WorkOrderInput]) (*One[model.WorkOrder], error) {
+		if err := checkTicket(&in.Body); err != nil {
+			return nil, err
+		}
+		var out *model.WorkOrder
+		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			id, err := s.store.CreateWorkOrder(ctx, tx, &in.Body, principal(ctx).Actor())
+			if err != nil {
+				return nil, err
+			}
+			if out, err = s.workOrder(ctx, tx, id); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "create", Entity: "work_order", ID: id, Summary: out.Title, After: out.WorkOrderInput}, nil
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &One[model.WorkOrder]{ETag: etag(out.Version), Body: out}, nil
+	})
+
+	huma.Register(api, op("updateWorkOrder", http.MethodPut, "/work-orders/{id}", operator, "Replace a work order, its steps aside", "Work"),
+		func(ctx context.Context, in *WriteInput[model.WorkOrderInput]) (*One[model.WorkOrder], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			if err := checkTicket(&in.Body); err != nil {
+				return nil, err
+			}
+			var out *model.WorkOrder
+			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+				before, err := s.store.GetWorkOrder(ctx, tx, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				if err := s.store.UpdateWorkOrder(ctx, tx, in.ID, version, &in.Body); err != nil {
+					return nil, err
+				}
+				if out, err = s.workOrder(ctx, tx, in.ID); err != nil {
+					return nil, err
+				}
+				x, y := changedFields(before.WorkOrderInput, out.WorkOrderInput)
+				return &edit{Action: "update", Entity: "work_order", ID: in.ID, Summary: out.Title, Before: x, After: y}, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &One[model.WorkOrder]{ETag: etag(out.Version), Body: out}, nil
+		})
+
+	remove := op("deleteWorkOrder", http.MethodDelete, "/work-orders/{id}", operator, "Delete a work order with its steps", "Work")
+	remove.DefaultStatus = http.StatusNoContent
+	remove.Description += " What the steps that were done changed in the records stays changed."
+	huma.Register(api, remove, func(ctx context.Context, in *DeleteInput) (*Empty, error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			before, err := s.workOrder(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.store.DeleteWorkOrder(ctx, tx, in.ID, version); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "delete", Entity: "work_order", ID: in.ID, Summary: before.Title, Before: before}, nil
+		})
+		return nil, err
+	})
+
+	type StepCreateInput struct {
+		ID      int64 `path:"id" minimum:"1"`
+		RawBody []byte
+		Body    model.WorkStepInput
+	}
+	addStep := op("addWorkStep", http.MethodPost, "/work-orders/{id}/steps", operator, "Plan a step at the end of a work order", "Work")
+	addStep.DefaultStatus = http.StatusCreated
+	addStep.Description += " It is planned against the records as they are now, and changes nothing until it is marked done."
+	huma.Register(api, addStep, func(ctx context.Context, in *StepCreateInput) (*One[model.WorkStep], error) {
+		stepSwitches(in.RawBody, &in.Body)
+		var out *model.WorkStep
+		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			id, err := s.store.AddWorkStep(ctx, tx, in.ID, &in.Body)
+			if err != nil {
+				return nil, err
+			}
+			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
+				return nil, err
+			}
+			return s.stepEdit(ctx, tx, "create", out, nil, out)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+	})
+
+	type StepWriteInput struct {
+		WorkStepPath
+		IfMatch string `header:"If-Match" doc:"The version the change is made from: the ETag the step was read with. Required."`
+		RawBody []byte
+		Body    model.WorkStepInput
+	}
+	huma.Register(api, op("updateWorkStep", http.MethodPut, "/work-orders/{id}/steps/{step}", operator, "Plan a step again, against the records as they are now", "Work"),
+		func(ctx context.Context, in *StepWriteInput) (*One[model.WorkStep], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			stepSwitches(in.RawBody, &in.Body)
+			var out *model.WorkStep
+			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+				before, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
+				if err != nil {
+					return nil, err
+				}
+				if err := s.store.UpdateWorkStep(ctx, tx, in.ID, in.Step, version, &in.Body); err != nil {
+					return nil, err
+				}
+				if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+					return nil, err
+				}
+				return s.stepEdit(ctx, tx, "update", out, before, out)
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+		})
+
+	type StepDeleteInput struct {
+		WorkStepPath
+		IfMatch string `header:"If-Match" doc:"The version being deleted: the ETag the step was read with. Required."`
+	}
+	delStep := op("deleteWorkStep", http.MethodDelete, "/work-orders/{id}/steps/{step}", operator, "Delete a step that is not done", "Work")
+	delStep.DefaultStatus = http.StatusNoContent
+	huma.Register(api, delStep, func(ctx context.Context, in *StepDeleteInput) (*Empty, error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			before, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.store.DeleteWorkStep(ctx, tx, in.ID, in.Step, version); err != nil {
+				return nil, err
+			}
+			return s.stepEdit(ctx, tx, "delete", before, before, nil)
+		})
+		return nil, err
+	})
+
+	type StepOrderInput struct {
+		ID      int64  `path:"id" minimum:"1"`
+		IfMatch string `header:"If-Match" doc:"The version of the work order the order is changed from. Required."`
+		Body    struct {
+			Steps []int64 `json:"steps" minItems:"1" maxItems:"1000" nullable:"false" doc:"The ids of all the steps, in their new order."`
+		}
+	}
+	huma.Register(api, op("orderWorkSteps", http.MethodPost, "/work-orders/{id}/steps/order", operator, "Put the steps of a work order in another order", "Work"),
+		func(ctx context.Context, in *StepOrderInput) (*One[model.WorkOrder], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			var out *model.WorkOrder
+			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+				before, err := s.store.WorkSteps(ctx, tx, in.ID)
+				if err != nil {
+					return nil, err
+				}
+				if err := s.store.OrderWorkSteps(ctx, tx, in.ID, version, in.Body.Steps); err != nil {
+					return nil, err
+				}
+				if out, err = s.workOrder(ctx, tx, in.ID); err != nil {
+					return nil, err
+				}
+				was := make([]int64, len(before))
+				for i, st := range before {
+					was[i] = st.ID
+				}
+				return &edit{Action: "update", Entity: "work_order", ID: in.ID, Summary: out.Title, Before: map[string]any{"steps": was}, After: map[string]any{"steps": in.Body.Steps}}, nil
+			})
+			if err != nil {
+				return nil, err
+			}
+			return &One[model.WorkOrder]{ETag: etag(out.Version), Body: out}, nil
+		})
+
+	type StepDoneInput struct {
+		WorkStepPath
+		IfMatch string `header:"If-Match" doc:"The version of the step as it was read. Required: of two people who mark it at once, the second is told it is done."`
+		Body    *struct {
+			Anyway bool `json:"anyway,omitempty" doc:"Do it although the records changed since it was planned, and put a device there although another one takes some of those units."`
+		}
+	}
+	do := op("doWorkStep", http.MethodPost, "/work-orders/{id}/steps/{step}/done", operator, "Mark a step done, which makes its change in the records", "Work")
+	do.Description += " The change is made as if by hand, with its own entry in the audit log. When the records changed since the step was planned, nothing is done and the answer, records_changed, has the step with what changed in current; anyway does it all the same."
+	huma.Register(api, do, func(ctx context.Context, in *StepDoneInput) (*One[model.WorkStep], error) {
+		version, err := ifMatch(in.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		anyway := in.Body != nil && in.Body.Anyway
+		var out *model.WorkStep
+		var made []*edit
+		err = s.store.Write(ctx, func(tx *sql.Tx) error {
+			made = nil
+			st, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
+			if err != nil {
+				return err
+			}
+			// One that someone else marked a moment ago is not looked at again: the claim says so.
+			if st.DoneAt == nil && st.Version == version && len(st.Changes) > 0 && !anyway {
+				p := problem(http.StatusConflict, "records_changed", "The records changed since the step was planned: "+changeWords(st.Changes)+" Nothing was done.")
+				p.Current = st
+				return p
+			}
+			if err := s.store.ClaimWorkStep(ctx, tx, in.ID, in.Step, version, principal(ctx).Actor()); err != nil {
+				return err
+			}
+			if made, err = s.applyStep(ctx, tx, st, anyway); err != nil {
+				return err
+			}
+			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID); err != nil {
+				return err
+			}
+			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+				return err
+			}
+			done, err := s.stepEdit(ctx, tx, "done", out, nil, nil)
+			if err != nil {
+				return err
+			}
+			made = append(made, done)
+			for _, e := range made {
+				if err := s.audit(ctx, tx, e); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, s.fail(ctx, workProblem(err))
+		}
+		s.told(in.ID, made)
+		return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+	})
+
+	type StepUndoInput struct {
+		WorkStepPath
+		IfMatch string `header:"If-Match" doc:"The version of the step as it was read. Required."`
+	}
+	huma.Register(api, op("undoWorkStep", http.MethodPost, "/work-orders/{id}/steps/{step}/undo", operator, "Mark a note step not done again", "Work"),
+		func(ctx context.Context, in *StepUndoInput) (*One[model.WorkStep], error) {
+			version, err := ifMatch(in.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+			var out *model.WorkStep
+			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+				if err := s.store.UndoWorkStep(ctx, tx, in.ID, in.Step, version); err != nil {
+					return nil, err
+				}
+				if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID); err != nil {
+					return nil, err
+				}
+				var err error
+				if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+					return nil, err
+				}
+				return s.stepEdit(ctx, tx, "undo", out, nil, nil)
+			})
+			if err != nil {
+				return nil, err
+			}
+			s.events.Changed("work_order", in.ID)
+			return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+		})
+}
+
+// workChange is change for work orders: a change to what is over is a conflict, said as one before
+// the error is made a problem.
+func (s *Server) workChange(ctx context.Context, fn func(tx *sql.Tx) (*edit, error)) (*edit, error) {
+	return s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+		e, err := fn(tx)
+		return e, workProblem(err)
+	})
+}
+
+// workOrder is a work order with its steps.
+func (s *Server) workOrder(ctx context.Context, q store.Reader, id int64) (*model.WorkOrder, error) {
+	w, err := s.store.GetWorkOrder(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	if w.StepList, err = s.store.WorkSteps(ctx, q, id); err != nil {
+		return nil, err
+	}
+	return w, nil
+}
+
+// stepEdit is the audit entry of a change to a step, under its work order's title.
+func (s *Server) stepEdit(ctx context.Context, tx *sql.Tx, action string, st, before, after *model.WorkStep) (*edit, error) {
+	w, err := s.store.GetWorkOrder(ctx, tx, st.WorkOrderID)
+	if err != nil {
+		return nil, err
+	}
+	e := &edit{Action: action, Entity: "work_step", ID: st.ID, Summary: w.Title + ": " + strconv.FormatInt(st.Seq, 10) + ". " + stepWords(st)}
+	if before != nil {
+		e.Before = before.WorkStepInput
+	}
+	if after != nil {
+		e.After = after.WorkStepInput
+	}
+	return e, nil
+}
+
+// stepWords is a step in a few words, for the audit log and the calendar.
+func stepWords(st *model.WorkStep) string {
+	switch st.Kind {
+	case "note":
+		return firstLine(st.Text)
+	case "move":
+		if st.To != nil {
+			return "move " + st.Subject + " to " + placeOf(st.To)
+		}
+	case "install":
+		if st.To != nil {
+			return "put in " + st.Subject + " at " + placeOf(st.To)
+		}
+		return "put in " + st.Subject
+	case "remove":
+		return "take out " + st.Subject
+	case "connect":
+		return "connect " + st.Subject
+	case "disconnect":
+		return "disconnect " + st.Subject
+	}
+	return st.Kind + " " + st.Subject
+}
+
+// placeOf is a place in words, R03 U12.
+func placeOf(p *model.StepPlace) string {
+	if p.PositionU == nil {
+		return p.RackName
+	}
+	return p.RackName + " U" + strconv.FormatInt(*p.PositionU, 10)
+}
+
+// firstLine is the first line of a text, cut to a length a list shows.
+func firstLine(s string) string {
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(s); len(r) > 80 {
+		return string(r[:79]) + "..."
+	}
+	return s
+}
+
+// changeWords are the changes of a step in sentences.
+func changeWords(list []model.StepChange) string {
+	words := make([]string, len(list))
+	for i, c := range list {
+		words[i] = c.Detail
+	}
+	return strings.Join(words, " ")
+}
+
+// told tells open pages of what a write changed, and that the audit log has new entries.
+func (s *Server) told(order int64, list []*edit) {
+	for _, e := range list {
+		s.events.Changed(e.Entity, e.ID)
+	}
+	s.events.Changed("work_order", order)
+	s.audited()
+}
+
+// applyStep makes the change of a step in the records, as the person would have made it by hand,
+// and gives the audit entries of what it changed. What is gone since the step was planned is not
+// there to change: the step is marked done without it, which anyway said to do.
+func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, anyway bool) ([]*edit, error) {
+	switch st.Kind {
+	case "move":
+		if st.DeviceID == nil || st.RackID == nil {
+			return nil, nil
+		}
+		d, err := s.store.GetDevice(ctx, tx, *st.DeviceID)
+		if err != nil {
+			return nil, err
+		}
+		m := store.Move{ID: d.ID, Version: d.Version, RackID: st.RackID, PositionU: st.PositionU, Face: st.Face, Bays: d.Bays, Bay: d.Bay}
+		if err := s.store.MoveDevices(ctx, tx, []store.Move{m}, anyway); err != nil {
+			return nil, inStep("", err)
+		}
+		a, err := s.store.GetDevice(ctx, tx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		x, y := changedFields(d, a)
+		return []*edit{{Action: "move", Entity: "device", ID: d.ID, Summary: d.Name, Before: []any{x}, After: []any{y}}}, nil
+	case "install":
+		if st.Device == nil {
+			return nil, nil
+		}
+		in := *st.Device
+		// The rack it was planned for, unless that is gone.
+		in.RackID = st.RackID
+		if in.RackID == nil {
+			in.PositionU = nil
+		}
+		id, err := s.store.CreateDevice(ctx, tx, &in, anyway)
+		if err != nil {
+			return nil, inStep("device.", err)
+		}
+		if err := s.store.SetStepMade(ctx, tx, st.ID, &id, nil); err != nil {
+			return nil, err
+		}
+		out, err := s.store.GetDevice(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		return []*edit{{Action: "create", Entity: "device", ID: id, Summary: out.Name, After: out}}, nil
+	case "remove":
+		if st.DeviceID == nil {
+			return nil, nil
+		}
+		d, err := s.store.GetDevice(ctx, tx, *st.DeviceID)
+		if err != nil {
+			return nil, err
+		}
+		if st.DeleteRecord {
+			if err := s.store.DeleteDevice(ctx, tx, d.ID, d.Version, true); err != nil {
+				return nil, err
+			}
+			return []*edit{{Action: "delete", Entity: "device", ID: d.ID, Summary: d.Name, Before: d}}, nil
+		}
+		// Out of the rack, its cables come out with it: each is deleted as by hand.
+		var out []*edit
+		refs, err := s.store.DeviceCables(ctx, tx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range refs {
+			c, err := s.store.GetCable(ctx, tx, r.ID)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.store.DeleteCable(ctx, tx, c.ID, c.Version); err != nil {
+				return nil, err
+			}
+			out = append(out, &edit{Action: "delete", Entity: "cable", ID: c.ID, Summary: c.EndNames(":"), Before: c})
+		}
+		stored, err := s.store.GetStoredDevice(ctx, tx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		in := stored.DeviceInput
+		in.RackID, in.PositionU, in.Status = nil, nil, "offline"
+		if err := s.store.UpdateDevice(ctx, tx, d.ID, stored.Version, &in, true); err != nil {
+			return nil, err
+		}
+		a, err := s.store.GetDevice(ctx, tx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		x, y := changedFields(d, a)
+		return append(out, &edit{Action: "update", Entity: "device", ID: d.ID, Summary: d.Name, Before: x, After: y}), nil
+	case "connect":
+		if st.Cable == nil {
+			return nil, nil
+		}
+		in := *st.Cable
+		id, err := s.store.CreateCable(ctx, tx, &in)
+		if err != nil {
+			return nil, inStep("cable.", err)
+		}
+		if err := s.store.SetStepMade(ctx, tx, st.ID, nil, &id); err != nil {
+			return nil, err
+		}
+		c, err := s.store.GetCable(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		return []*edit{{Action: "create", Entity: "cable", ID: id, Summary: c.EndNames(":"), After: c}}, nil
+	case "disconnect":
+		if st.CableID == nil {
+			return nil, nil
+		}
+		c, err := s.store.GetCable(ctx, tx, *st.CableID)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.store.DeleteCable(ctx, tx, c.ID, c.Version); err != nil {
+			return nil, err
+		}
+		return []*edit{{Action: "delete", Entity: "cable", ID: c.ID, Summary: c.EndNames(":"), Before: c}}, nil
+	}
+	return nil, nil
+}
+
+// inStep names the field of an error from making a step's change as the step's own: the unit of a
+// moved device is position_u, the name of a new one device.name.
+func inStep(prefix string, err error) error {
+	var fe *store.FieldError
+	if !errors.As(err, &fe) {
+		return err
+	}
+	c := *fe
+	c.Field = prefix + strings.TrimPrefix(c.Field, "items[0].")
+	return &c
+}
+
+// checkTicket checks the address of a work order's ticket. It is only a link: nothing is sent
+// there, so the address of this server itself is one too.
+func checkTicket(in *model.WorkOrderInput) error {
+	in.TicketURL = strings.TrimSpace(in.TicketURL)
+	if in.TicketURL == "" {
+		return nil
+	}
+	if _, err := outbound.CheckURL(in.TicketURL, true); err != nil {
+		return fieldProblem("ticket_url", "invalid", err.Error())
+	}
+	return nil
+}
+
+// workProblem says a change to what is over as a conflict; any other error is left as it is.
+func workProblem(err error) error {
+	var c *store.ClosedError
+	if errors.As(err, &c) {
+		return problem(http.StatusConflict, "closed", strings.ToUpper(c.Detail[:1])+c.Detail[1:]+".")
+	}
+	return err
+}
+
+// stepSwitches turns on the switches of a step's new device that are on unless said otherwise,
+// when the request left them out, as switchesOn does for a device of its own.
+func stepSwitches(raw []byte, in *model.WorkStepInput) {
+	if in.Device == nil {
+		return
+	}
+	var keys map[string]json.RawMessage
+	if json.Unmarshal(raw, &keys) != nil {
+		return
+	}
+	switchesOn(keys["device"], in.Device)
+}

@@ -128,6 +128,7 @@ export function DeviceForm({
   head,
   onClose,
   onSaved,
+  plan,
 }: {
   device?: S["Device"];
   initial?: Partial<In>;
@@ -136,6 +137,9 @@ export function DeviceForm({
   head?: (leave: (go: () => void) => void) => ReactNode;
   onClose: () => void;
   onSaved?: (id: number) => void;
+  // plan takes the new device into a step of a work order, under its title, instead of adding
+  // it now: the step adds it when it is marked done. Its refusal names the fields as this form does.
+  plan?: { title: string; save: (body: In) => Promise<void> };
 }) {
   const { t } = useT();
   const toast = useToast();
@@ -233,6 +237,9 @@ export function DeviceForm({
         await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
         id = device.id;
         toast(t("device.saved"));
+      } else if (plan) {
+        await plan.save(body);
+        id = 0;
       } else {
         const d = await call(api.POST("/devices", { params: { query: { force } }, body }));
         id = d.id;
@@ -293,7 +300,7 @@ export function DeviceForm({
 
   return (
     <Sheet
-      title={device ? device.name : t("devices.add")}
+      title={device ? device.name : (plan?.title ?? t("devices.add"))}
       onClose={onClose}
       hold={hold}
       problem={err}
@@ -306,13 +313,13 @@ export function DeviceForm({
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          {!device && (
+          {!device && !plan && (
             <button className="btn" disabled={busy || seeking || !f.name.trim()} onClick={() => save(base, f, true)}>
               {t("device.save_another")}
             </button>
           )}
           <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim()} onClick={() => save()}>
-            {busy ? t("action.saving") : device ? t("action.save") : t("action.create")}
+            {busy ? t("action.saving") : device ? t("action.save") : plan ? t("work.step.plan") : t("action.create")}
           </button>
         </>
       }

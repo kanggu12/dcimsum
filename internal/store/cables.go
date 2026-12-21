@@ -165,7 +165,7 @@ type cableSide struct {
 // plugged is the cable in a port of a device, 0 when there is none. A port is the same however its
 // name is written: Eth1 is Ethernet1, and Outlet 7 of a PDU is 7. Of two cables on record in one
 // socket, one is wrong.
-func plugged(ctx context.Context, tx *sql.Tx, device int64, port string) (int64, error) {
+func plugged(ctx context.Context, tx querier, device int64, port string) (int64, error) {
 	var kind string
 	if err := tx.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", device).Scan(&kind); err != nil {
 		return 0, err
