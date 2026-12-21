@@ -107,7 +107,8 @@ export default async function (t) {
     const { page } = await t.open("admin", "/account/tokens");
     await page.getByRole("link", { name: "API reference" }).click();
     await page.getByLabel("Search by path or description").fill("list racks");
-    const row = page.locator("main table tbody tr", { hasText: "/racks" }).first();
+    // The operation whose summary is that, not one of the others that the words find, such as when racks were checked.
+    const row = page.locator("main table tbody tr").filter({ has: page.getByRole("cell", { name: "List racks", exact: true }) }).first();
     await row.click();
     const sheet = page.locator("aside[role=dialog]");
     const line = await sheet.locator("pre").innerText();

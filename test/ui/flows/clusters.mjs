@@ -61,8 +61,15 @@ export default async function (t) {
     const buttons = await page.getByRole("button", { name: /Add cluster|Read now|Edit|Choose device/ }).count();
     await t.check("example: its Slurm and Kubernetes are there, the nodes that are down first, with why", (await page.locator("main li", { hasText: "slurm-cn" }).count()) === 1 && (await page.locator("main li", { hasText: "k8s-gpu" }).count()) === 1 && /Down/.test(down), down);
     await t.check("example: a viewer reads them and is offered nothing to change", buttons === 0, `${buttons} buttons`);
-    // The one page under Manage that a viewer has stands in the bar itself.
-    await t.check("menu: a viewer has the page in the bar, without a menu of one", (await page.locator("header nav").getByRole("link", { name: "Clusters" }).count()) === 1 && (await page.locator("header nav").getByRole("button", { name: "Manage" }).count()) === 0);
+    // A viewer reads the work at the racks, the spare parts, the labels and the clusters, so they stand under Manage.
+    await page.locator("header nav").getByRole("button", { name: "Manage" }).click();
+    const sheet = page.locator('[role=dialog][aria-modal="true"]');
+    await sheet.waitFor();
+    // Its rows are buttons that lead to the pages.
+    const under = (await sheet.getByRole("button").allTextContents()).map((s) => s.trim());
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" }).catch(() => {});
+    await t.check("menu: a viewer finds the clusters under Manage, with no page of an operator", under.includes("Clusters") && !under.some((s) => /Access|Audit|Import|Alerts|Users/.test(s)), under.join(", "));
     await page.locator("main li", { hasText: "slurm-cn" }).getByRole("button", { name: /Drained/ }).click();
     const only = await waitFor(async () => (await rows.count()) === 2 && !/Down|Ready/.test((await rows.allTextContents()).join(" ")), 6000);
     await t.check("clusters: a state pressed in a cluster's line narrows the nodes to it, in the address too", only && /cluster=\d+/.test(page.url()) && /state=drained/.test(page.url()), page.url());

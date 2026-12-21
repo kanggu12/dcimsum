@@ -441,7 +441,8 @@ function LifeRows() {
             {unsupported && <span className="tag tag-warn">{t("life.unsupported")}</span>}
             {d.end_of_sale && <span className="text-ink-3">{t("life.sold_until", { day: d.end_of_sale })}</span>}
             {operator && (
-              <button className="btn btn-quiet btn-sm -my-1" onClick={() => setEditing(true)}>
+              // Named for what it edits: the device's own Edit is on the same page.
+              <button className="btn btn-quiet btn-sm -my-1" onClick={() => setEditing(true)} aria-label={t("life.model.edit", { model: d.recorded_model })}>
                 {t("action.edit")}
               </button>
             )}

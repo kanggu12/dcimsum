@@ -115,8 +115,8 @@ func TestViewsKnowTheFiltersOfThePages(t *testing.T) {
 	var list []rackRow
 	var raw []json.RawMessage
 	if err := json.Unmarshal([]byte(`[
-		{"id":1,"name":"A1","room_name":"Hall A","height_u":42,"used_u":40,"devices":1,"weight_kg":10,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":10,"inlet_max_c":20}},
-		{"id":2,"name":"A2","room_name":"Hall B","height_u":42,"used_u":42,"devices":9,"weight_kg":990,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":990,"inlet_max_c":40,"critical":1,"drift":1}}]`), &list); err != nil {
+		{"id":1,"name":"A1","room_name":"Hall A","height_u":42,"used_u":40,"devices":1,"weight_kg":10,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":10,"inlet_max_c":20},"checked_ms":1000},
+		{"id":2,"name":"A2","room_name":"Hall B","height_u":42,"used_u":42,"devices":9,"weight_kg":990,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":990,"inlet_max_c":40,"critical":1,"drift":1},"checked_ms":2000}]`), &list); err != nil {
 		t.Fatal(err)
 	}
 	raw = make([]json.RawMessage, len(list))

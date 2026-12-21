@@ -44,6 +44,11 @@ type rackRow struct {
 		Warning  int64    `json:"warning"`
 		Drift    int64    `json:"drift"`
 	} `json:"stats,omitempty"`
+	// OwnHealth is what is open on the rack itself, such as its check at the rack overdue.
+	OwnHealth string `json:"own_health"`
+	// Checked is when it was last checked at the rack, in milliseconds, 0 when never: the list of
+	// racks does not say, so it is filled in from the checks when a view is ordered by it.
+	Checked *int64 `json:"checked_ms,omitempty"`
 }
 
 // mounted is a device with its place in a rack and what else the commands here need of it.
@@ -243,6 +248,9 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	list, raw, err := listOf[rackRow](c, "/racks?"+q.Encode())
 	if err != nil {
+		return err
+	}
+	if err := fillChecked(c, view, list); err != nil {
 		return err
 	}
 	list, raw = rackView(view, list, raw)
@@ -1109,6 +1117,38 @@ func pduCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if v.Count != nil {
 		fmt.Fprintf(stderr, "%d of %d outlets in use\n", len(v.Outlets), *v.Count)
+	}
+	return nil
+}
+
+// fillChecked puts in when each rack was last checked at the rack, which a view ordered by it needs
+// and the list of racks does not say.
+func fillChecked(c *apiClient, v *savedView, list []rackRow) error {
+	if v == nil {
+		return nil
+	}
+	kept, err := url.ParseQuery(v.Query)
+	if err != nil || strings.TrimPrefix(kept.Get("sort"), "-") != "checked" {
+		return nil
+	}
+	checks, _, err := listOf[struct {
+		RackID  int64      `json:"rack_id"`
+		EndedAt *time.Time `json:"ended_at"`
+	}](c, "/rack-checks/racks")
+	if err != nil {
+		return err
+	}
+	at := map[int64]int64{}
+	for _, k := range checks {
+		at[k.RackID] = 0
+		if k.EndedAt != nil {
+			at[k.RackID] = k.EndedAt.UnixMilli()
+		}
+	}
+	for i := range list {
+		if ms, ok := at[list[i].ID]; ok {
+			list[i].Checked = &ms
+		}
 	}
 	return nil
 }

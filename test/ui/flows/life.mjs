@@ -38,7 +38,8 @@ export default async function (t) {
   await t.step("the days of its model, kept once", async () => {
     const { page } = await t.open("admin", `/devices/${gpu.id}`);
     const about = page.locator("#life");
-    await about.getByRole("button", { name: "Edit", exact: true }).click();
+    // Named for the model, as the device's own Edit is on the same page.
+    await about.getByRole("button", { name: /^Edit when .+ is sold and supported$/ }).click();
     // A question of the page is an alert dialog; the sheets are dialogs.
     const dialog = page.getByRole("alertdialog");
     await t.check("life: the dialog says it is for both devices of the model", await waitFor(() => dialog.getByText("For all 2 devices of this model at once.").isVisible()));

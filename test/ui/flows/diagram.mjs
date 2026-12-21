@@ -58,7 +58,8 @@ export default async function (t) {
     const drawn = await page.locator("main button[aria-pressed]").allInnerTexts();
     await t.check("diagram: a device alone with what it is cabled to", page.url().includes(`device=${far.id}`) && drawn.some((x) => x.includes("leaf-1")) && !drawn.some((x) => x.includes("spine")), drawn.join(" | "));
     await box(page, "far-01").click();
-    await rows(page).first().getByRole("cell").last().click();
+    // The row's state, not the last cell: that one follows the cable through its patch panels.
+    await rows(page).first().getByRole("cell").nth(3).click();
     const sheet = page.locator("aside[role=dialog]");
     await sheet.getByLabel("Label").fill("CROSS-1");
     await sheet.getByRole("button", { name: "Save" }).click();

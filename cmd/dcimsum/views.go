@@ -162,7 +162,7 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 		ok := true
 		switch s := r.Stats; kept.Get("show") {
 		case "issues":
-			ok = s != nil && s.Critical+s.Warning > 0
+			ok = s != nil && s.Critical+s.Warning > 0 || r.OwnHealth != ""
 		case "over":
 			ok = s != nil && s.PowerW != nil && r.Budget != nil && *s.PowerW > float64(*r.Budget)
 		case "heavy":
@@ -211,10 +211,23 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 				n = float64(r.Stats.Drift)
 			}
 		case "issues":
-			// One critical device comes before any number of those with a warning.
+			// One critical device comes before any number of those with a warning, and what is open
+			// on the rack itself counts as one device more of its level, as on the page.
 			if r.Stats != nil {
 				n = float64(r.Stats.Critical)*1e6 + float64(r.Stats.Warning)
 			}
+			switch r.OwnHealth {
+			case "critical":
+				n += 1e6
+			case "warning":
+				n++
+			}
+		case "checked":
+			// Never checked is the oldest of all; a rack the checks do not name says nothing.
+			if r.Checked == nil {
+				return nil
+			}
+			n = float64(*r.Checked)
 		}
 		return &n
 	}
