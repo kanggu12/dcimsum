@@ -3,9 +3,16 @@ package clusters
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -149,6 +156,171 @@ func TestKubernetesPathNames(t *testing.T) {
 	}
 	if got := names(slices.Repeat([]k8sPod{{}}, 7)); !strings.HasSuffix(got, "and 2 more") {
 		t.Error(got)
+	}
+}
+
+// cordonAPI is one node of a Kubernetes API, with merge patches applied to it. As the node lifecycle
+// controller does, a cordon gets the taint node.kubernetes.io/unschedulable with the time it was
+// added, by the clock of the API, and an uncordon loses it; kubectl changes only what is set here.
+type cordonAPI struct {
+	mu            sync.Mutex
+	unschedulable bool
+	annotations   map[string]any
+	// taintAt is when the taint was added; zero for none.
+	taintAt time.Time
+	// version goes up with every change; a patch with another one is refused, as the API does.
+	version int
+	patches []string
+}
+
+func (f *cordonAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case r.URL.Path == "/api/v1/nodes":
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"kind": "NodeList", "metadata": map[string]any{}, "items": []any{f.node()}})
+		return
+	case r.URL.Path != "/api/v1/nodes/n1":
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method == http.MethodPatch {
+		b, _ := io.ReadAll(r.Body)
+		f.patches = append(f.patches, string(b))
+		var p struct {
+			Metadata struct {
+				ResourceVersion string         `json:"resourceVersion"`
+				Annotations     map[string]any `json:"annotations"`
+			} `json:"metadata"`
+			Spec struct {
+				Unschedulable *bool `json:"unschedulable"`
+			} `json:"spec"`
+		}
+		json.Unmarshal(b, &p)
+		if v := p.Metadata.ResourceVersion; v != "" && v != strconv.Itoa(f.version) {
+			w.WriteHeader(http.StatusConflict)
+			fmt.Fprint(w, `{"kind":"Status","message":"the object has been modified"}`)
+			return
+		}
+		for k, v := range p.Metadata.Annotations {
+			if v == nil {
+				delete(f.annotations, k)
+			} else {
+				f.annotations[k] = v
+			}
+		}
+		if p.Spec.Unschedulable != nil {
+			f.cordon(*p.Spec.Unschedulable, time.Now())
+		}
+		f.version++
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(f.node())
+}
+
+// cordon is kubectl cordon or uncordon at a time, and what the controller makes of it.
+func (f *cordonAPI) cordon(on bool, at time.Time) {
+	if on && !f.unschedulable {
+		f.taintAt = at.Truncate(time.Second)
+	}
+	if !on {
+		f.taintAt = time.Time{}
+	}
+	f.unschedulable = on
+}
+
+func (f *cordonAPI) node() map[string]any {
+	var taints []any
+	if !f.taintAt.IsZero() {
+		taints = append(taints, map[string]any{"key": cordoned, "effect": "NoSchedule", "timeAdded": f.taintAt.UTC().Format(time.RFC3339)})
+	}
+	return map[string]any{
+		"kind": "Node", "apiVersion": "v1",
+		"metadata": map[string]any{"name": "n1", "annotations": f.annotations, "resourceVersion": strconv.Itoa(f.version)},
+		"spec":     map[string]any{"unschedulable": f.unschedulable, "taints": taints},
+		"status":   map[string]any{"conditions": []any{map[string]any{"type": "Ready", "status": "True"}}},
+	}
+}
+
+// A cordon is dcimsum's only while it is the one dcimsum's mark was made with: after someone
+// uncordons the node, the mark goes the next time dcimsum sees it, and a later cordon by anyone is
+// theirs even where the mark stayed.
+func TestCordonMarkTiedToTheCordon(t *testing.T) {
+	f := &cordonAPI{annotations: map[string]any{}}
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	src := source("kubernetes", srv.URL, "the-token")
+	src.Fields.Drain = true
+	ctx := context.Background()
+	ours := func() bool {
+		t.Helper()
+		src.Kept = &Kept{}
+		r, err := Read(ctx, src)
+		if err != nil || len(r.Nodes) != 1 {
+			t.Fatalf("%v %+v", err, r)
+		}
+		return r.Nodes[0].About.Ours
+	}
+	marked := func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		_, by := f.annotations[cordonMark]
+		_, at := f.annotations[cordonTime]
+		return by || at
+	}
+
+	// dcimsum's own cordon is its, and goes with its mark.
+	if already, err := Drain(ctx, &src, "n1", "dcimsum: shutdown by kim"); err != nil || already || !ours() {
+		t.Fatalf("drain: %v %v, patches %q", already, err, f.patches)
+	}
+	if done, _, err := PutBack(ctx, &src, "n1"); err != nil || !done || marked() || f.unschedulable {
+		t.Fatalf("put back: %v %v, patches %q", done, err, f.patches)
+	}
+
+	// Uncordoned by someone else while dcimsum waits: the wait fails and the mark goes.
+	Drain(ctx, &src, "n1", "dcimsum: shutdown by kim")
+	f.mu.Lock()
+	f.cordon(false, time.Now())
+	f.mu.Unlock()
+	if _, _, err := Left(ctx, &src, "n1"); collect.ClassOf(err) != collect.Refused || marked() {
+		t.Errorf("left: %v, marked %v", err, marked())
+	}
+
+	// Uncordoned by someone else after the order: the next reading takes the mark off.
+	Drain(ctx, &src, "n1", "dcimsum: shutdown by kim")
+	f.mu.Lock()
+	f.cordon(false, time.Now())
+	f.mu.Unlock()
+	if ours() || marked() {
+		t.Errorf("after a reading: marked %v", marked())
+	}
+
+	// A mark that stayed, as with a token that may only read, and a cordon of someone else's
+	// weeks later: theirs, and left cordoned.
+	Drain(ctx, &src, "n1", "dcimsum: shutdown by kim")
+	f.mu.Lock()
+	f.cordon(false, time.Now())
+	f.cordon(true, time.Now().Add(21*24*time.Hour))
+	f.mu.Unlock()
+	if ours() {
+		t.Error("someone else's cordon read as dcimsum's")
+	}
+	if done, why, err := PutBack(ctx, &src, "n1"); err != nil || done || why != "someone else cordoned it" || !f.unschedulable {
+		t.Errorf("put back: %v %q %v", done, why, err)
+	}
+	// A cordon without its taint, or a mark without its time, proves nothing.
+	f.mu.Lock()
+	f.taintAt = time.Time{}
+	f.mu.Unlock()
+	if done, _, _ := PutBack(ctx, &src, "n1"); done {
+		t.Error("put back without the taint")
+	}
+	f.mu.Lock()
+	f.taintAt, f.annotations = time.Now(), map[string]any{cordonMark: "dcimsum: shutdown by kim"}
+	f.mu.Unlock()
+	if done, _, _ := PutBack(ctx, &src, "n1"); done {
+		t.Error("put back with a mark without a time")
 	}
 }
 

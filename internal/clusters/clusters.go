@@ -200,6 +200,8 @@ func (c *client) close() { c.http.CloseIdleConnections() }
 type answer struct {
 	status int
 	body   []byte
+	// at is when the server answered, by its own clock; zero when it did not say.
+	at time.Time
 }
 
 // get asks for a path under the address. Anything but an answer that was read whole is an error;
@@ -251,7 +253,9 @@ func (c *client) do(ctx context.Context, method, path string, query url.Values, 
 	if len(got) > maxPage {
 		return nil, tooLarge(fmt.Sprintf("one page has more than %d MiB", maxPage>>20))
 	}
-	return &answer{res.StatusCode, got}, nil
+	// The Date of the answer is the server's clock, which a time it writes is compared with.
+	at, _ := http.ParseTime(res.Header.Get("Date"))
+	return &answer{res.StatusCode, got, at}, nil
 }
 
 // refusal is the error of an answer that is not what was asked for, nil for one that is. what names

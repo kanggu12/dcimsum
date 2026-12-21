@@ -28,6 +28,13 @@ const (
 	// cordonMark is the annotation dcimsum puts on a node it cordons, with the reason in it. Without
 	// it a cordoned node is somebody else's, and stays cordoned.
 	cordonMark = "dcimsum/cordoned-by"
+	// cordonTime is the annotation with the time of the cordon by the API server's clock, which
+	// ties the mark to the one cordon it was made with (ourCordon).
+	cordonTime = "dcimsum/cordoned-at"
+	// cordonSlack is how far the time of the cordon's taint may be from the time in the mark: the
+	// node lifecycle controller adds it within moments, and the clocks of a control plane differ
+	// a little. A cordon of someone else's within that time of dcimsum's is the one it cannot tell.
+	cordonSlack = 2 * time.Minute
 	// mirrorMark is on the pods that stand for a node's static pods, which the kubelet runs from its
 	// own files and no eviction ends.
 	mirrorMark = "kubernetes.io/config.mirror"
@@ -280,7 +287,26 @@ func (c *client) k8sNodeNow(ctx context.Context, name string) (*k8sNode, error) 
 	if err := c.decode(a, "the node", &n); err != nil {
 		return nil, err
 	}
+	n.at = a.at
 	return &n, nil
+}
+
+// k8sUnmark takes dcimsum's mark off a node that takes pods again, as kubectl uncordon leaves it.
+// The node's resource version goes with it, so that a node cordoned again meanwhile, by dcimsum or
+// anyone, is not changed.
+func (c *client) k8sUnmark(ctx context.Context, n *k8sNode) error {
+	return c.k8sPatchNode(ctx, n.Metadata.Name, map[string]any{"metadata": unmarked(n)}, "taking dcimsum's mark off the node")
+}
+
+// unmarked is the metadata of a patch that takes dcimsum's mark off a node as it was read: with its
+// resource version, which makes the API server refuse the patch with 409 once the node changed.
+func unmarked(n *k8sNode) map[string]any {
+	meta := map[string]any{"annotations": map[string]any{cordonMark: nil, cordonTime: nil}}
+	if v := n.Metadata.ResourceVersion; v != "" {
+		// An empty one would ask for nothing, and is left out.
+		meta["resourceVersion"] = v
+	}
+	return meta
 }
 
 // k8sPatchNode changes a node with a merge patch.
@@ -310,8 +336,14 @@ func (c *client) k8sDrain(ctx context.Context, name, why string) (bool, error) {
 	if n.Spec.Unschedulable {
 		return true, nil
 	}
+	// The time of the cordon by the API server's clock, which also gives the time of its taint;
+	// this host's when it did not say.
+	at := n.at
+	if at.IsZero() {
+		at = time.Now()
+	}
 	return false, c.k8sPatchNode(ctx, name, map[string]any{
-		"metadata": map[string]any{"annotations": map[string]any{cordonMark: why}},
+		"metadata": map[string]any{"annotations": map[string]any{cordonMark: why, cordonTime: at.UTC().Format(time.RFC3339)}},
 		"spec":     map[string]any{"unschedulable": true},
 	}, "cordoning the node")
 }
@@ -362,6 +394,9 @@ func (c *client) k8sLeft(ctx context.Context, name string) (int64, string, error
 		return 0, "", err
 	}
 	if !n.Spec.Unschedulable {
+		// The mark that kubectl uncordon left goes, or a later cordon by anyone would look like
+		// dcimsum's; the order fails in any case.
+		_ = c.k8sUnmark(ctx, n)
 		return 0, "", collect.Errorf(collect.Refused, "it takes pods again: someone uncordoned it")
 	}
 	pods, err := c.k8sNodePods(ctx, name)
@@ -471,13 +506,19 @@ func (c *client) k8sPutBack(ctx context.Context, name string) (bool, string, err
 		return false, "", err
 	}
 	if !n.Spec.Unschedulable {
+		if n.staleMark() {
+			// Someone uncordoned it before: the mark goes with nothing else.
+			_ = c.k8sUnmark(ctx, n)
+		}
 		return false, "it takes pods already", nil
 	}
-	if _, ours := n.Metadata.Annotations[cordonMark]; !ours {
+	if _, ours := n.ourCordon(); !ours {
 		return false, "someone else cordoned it", nil
 	}
+	// With the version that was read: a node uncordoned and cordoned again meanwhile is not
+	// uncordoned.
 	err = c.k8sPatchNode(ctx, name, map[string]any{
-		"metadata": map[string]any{"annotations": map[string]any{cordonMark: nil}},
+		"metadata": unmarked(n),
 		"spec":     map[string]any{"unschedulable": false},
 	}, "uncordoning the node")
 	if err != nil {

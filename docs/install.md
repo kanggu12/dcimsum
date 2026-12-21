@@ -873,6 +873,12 @@ node's boot time in Slurm or its boot id in Kubernetes is new, or until the clus
 that was not seen to start again within 20 minutes stays out of work, and its step says so. A node that someone else
 drained or cordoned stays as it is.
 
+`kubectl uncordon` leaves annotations on the node, so dcimsum ties its mark to the one cordon it made: beside
+`dcimsum/cordoned-by` it writes `dcimsum/cordoned-at` with the time by the API server's clock, and a cordon is its own
+only while the taint `node.kubernetes.io/unschedulable` that Kubernetes adds to a cordoned node was added within two
+minutes of that time. A cordon without that taint is left to whoever made it. Once dcimsum sees a node with its mark
+take pods again, in a reading or while it waits for the node to empty, it takes the mark off.
+
 Every step is in the order's record and in the audit log as `device.power_drain`, `device.power_wait` and
 `device.power_put_back`.
 

@@ -38,7 +38,12 @@ type k8sNode struct {
 		Name        string            `json:"name"`
 		Labels      map[string]string `json:"labels"`
 		Annotations map[string]string `json:"annotations"`
+		// ResourceVersion is the node as it was read: a change that gives it is refused once the
+		// node changed since.
+		ResourceVersion string `json:"resourceVersion"`
 	} `json:"metadata"`
+	// at is when the API server answered with it, by its clock; zero when it did not say.
+	at   time.Time
 	Spec struct {
 		Unschedulable bool       `json:"unschedulable"`
 		Taints        []k8sTaint `json:"taints"`
@@ -96,6 +101,11 @@ func kubernetes(ctx context.Context, src *Source) (*model.ClusterReading, error)
 	}
 	out := &model.ClusterReading{Software: strings.TrimSpace("Kubernetes " + src.Kept.version)}
 	for i := range nodes {
+		if src.Fields.Drain && nodes[i].staleMark() {
+			// Someone uncordoned a node that dcimsum had cordoned. Only a token that may cordon is
+			// asked to, and what it answers changes nothing of the reading.
+			_ = c.k8sUnmark(ctx, &nodes[i])
+		}
 		n := nodes[i].fields(src.Now)
 		if src.Kept.pods != nil {
 			count := src.Kept.pods[n.Name]
@@ -284,8 +294,8 @@ func (n *k8sNode) fields(now time.Time) model.NodeFields {
 		out.Says += ",SchedulingDisabled"
 		about.Drained = true
 		// dcimsum marks a node it cordons with the name of who asked; the node is then its to
-		// uncordon.
-		if by, ok := n.Metadata.Annotations[cordonMark]; ok {
+		// uncordon, while the cordon is still the one the mark was made with.
+		if by, ours := n.ourCordon(); ours {
 			about.Ours, out.SetBy = true, by
 		}
 		if out.State != model.NodeDown {
@@ -301,6 +311,38 @@ func (n *k8sNode) fields(now time.Time) model.NodeFields {
 		out.Since = 0
 	}
 	return out
+}
+
+// ourCordon tells whether a node's cordon is the one dcimsum made, and who asked for it. The mark
+// alone does not say so: kubectl uncordon leaves annotations, so a later cordon by someone else
+// would find dcimsum's mark from before. The node lifecycle controller adds the taint of a cordon
+// with the time it did, moments after the cordon; the cordon is dcimsum's only when that time is
+// within cordonSlack of the time in dcimsum's mark. A cordon without the taint, its time or the
+// time of the mark proves nothing, and is left to whoever made it.
+func (n *k8sNode) ourCordon() (by string, ours bool) {
+	by, marked := n.Metadata.Annotations[cordonMark]
+	if !n.Spec.Unschedulable || !marked {
+		return "", false
+	}
+	at, err := time.Parse(time.RFC3339, n.Metadata.Annotations[cordonTime])
+	if err != nil {
+		return "", false
+	}
+	for _, t := range n.Spec.Taints {
+		if t.Key == cordoned && t.TimeAdded != nil {
+			apart := t.TimeAdded.Sub(at)
+			return by, apart > -cordonSlack && apart < cordonSlack
+		}
+	}
+	return "", false
+}
+
+// staleMark tells whether a node has dcimsum's mark and takes pods: someone uncordoned it, and the
+// mark has to go before anyone cordons it again.
+func (n *k8sNode) staleMark() bool {
+	_, marked := n.Metadata.Annotations[cordonMark]
+	_, timed := n.Metadata.Annotations[cordonTime]
+	return !n.Spec.Unschedulable && (marked || timed)
 }
 
 // trouble is whether a condition by this name is bad news when it is true. The kubelet's own all are,
