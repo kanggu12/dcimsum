@@ -2,7 +2,7 @@
 // out of work and how long it waited for them, the question again when they did not empty in time,
 // and the way to put back what dcimsum took out.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, call } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
@@ -22,6 +22,10 @@ export function NodeWork() {
   const watch = useWatchJob();
   const [now, setNow] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Waiting again sends the order once: a second tap before the first was answered sent a second
+  // order. The ref holds at once, the state draws the button held.
+  const [sending, setSending] = useState(false);
+  const sent = useRef(false);
   const nodes = usePowerNodes([d]);
   const open = useOpenOrder(d.id);
   // The newest order, as the list of orders below asks for it.
@@ -47,6 +51,27 @@ export function NodeWork() {
       setBusy(false);
     }
   };
+  // The same order again, the same way: one that went through the device's outlets goes through
+  // them again, and with the same time to wait.
+  const waitAgain = async (a: NonNullable<typeof again>) => {
+    if (sent.current) return;
+    sent.current = true;
+    setSending(true);
+    try {
+      await give([d], {
+        action: a.action,
+        drain: true,
+        ...(a.drain_wait !== 3600 ? { drain_wait_min: Math.max(1, Math.round(a.drain_wait / 60)) } : {}),
+        ...(a.put_back ? { put_back: true } : {}),
+        ...(a.via === "outlets" ? { via: "outlets" as const } : {}),
+      });
+    } catch (e) {
+      toast(problem(e), "bad");
+    } finally {
+      sent.current = false;
+      setSending(false);
+    }
+  };
   const can = me.can_power && !open;
   return (
     <Section title={t("ops.section")}>
@@ -56,10 +81,10 @@ export function NodeWork() {
             <p className="text-ink">{t("ops.again", { what: t(`power.order.${again.action}`), n: Math.round(again.drain_wait / 60) })}</p>
             {can && (
               <div className="flex flex-wrap gap-2.5">
-                <button className="btn btn-sm" onClick={() => give([d], { action: again.action, drain: true, ...(again.drain_wait !== 3600 ? { drain_wait_min: Math.max(1, Math.round(again.drain_wait / 60)) } : {}), ...(again.put_back ? { put_back: true } : {}) }).catch((e) => toast(problem(e), "bad"))}>
+                <button className="btn btn-sm" disabled={sending} onClick={() => waitAgain(again)}>
                   {t("ops.again.wait")}
                 </button>
-                <button className="btn btn-sm" onClick={() => setNow(true)}>
+                <button className="btn btn-sm" disabled={sending} onClick={() => setNow(true)}>
                   {t("ops.again.now", { what: t(`power.order.${again.action}`) })}
                 </button>
               </div>
@@ -78,7 +103,7 @@ export function NodeWork() {
         )}
         {!!steps?.length && <StepList steps={steps} />}
       </div>
-      {now && again && <PowerConfirm devices={[d]} action={again.action} now onClose={() => setNow(false)} />}
+      {now && again && <PowerConfirm devices={[d]} action={again.action} now via={again.via === "outlets" ? "outlets" : undefined} onClose={() => setNow(false)} />}
     </Section>
   );
 }

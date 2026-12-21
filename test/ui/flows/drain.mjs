@@ -112,11 +112,18 @@ export default async function (t) {
     const section = nodes(page);
     const asked = await waitFor(() => section.getByText("Shut down was not sent: the nodes still had jobs or pods after 1 minute.").isVisible(), 10000);
     await t.check("again: an order that waited in vain asks again", asked, await section.innerText().catch(() => ""));
-    const sent = page.waitForRequest((q) => q.url().endsWith("/api/v1/power") && q.method() === "POST");
-    await section.getByRole("button", { name: "Wait again" }).click();
+    const isOrder = (q) => q.url().endsWith("/api/v1/power") && q.method() === "POST";
+    let orders = 0;
+    const count = (q) => void (isOrder(q) && orders++);
+    page.on("request", count);
+    const sent = page.waitForRequest(isOrder);
+    // A double tap sends one order.
+    await section.getByRole("button", { name: "Wait again" }).dblclick();
     const body = JSON.parse((await sent).postData());
-    await t.check("again: waiting again gives the same order with the same time", body.drain === true && body.drain_wait_min === 1 && body.action === "shutdown", JSON.stringify(body));
+    await t.check("again: waiting again gives the same order with the same time", body.drain === true && body.drain_wait_min === 1 && body.action === "shutdown" && body.via === undefined, JSON.stringify(body));
     await t.check("again: that order is done, and the node goes back by hand", await waitFor(async () => (await last("cn003"))?.state === "confirmed", 90000));
+    page.off("request", count);
+    await t.check("again: a double tap sent the order once", orders === 1, String(orders));
     await page.unroute(/\/api\/v1\/power\/actions\?(?!.*open=).*limit=1/);
     await page.reload();
     await nodes(page).getByRole("button", { name: "Put back into work" }).click();
