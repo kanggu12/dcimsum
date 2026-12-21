@@ -105,7 +105,7 @@ export function OutletSwitch({ pdu, outlet }: { pdu: S["Device"]; outlet: S["PDU
         label={t("outlets.switch.of", { outlet: outlet.port })}
         icon={Power}
         bare
-        className="btn-sm"
+        className="btn-sm btn-icon"
         actions={outletMenu.map((m) => ({ label: t(`outlets.order.${m.action}`), icon: m.icon, rule: m.rule, danger: m.action !== "on", run: () => setAsking(m.action) }))}
       />
       {asking && (

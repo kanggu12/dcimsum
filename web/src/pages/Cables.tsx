@@ -177,13 +177,13 @@ function CableList({ me }: { me: S["Me"] }) {
                   <th className="num hidden lg:table-cell">{t("cables.col.length")}</th>
                   <th className="hidden lg:table-cell">{t("cables.col.color")}</th>
                   <th className="hidden md:table-cell">{t("cables.col.label")}</th>
-                  <th>{t("cables.col.status")}</th>
+                  <th className="hidden sm:table-cell">{t("cables.col.status")}</th>
                   <th className="w-[1%]" aria-label={t("trace.follow")} />
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
                 {/* The first time only: the next page keeps the last one's rows, dimmed, meanwhile. */}
-                {!list.data && <SkeletonRows rows={12} cols={["", "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "", ""]} />}
+                {!list.data && <SkeletonRows rows={12} cols={["", "", "hidden md:table-cell", "num hidden lg:table-cell", "hidden lg:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
                 {items.map((c) => (
                   <tr
                     key={c.id}
@@ -197,12 +197,16 @@ function CableList({ me }: { me: S["Me"] }) {
                     </td>
                     <td>
                       {c.b ? <End end={c.b} differs={differs.get(`${c.b.device_id}|${c.b.port}`)} /> : <span className="text-ink-3">{t("cables.open_end")}</span>}
+                      {/* On a phone the state goes under the second end, and the way stays in sight. */}
+                      <span className="mt-0.5 flex sm:hidden">
+                        <CableStatus status={c.status} />
+                      </span>
                     </td>
                     <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
                     <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
                     <td className="hidden lg:table-cell">{c.color && <Swatch color={c.color} />}</td>
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>
-                    <td>
+                    <td className="hidden sm:table-cell">
                       <CableStatus status={c.status} />
                     </td>
                     {/* Its way through the patch panels, for a viewer as well. */}

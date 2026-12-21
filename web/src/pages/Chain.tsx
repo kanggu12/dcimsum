@@ -6,7 +6,7 @@
 // room, the failing part and the part pointed at live in the address bar, so they can be sent.
 import { useQuery } from "@tanstack/react-query";
 import { Cable, Pencil, Plus, ZapOff } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
@@ -279,25 +279,28 @@ function Line({
     ) : (
       n.name
     );
+  // How far in a line of the row stands, by its level, past extra px of its own.
+  const indent = (extra: number) => ({ "--in": `${depth * 20 + extra}px`, "--in-sm": `${depth * 12 + extra}px` }) as CSSProperties;
   const where = n.level === "panel" ? roomName(n.room_id) : n.level === "pdu" && n.rack_id ? <Link to={`/racks/${n.rack_id}`} className="mono hover:underline">{n.rack_name}</Link> : null;
   return (
     <tr ref={self} className={`${chosen || pointed ? "bg-[var(--hover)]" : ""} ${gone && !chosen ? "text-ink-2" : ""}`} aria-current={chosen || pointed || undefined}>
       {/* A source with a UPS has its state on a second line, which needs room above and below. */}
       <td className={n.ups ? "py-1.5 max-md:py-2" : "max-md:py-2"}>
-        {/* 20 px a level: as far as a level's word is wide in the narrowest language. */}
-        <span className="flex min-w-0 items-baseline gap-2" style={{ paddingLeft: depth * 20 }}>
+        {/* 20 px a level: as far as a level's word is wide in the narrowest language; 12 on a phone,
+            where the deepest level left the table wider than the window. */}
+        <span className="flex min-w-0 items-baseline gap-2 pl-[var(--in)] max-sm:pl-[var(--in-sm)]" style={indent(0)}>
           {gone && <span className="dot dot-bad flex-none self-center" title={t("chain.fail.legend.dark")} />}
           <span className="w-14 flex-none text-xs text-ink-3">{t(`chain.level.${n.level}`)}</span>
           <span className={`min-w-0 [overflow-wrap:anywhere] ${n.level === "source" ? "font-semibold" : "font-medium"}`}>{name}</span>
           {n.level === "source" && n.side && <span className="tag md:hidden">{n.side}</span>}
         </span>
         {n.ups && (
-          <span className="mt-0.5 flex text-xs" style={{ paddingLeft: depth * 20 + 64 }}>
+          <span className="mt-0.5 flex pl-[var(--in)] text-xs max-sm:pl-[var(--in-sm)]" style={indent(64)}>
             <UPSWords ups={n.ups} />
           </span>
         )}
         {/* Under the name where the window has no column for the load. */}
-        <span className="mt-0.5 flex text-xs text-ink-2 sm:hidden" style={{ paddingLeft: depth * 20 + 64 }}>
+        <span className="mt-0.5 flex pl-[var(--in-sm)] text-xs text-ink-2 sm:hidden" style={indent(64)}>
           <LoadWords load={n.load_w} rated={n.rated_w} />
         </span>
       </td>
@@ -314,7 +317,8 @@ function Line({
       </td>
       <td className={`${cols.devices} text-right tabular-nums`}>{n.devices}</td>
       <td className="w-0">
-        <span className="flex items-center justify-end gap-1.5">
+        {/* At least 10 px between the two buttons' edges. */}
+        <span className="flex items-center justify-end gap-2.5">
           <button
             className={`btn btn-sm btn-icon ${chosen ? "!bg-[var(--press)]" : ""}`}
             onClick={() => onFail(n)}

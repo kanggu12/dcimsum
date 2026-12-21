@@ -471,7 +471,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, followed, 
                     <td className="!pl-4 lg:!pl-6">{end(flip ? c.b : c.a)}</td>
                     <td>{end(flip ? c.a : c.b)}</td>
                     <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
-                    <td className="max-sm:whitespace-normal">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
+                    <td className="max-sm:py-2 max-sm:whitespace-normal">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
                     <td className="w-[1%] !py-0 !pr-3 text-right lg:!pr-5">
                       <FollowButton onClick={() => onFollow(c.id)} />
                     </td>

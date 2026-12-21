@@ -208,7 +208,7 @@ function Steps({ order: w, operator, onEdit, onAdd }: { order: Order; operator: 
                         <Check size={14} /> {t("work.step.mark")}
                       </button>
                     )}
-                    {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare />}
+                    {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare className="btn-sm btn-icon" />}
                   </span>
                 </td>
               </tr>

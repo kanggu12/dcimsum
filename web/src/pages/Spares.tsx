@@ -173,11 +173,12 @@ export default function Spares({ me }: { me: S["Me"] }) {
                         <td className="hidden break-words text-ink-2 lg:table-cell">{p.location}</td>
                         {operator && (
                           <td onClick={(e) => e.stopPropagation()}>
-                            <span className="flex justify-end gap-1.5">
-                              <button className="btn btn-sm whitespace-nowrap" disabled={p.quantity === 0} onClick={() => setMoving({ spare: p, way: "take" })}>
+                            {/* At least 10 px between the two buttons' edges; on a phone each is its sign alone. */}
+                            <span className="flex justify-end gap-2.5">
+                              <button className="btn btn-sm btn-icon-phone whitespace-nowrap" disabled={p.quantity === 0} onClick={() => setMoving({ spare: p, way: "take" })} aria-label={t("spares.take")}>
                                 <Minus size={14} /> <span className="max-sm:hidden">{t("spares.take")}</span>
                               </button>
-                              <button className="btn btn-sm whitespace-nowrap" onClick={() => setMoving({ spare: p, way: "put" })} aria-label={t("spares.put")}>
+                              <button className="btn btn-sm btn-icon-phone whitespace-nowrap" onClick={() => setMoving({ spare: p, way: "put" })} aria-label={t("spares.put")}>
                                 <Plus size={14} /> <span className="max-sm:hidden">{t("spares.put")}</span>
                               </button>
                             </span>
