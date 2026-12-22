@@ -3,6 +3,11 @@
 export default {
   en: {
     "nav.power": "Power",
+    "audit.action.circuit": "Changed the circuit",
+    "audit.entity.power_source": "Power source",
+    "audit.entity.power_panel": "Power panel",
+    "audit.entity.power_circuit": "Circuit",
+    "audit.entity.opendcim": "openDCIM",
     "chain.title": "Power",
     "chain.sources": "{n} sources",
     "chain.sources_one": "1 source",
@@ -214,6 +219,11 @@ export default {
   },
   ko: {
     "nav.power": "전력",
+    "audit.action.circuit": "회로 변경",
+    "audit.entity.power_source": "공급 전원",
+    "audit.entity.power_panel": "분전반",
+    "audit.entity.power_circuit": "회로",
+    "audit.entity.opendcim": "openDCIM",
     "chain.title": "전력",
     "chain.sources": "전원 {n}개",
     "chain.panels": "분전반 {n}개",
