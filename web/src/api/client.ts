@@ -22,11 +22,23 @@ const withCsrf: Middleware = {
   },
 };
 
+// How long an answer to a read may take: longer than any device that is asked for one. Behind a load
+// balancer a server that stands still has the request for as long as that waits, which is minutes.
+const READ = 120_000;
+
+const withEnd: Middleware = {
+  onRequest({ request }) {
+    // Older browsers wait as long as it takes.
+    if (request.method !== "GET" || !("any" in AbortSignal)) return request;
+    return new Request(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(READ)]) });
+  },
+};
+
 // Lists in a query are one comma-separated value (?id=1,2,3), as the server's schema says of
 // every list it takes; the client's own default repeats the name, which the server reads as
 // only the first value.
 export const api = createClient<paths>({ baseUrl: at("/api/v1"), querySerializer: { array: { style: "form", explode: false } } });
-api.use(withCsrf);
+api.use(withCsrf, withEnd);
 
 // A problem the server answered with (RFC 9457 and a code). Pages decide by status and code.
 // The server lists its codes in the API description; "offline" is this client's own, for a
@@ -49,6 +61,10 @@ export class ApiError extends Error {
     return this.problem.fields?.find((f) => f.field === name);
   }
 }
+
+// collectsNothing is whether an error is that of a server that is set to collect nothing: how it is, and
+// not a failure. Other answers with a 503 are of the moment, as while another server takes over.
+export const collectsNothing = (e: unknown): boolean => e instanceof ApiError && e.status === 503 && e.code === "stopping";
 
 // signedOut is the event that a request was refused for want of a session.
 export const signedOut = "dcimsum:signed-out";

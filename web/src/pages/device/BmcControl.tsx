@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { ApiError, api, call, type S } from "../../api/client";
+import { api, call, collectsNothing, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { ScreenOpen, openbmc } from "../../components/console/ScreenOpen";
 import { Combo, Field, Toggle } from "../../components/Fields";
@@ -100,7 +100,7 @@ function Control({ live }: { live: boolean }) {
           (now.data?.error_class || now.error ? (
             <Row label={t("bmcctl.failed")}>
               <span className="[overflow-wrap:anywhere]">
-                {now.error instanceof ApiError && now.error.status === 503 ? t("devices.collect.off") : now.error ? problem(now.error) : why(now.data!.error_class)}
+                {collectsNothing(now.error) ? t("devices.collect.off") : now.error ? problem(now.error) : why(now.data!.error_class)}
               </span>
               <button className="btn btn-sm" disabled={now.isFetching} onClick={() => now.refetch()}>
                 {t("action.retry")}

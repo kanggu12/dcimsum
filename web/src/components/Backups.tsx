@@ -93,15 +93,16 @@ export function Backups() {
       ) : (
         <ul className={`border border-line ${arrive}`}>
           {d.items.map((f) => (
-            <li key={f.name} className="flex items-center gap-3 border-b border-line py-2 pr-2 pl-4 last:border-b-0">
+            <li key={`${f.server ?? ""}/${f.name}`} className="flex items-center gap-3 border-b border-line py-2 pr-2 pl-4 last:border-b-0">
               <span className="min-w-0 flex-1" title={f.name}>
                 <span className="block">{formatTime(ctx, f.at, "long")}</span>
                 <span className="block text-ink-2">
                   {t(f.automatic ? "backup.daily" : "backup.by_hand")}
                   <span className="mono ml-3">{bytes(f.bytes)}</span>
+                  {f.server && <span className="mono ml-3 [overflow-wrap:anywhere]">{f.server}</span>}
                 </span>
               </span>
-              <a className="btn btn-quiet btn-icon flex-none" href={`${base}/api/v1/backups/${f.name}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
+              <a className="btn btn-quiet btn-icon flex-none" href={`${base}/api/v1/backups/${f.name}${f.server ? `?server=${encodeURIComponent(f.server)}` : ""}`} download aria-label={t("backup.get", { name: f.name })} title={t("backup.get", { name: f.name })}>
                 <Download size={16} />
               </a>
               <button className="btn btn-quiet btn-icon flex-none" onClick={() => setAsked(f)} aria-label={t("backup.delete", { name: f.name })} title={t("backup.delete", { name: f.name })}>
@@ -111,9 +112,10 @@ export function Backups() {
           ))}
         </ul>
       )}
+      {d?.away && d.away.length > 0 && <p className="mt-3 text-warn">{t("backup.away", { names: d.away.join(", ") })}</p>}
       {d && d.items.length > 0 && (
         <div className="mt-3 text-ink-2">
-          <p>{t("backup.restore")}</p>
+          <p>{d.items[0]!.server ? t("backup.restore.several", { server: d.items[0]!.server }) : t("backup.restore")}</p>
           <p className="mono mt-1 [overflow-wrap:anywhere]">dcimsum restore {d.items[0]!.name} {d.flags}</p>
         </div>
       )}
@@ -123,7 +125,7 @@ export function Backups() {
           body={t("backup.delete.body", { when: formatTime(ctx, asked.at, "long") })}
           action={t("action.delete")}
           onConfirm={async () => {
-            await call(api.DELETE("/backups/{name}", { params: { path: { name: asked.name } } }));
+            await call(api.DELETE("/backups/{name}", { params: { path: { name: asked.name }, query: { server: asked.server } } }));
             toast(t("backup.deleted"));
             await qc.invalidateQueries({ queryKey: ["backups"] });
           }}

@@ -1,7 +1,7 @@
 // Trying the connections to a device without signing in to it: whether the network, rather than
 // a password or the machine's software, is why nothing is read from it.
 import { useMutation } from "@tanstack/react-query";
-import { api, ApiError, call, type S } from "../../api/client";
+import { api, call, collectsNothing, type S } from "../../api/client";
 import { useT } from "../../i18n";
 import { useProblemText } from "../../components/Bits";
 import { sourceNames } from "../../lib/ways";
@@ -25,9 +25,8 @@ export function Knock({ id }: { id: number }) {
           ))}
         </ul>
       )}
-      {/* 503 is a server that does not collect at all: how it is set, not a failure. */}
       {run.error &&
-        (run.error instanceof ApiError && run.error.status === 503 ? (
+        (collectsNothing(run.error) ? (
           <p className="text-ink-2">{t("devices.collect.off")}</p>
         ) : (
           <p className="text-bad">{problem(run.error)}</p>

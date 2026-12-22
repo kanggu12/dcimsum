@@ -84,6 +84,9 @@ function Tiles() {
   const nav = useNavigate();
   const { group } = useParams();
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  // The servers on one database, looked at again now and then as one that is gone tells nobody.
+  const servers = useQuery({ queryKey: ["servers"], queryFn: () => call(api.GET("/servers")), refetchInterval: 10_000 }).data?.items ?? [];
+  const several = servers.length > 1;
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();
     for (const s of settings.data?.items ?? []) m.set(groupOf(s.key), [...(m.get(groupOf(s.key)) ?? []), s]);
@@ -148,9 +151,10 @@ function Tiles() {
             </dl>
           </Link>
         ))}
+        {several && <Servers list={servers} />}
         <Link
           to="/import"
-          className={`panel flex flex-col px-5 pt-5 pb-[15px] transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + 1)}`}
+          className={`panel flex flex-col px-5 pt-5 pb-[15px] transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + (several ? 2 : 1))}`}
         >
           <div className="mb-3 flex items-center gap-3">
             <h2 className="flex-1">{t("settings.group.import")}</h2>
@@ -161,6 +165,40 @@ function Tiles() {
       </div>
       {open && <GroupSheet key={open[0]} group={open[0]} items={open[1]} version={d.version} onClose={() => nav("/settings")} />}
     </>
+  );
+}
+
+// Servers are those at work on the installation's database: which one leads, and which are gone.
+function Servers({ list }: { list: S["Server"][] }) {
+  const ctx = useT();
+  const { t } = ctx;
+  // Another version is worth a word, as in the middle of an upgrade; the same one is not.
+  const mixed = new Set(list.map((s) => s.version)).size > 1;
+  return (
+    <section className="panel flex flex-col px-5 pt-5 pb-[15px]">
+      {/* As tall as the heads of the other tiles, which have a button, so that the headings of a row
+          stand on one line. */}
+      <div className="mb-3 flex h-[26px] items-center gap-3">
+        <h2 className="flex-1">{t("settings.servers")}</h2>
+        <span className="text-ink-2">{t("settings.servers.count", { alive: list.filter((s) => s.alive).length, n: list.length })}</span>
+      </div>
+      <ul className="flex flex-col gap-1.5">
+        {list.map((s) => (
+          <li key={s.id} className="grid grid-cols-[1fr_auto] items-baseline gap-x-4" title={`${s.address}, ${t("settings.servers.version", { v: s.version })}`}>
+            <span className="flex min-w-0 items-baseline gap-2.5">
+              <span className={`dot ${!s.alive ? "dot-bad" : s.unreachable ? "dot-warn" : "dot-ok"} shrink-0`} aria-hidden="true" />
+              <span className="mono truncate">{s.name}</span>
+              {mixed && <span className="shrink-0 text-ink-3">{s.version}</span>}
+            </span>
+            <span className={`text-right whitespace-nowrap ${s.leads ? "font-medium" : "text-ink-2"}`}>
+              {!s.alive ? t("settings.servers.gone", { when: formatTime(ctx, s.seen_at) }) : t(`settings.servers.${s.leads ? "leads" : "works"}${s.unreachable ? ".away" : ""}`)}
+            </span>
+            {/* What there is to do about it stands under it: the address is the thing to put right. */}
+            {s.alive && s.unreachable && <span className="col-span-2 pl-[18px] text-ink-2 [overflow-wrap:anywhere]">{t("settings.servers.unreachable", { address: s.address })}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

@@ -5,7 +5,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { ArrowDown, ArrowUp, CircleQuestionMark, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ApiError, api, call, type S } from "../api/client";
+import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager, PowerMark, Status, useProblemText } from "../components/Bits";
 import { DeleteDevices } from "../components/DeleteDevices";
@@ -202,7 +202,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       // Its end is told wherever the person is by then, with the way to the job.
       watch({ job: r.job_id, to: `/jobs/${r.job_id}`, n: ids.length });
     },
-    onError: (e) => (e instanceof ApiError && e.status === 503 ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
+    onError: (e) => (collectsNothing(e) ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
   });
   const bulk = useMutation({
     mutationFn: (set: S["BulkSet"]) =>

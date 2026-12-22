@@ -92,7 +92,7 @@ export function useProblemText() {
   return (err: unknown): string => {
     if (!(err instanceof ApiError)) return t("error.internal");
     const key = `error.${err.code}`;
-    const text = t(key);
+    const text = t(key, err.problem.server);
     // A code without words of its own falls back to the server's English detail.
     return text === key ? err.problem.detail || t("error.internal") : text;
   };

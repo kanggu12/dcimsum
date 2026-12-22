@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, BellOff, ChevronLeft, ChevronRight, ClipboardList, Copy, FileImage, Image as ImageIcon, ImagePlus, ListChecks, Map as MapIcon, Pencil, Plus, Printer, QrCode, Redo2, RefreshCw, Search, Tag, Undo2, Weight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { ApiError, api, call, type S } from "../api/client";
+import { ApiError, api, call, collectsNothing, type S } from "../api/client";
 import { ErrorNote, Level, PageHead, PowerMark, lost, useProblemText } from "../components/Bits";
 import { DeviceForm } from "../components/DeviceForm";
 import { Elevation, Light, type Spot } from "../components/Elevation";
@@ -205,7 +205,7 @@ function RackView({ me }: { me: S["Me"] }) {
       // Its end is told wherever the person is by then, with the way to the job.
       watch({ job: r.job_id, to: `/jobs/${r.job_id}`, n: ids.length });
     },
-    onError: (e) => (e instanceof ApiError && e.status === 503 ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
+    onError: (e) => (collectsNothing(e) ? toast(t("devices.collect.off"), "info") : toast(problem(e), "bad")),
   });
   // The whole rack: what the schedule collects from. A planned device is not there yet, and one
   // that collection was turned off for is left alone.

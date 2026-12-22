@@ -17,7 +17,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { affects } from "../api/queries";
 import { at } from "./base";
 
-type Event = { type: "changed" | "job" | "resync"; entity?: string; id?: number; job?: unknown };
+type Event = { type: "changed" | "job" | "resync" | "ping"; entity?: string; id?: number; job?: unknown };
 
 // The shortest wait between two fetches of a kind of query while events keep coming, and how
 // many times its own cost it waits beyond that.
@@ -26,6 +26,12 @@ const COST_TIMES = 20;
 const GATHER = 250;
 // How long a hidden tab goes on listening: long enough to look at another one and come back.
 const LINGER = 5000;
+// How long after a stream that worked broke the next one is asked for.
+const SOON = 300;
+// How long a stream has to have been open for that.
+const STEADY = 3000;
+// How long a stream may say nothing: the server says every 25 seconds that it is there.
+const SILENT = 60_000;
 
 export function useLive(qc: QueryClient, enabled: boolean, onConnection: (up: boolean) => void) {
   useEffect(() => (enabled ? startLive(qc, onConnection) : undefined), [qc, enabled, onConnection]);
@@ -40,11 +46,17 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   let timerAt = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let wait = 1000;
+  // Whether a stream broke since the last time everything was fetched.
+  let again = false;
   // Whether this tab has stopped listening for being hidden, and the timer until it does.
   let asleep = false;
   let nap: ReturnType<typeof setTimeout> | undefined;
   // Whether a stream is open now: an answer about the last one that failed may come after it.
   let open = false;
+  // Since when the last stream works. Of several servers behind one address the others answer when one
+  // stops, and the next stream is to one of them: that is not worth a word. A stream that breaks as soon
+  // as it is open is.
+  let works = 0;
   // Whether the page is being left, or was put aside.
   let left = false;
   // The query keys to fetch again, by their text.
@@ -55,7 +67,11 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   const cost = new Map<string, number>();
   const last = new Map<string, number>();
   const started = new Map<string, number>();
+  // What each query took the last time. One that takes long once was held up, as by a server that is
+  // gone and that a load balancer still asked first, and says nothing of what it costs.
+  const took = new Map<string, number>();
   const unwatch = qc.getQueryCache().subscribe((e) => {
+    if (e.type === "removed") took.delete(e.query.queryHash);
     if (e.type !== "updated") return;
     const kind = String(e.query.queryKey[0]);
     if (e.action.type === "fetch") started.set(e.query.queryHash, performance.now());
@@ -63,8 +79,11 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       const t0 = started.get(e.query.queryHash);
       if (t0 === undefined) return;
       started.delete(e.query.queryHash);
+      const now = performance.now() - t0;
+      const least = Math.min(now, took.get(e.query.queryHash) ?? now);
+      took.set(e.query.queryHash, now);
       // The dearest query of a kind sets its pace; an old cost fades as cheaper fetches come.
-      cost.set(kind, Math.max(performance.now() - t0, 0.7 * (cost.get(kind) ?? 0)));
+      cost.set(kind, Math.max(least, 0.7 * (cost.get(kind) ?? 0)));
     }
   });
   const gap = (kind: string) => Math.max(MIN_GAP, COST_TIMES * (cost.get(kind) ?? 0));
@@ -116,17 +135,27 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   const add = (key: readonly unknown[]) => {
     if (qc.getQueryCache().find({ queryKey: key, exact: false })) pending.set(JSON.stringify(key), key);
   };
+  // Set anew with every word of a stream whose server says that it is there.
+  let silence: ReturnType<typeof setTimeout> | undefined;
+  let pinged = false;
   const connect = () => {
+    pinged = false;
     es = new EventSource(at("/api/v1/events"));
     es.onopen = () => {
       // After a gap, anything may have changed: fetch everything once.
-      if (wait > 1000 || asleep) {
+      if (again || asleep) {
+        // What was asked meanwhile took as long as the server was away.
+        cost.clear();
+        started.clear();
+        took.clear();
         all = true;
         asleep = false;
         schedule();
       }
+      again = false;
       wait = 1000;
       open = true;
+      works = Date.now();
       onConnection(true);
     };
     es.onmessage = (m) => {
@@ -136,6 +165,10 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       } catch {
         return;
       }
+      if (e.type === "ping") pinged = true;
+      clearTimeout(silence);
+      if (pinged) silence = setTimeout(() => es?.onerror?.(new Event("error")), SILENT);
+      if (e.type === "ping") return;
       if (e.type === "resync") all = true;
       else if (e.type === "job") {
         if (e.id) qc.setQueryData(["job", e.id], e.job);
@@ -159,10 +192,18 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       schedule();
     };
     es.onerror = () => {
+      clearTimeout(silence);
       es?.close();
       open = false;
       // A page being left loses its stream as well, and has nothing to ask or say.
       if (left) return;
+      again = true;
+      const lasted = works > 0 && Date.now() - works >= STEADY;
+      works = 0;
+      if (lasted) {
+        retry = setTimeout(connect, SOON);
+        return;
+      }
       // A stream fails the same way when the server is gone and when the person has signed out in
       // another tab. Asking who is signed in tells the two apart, and shows the sign-in page in
       // place of a notice about a server that is there.
@@ -182,6 +223,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
     if (hidden()) {
       nap = setTimeout(() => {
         asleep = true;
+        clearTimeout(silence);
         es?.close();
         es = null;
         clearTimeout(retry);
@@ -191,6 +233,7 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
   document.addEventListener("visibilitychange", seen);
   const leave = () => {
     left = true;
+    clearTimeout(silence);
     es?.close();
     es = null;
     clearTimeout(retry);

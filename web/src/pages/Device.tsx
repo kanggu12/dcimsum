@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
-import { ApiError, api, call, ifMatch, type S } from "../api/client";
+import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { ConsoleMenu } from "../components/console/Open";
 import { DeleteDevices } from "../components/DeleteDevices";
@@ -119,8 +119,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
       watch({ job: r.job_id, to: `/devices/${id}`, name: device.data?.name, n: 1 });
     },
     onError: (e) => {
-      // 503 is a server that does not collect at all; the page then says so where it matters.
-      if (e instanceof ApiError && e.status === 503) {
+      // The page then says so where it matters.
+      if (collectsNothing(e)) {
         setCollectOff(true);
         // Not a failure but how the server is set: said in the colour of advice.
         toast(t("devices.collect.off"), "info");
