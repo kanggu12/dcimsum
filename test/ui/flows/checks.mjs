@@ -45,7 +45,7 @@ export default async function (t) {
     const text = (await rows.allTextContents()).join(" | ");
     await t.check("drift: the finding of A08 is to settle, with the serial read", text.includes("A08") && text.includes("gpu05") && text.includes("Different") && text.includes("Read 7HX2K93"), text);
     const tabs = await page.getByRole("navigation", { name: "Drift" }).innerText();
-    await t.check("drift: the tab says how many checks have something to settle", /Rack checks\s*1/.test(tabs), tabs);
+    await t.check("drift: the tab says how many findings there are to settle", /Rack checks\s*1/.test(tabs), tabs);
     await t.check("drift: a viewer is offered nothing to settle", (await page.getByRole("button", { name: /Take the serial|Leave as is/ }).count()) === 0);
     await page.getByRole("radio", { name: "All checks" }).click();
     await t.check("drift: all checks, those that found nothing as clean", await waitFor(async () => (await page.locator("main tbody tr", { hasText: "Clean" }).count()) === 2), await page.locator("main tbody").innerText());
@@ -203,6 +203,11 @@ export default async function (t) {
     const diff = check.findings.find((i) => i.verdict === "different");
     const row = (name) => page.locator("main tbody tr", { hasText: name }).first();
     await row(diff.name).waitFor();
+    // The tab counts what the page under it counts, the findings: it counted the checks.
+    const head = await page.locator("main").innerText();
+    const left = Number(/(\d+) findings? to settle/.exec(head)?.[1]);
+    const tabs = await page.getByRole("navigation", { name: "Drift" }).innerText();
+    await t.check("settle: the tab has the number the page says", left > 1 && new RegExp(`Rack checks\\s*${left}(?!\\d)`).test(tabs), `${left}: ${tabs.replace(/\s+/g, " ")}`);
     await row(diff.name).getByRole("button", { name: "Take the serial" }).click();
     await t.check("settle: the serial read goes into the record", await waitFor(async () => (await api.get(`/devices/${diff.device_id}`)).recorded_serial === "SN-READ-1"));
     const missing = check.findings.find((i) => i.verdict === "missing");

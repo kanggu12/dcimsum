@@ -29,8 +29,9 @@ export function DriftTabs(props: { n?: number }) {
   const n = given ? props.n : first.data?.all.items;
   const twins = useDuplicates().data?.total;
   const odd = useOutliers().data?.total;
-  // The checks at the racks with a finding not settled yet: what that part still holds to do.
-  const unsettled = useQuery({ queryKey: ["rack-checks", "unsettled"], queryFn: () => call(api.GET("/rack-checks", { params: { query: { state: "done", unsettled: true, limit: 1 } } })) }).data?.total;
+  // What the checks at the racks found and is not settled yet, as the page of that part counts it: the
+  // number was of the checks, beside the findings of the others and over "4 to settle".
+  const unsettled = useQuery({ queryKey: ["rack-checks", "unsettled"], queryFn: () => call(api.GET("/rack-checks", { params: { query: { state: "done", unsettled: true, limit: 1 } } })) }).data?.open;
   const count = (v?: number) => (v ? <span className="text-xs text-ink-3">{v}</span> : null);
   return (
     <Tabs

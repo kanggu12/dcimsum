@@ -1,7 +1,7 @@
 // How long devices are looked after, as a person keeps it: the warranty and contract of a device in
 // its form, the days of its model kept once from its page, the devices whose warranty ends soon with
 // the months it ends in, and the spare parts of a room taken out into a device and counted again.
-import { device, place, user, waitFor } from "./lib.mjs";
+import { device, place, sleep, user, waitFor } from "./lib.mjs";
 
 // after is the day n days after a day, both written 2027-03-31.
 const after = (day, n) => {
@@ -24,7 +24,9 @@ export default async function (t) {
     await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Bought").fill("2025-07-14");
-    await sheet.getByLabel("Warranty until").fill(soon);
+    // As a cell of a sheet is pasted, with a space before it: the last figure was cut off.
+    await sheet.getByLabel("Warranty until").fill(` ${soon} `);
+    await t.check("life: a day pasted with spaces around it is that day", (await sheet.getByLabel("Warranty until").inputValue()) === soon, await sheet.getByLabel("Warranty until").inputValue());
     await sheet.getByLabel("Support contract").fill("Example Systems next business day");
     await sheet.getByLabel("Contract number").fill("ESC-25-0714");
     await sheet.getByRole("button", { name: "Save", exact: true }).click();
@@ -43,6 +45,15 @@ export default async function (t) {
     // A question of the page is an alert dialog; the sheets are dialogs.
     const dialog = page.getByRole("alertdialog");
     await t.check("life: the dialog says it is for both devices of the model", await waitFor(() => dialog.getByText("For all 2 devices of this model at once.").isVisible()));
+    // A day that is none is said at its field, and Escape does not throw typed days away unasked.
+    await dialog.getByLabel("Sold until").fill("2027-02-31");
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await t.check("life: a day that is none is said at its own field", await waitFor(async () => (await dialog.locator(".error-text").allInnerTexts()).join("|") === "Write a day as 2027-03-31.") && (await dialog.locator("[aria-invalid=true]").count()) === 1, await dialog.innerText());
+    await page.keyboard.press("Escape");
+    const stay = page.getByRole("button", { name: "Keep editing" });
+    await t.check("life: Escape asks before typed days are thrown away", await waitFor(() => stay.isVisible()));
+    await stay.click();
+    await dialog.getByLabel("Sold until").fill("");
     await dialog.getByLabel("Supported until").fill(after(today, -1));
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
     const models = async () => (await api.get("/device-models")).items.filter((m) => m.model === "EX-4400G" && m.end_of_support === after(today, -1));
@@ -65,6 +76,35 @@ export default async function (t) {
     const chart = page.getByRole("list", { name: "Warranties ending by month" });
     await t.check("life: the months the warranties end in are drawn over it", await waitFor(() => chart.isVisible()));
     await t.check("life: and one of them ends within the days", await waitFor(() => page.getByText("1 within 90 days").isVisible()));
+  });
+
+  await t.step("the same list on a phone, and the filters with a cluster", async () => {
+    const { page } = await t.open("vera", "/devices?warranty_within=90", { ctx: { viewport: { width: 360, height: 780 } } });
+    const row = page.locator("table tbody tr").first();
+    await row.waitFor();
+    // The day itself: "Warranty ends 202..." stood there.
+    await t.check("life: on a phone each device says the day whole", await waitFor(() => row.getByText(soon, { exact: true }).first().isVisible()), await row.innerText());
+    const years = page.getByRole("list", { name: "Warranties ending by month" }).locator("span.absolute:visible");
+    await years.first().waitFor();
+    const box = await page.getByRole("list", { name: "Warranties ending by month" }).evaluate((ol) => {
+      const all = [...ol.querySelectorAll("span.absolute")].filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect());
+      const months = ol.querySelector("li").getBoundingClientRect();
+      return { left: Math.min(...all.map((r) => r.left)) - months.left, apart: Math.min(99, ...all.slice(1).map((r, i) => r.left - all[i].right)) };
+    });
+    await t.check("life: on a phone the years stand under their months, apart", box.left >= -0.5 && box.apart >= 4, JSON.stringify(box));
+
+    // One line at 1280 px with every filter there can be: the last stood alone on a line of its own.
+    const site = (await api.get("/sites")).items[0];
+    const hall = await api.post("/rooms", { site_id: site.id, name: "Second hall", width_mm: 6000, depth_mm: 6000 });
+    const k8s = await api.post("/clusters", { name: "k8s", kind: "kubernetes", url: "https://192.0.2.1:6443", secret: "t", enabled: false, issues: false });
+    const { page: wide } = await t.open("vera", "/devices?warranty_within=90");
+    const fields = wide.locator("main [aria-haspopup=listbox]:visible");
+    await waitFor(async () => (await fields.count()) >= 7);
+    const at = await fields.evaluateAll((all) => all.map((x) => [Math.round(x.getBoundingClientRect().top), Math.round(x.getBoundingClientRect().width)]));
+    await t.check("life: at 1280 px the filters stand on one line", at.length === 7 && new Set(at.map(([y]) => y)).size === 1 && at.every(([, w]) => w < 320), JSON.stringify(at));
+    // The steps after this one have the one room.
+    await api.del(`/rooms/${hall.id}`, hall.version);
+    await api.del(`/clusters/${k8s.id}`, k8s.version);
   });
 
   await t.step("the devices of one month of the chart", async () => {
@@ -107,6 +147,52 @@ export default async function (t) {
     await t.check("life: the part is marked as fewer than the fewest", await waitFor(async () => (await row.locator(".dot-warn").count()) === 1));
     const log = await api.get("/audit?entity=spare");
     t.check("life: the audit log has the step", log.items.some((i) => i.action === "spare.take"), JSON.stringify(log.items.map((i) => i.action)));
+
+    // Where it went is read back at the part and at the machine: it was in the audit log alone, behind
+    // the opening of the entry.
+    const id = (await part()).id;
+    await api.post(`/spares/${id}/take`, { count: 1, device_id: gpu.id, note: "PSU 1 too" });
+    await row.click();
+    const moved = sheet.locator("section", { hasText: "Taken out and put back" });
+    await moved.waitFor();
+    const said = (await moved.innerText()).replace(/\n+/g, " | ");
+    await t.check("life: the part says who took how many, into which device and why", said.includes("Took out 1") && said.includes(gpu.name) && said.includes("PSU 1 too") && said.includes("0 left") && said.includes("Took out 2"), said);
+    await moved.getByRole("link", { name: gpu.name }).click();
+    await page.waitForURL(new RegExp(`/devices/${gpu.id}`));
+    await page.goto(`${t.base}/devices/${gpu.id}/history`);
+    const parts = page.locator("main section", { hasText: "Spare parts" }).last();
+    await parts.waitFor();
+    await t.check("life: the device says which parts went into it", /Power supply 1600 W/.test(await parts.innerText()) && /PSU 1 too/.test(await parts.innerText()), (await parts.innerText()).replace(/\n+/g, " | "));
+    await parts.getByRole("link", { name: "Power supply 1600 W" }).click();
+    await sheet.waitFor();
+    await t.check("life: a link to a part opens it, and the address does not keep it", !page.url().includes("part=") && (await sheet.getByLabel("Name", { exact: true }).inputValue()) === "Power supply 1600 W", page.url());
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "hidden" });
+
+    // A part is whole, and what someone else took meanwhile is said as it is now.
+    await api.post(`/spares/${id}/put`, { count: 3, device_id: null, note: "" });
+    await waitFor(async () => (await row.innerText()).includes("3"));
+    await row.getByRole("button", { name: "Take out" }).click();
+    await dialog.getByLabel("How many").fill("2.7");
+    await t.check("life: 2.7 parts are not taken for 2", (await dialog.locator(".error-text").innerText()) === "Enter a whole number from 1 to 3." && !(await dialog.getByRole("button", { name: "Take out" }).isEnabled()), await dialog.innerText());
+    // The live update of the other's step is held back, as on a phone in a cellar.
+    await dialog.getByLabel("How many").fill("2");
+    const spares = /\/api\/v1\/spares\?/;
+    await page.route(spares, (r) => r.abort());
+    await api.post(`/spares/${id}/take`, { count: 2, device_id: null, note: "" });
+    await sleep(700);
+    await page.unroute(spares);
+    if (await dialog.getByRole("button", { name: "Take out" }).isEnabled()) await dialog.getByRole("button", { name: "Take out" }).click();
+    await t.check("life: the refusal says how many there are now", await waitFor(async () => (await dialog.innerText()).includes("Only 1 kept.")), await dialog.innerText());
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+
+    // The word typed into the filter goes when the menu asks for the whole list.
+    await page.locator("main input.field").first().fill("power");
+    await page.waitForURL(/q=power/);
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Spare parts", exact: true }).click();
+    await t.check("life: the menu's own link empties the filter with the list", await waitFor(async () => !page.url().includes("q=") && (await page.locator("main input.field").first().inputValue()) === ""), page.url());
 
     // From the front page to the parts that run low.
     await page.goto(`${page.url().split("/spares")[0]}/`);

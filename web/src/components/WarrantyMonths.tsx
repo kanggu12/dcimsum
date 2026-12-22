@@ -91,14 +91,10 @@ export function WarrantyMonths({ data }: { data: S["Warranties"] }) {
                   have none of their own to cover it with. */}
               <span className="relative h-4 w-full text-xs text-ink-3">
                 {(i === 0 || m.month.endsWith("-01")) && (
-                  // On a phone the first month's year, with a January right after it, ends at the
-                  // edge between the two, and the January's begins there: so both are read, and the
-                  // year changes where they meet.
-                  <span
-                    className={`absolute whitespace-nowrap ${
-                      i === 0 && data.months[1]?.month.endsWith("-01") ? "right-0 sm:right-auto sm:left-1/2 sm:-translate-x-1/2" : "left-1/2 -translate-x-1/2 max-sm:left-0 max-sm:translate-x-0"
-                    }`}
-                  >
+                  // On a phone a year is wider than a column. A first month with a January right after
+                  // it goes without its own there: 12, then 1 with the next year under it. Both were
+                  // written, and ran together out of the columns.
+                  <span className={`absolute left-1/2 -translate-x-1/2 whitespace-nowrap max-sm:left-0 max-sm:translate-x-0 ${i === 0 && data.months[1]?.month.endsWith("-01") ? "max-sm:hidden" : ""}`}>
                     {m.month.slice(0, 4)}
                   </span>
                 )}

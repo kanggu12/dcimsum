@@ -1,5 +1,5 @@
-// How long devices are looked after: the spare parts of a room and the dialog that takes some out,
-// the devices whose warranty ends soon with the months they end in, a device's warranty, contract
+// How long devices are looked after: the spare parts of a room, the dialog that takes some out, where
+// they went at the part and at the device, and a search that finds one by its number; the devices whose warranty ends soon with the months they end in, a device's warranty, contract
 // and model's support on its page, and the dialog that keeps a model's days. The devices are their
 // own, in no rack, so that the racks of the other pictures stay as they are.
 const at = {};
@@ -26,7 +26,10 @@ export async function seed({ api, ids }) {
   await api("POST", "/device-models", { manufacturer: "Example Storage", model: "EX-S60", end_of_sale: after(today, -80), end_of_support: after(today, 1000) });
   await api("POST", "/device-models", { manufacturer: "Example Storage", model: "EX-S40", end_of_sale: "2023-12-31", end_of_support: after(today, -170) });
   const spare = (name, manufacturer, part_number, quantity, minimum, location) => api("POST", "/spares", { room_id: ids.hall, name, manufacturer, part_number, quantity, minimum, location, description: "" });
-  await spare("Power supply 1600 W", "Example Systems", "EPS-1600T", 4, 2, "Cabinet 1, shelf 2");
+  const psu = await spare("Power supply 1600 W", "Example Systems", "EPS-1600T", 7, 2, "Cabinet 1, shelf 2");
+  await api("POST", `/spares/${psu.id}/take`, { count: 1, device_id: st[0].id, note: "PSU 1 had no output" });
+  await api("POST", `/spares/${psu.id}/take`, { count: 3, device_id: null, note: "Sent to the second hall for its two new racks" });
+  await api("POST", `/spares/${psu.id}/put`, { count: 1, device_id: st[0].id, note: "The old one works after all" });
   await spare("Memory 64 GB DDR5", "Example Systems", "EM-64D5R", 12, 8, "Cabinet 1, shelf 1");
   at.low = (await spare("NVMe drive 3.84 TB", "Example Storage", "EN-3T84U2", 1, 4, "Cabinet 2")).id;
   await spare("QSFP28 100G SR4", "Example Optics", "EO-100SR4", 10, 6, "Cabinet 2, box 3");
@@ -46,6 +49,21 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByRole("alertdialog").waitFor();
   await shot("life-put");
   await page.keyboard.press("Escape");
+  // Where the parts went, at the foot of the part's sheet and in the device's history.
+  await page.locator("table tbody tr", { hasText: "Power supply 1600 W" }).click();
+  await page.locator("aside[role=dialog]").getByText(L("Taken out and put back", "입출고 이력")).scrollIntoViewIfNeeded();
+  await shot("life-moves");
+  await page.keyboard.press("Escape");
+  await page.locator("aside[role=dialog]").waitFor({ state: "detached" });
+  await page.keyboard.press("/");
+  await page.keyboard.type("ep");
+  await page.locator("[data-found=spare]").first().waitFor();
+  await shot("life-search");
+  await page.keyboard.press("Escape");
+  await page.goto(`${base}/devices/${at.st01}/history`);
+  await page.locator("main section", { hasText: "Power supply 1600 W" }).first().waitFor();
+  await page.mouse.move(1, 1);
+  await shot("life-history", true);
 
   await page.goto(`${base}/devices?warranty_within=90&sort=warranty`);
   await page.locator("table tbody tr td").first().waitFor();

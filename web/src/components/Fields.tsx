@@ -358,13 +358,14 @@ export function DateField({ id, value, onChange, disabled, invalid }: { id?: str
         className="field mono pr-9"
         inputMode="numeric"
         placeholder="YYYY-MM-DD"
-        maxLength={10}
+        // Longer than a day: one pasted from a sheet with a space before it lost its last figure.
+        maxLength={40}
         autoComplete="off"
         spellCheck={false}
         value={value}
         disabled={disabled}
         aria-invalid={invalid}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange(e.target.value.trim())}
       />
       {/* The calendar is that of a day field out of sight, under the sign: what is picked in it is
           written in the field. Only a whole day is handed to it. */}

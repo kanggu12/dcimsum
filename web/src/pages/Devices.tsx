@@ -338,7 +338,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       // As wide as the others while nothing is chosen, and wider once a choice is: the longest,
       // "Warranty ends in Feb 2027", was cut to "Warranty ends in Fe…", which left out the month
       // the list is of, and a wide field with nothing in it stood out of the row.
-      width: show ? "xl:flex-[2_1_240px]" : "xl:flex-[1_1_140px]",
+      width: show ? "xl:flex-[2_1_228px]" : "xl:flex-[1_1_140px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -424,7 +424,9 @@ export function Devices({ me }: { me: S["Me"] }) {
           has a row and the filters the next, in columns of one width, and a wide window has
           all in one row: left to break where they would, one filter had a row to itself. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 xl:flex-[2_1_220px]">
+        {/* With a cluster there are seven filters: they and the search are 1200 px together, a line
+            at 1280 with a scroll bar. */}
+        <div className="relative min-w-0 flex-1 xl:flex-[2_1_190px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           {/* The placeholder names what is searched; the icon says it is a search. With the
               verb it did not fit beside the filters button on a phone. */}
@@ -592,7 +594,14 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                         </span>
                         {/* On a phone under the name, where there is no column for it. */}
-                        <Wrong d={d} first={issue} className="max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden" />
+                        {/* While the list is about warranties it is the day, which has no column there: the
+                            fault's words took its place, and were cut before it. */}
+                        {life && (
+                          <span className="block pl-[18px] text-xs sm:hidden">
+                            <LifeDay day={/support/.test(show || sort) ? d.end_of_support : d.warranty_ends} warn={false} />
+                          </span>
+                        )}
+                        <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       <td className="hidden md:table-cell">
                         <Wrong d={d} first={issue} className="max-w-[180px] 2xl:max-w-[260px]" />

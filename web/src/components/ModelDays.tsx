@@ -3,11 +3,13 @@
 // devices are recorded with them, in any case.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, call, ifMatch, type S } from "../api/client";
+import { api, ApiError, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { ErrorNote } from "./Bits";
+import { useFieldText } from "./EditSheet";
 import { DateField, Field } from "./Fields";
 import { Dialog, useToast } from "./Layer";
+import { useUnsaved } from "./Unsaved";
 
 // What a page that shows a model's days reads again once they change.
 const touched = ["device-models", "devices", "device", "issues", "overview", "warranties"];
@@ -48,15 +50,19 @@ export function ModelDays({ maker, model, onClose }: { maker: string; model: str
       setBusy(false);
     }
   };
+  // A day that is none is said at its field, in the device form's words.
+  const { fe, stray } = useFieldText(err instanceof ApiError ? err : null, () => t("life.error.day"));
+  const atFields = err instanceof ApiError && (err.problem.fields?.length ?? 0) > 0 && stray().length === 0;
   const changed = saleNow !== (kept?.end_of_sale ?? "") || supportNow !== (kept?.end_of_support ?? "");
+  const { hold, close, question } = useUnsaved(changed, busy, onClose);
   return (
     <Dialog
       title={t("life.model.title", { model: name })}
       onClose={onClose}
-      hold={() => busy}
+      hold={hold}
       actions={
         <>
-          <button className="btn" onClick={onClose} disabled={busy}>
+          <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" onClick={save} disabled={busy || !models.data || !changed}>
@@ -65,20 +71,21 @@ export function ModelDays({ maker, model, onClose }: { maker: string; model: str
         </>
       }
     >
-      {(err != null || (models.error && !models.data)) && (
+      {((err != null && !atFields) || (models.error && !models.data)) && (
         <div className="mb-4">
           <ErrorNote error={err ?? models.error} retry={err == null ? () => models.refetch() : undefined} />
         </div>
       )}
       <p className="mb-4">{t("life.model.all", { n: kept?.devices ?? 0 })}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-4">
-        <Field label={t("life.end_of_sale")} optional>
-          {(id) => <DateField id={id} value={saleNow} onChange={(v) => setSale(v.trim())} disabled={!models.data} />}
+        <Field label={t("life.end_of_sale")} optional error={fe("end_of_sale")}>
+          {(id) => <DateField id={id} value={saleNow} onChange={setSale} disabled={!models.data} invalid={!!fe("end_of_sale")} />}
         </Field>
-        <Field label={t("life.end_of_support")} optional hint={t("life.end_of_support.hint")}>
-          {(id) => <DateField id={id} value={supportNow} onChange={(v) => setSupport(v.trim())} disabled={!models.data} />}
+        <Field label={t("life.end_of_support")} optional hint={t("life.end_of_support.hint")} error={fe("end_of_support")}>
+          {(id) => <DateField id={id} value={supportNow} onChange={setSupport} disabled={!models.data} invalid={!!fe("end_of_support")} />}
         </Field>
       </div>
+      {question}
     </Dialog>
   );
 }
