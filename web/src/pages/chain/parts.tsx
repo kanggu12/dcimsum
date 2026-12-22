@@ -5,10 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
-import { ErrorNote } from "../../components/Bits";
+import { ErrorNote, ProblemLine } from "../../components/Bits";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { kwText } from "../../lib/facts";
+import { kwTenths } from "../../lib/facts";
 
 export type Node = S["PowerNode"];
 export type Level = Node["level"];
@@ -102,15 +102,49 @@ export function Carry({ load, rated, worst }: { load: number; rated: number; wor
   );
 }
 
-// LoadWords is a load in words: so much of its rating, and the share in its colour.
-export function LoadWords({ load, rated }: { load: number; rated: number | null | undefined }) {
+// useLoadText is a load in words, so much of its rating, each with one digit after the point.
+export function useLoadText() {
   const { t, locale } = useT();
+  return (load: number, rated: number | null | undefined) =>
+    rated ? t("chain.load", { now: kwTenths(locale, load), rated: kwTenths(locale, rated) }) : t("chain.load.alone", { now: kwTenths(locale, load) });
+}
+
+// Share is a load's share of its rating in its colour, or nothing without a rating.
+export function Share({ load, rated }: { load: number; rated: number | null | undefined }) {
   const pct = share(load, rated);
+  return pct == null ? null : <span className={`tabular-nums ${tone(pct) || "text-ink-2"}`}>{pct}%</span>;
+}
+
+// LoadWords is a load in words and its share, on one line where no column holds them: under a
+// name on a phone, and in the facts of a PDU.
+export function LoadWords({ load, rated }: { load: number; rated: number | null | undefined }) {
+  const text = useLoadText();
   return (
     <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
-      <span>{rated ? t("chain.load", { now: kwText(locale, load), rated: kwText(locale, rated) }) : t("chain.load.alone", { now: kwText(locale, load) })}</span>
-      {pct != null && <span className={`w-11 text-right ${tone(pct) || "text-ink-2"}`}>{pct}%</span>}
+      <span>{text(load, rated)}</span>
+      <Share load={load} rated={rated} />
     </span>
+  );
+}
+
+// LoadCells are a load in the three cells of a column of loads: the bar, the load against its
+// rating and the share, each a cell of its own, the figures at the right, so that the shares of
+// every row stand in one column however wide the words before them are. note goes under the load,
+// for what a hover would otherwise be the only way to read.
+export function LoadCells({ load, rated, worst, className, title, note, none, unread }: { load: number | null; rated: number | null | undefined; worst?: number | null; className: string; title?: string; note?: string; none?: string; unread?: string }) {
+  const { t } = useT();
+  const text = useLoadText();
+  return (
+    <>
+      <td className={className} title={title}>
+        <span className="block w-[120px]">{rated ? <Carry load={load ?? 0} rated={rated} worst={worst} /> : <span className="text-xs text-ink-3">{none ?? t("chain.rated.none")}</span>}</span>
+      </td>
+      <td className={`${className} text-right tabular-nums ${note ? "py-1.5" : ""}`} title={title}>
+        {load == null ? <span className="text-ink-3">{unread}</span> : text(load, rated)}
+        {note && <span className="block text-xs text-ink-3">{note}</span>}
+      </td>
+      <td className={`${className} text-right`}>{load != null && <Share load={load} rated={rated} />}</td>
+    </>
   );
 }
 
@@ -121,7 +155,7 @@ export function WorstWords({ node: n }: { node: Node }) {
   const pct = share(n.worst_w, n.rated_w);
   return (
     <span className={tone(pct) || "text-ink-2"}>
-      {pct != null ? t("chain.worst", { pct, part: n.worst_if.name }) : t("chain.worst.kw", { kw: kwText(locale, n.worst_w), part: n.worst_if.name })}
+      {pct != null ? t("chain.worst", { pct, part: n.worst_if.name }) : t("chain.worst.kw", { kw: kwTenths(locale, n.worst_w), part: n.worst_if.name })}
     </span>
   );
 }
@@ -203,7 +237,8 @@ export function PDUWay({ device }: { device: S["Device"] }) {
   return (
     <>
       <dt className="text-ink-3">{t("chain.on.circuit")}</dt>
-      <dd>{!q.data ? <SkText w={160} /> : me ? <WayWords nodes={nodes} pdu={me} /> : <span className="text-ink-3">{t("chain.on.none")}</span>}</dd>
+      {/* A chain that cannot be read says so, where a skeleton would wait for it for ever. */}
+      <dd>{q.error && !q.data ? <ProblemLine error={q.error} /> : !q.data ? <SkText w={160} /> : me ? <WayWords nodes={nodes} pdu={me} /> : <span className="text-ink-3">{t("chain.on.none")}</span>}</dd>
     </>
   );
 }
@@ -218,6 +253,8 @@ export function Feeds({ device }: { device: S["Device"] }) {
   const q = useQuery({ queryKey: ["feeds", device.id], queryFn: () => call(api.GET("/devices/{id}/feeds", { params: { path: { id: device.id } } })) });
   const chain = useChain(0, device.rack_id ?? 0, feeder);
   const ready = !!q.data && (!feeder || !!chain.data);
+  // What could not be read of the two, the cords first: either stops the pane.
+  const failed = q.error && !q.data ? q : feeder && chain.error && !chain.data ? chain : null;
   useEffect(() => {
     if (ready && hash === "#feeds") box.current?.scrollIntoView({ block: "start" });
   }, [ready, hash]);
@@ -230,9 +267,9 @@ export function Feeds({ device }: { device: S["Device"] }) {
       <div className="pane-head">
         <h2>{t("chain.feeds")}</h2>
       </div>
-      {q.error && !q.data ? (
+      {failed ? (
         <div className="px-5 pb-4">
-          <ErrorNote error={q.error} retry={() => q.refetch()} />
+          <ErrorNote error={failed.error} retry={() => failed.refetch()} />
         </div>
       ) : !ready ? (
         <div className="flex flex-col gap-2.5 px-5 pb-4">

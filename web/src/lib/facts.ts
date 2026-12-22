@@ -103,6 +103,11 @@ export function numberText(locale: Locale, n: number, digits = 2): string {
 // with two.
 export const kwText = (locale: Locale, watts: number): string => numberText(locale, watts / 1000, Math.abs(watts) < 1000 ? 2 : 1);
 
+// kwTenths writes watts in kilowatts always with one digit after the point, for loads that stand
+// in a column: "3" beside "2.9" and "15.9" did not end in one line.
+export const kwTenths = (locale: Locale, watts: number): string =>
+  new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(watts / 1000);
+
 // duration writes seconds as the two largest units: "12 d 4 h", "3 min 20 s". Below a second it
 // is milliseconds, for a clock's offset.
 export function duration(locale: Locale, seconds: number): string {

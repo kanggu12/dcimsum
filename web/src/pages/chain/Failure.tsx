@@ -3,25 +3,38 @@
 // server room drawn with what happens to each.
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Segmented } from "../../components/Fields";
 import { SkText, Sk } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { kwText } from "../../lib/facts";
+import { kwTenths, kwText } from "../../lib/facts";
 import { Floor } from "../plan/FirstRoom";
-import { Carry, share, tone, type Level } from "./parts";
+import { Carry, Share, share, type Level } from "./parts";
 
 export function Failure({ level, id, name, onClose }: { level: Level; id: number; name: string; onClose: () => void }) {
   const { t } = useT();
   const q = useQuery({ queryKey: ["power-failure", level, id], queryFn: () => call(api.GET("/power/failure", { params: { query: { level, id } } })) });
   const f = q.data;
+  const box = useRef<HTMLElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  // Each part asked of brings the panel into sight, its heading taking the keyboard: it stands over
+  // the tree, and asked from a row far down or on a phone it came out of sight of the button, which
+  // looked as if it had done nothing.
+  useEffect(() => {
+    head.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [level, id]);
   return (
-    <section className="panel mb-4 overflow-hidden" aria-label={t("chain.fail.title", { name })}>
+    // Clipped, not hidden: a box that hides what overflows it holds the plan beside the lists from
+    // staying in sight as they scroll.
+    <section ref={box} className="panel mb-4 scroll-mt-16 overflow-clip" aria-label={t("chain.fail.title", { name })}>
       <div className="pane-head">
-        <h2 className="min-w-0 [overflow-wrap:anywhere]">{t("chain.fail.title", { name: `${t(`chain.level.${level}`)} ${name}` })}</h2>
+        <h2 ref={head} tabIndex={-1} className="min-w-0 outline-none [overflow-wrap:anywhere]">
+          {t("chain.fail.title", { name: `${t(`chain.level.${level}`)} ${name}` })}
+        </h2>
         {f && <span className="text-ink-2">{t("chain.fail.sum", { dark: f.dark.length, one: f.one_way.length })}</span>}
         <button className="btn btn-sm btn-icon ml-auto" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
           <X size={14} />
@@ -110,21 +123,25 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
               <th>{t("chain.col.name")}</th>
               <th className="text-right">{t("chain.fail.now")}</th>
               <th className="text-right">{t("chain.fail.after")}</th>
+              {/* The share after, in a column of its own: after the load it stood at a new place on each row. */}
+              <th />
               <th className="hidden w-[30%] sm:table-cell" />
             </tr>
           </thead>
           <tbody>
             {loads.map((l) => {
               const pct = share(l.after_w, l.rated_w);
+              const over = pct != null && pct > 100;
               return (
                 <tr key={`${l.level}:${l.id}`}>
                   <td>
                     <span className="text-ink-3">{t(`chain.level.${l.level ?? "pdu"}`)}</span> {l.name}
                   </td>
-                  <td className="text-right tabular-nums text-ink-2">{kwText(locale, l.before_w)} kW</td>
-                  <td className={`text-right tabular-nums ${tone(pct)}`}>
-                    {kwText(locale, l.after_w)} kW{pct != null && <span className="ml-2">{pct}%</span>}
-                    {pct != null && pct > 100 && <span className="sr-only"> {t("chain.fail.over")}</span>}
+                  <td className="text-right tabular-nums text-ink-2">{kwTenths(locale, l.before_w)} kW</td>
+                  <td className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{kwTenths(locale, l.after_w)} kW</td>
+                  <td className="text-right">
+                    <Share load={l.after_w} rated={l.rated_w} />
+                    {over && <span className="sr-only"> {t("chain.fail.over")}</span>}
                   </td>
                   <td className="hidden sm:table-cell">{l.rated_w ? <Carry load={l.after_w} rated={l.rated_w} /> : <span className="text-ink-3">{t("chain.rated.none")}</span>}</td>
                 </tr>
@@ -153,31 +170,37 @@ function Rooms({ failure: f }: { failure: S["PowerFailure"] }) {
   const racks = useQuery({ queryKey: ["racks", { room_id: roomId }], queryFn: () => call(api.GET("/racks", { params: { query: { room_id: roomId } } })) });
   const objects = useQuery({ queryKey: ["room-objects", roomId], queryFn: () => call(api.GET("/room-objects", { params: { query: { room_id: roomId } } })) });
   const marks = useMemo(() => new Map(f.racks.map((r) => [r.rack_id, r.dark > 0 ? ("dark" as const) : ("one_way" as const)])), [f.racks]);
+  // Any of the three that cannot be read stops the drawing, where its skeleton waited for ever.
+  const failed = [racks, objects, rooms].find((x) => x.error && !x.data);
   return (
-    <div className="flex min-w-0 flex-col gap-3 border-t border-line bg-[var(--desk)] px-5 py-4 lg:border-t-0 lg:border-l">
-      {ids.length > 1 && rooms.data && (
-        <Segmented<string> label={t("chain.room")} value={String(roomId)} onChange={(v) => setPicked(Number(v))} options={ids.map((id) => ({ value: String(id), label: rooms.data.items.find((r) => r.id === id)?.name ?? String(id) }))} />
-      )}
-      {racks.error && !racks.data ? (
-        <ErrorNote error={racks.error} retry={() => racks.refetch()} />
-      ) : room && racks.data && objects.data ? (
-        <>
-          <Floor room={room} racks={racks.data.items} objects={objects.data.items} height="min(300px, 60vw)" marks={marks} />
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
-            {ids.length === 1 && <span className="text-ink">{room.name}</span>}
-            <span className="flex items-center gap-2">
-              <Swatch dark />
-              {t("chain.fail.legend.dark")}
-            </span>
-            <span className="flex items-center gap-2">
-              <Swatch />
-              {t("chain.fail.legend.one_way")}
-            </span>
-          </div>
-        </>
-      ) : (
-        <Sk h={240} />
-      )}
+    <div className="min-w-0 border-t border-line bg-[var(--desk)] px-5 py-4 lg:border-t-0 lg:border-l">
+      {/* Beside a long list the plan stays in sight as the page scrolls: at the top of its half it
+          left the rest of the column empty. */}
+      <div className="flex flex-col gap-3 lg:sticky lg:top-16">
+        {ids.length > 1 && rooms.data && (
+          <Segmented<string> label={t("chain.room")} value={String(roomId)} onChange={(v) => setPicked(Number(v))} options={ids.map((id) => ({ value: String(id), label: rooms.data.items.find((r) => r.id === id)?.name ?? String(id) }))} />
+        )}
+        {failed ? (
+          <ErrorNote error={failed.error} retry={() => failed.refetch()} />
+        ) : room && racks.data && objects.data ? (
+          <>
+            <Floor room={room} racks={racks.data.items} objects={objects.data.items} height="min(300px, 60vw)" marks={marks} />
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
+              {ids.length === 1 && <span className="text-ink">{room.name}</span>}
+              <span className="flex items-center gap-2">
+                <Swatch dark />
+                {t("chain.fail.legend.dark")}
+              </span>
+              <span className="flex items-center gap-2">
+                <Swatch />
+                {t("chain.fail.legend.one_way")}
+              </span>
+            </div>
+          </>
+        ) : (
+          <Sk h={240} />
+        )}
+      </div>
     </div>
   );
 }
