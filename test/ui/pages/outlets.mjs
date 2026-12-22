@@ -124,14 +124,14 @@ export async function run({ page: other, theme, locale, shot }) {
     await dialog.locator(ready).first().waitFor();
     return dialog;
   };
-  await outlet("cn004", ko ? "켜기" : "Switch on", "button.btn-primary:not([disabled])");
+  await outlet("cn004", ko ? "켜기" : "Turn on", "button.btn-primary:not([disabled])");
   await take("outlets-switch");
   await page.keyboard.press("Escape");
   // Off, for a node kept on by its other power cable, and for one whose only cable it is.
-  await outlet("cn001", ko ? "끄기" : "Switch off", "ul li >> nth=1");
+  await outlet("cn001", ko ? "끄기" : "Turn off", "ul li >> nth=1");
   await take("outlets-kept");
   await page.keyboard.press("Escape");
-  await outlet("cn003", ko ? "끄기" : "Switch off", "[role=radiogroup]");
+  await outlet("cn003", ko ? "끄기" : "Turn off", "[role=radiogroup]");
   await take("outlets-cut");
   await page.keyboard.press("Escape");
 

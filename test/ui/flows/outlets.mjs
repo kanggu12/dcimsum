@@ -25,7 +25,8 @@ export default async function (t) {
 
   const menu = (page) => page.getByRole("button", { name: "Power", exact: true });
   const last = async (name) => (await api.get(`/power/actions?device_id=${id(name)}&limit=1`)).items[0];
-  const ended = (name) => waitFor(async () => !!(await last(name))?.finished_at, 60000);
+  // An order to a node with work on it waits for the work to end first, some 30 seconds more.
+  const ended = (name, ms = 60000) => waitFor(async () => !!(await last(name))?.finished_at, ms);
   const outlets = async (name) => (await api.post("/power/outlets", { device_ids: [id(name)] })).items;
 
   await t.step("a switch with no BMC", async () => {
@@ -63,10 +64,10 @@ export default async function (t) {
     await row.waitFor({ timeout: 20000 });
     await t.check("pdu: the outlet is said to be off", /Off/.test(await row.innerText()), await row.innerText());
     await t.check("pdu: the strip marks the outlet off, in words as well", await page.getByRole("link", { name: `Outlet ${cord.outlet}: leaf-a01, off`, exact: true }).isVisible());
-    await row.getByRole("button", { name: "Switch outlet" }).click();
+    await row.getByRole("button", { name: "Power of outlet" }).click();
     const offered = await page.getByRole("menuitem").allInnerTexts();
     await t.check("pdu: an outlet that is off is offered only to be switched on", offered.length === 1, offered.join("|"));
-    await page.getByRole("menuitem", { name: "Switch on", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Turn on", exact: true }).click();
     const ask = page.getByRole("alertdialog");
     await t.check("pdu: the window says what gets power again", await ask.getByText("leaf-a01 gets power from this outlet again.").isVisible());
     await ask.getByRole("button", { name: "Turn on" }).click();
@@ -97,7 +98,7 @@ export default async function (t) {
     await t.check("server: both of its outlets are named", (said.match(/outlet \d+/g) ?? []).length === 2, said.replaceAll("\n", " "));
     await ask.locator("input.mono").fill("cn003");
     await ask.getByRole("button", { name: "Force restart" }).click();
-    await t.check("server: the order ends", await ended("cn003"));
+    await t.check("server: the order ends", await ended("cn003", 120000));
     const a = await last("cn003");
     await t.check("server: off and on again through both outlets", a.state === "confirmed" && a.via === "outlets", JSON.stringify(a));
     const steps = (await api.get(`/power/steps?power_action_id=${a.id}`)).items.filter((s) => s.step === "outlet_cycle" && s.state === "done");
@@ -114,8 +115,8 @@ export default async function (t) {
     const switchOff = async (page, name) => {
       const row = page.locator("main tr", { has: page.getByRole("link", { name, exact: true }) });
       await row.waitFor({ timeout: 20000 });
-      await row.getByRole("button", { name: "Switch outlet" }).click();
-      await page.getByRole("menuitem", { name: "Switch off", exact: true }).click();
+      await row.getByRole("button", { name: "Power of outlet" }).click();
+      await page.getByRole("menuitem", { name: "Turn off", exact: true }).click();
       const ask = page.getByRole("alertdialog");
       await ask.getByText("In the clusters").waitFor();
       return ask;
@@ -141,7 +142,7 @@ export default async function (t) {
     await ask.getByLabel("Minutes to wait for the nodes to empty").fill("2");
     await ask.locator("input.mono").fill("cn005");
     const sent = page.waitForRequest((q) => q.url().endsWith("/api/v1/power") && q.method() === "POST");
-    await ask.getByRole("button", { name: "Switch off" }).click();
+    await ask.getByRole("button", { name: "Turn off" }).click();
     const body = JSON.parse((await sent).postData());
     await t.check("cluster: the order goes to the device through its outlets, with the drain", body.device_ids.join() === String(id("cn005")) && body.via === "outlets" && body.drain === true && body.drain_wait_min === 2 && body.action === "force_off", JSON.stringify(body));
     const done = await waitFor(async () => (await last("cn005"))?.finished_at, 120000);
