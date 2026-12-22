@@ -3,7 +3,7 @@
 // when its sheet opens, so that its version is the one saved against.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, ProblemLine } from "../../components/Bits";
@@ -228,11 +228,17 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
   const only = rooms.data?.items.length === 1 ? rooms.data.items[0]!.id : undefined;
   // So is the one source there is, for a new panel, until another or none is picked: left empty
   // without a look, the panel and its circuits were fed by nothing.
-  const [fed, setFed] = useState(!!panel || source !== undefined);
-  const lone = !fed && sources.data?.items.length === 1 ? sources.data.items[0]!.id : undefined;
-  const start = useMemo(() => panelShape(panel, source ?? lone, room || only), [panel, source, lone, room, only]);
+  // Settled once, as the sources come: one that is added while the form is open does not empty it.
+  const [lone, setLone] = useState<number | null>();
+  const start = useMemo(() => panelShape(panel, source ?? lone ?? undefined, room || only), [panel, source, lone, room, only]);
   const [f, setF] = useState(start);
-  const sourceId = f.source_id ?? lone ?? null;
+  const known = sources.data?.items;
+  useEffect(() => {
+    if (panel || source !== undefined || lone !== undefined || !known) return;
+    const one = known.length === 1 ? known[0]!.id : null;
+    setLone(one);
+    if (one) setF((x) => ({ ...x, source_id: x.source_id ?? one }));
+  }, [panel, source, lone, known]);
   const [deleting, setDeleting] = useState(false);
   const set = (v: Partial<PanelForm>) => setF((x) => ({ ...x, ...v }));
   const roomId = f.room_id ?? only ?? null;
@@ -240,7 +246,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
     version: panel?.version,
     form: { start, value: f, set: setF, from: (p: S["PowerPanel"]) => panelShape(p) },
     run: (version, f) => {
-      const body: S["PowerPanelInput"] = { room_id: f.room_id ?? only ?? 0, source_id: sourceId, name: f.name.trim(), volts: volts(f.volts).value, amps: mainAmps(f.amps).value, phases: f.phases as 1 | 3, description: f.description.trim() };
+      const body: S["PowerPanelInput"] = { room_id: f.room_id ?? only ?? 0, source_id: f.source_id, name: f.name.trim(), volts: volts(f.volts).value, amps: mainAmps(f.amps).value, phases: f.phases as 1 | 3, description: f.description.trim() };
       return panel ? call(api.PUT("/power/panels/{id}", { params: { path: { id: panel.id } }, body, headers: ifMatch(version) })) : call(api.POST("/power/panels", { body }));
     },
     done: (p) => {
@@ -260,7 +266,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
       onClose={onClose}
       still={still}
       // The one room and the one source are filled in when they come, and are no change of the person's.
-      dirty={JSON.stringify({ ...f, room_id: roomId, source_id: sourceId }) !== JSON.stringify(start)}
+      dirty={JSON.stringify({ ...f, room_id: roomId }) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.name.trim() && roomId != null && !volts(f.volts).wrong && !mainAmps(f.amps).wrong}
       creating={!panel}
@@ -274,7 +280,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
           {(id) => <Combo id={id} value={roomId} onChange={(room_id) => set({ room_id })} options={roomOptions} invalid={!!state.fe("room_id")} />}
         </Field>
         <Field label={t("chain.form.source")} error={state.fe("source_id")}>
-          {(id) => <Combo id={id} value={sourceId} onChange={(source_id) => (setFed(true), set({ source_id }))} options={sourceOptions} invalid={!!state.fe("source_id")} />}
+          {(id) => <Combo id={id} value={f.source_id} onChange={(source_id) => set({ source_id })} options={sourceOptions} invalid={!!state.fe("source_id")} />}
         </Field>
         <NumberField label={t("chain.form.volts")} value={f.volts} onChange={(volts) => set({ volts })} max={1000} optional placeholder="400" error={state.fe("volts")} />
         <NumberField label={t("chain.form.amps")} value={f.amps} onChange={(amps) => set({ amps })} max={10000} optional placeholder="160" error={state.fe("amps")} />

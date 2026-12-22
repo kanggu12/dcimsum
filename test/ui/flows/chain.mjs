@@ -43,6 +43,17 @@ export default async function (t) {
     const sources = await api.get("/power/sources");
     await t.check("chain: a source made on the page is stored with its side and rating in watts", sources.items.length === 1 && sources.items[0].side === "A" && sources.items[0].rated_w === 20000, JSON.stringify(sources.items));
 
+    // With one source, a new panel is fed by it unless someone says otherwise, and that is no change
+    // to be asked about.
+    await page.getByRole("button", { name: "Add panel" }).first().click();
+    s = sheet(page);
+    const fed = s.getByLabel("Fed by");
+    await t.check("chain: the one source there is feeds a new panel", await waitFor(async () => (await fed.innerText()).includes("UPS-A"), 6000), await fed.innerText());
+    await fed.click();
+    await page.getByRole("option", { name: /UPS-A/ }).first().click();
+    await page.keyboard.press("Escape");
+    await t.check("chain: picked once more it is no change to be asked about", await waitFor(async () => (await s.count()) === 0, 4000));
+
     await row(page, "UPS-A").getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Add a panel fed by UPS-A" }).click();
     s = sheet(page);
@@ -122,6 +133,25 @@ export default async function (t) {
     await t.check("chain: a viewer has no button to change the chain", (await page.getByRole("button", { name: /Add source|Add panel|More/ }).count()) === 0);
     await row(page, "B-1").getByRole("button", { name: "What if B-1 fails" }).click();
     await t.check("chain: a viewer asks what a failure does", await waitFor(() => page.getByText("0 go dark, 1 down to one feed").isVisible()));
+  });
+
+  await t.step("a panel that someone else changes meanwhile", async () => {
+    const feeds = (await api.get("/power/sources")).items;
+    const [a, b] = ["UPS-A", "UPS-B"].map((n) => feeds.find((x) => x.name === n));
+    const panel = (await api.get("/power/panels")).items.find((x) => x.name === "PP-A");
+    await page.goto(`${t.base}/power`);
+    await row(page, "PP-A").getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Edit PP-A" }).click();
+    const s = sheet(page);
+    await s.getByLabel(/^Description/).fill("mine");
+    const body = (x) => ({ room_id: x.room_id, source_id: x.source_id, name: x.name, volts: x.volts, amps: x.amps, phases: x.phases, description: x.description });
+    await api.put(`/power/panels/${panel.id}`, { ...body(panel), source_id: b.id }, panel.version);
+    await s.getByRole("button", { name: "Save" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Keep my changes" }).click();
+    await s.waitFor({ state: "detached" });
+    const now = await api.get(`/power/panels/${panel.id}`);
+    await t.check("chain: the source someone else gave a panel stays when another keeps their description", now.source_id === b.id && now.description === "mine", JSON.stringify(now));
+    await api.put(`/power/panels/${panel.id}`, { ...body(now), source_id: a.id }, now.version);
   });
 
   await t.step("a circuit deleted", async () => {
