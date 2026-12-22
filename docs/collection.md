@@ -117,7 +117,8 @@ dcimsum check cn001
 dcimsum collect cn001
 ```
 
-From then on each device is read every 5 minutes for how it is doing and every 6 hours in full. Settings changes both.
+From then on each device is read every 5 minutes for how it is doing, and in full every 6 hours over SSH and SNMP and
+once a day through its BMC. Settings changes each of them.
 
 ## When a collection does not work
 
