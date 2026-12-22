@@ -174,7 +174,7 @@ func (f DeviceFilter) where() (string, []any) {
 		conds, args = append(conds, "d.role_id = ?"), append(args, f.RoleID)
 	}
 	if f.RoomID != 0 {
-		conds, args = append(conds, "r.room_id = ?"), append(args, f.RoomID)
+		conds, args = append(conds, roomOf+" = ?"), append(args, f.RoomID)
 	}
 	if f.RackID != 0 {
 		conds, args = append(conds, "d.rack_id = ?"), append(args, f.RackID)
@@ -382,6 +382,27 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	if err := closeRows(rows); err != nil {
 		return err
 	}
+	// The room of one that stands on the floor, in no rack, by the plan it is drawn on (roomOf).
+	stands := map[int64]place{}
+	rows, err = q.QueryContext(ctx, `SELECT o.device_id, m.id, m.name FROM room_objects o JOIN rooms m ON m.id = o.room_id
+		WHERE o.device_id IN `+in+" ORDER BY o.id", ids...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var p place
+		if err := rows.Scan(&id, &p.roomID, &p.room); err != nil {
+			rows.Close()
+			return err
+		}
+		if _, ok := stands[id]; !ok {
+			stands[id] = p
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
 	for i := range devs {
 		d := &devs[i]
 		if d.RoleID != nil {
@@ -398,6 +419,8 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 			d.RackName, d.RoomName = p.rack, p.room
 			roomID := p.roomID
 			d.RoomID = &roomID
+		} else if p, ok := stands[d.ID]; ok {
+			d.RoomID, d.RoomName = &p.roomID, p.room
 		}
 		if d.Tags == nil {
 			d.Tags = model.Tags{}

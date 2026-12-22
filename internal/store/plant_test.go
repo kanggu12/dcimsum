@@ -169,3 +169,54 @@ func TestPlantSaysWhatTheUnitsSay(t *testing.T) {
 		}
 	}
 }
+
+// A cooling unit that stands on the floor, in no rack, is of the room whose plan it is drawn on: a
+// channel for the room is told of its leak, a quiet time of the room covers it, and the lists of the
+// room have it.
+func TestFloorUnitIsOfItsRoom(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	crah := plantUnit(t, s, "crah-1", "cooling")
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := s.CreateRoomObject(ctx, tx, &model.RoomObjectInput{RoomID: room, Kind: "cooling", Label: "CRAH 1", YMM: 1800, WMM: 900, DMM: 1800, TextSize: "normal", DeviceID: &crah}); err != nil {
+			return err
+		}
+		_, err := tx.Exec("INSERT INTO issues (device_id, code, subject, level, opened_at) VALUES (?, 'leak.detected', '', 'critical', 1)", crah)
+		return err
+	})
+	id := channel(t, s, func(f *model.AlertChannelFields) { f.RoomIDs = []int64{room} })
+	told := func() int {
+		t.Helper()
+		c, err := s.GetAlertChannel(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		opened, _, err := s.AlertsDue(ctx, s.Read(), c, model.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(opened)
+	}
+	if n := told(); n != 1 {
+		t.Errorf("the channel of the room is told of %d faults, want the leak", n)
+	}
+	list, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{RoomID: room})
+	if err != nil || len(list) != 1 || list[0].RoomName == "" || list[0].RackID != nil {
+		t.Errorf("the faults of the room: %+v %v", list, err)
+	}
+	devs, _, err := s.ListDevices(ctx, s.Read(), DeviceFilter{RoomID: room, Kind: []string{"cooling"}})
+	if err != nil || len(devs) != 1 || devs[0].RoomID == nil || *devs[0].RoomID != room || devs[0].RoomName == "" {
+		t.Errorf("the units of the room: %+v %v", devs, err)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{RoomID: &room, EndsAt: model.Now() + 3600_000}, "someone")
+		return err
+	})
+	if n := told(); n != 0 {
+		t.Errorf("told of %d faults in a quiet time of the room", n)
+	}
+	if q, err := s.ListQuietTimes(ctx, s.Read(), QuietFilter{DeviceID: crah}); err != nil || len(q) != 1 {
+		t.Errorf("the quiet times that cover the unit: %+v %v", q, err)
+	}
+}

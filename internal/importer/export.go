@@ -74,8 +74,6 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err != nil {
 		return nil, err
 	}
-	// The devices the objects stand for: of one room, those in no rack come into the file with it.
-	var tied []int64
 	for _, b := range objects {
 		p := roomOf[b.RoomID]
 		// The device a cooling unit or a UPS stands for, by its name.
@@ -84,7 +82,6 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			if err := q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", *b.DeviceID).Scan(&device); err != nil {
 				return nil, err
 			}
-			tied = append(tied, *b.DeviceID)
 		}
 		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: b.Kind, Label: b.Label,
 			XMM: b.XMM, YMM: b.YMM, WMM: b.WMM, DMM: b.DMM, Rotation: b.Rotation, Locked: b.Locked, TextSize: b.TextSize, Device: device})
@@ -168,25 +165,11 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			Match: r.Match, Value: value, Priority: r.Priority})
 	}
 
-	// No limit: an export is all of it.
+	// No limit: an export is all of it. Of one room, that is what is in its racks and the cooling units
+	// and UPSes that stand on its plan.
 	devices, _, err := st.ListDevices(ctx, q, store.DeviceFilter{RoomID: o.RoomID})
 	if err != nil {
 		return nil, err
-	}
-	// Of one room, also the cooling units and UPSes its plan stands for that stand in no rack, after
-	// those in its racks: they are the room's all the same, and without them its objects and the UPS
-	// of its power named devices the file has not, which another installation refuses.
-	if o.RoomID != 0 && len(tied) > 0 {
-		more, _, err := st.ListDevices(ctx, q, store.DeviceFilter{IDs: tied})
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range more {
-			// One in a rack is in the list already, or in a rack of another room, which stays out.
-			if v.RackID == nil {
-				devices = append(devices, v)
-			}
-		}
 	}
 	own, err := st.DeviceCredentialNames(ctx, q)
 	if err != nil {

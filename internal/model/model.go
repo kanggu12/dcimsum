@@ -458,7 +458,7 @@ type Device struct {
 	ReachChangedBy string `db:"reach_changed_by" json:"reach_changed_by" doc:"Who made the change that waits; empty when none does."`
 	RoleName       string `db:"-" json:"role_name"`
 	RackName       string `db:"-" json:"rack_name"`
-	RoomID         *int64 `db:"-" json:"room_id"`
+	RoomID         *int64 `db:"-" json:"room_id" doc:"The room of its rack, or of the plan it stands on where it is in no rack."`
 	RoomName       string `db:"-" json:"room_name"`
 	AccessPathName string `db:"-" json:"access_path_name"`
 	// BMCAccessPathName names bmc_access_path_id's path, empty when the BMC is reached straight.

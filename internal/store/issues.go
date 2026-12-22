@@ -412,7 +412,7 @@ func (f IssueFilter) where() (string, []any) {
 		add("i.device_id = ?", f.DeviceID)
 	}
 	if f.RoomID != 0 {
-		add("r.room_id = ?", f.RoomID)
+		add("m.id = ?", f.RoomID)
 	}
 	if f.RackID != 0 {
 		// The faults of its devices and its own.
@@ -459,8 +459,8 @@ func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]mod
 }
 
 // issueFrom is where a fault's place comes from: its device's rack, or the rack it is of (one
-// that was not checked at the rack in time has no device), and that rack's room.
-const issueFrom = " FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id) LEFT JOIN rooms m ON m.id = r.room_id"
+// that was not checked at the rack in time has no device), and the room (roomOf).
+const issueFrom = " FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id) LEFT JOIN rooms m ON m.id = " + roomOf
 
 // issueQuery selects faults for scanIssues. Its first two arguments are the present time, for
 // the quiet time the device may be in. A fault of a rack has device 0 and no device name.

@@ -10,10 +10,10 @@ import (
 // Quiet times: while one holds, the alerts of what it covers are not sent. The faults are found
 // and listed as always, marked as in a quiet time.
 
-// quietNow is the SQL from FROM on for the quiet times that cover device d in rack r (or rack r
-// alone, for a fault of the rack) at a time, which is its two arguments.
+// quietNow is the SQL from FROM on for the quiet times that cover device d in rack r and room m (or
+// rack r alone, for a fault of the rack) at a time, which is its two arguments.
 const quietNow = `FROM quiet_times q WHERE q.starts_at <= ? AND q.ends_at > ?
-		AND (q.device_id = d.id OR q.rack_id = r.id OR q.room_id = r.room_id OR coalesce(q.device_id, q.rack_id, q.room_id) IS NULL)`
+		AND (q.device_id = d.id OR q.rack_id = r.id OR q.room_id = m.id OR coalesce(q.device_id, q.rack_id, q.room_id) IS NULL)`
 
 // quietRow is the stored part of a quiet time: what is sent in, and who sent it.
 type quietRow struct {
@@ -41,7 +41,7 @@ func (s *Store) ListQuietTimes(ctx context.Context, q querier, f QuietFilter) ([
 	}
 	if f.DeviceID != 0 {
 		where += ` AND (device_id = ? OR rack_id = (SELECT rack_id FROM devices WHERE id = ?)
-			OR room_id = (SELECT r.room_id FROM devices d JOIN racks r ON r.id = d.rack_id WHERE d.id = ?)
+			OR room_id = (SELECT ` + roomOf + ` FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE d.id = ?)
 			OR coalesce(device_id, rack_id, room_id) IS NULL)`
 		args = append(args, f.DeviceID, f.DeviceID, f.DeviceID)
 	}

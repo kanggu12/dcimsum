@@ -209,7 +209,7 @@ func channelRule(c *model.AlertChannel, now model.Millis) (string, []any) {
 		cond += " AND i.level = 'critical'"
 	}
 	if len(c.RoomIDs) > 0 {
-		cond += " AND r.room_id IN (SELECT room_id FROM alert_channel_rooms WHERE channel_id = ?)"
+		cond += " AND m.id IN (SELECT room_id FROM alert_channel_rooms WHERE channel_id = ?)"
 		args = append(args, c.ID)
 	}
 	if len(c.Codes) > 0 {
@@ -250,7 +250,7 @@ func (s *Store) SettleAlerts(ctx context.Context, tx *sql.Tx, channels []model.A
 	// wrong then is told, once, and what ended meanwhile is not. A fault that ended before the
 	// quiet time began stays, and its end is told.
 	if _, err := tx.ExecContext(ctx, `DELETE FROM alert_told WHERE issue_id IN (
-		SELECT i.id FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id)
+		SELECT i.id`+issueFrom+`
 		WHERE i.id IN (SELECT issue_id FROM (SELECT DISTINCT issue_id FROM alert_told) told) AND EXISTS (SELECT 1 `+quietNow+` AND ifnull(i.closed_at, q.starts_at) >= q.starts_at))`, now, now); err != nil {
 		return err
 	}

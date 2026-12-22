@@ -225,7 +225,18 @@ function DeviceView({ me }: { me: S["Me"] }) {
                     {units && <span className="mono">{units}</span>}
                   </>
                 ) : (
-                  <span className="text-ink-3">{t("device.no_rack")}</span>
+                  <>
+                    {/* A cooling unit or a UPS that stands on the floor is of the room whose plan it is on. */}
+                    {d.room_id && (
+                      <>
+                        <Link to={`/plan/${d.room_id}`} className="hover:text-ink hover:underline">
+                          {d.room_name}
+                        </Link>
+                        <ChevronRight size={14} className="text-ink-3" />
+                      </>
+                    )}
+                    <span className="text-ink-3">{t("device.no_rack")}</span>
+                  </>
                 )}
                 {/* To another unit or rack with both in a drawing, as from the rack's page: the form
                     has a number to type and no word on what is free. */}

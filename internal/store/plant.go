@@ -173,6 +173,12 @@ func sourceUPS(ctx context.Context, q querier, nodes []model.PowerNode, at map[i
 	return nil
 }
 
+// roomOf is the SQL for the room a device d is in, with its rack as r: the rack's, or for one that
+// stands on the floor the room whose plan it is drawn on (a cooling unit, a UPS). Its faults were
+// of no room: a channel for that room was not told of its leak, and a quiet time there did not
+// cover it.
+const roomOf = "coalesce(r.room_id, (SELECT o.room_id FROM room_objects o WHERE o.device_id = d.id ORDER BY o.id LIMIT 1))"
+
 // Plant is every UPS and cooling unit with what it says, of one room when roomID is not 0: those of
 // the kinds, and the devices of power sources.
 func (s *Store) Plant(ctx context.Context, q querier, roomID int64) (*model.PlantList, error) {
