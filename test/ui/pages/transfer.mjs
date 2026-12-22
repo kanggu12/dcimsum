@@ -4,12 +4,12 @@
 // A sheet as people keep one: Korean headers, host names as the names, racks that do not exist yet.
 const csv = [
   "호스트명,랙,U 위치,높이,IP,BMC IP,제조사,모델,시리얼",
-  "lab-cn01,C01,30,1,203.0.113.01,198.51.100.201,Supermicro,SYS-1029U,S1029-0201",
-  "lab-cn02,C01,31,1,203.0.113.02,198.51.100.202,Supermicro,SYS-1029U,S1029-0202",
-  "lab-gpu01,C02,10,4,203.0.113.11,198.51.100.211,Dell,PowerEdge XE9680,XE-0211",
-  "lab-gpu02,C02,14,4,203.0.113.12,198.51.100.212,Dell,PowerEdge XE9680,XE-0212",
-  "lab-stor01,C01,20,2,203.0.113.20,,NetApp,AFF A250,NA-0220",
-  "lab-sw01,C01,42,1,203.0.113.00,,Arista,DCS-7050,AR-0200",
+  "lab-cn01,C01,30,1,203.0.113.41,198.51.100.201,Supermicro,SYS-1029U,S1029-0201",
+  "lab-cn02,C01,31,1,203.0.113.42,198.51.100.202,Supermicro,SYS-1029U,S1029-0202",
+  "lab-gpu01,C02,10,4,203.0.113.51,198.51.100.211,Dell,PowerEdge XE9680,XE-0211",
+  "lab-gpu02,C02,14,4,203.0.113.52,198.51.100.212,Dell,PowerEdge XE9680,XE-0212",
+  "lab-stor01,C01,20,2,203.0.113.60,,NetApp,AFF A250,NA-0220",
+  "lab-sw01,C01,42,1,203.0.113.61,,Arista,DCS-7050,AR-0200",
 ].join("\n");
 
 // A dcimsum file that names a room no one has.

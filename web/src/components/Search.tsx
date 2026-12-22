@@ -288,7 +288,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                   aria-selected={i === active}
                   // One line on a wide window; on a phone the name has a line of its own, over the
                   // address and the rack: beside them it was cut to its first letter.
-                  className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
+                  className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 max-sm:last:pb-2.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
                   onMouseMove={pointed(i)}
                   onClick={() => onPick(e.to)}
                 >
