@@ -100,6 +100,14 @@ func TestDeadSupplyNamed(t *testing.T) {
 	if out, err = s.PowerFailure(ctx, s.Read(), "source", f.srcA); err != nil || len(out.Dark) != 1 || len(out.OneWay) != 2 {
 		t.Fatalf("%+v %v", out, err)
 	}
+	if feeds, err := s.DeviceFeeds(ctx, s.Read(), f.both1); err != nil || feeds.Shared != nil {
+		t.Errorf("its two ways are said to come through %+v, %v", feeds.Shared, err)
+	}
+	// So does the page of one whose two cables are in one PDU, as the list of issues does.
+	ran(t, s, f.onA, "redfish", "ok", &Observation{Facts: map[string]any{"bmc.power_watts": 600.0, "bmc.psus": []any{psu("PSU 0", "critical", 0), psu("PSU 1", "critical", 0)}}})
+	if feeds, err := s.DeviceFeeds(ctx, s.Read(), f.onA); err != nil || feeds.Shared == nil || feeds.Shared.Name != "pdu-a" {
+		t.Errorf("%+v, %v", feeds, err)
+	}
 }
 
 func TestSupplyKey(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"math"
 	"regexp"
 	"slices"
@@ -1026,6 +1027,11 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 	u := pl.users[id]
 	if u == nil {
 		return out, nil
+	}
+	// Whether it draws power says which cords count when every supply has a fault (live).
+	err = q.QueryRowContext(ctx, "SELECT power_watts FROM device_now WHERE device_id = ? AND bmc_ok = 1 AND bmc_seen_at >= ?", id, seenSince()).Scan(&u.watts)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
 	}
 	for _, c := range u.cords {
 		pc := model.PowerCord{CableID: c.cable, Port: c.port, SupplyOut: c.out}
