@@ -5,6 +5,74 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.6.0] - 2026-12-23
+
+Passwords can stay in a Vault, alerts take conditions, graphs go back to any time, and the floor plan, the racks and the
+consoles are quicker to work with. What dcimsum itself keeps has an end, and the Settings page shows what it takes.
+
+### Added
+
+- Passwords, keys and tokens can stay in a HashiCorp Vault or an OpenBao: a credential names a place in it, which is
+  read every minute and not written down here. Clusters, NetBoxes, openDCIMs, identity providers and alert channels can
+  have theirs there too ([Secret
+  stores](https://github.com/kanggu12/dcimsum/blob/v0.6.0/docs/connections.md#secret-stores)).
+- A credential is tried on one device before it is saved for all of them, lists what uses it, and says when its secret
+  was last changed; one older than a year stands out.
+- `dcimsum admin change-key` seals every stored secret with a new key, and a backup from before still opens ([Another
+  secret key](https://github.com/kanggu12/dcimsum/blob/v0.6.0/docs/running.md#another-secret-key)).
+- Alert channels pick and leave out by group and kind of issue, room, rack, role, tag, type of device and name, have
+  hours of the week, repeat, pass on what nobody acknowledges, say who acknowledged and send a heartbeat. The form shows
+  what the channel would have told in the last week and how a message reads
+  ([Alerts](https://github.com/kanggu12/dcimsum/blob/v0.6.0/docs/connections.md#alerts)).
+- Issues of racks, rooms and dcimsum itself: a rack over its power budget or weight, a PDU, a circuit or a UPS over its
+  rating, spare parts that run low, clusters, NetBoxes and secret stores that do not answer, backups that fail, a disk
+  that fills. A channel from before tells of what it did until these kinds are taken in.
+- Limits of a room or a device in place of those of the settings, and maintenance windows for several things at once and
+  for every week.
+- `/metrics` has what the database takes and how full the disk with the data is.
+- Graphs of any time: a stretch dragged out is what the page shows, steps back and forward, and the week before as a
+  thin line. UPSes, cooling units, rooms, a device's answers over time, GPU clocks with what holds them down, port
+  errors and the hours in which issues began have graphs, and a disk that fills up says in how many days.
+- On the floor plan: the search goes to a rack where it stands, rows are set out facing each other, the plan turns by
+  quarters, and two fingers move it on a trackpad. Racks of any rows stand beside each other, and vertical PDUs are
+  drawn along the rear.
+- Consoles: buttons for F1 to F12 and Del, two beside each other, a page of those that are open, and ten seconds to take
+  back a tab that was closed. The serial port of an iDRAC, iLO 5, XClarity or OpenBMC behind a jump host opens over the
+  BMC's SSH, as their makers' guides have it; that was not tried on real ones.
+- What the data takes, by kind, on the Settings page: how fast it grows, how full the disk is and when it is full. Daily
+  backups can leave the readings out ([What the data
+  takes](https://github.com/kanggu12/dcimsum/blob/v0.6.0/docs/running.md#what-the-data-takes)).
+- On the command line: `stores`, `storage`, `limits`, `credentials uses`, `try` and `replace`, and conditions of
+  `alerts`. MCP clients have tools for the same.
+
+### Changed
+
+- The floor plan draws only what changes: a step of zooming in a room of 200 racks takes a fifth of the time.
+- A serial console stands in 80 by 25 characters, or 100 by 31, or as large as the window, so that the pages of firmware
+  are whole. It waits five minutes for a BMC that stops answering, and keeps what was printed.
+- A rack whose PDUs are all metered draws what they measure, on every page and in the graphs. Its devices without a BMC
+  counted as nothing.
+- Graphs of rooms and of everything are added up once an hour: half a year of 20,000 devices took most of a minute.
+- Histories past their time are deleted a little at a time. In one write that kept everyone who saved something waiting
+  for half a minute at 20,000 devices. An SQLite file gives back to the disk what is free in it.
+- Words, signs, figures and fields that stand beside each other are on one line on every page, panes have the same gaps,
+  and words come in fewer sizes.
+- What waits behind a dialog, a menu or the search goes out of focus, and power is drawn in a pale gold that is not
+  taken for the amber of a warning.
+- The Compose files limit the log that Docker keeps to 100 MB.
+
+### Fixed
+
+- A device that did not answer once over SSH was critical as soon as its BMC was read.
+- A PDU, a circuit or a UPS over its rating was an issue no more when one reading was missed, and a new one with the
+  next.
+- A reading at its limit opened and closed an issue every few minutes. It is over only when it is 2 °C or 2 percentage
+  points back under it.
+- What a message told of that its receiver refused was never told again, and after a maintenance window everything was.
+- A serial port that another program took was taken back as soon as somebody typed.
+- A console whose line broke without a word showed nothing, and what was typed was lost or was carried out later.
+- After a power order beside a console the keyboard was not in it any more.
+
 ## [0.5.0] - 2026-12-23
 
 Several servers work on one database at once: each answers and stores, and the others go on when one is gone. The
