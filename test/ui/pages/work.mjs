@@ -128,6 +128,13 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("work-step-install");
   await page.keyboard.press("Escape");
 
+  // A put-in asks before it is done, naming the device and where it goes.
+  await go(`/work/${at.planned}`, "main tbody tr");
+  await page.getByRole("button", { name: L("Mark step 2 done", "2단계 완료") }).click();
+  await page.getByRole("alertdialog").waitFor();
+  await take("work-ask");
+  await page.getByRole("alertdialog").getByRole("button", { name: L("Cancel", "취소") }).click();
+
   await go("/work", "main tbody tr");
   await page.getByRole("button", { name: L("New work order", "새 현장 작업") }).click();
   await sheet.waitFor();

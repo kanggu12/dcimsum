@@ -2,7 +2,7 @@
 // and at the foot, under the thumb, the way back, "Done" and the way on. A step marked done moves
 // on to the next one still to do.
 import { ArrowLeft, Check, ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
@@ -27,12 +27,29 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const at = Math.max(0, steps.findIndex((s) => s.seq === (asked || first?.seq)));
   const step = steps[at];
   const goTo = (i: number) => setParams(steps[i] ? { step: String(steps[i].seq) } : {}, { replace: true });
-  const doing = useDoStep(q.data ?? ({ id, steps: [] } as unknown as S["WorkOrder"]), (done) => {
-    // On to the next step still to do after this one, or the first one before it.
-    const rest = steps.filter((s) => !s.done_at && s.id !== done.id);
-    const next = rest.find((s) => s.seq > done.seq) ?? rest[0];
-    if (next) setParams({ step: String(next.seq) }, { replace: true });
-  });
+  // The line that says every step is done, which has the keyboard after the last Done: the button
+  // that had it is gone then, and the keyboard was left on nothing.
+  const finished = useRef<HTMLParagraphElement>(null);
+  const [toEnd, setToEnd] = useState(false);
+  const doing = useDoStep(
+    q.data ?? ({ id, steps: [] } as unknown as S["WorkOrder"]),
+    (done) => {
+      // On to the next step still to do after this one, or the first one before it.
+      const rest = steps.filter((s) => !s.done_at && s.id !== done.id);
+      const next = rest.find((s) => s.seq > done.seq) ?? rest[0];
+      if (next) setParams({ step: String(next.seq) }, { replace: true });
+      else setToEnd(true);
+    },
+    // A step taken back is the one in view again, to be done when it is.
+    (back) => setParams({ step: String(back.seq) }, { replace: true }),
+  );
+  const allDone = steps.length > 0 && steps.every((s) => s.done_at);
+  useEffect(() => {
+    if (toEnd && allDone && finished.current) {
+      finished.current.focus({ preventScroll: true });
+      setToEnd(false);
+    }
+  }, [toEnd, allDone]);
   // Scrolled to the top for each step: on a phone the last one's end may be far down.
   useEffect(() => window.scrollTo({ top: 0 }), [at]);
   const [showRack, setShowRack] = useState(false);
@@ -85,7 +102,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
           {t("work.preview.title")}
         </button>
       ))}
-      {steps.length > 0 && w.steps_done === steps.length && <p className="flex items-center gap-2.5 text-ink-2"><span className="dot dot-ok" />{t("work.through.finished")}</p>}
+      {allDone && (
+        <p ref={finished} tabIndex={-1} className="flex items-center gap-2.5 text-ink-2 outline-none">
+          <span className="dot dot-ok" />
+          {t("work.through.finished")}
+        </p>
+      )}
       {/* The thumb's bar: fixed at the foot, the main button in the middle taking what the two
           beside it leave; on a phone those two are their arrows alone. */}
       <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0">

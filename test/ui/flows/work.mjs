@@ -1,7 +1,8 @@
 // Work orders from end to end: the example's two are there, a move is planned on the page with the
-// app's pickers and drawn on its rack, the device is moved by someone else before the step is done
-// and the page says so first, two people at the same step at once, the example's install walked
-// through on a phone with one hand, and a work order deleted.
+// app's pickers, the device is moved by someone else before the step
+// is done and the page says so first, a move done and taken back from its note, two people at the
+// same step at once, the example's install walked through on a phone with one hand (a put-in asks
+// first), a take-out that deletes its device typed for, and a work order deleted.
 import { Api, password, user, waitFor } from "./lib.mjs";
 
 // The first run is made through the API here, with the example as the start.
@@ -125,6 +126,21 @@ export default async function (t) {
     await t.check("changed: done as planned, the device is where the step said", moved);
     const audit = (await api.get("/audit?entity=work_step&limit=20")).items;
     await t.check("audit: the step done is in the log, by who did it", audit.some((e) => e.action === "work_step.done" && e.actor === "olive"), JSON.stringify(audit.slice(0, 2)));
+
+    // Done by a slip: the note that says so takes it back, and the device is where it stood.
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    const back = await waitFor(async () => {
+      const d = await named("cn002");
+      return d.rack_id === now.rack_id && d.position_u === elsewhere;
+    }, 8000);
+    await t.check("undo: the move is taken back, the device is where it stood", back);
+    const step = (await api.get(`/work-orders/${order.id}`)).steps[0];
+    await t.check("undo: the step is not done again", step.done_at == null, JSON.stringify(step));
+    await t.check("undo: taking it back is in the log", (await api.get("/audit?entity=work_step&limit=20")).items.some((e) => e.action === "work_step.undo" && e.actor === "olive"));
+    // And done again, for the steps after.
+    await page.getByRole("button", { name: "Mark step 1 done" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Do it as planned" }).click();
+    await t.check("undo: done again, the device is where the step said", await waitFor(async () => (await named("cn002")).position_u === to, 8000));
     await t.check("changed: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
   });
 
@@ -147,14 +163,37 @@ export default async function (t) {
     const main = await a.page.getByRole("button", { name: "Done", exact: true }).boundingBox();
     await t.check("phone: Done is at the foot of the screen and wide", main && main.y > 844 - 110 && main.width >= 150, JSON.stringify(main));
     await a.page.getByRole("button", { name: "Done", exact: true }).click();
+    // A put-in is not taken back, so it asks first, naming the device and where it goes.
+    const ask = a.page.getByRole("alertdialog");
+    await t.check("phone: a put-in asks first, naming the device and the place", await said(ask, "Put in gpu09 at A08 U17?"));
+    await ask.getByRole("button", { name: "Put it in" }).click();
     await t.check("phone: the install done, on to the last step", await said(a.page, "Step 3 of 3"));
     const g = await named("gpu09");
     await t.check("phone: the new device is in the records where the step put it", g?.rack_name === "A08" && g.position_u === 17, JSON.stringify(g));
     await a.page.getByRole("button", { name: "Done", exact: true }).click();
     await t.check("phone: the last step done says every step is", await said(a.page, "Every step is done."));
+    // The Done button is gone then: the keyboard is on the line that says so, not on nothing.
+    const focused = await waitFor(() => a.page.evaluate(() => document.activeElement?.textContent?.includes("Every step is done.") ?? false), 4000);
+    await t.check("phone: the keyboard is on that line after the last Done", focused, await a.page.evaluate(() => document.activeElement?.outerHTML.slice(0, 120)));
     const w = await api.get(`/work-orders/${planned.id}`);
     await t.check("phone: the work order is done", w.state === "done" && w.steps_done === 3, w.state);
     await t.check("phone: no errors on the page", a.page.errors.length === 0, a.page.errors.join(" | "));
+  });
+
+  await t.step("take out a device and delete its record", async () => {
+    // A take-out that deletes the device's record asks for its name, as deleting a device does.
+    const spare = await named("cn060");
+    const w = await api.post("/work-orders", { title: "Take out cn060", kind: "remove", state: "planned" });
+    await api.post(`/work-orders/${w.id}/steps`, { kind: "remove", device_id: spare.id, delete_record: true });
+    await page.goto(`${t.base}/work/${w.id}`);
+    await page.getByRole("button", { name: "Mark step 1 done" }).click();
+    const box = page.getByRole("alertdialog");
+    await t.check("take out: it asks, with the device's name to type", await said(box, "Take out cn060?"));
+    const go = box.getByRole("button", { name: "Take it out" });
+    await t.check("take out: not before the name is typed", await go.isDisabled());
+    await box.getByRole("textbox").fill("cn060");
+    await go.click();
+    await t.check("take out: the device's record is deleted", await waitFor(async () => !(await named("cn060")), 8000));
   });
 
   await t.step("delete a work order", async () => {

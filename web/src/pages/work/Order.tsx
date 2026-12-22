@@ -3,7 +3,7 @@
 // steps are planned and marked done here; at the rack the step-through does the same on a phone.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowRight, ArrowUp, Check, ExternalLink, Footprints, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../../components/Bits";
@@ -97,7 +97,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
               <p className="px-5 pb-4 whitespace-pre-wrap text-ink-2">{w.notes}</p>
             </section>
           )}
-          <Steps order={w} operator={operator && open} onEdit={(s) => setStepping(s)} onAdd={() => setStepping("new")} />
+          <Steps order={w} operator={operator} onEdit={(s) => setStepping(s)} onAdd={() => setStepping("new")} />
           <p className="text-xs text-ink-3">
             {t("work.made_by", { who: w.created_by })}, {formatTime(ctx, w.created_at)}
           </p>
@@ -134,26 +134,24 @@ function Skeleton() {
 }
 
 // Steps is the list of steps, each with what can be done to it.
-function Steps({ order: w, operator, onEdit, onAdd }: { order: Order; operator: boolean; onEdit: (s: Step) => void; onAdd: () => void }) {
+// operator is whether the person may change the records; the steps of a work order that is over
+// are planned no more, and those of one done may still be taken back.
+function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; operator: boolean; onEdit: (s: Step) => void; onAdd: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
   const steps = w.steps ?? [];
+  const operator = may && !over(w);
   const doing = useDoStep(w);
   const [dropping, setDropping] = useState<Step | null>(null);
-  const refresh = () => {
-    for (const k of ["work-order", "work-orders", "calendar"]) qc.invalidateQueries({ queryKey: [k] });
-  };
+  // The pane's heading has the keyboard after a step is deleted: the button that had it went with
+  // the step, and the keyboard was left on nothing.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const refresh = () => Promise.all(["work-order", "work-orders", "calendar"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   // Moving a step names every step in its new order, at the version of the work order.
   const order = useMutation({
     mutationFn: (ids: number[]) => call(api.POST("/work-orders/{id}/steps/order", { params: { path: { id: w.id } }, body: { steps: ids }, headers: ifMatch(w.version) })),
-    onError: (e) => toast(problem(e), "bad"),
-    onSettled: refresh,
-  });
-  const undo = useMutation({
-    mutationFn: (s: Step) => call(api.POST("/work-orders/{id}/steps/{step}/undo", { params: { path: { id: w.id, step: s.id } }, headers: ifMatch(s.version) })),
-    onSuccess: (_, s) => toast(t("work.undone", { n: s.seq })),
     onError: (e) => toast(problem(e), "bad"),
     onSettled: refresh,
   });
@@ -167,7 +165,9 @@ function Steps({ order: w, operator, onEdit, onAdd }: { order: Order; operator: 
   return (
     <section className="panel">
       <div className="pane-head">
-        <h2>{t("work.steps")}</h2>
+        <h2 ref={heading} tabIndex={-1} className="outline-none">
+          {t("work.steps")}
+        </h2>
         <span className="text-ink-2">
           <Progress done={w.steps_done} n={w.step_count} />
         </span>
@@ -191,7 +191,9 @@ function Steps({ order: w, operator, onEdit, onAdd }: { order: Order; operator: 
               if (i < steps.length - 1) actions.push({ label: t("work.step.down", { n: s.seq }), icon: ArrowDown, run: () => shift(i, 1) });
               actions.push({ label: t("action.delete"), icon: Trash2, run: () => setDropping(s), danger: true, rule: true });
             }
-            if (operator && s.done_at && s.kind === "note") actions.push({ label: t("work.step.undo"), icon: Undo2, run: () => undo.mutate(s) });
+            // A done step is taken back while the server can, also once the work order is done;
+            // the steps of one called off stay as they are.
+            if (may && s.done_at && s.undoable && w.state !== "called_off") actions.push({ label: t("work.step.undo"), icon: Undo2, run: () => void doing.undo(s) });
             return (
               <tr key={s.id}>
                 {/* The number, the step and its buttons all start at the top: a step may take
@@ -227,7 +229,10 @@ function Steps({ order: w, operator, onEdit, onAdd }: { order: Order; operator: 
           onConfirm={async () => {
             await call(api.DELETE("/work-orders/{id}/steps/{step}", { params: { path: { id: w.id, step: dropping.id } }, headers: ifMatch(dropping.version) }));
             toast(t("work.step.deleted", { n: dropping.seq }));
-            refresh();
+            await refresh();
+            // Once the dialog is gone: it gives the keyboard back to the button that opened it,
+            // which went with the step.
+            window.setTimeout(() => heading.current?.focus({ preventScroll: true }), 0);
           }}
         />
       )}
