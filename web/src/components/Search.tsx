@@ -217,7 +217,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   // The list is of what is typed now only once the typing has settled and its answer is in; until
   // then it still shows what the text before found. Enter pressed before that waits for it, and
   // then opens the first device the whole text finds: "web-0" then "2" and Enter opened web-01.
-  const settled = q.trim() === dq && (!dq || [res, rackRes, hitRes].every((r) => r.data !== undefined && !r.isPlaceholderData));
+  const settled = q.trim() === dq && (!dq || [res, rackRes, hitRes].every((r) => r.isError || (r.data !== undefined && !r.isPlaceholderData)));
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (!waiting || !settled) return;
@@ -333,7 +333,7 @@ function FoundRow({ found: f, rooms, q }: { found: Found; rooms: boolean; q: str
       </span>
       {/* The rack as the device list writes it: its name, the unit dimmer after it. */}
       <span className="mono max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">
-        {rooms && d.room_name && <span className="mr-1.5 font-sans text-ink-3">{d.room_name}</span>}
+        {rooms && d.room_name && <span className={`font-sans text-ink-3 ${d.rack_name ? "mr-1.5" : ""}`}>{d.room_name}</span>}
         {d.rack_name}
         {d.rack_name && d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
       </span>
