@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -276,6 +278,61 @@ func (s *Store) CreatePowerCircuit(ctx context.Context, tx *sql.Tx, in *model.Po
 	}
 	in.Breaker = strings.TrimSpace(in.Breaker)
 	return insertRow(ctx, tx, "power_circuits", in)
+}
+
+// CircuitShape is what circuits added together have in common, 0 for what is left out.
+type CircuitShape struct {
+	Volts, Amps, Phases int64
+	Description         string
+}
+
+// phaseVolts is the voltage between a phase and neutral of the three-phase systems that have a name
+// for it: what a circuit of one phase has on a panel of three.
+var phaseVolts = map[int64]int64{380: 220, 400: 230, 415: 240}
+
+// AddCircuits adds circuits to a panel, all of them or none: a name each, and a breaker each when
+// breakers is given. What the shape leaves out is as the panel's last circuit has it, and the voltage
+// of the first ones that of the panel. A name that is taken is said with its place in the list.
+func (s *Store) AddCircuits(ctx context.Context, tx *sql.Tx, panelID int64, names, breakers []string, shape CircuitShape) ([]int64, error) {
+	panel, err := s.GetPowerPanel(ctx, tx, panelID)
+	if err != nil {
+		return nil, err
+	}
+	if len(breakers) > 0 && len(breakers) != len(names) {
+		return nil, &FieldError{Code: "invalid", Field: "breakers", Detail: fmt.Sprintf("%d breakers for %d circuits: give one for each name, or none", len(breakers), len(names))}
+	}
+	var last model.PowerCircuitInput
+	err = tx.QueryRowContext(ctx, "SELECT volts, amps, phases FROM power_circuits WHERE panel_id = ? ORDER BY id DESC LIMIT 1", panelID).Scan(&last.Volts, &last.Amps, &last.Phases)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	in := model.PowerCircuitInput{PanelID: panelID, Volts: cmp.Or(shape.Volts, last.Volts), Amps: cmp.Or(shape.Amps, last.Amps), Phases: cmp.Or(shape.Phases, last.Phases, 1), Description: shape.Description}
+	if in.Volts == 0 && panel.Volts != nil {
+		in.Volts = *panel.Volts
+		if v, ok := phaseVolts[in.Volts]; ok && in.Phases == 1 && panel.Phases == 3 {
+			in.Volts = v
+		}
+	}
+	for _, f := range []struct {
+		name string
+		v    int64
+	}{{"volts", in.Volts}, {"amps", in.Amps}} {
+		if f.v == 0 {
+			return nil, &FieldError{Code: "required", Field: f.name, Detail: "the panel has nothing to take the " + f.name + " from: say it"}
+		}
+	}
+	ids := make([]int64, len(names))
+	for i, name := range names {
+		one := in
+		one.Name = name
+		if len(breakers) > 0 {
+			one.Breaker = breakers[i]
+		}
+		if ids[i], err = s.CreatePowerCircuit(ctx, tx, &one); err != nil {
+			return nil, inName(i, err)
+		}
+	}
+	return ids, nil
 }
 
 // UpdatePowerCircuit replaces a circuit if it is still at version. The PDUs plugged in stay.

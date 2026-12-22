@@ -143,7 +143,10 @@ PANEL/NAME. Each flag is for the parts it names:
 
   dcimsum power-chain add source UPS-A --side A --rated 120000
   dcimsum power-chain add panel PP-A1 --room "Hall A" --source UPS-A --volts 400 --amps 160
-  dcimsum power-chain add circuit PP-A1/A1-01 --breaker 1 --volts 230 --amps 32`,
+  dcimsum power-chain add circuit PP-A1/A1-01 --breaker 1 --volts 230 --amps 32
+  dcimsum power-chain add circuit PP-A1/A1-02 --breaker 2 --count 11
+
+The last line adds A1-02 to A1-12 on the breakers 2 to 12, with the voltage and the amps of the panel's last circuit.`,
 	"dcimsum power-chain set": `Changes only what a flag is given for. A circuit is PANEL/NAME, or NAME alone when no other has it.`,
 	"dcimsum setup": `Sets a new server up: the name of the installation, its time zone, the first admin, and
 whether it starts with the example data center. On a terminal it asks for what no flag says.

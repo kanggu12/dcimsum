@@ -63,7 +63,18 @@ func TestPowerChainCommands(t *testing.T) {
 	ok("power-chain", "add", "panel", "PP-C1", "--room", "Hall B", "--source", "Utility", "--volts", "400", "--amps", "63")
 	ok("power-chain", "add", "circuit", "PP-C1/C1-01", "--volts", "230", "--amps", "16", "--breaker", "1")
 	refused("name the circuit with its panel", "power-chain", "add", "circuit", "C1-02", "--volts", "230", "--amps", "16")
-	refused("amps", "power-chain", "add", "circuit", "PP-C1/C1-02", "--volts", "230")
+	// The next ones are as the last one is, their names and breakers counting on.
+	if out := ok("power-chain", "add", "circuit", "PP-C1/C1-02", "--breaker", "2", "--count", "3"); !strings.Contains(out, "Added 3 circuits, C1-02 to C1-04") {
+		t.Fatalf("%s", out)
+	}
+	if out := ok("power-chain", "--room", "Hall B"); strings.Count(out, "3.7") < 4 {
+		t.Fatalf("not 4 circuits of 230 V 16 A:\n%s", out)
+	}
+	refused("already", "power-chain", "add", "circuit", "PP-C1/C1-04", "--count", "2")
+	refused("--count is how many circuits", "power-chain", "add", "panel", "PP-C2", "--room", "Hall B", "--count", "2")
+	for _, name := range []string{"C1-02", "C1-03", "C1-04"} {
+		ok("power-chain", "remove", "circuit", "PP-C1/"+name)
+	}
 	ok("power-chain", "set", "circuit", "C1-01", "--amps", "20", "--name", "C1-1")
 	ok("power-chain", "plug", "pdu-a03-a", "C1-1")
 	if out := ok("power-chain", "feeds", "pdu-a03-a"); !strings.Contains(out, "no power cables") {
@@ -77,6 +88,8 @@ func TestPowerChainCommands(t *testing.T) {
 	ok("power-chain", "set", "panel", "PP-C1", "--source", "")
 	// A panel of the same name in another room is named with its room.
 	ok("power-chain", "add", "panel", "PP-A1", "--room", "Hall B")
+	// With no circuit before it and no rating of the panel, the voltage has to be said.
+	refused("volts", "power-chain", "add", "circuit", "PP-A1/X-1", "--room", "Hall B", "--amps", "16")
 	refused("is the name of 2", "power-chain", "remove", "panel", "PP-A1")
 	ok("power-chain", "remove", "panel", "Hall B/PP-A1")
 	ok("power-chain", "remove", "panel", "Hall B/PP-C1")

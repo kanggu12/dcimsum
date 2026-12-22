@@ -369,6 +369,7 @@ func chainWrite(verb string, args []string, stdout, stderr io.Writer) error {
 	fs.Int64("amps", 0, "of a panel or a circuit: what its breaker allows")
 	fs.Int64("phases", 0, "of a panel or a circuit: 1 or 3")
 	fs.String("breaker", "", "of a circuit: the number of its breaker in the panel")
+	count := fs.Int("count", 1, "how many circuits to add; their names, and their breakers, count on from the first (add)")
 	fs.String("description", "", "a line about it")
 	words, err := parseFlags(fs, args)
 	if err != nil {
@@ -378,6 +379,12 @@ func chainWrite(verb string, args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("say what to %s: dcimsum power-chain %s source|panel|circuit NAME", verb, verb)
 	}
 	level, name := words[0], words[1]
+	if *count != 1 && (verb != "add" || level != "circuit") {
+		return errors.New("--count is how many circuits to add: dcimsum power-chain add circuit PANEL/NAME --count N")
+	}
+	if *count < 1 || *count > 100 {
+		return errors.New("--count takes a number from 1 to 100")
+	}
 	given := map[string]string{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = f.Value.String() })
 	c, err := loadClient()
@@ -491,6 +498,29 @@ func chainWrite(verb string, args []string, stdout, stderr io.Writer) error {
 	default:
 		return fmt.Errorf("%q is not a part of the chain that is recorded: say source, panel or circuit", level)
 	}
+	if verb == "add" && level == "circuit" {
+		// The panel says what is left out: the voltage and the amps are those of its last circuit.
+		own := body["name"].(string)
+		names := namesFrom(own, *count)
+		many := map[string]any{"names": names}
+		for _, k := range []string{"volts", "amps", "phases", "description"} {
+			if v := body[k]; v != nil {
+				many[k] = v
+			}
+		}
+		if v, _ := body["breaker"].(string); v != "" {
+			many["breakers"] = breakersFrom(v, *count)
+		}
+		if _, err := c.do(http.MethodPost, "/power/panels/"+fmt.Sprint(body["panel_id"])+"/circuits", many, nil); err != nil {
+			return err
+		}
+		if *count == 1 {
+			fmt.Fprintf(stdout, "Added the circuit %s.\n", visible(name))
+		} else {
+			fmt.Fprintf(stdout, "Added %d circuits, %s to %s.\n", len(names), visible(names[0]), visible(names[len(names)-1]))
+		}
+		return nil
+	}
 	if verb == "add" {
 		var made struct {
 			ID int64 `json:"id"`
@@ -506,6 +536,34 @@ func chainWrite(verb string, args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "Changed the %s %s.\n", level, visible(p.Name))
 	return nil
+}
+
+// breakersFrom are the breakers of n circuits in a row: the numbers after the first, each circuit as
+// many poles on as it has (1, 2, 3 and 1,3,5, then 7,9,11). A breaker that is no numbers is that of the
+// first alone.
+func breakersFrom(first string, n int) []string {
+	out := make([]string, n)
+	out[0] = first
+	var poles []int
+	for _, p := range strings.Split(first, ",") {
+		v, err := strconv.Atoi(strings.TrimSpace(p))
+		if err != nil {
+			return out
+		}
+		poles = append(poles, v)
+	}
+	step := 1
+	if k := len(poles); k > 1 {
+		step = poles[k-1] - poles[0] + poles[1] - poles[0]
+	}
+	for i := 1; i < n; i++ {
+		var next []string
+		for _, p := range poles {
+			next = append(next, strconv.Itoa(p+i*step))
+		}
+		out[i] = strings.Join(next, ",")
+	}
+	return out
 }
 
 // chainRemove deletes a source, a panel with its circuits, or a circuit.

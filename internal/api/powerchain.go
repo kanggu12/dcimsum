@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // registerPowerChain declares the chain of power above the PDUs: the sources, the panels they feed,
@@ -97,6 +99,8 @@ func (s *Server) registerPowerChain(api huma.API) {
 		read: viewer, write: operator, del: operator,
 	}).register(s, api)
 
+	s.registerAddCircuits(api)
+
 	// Plugging a PDU in is a value of the PDU and no thing of its own to be replaced: it is set, as a
 	// device's own credential is, and the entry of the audit log says what it was before.
 	type PlugInput struct {
@@ -126,5 +130,63 @@ func (s *Server) registerPowerChain(api huma.API) {
 			s.events.Changed("power_circuit", 0)
 		}
 		return nil, err
+	})
+}
+
+// registerAddCircuits declares adding several circuits to a panel at once: a panel has a row of them,
+// alike but for their names and breakers, and one at a time that was the longest part of recording a
+// chain.
+func (s *Server) registerAddCircuits(api huma.API) {
+	type AddInput struct {
+		ID   int64 `path:"id" minimum:"1"`
+		Body struct {
+			Names       []string `json:"names" minItems:"1" maxItems:"100" nullable:"false" doc:"The names of the circuits, each of 1 to 100 characters."`
+			Breakers    []string `json:"breakers,omitempty" maxItems:"100" doc:"The breaker of each, in the order of the names, or none at all."`
+			Volts       int64    `json:"volts,omitempty" minimum:"1" maximum:"1000" doc:"As the panel's last circuit when left out, and for its first ones as the panel."`
+			Amps        int64    `json:"amps,omitempty" minimum:"1" maximum:"1000" doc:"As the panel's last circuit when left out."`
+			Phases      int64    `json:"phases,omitempty" enum:"1,3" doc:"As the panel's last circuit when left out, and 1 for its first ones."`
+			Description string   `json:"description,omitempty" maxLength:"2000"`
+		}
+	}
+	add := op("addPowerCircuits", http.MethodPost, "/power/panels/{id}/circuits", operator, "Add circuits to a panel, all of them or none", "Power chain")
+	add.DefaultStatus = http.StatusCreated
+	huma.Register(api, add, func(ctx context.Context, in *AddInput) (*List[model.PowerCircuit], error) {
+		b := &in.Body
+		for i, name := range b.Names {
+			if n := utf8.RuneCountInString(name); n < 1 || n > 100 {
+				return nil, fieldProblem("names["+itoa(i)+"]", "invalid", "A circuit's name has 1 to 100 characters.")
+			}
+		}
+		for i, v := range b.Breakers {
+			if utf8.RuneCountInString(v) > 30 {
+				return nil, fieldProblem("breakers["+itoa(i)+"]", "invalid", "A breaker has 30 characters at most.")
+			}
+		}
+		var out []model.PowerCircuit
+		var ids []int64
+		err := s.store.Write(ctx, func(tx *sql.Tx) (err error) {
+			if ids, err = s.store.AddCircuits(ctx, tx, in.ID, b.Names, b.Breakers, store.CircuitShape{Volts: b.Volts, Amps: b.Amps, Phases: b.Phases, Description: b.Description}); err != nil {
+				return err
+			}
+			out = out[:0]
+			for _, id := range ids {
+				c, err := s.store.GetPowerCircuit(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				// An entry for each, as for a circuit added alone: its history starts there.
+				if err := s.audit(ctx, tx, &edit{Action: "create", Entity: "power_circuit", ID: id, Summary: c.PanelName + " " + c.Name, After: c}); err != nil {
+					return err
+				}
+				out = append(out, *c)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		s.events.ChangedAll("power_circuit", ids)
+		s.audited()
+		return page(out), nil
 	})
 }
