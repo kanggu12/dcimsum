@@ -25,7 +25,7 @@
 //             at the window's edge, and what an open list or menu lies on are left out
 //   glass     a floating layer over the page whose glass is too thin to read on (blur under
 //             12 px or a face under .5)
-//   scrim     the shade behind a dialog or sheet too light (under .6 black when dark)
+//   scrim     what waits behind a dialog or sheet still in focus: a blur under 10 px, or a shade under .3
 //   near      two parallel edges 1 to 9 px apart; panes side by side on a wide window 1 to 11.
 //             Left out: the parts of one control, buttons of one group or tags of one list
 //             6 to 8 px apart (or touching), a tag or small control 4 px or more from the lines over and under
@@ -639,11 +639,10 @@ export function measure() {
     const s = cs(L.el);
     const a = alphaOf(L.el);
     if (L.scrim) {
-      const c = rgba(s.backgroundColor);
-      const least = darkDesk ? 0.6 : 0.3;
       // A menu's shade is only there to set it apart: the page is to show through its glass.
       if (s.backgroundColor === softShade) continue;
-      if (c[0] + c[1] + c[2] < 60 && a < least - 0.005) add("scrim", path(L.el), `shade is ${a.toFixed(2)} black, ${least} at least`);
+      const soft = px((/blur\(([^)]*)\)/.exec(s.backdropFilter) || [])[1]);
+      if (a < 0.295 || !(soft >= 10)) add("scrim", path(L.el), `shade of ${a.toFixed(2)} with ${soft || 0} px blur, .3 and 10 at least`);
       continue;
     }
     const glass = s.backdropFilter && s.backdropFilter !== "none";

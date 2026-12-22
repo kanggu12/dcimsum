@@ -423,16 +423,6 @@ func (s *Server) bmcEvery() int64 {
 	return int64(s.settings.Int("collect.bmc_status_interval_min", 5)) * 60_000
 }
 
-// known tells whether a word is in a list.
-func known(list []string, w string) bool {
-	for _, x := range list {
-		if x == w {
-			return true
-		}
-	}
-	return false
-}
-
 // ackIssue notes that a fault is known or takes that back, and gives it with the entry for the audit log.
 func (s *Server) ackIssue(ctx context.Context, tx *sql.Tx, id int64, ack bool, note string) (*model.Issue, *edit, error) {
 	who := ""

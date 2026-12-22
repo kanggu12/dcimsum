@@ -191,7 +191,7 @@ function DropZone({ name, onFiles }: { name: string; onFiles: (f: File[]) => voi
   }, [images]);
   if (!over) return null;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 top-12 bottom-0 z-40 grid place-items-center bg-[var(--scrim)] [animation:fade-in_120ms]">
+    <div className="pointer-events-none fixed inset-x-0 top-12 bottom-0 z-40 grid place-items-center veil [animation:fade-in_120ms]">
       <div className="glass-sheet flex items-center gap-3 rounded-[var(--r-xl)] px-5 py-4">
         <ImagePlus size={18} />
         {t("photos.drop", { name })}

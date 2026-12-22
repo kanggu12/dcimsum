@@ -201,7 +201,7 @@ export function Sheet({
   return createPortal(
     <>
       <div
-        className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] ${leaving ? "[animation:fade-out_200ms_ease-in_forwards]" : still ? "" : "[animation:fade-in_200ms]"}`}
+        className={`fixed inset-x-0 top-12 bottom-0 z-40 veil ${leaving ? "[animation:fade-out_200ms_ease-in_forwards]" : still ? "" : "[animation:fade-in_200ms]"}`}
         onClick={leave}
       />
       <aside
@@ -280,7 +280,7 @@ export function Dialog({
   const titleId = useId();
   return createPortal(
     <div
-      className={`fixed inset-0 z-[60] grid place-items-center bg-[var(--scrim)] p-4 ${leaving ? "[animation:fade-out_160ms_ease-in_forwards]" : "[animation:fade-in_160ms]"}`}
+      className={`fixed inset-0 z-[60] grid place-items-center veil p-4 ${leaving ? "[animation:fade-out_160ms_ease-in_forwards]" : "[animation:fade-in_160ms]"}`}
       onMouseDown={keep ? undefined : leave}
     >
       <div

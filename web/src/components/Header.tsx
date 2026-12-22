@@ -102,7 +102,7 @@ function MenuSheet({
         createPortal(
           <>
             <div
-              className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim-soft)] ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
+              className={`fixed inset-x-0 top-12 bottom-0 z-40 veil-soft ${leaving ? "[animation:fade-out_140ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
               onMouseDown={close}
             />
             <MenuCard
