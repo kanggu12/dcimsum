@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -295,6 +297,20 @@ func (s *Store) GetSettings(ctx context.Context, q querier) (map[string]string, 
 
 // SetSetting writes one setting as JSON text.
 func (s *Store) SetSetting(ctx context.Context, tx *sql.Tx, key, value, by string) error {
+	if key == "install.timezone" {
+		was, err := zoneOf(ctx, tx)
+		if err != nil {
+			return err
+		}
+		var name string
+		if json.Unmarshal([]byte(value), &name) == nil {
+			if zone, err := time.LoadLocation(name); err == nil && zone.String() != was.String() {
+				if err := s.moveQuietTimes(ctx, tx, was, zone); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?, ?, ?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
 		key, value, model.Now(), by)

@@ -130,7 +130,7 @@ export default async function (t) {
     await page.getByRole("radio", { name: "24 h" }).click();
     await page.getByRole("radio", { name: "Week before" }).click();
     await page.waitForURL(/vs=week/);
-    const said = page.locator("#trend-cpu").getByText("Week before, average").first();
+    const said = page.locator("#trend-cpu").getByText("Week before").first();
     const held = await waitFor(async () => /\d%/.test(await said.locator("xpath=..").innerText().catch(() => "")), 5000);
     await t.check("trends: the week before stands behind a graph, with its number", held, await said.locator("xpath=..").innerText().catch(() => "none"));
     // Longer than a week it would be the same hours twice, and is not offered.

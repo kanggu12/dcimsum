@@ -111,7 +111,8 @@ const ofPDUs = "d.kind = 'pdu' AND d.status = 'active' AND d.rack_id IS NOT NULL
 
 // fedAcross are the racks whose PDUs do not measure what is in them and nothing else, of one rack when only is
 // not 0: those with a PDU that feeds a device of another rack, that other rack, and those where a PDU is plugged
-// into another one. What such PDUs measure would count for two racks, or twice for one.
+// into another one of a rack. What such PDUs measure would count for two racks, or twice for one. A UPS, and a
+// PDU that stands in no rack, are what a rack's PDU is plugged into itself, which changes nothing.
 func fedAcross(ctx context.Context, q querier, only int64) (map[int64]bool, error) {
 	where, args := "", []any{}
 	if only != 0 {
@@ -121,7 +122,7 @@ func fedAcross(ctx context.Context, q querier, only int64) (map[int64]bool, erro
 	// went through the ends of every cable.
 	rows, err := q.QueryContext(ctx, `SELECT DISTINCT p.rack_id, ifnull(o.rack_id, 0) FROM devices p CROSS JOIN cable_ends e ON e.device_id = p.id
 		CROSS JOIN cable_ends x ON x.cable_id = e.cable_id AND x.side <> e.side
-		CROSS JOIN devices o ON o.id = x.device_id AND (o.kind = 'pdu' OR o.rack_id IS NULL OR o.rack_id <> p.rack_id)
+		CROSS JOIN devices o ON o.id = x.device_id AND CASE o.kind WHEN 'ups' THEN 1 = 0 WHEN 'pdu' THEN o.rack_id IS NOT NULL ELSE o.rack_id IS NULL OR o.rack_id <> p.rack_id END
 		CROSS JOIN cables c ON c.id = e.cable_id AND c.kind = 'power' AND c.status <> 'planned'
 		WHERE p.kind = 'pdu' AND p.status = 'active' AND p.rack_id IS NOT NULL`+where, args...)
 	if err != nil {

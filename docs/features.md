@@ -210,7 +210,7 @@ a panel are added many at a time, on the page or with `dcimsum power-chain add c
 large chain opens with its panels folded, each with its load and what is over its rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 85 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 82 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP (UPS-MIB and APC InRow), and leak detectors are read over Redfish.
@@ -230,6 +230,10 @@ have the windows and the work orders in their own calendar program, which subscr
 health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the units and the
 limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over are listed by
 when they ended, for any time, under how many began in each hour of it.
+
+<p>
+  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 29 issues in 34 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.png" width="100%">
+</p>
 
 ### Power control
 

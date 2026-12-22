@@ -103,6 +103,14 @@ func TestRewatch(t *testing.T) {
 	if list, _, _ := s.ListIssues(ctx, s.Read(), IssueFilter{Site: true}); len(list) != 8 {
 		t.Errorf("%d are of a room or of the installation", len(list))
 	}
+	// A store that answered with something missing and then does not answer for once is not well either.
+	for _, q := range []string{"UPDATE secret_stores SET error = 'not_configured', asked_at = 5, answered_at = 5 WHERE name = 'vault'", "UPDATE secret_stores SET error = 'timeout', asked_at = " + itoa(int(model.Now())) + ", answered_at = " + itoa(int(model.Now())-1000) + " WHERE name = 'vault'"} {
+		write(t, s, func(tx *sql.Tx) error { _, err := tx.Exec(q); return err })
+		look(bad)
+		if got := openCodes(t, s); !slices.Contains(got, ": secret_store.error vault warning") {
+			t.Errorf("%s: %q", q, got)
+		}
+	}
 	// A server started a moment ago has not looked at its backups yet: that is no end of what was wrong with them.
 	if look(Watched{BackupUnknown: true, DiskRoom: bad.DiskRoom}) {
 		t.Error("a new start is a change")
@@ -127,6 +135,15 @@ func TestRewatch(t *testing.T) {
 	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 89}})
 	if still, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{Code: health.RackPowerOver}); err != nil || len(still) != 1 || still[0].ID != list[0].ID {
 		t.Errorf("after one read that failed: %+v %v", still, err)
+	}
+	// Silent for longer than it takes to read it again, it was unplugged: it counts as nothing.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE device_now SET bmc_seen_at = bmc_seen_at - 900000")
+		return err
+	})
+	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 89}})
+	if still, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{Code: health.RackPowerOver}); err != nil || len(still) != 0 {
+		t.Errorf("after it was unplugged: %+v %v", still, err)
 	}
 	run("redfish", "status", "ok", "", map[string]any{"bmc.power_watts": 900.0})
 	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 80}})
@@ -261,6 +278,22 @@ func TestDisksOfServers(t *testing.T) {
 		}
 		if got, want := openCodes(t, s), []string{": server.disk one warning"}; !slices.Equal(got, want) {
 			t.Fatalf("with %s: %q, want %q", leads.Server, got, want)
+		}
+	}
+	// Started again it is off the list for a moment, and gone it is after a while.
+	write(t, s, func(tx *sql.Tx) error { _, err := tx.Exec("DELETE FROM servers WHERE name = 'one'"); return err })
+	for _, c := range []struct {
+		later model.Millis
+		want  []string
+	}{{0, []string{": server.disk one warning"}}, {400_000, []string{}}} {
+		if since, ok := s.away.Load("one"); ok {
+			s.away.Store("one", since.(model.Millis)-c.later)
+		}
+		if _, err := s.Rewatch(ctx, Watched{DiskRoom: DiskRoom{Server: "two", DiskUsed: 10}}); err != nil {
+			t.Fatal(err)
+		}
+		if got := openCodes(t, s); !slices.Equal(got, c.want) {
+			t.Fatalf("%d ms after it was gone: %q, want %q", c.later, got, c.want)
 		}
 	}
 }

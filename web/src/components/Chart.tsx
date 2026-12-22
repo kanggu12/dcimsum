@@ -17,7 +17,7 @@
 // issue is a rail over the plot from when it began to when it was over (Mark).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTime, useT } from "../i18n";
-import { between, extent, piled, scale, smooth, summary, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
+import { between, extent, piled, scale, smooth, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
 import { heatStops, type Hue, type Warmth } from "../lib/hues";
 import { wallOf } from "../lib/quiet";
 
@@ -716,27 +716,37 @@ export function LimitNames({ limits, within }: { limits: Limit[]; within?: { min
   );
 }
 
-// Held is a time against the one before it, both on average: the last step of each says little of the whole.
-export function Held({ now, before, format }: { now: Values[]; before: Before; format: (v: number) => string }) {
+// Held is a time against the one before it, both on average, which is said once: the last step of each says little
+// of the whole. Only the steps that both have are in it.
+export function Held({ now, before, frame, format }: { now: Values[]; before: Before; frame: Frame; format: (v: number) => string }) {
   const { t } = useT();
-  const all = (list: Values[]) => list.map((v) => summary(v, v, v)).map((v) => (v ? format(v.avg) : "-")).join(" / ");
+  const was = [before.main, before.side];
+  const both = now.map((v, k) => {
+    const pairs = v.flatMap((x, i): [number, number][] => {
+      const y = beforeAt(before.frame, was[k], frame.from + (i + 0.5) * frame.step);
+      return x == null || y === null ? [] : [[x, y]];
+    });
+    return pairs.length ? [0, 1].map((n) => format(pairs.reduce((sum, p) => sum + p[n]!, 0) / pairs.length)) : ["-", "-"];
+  });
+  const all = (n: number) => both.map((b) => b[n]).join(" / ");
   return (
     <>
       <li className="flex items-center gap-2">
-        <span className="text-ink-3">{t("trends.mean")}</span>
-        <span className="whitespace-nowrap text-ink-2 tabular-nums">{all(now)}</span>
+        <span className="text-ink-3">{t("trends.col.avg")}</span>
+        <span className="whitespace-nowrap text-ink-2 tabular-nums">{all(0)}</span>
       </li>
       <li className="flex items-center gap-2">
         <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />
-        <span className="text-ink-3">{t("trends.mean.before", { time: before.label })}</span>
-        <span className="whitespace-nowrap text-ink-2 tabular-nums">{all([before.main, ...(before.side ? [before.side] : [])])}</span>
+        <span className="text-ink-3">{before.label}</span>
+        <span className="whitespace-nowrap text-ink-2 tabular-nums">{all(1)}</span>
       </li>
     </>
   );
 }
 
 // Legend names the lines of a graph of two, each with what it says where the pointer is, or now.
-export function Legend({ lines, at, format, form = "area", hue = "load", before, frame }: { lines: Line[]; at: number | null; format: (v: number) => string; form?: Form; hue?: Hue; before?: Before; frame?: Frame }) {
+// note is what its values without a pointer are of, such as the last hour.
+export function Legend({ lines, at, format, form = "area", hue = "load", before, frame, note }: { lines: Line[]; at: number | null; format: (v: number) => string; form?: Form; hue?: Hue; before?: Before; frame?: Frame; note?: string }) {
   // What it was that long before, at the pointer.
   const then = before && frame && at !== null ? frame.from + (at + 0.5) * frame.step : null;
   const was = then === null ? [] : [before!.main, ...(before!.side ? [before!.side] : [])].map((v) => beforeAt(before!.frame, v, then));
@@ -750,10 +760,11 @@ export function Legend({ lines, at, format, form = "area", hue = "load", before,
             {lines.length > 1 && <Swatch colour={paintOf(hue, form, l.tone)} />}
             <span className="text-ink-3">{l.label}</span>
             <span className="font-medium whitespace-nowrap tabular-nums">{v == null ? "-" : format(v)}</span>
+            {at === null && note && <span className="text-ink-3">{note}</span>}
           </li>
         );
       })}
-      {before && at === null && <Held now={lines.slice(0, before.side ? 2 : 1).map((l) => l.avg)} before={before} format={format} />}
+      {before && frame && at === null && <Held now={lines.slice(0, before.side ? 2 : 1).map((l) => l.avg)} before={before} frame={frame} format={format} />}
       {before && at !== null && (
         <li className="flex items-center gap-2">
           <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />

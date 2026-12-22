@@ -461,8 +461,8 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 	if c.TellAcked {
 		since := model.Millis(ackNews)
 		if len(c.Hours.Days) > 0 {
-			// One of a weekend is told when its hours begin.
-			since = 3 * 24 * hourMS
+			// One of a weekend is told when its hours begin, and so is one of a week whose only hours are on a Monday.
+			since = 8 * 24 * hourMS
 		}
 		if news.Acked, err = scanIssues(ctx, q, issueQuery+" JOIN alert_told t ON t.issue_id = i.id WHERE t.channel_id = ? AND t.told = 1 AND t.lost = 0 AND i.closed_at IS NULL AND i.acked_at >= ? AND ifnull(t.acked_told, 0) <> i.acked_at AND NOT EXISTS (SELECT 1 "+quietNow+")"+and+alertOrder,
 			now, now, c.ID, now-since, now, now); err != nil {

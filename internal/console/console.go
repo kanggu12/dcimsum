@@ -40,7 +40,7 @@ const (
 	resumeTime  = 25 * time.Second
 	// steadyAfter is how long one that came back has to stay for that to count: a BMC that takes the
 	// sign-in and closes the line at once, each time, has not come back.
-	steadyAfter = 30 * time.Second
+	steadyAfter = 2 * time.Minute
 	// refusedMost is how often a sign-in may be refused while a console waits, refusedEvery apart: a
 	// BMC that has just started may not know its accounts yet, and one that locks them counts.
 	refusedMost  = 2

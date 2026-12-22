@@ -117,7 +117,7 @@ type rackDraw struct {
 // rackDraws is what the racks draw now, of one rack when only is not 0. Racks of which nothing is known
 // are left out.
 func rackDraws(ctx context.Context, q querier, only int64, answers answer) (map[int64]*rackDraw, error) {
-	where, args := "", []any{int64(answers), seenSince()}
+	where, args := "", []any{seenSince(), answers}
 	if only != 0 {
 		where, args = " AND d.rack_id = ?", append(args, only)
 	}
@@ -129,7 +129,7 @@ func rackDraws(ctx context.Context, q querier, only int64, answers answer) (map[
 		return out[rack]
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, count(n.power_watts), sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id
-		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND n.bmc_ok >= ? AND n.bmc_seen_at >= ?`+where+" GROUP BY d.rack_id", args...)
+		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND `+counts("bmc")+where+" GROUP BY d.rack_id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func rackDraws(ctx context.Context, q querier, only int64, answers answer) (map[
 		return nil, err
 	}
 	// Every PDU in use of each rack, with what it said the last time while it answers.
-	rows, err = q.QueryContext(ctx, `SELECT d.rack_id, meter.value FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND n.snmp_ok >= ? AND n.snmp_seen_at >= ?
+	rows, err = q.QueryContext(ctx, `SELECT d.rack_id, meter.value FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND `+counts("snmp")+`
 		LEFT JOIN facts meter ON meter.device_id = n.device_id AND meter.key = 'pdu.power_watts' AND meter.observed_at >= n.snmp_seen_at WHERE `+ofPDUs+where, args...)
 	if err != nil {
 		return nil, err

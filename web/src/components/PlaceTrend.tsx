@@ -92,10 +92,9 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
     <div className={`grid gap-x-10 gap-y-5 ${quiet} ${stacked ? "" : "lg:grid-cols-2"}`}>
       <div className="min-w-0">
         <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
-          <Legend lines={watts} at={at} format={(v) => kw(v)} before={before?.watts} frame={frame} />
           {/* Its points are averages: the last one is not what the rack draws this moment, which its
               own page and the plan say beside it. */}
-          {at === null && hours >= 1 && <span className="text-ink-3">{t("place.average", { n: Math.round(hours) })}</span>}
+          <Legend lines={watts} at={at} format={(v) => kw(v)} before={before?.watts} frame={frame} note={hours >= 1 ? t("place.average", { n: Math.round(hours) }) : undefined} />
           {at !== null && g.peak[at] != null && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, g.peak[at]!) })}</span>}
           <span className="text-ink-3">{howRead(t, locale, g, i, !!place.rack)}</span>
           {budgets.length > 0 && <LimitNames limits={budgets} within={plotScale({ lines: watts, limits: budgets, form: "columns", from0: true, before: before?.watts, peak: g.peak })} />}
@@ -107,8 +106,7 @@ export function PlaceTrend({ place, ranged, stacked, height, beside, budget }: {
       ) : (
         <div className="min-w-0">
           <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
-            <Legend lines={inlet} at={at} format={(v) => heat(v)} before={before?.inlet} frame={frame} />
-            {at === null && hours >= 1 && <span className="text-ink-3">{t("place.highest", { n: Math.round(hours) })}</span>}
+            <Legend lines={inlet} at={at} format={(v) => heat(v)} before={before?.inlet} frame={frame} note={hours >= 1 ? t("place.highest", { n: Math.round(hours) }) : undefined} />
           </div>
           <Chart title={t("place.inlet")} form="line" hue="heat" warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} frame={frame} lines={inlet} format={heat} at={at} onAt={setAt} before={before?.inlet} {...drag} />
         </div>

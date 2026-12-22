@@ -634,7 +634,7 @@ function Was({ before, frame, line, at, format }: { before: Before; frame: Frame
   if (at === null)
     return (
       <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <Held now={[line.avg]} before={before} format={format} />
+        <Held now={[line.avg]} before={before} frame={frame} format={format} />
       </ul>
     );
   const v = beforeAt(before.frame, before.main, frame.from + (at + 0.5) * frame.step);

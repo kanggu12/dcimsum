@@ -204,7 +204,11 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 			back := most * (1 - limits.RecoverPercent/100)
 			if load <= back {
 				if before == nil {
-					if before, err = rackDraws(ctx, q, 0, answered); err != nil {
+					since, err := answered(ctx, q)
+					if err != nil {
+						return nil, err
+					}
+					if before, err = rackDraws(ctx, q, 0, since); err != nil {
 						return nil, err
 					}
 				}
@@ -266,8 +270,9 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 	}{
 		{health.ClusterUnreachable, "SELECT name, error FROM clusters WHERE enabled = 1 AND error <> '' AND ifnull(answered_at, created_at) < ?", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.NetBoxFailed, "SELECT name, CASE WHEN error = '' THEN outcome ELSE error END FROM netboxes WHERE outcome IN ('failed', 'refused')", nil},
-		// One that answers and has not what is asked for will not have it in a moment either.
-		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND (answered_at >= asked_at OR ifnull(answered_at, updated_at) < ?)", []any{now - model.Millis(silentFor.Milliseconds())}},
+		// One that answers and has not what is asked for will not have it in a moment either; and one that has an issue
+		// keeps it until all is well.
+		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND (answered_at >= asked_at OR ifnull(answered_at, updated_at) < ? OR name IN (SELECT subject FROM issues WHERE code = 'secret_store.error' AND closed_at IS NULL))", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.AlertFailed, "SELECT c.name, " + lastSendError + " FROM alert_channels c WHERE " + channelFailing, []any{now - model.Millis(silentFor.Milliseconds())}},
 	} {
 		rows, err := q.QueryContext(ctx, c.query, c.args...)
@@ -320,6 +325,23 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 			}
 		}
 		if i.Level != "" {
+			add(place{}, i)
+		}
+	}
+	for _, o := range open[place{}] {
+		if o.code != health.DataDisk || slices.ContainsFunc(disks, func(d DiskRoom) bool { return strings.EqualFold(health.Short(d.Server), o.subject) }) {
+			s.away.Delete(o.subject)
+			continue
+		}
+		// One that is started again is off the list for a moment, in which its disk is not empty.
+		if since, _ := s.away.LoadOrStore(o.subject, now); now-since.(model.Millis) < model.Millis(silentFor.Milliseconds()) {
+			i := health.Issue{Code: o.code, Subject: o.subject, Level: o.level, Unit: o.unit, Detail: o.detail}
+			if o.value.Valid {
+				i.Value = &o.value.Float64
+			}
+			if o.limit.Valid {
+				i.Limit = &o.limit.Float64
+			}
 			add(place{}, i)
 		}
 	}

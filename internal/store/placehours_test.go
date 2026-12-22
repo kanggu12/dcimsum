@@ -264,6 +264,9 @@ func TestRackPowerByItsPDUs(t *testing.T) {
 		{"a device hangs on the next rack", 320, 300, "node", 500, false},
 		{"one feeds the other", 620, 300, "pdu-b", 500, false},
 		{"a cord within the rack", 320, 300, "switch", 620, true},
+		// What a PDU is plugged into itself is no device that it feeds.
+		{"one on a UPS", 320, 300, "ups", 620, true},
+		{"one on a PDU of the floor", 320, 300, "pdu-floor", 620, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := open(t)
@@ -295,6 +298,7 @@ func TestRackPowerByItsPDUs(t *testing.T) {
 					return err
 				})
 				ids["neighbor"], ids["switch"] = placed(t, s, "neighbor", "server", next, 1), placed(t, s, "switch-2", "switch", rack, 41)
+				ids["ups"], ids["pdu-floor"] = placed(t, s, "ups", "ups", 0, 0), placed(t, s, "pdu-floor", "pdu", 0, 0)
 				from := ids["pdu-a"]
 				if c.cord == "node" {
 					from = placed(t, s, "pdu-next", "pdu", next, 40)

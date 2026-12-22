@@ -301,13 +301,55 @@ func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput, was *
 	}
 	// It starts on the first of its days that has not passed, at the time of day given.
 	at := in.StartsAt.Time().In(zone)
-	week = model.Weekly{Clock: int64(at.Hour()*3600 + at.Minute()*60 + at.Second()), Lasts: int64(in.EndsAt - in.StartsAt)}
-	if was != nil && len(was.Weekdays) > 0 && was.StartsAt == in.StartsAt && was.EndsAt == in.EndsAt {
-		// Something else of it was changed.
-		week = was.Weekly
+	week = model.Weekly{Clock: clockOf(at), Lasts: int64(in.EndsAt - in.StartsAt)}
+	// As long as the clock says: set in a night in which it changes, it was an hour more or less than in all others.
+	_, before := at.Zone()
+	_, after := in.EndsAt.Time().In(zone).Zone()
+	if long := week.Lasts + int64(after-before)*1000; long > 0 {
+		week.Lasts = long
 	}
-	in.StartsAt, in.EndsAt = nextQuiet(in.StartsAt, week, in.Weekdays, zone, model.Now(), true)
+	if was != nil && len(was.Weekdays) > 0 && was.StartsAt == in.StartsAt {
+		if was.EndsAt == in.EndsAt {
+			// Something else of it was changed.
+			week = was.Weekly
+		} else if now := model.Now(); in.EndsAt >= now-60_000 && in.EndsAt <= now+60_000 {
+			// This one is ended, and the ones after it are as long as before.
+			return was.Weekly, nil
+		}
+	}
+	if starts, ends := nextQuiet(in.StartsAt, week, in.Weekdays, zone, model.Now(), true); starts != in.StartsAt {
+		in.StartsAt, in.EndsAt = starts, ends
+	}
 	return week, nil
+}
+
+// clockOf is the time of day of a moment, in seconds.
+func clockOf(at time.Time) int64 { return int64(at.Hour()*3600 + at.Minute()*60 + at.Second()) }
+
+// moveQuietTimes has those that come every week go on at the times that the pages show them at in another time zone,
+// into which the installation is moved: at another time of day there, and maybe on the days before or after.
+func (s *Store) moveQuietTimes(ctx context.Context, tx *sql.Tx, from, to *time.Location) error {
+	list, err := queryAll[model.QuietTime](ctx, tx, selectFrom[model.QuietTime]("quiet_times")+" WHERE weekdays <> '[]' ORDER BY id")
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		v := &list[i]
+		// When it begins by its clock on the day of the next one, in the zone it was made in.
+		day := v.StartsAt.Time().In(from)
+		was := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, int(v.Clock), 0, from)
+		now := was.In(to)
+		shift := int64(now.Weekday()-was.Weekday()+7) % 7
+		days := make(model.Weekdays, len(v.Weekdays))
+		for j, d := range v.Weekdays {
+			days[j] = (d-1+shift)%7 + 1
+		}
+		slices.Sort(days)
+		if _, err := tx.ExecContext(ctx, "UPDATE quiet_times SET clock = ?, weekdays = ?, version = version + 1 WHERE id = ?", clockOf(now), days, v.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // nextQuiet is when one that comes on some days of every week is on or comes next, from the day it began on: at

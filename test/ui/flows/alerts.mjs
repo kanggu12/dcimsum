@@ -68,7 +68,7 @@ export default async function (t) {
     await s.getByPlaceholder("gpu*").fill("cn*");
     await s.getByPlaceholder("gpu*").press("Enter");
     const words = await s.getByRole("button", { name: /^(What|Where):/ }).allInnerTexts();
-    await s.getByText("Nothing would have sent.").waitFor();
+    await s.getByText("Nothing would have been sent.").waitFor();
     await s.getByRole("button", { name: "Save", exact: true }).click();
     await s.waitFor({ state: "detached" });
     const c = (await api.get("/alert-channels")).items[0];

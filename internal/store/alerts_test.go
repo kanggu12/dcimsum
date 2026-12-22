@@ -894,4 +894,85 @@ func TestQuietTimesOfManyAndEveryWeek(t *testing.T) {
 			t.Errorf("after %s: %s, %d minutes, %q", c.now, v.StartsAt.Time().In(zone), (v.EndsAt-v.StartsAt)/60_000, v.Reason)
 		}
 	}
+	// Ended by a change of its end to now, as the other one is.
+	now = model.Now()
+	write(t, s, func(tx *sql.Tx) error {
+		id, err := s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{StartsAt: now - hour, EndsAt: now + 2*hour, Weekdays: []int64{1, 2, 3, 4, 5, 6, 7}}, "")
+		if err != nil {
+			return err
+		}
+		v, err := s.GetQuietTime(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		v.EndsAt = model.Now()
+		if err := s.UpdateQuietTime(ctx, tx, id, v.Version, &v.QuietTimeInput); err != nil {
+			return err
+		}
+		_, err = s.RollQuietTimes(ctx, tx, model.Now()+1)
+		return err
+	})
+	if v := last(); v.StartsAt <= now || v.EndsAt-v.StartsAt != 3*hour {
+		t.Errorf("after it was ended by a change: %s, %d minutes", v.StartsAt.Time().In(zone), (v.EndsAt-v.StartsAt)/60_000)
+	}
+}
+
+// One that comes every week goes on at the times it is shown at when the installation's time zone is changed, and is
+// as long in every week as the clock said in the night in which it was made.
+func TestWeeklyInAnotherZone(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	const hour = 3_600_000
+	set := func(zone string) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error { return s.SetSetting(ctx, tx, "install.timezone", `"`+zone+`"`, "") })
+	}
+	utc := func(day, h, m int) model.Millis {
+		return model.Millis(time.Date(2099, 3, day, h, m, 0, 0, time.UTC).UnixMilli())
+	}
+	last := func() model.QuietTime {
+		t.Helper()
+		list, err := s.ListQuietTimes(ctx, s.Read(), QuietFilter{})
+		if err != nil || len(list) == 0 {
+			t.Fatal(list, err)
+		}
+		slices.SortFunc(list, func(a, b model.QuietTime) int { return int(b.ID - a.ID) })
+		return list[0]
+	}
+	roll := func(at model.Millis) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error { _, err := s.RollQuietTimes(ctx, tx, at); return err })
+	}
+	// 2 March 2099 is a Monday. At 18:20 in UTC it is 03:20 of the day after in Seoul.
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{StartsAt: utc(2, 18, 20), EndsAt: utc(2, 20, 20), Weekdays: []int64{1, 7}}, "")
+		return err
+	})
+	set("Asia/Seoul")
+	if v := last(); v.StartsAt != utc(2, 18, 20) || !slices.Equal([]int64(v.Weekdays), []int64{1, 2}) {
+		t.Fatalf("moved to Seoul: %s on %v", v.StartsAt.Time().UTC(), v.Weekdays)
+	}
+	for _, day := range []int{8, 9, 15} {
+		roll(last().EndsAt)
+		if v := last(); v.StartsAt != utc(day, 18, 20) || v.EndsAt-v.StartsAt != 2*hour {
+			t.Errorf("after the move: %s, want the %dth", v.StartsAt.Time().UTC(), day)
+		}
+	}
+	// The clocks in Berlin are set back on 25 October 2099, in the night of a window from eleven to three.
+	set("Europe/Berlin")
+	zone, _ := time.LoadLocation("Europe/Berlin")
+	at := func(month time.Month, day, h int) model.Millis {
+		return model.Millis(time.Date(2099, month, day, h, 0, 0, 0, zone).UnixMilli())
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{StartsAt: at(10, 24, 23), EndsAt: at(10, 25, 3), Weekdays: []int64{6}}, "")
+		return err
+	})
+	if v := last(); v.EndsAt-v.StartsAt != 5*hour {
+		t.Errorf("in the night itself: %d hours", (v.EndsAt-v.StartsAt)/hour)
+	}
+	roll(at(10, 25, 3))
+	if v := last(); v.StartsAt != at(10, 31, 23) || v.EndsAt != at(11, 1, 3) {
+		t.Errorf("a week later: %s to %s", v.StartsAt.Time().In(zone), v.EndsAt.Time().In(zone))
+	}
 }

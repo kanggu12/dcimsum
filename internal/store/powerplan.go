@@ -337,8 +337,8 @@ func readPDUs(ctx context.Context, q querier, pdus map[int64]*powerPart, answers
 	// By their ids: asked for the PDUs that answer, SQLite went through the facts of every machine.
 	for part := range slices.Chunk(ids, fillChunk) {
 		rows, err := q.QueryContext(ctx, `SELECT f.device_id, f.key, f.value FROM facts f JOIN device_now n ON n.device_id = f.device_id
-			WHERE f.device_id IN (`+marks(len(part))+`) AND f.key IN ('pdu.power_watts', 'pdu.outlets') AND n.snmp_ok >= ? AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`,
-			append(slices.Clone(part), int64(answers), seenSince())...)
+			WHERE f.device_id IN (`+marks(len(part))+`) AND f.key IN ('pdu.power_watts', 'pdu.outlets') AND `+counts("snmp")+` AND f.observed_at >= n.snmp_seen_at`,
+			append(slices.Clone(part), seenSince(), answers)...)
 		if err != nil {
 			return err
 		}
@@ -453,7 +453,7 @@ func readUsers(ctx context.Context, q querier, pl *powerPlan, answers answer) er
 	// All the devices with a power cable in one reading, and not some hundred at a time. What a
 	// machine draws is in the one row it has of how it is now, while its BMC answers.
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, ifnull(r.name, ''), r.room_id, n.power_watts
-		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND n.bmc_ok >= ? AND n.bmc_seen_at >= ?`, int64(answers), seenSince())
+		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND `+counts("bmc"), seenSince(), answers)
 	if err != nil {
 		return err
 	}
@@ -1145,7 +1145,11 @@ func chainIssues(ctx context.Context, q querier) ([]placedIssue, error) {
 		return found, nil
 	}
 	// What is over only because something did not answer this once is not over.
-	if pl, err = loadPowerPlan(ctx, q, answered); err != nil {
+	since, err := answered(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if pl, err = loadPowerPlan(ctx, q, since); err != nil {
 		return nil, err
 	}
 	for _, f := range pl.issues(open, limits.RecoverPercent) {
@@ -1156,16 +1160,39 @@ func chainIssues(ctx context.Context, q querier) ([]placedIssue, error) {
 	return found, nil
 }
 
-// answer is which readings of power count.
-type answer int64
+// answer says which readings of power count beside those of what answers now: those of what did not the last time
+// it was asked, and had since the time that it is.
+type answer = model.Millis
 
-const (
-	// answered are the last ones of all that were read not too long ago, also of what did not answer the last
-	// time it was asked.
-	answered answer = iota
-	// answering are those of what answers now.
-	answering
-)
+// answering is that none of these does.
+const answering answer = math.MaxInt64
+
+// counts is the SQL for whether what a way said of device_now n counts. It takes seenSince and an answer.
+func counts(way string) string {
+	return "(n." + way + "_ok = 1 AND n." + way + "_seen_at >= ? OR n." + way + "_ok = 0 AND n." + way + "_seen_at >= ?)"
+}
+
+// answered is the answer for what missed once: it did not say that it draws nothing. One that missed twice is
+// taken at its word, or a machine that was unplugged would go on drawing.
+func answered(ctx context.Context, q querier) (answer, error) {
+	most := int64(5)
+	rows, err := q.QueryContext(ctx, "SELECT value FROM settings WHERE key IN ('collect.bmc_status_interval_min', 'collect.snmp_status_interval_min')")
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			most = max(most, n)
+		}
+	}
+	// Half of one more, as a round takes its time.
+	return model.Now() - answer(most*60_000*5/2), closeRows(rows)
+}
 
 // syncChainIssues opens the faults of the chain that are new, changes those that are worse or
 // better, and closes those that are gone, as recomputeIssues does for a device's own.

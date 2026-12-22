@@ -182,7 +182,8 @@ export default async function (t) {
     await api.post(`/spares/${id}/take`, { count: 2, device_id: null, note: "" });
     await sleep(700);
     await page.unroute(spares);
-    if (await dialog.getByRole("button", { name: "Take out" }).isEnabled()) await dialog.getByRole("button", { name: "Take out" }).click();
+    // The list may come again at any moment, and the button is off then: it says the same without a press.
+    await dialog.getByRole("button", { name: "Take out" }).click({ timeout: 1500 }).catch(() => {});
     await t.check("life: the refusal says how many there are now", await waitFor(async () => (await dialog.innerText()).includes("Only 1 kept.")), await dialog.innerText());
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });

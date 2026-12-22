@@ -76,6 +76,8 @@ type Store struct {
 	// outdated is closed when a newer dcimsum has brought the database up to its schema.
 	outdated     chan struct{}
 	outdatedOnce sync.Once
+	// away are the servers with an issue of their disk that say nothing of it now, by name, and since when.
+	away sync.Map
 	// compacting is while the file is written anew (Compact).
 	compacting atomic.Bool
 	// writing is how many writes of this server hold the writer now: while one does, the

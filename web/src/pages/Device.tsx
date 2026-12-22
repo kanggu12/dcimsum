@@ -4,7 +4,7 @@
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, RefreshCw, Tag, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
@@ -54,10 +54,12 @@ const ended = new Set(["done", "failed", "canceled", "interrupted"]);
 // The page starts afresh for each device: a collection followed on one is not shown on the next.
 export default function DevicePage({ me }: { me: S["Me"] }) {
   const { id } = useParams();
-  return <DeviceView key={id} me={me} />;
+  // The time chosen in the graphs goes along to the next device, and is there again after another tab.
+  const chosen = useRef("");
+  return <DeviceView key={id} me={me} chosen={chosen} />;
 }
 
-function DeviceView({ me }: { me: S["Me"] }) {
+function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) {
   const { t } = useT();
   const params = useParams();
   // /devices/abc is a device that is not there, as /devices/9999 is: it went to the list before.
@@ -73,8 +75,6 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const [editing, setEditing] = useState(false);
   // A link to put something of its record right opens the form; once, as going back is not to.
   const [query, setQuery] = useSearchParams();
-  // The time chosen in the graphs goes along to the device beside this one, and is there again after another tab.
-  const chosen = useRef("");
   if (tab === "trends") chosen.current = timeIn(query);
   const asked = operator && query.get("edit") === "1";
   useEffect(() => {
