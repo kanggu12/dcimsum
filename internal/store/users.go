@@ -269,9 +269,11 @@ func (s *Store) GetMeta(ctx context.Context, q querier, key string) (string, err
 
 // SetMeta writes a value about the database itself.
 func (s *Store) SetMeta(ctx context.Context, tx *sql.Tx, key, value string) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", key, value)
+	_, err := tx.ExecContext(ctx, setMeta, key, value)
 	return err
 }
+
+const setMeta = "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value"
 
 // GetSettings reads every setting as JSON text by key.
 func (s *Store) GetSettings(ctx context.Context, q querier) (map[string]string, error) {

@@ -33,7 +33,7 @@ func (s *Server) registerNetBoxes(api huma.API) {
 		func(ctx context.Context, _ *struct{}) (*List[model.NetBox], error) {
 			v, err := s.store.ListNetBoxes(ctx, s.store.Read())
 			for i := range v {
-				v[i].Running = s.netboxRunning(v[i].ID)
+				v[i].Running = s.netboxRunning(ctx, v[i].ID)
 			}
 			return listOf(s, ctx, v, err)
 		})
@@ -235,11 +235,21 @@ func (s *Server) netbox(ctx context.Context, q store.Querier, id int64) (*model.
 	if err != nil {
 		return nil, err
 	}
-	v.Running = s.netboxRunning(id)
+	v.Running = s.netboxRunning(ctx, id)
 	return v, nil
 }
 
-func (s *Server) netboxRunning(id int64) bool { return s.netboxes != nil && s.netboxes.Running(id) }
+// netboxRunning is whether a run of a NetBox is under way, on this server or on the one that leads.
+func (s *Server) netboxRunning(ctx context.Context, id int64) bool {
+	if s.netboxes != nil && s.netboxes.Running(id) {
+		return true
+	}
+	if s.cfg.Peers == nil {
+		return false
+	}
+	yes, err := s.store.JobAtWork(ctx, s.store.Read(), netboxes.JobKind, "netbox_id", id)
+	return err == nil && yes
+}
 
 func trimmed(s *string) *string {
 	if s == nil {

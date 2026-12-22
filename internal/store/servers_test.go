@@ -203,43 +203,6 @@ func TestStartAfterACut(t *testing.T) {
 	}
 }
 
-// The one that makes the tables of a new database looks whether it still has it, between the tables
-// and its mark in them.
-func TestLookBeforeTheMark(t *testing.T) {
-	ctx := context.Background()
-	if !storetest.Server() {
-		t.Skip("a file is held by its data folder")
-	}
-	s, err := OpenAsIs(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.Close()
-	h, err := s.Hold(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer h.Release()
-	if err := s.Migrate(ctx); err != nil {
-		t.Fatal(err)
-	}
-	h.look(ctx)
-	select {
-	case <-h.Lost():
-		t.Error("lost, with nobody else there")
-	default:
-	}
-	if err := h.Mark(ctx); err != nil {
-		t.Fatal(err)
-	}
-	h.look(ctx)
-	select {
-	case <-h.Lost():
-		t.Error("lost after its own mark")
-	default:
-	}
-}
-
 // A connection to a server that is gone without a word is given up after as long as a statement may
 // wait, also with a write under way.
 func TestDialGivesUp(t *testing.T) {

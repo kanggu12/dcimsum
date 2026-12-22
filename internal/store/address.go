@@ -1,8 +1,10 @@
 package store
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
@@ -129,4 +131,29 @@ func postgresConfig(where string) (*pgx.ConnConfig, error) {
 		says = strings.TrimPrefix(says, ": ")
 	}
 	return nil, fmt.Errorf("it cannot be used: %s", says)
+}
+
+// HostsOf are the servers in an address, each with its port, for a file none.
+func HostsOf(where string) []string {
+	if KindOf(where) == SQLite {
+		return nil
+	}
+	a, err := parse(where)
+	if err != nil {
+		return nil
+	}
+	port := "3306"
+	if KindOf(where) == Postgres {
+		port = "5432"
+	}
+	var out []string
+	for _, h := range strings.Split(a.hosts, ",") {
+		u, err := url.Parse("tcp://" + h)
+		if err != nil || u.Hostname() == "" {
+			// A socket on this machine.
+			continue
+		}
+		out = append(out, net.JoinHostPort(u.Hostname(), cmp.Or(u.Port(), port)))
+	}
+	return out
 }

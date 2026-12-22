@@ -39,6 +39,8 @@ type Backup struct {
 	Bytes int64     `json:"bytes"`
 	// Automatic is set for one the server made by itself: those are the ones it deletes again.
 	Automatic bool `json:"automatic"`
+	// Server is filled in by who knows of the others.
+	Server string `json:"server,omitempty" doc:"The server whose data folder it is in, by its name, where several work on one database."`
 }
 
 // parse reads a backup's name; ok is false for any other file's.
@@ -230,6 +232,12 @@ func (k *Keeper) Folder() string { return filepath.Join(k.data, Folder) }
 // List is the backups there are, the newest first.
 func (k *Keeper) List() ([]Backup, error) { return List(k.data) }
 
+// Has is whether there is a backup of this name.
+func (k *Keeper) Has(name string) bool {
+	_, _, err := find(k.data, name)
+	return err == nil
+}
+
 // Open opens a backup for reading.
 func (k *Keeper) Open(name string) (Backup, *os.File, error) {
 	f, path, err := find(k.data, name)
@@ -298,8 +306,9 @@ func (k *Keeper) slot(now time.Time) slots {
 // installation younger than that time has nothing to make up for.
 func (k *Keeper) due(now, installed time.Time, files []Backup) bool {
 	last := k.slot(now).last
-	// Installed later than now, it was set up while the clock was ahead: that says nothing.
-	if installed.IsZero() || installed.After(last) && !installed.After(now) {
+	// Installed much later than now, it was set up while the clock was ahead: that says nothing. A
+	// little later it was set up a moment ago, or by another server, whose clock is not quite this one's.
+	if installed.IsZero() || installed.After(last) && !installed.After(now.Add(time.Hour)) {
 		return false
 	}
 	for _, f := range files {
@@ -515,15 +524,24 @@ func intoServer(ctx context.Context, path, src, data, address, actor string, out
 	}
 	defer st.Close()
 	// No server of dcimsum works on it from here to the end.
-	held, err := st.Hold(ctx)
+	release, err := st.Alone(ctx)
 	if err != nil {
 		return err
 	}
-	defer held.Release()
-	if err := st.Migrate(ctx); err != nil {
+	defer func() { release() }()
+	if n, err := st.SchemaVersion(ctx); err != nil {
 		return err
-	}
-	if err := held.Mark(ctx); err != nil {
+	} else if n == 0 {
+		// Its tables are made here, and then it is held as one that has them.
+		if err := st.Migrate(ctx); err != nil {
+			return err
+		}
+		release()
+		if release, err = st.Alone(ctx); err != nil {
+			release = func() {}
+			return err
+		}
+	} else if err := st.Migrate(ctx); err != nil {
 		return err
 	}
 	if n, err := st.CountUsers(ctx, st.Read()); err != nil {

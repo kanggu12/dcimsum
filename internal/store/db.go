@@ -14,6 +14,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -57,8 +58,24 @@ type Store struct {
 	d       *dialect.Dialect
 	shown   string
 	version string
-	// held is the hold of this program on a database that others may work on too (see Hold).
-	held atomic.Pointer[Held]
+	// id is this program's among those on the database of a server, made anew at each start (see
+	// Member), and schema the number of the last migration it knows.
+	id     string
+	schema int
+	// side is for what must not wait for a write or behind reads: that this server is there, and what
+	// the others are told.
+	side *sql.DB
+	// session is how the database knows the connection that writes.
+	session atomic.Pointer[string]
+	// each connects to one of the database's servers.
+	each []driver.Connector
+	// age counts how often another of the database's servers became the one that takes writes, and
+	// galera is whether each of them does.
+	age    atomic.Int64
+	galera bool
+	// outdated is closed when a newer dcimsum has brought the database up to its schema.
+	outdated     chan struct{}
+	outdatedOnce sync.Once
 	// writing is how many writes of this server hold the writer now: while one does, the
 	// database is taking writes.
 	writing atomic.Int32
@@ -188,7 +205,11 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 
 // Close closes both pools.
 func (s *Store) Close() error {
-	return errors.Join(s.r.Close(), s.w.Close())
+	var side error
+	if s.side != nil {
+		side = s.side.Close()
+	}
+	return errors.Join(s.r.Close(), s.w.Close(), side)
 }
 
 // Kind is which database it is, and Shown where, without a password.
@@ -205,24 +226,18 @@ func (s *Store) ServerVersion() string { return s.version }
 //
 // Writes go one after the other, whichever program of dcimsum makes them, and each reads what the
 // one before it left: code checks something and then writes on the strength of it. SQLite's BEGIN
-// IMMEDIATE sees to that. On a server the first thing is to lock one row that is there for this
-// alone, at the isolation at which what is read afterwards is what is there by then.
+// IMMEDIATE sees to that. On a server the first thing is to change one row that is there for this
+// alone, at the isolation at which what is read afterwards is what is there by then (see turn).
 func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	tx, err := s.w.BeginTx(ctx, nil)
+	var tx *sql.Tx
+	var err error
+	if s.d == nil {
+		tx, err = s.w.BeginTx(ctx, nil)
+	} else {
+		tx, err = s.turn(ctx)
+	}
 	if err != nil {
 		return err
-	}
-	if s.d != nil {
-		var mark string
-		err := tx.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'writer' FOR UPDATE").Scan(&mark)
-		if h := s.held.Load(); err == nil && h != nil && h.mark != mark {
-			h.lose()
-			err = ErrLost
-		}
-		if err != nil {
-			tx.Rollback()
-			return err
-		}
 	}
 	// The write holds the writer from here to its end, the deferred Rollback included.
 	s.writing.Add(1)
@@ -306,11 +321,19 @@ var ErrLowSpace = errors.New("the disk the database is on is almost full")
 // disk must have room, and a test write that changes nothing must go through: the write alone
 // passes on a full disk as long as the journal has room it reuses.
 func (s *Store) Writable(ctx context.Context) error {
-	// How much room a server has is the server's to say, with the write below.
-	if s.d == nil {
-		if free, err := s.freeBytes(); err == nil && free < LowSpace {
-			return fmt.Errorf("%w: %d bytes free", ErrLowSpace, free)
+	if s.d != nil {
+		// How much room a server has is the server's to say, with this write. It takes no turn: while
+		// one server of dcimsum stores a large import the others go on answering, and a load balancer
+		// that took them out would have none left if that one failed.
+		_, err := s.side.ExecContext(ctx, setMeta, "health_probe", strconv.FormatInt(int64(model.Now()), 10))
+		if conflict(err) {
+			// Another node of the cluster took the same write a moment before.
+			return nil
 		}
+		return err
+	}
+	if free, err := s.freeBytes(); err == nil && free < LowSpace {
+		return fmt.Errorf("%w: %d bytes free", ErrLowSpace, free)
 	}
 	// A write of this server holds the writer, so the database took it. A test write would wait
 	// behind it, and a long import or clean-up would show as a database that takes no writes.

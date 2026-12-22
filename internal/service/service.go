@@ -62,7 +62,7 @@ type System struct {
 	Run func(name string, args ...string) (string, error)
 	// Free is nil when a server could listen on an address now.
 	Free func(addr string) error
-	// Answers is nil when the server at a URL says it is well, and ErrStandby when it stands by.
+	// Answers is nil when the server at a URL says it is well, and ErrWaiting when it waits.
 	Answers func(url string) error
 	// Wait is how long a started server has to answer, and Every how often it is looked at.
 	Wait, Every time.Duration
@@ -110,7 +110,7 @@ func free(addr string) error {
 }
 
 // ErrStandby is the answer of a server that waits for another one on the same database to be gone.
-var ErrStandby = errors.New("the server stands by: another one is at work on its database")
+var ErrWaiting = errors.New("the server waits: a command is at work on its database")
 
 // answers asks a server for its health.
 func answers(url string) error {
@@ -132,8 +132,8 @@ func answers(url string) error {
 		Status string `json:"status"`
 	}
 	err = json.NewDecoder(res.Body).Decode(&health)
-	if err == nil && health.Status == "standby" {
-		return ErrStandby
+	if err == nil && health.Status == "waiting" {
+		return ErrWaiting
 	}
 	if err != nil || health.Status != "ok" {
 		return fmt.Errorf("%s answers %s", url, res.Status)
@@ -569,8 +569,8 @@ func (s *System) wait(started time.Time, asked *config.Config) (*config.Config, 
 			c, err = asked, nil
 		}
 		if err == nil {
-			if err = s.Answers(url(c)); errors.Is(err, ErrStandby) {
-				s.say("It stands by: another dcimsum is at work on the database, and this one takes over when that one is gone.")
+			if err = s.Answers(url(c)); errors.Is(err, ErrWaiting) {
+				s.say("It waits: a command is at work on the database, as one that puts a backup back, and it goes on when that is done.")
 				return c, nil
 			}
 		}

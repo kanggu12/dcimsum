@@ -15,6 +15,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/signal"
 	"os/user"
@@ -239,6 +240,7 @@ Cables and addresses:
                                         the MAC tables of switches; --record records a cable for
                                         each, of the latter only with --by mac
   dcimsum networks [--json]             list the networks with how full each is
+  dcimsum servers [--json]              the servers of this installation, and which of them leads
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
                                         first free one, outside the DHCP range
@@ -344,6 +346,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = linksCmd(args[1:], stdout, stderr)
 	case "networks":
 		err = networksCmd(args[1:], stdout, stderr)
+	case "servers":
+		err = serversCmd(args[1:], stdout, stderr)
 	case "addresses":
 		err = addressesCmd(args[1:], stdout, stderr)
 	case "qr":
@@ -478,7 +482,10 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return app.Run(ctx, c, app.Logger(c, stderr), stdout)
+	log := app.Logger(c, stderr)
+	// Also for what is said deeper in, where no logger is handed down.
+	slog.SetDefault(log)
+	return app.Run(ctx, c, log, stdout)
 }
 
 // home is where the server keeps what is its own, for the commands that work on it directly.
@@ -556,15 +563,20 @@ func alone(ctx context.Context, h *home, st *store.Store) (func(), error) {
 	if err != nil || st == nil || st.Kind() == store.SQLite {
 		return release, err
 	}
-	held, err := st.Hold(ctx)
+	let, err := st.Alone(ctx)
 	if err != nil {
 		release()
-		if errors.Is(err, store.ErrHeld) {
-			err = app.ErrServerRunning
-		}
-		return nil, err
+		return nil, running(err)
 	}
-	return func() { held.Release(); release() }, nil
+	return func() { let(); release() }, nil
+}
+
+// running says that a server is at work, and which when the database knows.
+func running(err error) error {
+	if errors.Is(err, store.ErrHeld) && !errors.As(err, new(*store.HeldError)) {
+		return app.ErrServerRunning
+	}
+	return err
 }
 
 // backupCmd writes a copy of the database.
@@ -649,11 +661,8 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 		}
 	}
 	done, err := backup.Restore(ctx, src, h.c.Data, where, "command line ("+currentUser()+")")
-	if errors.Is(err, store.ErrHeld) {
-		err = app.ErrServerRunning
-	}
 	if err != nil {
-		return fmt.Errorf("nothing was changed: %w", err)
+		return fmt.Errorf("nothing was changed: %w", running(err))
 	}
 	fmt.Fprintf(stdout, "%s is the database now, with %s.\n", src, count(done.Devices, "device"))
 	if done.Before != "" {

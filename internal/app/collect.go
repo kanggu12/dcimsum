@@ -29,6 +29,13 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 		log.Info("collection is off (--no-collect)")
 		return nil, nil, func() {}
 	}
+	m, scans := newCollector(st, v, jm, ev, sc, world, log)
+	m.Start(ctx)
+	return m, scans, m.Stop
+}
+
+// newCollector makes what collects from devices and what looks for them, and starts neither.
+func newCollector(st *store.Store, v *vault.Vault, jm *jobs.Manager, ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (*collect.Manager, *discover.Manager) {
 	// The manager reads its settings as whole numbers, again at every use, so that a change on
 	// the settings page takes effect without a restart; the on-off switch is 1 or 0.
 	setting := func(key string, def int) int {
@@ -47,6 +54,5 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 	if world != nil {
 		m.SetStandin(world)
 	}
-	m.Start(ctx)
-	return m, discover.New(st, jm, ev, m, bmcs, log), m.Stop
+	return m, discover.New(st, jm, ev, m, bmcs, log)
 }

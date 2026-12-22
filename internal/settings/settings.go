@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	_ "time/tzdata"
@@ -189,6 +190,11 @@ func Check(key string, value json.RawMessage) (string, error) {
 type Cache struct {
 	store *store.Store
 	vals  atomic.Pointer[map[string]string]
+	// reading is held from the read to its end: of two at once the one that read first could be the
+	// last to say what it read.
+	reading sync.Mutex
+	// begun counts the reads.
+	begun atomic.Int64
 }
 
 // NewCache makes a cache and reads the settings into it.
@@ -199,6 +205,31 @@ func NewCache(ctx context.Context, s *store.Store) (*Cache, error) {
 
 // Reload reads the settings again.
 func (c *Cache) Reload(ctx context.Context) error {
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	return c.read(ctx)
+}
+
+// Fresh reads the settings again, and leaves them as they are when that takes longer than freshWait. Of
+// many who ask at once most have the answer of one read, or its failure.
+func (c *Cache) Fresh(ctx context.Context) {
+	before := c.begun.Load()
+	c.reading.Lock()
+	defer c.reading.Unlock()
+	if c.begun.Load() > before {
+		// It began after this was asked.
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, freshWait)
+	defer cancel()
+	_ = c.read(ctx)
+}
+
+// freshWait is how long a request waits for the settings while the database does not answer.
+const freshWait = time.Second
+
+func (c *Cache) read(ctx context.Context) error {
+	c.begun.Add(1)
 	m, err := c.store.GetSettings(ctx, c.store.Read())
 	if err != nil {
 		return err

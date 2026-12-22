@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -42,27 +45,48 @@ func (s *Store) here() string {
 // in a transaction. MySQL keeps every statement as it comes, so there a migration that was cut off
 // is run again from its first statement, and each of them passes over what is done.
 func (s *Store) migrateServer(ctx context.Context, ms []migration) error {
+	last := ms[len(ms)-1].n
+	if have, _, err := s.serverSchema(ctx, s.w); err == nil && have == last {
+		// Read only, as a server that starts while another one stores something large would wait for it.
+		var there int
+		if err := s.w.QueryRowContext(ctx, "SELECT count(*) FROM meta WHERE key = ?", writesRow(last)).Scan(&there); err == nil && there == 1 {
+			s.schema = last
+			return nil
+		}
+	}
 	// Two servers that start on a new database at once: the second waits here and finds it made.
 	conn, err := s.w.Conn(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Close()
-	if err := s.lock(ctx, conn, "migrate", 60); err != nil {
+	release, err := s.lockMigration(ctx, conn)
+	if err != nil {
 		return err
 	}
-	defer s.unlock(context.WithoutCancel(ctx), conn, "migrate")
+	defer release()
 
 	have, begun, err := s.serverSchema(ctx, conn)
 	if err != nil {
 		return err
 	}
-	last := ms[len(ms)-1].n
+	s.schema = last
 	if have > last {
 		return fmt.Errorf("the database is at schema %d, made by a newer dcimsum than this one (schema %d)", have, last)
 	}
 	if !begun {
 		if err := s.begin(ctx, conn, ms[0]); err != nil {
+			return err
+		}
+	}
+	if have < last && begun {
+		// From here no server that is at work on it stores anything more: what they know of the tables
+		// is over. The first of the two is for those of 0.5.0 and later, and waits for the write that
+		// one of them is in; the other for those before.
+		if _, err := conn.ExecContext(ctx, "DELETE FROM meta WHERE key LIKE 'writes:%'"); err != nil {
+			return err
+		}
+		if _, err := conn.ExecContext(ctx, "UPDATE meta SET value = 'a newer one' WHERE key = 'writer'"); err != nil {
 			return err
 		}
 	}
@@ -74,7 +98,10 @@ func (s *Store) migrateServer(ctx context.Context, ms []migration) error {
 			return fmt.Errorf("%s: %w", m.name, err)
 		}
 	}
-	return nil
+	// The row that every write begins with (see Write), last: writes go through once all is done. It
+	// is looked for each time, as a migration may have been cut off right before this.
+	_, err = conn.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES (?, '0') ON CONFLICT DO NOTHING", writesRow(last))
+	return err
 }
 
 // begin makes the table meta in a database that has none, so that a first migration that is cut
@@ -196,9 +223,79 @@ func (s *Store) migrateOne(ctx context.Context, conn *sql.Conn, m migration) err
 	if _, err := tx.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES ('schema', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", fmt.Sprint(m.n)); err != nil {
 		return err
 	}
-	// The row that every write takes first. The mark of who is at work stays, when there is one.
-	if _, err := tx.ExecContext(ctx, "INSERT INTO meta (key, value) VALUES ('writer', 'nobody yet') ON CONFLICT DO NOTHING"); err != nil {
-		return err
-	}
 	return tx.Commit()
 }
+
+// lockMigration has one program at a time bring a database up to date. The database's own lock does for
+// that on one server. In a cluster of which each node takes writes (Galera) that is known to one node
+// only, and Percona's takes none at all: there it is a row of a table for it, which is its holder's
+// until a time that this one moves on while it works.
+func (s *Store) lockMigration(ctx context.Context, conn *sql.Conn) (release func(), err error) {
+	if !s.galera {
+		if err := s.lock(ctx, conn, "migrate", 60); err != nil {
+			return nil, err
+		}
+		return func() { s.unlock(context.WithoutCancel(ctx), conn, "migrate") }, nil
+	}
+	for _, q := range []string{
+		"CREATE TABLE IF NOT EXISTS migrating (id BIGINT NOT NULL PRIMARY KEY, server VARCHAR(64) NOT NULL, ends_at BIGINT NOT NULL)",
+		"INSERT IGNORE INTO migrating (id, server, ends_at) VALUES (1, '', 0)",
+	} {
+		if _, err := conn.ExecContext(ctx, dialect.Own+q); err != nil && !conflict(err) {
+			return nil, err
+		}
+	}
+	take := func(ctx context.Context) (bool, error) {
+		res, err := s.side.ExecContext(ctx, "UPDATE migrating SET server = ?, ends_at = "+s.now()+" + ? WHERE id = 1 AND (server = ? OR ends_at < "+s.now()+")", s.id, migrationHeld.Milliseconds(), s.id)
+		if err != nil {
+			if conflict(err) {
+				return false, nil
+			}
+			return false, err
+		}
+		n, err := res.RowsAffected()
+		return n == 1, err
+	}
+	from, said := time.Now(), false
+	for end := from.Add(time.Minute); ; {
+		if ok, err := take(ctx); err != nil {
+			return nil, err
+		} else if ok {
+			break
+		}
+		if !said && time.Since(from) > 2*time.Second {
+			slog.Info("waiting: another server brings the database up to date, or was at it and is gone")
+			said = true
+		}
+		if time.Now().After(end) {
+			return nil, ErrHeld
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+	holds, stop := context.WithCancel(context.WithoutCancel(ctx))
+	var done sync.WaitGroup
+	done.Go(func() {
+		for {
+			select {
+			case <-holds.Done():
+				return
+			case <-time.After(migrationHeld / 6):
+				_, _ = take(holds)
+			}
+		}
+	})
+	return func() {
+		stop()
+		done.Wait()
+		last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		_, _ = s.side.ExecContext(last, "UPDATE migrating SET ends_at = 0 WHERE id = 1 AND server = ?", s.id)
+	}, nil
+}
+
+// migrationHeld is for how long the row is a program's after it last said so.
+const migrationHeld = 30 * time.Second

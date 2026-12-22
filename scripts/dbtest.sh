@@ -7,6 +7,8 @@
 #   scripts/dbtest.sh mysql:8.4 go test ./internal/store             some of them
 #   scripts/dbtest.sh mariadb:10.11
 #
+# FLAGS are more options of the server, as FLAGS=--sql-generate-invisible-primary-key=ON.
+#
 # The oldest and the newest release of each that CI runs are in .github/workflows/ci.yml.
 set -eu
 cd "$(dirname "$0")/.."
@@ -46,7 +48,7 @@ docker network create "$name" >/dev/null
 trap 'docker rm -f "$name" >/dev/null 2>&1; docker network rm "$name" >/dev/null 2>&1' EXIT
 trap 'exit 1' INT TERM
 # shellcheck disable=SC2086 # the flags are several words
-docker run --rm -d --name "$name" --network "$name" --security-opt no-new-privileges --tmpfs "$folder" -e "$secret=test" "$image" $flags >/dev/null
+docker run --rm -d --name "$name" --network "$name" --security-opt no-new-privileges --tmpfs "$folder" -e "$secret=test" "$image" $flags ${FLAGS:-} >/dev/null
 n=0
 # shellcheck disable=SC2086
 until docker exec "$name" $ready >/dev/null 2>&1 && sleep 1 && docker exec "$name" $ready >/dev/null 2>&1; do

@@ -36,7 +36,7 @@ type Info struct {
 
 // Health says whether the server can do its work, for monitoring and for load balancers.
 type Health struct {
-	Status string `json:"status" enum:"ok,failing,standby" doc:"standby is a server that waits for the one at work on the same database to be gone."`
+	Status string `json:"status" enum:"ok,failing,waiting" doc:"waiting is a server that waits for a command to be done with its database, as one that puts a backup back."`
 	// Database says whether the database takes writes: "ok", "disk almost full" (under 32 MiB
 	// free on its disk), "does not answer" or "does not take writes". A full disk shows here first.
 	Database string `json:"database"`
@@ -44,7 +44,6 @@ type Health struct {
 
 func (s *Server) registerSystem(api huma.API) {
 	info := op("getInfo", http.MethodGet, "/info", public, "About this installation", "System")
-	info.Description = "Of several servers on one database, only the one at work answers it. With ?standby=ok one that stands by also says that it is alive, with {\"standby\":true}."
 	huma.Register(api, info,
 		func(ctx context.Context, _ *struct{}) (*struct{ Body Info }, error) {
 			st, err := s.step(ctx, s.store.Read())
@@ -223,13 +222,15 @@ func (s *Server) registerSystem(api huma.API) {
 	// Events: open pages listen here and fetch again only what changed.
 	ev := op("events", http.MethodGet, "/events", viewer, "Changes as they happen, as server-sent events", "System")
 	ev.Description += " The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled."
+	ev.Description += " An event of the type ping comes every 25 seconds and says nothing else than that the stream is alive."
 	ev.Description += " One person can have " + itoa(maxStreamsEach) + " open (429 over it) and the server " + itoa(maxStreams) + " in all (503)."
 	ev.Middlewares = huma.Middlewares{s.openStream}
 	sse.Register(api, ev, map[string]any{"message": events.Event{}}, func(ctx context.Context, _ *struct{}, send sse.Sender) {
 		p := principal(ctx)
 		ch := ctx.Value(eventsKey).(<-chan events.Event)
-		// A comment every 25 seconds keeps proxies that close quiet connections from closing
-		// this one, and finds out that a page has gone.
+		// A word every 25 seconds keeps proxies that close quiet connections from closing this one,
+		// finds out that a page has gone, and tells the page that the server has not: one that stands
+		// still closes nothing.
 		tick := time.NewTicker(25 * time.Second)
 		defer tick.Stop()
 		// The stream is checked again as it goes: it was let in once, and a page left open
@@ -250,7 +251,7 @@ func (s *Server) registerSystem(api huma.API) {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				if send.Comment("ping") != nil {
+				if send.Data(events.Event{Type: "ping"}) != nil {
 					return
 				}
 			case <-recheck.C:

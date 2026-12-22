@@ -122,6 +122,9 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"sample_hours":        "packed readings, read by DeviceGraph and GetPlaceGraph",
 		"rack_checks":         "read with its counts by ListChecks and GetCheck, written by StartCheck and EndCheck",
 		"rack_check_items":    "read with the device's serial by checkItems, written by MarkDevice, AddFound and SettleItem",
+		"servers":             "read by Servers with who leads, written by a Member",
+		"leader":              "one row, read and written by a Member",
+		"events":              "read by Told, written by Tell",
 		"pdu_circuits":        "ids only, read by fillCircuits and loadPowerPlan, written by SetPDUCircuit",
 	}
 	// Fields worked out when a row is read, each listed with the readers that work it out: a plain
@@ -130,7 +133,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"audit.items": "a saved plan's moves, counted by ListAudit and GetAudit",
 	}
 	// Columns that only statements use.
-	keys := []string{"observed_neighbors.id", "netbox_runs.report"}
+	keys := []string{"observed_neighbors.id", "observed_addresses.id", "netbox_runs.report"}
 	for table, columns := range schemaOf(t, s) {
 		typ, ok := tables[table]
 		if !ok {
@@ -180,8 +183,9 @@ func schemaOf(t *testing.T, s *Store) map[string][]schemaColumn {
 		q = dialect.Own + `SELECT table_name, column_name, coalesce(column_default, '') FROM information_schema.columns
 			WHERE table_schema = current_schema() AND is_generated = 'NEVER' ORDER BY table_name, ordinal_position`
 	case MySQL, MariaDB:
+		// my_row_id is the key that a server gives a table without one, where it is set to.
 		q = dialect.Own + `SELECT table_name, column_name, coalesce(nullif(column_default, 'NULL'), '') FROM information_schema.columns
-			WHERE table_schema = database() AND coalesce(generation_expression, '') = '' ORDER BY table_name, ordinal_position`
+			WHERE table_schema = database() AND coalesce(generation_expression, '') = '' AND column_name <> 'my_row_id' ORDER BY table_name, ordinal_position`
 	}
 	rows, err := s.Read().Query(q)
 	if err != nil {

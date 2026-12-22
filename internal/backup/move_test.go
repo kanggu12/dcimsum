@@ -89,14 +89,14 @@ func TestMovesBetweenDatabases(t *testing.T) {
 	}
 
 	// Over what is there, of which a backup is made first. Not while a server has it.
-	held, err := st.Hold(ctx)
+	member, err := st.Join(ctx, model.Server{Name: "one at work"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Restore(ctx, copied, dir, address, "test"); !errors.Is(err, store.ErrHeld) {
 		t.Fatalf("a restore into a database in use: %v", err)
 	}
-	held.Release()
+	member.Leave()
 	if done, err = Restore(ctx, copied, dir, address, "test"); err != nil || done.Before == "" {
 		t.Fatalf("%+v, %v", done, err)
 	}
@@ -310,8 +310,16 @@ func sameRows(t *testing.T, a, b *store.Store) {
 		t.Fatalf("%d tables and %d", len(one), len(other))
 	}
 	var empty []string
+	// Who is at work on a database, and whose turn it is to write, is that database's own.
+	turn := func(r string) bool { return strings.Contains(r, `key="writes:`) }
 	for table, want := range one {
+		if slices.Contains([]string{"servers", "leader", "events"}, table) {
+			continue
+		}
 		got := other[table]
+		if table == "meta" {
+			got, want = slices.DeleteFunc(got, turn), slices.DeleteFunc(want, turn)
+		}
 		if len(want) == 0 {
 			empty = append(empty, table)
 		}

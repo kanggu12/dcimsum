@@ -1084,6 +1084,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "server": {
+            "description": "The server whose data folder it is in, by its name, where several work on one database.",
+            "type": "string"
           }
         },
         "required": [
@@ -1097,6 +1101,16 @@
       "Backups": {
         "additionalProperties": false,
         "properties": {
+          "away": {
+            "description": "The servers that did not answer, or that nothing was heard of for up to an hour: their copies are not in the list.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "database": {
             "$ref": "#/components/schemas/Database"
           },
@@ -1109,11 +1123,11 @@
             "type": "string"
           },
           "flags": {
-            "description": "The flags with which a command on the server, such as dcimsum restore, works on the server's own data.",
+            "description": "The flags with which a command on the server, such as dcimsum restore, works on the server's own data; where there are several servers, on the one that has the newest copy.",
             "type": "string"
           },
           "folder": {
-            "description": "The folder on the server that they are in.",
+            "description": "The folder on the server that they are in; on the one that leads where there are several.",
             "type": "string"
           },
           "items": {
@@ -4854,7 +4868,8 @@
             "enum": [
               "changed",
               "job",
-              "resync"
+              "resync",
+              "ping"
             ],
             "type": "string"
           }
@@ -5371,11 +5386,11 @@
             "type": "string"
           },
           "status": {
-            "description": "standby is a server that waits for the one at work on the same database to be gone.",
+            "description": "waiting is a server that waits for a command to be done with its database, as one that puts a backup back.",
             "enum": [
               "ok",
               "failing",
-              "standby"
+              "waiting"
             ],
             "type": "string"
           }
@@ -11125,6 +11140,26 @@
         ],
         "type": "object"
       },
+      "PageServer": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Server"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageSignedIn": {
         "additionalProperties": false,
         "properties": {
@@ -13408,7 +13443,10 @@
               "power_busy",
               "disk_full",
               "database_gone",
-              "standby",
+              "maintenance",
+              "leader_away",
+              "leader_unreachable",
+              "server_away",
               "not_running",
               "no_address",
               "reach_unconfirmed",
@@ -13464,6 +13502,10 @@
               "null"
             ]
           },
+          "server": {
+            "$ref": "#/components/schemas/ProblemServer",
+            "description": "With leader_unreachable: the server that does this, which the one that was asked cannot connect to. With server_away: the server that has this and does not answer."
+          },
           "status": {
             "description": "The HTTP status.",
             "format": "int64",
@@ -13479,6 +13521,23 @@
           "title",
           "detail",
           "code"
+        ],
+        "type": "object"
+      },
+      "ProblemServer": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where the others are to reach it",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "address"
         ],
         "type": "object"
       },
@@ -16066,6 +16125,64 @@
           "resend_of",
           "created_by",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "Server": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "Where the other servers reach it",
+            "type": "string"
+          },
+          "alive": {
+            "description": "Whether that was not long ago",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "Made anew each time the server starts",
+            "type": "string"
+          },
+          "leads": {
+            "description": "Whether it is the one that collects, sends alerts and cleans up",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The name of its machine or pod",
+            "type": "string"
+          },
+          "seen_at": {
+            "description": "When it last said that it is there, by the clock of the database",
+            "format": "date-time",
+            "type": "string"
+          },
+          "self": {
+            "description": "Whether it is the one that gave this answer",
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "unreachable": {
+            "description": "Whether it is at work and the one that gave this answer cannot connect to it. When it leads, what only the leader does then fails there.",
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "address",
+          "version",
+          "started_at",
+          "seen_at",
+          "alive",
+          "leads",
+          "unreachable",
+          "self"
         ],
         "type": "object"
       },
@@ -19658,7 +19775,7 @@
     },
     "/backups": {
       "get": {
-        "description": "Needs the admin role.",
+        "description": "Needs the admin role. Where several servers work on one database each keeps in its own data folder what it made while it led, and the list has those of all of them.",
         "operationId": "listBackups",
         "responses": {
           "200": {
@@ -19749,6 +19866,17 @@
               "maxLength": 100,
               "type": "string"
             }
+          },
+          {
+            "description": "The server that has it, from listBackups. Without it: the one that is asked, or else the first that has one of this name.",
+            "explode": false,
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "description": "The server that has it, from listBackups. Without it: the one that is asked, or else the first that has one of this name.",
+              "maxLength": 255,
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -19791,6 +19919,17 @@
             "schema": {
               "description": "The file's name, from listBackups.",
               "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The server that has it, from listBackups. Without it: the one that is asked, or else the first that has one of this name.",
+            "explode": false,
+            "in": "query",
+            "name": "server",
+            "schema": {
+              "description": "The server that has it, from listBackups. Without it: the one that is asked, or else the first that has one of this name.",
+              "maxLength": 255,
               "type": "string"
             }
           }
@@ -25305,7 +25444,7 @@
     },
     "/events": {
       "get": {
-        "description": "Needs the viewer role. The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled. One person can have 100 open (429 over it) and the server 2000 in all (503).",
+        "description": "Needs the viewer role. The stream ends when the sign-in or token it was opened with ends: signed out, revoked, expired or its user disabled. An event of the type ping comes every 25 seconds and says nothing else than that the stream is alive. One person can have 100 open (429 over it) and the server 2000 in all (503).",
         "operationId": "events",
         "responses": {
           "200": {
@@ -27242,7 +27381,6 @@
     },
     "/info": {
       "get": {
-        "description": "Of several servers on one database, only the one at work answers it. With ?standby=ok one that stands by also says that it is alive, with {\"standby\":true}.",
         "operationId": "getInfo",
         "responses": {
           "200": {
@@ -35331,6 +35469,46 @@
           }
         ],
         "summary": "Find things of every kind by their names, labels and numbers",
+        "tags": [
+          "System"
+        ]
+      }
+    },
+    "/servers": {
+      "get": {
+        "description": "Needs the viewer role. Several servers work on one database of a PostgreSQL, a MySQL or a MariaDB: each answers its pages and stores what they send, and the one that leads also collects from the devices, sends the alerts and makes the backups. One that is gone without a word stays in the list for an hour, with alive false. The list is empty for a server that has its data in a file.",
+        "operationId": "listServers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageServer"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The servers of this installation, and which of them leads",
         "tags": [
           "System"
         ]

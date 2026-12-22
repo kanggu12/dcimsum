@@ -15,27 +15,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/kanggu12/dcimsum/examples"
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/auth"
-	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
-	"github.com/kanggu12/dcimsum/internal/example"
-	"github.com/kanggu12/dcimsum/internal/jobs"
-	"github.com/kanggu12/dcimsum/internal/mcp"
 	"github.com/kanggu12/dcimsum/internal/model"
-	"github.com/kanggu12/dcimsum/internal/netboxes"
+	"github.com/kanggu12/dcimsum/internal/peers"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/shell"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 	"github.com/kanggu12/dcimsum/internal/version"
-	"github.com/kanggu12/dcimsum/internal/webui"
 )
 
 // Files in the data folder.
@@ -125,13 +120,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	stopped := ctx
 	ctx, end := context.WithCancel(ctx)
 	defer end()
-	label, err := newPodLabel(ctx, c.Pod, log)
-	if err != nil {
-		return err
-	}
-	// The pod may still say what the server before this one in it was.
-	label.set(false)
-	st, held, err := openDatabase(ctx, c, database, func(st *store.Store) error {
+	st, err := openDatabase(ctx, database, func(st *store.Store) error {
 		if fits, checked, err := keyFits(ctx, st, v); err != nil || fits || !checked {
 			return err
 		}
@@ -139,9 +128,6 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	}, log)
 	if err == nil {
 		defer st.Close()
-		if held != nil {
-			defer held.Release()
-		}
 		err = CheckKey(ctx, st, v, where)
 	}
 	if err != nil {
@@ -151,7 +137,7 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 			os.Remove(keyPath)
 		}
 		if ctx.Err() != nil {
-			// Told to stop while it waited for the database or stood by.
+			// Told to stop while it waited for the database.
 			return nil
 		}
 		return err
@@ -168,79 +154,77 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	}
 	// Closed again by the server below; here for the ways out before it serves.
 	defer ln.Close()
-	// Read before anything is stored with the clock as it is now: jobs.New ends the runs that a
-	// crash cut off, at the present time, and the clean-up of old history counts from this.
-	last, err := st.LastActivity(ctx)
+	code, err := setupCode(ctx, st, v, c.Data)
 	if err != nil {
 		return err
 	}
-	ev := events.New()
-	jm, err := jobs.New(ctx, st, ev, log)
-	if err != nil {
-		return err
+	b := &base{
+		c: c, st: st, v: v, sc: sc, ev: events.New(), log: log, code: code,
+		codeUsed: func() { removeSetupCode(c.Data) }, now: &current{}, limits: api.NewLimits(),
 	}
-	code, err := setupCode(ctx, st, c.Data)
-	if err != nil {
-		return err
+	now := b.now
+	var member *store.Member
+	if st.Kind() == store.SQLite {
+		k, err := b.lead(ctx, 0)
+		if err != nil {
+			return err
+		}
+		now.Store(k)
+	} else {
+		me, err := self(c, ln, database)
+		if err != nil {
+			return err
+		}
+		if member, err = join(ctx, c, ln, st, me, log); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		// Last of all, so that no other takes over before what this one did is at its end.
+		defer member.Leave()
+		b.member = member
+		b.forward = peers.NewForwarder(member, v.Derive("between servers"), log, api.NotPassedOn)
+		k, err := b.idle()
+		if err != nil {
+			return err
+		}
+		now.Store(k)
+		log.Info("one of the servers on the database", "servers", member.Others()+1, "address", me.Address)
 	}
-	// The machines of the example answer out of this program, not over the network.
-	world, err := example.New(examples.Example, st.MadeByExample)
-	if err != nil {
-		return err
-	}
-	apiCfg := api.Config{
-		Version: version.String(), PublicURL: c.PublicURL, TrustedProxies: c.TrustedProxies, SetupCode: code,
-		SetupCodeUsed: func() { os.Remove(filepath.Join(c.Data, setupCodeFile)) },
-		Example:       examples.Example, Machines: world, AllowThisHost: c.AllowThisHost,
-	}
-	keeper := backup.NewKeeper(st, c.Data, commandFlags(c), sc, log, func() { ev.Changed("backup", 0) })
-	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
-	collector, scans, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
-	if collector != nil {
-		deps.Collector, deps.Scans = collector, scans
-	}
-	alerter, stopAlerts := startAlerts(ctx, c, st, v, ev, sc, log)
-	defer stopAlerts()
-	deps.Alerts = alerter
-	reader, stopClusters := startClusters(ctx, c, st, v, ev, world, deps.Collector, log)
-	defer stopClusters()
-	deps.Clusters = reader
-	// Following a NetBox works by hand also where nothing is collected, as for a copy of a database.
-	boxes := netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: c.AllowThisHost})
-	if !c.NoCollect {
-		boxes.Start(ctx)
-	}
-	defer boxes.Stop()
-	deps.NetBoxes = boxes
-	apiServer, apiHandler := api.New(apiCfg, deps)
-	mux := http.NewServeMux()
-	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", apiHandler))
-	// An unknown API path is an API 404, not the web app's page.
-	mux.Handle("/api/", http.NotFoundHandler())
-	mux.Handle("/metrics", apiServer.Metrics())
-	// The same operations as tools for an MCP client, made of requests to the API.
-	mux.Handle("/mcp", mcp.New(version.String(), log).Handler(apiHandler, c.PublicURL))
-	// A client refused at /mcp looks here for where to get a token. There is nothing, which the
-	// web app's page, answered with a 200, would not say.
-	mux.Handle("/.well-known/", http.NotFoundHandler())
-	mux.Handle("/", webui.Handler(c.BasePath()))
-	srv := newServer(log, under(c.BasePath(), mux))
+	srv := newServer(log, now)
 	log.Info("dcimsum started", "version", version.String(), "listen", ln.Addr().String(), "data", c.Data, "database", st.Shown())
 	if code != "" {
 		_, port, _ := net.SplitHostPort(ln.Addr().String())
 		WriteSetupLinks(out, c, port, code, "dcimsum")
 	}
-	go maintain(ctx, st, sc, last, log)
-	// A copy of a database opened to look at finds no faults, as it collects nothing.
-	if !c.NoCollect {
-		go checkPower(ctx, st, ev, log)
+	// What goes on between the servers ends after what this one does for the last time as the leader.
+	var beside sync.WaitGroup
+	between, apart := context.WithCancel(context.WithoutCancel(ctx))
+	defer beside.Wait()
+	defer apart()
+	following := make(chan struct{})
+	if member == nil {
+		close(following)
+	} else {
+		beside.Add(3)
+		go func() {
+			defer beside.Done()
+			b.forward.Watch(between)
+		}()
+		go func() {
+			defer beside.Done()
+			b.keepSettings(between)
+		}()
+		go func() {
+			defer beside.Done()
+			peers.NewRelay(member, b.ev, log, func(ctx context.Context, e events.Event) { b.heard(ctx, now, e) }).Run(between)
+		}()
+		go func() {
+			defer close(following)
+			b.follow(ctx, member, now)
+		}()
 	}
-	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.
-	backups := make(chan struct{})
-	go func() {
-		defer close(backups)
-		keeper.Run(ctx)
-	}()
 	errc := make(chan error, 1)
 	go func() {
 		if c.TLSCert != "" {
@@ -249,48 +233,46 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 			errc <- srv.Serve(ln)
 		}
 	}()
-	label.set(true)
-	var lost <-chan struct{}
-	if held != nil {
-		lost = held.Lost()
-	}
 	var ended error
 	select {
-	case err := <-errc:
-		boxes.Stop()
-		stopClusters()
-		stopCollect()
-		stopAlerts()
-		jm.Shutdown(context.Background())
-		return err
-	case <-lost:
-		// What starts this server again makes it one that stands by.
-		ended = store.ErrLost
+	case ended = <-errc:
+	case <-st.Outdated():
+		// What starts this server again finds a database that is newer than it.
+		ended = store.ErrOutdated
 	case <-stopped.Done():
 	}
 	end()
-	label.wait()
 	log.Info("stopping")
-	stopCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	<-following
+	stopCtx, cancel := context.WithTimeout(context.Background(), coreStop)
 	defer cancel()
 	// Open event streams would keep Shutdown waiting for its whole time; closing the broker
 	// ends them first.
-	ev.Close()
-	// Shutdown does not know of the consoles' streams. Ended here, their devices and BMCs are told,
-	// and the audit log.
-	apiServer.CloseConsoles()
+	b.ev.Close()
+	// The consoles too, which Shutdown does not know of.
+	now.Load().api.CloseConsoles()
 	srv.Shutdown(stopCtx)
-	boxes.Stop()
-	stopClusters()
-	stopCollect()
-	stopAlerts()
-	select {
-	case <-backups:
-	case <-stopCtx.Done():
-	}
-	jm.Shutdown(stopCtx)
+	now.Load().stop(stopCtx)
 	log.Info("stopped")
 	return ended
+}
+
+// heard is told of what happened on another server, before the pages are.
+func (b *base) heard(ctx context.Context, now *current, e events.Event) {
+	if e.Type == "resync" || e.Entity == "settings" {
+		if err := b.sc.Reload(ctx); err != nil && ctx.Err() == nil {
+			b.log.Warn("reading the settings that another server changed", "error", err)
+		}
+	}
+	now.Load().api.Heard(e)
+}
+
+// keepSettings reads the settings again now and then until ctx ends, for when what another server
+// changed was told while the database did not answer.
+func (b *base) keepSettings(ctx context.Context) {
+	for pause(ctx, time.Minute) {
+		_ = b.sc.Reload(ctx)
+	}
 }
 
 // commandFlags are what a command on the server takes to work on the same data as the server: the
@@ -342,9 +324,14 @@ func publicAddress(c *config.Config, port string) string {
 	return scheme + "://" + net.JoinHostPort(host, port)
 }
 
+// setupCodeMeta is where the database keeps what the code of its installation is made of.
+const setupCodeMeta = "setup.code_of"
+
 // setupCode is the code that makes the first admin: kept in a file so that a restart before
-// setup prints the same link, and gone once the first admin exists.
-func setupCode(ctx context.Context, st *store.Store, data string) (string, error) {
+// setup prints the same link, and gone once the first admin exists. Servers on one database have the
+// same: it is made of the secret key, which each of them has, and of a value in the database, so that
+// it is another one for each installation.
+func setupCode(ctx context.Context, st *store.Store, v *vault.Vault, data string) (string, error) {
 	path := filepath.Join(data, setupCodeFile)
 	n, err := st.CountUsers(ctx, st.Read())
 	if err != nil {
@@ -354,12 +341,25 @@ func setupCode(ctx context.Context, st *store.Store, data string) (string, error
 		os.Remove(path)
 		return "", nil
 	}
-	if c, err := SetupCode(data); err != nil {
+	code := auth.SetupCode()
+	if st.Kind() != store.SQLite {
+		var of string
+		err := st.Write(ctx, func(tx *sql.Tx) (err error) {
+			if of, err = st.GetMeta(ctx, tx, setupCodeMeta); err != nil || of != "" {
+				return err
+			}
+			of = auth.SetupCode()
+			return st.SetMeta(ctx, tx, setupCodeMeta, of)
+		})
+		if err != nil {
+			return "", err
+		}
+		code = auth.SetupCodeOf(v.Derive("setup code " + of))
+	} else if c, err := SetupCode(data); err != nil {
 		return "", err
 	} else if isSetupCode(c) {
 		return c, nil
 	}
-	code := auth.SetupCode()
 	if err := os.WriteFile(path, []byte(code+"\n"), 0o600); err != nil {
 		return "", fmt.Errorf("writing the setup code: %w", err)
 	}
@@ -446,7 +446,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 			turnedAway.Add(1)
 			now, last := time.Now().UnixNano(), lastNote.Load()
 			if now-last >= int64(10*time.Second) && lastNote.CompareAndSwap(last, now) {
-				log.Warn("requests turned away while the server was busy", "count", turnedAway.Swap(0), "path", api.LogPath(r.URL.Path))
+				log.Warn("requests turned away for the moment", "count", turnedAway.Swap(0), "path", api.LogPath(r.URL.Path))
 			}
 			return
 		}

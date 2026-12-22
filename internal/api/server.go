@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -75,6 +76,10 @@ type Config struct {
 	SetupCode string
 	// SetupCodeUsed is called when the first admin is made, to delete the code's file.
 	SetupCodeUsed func()
+	// Peers are the other servers on the database; nil for a server that has its data in a file.
+	Peers Peers
+	// Limits are the counts of failed tries, for a server that makes its API anew.
+	Limits *Limits
 	// Example is the example installation as a dcimsum file, offered at the end of the first
 	// run; empty when there is none.
 	Example []byte
@@ -169,13 +174,26 @@ type Server struct {
 	walls      kept[[]store.WallDevice]
 	// present is who has the plan of a room open.
 	present presence
+	// saidGone is when the log was last told that the database does not answer.
+	saidGone atomic.Int64
+}
+
+// Limits make those wait who try passwords, codes and keys one after the other.
+type Limits struct{ signIns, guesses, accounts, calendars *auth.Limiter }
+
+// NewLimits has nobody wait yet.
+func NewLimits() *Limits {
+	return &Limits{signIns: auth.NewLimiter(), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), calendars: auth.NewLimiter()}
 }
 
 // New makes the API and returns its handler, to be served under /api/v1.
 func New(cfg Config, d Deps) (*Server, http.Handler) {
+	if cfg.Limits == nil {
+		cfg.Limits = NewLimits()
+	}
 	s := &Server{
 		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
-		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: auth.NewLimiter(), refusals: newRefusals(d.Log), guesses: auth.NewLimiter(), accounts: auth.NewLimiter(), calendars: newCalendars(), setupCode: cfg.SetupCode,
+		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: cfg.Limits.signIns, refusals: newRefusals(d.Log), guesses: cfg.Limits.guesses, accounts: cfg.Limits.accounts, calendars: newCalendars(cfg.Limits.calendars), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{of: "event streams", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
 		looks:   streams{of: "streams of consoles", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -203,9 +221,10 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	}
 	hc.Components.Schemas = huma.NewMapRegistry("#/components/schemas/", schemaName)
 	api := humago.New(mux, hc)
-	api.UseMiddleware(s.requestMeta, s.jsonBody, s.authorize)
+	api.UseMiddleware(s.requestMeta, s.lead, s.jsonBody, s.authorize, s.hold)
 	s.api = api
 	s.registerSystem(api)
+	s.registerServers(api)
 	s.registerBackups(api)
 	s.registerAuth(api)
 	s.registerSetup(api)
@@ -283,6 +302,10 @@ type requestInfo struct {
 	// TLS says the request came over TLS to dcimsum itself, and Host is what it was sent to.
 	TLS  bool
 	Host string
+	// Passed says that another server of the installation passed it on, and this one answers it.
+	Passed bool
+	// raw is the request itself, for what another server is asked on its account.
+	raw *http.Request
 }
 
 // requestMeta gives every request an id, sent back in X-Request-ID and written in the audit
@@ -291,6 +314,10 @@ func (s *Server) requestMeta(ctx huma.Context, next func(huma.Context)) {
 	b := make([]byte, 8)
 	rand.Read(b)
 	ri := &requestInfo{ID: hex.EncodeToString(b), IP: s.clientIP(ctx), UserAgent: ctx.Header("User-Agent"), TLS: ctx.TLS() != nil, Host: ctx.Host()}
+	if s.cfg.Peers != nil {
+		ri.raw, _ = humago.Unwrap(ctx)
+		ri.Passed = s.cfg.Peers.Passed(ri.raw)
+	}
 	ctx.SetHeader("X-Request-ID", ri.ID)
 	// Answers depend on who asks; a shared cache must not hand one person's page to another.
 	ctx.SetHeader("Cache-Control", "no-store")
@@ -298,8 +325,16 @@ func (s *Server) requestMeta(ctx huma.Context, next func(huma.Context)) {
 }
 
 // clientIP is the address a request came from: the connection's, or when that is a trusted
-// proxy, the last address in X-Forwarded-For that is not a trusted proxy.
+// proxy, the last address in X-Forwarded-For that is not a trusted proxy. Of a request that another
+// server of this installation passed on, it is what that one found.
 func (s *Server) clientIP(ctx huma.Context) string {
+	if s.cfg.Peers != nil {
+		if r, _ := humago.Unwrap(ctx); r != nil {
+			if ip, ok := s.cfg.Peers.Client(r); ok {
+				return ip
+			}
+		}
+	}
 	host, _, err := net.SplitHostPort(ctx.RemoteAddr())
 	if err != nil {
 		host = ctx.RemoteAddr()

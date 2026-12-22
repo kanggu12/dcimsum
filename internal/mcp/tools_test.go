@@ -302,6 +302,8 @@ func TestTools(t *testing.T) {
 	do("get_settings", obj{"query": "power"}, `"power.role"`)
 	do("make_backup", nil, `"made"`)
 	do("list_backups", nil, `"total":1`)
+	// The tests' server has its data in a file, which has one server and no list.
+	do("list_servers", nil, `"total":0`)
 
 	// Warranties, the models' days and the spare parts.
 	do("list_devices", obj{"warranty_within": 90, "sort": "warranty"}, `"st01"`)

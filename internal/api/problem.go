@@ -5,10 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/auth"
+	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -22,7 +24,7 @@ type Problem struct {
 	// Code is an enum in the API description, so that a client can know every code it may meet
 	// and have words for each; a test reads the code that makes problems and fails when this
 	// list leaves one out or names one nothing sends.
-	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,limits_crossed,not_a_picture,picture_too_large,too_many_photos,no_place,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_many_streams,too_large,busy,locked,power_busy,disk_full,database_gone,standby,not_running,no_address,reach_unconfirmed,waiting,channel_off,stopping,gone,internal,outside,bad_target,too_many_addresses,too_many,unusable,scan_running,running,not_moved,other_key,from_provider,provider_failed,provider_refused,no_role,disabled,name_taken,no_name,sign_in_expired,consoles_off,console_busy,console_failed,too_many_consoles,console_shown,other_origin,records_changed,closed,unmarked,changed_since,cannot_undo,not_done,step_first" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
+	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,limits_crossed,not_a_picture,picture_too_large,too_many_photos,no_place,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_many_streams,too_large,busy,locked,power_busy,disk_full,database_gone,maintenance,leader_away,leader_unreachable,server_away,not_running,no_address,reach_unconfirmed,waiting,channel_off,stopping,gone,internal,outside,bad_target,too_many_addresses,too_many,unusable,scan_running,running,not_moved,other_key,from_provider,provider_failed,provider_refused,no_role,disabled,name_taken,no_name,sign_in_expired,consoles_off,console_busy,console_failed,too_many_consoles,console_shown,other_origin,records_changed,closed,unmarked,changed_since,cannot_undo,not_done,step_first" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
 	// Fields says which fields of the request were wrong and how.
 	Fields []FieldProblem `json:"fields,omitempty"`
 	// Current is the thing as it is stored now, sent with a version_conflict so that a page can
@@ -34,8 +36,17 @@ type Problem struct {
 	// Class says why a device was not reached or did not let dcimsum in, as the error class of a
 	// collection run does, with a console_failed.
 	Class string `json:"class,omitempty" doc:"With console_failed: why, as the error_class of a collection run."`
+	// Server is the one that does what was asked for, or has it, with a leader_unreachable or a
+	// server_away.
+	Server *ProblemServer `json:"server,omitempty" doc:"With leader_unreachable: the server that does this, which the one that was asked cannot connect to. With server_away: the server that has this and does not answer."`
 	// retryAfter is sent as the Retry-After header of a 429 or a 503.
 	retryAfter int
+}
+
+// ProblemServer is a server of the installation that a problem is about.
+type ProblemServer struct {
+	Name    string `json:"name"`
+	Address string `json:"address" doc:"Where the others are to reach it"`
 }
 
 // FieldProblem is one wrong field.
@@ -47,9 +58,9 @@ type FieldProblem struct {
 	Message string `json:"message"`
 }
 
-// Standby is the answer of a server that waits for another one on the same database to be gone.
-func Standby() *Problem {
-	return problem(http.StatusServiceUnavailable, "standby", "This server stands by: another one is at work on the database.")
+// Waiting is the answer of a server that waits for a command to be done with the database.
+func Waiting() *Problem {
+	return problem(http.StatusServiceUnavailable, "maintenance", "This server waits: a command is at work on its database.")
 }
 
 // Error is the detail, for logs.
@@ -193,8 +204,17 @@ func (s *Server) fail(ctx context.Context, err error) error {
 		p.retryAfter = 5
 		return p
 	}
+	if errors.Is(err, store.ErrLost) || errors.Is(err, jobs.ErrStopping) {
+		// Between two leaders.
+		p := problem(http.StatusServiceUnavailable, "leader_away", "Another server is just taking this over, so nothing was started. Try again in a moment.")
+		p.retryAfter = 5
+		return p
+	}
 	if store.Gone(err) {
-		s.log.Error("the database does not answer", "error", err)
+		// Said now and then while it is so: every request finds it out anew.
+		if now, last := time.Now().UnixNano(), s.saidGone.Load(); now-last >= int64(10*time.Second) && s.saidGone.CompareAndSwap(last, now) {
+			s.log.Error("the database does not answer", "error", err)
+		}
 		p := problem(http.StatusServiceUnavailable, "database_gone", "The database does not answer, so nothing was read or saved. dcimsum goes on by itself once it does.")
 		p.retryAfter = 5
 		return p

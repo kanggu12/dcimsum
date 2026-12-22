@@ -263,8 +263,13 @@ func SetupCode() string {
 	if _, err := rand.Read(b); err != nil {
 		panic("auth: no randomness: " + err.Error())
 	}
+	return SetupCodeOf(b)
+}
+
+// SetupCodeOf is the code that is made of 20 bytes, for servers that have to print the same one.
+func SetupCodeOf(b []byte) string {
 	var s strings.Builder
-	for i, c := range b {
+	for i, c := range b[:20] {
 		if i > 0 && i%4 == 0 {
 			s.WriteByte('-')
 		}

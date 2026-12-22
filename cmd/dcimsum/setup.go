@@ -281,8 +281,8 @@ func notAnswering(address string, err error) error {
 	case errors.As(err, &p) && p.Status == http.StatusBadRequest && strings.HasPrefix(address, "http://"):
 		return fmt.Errorf("the server at %s takes https only: give its https address, with the name its certificate is for, with --server", address)
 	}
-	if errors.As(err, &p) && p.Code == "standby" {
-		return fmt.Errorf("the dcimsum at %s stands by: give the address of the one at work with --server", address)
+	if errors.As(err, &p) && p.Code == "maintenance" {
+		return fmt.Errorf("the dcimsum at %s waits for a command that is at work on its database: try again when that is done", address)
 	}
 	var syntax *json.SyntaxError
 	if errors.As(err, &p) || errors.As(err, &syntax) {

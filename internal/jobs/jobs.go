@@ -30,6 +30,19 @@ type Manager struct {
 	closed bool
 }
 
+// Idle makes a manager on a server that is not the one that does the jobs: those that run are of
+// another, and are left as they are.
+func Idle(s *store.Store, ev *events.Broker, log *slog.Logger) *Manager {
+	return manager(context.Background(), s, ev, log)
+}
+
+func manager(ctx context.Context, s *store.Store, ev *events.Broker, log *slog.Logger) *Manager {
+	// What the context knows goes with every job (see store.Leading), and its end does not: Shutdown
+	// ends them.
+	base, stop := context.WithCancel(context.WithoutCancel(ctx))
+	return &Manager{store: s, events: ev, log: log, base: base, stop: stop, cancel: map[int64]context.CancelCauseFunc{}}
+}
+
 // New makes a manager. Jobs that were running when the server last stopped are marked
 // interrupted here: nothing works on them any more.
 func New(ctx context.Context, s *store.Store, ev *events.Broker, log *slog.Logger) (*Manager, error) {
@@ -43,9 +56,11 @@ func New(ctx context.Context, s *store.Store, ev *events.Broker, log *slog.Logge
 	if err != nil {
 		return nil, err
 	}
-	base, stop := context.WithCancel(context.Background())
-	return &Manager{store: s, events: ev, log: log, base: base, stop: stop, cancel: map[int64]context.CancelCauseFunc{}}, nil
+	return manager(ctx, s, ev, log), nil
 }
+
+// after is the context for what is written about a job after its own may have ended.
+func (m *Manager) after() context.Context { return context.WithoutCancel(m.base) }
 
 // Job is a running job, for its work to report progress.
 type Job struct {
@@ -135,7 +150,7 @@ func (m *Manager) Start(ctx context.Context, spec Spec, fn func(ctx context.Cont
 			summary = map[string]string{"error": err.Error()}
 		}
 		// The end is written with a context of its own: the job's own may be canceled.
-		m.settle(func(tx *sql.Tx) error { return m.store.FinishJob(context.Background(), tx, id, state, summary) })
+		m.settle(func(tx *sql.Tx) error { return m.store.FinishJob(m.after(), tx, id, state, summary) })
 		m.publish(id)
 	}()
 	m.publish(id)
@@ -155,7 +170,7 @@ func run(ctx context.Context, j *Job, fn func(ctx context.Context, j *Job) (any,
 
 // update writes a change to the job and tells the pages.
 func (m *Manager) update(fn func(tx *sql.Tx) error) {
-	if err := m.store.Write(context.Background(), fn); err != nil {
+	if err := m.store.Write(m.after(), fn); err != nil {
 		m.log.Error("writing a job's state", "error", err)
 	}
 }
@@ -165,7 +180,7 @@ func (m *Manager) update(fn func(tx *sql.Tx) error) {
 // for good, and could not be canceled either.
 func (m *Manager) settle(fn func(tx *sql.Tx) error) {
 	for wait := time.Second; ; wait = min(2*wait, 30*time.Second) {
-		err := m.store.Write(context.Background(), fn)
+		err := m.store.Write(m.after(), fn)
 		if err == nil {
 			return
 		}
@@ -180,7 +195,7 @@ func (m *Manager) settle(fn func(tx *sql.Tx) error) {
 
 // publish sends the job as it is now to the pages.
 func (m *Manager) publish(id int64) {
-	j, err := m.store.GetJob(context.Background(), m.store.Read(), id)
+	j, err := m.store.GetJob(m.after(), m.store.Read(), id)
 	if err != nil {
 		return
 	}
@@ -189,7 +204,7 @@ func (m *Manager) publish(id int64) {
 
 // Step counts one item done, failed or not.
 func (j *Job) Step(failed bool) {
-	j.m.update(func(tx *sql.Tx) error { return j.m.store.ProgressJob(context.Background(), tx, j.ID, failed) })
+	j.m.update(func(tx *sql.Tx) error { return j.m.store.ProgressJob(j.m.after(), tx, j.ID, failed) })
 	j.mu.Lock()
 	due := time.Since(j.last) > 500*time.Millisecond
 	if due {

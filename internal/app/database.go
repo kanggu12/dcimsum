@@ -11,10 +11,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/config"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -48,83 +50,88 @@ func Database(c *config.Config) (string, error) {
 // the two start at once. Tests make it shorter.
 var databaseWait = time.Minute
 
-// openDatabase opens a server's database and brings it up to date. One on a server of its own it
-// takes for this program first, and stands by for as long as another has it; held is nil for a file,
-// which the data folder's lock holds. check is asked before that, so that a server that could not
-// start says so now and not on the day it is needed.
-func openDatabase(ctx context.Context, c *config.Config, where string, check func(*store.Store) error, log *slog.Logger) (st *store.Store, held *store.Held, err error) {
+// openDatabase opens a server's database and brings it up to date. check is asked first, so that a
+// server with another key changes nothing in it.
+func openDatabase(ctx context.Context, where string, check func(*store.Store) error, log *slog.Logger) (*store.Store, error) {
 	if store.KindOf(where) == store.SQLite {
-		st, err = store.Open(ctx, where)
-		return st, nil, err
+		return store.Open(ctx, where)
 	}
+	var st *store.Store
 	said := false
 	for end := time.Now().Add(databaseWait); ; {
+		var err error
 		if st, err = store.OpenAsIs(ctx, where); err == nil {
 			break
 		}
 		err = fmt.Errorf("the database at %s: %w", store.Shown(where), err)
 		if !store.Gone(err) || time.Now().After(end) || ctx.Err() != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		if !said {
 			log.Info("waiting for the database", "error", err)
 			said = true
 		}
 		if !pause(ctx, time.Second) {
-			return nil, nil, ctx.Err()
-		}
-	}
-	if held, err = take(ctx, c, st, check, log); err != nil {
-		st.Close()
-		return nil, nil, err
-	}
-	return st, held, nil
-}
-
-// take takes an open database for this program, after the one that has it when there is one, and
-// brings it up to date.
-func take(ctx context.Context, c *config.Config, st *store.Store, check func(*store.Store) error, log *slog.Logger) (*store.Held, error) {
-	held, err := st.Hold(ctx)
-	// Started together with the one that makes the tables of a new database: there is nothing to
-	// stand by for, and no key to check, until it has.
-	for errors.Is(err, store.ErrHeld) {
-		n, schemaErr := st.SchemaVersion(ctx)
-		if schemaErr != nil {
-			return nil, schemaErr
-		}
-		if n > 0 {
-			break
-		}
-		if !pause(ctx, 200*time.Millisecond) {
 			return nil, ctx.Err()
 		}
-		held, err = st.Hold(ctx)
 	}
-	if errors.Is(err, store.ErrHeld) {
-		if err := check(st); err != nil {
-			return nil, err
+	n, err := st.SchemaVersion(ctx)
+	if err == nil && n > 0 {
+		err = check(st)
+	}
+	if err == nil {
+		// Servers of an older version that are at work on it end by themselves: they can store
+		// nothing more in it.
+		err = st.Migrate(ctx)
+		for said := false; store.Locked(err) || errors.Is(err, store.ErrHeld); err = st.Migrate(ctx) {
+			if !said {
+				log.Info("waiting to bring the database up to date: another server is storing something in it", "database", st.Shown())
+				said = true
+			}
+			if !pause(ctx, time.Second) {
+				break
+			}
 		}
-		var hangUp func()
-		if hangUp, err = answerStanding(c, log); err != nil {
-			return nil, err
-		}
-		// It goes on answering that it is alive while it brings the database up to date. The port is
-		// free again for the server itself when this returns.
-		defer hangUp()
-		held, err = standBy(ctx, st, log)
 	}
 	if err != nil {
+		st.Close()
 		return nil, err
 	}
-	if err = st.Migrate(ctx); err == nil {
-		// Once more for a database whose tables were just made.
-		err = held.Mark(ctx)
+	return st, nil
+}
+
+// joinSoon is how long a server has to be one of those on the database before it says that it waits.
+const joinSoon = 2 * time.Second
+
+// join makes this server one of those on the database. While a command is at work that no server may
+// work beside, as one that puts a backup back, or another server stores something large, it waits and
+// says so to whoever asks.
+func join(ctx context.Context, c *config.Config, ln net.Listener, st *store.Store, me model.Server, log *slog.Logger) (*store.Member, error) {
+	var m *store.Member
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if m, err = st.Join(ctx, me); !errors.Is(err, store.ErrHeld) && !store.Gone(err) && !store.Locked(err) {
+				return
+			}
+			if !pause(ctx, time.Second) {
+				err = ctx.Err()
+				return
+			}
+		}
+	}()
+	select {
+	case <-done:
+		return m, err
+	case <-time.After(joinSoon):
 	}
-	if err != nil {
-		held.Release()
-		return nil, err
-	}
-	return held, nil
+	log.Info("waiting for the database: a command is at work on it that no server may work beside, or another server is storing something large", "database", st.Shown())
+	hangUp := answerWaiting(c, ln, log)
+	defer hangUp()
+	<-done
+	return m, err
 }
 
 // pause waits for d; false when ctx ended before.
@@ -139,79 +146,82 @@ func pause(ctx context.Context, d time.Duration) bool {
 	}
 }
 
-// standbyLook is how often a server that stands by looks whether the database is free.
-const standbyLook = 2 * time.Second
-
-// answerStanding answers every request with a 503 that says that this server stands by, which sends
-// a load balancer to the one at work, until the function it returns is called.
-func answerStanding(c *config.Config, log *slog.Logger) (hangUp func(), err error) {
-	ln, err := net.Listen("tcp", c.Listen)
-	if err != nil {
-		return nil, listenError(c.Listen, err)
-	}
+// answerWaiting answers every request with a 503, which sends a load balancer to another server,
+// until the function it returns is called.
+func answerWaiting(c *config.Config, ln net.Listener, log *slog.Logger) (hangUp func()) {
 	srv := newServer(log, nil)
 	// Without a word in the log for each request: a load balancer asks every few seconds and is told no.
-	srv.Handler = under(c.BasePath(), http.HandlerFunc(standing))
+	srv.Handler = under(c.BasePath(), http.HandlerFunc(waiting))
 	served := make(chan struct{})
+	// The port is the server's own, and stays open when this is done with it.
+	kept := &keptOpen{Listener: ln, done: make(chan struct{})}
 	go func() {
 		defer close(served)
 		if c.TLSCert != "" {
-			_ = srv.ServeTLS(ln, c.TLSCert, c.TLSKey)
+			_ = srv.ServeTLS(kept, c.TLSCert, c.TLSKey)
 		} else {
-			_ = srv.Serve(ln)
+			_ = srv.Serve(kept)
 		}
 	}()
 	return func() {
 		srv.Close()
 		<-served
-	}, nil
-}
-
-// standBy waits until no other server has the database and takes it.
-func standBy(ctx context.Context, st *store.Store, log *slog.Logger) (*store.Held, error) {
-	log.Info("standing by: another dcimsum is at work on the database", "database", st.Shown())
-	gone := false
-	for {
-		if !pause(ctx, standbyLook) {
-			return nil, ctx.Err()
-		}
-		held, err := st.Hold(ctx)
-		if err == nil {
-			log.Info("the database is free: starting")
-			return held, nil
-		}
-		// A database that does not answer is waited for as long as it takes: this one is here for
-		// when things break.
-		if away := !errors.Is(err, store.ErrHeld); away != gone && ctx.Err() == nil {
-			if gone = away; away {
-				log.Warn("the database does not answer; still standing by", "error", err)
-			} else {
-				log.Info("the database answers again; another dcimsum is at work on it")
-			}
-		}
 	}
 }
 
-// standing answers for a server that stands by.
-func standing(w http.ResponseWriter, r *http.Request) {
+// keptOpen is a listener whose Close ends the one who accepts from it and leaves the port open.
+type keptOpen struct {
+	net.Listener
+	once sync.Once
+	done chan struct{}
+}
+
+func (k *keptOpen) Accept() (net.Conn, error) {
+	for {
+		select {
+		case <-k.done:
+			return nil, net.ErrClosed
+		default:
+		}
+		t, ok := k.Listener.(interface{ SetDeadline(time.Time) error })
+		if ok {
+			_ = t.SetDeadline(time.Now().Add(200 * time.Millisecond))
+		}
+		c, err := k.Listener.Accept()
+		var late net.Error
+		if err != nil && errors.As(err, &late) && late.Timeout() {
+			continue
+		}
+		return c, err
+	}
+}
+
+func (k *keptOpen) Close() error {
+	k.once.Do(func() {
+		close(k.done)
+		if t, ok := k.Listener.(interface{ SetDeadline(time.Time) error }); ok {
+			_ = t.SetDeadline(time.Time{})
+		}
+	})
+	return nil
+}
+
+// waiting answers for a server that waits.
+func waiting(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Retry-After", "5")
 	switch {
-	case r.URL.Path == "/api/v1/info" && r.URL.Query().Get("standby") == "ok":
-		// For who wants to know that this server is alive, and not whether it is the one at work.
-		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintln(w, `{"standby":true}`)
 	case r.URL.Path == "/api/v1/health":
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		fmt.Fprintln(w, `{"status":"standby","database":"another server is at work on it"}`)
+		fmt.Fprintln(w, `{"status":"waiting","database":"a command is at work on it"}`)
 	case strings.HasPrefix(r.URL.Path, "/api/"), r.URL.Path == "/mcp":
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		_ = json.NewEncoder(w).Encode(api.Standby())
+		_ = json.NewEncoder(w).Encode(api.Waiting())
 	default:
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusServiceUnavailable)
-		fmt.Fprintln(w, "This dcimsum stands by: another one is at work on the database.")
+		fmt.Fprintln(w, "This dcimsum waits: a command is at work on its database, such as one that puts a backup back.")
 	}
 }

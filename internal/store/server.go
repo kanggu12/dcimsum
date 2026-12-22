@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
 	"database/sql"
@@ -17,6 +18,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -78,45 +80,49 @@ func dial(ctx context.Context, network, address string) (net.Conn, error) {
 	return d.DialContext(ctx, network, address)
 }
 
-// lockWait is how long a statement waits for what another holds, as long as a write may take.
-const lockWait = 30 * time.Second
+// lockWait is how long a statement waits for what another holds. Tests make it shorter.
+var lockWait = 30 * time.Second
 
 // openServer opens a database on a server of its own.
 func openServer(ctx context.Context, where string, migrate bool) (*Store, error) {
-	s := &Store{kind: KindOf(where), shown: Shown(where)}
-	var raw driver.Connector
+	s := &Store{kind: KindOf(where), shown: Shown(where), id: rand.Text()}
+	if err := s.newest(); err != nil {
+		return nil, err
+	}
 	var start []string
-	switch s.kind {
-	case Postgres:
-		cfg, err := postgresConfig(where)
+	many := &hosts{takes: takesWrites(s.kind)}
+	for _, one := range eachHost(where) {
+		var raw driver.Connector
+		var err error
+		if s.kind == Postgres {
+			raw, err = s.postgres(one)
+		} else {
+			raw, err = mysqlConnector(one)
+		}
 		if err != nil {
 			return nil, err
 		}
-		cfg.DialFunc = dial
-		if cfg.RuntimeParams["application_name"] == "" {
-			cfg.RuntimeParams["application_name"] = "dcimsum"
-		}
-		if cfg.ConnectTimeout == 0 {
-			cfg.ConnectTimeout = 10 * time.Second
-		}
-		s.d, raw = dialect.Postgres, stdlib.GetConnector(*cfg)
+		_, at, _ := strings.Cut(Shown(one), "://")
+		at, _, _ = strings.Cut(at, "/")
+		many.each, many.names = append(many.each, raw), append(many.names, at)
+	}
+	s.each = many.each
+	var raw driver.Connector = many
+	if len(many.each) == 1 {
+		// What it says itself is what there is to say, and a proxy knows best where it leads.
+		raw = many.each[0]
+	}
+	s.d = dialect.MySQL
+	if s.kind == Postgres {
+		s.d = dialect.Postgres
 		start = []string{fmt.Sprintf("SET lock_timeout = %d", lockWait.Milliseconds()),
 			// A write reads what is there now, not what was when it began (see Write), whatever the
 			// database is set to.
 			"SET default_transaction_isolation = 'read committed'",
 			// A server of dcimsum that is gone without a word, as with its machine, holds the writer
-			// (see Write) until the database notices, which is a minute from then.
+			// (see Write) until the database notices or another server of dcimsum ends its connections.
 			"SET idle_in_transaction_session_timeout = 60000",
-			"SET tcp_keepalives_idle = 30", "SET tcp_keepalives_interval = 10", "SET tcp_keepalives_count = 3"}
-	default:
-		cfg, err := mysqlConfig(where)
-		if err != nil {
-			return nil, err
-		}
-		if raw, err = mysql.NewConnector(cfg); err != nil {
-			return nil, err
-		}
-		s.d = dialect.MySQL
+			"SET tcp_keepalives_idle = 5", "SET tcp_keepalives_interval = 3", "SET tcp_keepalives_count = 3"}
 	}
 	if err := s.meet(ctx, raw); err != nil {
 		return nil, err
@@ -137,11 +143,19 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 			// A filter of row ids from a second index, read in reverse order with a limit, gave no rows
 			// on MariaDB 13.1.2: the audit log of the NetBoxes that ran, newest first, was empty while
 			// two were there. Without it the answer is right and as quick on tables of this size.
-			start = append(start, "SET SESSION optimizer_switch = 'rowid_filter=off'")
+			start = append(start, "SET SESSION optimizer_switch = 'rowid_filter=off'",
+				// As PostgreSQL's above, and sooner: behind one address for several servers of the
+				// database no other server of dcimsum can end the connections of one that is gone.
+				"SET SESSION idle_write_transaction_timeout = 20")
 		}
 	}
-	open := func(conns int) *sql.DB {
-		db := sql.OpenDB(&connector{Connector: raw, d: s.d, start: start})
+	if s.galera {
+		// A read waits for what other nodes have stored to be here: what a page stored on one is
+		// there when it asks another.
+		start = append(start, "SET SESSION wsrep_sync_wait = 1")
+	}
+	open := func(conns int, met func(context.Context, driver.Conn) error) *sql.DB {
+		db := sql.OpenDB(&connector{Connector: raw, d: s.d, start: start, met: met, age: &s.age})
 		db.SetMaxOpenConns(conns)
 		db.SetMaxIdleConns(conns)
 		// Sooner than the server gives up on one.
@@ -149,8 +163,9 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 		db.SetConnMaxLifetime(30 * time.Minute)
 		return db
 	}
-	// One writer, as with SQLite.
-	s.w, s.r = open(1), open(min(16, max(4, runtime.NumCPU())))
+	// One writer, as with SQLite. What says that this server is there goes beside it and beside the
+	// reads: a large write must not make it look gone.
+	s.w, s.r, s.side = open(1, s.noteSession), open(min(16, max(4, runtime.NumCPU())), nil), open(2, nil)
 	if migrate {
 		if err := s.Migrate(ctx); err != nil {
 			s.Close()
@@ -206,7 +221,64 @@ func (s *Store) meet(ctx context.Context, c driver.Connector) error {
 	if older(s.version, oldest) {
 		return fmt.Errorf("the server is %s %s, and dcimsum needs %s or newer", kind.Name(), s.version, strings.TrimSuffix(oldest, ".0"))
 	}
+	var said, value string
+	switch err := db.QueryRowContext(ctx, "SHOW VARIABLES LIKE 'wsrep_on'").Scan(&said, &value); {
+	case err == nil:
+		s.galera = strings.EqualFold(value, "ON")
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	if err := db.QueryRowContext(ctx, "SHOW GLOBAL VARIABLES LIKE 'group_replication_group_name'").Scan(&said, &value); err == nil && value != "" {
+		var n int
+		if err := db.QueryRowContext(ctx, "SELECT count(*) FROM performance_schema.replication_group_members").Scan(&n); err != nil {
+			slog.Warn("the database is kept by a group of servers that this user may not see, so one that is cut off from the others is not noticed: GRANT SELECT ON performance_schema.replication_group_members", "error", err)
+		}
+	}
 	return nil
+}
+
+// eachHost are the addresses of the servers in one that has several, each with all the rest of it.
+func eachHost(where string) []string {
+	scheme, rest, _ := strings.Cut(where, "://")
+	end := strings.IndexAny(rest, "/?")
+	if end < 0 {
+		end = len(rest)
+	}
+	who, hosts := "", rest[:end]
+	if i := strings.LastIndexByte(hosts, '@'); i >= 0 {
+		who, hosts = hosts[:i+1], hosts[i+1:]
+	}
+	var out []string
+	for _, h := range strings.Split(hosts, ",") {
+		out = append(out, scheme+"://"+who+h+rest[end:])
+	}
+	return out
+}
+
+// postgres makes connections to a PostgreSQL. The id of this program is in the name they have there,
+// by which another server of dcimsum ends them when this one is gone (see evict).
+func (s *Store) postgres(where string) (driver.Connector, error) {
+	cfg, err := postgresConfig(where)
+	if err != nil {
+		return nil, err
+	}
+	cfg.DialFunc = dial
+	name := cmp.Or(cfg.RuntimeParams["application_name"], "dcimsum")
+	// PostgreSQL cuts a name after 63 bytes.
+	cfg.RuntimeParams["application_name"] = name[:min(len(name), 63-1-len(s.id))] + " " + s.id
+	if cfg.ConnectTimeout == 0 {
+		cfg.ConnectTimeout = 10 * time.Second
+	}
+	return stdlib.GetConnector(*cfg), nil
+}
+
+// mysqlConnector makes connections to a MySQL or a MariaDB.
+func mysqlConnector(where string) (driver.Connector, error) {
+	cfg, err := mysqlConfig(where)
+	if err != nil {
+		return nil, err
+	}
+	return mysql.NewConnector(cfg)
 }
 
 // plainConnect is an error of the first connection without who was signing in, which the drivers
@@ -333,9 +405,16 @@ type connector struct {
 	d *dialect.Dialect
 	// start is what every connection is told first.
 	start []string
+	// met is told of each new one, when that is set.
+	met func(context.Context, driver.Conn) error
+	// age goes up when the server that takes writes is another one: older connections are to the
+	// one before, which may go on answering as a copy that falls behind.
+	age *atomic.Int64
 }
 
 func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
+	// Before the connection is made: one that is made while the servers change is thrown away.
+	age := c.age.Load()
 	raw, err := c.Connector.Connect(ctx)
 	if err != nil {
 		return nil, plainConnect(err)
@@ -346,7 +425,13 @@ func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
 			return nil, err
 		}
 	}
-	return &conn{Conn: raw, d: c.d}, nil
+	if c.met != nil {
+		if err := c.met(ctx, raw); err != nil {
+			raw.Close()
+			return nil, err
+		}
+	}
+	return &conn{Conn: raw, d: c.d, age: age, now: c.age}, nil
 }
 
 // conn is a connection of a driver, with each statement put into the database's SQL on its way.
@@ -356,7 +441,13 @@ type conn struct {
 	// failed is the last statement that failed and how: PostgreSQL refuses all that come after it in
 	// the transaction, and says of those only that.
 	failed string
+	// age is the connector's when this was made, and now what that is now.
+	age int64
+	now *atomic.Int64
 }
+
+// old is whether the servers have changed since the connection was made.
+func (c *conn) old() bool { return c.now != nil && c.now.Load() != c.age }
 
 func (c *conn) Prepare(query string) (driver.Stmt, error) {
 	return c.Conn.Prepare(c.d.SQL(query))
@@ -389,6 +480,10 @@ func (c *conn) explain(err error, query string) error {
 	switch {
 	case err == nil:
 		return nil
+	case demoted(err) && c.now != nil:
+		// The one before was the first to be told; whoever was too has the same age.
+		c.now.CompareAndSwap(c.age, c.age+1)
+		return err
 	case errors.As(err, &pe) && pe.Code == "25P02":
 		return fmt.Errorf("%w, after: %s", err, c.failed)
 	case errors.As(err, &pe):
@@ -402,6 +497,20 @@ func (c *conn) explain(err error, query string) error {
 		return err
 	}
 	return fmt.Errorf("%w, in: %s", err, query)
+}
+
+// demoted is whether err is a server saying that it takes no writes: it was the one that did and is a
+// copy now, or it was cut off from the others that keep the same database.
+func demoted(err error) bool {
+	var pe *pgconn.PgError
+	var me *mysql.MySQLError
+	switch {
+	case errors.As(err, &pe):
+		return pe.Code == "25006"
+	case errors.As(err, &me):
+		return me.Number == 1290 || me.Number == 1836 || me.Number == 1047 || me.Number == 3100
+	}
+	return false
 }
 
 // returning ends an INSERT that answers with the id of its row.
@@ -440,10 +549,16 @@ func (c *conn) prepared(ctx context.Context, query string, args []driver.NamedVa
 func (c *conn) Ping(ctx context.Context) error { return c.Conn.(driver.Pinger).Ping(ctx) }
 
 func (c *conn) ResetSession(ctx context.Context) error {
+	if c.old() {
+		return driver.ErrBadConn
+	}
 	return c.Conn.(driver.SessionResetter).ResetSession(ctx)
 }
 
 func (c *conn) IsValid() bool {
+	if c.old() {
+		return false
+	}
 	if v, ok := c.Conn.(driver.Validator); ok {
 		return v.IsValid()
 	}

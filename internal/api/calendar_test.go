@@ -211,7 +211,7 @@ func TestCalendarGuesses(t *testing.T) {
 
 // The keys that are remembered do not grow without end.
 func TestCalendarKeysRemembered(t *testing.T) {
-	c := newCalendars()
+	c := newCalendars(auth.NewLimiter())
 	for i := range mostSeen + 5 {
 		c.know(fmt.Sprint(i))
 	}

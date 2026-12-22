@@ -11,9 +11,10 @@ import (
 
 // Event is one thing that happened.
 type Event struct {
-	// Type is "changed" (Entity and ID say what), "job" (Job is the job as it is now), or
-	// "resync" (fetch everything again). Entity "audit" is an entry written to the audit log.
-	Type   string `json:"type" enum:"changed,job,resync"`
+	// Type is "changed" (Entity and ID say what), "job" (Job is the job as it is now), "resync"
+	// (fetch everything again), or "ping" (the stream is alive). Entity "audit" is an entry written to
+	// the audit log.
+	Type   string `json:"type" enum:"changed,job,resync,ping"`
 	Entity string `json:"entity,omitempty"`
 	// ID is left out when many things of the kind changed at once (ChangedAll).
 	ID int64 `json:"id,omitempty"`
@@ -26,6 +27,8 @@ type Broker struct {
 	mu     sync.Mutex
 	subs   map[chan Event]struct{}
 	closed bool
+	// told is given every event that is published, to take it to other servers.
+	told func(Event)
 }
 
 // queue is how many events a listener may have waiting before it counts as behind.
@@ -34,10 +37,32 @@ const queue = 256
 // New makes a broker.
 func New() *Broker { return &Broker{subs: map[chan Event]struct{}{}} }
 
+// OnPublish has fn told of every event that is published here, one after the other; nil ends it. fn
+// must not wait.
+func (b *Broker) OnPublish(fn func(Event)) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.told = fn
+}
+
 // Publish hands e to every listener without waiting for any of them.
 func (b *Broker) Publish(e Event) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.told != nil {
+		b.told(e)
+	}
+	b.deliver(e)
+}
+
+// Deliver is Publish of what happened on another server.
+func (b *Broker) Deliver(e Event) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.deliver(e)
+}
+
+func (b *Broker) deliver(e Event) {
 	for ch := range b.subs {
 		select {
 		case ch <- e:

@@ -58,6 +58,10 @@ func jsonItems(t *testing.T, args ...string) []map[string]any {
 func TestNetworkCommands(t *testing.T) {
 	signedIn(t)
 	want(t, []string{"networks"}, "198.51.100.0/24", "100 hosts", "198.51.100.1", "Management and BMC")
+	want(t, []string{"servers"}, "one server")
+	if n := jsonItems(t, "servers"); len(n) != 0 {
+		t.Errorf("servers: %v", n)
+	}
 	if n := jsonItems(t, "networks"); len(n) != 2 || n[0]["first_free"] != nil {
 		t.Errorf("networks: %v", n)
 	}

@@ -290,14 +290,14 @@ func TestRestoreIntoAServer(t *testing.T) {
 	addSite("second")
 
 	// Not beside a server on that database, wherever it runs.
-	held, err := st.Hold(ctx)
+	member, err := st.Join(ctx, model.Server{Name: "one at work"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, errOut, code := cli(t, "", "restore", copied, "--data", dir); code != 1 || !strings.Contains(errOut, "stop it first") {
 		t.Fatalf("beside a server: %d %q", code, errOut)
 	}
-	held.Release()
+	member.Leave()
 	if out, errOut, code = cli(t, "", "restore", copied, "--data", dir); code != 0 {
 		t.Fatalf("restore: %d %q %q", code, out, errOut)
 	}

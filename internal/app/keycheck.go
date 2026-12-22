@@ -52,7 +52,20 @@ func CheckKey(ctx context.Context, st *store.Store, v *vault.Vault, where string
 	if !fits {
 		return wrongKey(where)
 	}
-	return SaveKeyCheck(ctx, st, v, nil)
+	return st.Write(ctx, func(tx *sql.Tx) error {
+		// Another server may have started on the new database at the same moment, with a key of its own.
+		stored, err := st.GetMeta(ctx, tx, keyCheckMeta)
+		if err != nil {
+			return err
+		}
+		if stored == "" {
+			return SaveKeyCheck(ctx, st, v, tx)
+		}
+		if check, err := base64.StdEncoding.DecodeString(stored); err != nil || !v.Matches(check) {
+			return wrongKey(where)
+		}
+		return nil
+	})
 }
 
 // keyFits tells whether v's key is the one the database's secrets were sealed with; checked is

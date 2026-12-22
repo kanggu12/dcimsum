@@ -552,12 +552,12 @@ func TestFilesLent(t *testing.T) {
 	}
 }
 
-// A second server on the database of another is in place once it stands by.
-func TestStandbyIsInPlace(t *testing.T) {
+// A server that waits for a command to be done with its database is in place.
+func TestWaitingIsInPlace(t *testing.T) {
 	m := servicetest.New(t)
-	m.Standby = true
+	m.Waiting = true
 	must(t, m)
-	if !strings.Contains(m.Said.String(), "It stands by") {
+	if !strings.Contains(m.Said.String(), "It waits") {
 		t.Errorf("it said %s", m.Said.String())
 	}
 }

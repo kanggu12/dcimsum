@@ -46,8 +46,8 @@ type calendars struct {
 // mostSeen is how many keys are remembered at most; past it all are forgotten.
 const mostSeen = 10000
 
-func newCalendars() *calendars {
-	return &calendars{limiter: auth.NewLimiter(), seen: map[string]bool{}, read: map[int64]time.Time{}}
+func newCalendars(l *auth.Limiter) *calendars {
+	return &calendars{limiter: l, seen: map[string]bool{}, read: map[int64]time.Time{}}
 }
 
 // known is whether a key was looked up before.

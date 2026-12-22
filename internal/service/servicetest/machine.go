@@ -29,8 +29,8 @@ type Machine struct {
 	// Fails makes the command whose line starts with it fail, with the words it maps to.
 	Fails map[string]string
 	// Dies is whether a started server ends at once, Mute whether it runs and does not answer, and
-	// Standby whether it stands by.
-	Dies, Mute, Standby bool
+	// Waiting whether it waits.
+	Dies, Mute, Waiting bool
 	// Taken are the addresses another program listens on.
 	Taken map[string]error
 	// Asked is the URL whose health was asked for last.
@@ -55,8 +55,8 @@ func New(t testing.TB) *Machine {
 			if m.Mute {
 				return errors.New("no answer")
 			}
-			if m.Standby {
-				return service.ErrStandby
+			if m.Waiting {
+				return service.ErrWaiting
 			}
 			return nil
 		}}

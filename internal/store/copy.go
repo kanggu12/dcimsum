@@ -14,8 +14,12 @@ import (
 // A backup is an SQLite file whatever the data is in, so that one made of any database can be put
 // into any other: that is also how an installation moves from one to another.
 
-// own are the rows of meta that are about the database itself and not about what is in it.
-const own = "('writer', 'schema', 'health_probe')"
+// own is the condition for the rows of meta that are about the database itself and not about what is
+// in it.
+const own = "(key IN ('writer', 'schema', 'health_probe') OR key LIKE 'writes:%')"
+
+// ownTables are those that are about the servers at work on the database.
+const ownTables = "('servers', 'leader', 'events', 'migrating')"
 
 // copied is one table as the copy needs it.
 type copied struct {
@@ -34,7 +38,7 @@ type copied struct {
 func (s *Store) tables(ctx context.Context) ([]copied, error) {
 	rows, err := s.r.QueryContext(ctx, `SELECT m.name, m.sql LIKE '%AUTOINCREMENT%' OR m.name = 'sample_series', c.name, c.type, c.pk
 		FROM sqlite_master m JOIN pragma_table_xinfo(m.name) c ON c.hidden = 0
-		WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%' ORDER BY m.rootpage, c.cid`)
+		WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite%' AND m.name NOT IN `+ownTables+` ORDER BY m.rootpage, c.cid`)
 	if err != nil {
 		return nil, err
 	}
@@ -99,7 +103,7 @@ func (s *Store) tables(ctx context.Context) ([]copied, error) {
 func copyTable(ctx context.Context, from querier, to *sql.Tx, t copied) (int64, error) {
 	where := ""
 	if t.name == "meta" {
-		where = " WHERE key NOT IN " + own
+		where = " WHERE NOT " + own
 	}
 	order := t.key
 	if len(order) == 0 {
@@ -186,7 +190,7 @@ func copyAll(ctx context.Context, from *Store, rtx, wtx *sql.Tx, to *Store, all 
 		// Counted in the copy: a row that did not arrive is found here and not when it is missed.
 		where := ""
 		if t.name == "meta" {
-			where = " WHERE key NOT IN " + own
+			where = " WHERE NOT " + own
 		}
 		var got int64
 		if err := wtx.QueryRowContext(ctx, "SELECT count(*) FROM "+t.name+where).Scan(&got); err != nil {
@@ -289,7 +293,7 @@ func (s *Store) Replace(ctx context.Context, from *Store, e *model.AuditEntry) e
 		for _, t := range slices.Backward(all) {
 			where := ""
 			if t.name == "meta" {
-				where = " WHERE key NOT IN " + own
+				where = " WHERE NOT " + own
 			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM "+t.name+where); err != nil {
 				return err

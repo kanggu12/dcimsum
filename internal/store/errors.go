@@ -97,10 +97,15 @@ func faultOf(err error) (f fault, where string) {
 				where = m[1]
 			}
 			return tooLong, where
-		case 1040, 1053, 1290, 1836:
+		// Too many connections, stopping, only read; and a node of a cluster that is cut off from the
+		// others, or has just joined them.
+		case 1040, 1053, 1290, 1836, 1047, 3100:
 			return gone, ""
+		// Two nodes of a cluster stored at once, and the other was first.
+		case 3101:
+			return locked, ""
 		}
-	case errors.Is(err, ErrLost), errors.Is(err, driver.ErrBadConn), errors.Is(err, mysql.ErrInvalidConn), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, pgconn.ErrConnClosed),
+	case errors.Is(err, ErrLost), errors.Is(err, ErrOutdated), errors.Is(err, driver.ErrBadConn), errors.Is(err, mysql.ErrInvalidConn), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, pgconn.ErrConnClosed),
 		errors.As(err, &ne) && !errors.Is(err, context.DeadlineExceeded), errors.As(err, new(*unreachable)):
 		return gone, ""
 	}

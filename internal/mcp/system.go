@@ -22,6 +22,9 @@ func serverTools() []*tool {
 		define("update_settings", "Change the settings",
 			"Changes settings by their keys; the others stay.",
 			repeats, admin, updateSettings),
+		define("list_servers", "List the servers",
+			"Lists the servers of dcimsum that work on this installation's database together, which of them leads (collects, sends alerts, makes backups) and which are gone. Empty when the data is in a file, which has one server.",
+			reads, viewer, listServers),
 		define("list_backups", "List backups",
 			"Lists the copies of the database on the server, newest first, and when the next one is due.",
 			reads, admin, listBackups),
@@ -186,4 +189,12 @@ func makeBackup(ctx context.Context, c *call, _ *nothing) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"made": b}, nil
+}
+
+func listServers(ctx context.Context, c *call, _ *struct{}) (any, error) {
+	var page paged[json.RawMessage]
+	if err := c.get(ctx, "/servers", nil, &page); err != nil {
+		return nil, err
+	}
+	return &list{total: int64(len(page.Items)), rows: rows(page.Items)}, nil
 }

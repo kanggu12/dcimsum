@@ -39,9 +39,9 @@ type Config struct {
 	SecretKey string
 	// SecretKeyFile is a file with that key elsewhere than in the data folder.
 	SecretKeyFile string
-	// Pod is the Kubernetes pod the server runs in, as namespace/name, when it is to say on it
-	// whether it is the one at work. The chart sets it, from the environment only.
-	Pod string
+	// PeerURL is the address at which the other servers on the same database reach this one, when
+	// that is another than the server finds by itself.
+	PeerURL string
 	// LogFormat is text or json; LogLevel debug, info, warn or error.
 	LogFormat, LogLevel string
 	// NoCollect turns collection off, for a read-only copy of a database.
@@ -64,6 +64,8 @@ var elsewhere = map[string]bool{
 	"SERVER": true, "TOKEN": true,
 	"VERSION": true, "BIN_DIR": true, "BASE_URL": true, "NO_PATH": true,
 	"THROWAWAY": true, "TEST_DATABASE_URL": true,
+	// The chart before 0.5.0 set it, for a label on the pod that nothing asks for any more.
+	"POD": true,
 }
 
 // DefaultData is where data is kept when nothing says: the system's place for a service run
@@ -113,6 +115,7 @@ func AddFlags(fs *flag.FlagSet, data string) *Flags {
 	fs.StringVar(&c.SecretKeyFile, "secret-key-file", "", "file with the key that the stored passwords are sealed with, instead of secret.key in the data folder (DCIMSUM_SECRET_KEY is the key itself)")
 	fs.StringVar(&c.Listen, "listen", ":8740", "address to serve on, or a port alone")
 	fs.StringVar(&c.PublicURL, "public-url", "", "address people open dcimsum at, like https://dcim.example.com or https://example.com/dcim (for links and the cookie)")
+	fs.StringVar(&c.PeerURL, "peer-url", "", "address at which the other dcimsum servers on the same database reach this one, like http://192.0.2.11:8740 (default: this machine's address towards the database, and the port of --listen)")
 	fs.StringVar(&f.proxies, "trusted-proxies", "", "comma-separated addresses or networks of reverse proxies whose X-Forwarded-For is believed")
 	fs.StringVar(&c.TLSCert, "tls-cert", "", "certificate file, to serve https directly")
 	fs.StringVar(&c.TLSKey, "tls-key", "", "key file of the certificate")
@@ -129,9 +132,9 @@ func (f *Flags) SetEnv(env []string) error {
 	given := map[string]bool{}
 	f.fs.Visit(func(fl *flag.Flag) { given[fl.Name] = true })
 	// What is secret has no flag: the list of a machine's processes shows what programs were
-	// started with. Nor has what only the chart sets.
-	flagless := map[string]*string{"SECRET_KEY": &f.c.SecretKey, "DATABASE_URL": &f.c.DatabaseURL, "POD": &f.c.Pod}
-	known := map[string]bool{"SECRET_KEY": true, "DATABASE_URL": true, "POD": true}
+	// started with.
+	flagless := map[string]*string{"SECRET_KEY": &f.c.SecretKey, "DATABASE_URL": &f.c.DatabaseURL}
+	known := map[string]bool{"SECRET_KEY": true, "DATABASE_URL": true}
 	f.fs.VisitAll(func(fl *flag.Flag) { known[envName(fl.Name)] = true })
 	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
@@ -246,6 +249,13 @@ func (c *Config) check(proxies string) error {
 			errs = append(errs, fmt.Errorf("--public-url %q: %w", c.PublicURL, err))
 		}
 		c.PublicURL = strings.TrimRight(c.PublicURL, "/")
+	}
+	if c.PeerURL != "" {
+		u, err := url.Parse(c.PeerURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.User != nil {
+			errs = append(errs, fmt.Errorf("--peer-url %q is not the address of a server, like http://192.0.2.11:8740", c.PeerURL))
+		}
+		c.PeerURL = strings.TrimRight(c.PeerURL, "/")
 	}
 	for _, p := range strings.Split(proxies, ",") {
 		p = strings.TrimSpace(p)

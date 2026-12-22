@@ -10,7 +10,9 @@ package vault
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -24,6 +26,8 @@ import (
 // Vault seals and opens secrets with one key.
 type Vault struct {
 	aead cipher.AEAD
+	// root is what other keys are made of (see Derive).
+	root []byte
 }
 
 // format is the first byte of every sealed secret; another key format later gets another byte.
@@ -58,7 +62,17 @@ func Load(path, env string) (*Vault, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Vault{aead: aead}, nil
+	root := hmac.New(sha256.New, key)
+	root.Write([]byte("dcimsum: other keys"))
+	return &Vault{aead: aead, root: root.Sum(nil)}, nil
+}
+
+// Derive makes a key for another purpose. Whoever has the secret key makes the same, and it says
+// nothing of that one.
+func (v *Vault) Derive(purpose string) []byte {
+	h := hmac.New(sha256.New, v.root)
+	h.Write([]byte(purpose))
+	return h.Sum(nil)
 }
 
 // readOrMake reads a key file, or writes a new one only readable by this user. A file that is

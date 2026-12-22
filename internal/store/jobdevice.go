@@ -51,3 +51,11 @@ func fillDevice(ctx context.Context, q querier, jobs ...*model.Job) error {
 	}
 	return rows.Err()
 }
+
+// JobAtWork is whether a job of a kind is waiting or running that was asked for with an id under a
+// name.
+func (s *Store) JobAtWork(ctx context.Context, q querier, kind, name string, id int64) (yes bool, err error) {
+	// The name is one of the program's own, and a path of JSON is no parameter.
+	err = q.QueryRowContext(ctx, "SELECT count(*) > 0 FROM jobs WHERE kind = ? AND state IN ('queued', 'running') AND CAST(json_extract(params, '$."+name+"') AS INTEGER) = ?", kind, id).Scan(&yes)
+	return yes, err
+}

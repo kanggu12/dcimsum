@@ -21,6 +21,13 @@ func startClusters(ctx context.Context, c *config.Config, st *store.Store, v *va
 	if c.NoCollect {
 		return nil, func() {}
 	}
+	e := newClusters(c, st, v, ev, world, collector, log)
+	e.Start(ctx)
+	return e, e.Stop
+}
+
+// newClusters makes what reads the clusters and does not start it.
+func newClusters(c *config.Config, st *store.Store, v *vault.Vault, ev *events.Broker, world *example.World, collector api.Collector, log *slog.Logger) *clusters.Engine {
 	o := clusters.Options{Store: st, Vault: v, Log: log, ThisHost: c.AllowThisHost, Changed: func(cluster int64, devices []int64) {
 		ev.Changed("cluster", cluster)
 		// With the lists of devices and of issues.
@@ -43,6 +50,5 @@ func startClusters(ctx context.Context, c *config.Config, st *store.Store, v *va
 	if m, ok := collector.(interface{ SetWorkload(collect.Workload) }); ok {
 		m.SetWorkload(e)
 	}
-	e.Start(ctx)
-	return e, e.Stop
+	return e
 }

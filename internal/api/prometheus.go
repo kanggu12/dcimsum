@@ -52,7 +52,16 @@ func (s *Server) Metrics() http.Handler {
 			http.Error(w, "The token is not one this server takes; it may have been revoked, have expired or be mistyped.", http.StatusUnauthorized)
 			return
 		}
-		body, err := s.metrics.get(r.Context(), "all", metricsKept, s.metricsText)
+		// Who reads each of several servers by itself gets what is of the installation from the one
+		// that leads, and not from each once more.
+		what, read := "all", s.metricsText
+		if r.URL.Query().Has("each") && !s.leadsNow(r.Context()) {
+			what, read = "own", s.ownText
+		}
+		if s.cfg.Peers != nil && !r.URL.Query().Has("each") && s.metricsOfLeader(w, r) {
+			return
+		}
+		body, err := s.metrics.get(r.Context(), what, metricsKept, read)
 		if err != nil {
 			// The scraper shows the status and nothing of the text; the reason is for the log.
 			if r.Context().Err() == nil {
@@ -265,6 +274,46 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	e.family("dcimsum_jobs", "gauge", "Jobs that are not done, by state.")
 	e.sample("dcimsum_jobs", float64(own.JobsQueued), "state", "queued")
 	e.sample("dcimsum_jobs", float64(own.JobsRunning), "state", "running")
+	e.family("dcimsum_alerts_waiting", "gauge", "Alerts that are still to be sent.")
+	e.sample("dcimsum_alerts_waiting", float64(own.AlertsWaiting))
+	return s.serverMetrics(ctx, e)
+}
+
+// metricsOfLeader answers with what the server that leads says, and says whether it did. Who reads the
+// one address of several servers is given the counts of one of them, whichever is asked: of others by
+// turns, a counter would go up and down.
+func (s *Server) metricsOfLeader(w http.ResponseWriter, r *http.Request) bool {
+	if s.cfg.Peers.Passed(r) {
+		return false
+	}
+	all, err := s.cfg.Peers.Servers(r.Context())
+	if err != nil {
+		return false
+	}
+	for _, v := range all {
+		if v.Leads && !v.Self {
+			return s.cfg.Peers.Pass(w, r, "", v, "")
+		}
+	}
+	return false
+}
+
+// leadsNow is whether this server leads, as the only one does.
+func (s *Server) leadsNow(ctx context.Context) bool {
+	if s.cfg.Peers == nil {
+		return true
+	}
+	all, err := s.cfg.Peers.Servers(ctx)
+	return err == nil && slices.ContainsFunc(all, func(v model.Server) bool { return v.Self && v.Leads })
+}
+
+// ownText is what there is to say of this server alone.
+func (s *Server) ownText(ctx context.Context) ([]byte, error) {
+	return s.serverMetrics(ctx, &exposition{})
+}
+
+// serverMetrics adds the state of the server itself.
+func (s *Server) serverMetrics(ctx context.Context, e *exposition) ([]byte, error) {
 	if c, ok := s.collect.(Counter); ok {
 		counts := c.Counts()
 		e.family("dcimsum_collections_total", "counter", "Reads of devices since the server started, by way and outcome.")
@@ -278,13 +327,31 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 			e.sample("dcimsum_collections_total", float64(counts[k]), "source", source, "protocol", k[0], "outcome", k[1])
 		}
 	}
-	e.family("dcimsum_alerts_waiting", "gauge", "Alerts that are still to be sent.")
-	e.sample("dcimsum_alerts_waiting", float64(own.AlertsWaiting))
 	if s.alerts != nil {
 		sent, failed := s.alerts.Counts()
 		e.family("dcimsum_alerts_total", "counter", "Alerts since the server started, by how they ended.")
 		e.sample("dcimsum_alerts_total", float64(sent), "outcome", "sent")
 		e.sample("dcimsum_alerts_total", float64(failed), "outcome", "failed")
+	}
+	if s.cfg.Peers != nil {
+		// Of each server by itself: whoever reads all of them sees which one leads.
+		all, err := s.cfg.Peers.Servers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		alive, leads := 0, 0
+		for _, v := range all {
+			if v.Alive {
+				alive++
+			}
+			if v.Self && v.Leads {
+				leads = 1
+			}
+		}
+		e.family("dcimsum_servers", "gauge", "Servers at work on the database.")
+		e.sample("dcimsum_servers", float64(alive))
+		e.family("dcimsum_leader", "gauge", "Whether this server is the one that collects, sends alerts and makes backups.")
+		e.sample("dcimsum_leader", float64(leads))
 	}
 	e.family("dcimsum_build_info", "gauge", "The version of dcimsum. Always 1.")
 	e.sample("dcimsum_build_info", 1, "version", s.cfg.Version)
