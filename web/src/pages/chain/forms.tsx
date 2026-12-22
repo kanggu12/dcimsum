@@ -2,8 +2,9 @@
 // dialogs that plug a PDU into a circuit, from the circuit or from the PDU. A part is read again
 // when its sheet opens, so that its version is the one saved against.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, ProblemLine } from "../../components/Bits";
 import { DevicePicker } from "../../components/DevicePicker";
@@ -12,6 +13,9 @@ import { Combo, Field } from "../../components/Fields";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { SkField, SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
+import { breakersFrom, nextCircuit } from "../../lib/circuits";
+import { namesFrom } from "../../lib/rackfit";
+import { typedNumber } from "../../lib/typed";
 
 // What a change of the chain brings again at once; the server's events bring it to other windows.
 const chainKeys = ["power-chain", "power-failure", "power-sources", "power-panels", "power-circuits", "feeds", "pdu"];
@@ -20,15 +24,28 @@ function useAgain() {
   return () => chainKeys.forEach((k) => void qc.invalidateQueries({ queryKey: [k] }));
 }
 
-// watts is a number of kW typed in a field as watts, or null when nothing is typed.
-const watts = (kw: string): number | null => {
-  const n = Number(kw.trim().replace(",", "."));
-  return kw.trim() && Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : null;
-};
-// whole is a whole number typed in a field, or null.
-const whole = (v: string): number | null => {
-  const n = Number(v.trim());
-  return v.trim() && Number.isInteger(n) ? n : null;
+// The numbers of the forms as they are typed, in what the server takes: a rating in kW, volts and amps.
+const rating = (v: string) => typedNumber(v, 0.001, 100000, true);
+const volts = (v: string) => typedNumber(v, 1, 1000);
+const amps = (v: string, max = 1000) => typedNumber(v, 1, max);
+// The main breaker of a panel is larger than that of any circuit.
+const mainAmps = (v: string) => amps(v, 10000);
+
+// NumberField is one of them, with why what is typed is no such number under it: sent as nothing, it
+// took away the rating that was there, and the page said it was saved.
+function NumberField({ label, value, onChange, max, parts, optional, placeholder, error }: { label: string; value: string; onChange: (v: string) => void; max: number; parts?: boolean; optional?: boolean; placeholder?: string; error?: string }) {
+  const { t } = useT();
+  const min = parts ? 0.001 : 1;
+  const said = typedNumber(value, min, max, parts).wrong ? t(parts ? "field.range" : "field.range.whole", { min, max }) : error;
+  return (
+    <Field label={label} error={said} optional={optional}>
+      {(id) => <input id={id} className="field tabular-nums" inputMode={parts ? "decimal" : "numeric"} autoComplete="off" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={!!said} />}
+    </Field>
+  );
+}
+const toWatts = (kw: string) => {
+  const n = rating(kw).value;
+  return n == null ? null : Math.round(n * 1000);
 };
 const typed = (n: number | null | undefined) => (n == null ? "" : String(n));
 
@@ -109,7 +126,7 @@ function SourceSheet({ source, still, onClose }: { source?: S["PowerSource"]; st
     form: { start, value: f, set: setF, from: (s: S["PowerSource"]) => sourceShape(s) },
     run: (version, f) => {
       // A utility feed is no device that is read: what was picked for a UPS goes with the kind.
-      const body: S["PowerSourceInput"] = { name: f.name.trim(), kind: f.kind, side: f.side.trim(), rated_w: watts(f.rated), device_id: f.kind === "ups" ? f.device_id : null, description: f.description.trim() };
+      const body: S["PowerSourceInput"] = { name: f.name.trim(), kind: f.kind, side: f.side.trim(), rated_w: toWatts(f.rated), device_id: f.kind === "ups" ? f.device_id : null, description: f.description.trim() };
       return source ? call(api.PUT("/power/sources/{id}", { params: { path: { id: source.id } }, body, headers: ifMatch(version) })) : call(api.POST("/power/sources", { body }));
     },
     done: (s) => {
@@ -127,7 +144,7 @@ function SourceSheet({ source, still, onClose }: { source?: S["PowerSource"]; st
       still={still}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={!!f.name.trim()}
+      canSave={!!f.name.trim() && !rating(f.rated).wrong}
       creating={!source}
       footerStart={source && <DeleteButton onClick={() => setDeleting(true)} />}
     >
@@ -141,9 +158,7 @@ function SourceSheet({ source, still, onClose }: { source?: S["PowerSource"]; st
         <Field label={t("chain.form.side")} hint={t("chain.form.side.hint")} error={state.fe("side")} optional>
           {(id) => <input id={id} className="field" autoComplete="off" maxLength={8} placeholder="A" value={f.side} onChange={(e) => set({ side: e.target.value })} aria-invalid={!!state.fe("side")} />}
         </Field>
-        <Field label={t("chain.form.rated")} error={state.fe("rated_w")} optional>
-          {(id) => <input id={id} className="field tabular-nums" type="number" min={0} step="any" inputMode="decimal" value={f.rated} onChange={(e) => set({ rated: e.target.value })} aria-invalid={!!state.fe("rated_w")} />}
-        </Field>
+        <NumberField label={t("chain.form.rated")} value={f.rated} onChange={(rated) => set({ rated })} max={100000} parts optional error={state.fe("rated_w")} />
         {f.kind === "ups" && (
           <Field label={t("chain.form.device")} hint={t("chain.form.device.hint")} error={state.fe("device_id")} optional className="col-span-2">
             {(id) => <DevicePicker id={id} value={f.device_id} name={f.device_name} clearable kinds={upsKinds} onChange={(device_id, device_name) => set({ device_id, device_name })} invalid={!!state.fe("device_id")} />}
@@ -220,7 +235,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
     version: panel?.version,
     form: { start, value: f, set: setF, from: (p: S["PowerPanel"]) => panelShape(p) },
     run: (version, f) => {
-      const body: S["PowerPanelInput"] = { room_id: f.room_id ?? only ?? 0, source_id: f.source_id, name: f.name.trim(), volts: whole(f.volts), amps: whole(f.amps), phases: f.phases as 1 | 3, description: f.description.trim() };
+      const body: S["PowerPanelInput"] = { room_id: f.room_id ?? only ?? 0, source_id: f.source_id, name: f.name.trim(), volts: volts(f.volts).value, amps: mainAmps(f.amps).value, phases: f.phases as 1 | 3, description: f.description.trim() };
       return panel ? call(api.PUT("/power/panels/{id}", { params: { path: { id: panel.id } }, body, headers: ifMatch(version) })) : call(api.POST("/power/panels", { body }));
     },
     done: (p) => {
@@ -239,9 +254,10 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
       subtitle={panel ? panel.room_name : undefined}
       onClose={onClose}
       still={still}
-      dirty={JSON.stringify(f) !== JSON.stringify(start)}
+      // The one room is filled in when the rooms come, and is no change of the person's.
+      dirty={JSON.stringify({ ...f, room_id: roomId }) !== JSON.stringify(start)}
       state={state}
-      canSave={!!f.name.trim() && roomId != null}
+      canSave={!!f.name.trim() && roomId != null && !volts(f.volts).wrong && !mainAmps(f.amps).wrong}
       creating={!panel}
       footerStart={panel && <DeleteButton onClick={() => setDeleting(true)} />}
     >
@@ -255,12 +271,8 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
         <Field label={t("chain.form.source")} error={state.fe("source_id")}>
           {(id) => <Combo id={id} value={f.source_id} onChange={(source_id) => set({ source_id })} options={sourceOptions} invalid={!!state.fe("source_id")} />}
         </Field>
-        <Field label={t("chain.form.volts")} error={state.fe("volts")} optional>
-          {(id) => <input id={id} className="field tabular-nums" type="number" min={1} max={1000} inputMode="numeric" placeholder="400" value={f.volts} onChange={(e) => set({ volts: e.target.value })} aria-invalid={!!state.fe("volts")} />}
-        </Field>
-        <Field label={t("chain.form.amps")} error={state.fe("amps")} optional>
-          {(id) => <input id={id} className="field tabular-nums" type="number" min={1} max={10000} inputMode="numeric" placeholder="160" value={f.amps} onChange={(e) => set({ amps: e.target.value })} aria-invalid={!!state.fe("amps")} />}
-        </Field>
+        <NumberField label={t("chain.form.volts")} value={f.volts} onChange={(volts) => set({ volts })} max={1000} optional placeholder="400" error={state.fe("volts")} />
+        <NumberField label={t("chain.form.amps")} value={f.amps} onChange={(amps) => set({ amps })} max={10000} optional placeholder="160" error={state.fe("amps")} />
         <Field label={t("chain.form.phases")}>
           {(id) => <Combo<number> id={id} value={f.phases} onChange={(phases) => set({ phases })} options={phases(t)} />}
         </Field>
@@ -287,80 +299,183 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
 }
 
 type CircuitForm = { panel_id: number | null; name: string; breaker: string; volts: string; amps: string; phases: number; description: string };
-const circuitShape = (c?: S["PowerCircuit"], panel?: number): CircuitForm => ({
-  panel_id: c?.panel_id ?? panel ?? null,
-  name: c?.name ?? "",
-  breaker: c?.breaker ?? "",
-  volts: c ? String(c.volts) : "230",
-  amps: c ? String(c.amps) : "",
-  phases: c?.phases ?? 1,
-  description: c?.description ?? "",
+const circuitShape = (c: S["PowerCircuit"]): CircuitForm => ({
+  panel_id: c.panel_id,
+  name: c.name,
+  breaker: c.breaker ?? "",
+  volts: String(c.volts),
+  amps: String(c.amps),
+  phases: c.phases ?? 1,
+  description: c.description ?? "",
 });
 
-// CircuitForm records a circuit of a panel with its breaker and rating.
-export function CircuitForm({ id, panel, onClose }: { id?: number; panel?: number; onClose: () => void }) {
+// CircuitForm records a circuit of a panel with its breaker and rating, or several new ones. onPlug
+// opens what plugs a PDU into the one just added.
+export function CircuitForm({ id, panel, onPlug, onClose }: { id?: number; panel?: number; onPlug: (c: { id: number; name: string }) => void; onClose: () => void }) {
   const { t } = useT();
   return (
     <Loaded id={id} title={t("chain.add.circuit")} read={(id) => call(api.GET("/power/circuits/{id}", { params: { path: { id } } }))} onClose={onClose}>
-      {(c, still) => <CircuitSheet circuit={c} panel={panel} still={still} onClose={onClose} />}
+      {(c, still) => (c ? <CircuitSheet circuit={c} still={still} onClose={onClose} /> : <NewCircuits panel={panel} onPlug={onPlug} onClose={onClose} />)}
     </Loaded>
   );
 }
 
-function CircuitSheet({ circuit, panel, still, onClose }: { circuit?: S["PowerCircuit"]; panel?: number; still?: boolean; onClose: () => void }) {
+// usePanelOptions are the panels to pick from. Panels of several rooms may share a name: the room
+// tells them apart.
+function usePanels() {
+  const panels = useQuery({ queryKey: ["power-panels"], queryFn: () => call(api.GET("/power/panels")) });
+  return { panels: panels.data?.items, options: (panels.data?.items ?? []).map((p) => ({ value: p.id as number | null, label: p.name, text: `${p.name} ${p.room_name}`, hint: p.room_name })) };
+}
+
+// NewForm is what is typed of new circuits: null is a field left as it was filled in.
+type NewForm = { panel_id: number | null; name: string | null; count: string; breaker: string | null; volts: string | null; amps: string | null; phases: number | null; description: string };
+const newForm = (panel: number | null): NewForm => ({ panel_id: panel, name: null, count: "1", breaker: null, volts: null, amps: null, phases: null, description: "" });
+
+// The most the server adds in one go.
+const MOST = 100;
+
+// NewCircuits adds a circuit to a panel, or a row of them whose names and breakers count on. What the
+// panel's last circuit says is filled in, as they are most often alike.
+function NewCircuits({ panel, onPlug, onClose }: { panel?: number; onPlug: (c: { id: number; name: string }) => void; onClose: () => void }) {
+  const { t, locale } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const again = useAgain();
+  const { panels, options } = usePanels();
+  const circuits = useQuery({ queryKey: ["power-circuits"], queryFn: () => call(api.GET("/power/circuits")) }).data?.items;
+  const [start, setStart] = useState(() => newForm(panel ?? null));
+  const [f, setF] = useState(start);
+  const set = (v: Partial<NewForm>) => setF((x) => ({ ...x, ...v }));
+  const nameField = useRef<HTMLInputElement>(null);
+  // another keeps the form open for the next circuit of the panel.
+  const another = useRef(false);
+  // With one panel it is the one, and the field says so without being asked.
+  const panelId = f.panel_id ?? (panels?.length === 1 ? panels[0]!.id : null);
+  const next = nextCircuit(circuits ?? [], panels?.find((p) => p.id === panelId), locale === "ko" ? 220 : 230, f.phases);
+  const v = { name: (f.name ?? next.name).trim(), breaker: (f.breaker ?? next.breaker).trim(), volts: f.volts ?? next.volts, amps: f.amps ?? next.amps, phases: f.phases ?? next.phases };
+  const count = typedNumber(f.count, 1, MOST);
+  const n = count.value ?? 0;
+  const names = v.name ? namesFrom(v.name, n) : [];
+  // The names the panel has already are said before they are sent.
+  const there = new Set((circuits ?? []).filter((c) => c.panel_id === panelId).map((c) => c.name.toLowerCase()));
+  const taken = names.filter((x) => there.has(x.toLowerCase()));
+  const state = useSave<{ id: number; name: string }[]>({
+    run: async () => {
+      const body = { volts: volts(v.volts).value ?? 0, amps: amps(v.amps).value ?? 0, phases: v.phases as 1 | 3, description: f.description.trim() };
+      if (n === 1) return [await call(api.POST("/power/circuits", { body: { ...body, panel_id: panelId ?? 0, name: v.name, breaker: v.breaker } }))];
+      const many = await call(api.POST("/power/panels/{id}/circuits", { params: { path: { id: panelId ?? 0 } }, body: { ...body, names, breakers: v.breaker ? breakersFrom(v.breaker, n) : undefined } }));
+      return many.items;
+    },
+    done: (made) => {
+      const one = made.length === 1 ? made[0]! : undefined;
+      const on = another.current;
+      // The next step of one circuit is the PDU on it.
+      toast(one ? t("chain.created.circuit", { name: one.name }) : t("chain.created.circuits", { n: made.length }), "ok", one && !on ? { action: { label: t("chain.plug"), run: () => onPlug({ id: one.id, name: one.name }) } } : undefined);
+      again();
+      if (!on) return onClose();
+      another.current = false;
+      state.ended.current = false;
+      // The next name is counted on from the circuits there are now.
+      void qc.invalidateQueries({ queryKey: ["power-circuits"] }).then(() => {
+        const blank = newForm(panelId);
+        setStart(blank);
+        setF(blank);
+        nameField.current?.focus();
+        requestAnimationFrame(() => nameField.current?.select());
+      });
+    },
+    words: (field, code) => (field === "name" && code === "taken" ? t("chain.error.name") : undefined),
+  });
+  // A save that was refused is not "and another" the next time it is pressed.
+  if (state.err) another.current = false;
+  // The names the server found taken, by their places in the list.
+  const refused = (state.err?.problem.fields ?? []).flatMap((p) => {
+    const at = /^names\[(\d+)\]$/.exec(p.field);
+    return at && state.fe(p.field) ? [names[Number(at[1])] ?? ""] : [];
+  });
+  const clash = [...new Set([...taken, ...refused])].filter(Boolean);
+  return (
+    <EditSheet
+      title={t("chain.add.circuit")}
+      onClose={onClose}
+      dirty={JSON.stringify(f) !== JSON.stringify(start)}
+      state={state}
+      canSave={!!v.name && !taken.length && panelId != null && n > 0 && volts(v.volts).value != null && amps(v.amps).value != null && !!circuits && !!panels}
+      creating
+      saveLabel={n > 1 ? t("chain.add.circuits_go", { n }) : undefined}
+      onAnother={() => ((another.current = true), void state.save())}
+    >
+      <FormSection>
+        <Field label={t("chain.form.panel")} error={state.fe("panel_id")} className="col-span-2">
+          {(id) => <Combo id={id} value={panelId} onChange={(panel_id) => setF((x) => ({ ...newForm(panel_id), count: x.count, description: x.description }))} options={options} invalid={!!state.fe("panel_id")} />}
+        </Field>
+        <Field label={t("chain.form.name")} hint={n > 1 && v.name ? t("rack.many.names", { first: names[0]!, last: names[n - 1]! }) : undefined} error={state.fe("name") ?? (clash.length ? (n > 1 ? t("chain.error.names", { names: clash.join(", ") }) : t("chain.error.name")) : undefined)}>
+          {(id) => <input id={id} ref={nameField} className="field" autoFocus autoComplete="off" maxLength={100} placeholder="A1-01" value={f.name ?? next.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!state.fe("name") || clash.length > 0} />}
+        </Field>
+        <NumberField label={t("chain.form.count")} value={f.count} onChange={(count) => set({ count })} max={MOST} />
+        <Field label={t("chain.form.breaker")} hint={n > 1 && v.breaker ? t("chain.form.breaker.many", { list: breakersFrom(v.breaker, n).filter(Boolean).slice(0, 3).join(" / ") }) : t("chain.form.breaker.hint")} error={state.fe("breaker")} optional className="col-span-2">
+          {(id) => <input id={id} className="field mono" autoComplete="off" maxLength={30} value={f.breaker ?? next.breaker} onChange={(e) => set({ breaker: e.target.value })} aria-invalid={!!state.fe("breaker")} />}
+        </Field>
+        <NumberField label={t("chain.form.volts")} value={v.volts} onChange={(volts) => set({ volts })} max={1000} error={state.fe("volts")} />
+        <NumberField label={t("chain.form.amps")} value={v.amps} onChange={(amps) => set({ amps })} max={1000} placeholder="32" error={state.fe("amps")} />
+        <Field label={t("chain.form.phases")}>
+          {(id) => <Combo<number> id={id} value={v.phases} onChange={(phases) => set({ phases })} options={phases(t)} />}
+        </Field>
+        <Field label={t("chain.form.description")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+        </Field>
+      </FormSection>
+    </EditSheet>
+  );
+}
+
+function CircuitSheet({ circuit, still, onClose }: { circuit: S["PowerCircuit"]; still?: boolean; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const again = useAgain();
   const words = useWords();
-  const panels = useQuery({ queryKey: ["power-panels"], queryFn: () => call(api.GET("/power/panels")) });
-  const start = useMemo(() => circuitShape(circuit, panel), [circuit, panel]);
+  const { options } = usePanels();
+  const start = useMemo(() => circuitShape(circuit), [circuit]);
   const [f, setF] = useState(start);
   const [deleting, setDeleting] = useState(false);
   const set = (v: Partial<CircuitForm>) => setF((x) => ({ ...x, ...v }));
   const state = useSave({
-    version: circuit?.version,
+    version: circuit.version,
     form: { start, value: f, set: setF, from: (c: S["PowerCircuit"]) => circuitShape(c) },
     run: (version, f) => {
-      const body: S["PowerCircuitInput"] = { panel_id: f.panel_id ?? 0, name: f.name.trim(), breaker: f.breaker.trim(), volts: whole(f.volts) ?? 0, amps: whole(f.amps) ?? 0, phases: f.phases as 1 | 3, description: f.description.trim() };
-      return circuit ? call(api.PUT("/power/circuits/{id}", { params: { path: { id: circuit.id } }, body, headers: ifMatch(version) })) : call(api.POST("/power/circuits", { body }));
+      const body: S["PowerCircuitInput"] = { panel_id: f.panel_id ?? 0, name: f.name.trim(), breaker: f.breaker.trim(), volts: volts(f.volts).value ?? 0, amps: amps(f.amps).value ?? 0, phases: f.phases as 1 | 3, description: f.description.trim() };
+      return call(api.PUT("/power/circuits/{id}", { params: { path: { id: circuit.id } }, body, headers: ifMatch(version) }));
     },
     done: (c) => {
-      toast(t(circuit ? "chain.saved.circuit" : "chain.created.circuit", { name: c.name }));
+      toast(t("chain.saved.circuit", { name: c.name }));
       again();
       onClose();
     },
     words,
   });
-  // Panels of several rooms may share a name: the room tells them apart.
-  const panelOptions = (panels.data?.items ?? []).map((p) => ({ value: p.id as number | null, label: p.name, text: `${p.name} ${p.room_name}`, hint: p.room_name }));
   return (
     <EditSheet
-      title={circuit ? circuit.name : t("chain.add.circuit")}
-      subtitle={circuit ? circuit.panel_name : undefined}
+      title={circuit.name}
+      subtitle={circuit.panel_name}
       onClose={onClose}
       still={still}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={!!f.name.trim() && f.panel_id != null && whole(f.volts) != null && whole(f.amps) != null}
-      creating={!circuit}
-      footerStart={circuit && <DeleteButton onClick={() => setDeleting(true)} />}
+      canSave={!!f.name.trim() && f.panel_id != null && volts(f.volts).value != null && amps(f.amps).value != null}
+      footerStart={<DeleteButton onClick={() => setDeleting(true)} />}
     >
       <FormSection>
         <Field label={t("chain.form.name")} error={state.fe("name")}>
-          {(id) => <input id={id} className="field" autoFocus={!circuit} autoComplete="off" maxLength={100} placeholder="A1-01" value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!state.fe("name")} />}
+          {(id) => <input id={id} className="field" autoComplete="off" maxLength={100} placeholder="A1-01" value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!state.fe("name")} />}
         </Field>
         <Field label={t("chain.form.panel")} error={state.fe("panel_id")}>
-          {(id) => <Combo id={id} value={f.panel_id} onChange={(panel_id) => set({ panel_id })} options={panelOptions} invalid={!!state.fe("panel_id")} />}
+          {(id) => <Combo id={id} value={f.panel_id} onChange={(panel_id) => set({ panel_id })} options={options} invalid={!!state.fe("panel_id")} />}
         </Field>
         <Field label={t("chain.form.breaker")} hint={t("chain.form.breaker.hint")} error={state.fe("breaker")} optional className="col-span-2">
           {(id) => <input id={id} className="field mono" autoComplete="off" maxLength={30} value={f.breaker} onChange={(e) => set({ breaker: e.target.value })} aria-invalid={!!state.fe("breaker")} />}
         </Field>
-        <Field label={t("chain.form.volts")} error={state.fe("volts")}>
-          {(id) => <input id={id} className="field tabular-nums" type="number" min={1} max={1000} inputMode="numeric" value={f.volts} onChange={(e) => set({ volts: e.target.value })} aria-invalid={!!state.fe("volts")} />}
-        </Field>
-        <Field label={t("chain.form.amps")} error={state.fe("amps")}>
-          {(id) => <input id={id} className="field tabular-nums" type="number" min={1} max={1000} inputMode="numeric" placeholder="32" value={f.amps} onChange={(e) => set({ amps: e.target.value })} aria-invalid={!!state.fe("amps")} />}
-        </Field>
+        <NumberField label={t("chain.form.volts")} value={f.volts} onChange={(volts) => set({ volts })} max={1000} error={state.fe("volts")} />
+        <NumberField label={t("chain.form.amps")} value={f.amps} onChange={(amps) => set({ amps })} max={1000} placeholder="32" error={state.fe("amps")} />
         <Field label={t("chain.form.phases")}>
           {(id) => <Combo<number> id={id} value={f.phases} onChange={(phases) => set({ phases })} options={phases(t)} />}
         </Field>
@@ -368,7 +483,7 @@ function CircuitSheet({ circuit, panel, still, onClose }: { circuit?: S["PowerCi
           {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
         </Field>
       </FormSection>
-      {deleting && circuit && (
+      {deleting && (
         <Confirm
           title={t("chain.delete.circuit", { name: circuit.name })}
           body={circuit.pdus.length > 0 ? t("chain.delete.circuit.body") : undefined}
@@ -402,12 +517,15 @@ function usePlug(onDone: () => void) {
   });
 }
 
-// PlugDialog plugs a PDU into the circuit it was opened from.
-export function PlugDialog({ circuit, onClose }: { circuit: { id: number; name: string }; onClose: () => void }) {
+// PlugDialog plugs a PDU into the circuit it was opened from: one on record, or a new one, which
+// onAdd opens the form for. A room that has none yet is told so, where its empty list led nowhere.
+export function PlugDialog({ circuit, onAdd, onClose }: { circuit: { id: number; name: string }; onAdd: () => void; onClose: () => void }) {
   const { t } = useT();
   const [pdu, setPDU] = useState<{ id: number | null; name: string }>({ id: null, name: "" });
   const plug = usePlug(onClose);
   const refused = plug.error instanceof ApiError && plug.error.field("circuit_id");
+  const any = useQuery({ queryKey: ["devices", "pdus", "any"], queryFn: () => call(api.GET("/devices", { params: { query: { kind: pduKinds, limit: 1 } } })) });
+  const none = any.data?.total === 0;
   return (
     <Dialog
       title={t("chain.plug_of", { name: circuit.name })}
@@ -415,18 +533,28 @@ export function PlugDialog({ circuit, onClose }: { circuit: { id: number; name: 
       hold={() => plug.isPending}
       actions={
         <>
+          {/* Beside the choice of one on record, and in its place while there is none. */}
+          <button className={none ? "btn btn-primary order-last" : "btn btn-quiet mr-auto -ml-2.5"} onClick={onAdd} disabled={plug.isPending}>
+            <Plus size={14} /> {t("chain.add.pdu")}
+          </button>
           <button className="btn" onClick={onClose}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={!pdu.id || plug.isPending} onClick={() => plug.mutate({ device: pdu.id!, name: pdu.name, circuit: circuit.id, circuitName: circuit.name })}>
-            {t("chain.plug")}
-          </button>
+          {!none && (
+            <button className="btn btn-primary" disabled={!pdu.id || plug.isPending} onClick={() => plug.mutate({ device: pdu.id!, name: pdu.name, circuit: circuit.id, circuitName: circuit.name })}>
+              {t("chain.plug")}
+            </button>
+          )}
         </>
       }
     >
-      <Field label={t("chain.form.pdu")} error={refused ? t("chain.error.device") : undefined}>
-        {(id) => <DevicePicker id={id} value={pdu.id} name={pdu.name} openNow kinds={pduKinds} onChange={(id, name) => (plug.reset(), setPDU({ id, name }))} invalid={!!refused} />}
-      </Field>
+      {none ? (
+        <p>{t("chain.plug.none")}</p>
+      ) : (
+        <Field label={t("chain.form.pdu")} error={refused ? t("chain.error.device") : undefined}>
+          {(id) => (any.data ? <DevicePicker id={id} value={pdu.id} name={pdu.name} openNow kinds={pduKinds} onChange={(id, name) => (plug.reset(), setPDU({ id, name }))} invalid={!!refused} /> : <SkField w="100%" />)}
+        </Field>
+      )}
       {plug.error && !refused && (
         <div className="mt-3">
           <ProblemLine error={plug.error} />
@@ -467,6 +595,14 @@ export function MoveDialog({ pdu, onClose }: { pdu: { id: number; name: string; 
     >
       {circuits.error && !circuits.data ? (
         <ErrorNote error={circuits.error} retry={() => circuits.refetch()} />
+      ) : circuits.data && items.length === 0 ? (
+        // Opened from a PDU's own page before any circuit is on record.
+        <p>
+          {t("chain.move.none")}{" "}
+          <Link to="/power" className="text-ink underline underline-offset-2">
+            {t("chain.move.open")}
+          </Link>
+        </p>
       ) : (
         <Field label={t("chain.form.circuit")}>{(id) => <Combo id={id} value={circuit} onChange={(v) => (plug.reset(), setCircuit(v))} options={options} disabled={!circuits.data} />}</Field>
       )}

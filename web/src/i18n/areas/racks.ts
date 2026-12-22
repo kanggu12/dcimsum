@@ -222,6 +222,8 @@ export default {
     "pdu.unread_one": "Power draw is not collected for 1 device.",
     "pdu.past": "The PDU is recorded with {n} outlets, but cables go up to outlet {most}.",
     "pdu.outlet.free": "Outlet {port}, free",
+    "pdu.outlet.add": "Outlet {port}, free: add a power cable",
+    "pdu.add_cable": "Add power cable",
     "pdu.outlet.used": "Outlet {port}: {name}",
     "pdu.outlet.off": "Outlet {port}: {name}, off",
 
@@ -440,6 +442,8 @@ export default {
     "pdu.unread": "장비 {n}대는 전력이 수집되지 않았습니다.",
     "pdu.past": "아울렛 수는 {n}개로 등록되어 있지만 {most}번까지 케이블이 있습니다.",
     "pdu.outlet.free": "아울렛 {port}: 미사용",
+    "pdu.outlet.add": "아울렛 {port}: 미사용, 전원 케이블 추가",
+    "pdu.add_cable": "전원 케이블 추가",
     "pdu.outlet.used": "아울렛 {port}: {name}",
     "pdu.outlet.off": "아울렛 {port}: {name}, 꺼짐",
 

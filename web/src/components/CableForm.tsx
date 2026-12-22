@@ -50,7 +50,7 @@ export function CableStatus({ status }: { status: string }) {
 // refetchCables has everything that shows cables ask again: the lists, a device's ports, and the
 // differences and links, which the server works out again when a cable changes.
 export function refetchCables(qc: QueryClient) {
-  for (const key of ["cables", "device", "drift", "links"]) qc.invalidateQueries({ queryKey: [key] });
+  for (const key of ["cables", "device", "drift", "links", "pdu", "feeds", "power-chain"]) qc.invalidateQueries({ queryKey: [key] });
 }
 
 // cableEnd is an end in words, or nothing for one that is not on record.
@@ -195,7 +195,7 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
             id={id}
             device={f[side].device_id}
             cable={cable?.id}
-            placeholder={own ? (feeds(at[side]) ? "1" : "PSU1") : side === "a" ? "eno1" : "Ethernet1/1"}
+            placeholder={kind === "power" ? (feeds(at[side]) ? "1" : "PSU1") : side === "a" ? "eno1" : "Ethernet1/1"}
             value={f[side].port}
             onChange={(port) => setEnd(side, { port })}
             onPick={(p) => {

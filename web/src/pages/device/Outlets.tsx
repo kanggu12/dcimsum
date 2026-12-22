@@ -4,27 +4,42 @@
 // a strip, free ones too, since the question before plugging in is which one is free. Where the PDU
 // can switch its outlets, each one with a device in it has its switch.
 import { useQuery } from "@tanstack/react-query";
-import { PowerOff } from "lucide-react";
-import type { ReactNode } from "react";
+import { Plus, PowerOff } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
+import { CableForm } from "../../components/CableForm";
+import { can } from "../../components/Header";
 import { OutletSwitch } from "../../components/PowerOutlets";
 import { Meter } from "../../components/Front";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { withUnit } from "../../lib/facts";
+import { MoveDialog } from "../chain/forms";
 import { PDUWay } from "../chain/parts";
 import { Since, useDevice } from "./parts";
 
 export function Outlets() {
   const { t } = useT();
-  const { device: d } = useDevice();
+  const { device: d, me } = useDevice();
   const q = useQuery({ queryKey: ["pdu", d.id], queryFn: () => call(api.GET("/devices/{id}/pdu", { params: { path: { id: d.id } } })) });
   const load = q.data;
+  const operator = can(me, "operator");
+  // The cable being added, into an outlet when it was pressed there; and the circuit being picked.
+  const [cable, setCable] = useState<{ port: string } | null>(null);
+  const [move, setMove] = useState<{ circuit: number | null } | null>(null);
+  const onAdd = operator ? (port: string) => setCable({ port }) : undefined;
   return (
     <section className="panel overflow-hidden">
-      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("pdu.title")}</h2>
+      <div className="pane-head">
+        <h2>{t("pdu.title")}</h2>
+        {onAdd && (
+          <button className="btn btn-sm ml-auto" onClick={() => onAdd("")}>
+            <Plus size={14} /> {t("pdu.add_cable")}
+          </button>
+        )}
+      </div>
       <div className="border-t border-line px-4 py-3 sm:px-5">
         {q.error && !load ? (
           <ErrorNote error={q.error} retry={() => q.refetch()} />
@@ -34,16 +49,19 @@ export function Outlets() {
             <SkText w={260} />
           </div>
         ) : (
-          <Load load={load} />
+          <Load load={load} onAdd={onAdd} onMove={operator ? (circuit) => setMove({ circuit }) : undefined} />
         )}
       </div>
       {load && load.outlets.length > 0 && <Plugged load={load} />}
       {load && load.outlets.length === 0 && <p className="border-t border-line px-4 py-3 text-ink-3 sm:px-5">{t("pdu.none")}</p>}
+      {/* From the outlet to the device's power supply, as the hand goes: the device is what is picked. */}
+      {cable && <CableForm from={{ b: { device_id: d.id, device_name: d.name, port: cable.port }, kind: "power" }} onClose={() => setCable(null)} />}
+      {move && <MoveDialog pdu={{ id: d.id, name: d.name, circuit: move.circuit }} onClose={() => setMove(null)} />}
     </section>
   );
 }
 
-function Load({ load }: { load: S["PDULoad"] }) {
+function Load({ load, onAdd, onMove }: { load: S["PDULoad"]; onAdd?: (port: string) => void; onMove?: (circuit: number | null) => void }) {
   const { t, locale } = useT();
   const { device: d } = useDevice();
   const kw = (w: number) => `${(w / 1000).toFixed(2)} kW`;
@@ -86,7 +104,7 @@ function Load({ load }: { load: S["PDULoad"] }) {
           )}
         </dd>
         {/* The circuit it is plugged into, and the panel and source above it. */}
-        <PDUWay device={d} />
+        <PDUWay device={d} onChange={onMove} />
         {/* What the PDU measures is what it carries now; the sum of its devices is then one to hold
             against it, as a device nobody put on record shows in the difference. */}
         {load.measured_w != null &&
@@ -109,17 +127,17 @@ function Load({ load }: { load: S["PDULoad"] }) {
         )}
       </dl>
       {unread > 0 && <p className="mt-2.5 text-ink-3">{t("pdu.unread", { n: unread })}</p>}
-      {load.count != null && <Strip load={load} count={load.count} />}
+      {load.count != null && <Strip load={load} count={load.count} onAdd={onAdd} />}
     </>
   );
 }
 
 // Strip draws the outlets in a row, as they are on the PDU's side: each a socket with its number,
-// filled where a device is plugged in. An outlet the PDU says is off is filled faintly and carries
+// filled where a device is plugged in, and a free one the way to a cable into it. An outlet the PDU says is off is filled faintly and carries
 // the sign of power off beside its number, so that it is not told by its shade alone. An outlet
 // whose name is no number of the PDU's (A1, L2-3) has no place in the row and is in the table under
 // it.
-function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
+function Strip({ load, count, onAdd }: { load: S["PDULoad"]; count: number; onAdd?: (port: string) => void }) {
   const { t } = useT();
   const at = new Map(load.outlets.map((o) => [outletNumber(o.port), o]));
   // A cable in outlet 9 of a PDU said to have 8: the outlet is drawn, as the cable is there, and
@@ -146,6 +164,10 @@ function Strip({ load, count }: { load: S["PDULoad"]; count: number }) {
                 {i + 1}
                 {off && <PowerOff size={12} strokeWidth={2} className="shrink-0" aria-hidden />}
               </Link>
+            ) : onAdd ? (
+              <button className="mono flex h-7 w-full items-center justify-center text-xs text-ink-3 hover:bg-[var(--hover)] hover:text-ink" onClick={() => onAdd(String(i + 1))} title={t("pdu.outlet.add", { port: i + 1 })} aria-label={t("pdu.outlet.add", { port: i + 1 })}>
+                {i + 1}
+              </button>
             ) : (
               <span className="mono flex h-7 items-center justify-center text-xs text-ink-3" title={t("pdu.outlet.free", { port: i + 1 })}>
                 {i + 1}

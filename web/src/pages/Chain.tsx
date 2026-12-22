@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { DeviceForm } from "../components/DeviceForm";
 import { Combo } from "../components/Fields";
 import { can } from "../components/Header";
 import { MoreMenu, type Action } from "../components/MoreMenu";
@@ -26,6 +27,7 @@ type Open =
   | { form: "panel"; id?: number; source?: number }
   | { form: "circuit"; id?: number; panel?: number }
   | { plug: { id: number; name: string } }
+  | { pdu: { id: number; name: string } }
   | { move: { id: number; name: string; circuit: number | null } };
 
 const levels = ["source", "panel", "circuit", "pdu"] as const;
@@ -75,9 +77,12 @@ export default function Chain({ me }: { me: S["Me"] }) {
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-fail="${key}"]`)?.focus());
   };
 
-  const addSource = (primary: boolean) => (
-    <button className={`btn ${primary ? "btn-primary" : ""}`} onClick={() => setOpen({ form: "source" })}>
-      <Plus size={14} /> {t("chain.add.source")}
+  // What the chain lacks next leads: a panel under the first source, and then its circuits, of which
+  // there are many.
+  const lacking = (whole.data?.nodes ?? []).some((n) => n.level === "panel") ? "circuit" : nothing ? "source" : "panel";
+  const add = (form: "source" | "panel" | "circuit") => (
+    <button className={`btn ${form === lacking ? "btn-primary" : ""}`} onClick={() => setOpen({ form })}>
+      <Plus size={14} /> {t(`chain.add.${form}`)}
     </button>
   );
   const facts = data ? (
@@ -111,10 +116,9 @@ export default function Chain({ me }: { me: S["Me"] }) {
           ) : (
             !nothing && (
               <>
-                <button className="btn" onClick={() => setOpen({ form: "panel" })}>
-                  <Plus size={14} /> {t("chain.add.panel")}
-                </button>
-                {addSource(true)}
+                {add("source")}
+                {add("panel")}
+                {lacking === "circuit" && add("circuit")}
               </>
             )
           ))
@@ -131,19 +135,21 @@ export default function Chain({ me }: { me: S["Me"] }) {
                 <span className="max-w-[560px] text-balance">{t(operator ? "chain.none.body" : "chain.none.viewer")}</span>
               </span>
             }
-            action={operator ? addSource(true) : undefined}
+            action={operator ? add("source") : undefined}
           />
         </div>
       ) : (
         <>
-          {roomIds.size > 1 && (
+          {/* A room picked keeps its choice also when the last of its chain goes: with it gone, there was
+              no way back to the others. */}
+          {(roomIds.size > 1 || room > 0) && (
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <div className="min-w-0 flex-1 sm:w-[240px] sm:flex-none">
                 <Combo<number>
                   label={t("chain.room")}
                   value={room}
                   onChange={(v) => update({ room: v ? String(v) : null, fail: null })}
-                  options={[{ value: 0, label: t("chain.room.all") }, ...[...roomIds].map((id) => ({ value: id, label: roomName(id) || String(id), text: roomName(id) }))]}
+                  options={[{ value: 0, label: t("chain.room.all") }, ...[...new Set([...roomIds, ...(room ? [room] : [])])].map((id) => ({ value: id, label: roomName(id) || String(id), text: roomName(id) }))]}
                 />
               </div>
             </div>
@@ -165,8 +171,9 @@ export default function Chain({ me }: { me: S["Me"] }) {
       )}
       {open && "form" in open && open.form === "source" && <SourceForm id={open.id} onClose={() => setOpen(null)} />}
       {open && "form" in open && open.form === "panel" && <PanelForm id={open.id} source={open.source} room={room || undefined} onClose={() => setOpen(null)} />}
-      {open && "form" in open && open.form === "circuit" && <CircuitForm id={open.id} panel={open.panel} onClose={() => setOpen(null)} />}
-      {open && "plug" in open && <PlugDialog circuit={open.plug} onClose={() => setOpen(null)} />}
+      {open && "form" in open && open.form === "circuit" && <CircuitForm id={open.id} panel={open.panel} onPlug={(plug) => setOpen({ plug })} onClose={() => setOpen(null)} />}
+      {open && "plug" in open && <PlugDialog circuit={open.plug} onAdd={() => setOpen({ pdu: open.plug })} onClose={() => setOpen(null)} />}
+      {open && "pdu" in open && <DeviceForm initial={{ kind: "pdu" }} circuit={open.pdu.id} onClose={() => setOpen(null)} />}
       {open && "move" in open && <MoveDialog pdu={open.move} onClose={() => setOpen(null)} />}
     </>
   );

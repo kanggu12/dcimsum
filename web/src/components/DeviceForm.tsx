@@ -21,7 +21,7 @@ type In = S["DeviceInput"];
 
 // What a saved device changes on the pages that are open: the device, its rack and what is counted
 // of them.
-const touched = ["devices", "device", "racks", "rack", "uplinks", "overview"];
+const touched = ["devices", "device", "racks", "rack", "uplinks", "overview", "power-chain", "power-circuits"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
 
@@ -158,6 +158,7 @@ export function DeviceForm({
   onSaved,
   plan,
   one,
+  circuit: first,
 }: {
   device?: S["Device"];
   initial?: Partial<In>;
@@ -172,6 +173,8 @@ export function DeviceForm({
   // one is a device added for one thing, such as a device a check of its rack found: onSaved
   // takes it there, so no next one is offered after it.
   one?: boolean;
+  // circuit is the one a new PDU is plugged into, when it is added from there.
+  circuit?: number;
 }) {
   const { t } = useT();
   const toast = useToast();
@@ -194,7 +197,11 @@ export function DeviceForm({
   // for again when the rack, the height or the depth change what fits, and is not a change of
   // theirs to be asked about on leaving.
   const [found, setFound] = useState(() => !device && !!initial?.rack_id && initial.position_u == null);
-  const dirty = JSON.stringify(found ? { ...f, position_u: start.position_u, bay: start.bay } : f) !== JSON.stringify(start);
+  // The circuit of a new PDU, and those there are: it is no field of the device, and is set once the
+  // device is there.
+  const [circuit, setCircuit] = useState<number | null>(first ?? null);
+  const circuits = useQuery({ queryKey: ["power-circuits"], queryFn: () => call(api.GET("/power/circuits")), enabled: !device && !plan && f.kind === "pdu" }).data?.items ?? [];
+  const dirty = JSON.stringify(found ? { ...f, position_u: start.position_u, bay: start.bay } : f) !== JSON.stringify(start) || circuit !== (first ?? null);
   // Saved: the page may go to the saved device without asking.
   const ended = useRef(false);
   // Leaving with changes asks first, by a link and the back button too.
@@ -279,7 +286,9 @@ export function DeviceForm({
       } else {
         const d = await call(api.POST("/devices", { params: { query: { force } }, body }));
         id = d.id;
-        toast(t("device.created"));
+        // One that cannot be plugged in is there all the same, and its own page picks a circuit.
+        const plugged = body.kind !== "pdu" || !circuit || (await call(api.PUT("/devices/{id}/circuit", { params: { path: { id } }, body: { circuit_id: circuit } })).then(() => true, () => false));
+        toast(plugged ? t("device.created") : t("chain.plug.failed", { name: body.name }), plugged ? "ok" : "bad");
       }
       // The next one's place is looked for among the devices there are now, so that is waited for.
       const fresh = Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
@@ -291,6 +300,8 @@ export function DeviceForm({
         setStart(blank);
         setOrigin(blank);
         setFound(!!v.rack_id);
+        // The next PDU of a rack is on another circuit than this one.
+        setCircuit(null);
         setForce(false);
         // The next name is a guess: with all of it selected it is kept by going on and replaced
         // by typing. Once the field has it, that is.
@@ -534,6 +545,22 @@ export function DeviceForm({
           <Field label={t("device.pdu_outlets")} error={fe("pdu_outlets")}>
             {(id) => <input id={id} className="field mono" type="number" min={1} max={200} value={f.pdu_outlets ?? ""} onChange={num("pdu_outlets")} aria-invalid={!!fe("pdu_outlets")} />}
           </Field>
+          {circuits.length > 0 && (
+            <Field label={t("chain.form.circuit")} className="col-span-2">
+              {(id) => (
+                <Combo<number | null>
+                  id={id}
+                  value={circuit}
+                  onChange={setCircuit}
+                  options={[
+                    { value: null, label: t("chain.form.circuit.none") },
+                    // The panel and its source beside each circuit: circuits of two panels often share a name.
+                    ...circuits.map((c) => ({ value: c.id, label: c.name, text: `${c.name} ${c.panel_name}`, hint: [c.panel_name, c.source_name].filter(Boolean).join(", ") })),
+                  ]}
+                />
+              )}
+            </Field>
+          )}
         </Section>
       )}
 

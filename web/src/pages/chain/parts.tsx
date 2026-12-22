@@ -230,8 +230,8 @@ export function RackFeeds({ rack }: { rack: number }) {
 }
 
 // PDUWay is the line of a PDU's page that says which circuit it is plugged into, and through
-// which panel and source.
-export function PDUWay({ device }: { device: S["Device"] }) {
+// which panel and source. onChange picks another, for those who may.
+export function PDUWay({ device, onChange }: { device: S["Device"]; onChange?: (circuit: number | null) => void }) {
   const { t } = useT();
   const q = useChain(0, device.rack_id ?? 0);
   const nodes = q.data?.nodes ?? [];
@@ -240,7 +240,14 @@ export function PDUWay({ device }: { device: S["Device"] }) {
     <>
       <dt className="text-ink-3">{t("chain.on.circuit")}</dt>
       {/* A chain that cannot be read says so, where a skeleton would wait for it for ever. */}
-      <dd>{q.error && !q.data ? <ProblemLine error={q.error} /> : !q.data ? <SkText w={160} /> : me ? <WayWords nodes={nodes} pdu={me} /> : <span className="text-ink-3">{t("chain.on.none")}</span>}</dd>
+      <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {q.error && !q.data ? <ProblemLine error={q.error} /> : !q.data ? <SkText w={160} /> : me ? <WayWords nodes={nodes} pdu={me} /> : <span className="text-ink-3">{t("chain.on.none")}</span>}
+        {q.data && onChange && (
+          <button className="btn btn-sm" onClick={() => onChange(me?.parent_id ?? null)}>
+            {t(me?.parent_id ? "chain.move.short" : "chain.move.pick")}
+          </button>
+        )}
+      </dd>
     </>
   );
 }
