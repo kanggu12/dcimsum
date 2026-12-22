@@ -87,7 +87,8 @@ func listOf[T any](c *apiClient, path string) ([]T, []json.RawMessage, error) {
 // gives. One page of it said "500 checks" where there were 523, and --json gave those 500.
 func everyOf[T any](c *apiClient, path string, q url.Values, size int) ([]T, []json.RawMessage, error) {
 	var all []T
-	var raw []json.RawMessage
+	// Not nil: as JSON, a list of none is one all the same.
+	raw := []json.RawMessage{}
 	q.Set("limit", strconv.Itoa(size))
 	for {
 		q.Set("offset", strconv.Itoa(len(raw)))
