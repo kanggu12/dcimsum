@@ -613,7 +613,17 @@ const Sheet = memo(function Sheet({
       );
     // A tall narrow unit has its words running up it, as its louvres do.
     const upright = !big && o.kind !== "zone" && bw < long + 8 && bh >= long + 12 && bw >= 16;
-    if (!big && !upright && (bw < long + 8 || bh < 14)) return null;
+    // The light of a UPS or a cooling unit that stands for a device is drawn whatever room its
+    // words have: only the words give way. Dropped with them, a leak or a UPS on its battery looked
+    // like any quiet unit on the page people glance at.
+    const kept = units?.get(o.id);
+    const level = kept ? unitLine(t, locale, kept).level : undefined;
+    const lit = level ? unitDot[level] : null;
+    // The light alone, in the middle of the box, with a ring of the box's ground over louvres and fans.
+    const alone = (x: number, y: number) => (
+      <circle key={`n${i.key}`} data-lit={level} cx={x} cy={y} r={3.5} style={{ fill: lit!, stroke: "var(--block)", strokeWidth: 2, paintOrder: "stroke" }} />
+    );
+    if (!big && !upright && (bw < long + 8 || bh < 14)) return lit ? alone(bx + bw / 2, by + bh / 2) : null;
     // A zone's name sits in its corner, out of the way of the racks inside it.
     if (o.kind === "zone")
       return (
@@ -670,20 +680,25 @@ const Sheet = memo(function Sheet({
         </g>
       );
     }
+    // With a light, it stands before the name where both fit along the box, and alone where only
+    // the name would.
+    if (lit && long + 18 > along) return alone(bx + bw / 2, by + bh / 2);
+    const dotted = lit ? 10 : 0;
     return (
-      <g key={`n${i.key}`} transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined}>
+      <g key={`n${i.key}`} transform={upright ? `rotate(-90 ${cx} ${cy})` : undefined} data-lit={lit ? level : undefined}>
         {/* Over louvres, rungs or holes the name lies on a plate of the thing's own ground: an edge
             round the letters left the lines in sight between them, striking the name through. */}
         {lined.has(o.kind) && !low && (
           <rect
-            x={cx - long / 2 - 4}
+            x={cx - (long + dotted) / 2 - 4}
             y={cy - px * 0.72}
-            width={long + 8}
+            width={long + dotted + 8}
             height={px * 1.44}
             style={{ fill: o.kind === "tray" ? "var(--panel)" : "var(--block)" }}
           />
         )}
-        <text x={cx} y={cy + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(o.kind === "panel" ? { ...HALO, stroke: "var(--block)" } : {}) }}>
+        {lit && <circle cx={cx - long / 2 - 2} cy={cy} r={3} style={{ fill: lit }} />}
+        <text x={cx + dotted / 2} y={cy + Math.round(px * 0.34)} textAnchor="middle" style={{ fill: o.kind === "wall" || o.kind === "column" ? "var(--panel)" : "var(--ink-2)", fontSize: px, fontWeight: big ? 600 : 400, ...(o.kind === "panel" ? { ...HALO, stroke: "var(--block)" } : {}) }}>
           {text}
         </text>
       </g>

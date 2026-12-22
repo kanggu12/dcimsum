@@ -54,6 +54,12 @@ export default async function (t) {
     const side = page.locator("aside").last();
     await t.check("plan: the side panel of a cooling unit lists its alarm and leads to its device", await waitFor(() => side.getByText("Air filter clogged").isVisible()), (await side.innerText()).replaceAll("\n", " "));
     await t.check("plan: a viewer is shown the device and is offered no choice of it", (await side.getByRole("link", { name: "crah-2", exact: true }).count()) === 1 && (await side.getByRole("button", { name: /^Device/ }).count()) === 0);
+    // On a phone the boxes have no room for the readings: the light of the unit with an alarm stays.
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.goto(page.url());
+    await drawn(page, ups).waitFor();
+    const lit = page.locator('svg [data-unit="warning"], svg [data-lit="warning"]');
+    await t.check("plan: a unit whose words do not fit still shows its light", await waitFor(async () => (await lit.count()) === 1, 8000), `${await page.locator("svg [data-unit]").count()} lines, ${await lit.count()} lit`);
   });
 
   await t.step("tie", async () => {

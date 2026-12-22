@@ -5,9 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, call, ifMatch, type S } from "../../api/client";
-import { useProblemText } from "../../components/Bits";
+import { ProblemLine, useProblemText } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
+import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { objectInput } from "../../lib/draft";
 import type { Locale } from "../../i18n";
@@ -73,6 +74,9 @@ export const unitDot: Record<UnitLevel, string | null> = { ok: null, warning: "v
 // what it says, and for an operator which one it is.
 export function UnitBody({ obj, unit, operator }: { obj: S["RoomObject"]; unit: Unit | undefined; operator: boolean }) {
   const { t, locale } = useT();
+  // The plan's own reading of the units, the same one: until it has come, no unit is not yet "no
+  // device", and one that cannot be read says so.
+  const plant = usePlant(obj.room_id);
   const rows: [string, string][] = [];
   const at = unit?.ups?.at ?? unit?.cooling?.at;
   const num = (v: number | null | undefined, unitName: string) => (v == null ? null : withUnit(locale, v, unitName));
@@ -106,7 +110,17 @@ export function UnitBody({ obj, unit, operator }: { obj: S["RoomObject"]; unit: 
       ) : (
         <dl className="grid grid-cols-[110px_1fr] gap-x-4 gap-y-2.5">
           <dt className="text-ink-3">{t("unit.device")}</dt>
-          <dd>{unit ? <DeviceLink unit={unit} /> : <span className="text-ink-2">{t("unit.none")}</span>}</dd>
+          <dd>
+            {unit ? (
+              <DeviceLink unit={unit} />
+            ) : plant.error && !plant.data ? (
+              <ProblemLine error={plant.error} />
+            ) : plant.isPending ? (
+              <SkText w={90} />
+            ) : (
+              <span className="text-ink-2">{t("unit.none")}</span>
+            )}
+          </dd>
         </dl>
       )}
       {unit && (
