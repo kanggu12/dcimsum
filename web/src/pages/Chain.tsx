@@ -463,7 +463,9 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
   const racks = useMemo(
     () =>
       [...(data?.racks ?? [])]
-        .filter((r) => r.budget_w != null || r.load_w != null)
+        // An empty rack without a budget says nothing: it was here with 0 kW, and one whose devices
+        // are not read was not.
+        .filter((r) => r.budget_w != null || r.read > 0)
         .sort((a, b) => (a.left_w ?? Infinity) - (b.left_w ?? Infinity) || a.rack_name.localeCompare(b.rack_name, undefined, { numeric: true })),
     [data],
   );
