@@ -94,3 +94,62 @@ func TestMovedCordsKeepTheirPDUs(t *testing.T) {
 		t.Errorf("after the first was called off: %v", to)
 	}
 }
+
+// Where the new rack has no PDU, or none with a free outlet, the far end of a power cable is left
+// open. Planned back into the PDU of the old rack, the step said the device was fed from there.
+func TestMovedCordsWithNowhereToGo(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, rack := fixture(t, s)
+	var bare, pdu, order, step int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if bare, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "B02", XMM: 3000, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active"}); err != nil {
+			return err
+		}
+		in := device("pdu-a")
+		in.Kind, in.RackID, in.HeightU = "pdu", &rack, 0
+		pdu, err = s.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	web := mount(t, s, rack, "web1", 1, 1, 1, 1)
+	leaf := mount(t, s, rack, "leaf1", 40, 1, 1, 1)
+	plugIn(t, s, web, "PSU1", pdu, "6")
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if _, err = s.CreateCable(ctx, tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: web, Port: "eth0"}, B: &model.CableEnd{DeviceID: leaf, Port: "Ethernet1"}}); err != nil {
+			return err
+		}
+		if order, err = s.CreateWorkOrder(ctx, tx, &model.WorkOrderInput{Title: "Move web1", Kind: "move", State: "planned"}, "otto"); err != nil {
+			return err
+		}
+		unit := int64(1)
+		if step, err = s.AddWorkStep(ctx, tx, order, &model.WorkStepInput{Kind: "move", DeviceID: &web, RackID: &bare, PositionU: &unit, Face: "front"}); err != nil {
+			return err
+		}
+		_, err = s.PlanMoveCables(ctx, tx, order, step)
+		return err
+	})
+	steps, err := s.WorkSteps(ctx, s.Read(), order)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, st := range steps {
+		if st.Kind != "connect" {
+			continue
+		}
+		seen++
+		switch st.Cable.A.Port {
+		case "PSU1":
+			if st.Cable.B != nil || st.Cable.Kind != "power" {
+				t.Errorf("the power cable: %+v to %+v", st.Cable, st.Cable.B)
+			}
+		case "eth0":
+			if st.Cable.B == nil || st.Cable.B.Port != "Ethernet1" {
+				t.Errorf("the network cable: %+v", st.Cable)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d connect steps", seen)
+	}
+}

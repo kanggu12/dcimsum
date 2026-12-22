@@ -76,8 +76,9 @@ func plugsOf(ctx context.Context, q querier, order, device int64) ([]model.StepP
 
 // PlanMoveCables plans the steps around a move for the cables its device has: each is disconnected
 // before the move and connected again after it, to the port it was in. A power cable goes to the
-// PDU of the new rack that stands for the one it was in, into its first free outlet, where there
-// is one: at the old PDU it would hold the device to a circuit it is no longer fed by. The steps
+// PDU of the new rack that stands for the one it was in, into its first free outlet, and has its far
+// end left open where there is none: at the old PDU it would hold the device to a circuit it is no
+// longer fed by. The steps
 // are changed as any others where a cable goes elsewhere. A cable that a step disconnects already
 // is left to it. It gives how many cables it planned the steps for.
 func (s *Store) PlanMoveCables(ctx context.Context, tx *sql.Tx, order, id int64) (int, error) {
@@ -111,8 +112,14 @@ func (s *Store) PlanMoveCables(ctx context.Context, tx *sql.Tx, order, id int64)
 			in.A, *in.B = *in.B, in.A
 		}
 		if in.Kind == "power" && in.B != nil {
-			if err := beside(ctx, tx, in.B, *d.RackID, *st.RackID, used); err != nil {
+			ok, err := beside(ctx, tx, in.B, *d.RackID, *st.RackID, used)
+			if err != nil {
 				return 0, err
+			}
+			if !ok {
+				// Nobody knows yet where it goes. Planned back into the PDU of the old rack, the step
+				// would leave the device on record as fed from there.
+				in.B = nil
 			}
 		}
 		cable := c.ID
@@ -168,9 +175,9 @@ func stepIDs(ctx context.Context, q querier, order int64) ([]int64, error) {
 // the one in the same place among them, or else the one that stands in the same place among the PDUs
 // of its rack, by their names. It takes the first outlet
 // with no cable and none planned; used keeps those of the steps being made now. The end stays as
-// it is where the far device is no PDU of the old rack, or the new one has no such PDU or no free
-// outlet.
-func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, used map[string]bool) error {
+// it is where the far device is no PDU of the old rack, and ok is false where the new rack has no
+// such PDU or no free outlet.
+func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, used map[string]bool) (ok bool, err error) {
 	type pdu struct {
 		id      int64
 		rack    int64
@@ -183,14 +190,14 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 		LEFT JOIN power_panels p ON p.id = c.panel_id LEFT JOIN power_sources u ON u.id = p.source_id
 		WHERE d.kind = 'pdu' AND d.rack_id IN (?, ?)`, from, to)
 	if err != nil {
-		return err
+		return false, err
 	}
 	var old, there []pdu
 	for rows.Next() {
 		var p pdu
 		if err := rows.Scan(&p.id, &p.rack, &p.name, &p.side, &p.outlets); err != nil {
 			rows.Close()
-			return err
+			return false, err
 		}
 		if p.rack == from {
 			old = append(old, p)
@@ -199,14 +206,14 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 		}
 	}
 	if err := closeRows(rows); err != nil {
-		return err
+		return false, err
 	}
 	byName := func(a, b pdu) int { return naturalCompare(a.name, b.name) }
 	slices.SortFunc(old, byName)
 	slices.SortFunc(there, byName)
 	at := slices.IndexFunc(old, func(p pdu) bool { return p.id == e.DeviceID })
-	if at < 0 || len(there) == 0 {
-		return nil
+	if at < 0 {
+		return true, nil
 	}
 	// Two PDUs of one side stay two: with the first of the side for both, a server that had each of its
 	// cords in a PDU of its own came to hang on one.
@@ -225,7 +232,7 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 		}
 	}
 	if at >= len(there) {
-		return nil
+		return false, nil
 	}
 	dest := there[at]
 	// A PDU whose outlets nobody counted is taken for one of the most common size.
@@ -235,7 +242,7 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 	}
 	taken, err := outletsTaken(ctx, tx, dest.id)
 	if err != nil {
-		return err
+		return false, err
 	}
 	for n := int64(1); n <= most; n++ {
 		key := itoa(int(dest.id)) + "/" + itoa(int(n))
@@ -244,9 +251,9 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 		}
 		used[key] = true
 		e.DeviceID, e.Port = dest.id, itoa(int(n))
-		return nil
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
 // outletsTaken are the outlets of a PDU, as outletKey spells them, that hold a cable or that a

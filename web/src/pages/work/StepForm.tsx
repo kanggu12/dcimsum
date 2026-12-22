@@ -399,7 +399,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
         {plugged.length > NAMED && <li className="text-ink-3">{t("work.step.plugged_more", { n: plugged.length - NAMED })}</li>}
       </ul>
       {!step && <Toggle checked={withCables} onChange={setWithCables} label={t("work.step.with_cables")} />}
-      {!step && withCables && <div className="hint">{t("work.step.with_cables.hint")}</div>}
+      {!step && withCables && <div className="hint">{t(!rack || !there.data || there.data.items.some((d) => d.kind === "pdu") ? "work.step.with_cables.hint" : "work.step.with_cables.no_pdu", { rack: rack?.name ?? "" })}</div>}
     </div>
   );
   return (
