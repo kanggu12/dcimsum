@@ -291,7 +291,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "power",
       label: t("devices.col.power"),
-      width: "xl:flex-[1_1_136px]",
+      // Its longest word whole at 1280 px, with all the filters of a row beside it.
+      width: "xl:flex-[1_1_144px]",
       combo: (id) => (
         <Combo
           id={id}
