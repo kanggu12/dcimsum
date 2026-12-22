@@ -103,45 +103,62 @@ export default async function (t) {
     await t.check("steps: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
   });
 
-  await t.step("the step-through, pressed twice and answered late", async () => {
-    const moves = [0, 1, 2].map((i) => ({ kind: "move", device_id: devices[i].id, rack_id: rack2.id, position_u: 1 + 2 * i }));
-    const w = await order("Three moves", [...moves, { kind: "note", text: "Close the doors." }]);
+  // The step-through of an order that moves three servers to the second rack, from unit u up.
+  const moving = async (title, u) => {
+    const moves = [0, 1, 2].map((i) => ({ kind: "move", device_id: devices[i].id, rack_id: rack2.id, position_u: u + 2 * i }));
+    return { w: await order(title, [...moves, { kind: "note", text: "Close the doors." }]), moves };
+  };
+  const doneOf = async (w) => (await api.get(`/work-orders/${w.id}`)).steps_done;
+
+  await t.step("a double tap on Done", async () => {
+    const { w } = await moving("Double tap", 1);
     const { page } = await t.open("admin", `/work/${w.id}/steps`, phone);
-    const done = page.getByRole("button", { name: "Done", exact: true });
-    await done.click({ clickCount: 2, delay: 20 });
-    await page.getByText("Step 2 of 4").waitFor();
+    await page.getByRole("button", { name: "Done", exact: true }).click({ clickCount: 2, delay: 20 });
+    await waitFor(async () => (await doneOf(w)) > 0, 6000);
     await sleep(800);
-    await t.check("through: a double tap on Done marks one step", (await api.get(`/work-orders/${w.id}`)).steps_done === 1, `${(await api.get(`/work-orders/${w.id}`)).steps_done} done`);
-
-    // Pressed again, with an answer that takes its time, and gone on to the last step meanwhile: the
-    // answer goes on to the third for one who is still at the second.
-    await page.route("**/steps/*/done", async (r) => (await sleep(1500), r.continue()));
-    await done.click();
-    await page.getByRole("button", { name: "Next step" }).click();
-    await page.getByRole("button", { name: "Next step" }).click();
-    await page.getByText("Step 4 of 4").waitFor();
-    await waitFor(async () => (await api.get(`/work-orders/${w.id}`)).steps_done === 2, 6000);
-    await sleep(500);
-    await page.unroute("**/steps/*/done");
-    await t.check("through: the person stays at the step they went to", /Step 4 of 4/.test(await page.locator("main").innerText()), page.url());
-
-    // Back at one that was done in error: it is taken back from there.
-    await page.getByRole("button", { name: "Previous step" }).click();
-    await page.getByRole("button", { name: "Previous step" }).click();
-    await page.getByText("Step 2 of 4").waitFor();
-    await page.getByRole("button", { name: "Mark not done" }).click();
-    const back = await waitFor(async () => (await api.get(`/devices/${devices[1].id}`)).rack_id === p.rack.id, 6000);
-    await t.check("through: a step done in error is taken back at the foot of the screen", back && (await done.isVisible()));
-
-    // Changed and not done: the person is not told that somebody did it.
-    const live = (await api.get(`/work-orders/${w.id}`)).steps[1];
-    await page.route("**/api/v1/events", (r) => r.abort());
-    await page.reload();
-    await done.waitFor();
-    await olive.put(`/work-orders/${w.id}/steps/${live.id}`, { ...moves[1], face: "front", text: "from olive" }, live.version);
-    await done.click();
-    await t.check("through: a step somebody changed is not said to be done", await said(page, "Someone else changed this step"), await page.locator(".toast-text").innerText().catch(() => ""));
+    await t.check("through: a double tap on Done marks one step", (await doneOf(w)) === 1, `${await doneOf(w)} done`);
     await t.check("through: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
+  });
+
+  await t.step("a step answered late", async () => {
+    const { w } = await moving("Late answer", 11);
+    const { page } = await t.open("admin", `/work/${w.id}/steps`, phone);
+    // An answer that takes its time, and the person gone on to the last step meanwhile: it goes on to
+    // the second step for one who is still at the first.
+    await page.route("**/steps/*/done", async (r) => (await sleep(1500), r.continue()));
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+    for (let i = 0; i < 3; i++) await page.getByRole("button", { name: "Next step" }).click();
+    await page.getByText("Step 4 of 4").waitFor();
+    await waitFor(async () => (await doneOf(w)) === 1, 6000);
+    await sleep(700);
+    await t.check("through: the person stays at the step they went to", /Step 4 of 4/.test(await page.locator("main").innerText()), page.url());
+  });
+
+  await t.step("a step done in error, on the phone", async () => {
+    const { w } = await moving("Taken back", 21);
+    const first = w.steps[0];
+    const was = (await api.get(`/devices/${devices[0].id}`)).rack_id;
+    await api.req("POST", `/work-orders/${w.id}/steps/${first.id}/done`, {}, { "If-Match": `"${first.version}"` });
+    const { page } = await t.open("admin", `/work/${w.id}/steps?step=1`, phone);
+    await page.getByText("Step 1 of 4").waitFor();
+    const undo = page.getByRole("button", { name: "Mark not done" });
+    const offered = await waitFor(() => undo.isVisible(), 4000);
+    if (offered) await undo.click();
+    await t.check("through: a step done in error is taken back at the foot of the screen", offered && (await waitFor(async () => (await doneOf(w)) === 0, 6000)) && (await api.get(`/devices/${devices[0].id}`)).rack_id === was, `offered: ${!!offered}, ${await doneOf(w)} done`);
+  });
+
+  await t.step("a step changed under the thumb", async () => {
+    const { w, moves } = await moving("Changed", 31);
+    const { page } = await t.open("admin", "/", phone);
+    // A phone whose live updates do not come.
+    await page.route("**/api/v1/events", (r) => r.abort());
+    await page.goto(`${t.base}/work/${w.id}/steps`);
+    const done = page.getByRole("button", { name: "Done", exact: true });
+    await done.waitFor();
+    await olive.put(`/work-orders/${w.id}/steps/${w.steps[0].id}`, { ...moves[0], face: "front", text: "from olive" }, w.steps[0].version);
+    await done.click();
+    const told = await said(page, "Someone else changed this step");
+    await t.check("through: a step somebody only changed is not said to be done", told && (await doneOf(w)) === 0, await page.locator(".toast-text").innerText().catch(() => ""));
   });
 
   await t.step("the keyboard after a step is done", async () => {
@@ -173,7 +190,15 @@ export default async function (t) {
     await waitFor(async () => !(await page.locator("section[aria-live=polite]").innerText()).includes("Missing"), 6000);
     await t.check("check: and stays when the mark is taken back", (await title.innerText()) === there[0].name, await title.innerText());
 
-    // A mark answered late does not take the person off the device they went to.
+    await drop(c);
+  });
+
+  await t.step("a mark answered late", async () => {
+    const c = await check();
+    const { page } = await t.open("admin", `/checks/${c.id}`, phone);
+    const title = page.locator("section[aria-live=polite] .text-lg");
+    await title.waitFor();
+    // The first device marked, and the last one picked before the answer came.
     await page.route("**/marks/*", async (r) => (await sleep(1500), r.continue()));
     await page.getByRole("button", { name: "Matches" }).click();
     await page.locator("main tbody button", { hasText: there.at(-1).name }).click();
@@ -204,14 +229,19 @@ export default async function (t) {
     const now = await waitFor(async () => (await api.get(`/rack-checks/${c.id}`)).items.find((i) => i.device_id === there[0].id && i.verdict === "different"), 6000);
     await t.check("different: what was written is marked over the other's, as the note says", now?.note === "The front bezel is another one", JSON.stringify(now ?? null));
 
-    // The check ended by the other: said as a check that has ended, and not as a work order.
-    await sheet(page).waitFor({ state: "detached" }).catch(() => {});
+    await t.check("different: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
+    await drop(c);
+  });
+
+  await t.step("a check the other ended", async () => {
+    // Said as a check that has ended, and not as a work order.
+    const c = await check();
+    const { page } = await t.open("admin", `/checks/${c.id}`);
     await page.getByRole("button", { name: "Different" }).click();
     await sheet(page).getByLabel("What is different").fill("typed");
     await olive.post(`/rack-checks/${c.id}/end`, { rest: "leave" });
     await sheet(page).getByRole("button", { name: "Different" }).click();
     await t.check("different: a check that has ended says so", await said(page, "This check has ended"), await page.locator(".toast-text").innerText().catch(() => ""));
-    await t.check("different: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
   });
 
   await t.step("a unit past the rack, in Korean", async () => {
@@ -229,7 +259,7 @@ export default async function (t) {
   });
 
   await t.step("the last finding of the last page", async () => {
-    // One more check with a finding than a page holds; the one before this step has one already.
+    // One more check with a finding than a page holds.
     const open = (await api.get("/rack-checks?state=done&unsettled=true&limit=1")).total;
     for (let i = open; i < 41; i++) {
       const c = await check(p.rack.id);
@@ -240,10 +270,14 @@ export default async function (t) {
     await page.getByRole("button", { name: "Leave as is" }).first().click();
     const rows = page.locator("main tbody tr[data-finding]");
     await t.check("findings: the last one of the last page settled, the page before is shown", await waitFor(async () => (await rows.count()) >= 40 && !/offset/.test(page.url()), 6000), `${await rows.count()} rows at ${page.url()}`);
-    // Settled by the other a moment before.
+  });
+
+  await t.step("a finding the other settled", async () => {
+    // Settled a moment before, on a page whose live updates do not come.
+    const { page } = await t.open("admin", "/");
     await page.route("**/api/v1/events", (r) => r.abort());
-    await page.reload();
-    await rows.first().waitFor();
+    await page.goto(`${t.base}/drift/checks`);
+    await page.locator("main tbody tr[data-finding]").first().waitFor();
     const list = (await api.get("/rack-checks?state=done&unsettled=true&limit=1")).items[0];
     const f = list.findings.find((x) => !x.settled_at);
     await olive.req("POST", `/rack-checks/${list.id}/items/${f.id}/settle`, { how: "left" }, { "If-Match": `"${f.version}"` });
@@ -256,8 +290,13 @@ export default async function (t) {
     await order("Move it", [{ kind: "move", device_id: devices[3].id, rack_id: rack2.id, position_u: 30 }]);
     const work = (await t.open("admin", "/work")).page;
     await work.getByRole("link", { name: /Move it/ }).waitFor();
-    const r = await api.get(`/racks/${rack2.id}`);
-    await api.put(`/racks/${r.id}`, { room_id: r.room_id, name: "RK2-NEW", x_mm: r.x_mm, y_mm: r.y_mm, width_mm: r.width_mm, depth_mm: r.depth_mm, height_u: r.height_u, status: r.status }, r.version);
+    const found = (await t.open("admin", "/drift/checks")).page;
+    await found.locator("main tbody").getByText("RK1", { exact: true }).first().waitFor();
+    for (const id of [p.rack.id, rack2.id]) {
+      const r = await api.get(`/racks/${id}`);
+      await api.put(`/racks/${id}`, { room_id: r.room_id, name: `${r.name}-NEW`, x_mm: r.x_mm, y_mm: r.y_mm, width_mm: r.width_mm, depth_mm: r.depth_mm, height_u: r.height_u, status: r.status }, r.version);
+    }
     await t.check("lists: the work orders have the rack's new name", await waitFor(async () => (await work.locator("main").innerText()).includes("RK2-NEW"), 6000));
+    await t.check("lists: what the checks found has the rack's new name", await waitFor(async () => (await found.locator("main").innerText()).includes("RK1-NEW"), 6000));
   });
 }
