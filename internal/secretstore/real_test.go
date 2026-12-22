@@ -151,25 +151,42 @@ path "pki/*" { capabilities = ["read"] }`})
 	}
 
 	// Kept over the end of a role's token, and with a token that was revoked before its time.
-	o := &kept{src: src("approle", id), values: map[Place]*value{}}
+	o := newKept(1, src("approle", id))
 	at := Place{"secret/dc/bmc", "password", ""}
-	if _, err := o.get(ctx, at, 0); err != nil {
+	if _, _, err := o.refresh(ctx, at); err != nil {
 		t.Fatal(err)
 	}
+	if v, _, err := o.refresh(ctx, Place{"old/bmc", "password", ""}); err != nil || v.Version != 0 {
+		t.Fatal(v, err)
+	}
 	r.do("POST", "auth/token/revoke", map[string]any{"token": o.session.token})
-	if _, err := o.get(ctx, at, 0); err != nil {
+	if _, _, err := o.refresh(ctx, at); err != nil {
 		t.Errorf("after the token was revoked: %v", err)
 	}
 	time.Sleep(4 * time.Second)
 	r.do("POST", "secret/data/dc/bmc", map[string]any{"data": map[string]any{"password": "the third"}})
-	if v, err := o.get(ctx, at, 0); err != nil || v.Secret.Secret != "the third" {
+	if v, _, err := o.refresh(ctx, at); err != nil || v.Secret.Secret != "the third" {
 		t.Errorf("after the token's time: %v, %v", v, err)
+	}
+	// A mount that begins to keep versions is found to do so.
+	r.do("POST", "sys/mounts/old/tune", map[string]any{"options": map[string]string{"version": "2"}})
+	up := Place{"old/bmc", "password", ""}
+	moved := time.Now().Add(20 * time.Second)
+	for {
+		v, _, err := o.refresh(ctx, up)
+		if err == nil && v.Version == 1 {
+			break
+		}
+		if time.Now().After(moved) {
+			t.Fatalf("after the mount was moved to versions: %v", err)
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	// A periodic token is renewed, and lasts.
 	short := r.token(map[string]any{"policies": []string{"dcimsum"}, "period": "4s"})
-	o = &kept{src: src("token", short), values: map[Place]*value{}}
+	o = newKept(1, src("token", short))
 	for range 6 {
-		if _, err := o.get(ctx, at, 0); err != nil {
+		if _, _, err := o.refresh(ctx, at); err != nil {
 			t.Fatalf("a periodic token: %v", err)
 		}
 		time.Sleep(1500 * time.Millisecond)
@@ -177,10 +194,10 @@ path "pki/*" { capabilities = ["read"] }`})
 
 	// Sealed, it answers nobody, and what was read before is used on.
 	r.do("PUT", "sys/seal", nil)
-	if _, err := o.get(ctx, at, 0); classOf(err) != collect.Unreachable {
+	if _, _, err := o.refresh(ctx, at); classOf(err) != collect.Unreachable {
 		t.Errorf("sealed: %s, %v", classOf(err), err)
 	}
-	if v, err := o.get(ctx, at, time.Nanosecond); err != nil || v.Secret.Secret != "the third" {
+	if v, err := o.get(ctx, at, time.Nanosecond); err != nil || v == nil || v.Secret.Secret != "the third" {
 		t.Errorf("sealed, for who uses it: %v, %v", v, err)
 	}
 }

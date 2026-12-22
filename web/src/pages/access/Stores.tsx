@@ -102,10 +102,11 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                   <td className="mono hidden sm:table-cell">{s.url}</td>
                   <td className="max-sm:py-3 max-sm:whitespace-normal">
                     {s.error ? (
-                      <span className="flex items-start gap-2 text-bad" title={s.detail || undefined}>
+                      <span className="flex items-start gap-2 whitespace-normal text-bad">
                         <span className="dot dot-bad mt-1.5" />
                         <span className="min-w-0">
                           {why(s.error)}
+                          {s.detail && <span className="mono block text-xs text-ink-2 [overflow-wrap:anywhere]">{s.detail}</span>}
                           {s.answered_at && <span className="block text-ink-3">{t("stores.answered", { at: ago(ctx, s.answered_at) })}</span>}
                         </span>
                       </span>

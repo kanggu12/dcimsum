@@ -362,6 +362,17 @@ func (s *Server) importEnv(ctx context.Context, what string) importer.Env {
 		Seal: func(id int64, secret, passphrase string) ([]byte, error) {
 			return s.vault.SealSecret(id, vault.Secret{Secret: secret, Passphrase: passphrase})
 		},
+		CheckStore: func(v *model.SecretStoreFields) (field, wrong string) {
+			err := s.checkSecretStore(v)
+			var p *Problem
+			switch {
+			case err == nil:
+				return "", ""
+			case errors.As(err, &p) && len(p.Fields) > 0:
+				return p.Fields[0].Field, p.Fields[0].Message
+			}
+			return "url", err.Error()
+		},
 		Audit: func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error {
 			return s.audit(ctx, tx, &edit{Action: action, Entity: entity, ID: id, Summary: what + ": " + summary, Before: before, After: after})
 		},

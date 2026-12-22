@@ -714,12 +714,28 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("the backup is put back, and its secrets are not sealed with this server's key: %w", err)
 		}
 		fmt.Fprintf(stdout, "%s sealed with this server's key.\n", count(n, "secret"))
+	} else if n, from := withOldKey(ctx, st, h, opens); from != "" {
+		fmt.Fprintf(stdout, "%s opened with %s and sealed with this server's key.\n", count(n, "secret"), from)
 	} else if !opens {
 		fmt.Fprintf(stderr, "Its credentials were sealed with another secret key. Before you start the server, put the secret.key that was beside the\n"+
 			"database at %s (or give it with --secret-key-file or DCIMSUM_SECRET_KEY), or restore again with it in --backup-key-file.\n"+
 			"If that key is lost, run dcimsum admin forget-secrets.\n", h.key())
 	}
 	return nil
+}
+
+// withOldKey seals the secrets of a backup from before the key was changed with the one in use, when one of
+// the keys that dcimsum kept opens them.
+func withOldKey(ctx context.Context, st *store.Store, h *home, opens bool) (n int64, from string) {
+	if opens {
+		return 0, ""
+	}
+	for _, f := range app.OldKeys(h.c.Data) {
+		if n, err := app.OpenWith(ctx, st, &h.c, f); err == nil {
+			return n, f
+		}
+	}
+	return 0, ""
 }
 
 // noFileToRestore is the answer to a restore without a file: the files there are to choose from.
@@ -777,9 +793,13 @@ func changeKey(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("the key is as it was: %w", err)
 	}
-	fmt.Fprintf(stdout, "%s sealed with a new key, which is in %s.\n", count(done.Secrets, "secret"), done.Key)
+	if done.Finished {
+		fmt.Fprintf(stdout, "A change of the key that was cut off is finished now: the new key is in %s. No other was made.\n", done.Key)
+	} else {
+		fmt.Fprintf(stdout, "%s sealed with a new key, which is in %s.\n", count(done.Secrets, "secret"), done.Key)
+	}
 	if done.Old != "" {
-		fmt.Fprintf(stdout, "The one before is in %s: a backup made until now needs it (restore --backup-key-file).\n", done.Old)
+		fmt.Fprintf(stdout, "The one before is in %s: a backup made until now needs it, and restore finds it there.\n", done.Old)
 	} else {
 		fmt.Fprintln(stdout, "Give it to every server in place of the one before, which a backup made until now needs (restore --backup-key-file).")
 	}
@@ -820,6 +840,8 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Made by root for a server that runs as another user, it has to be that user's.
+	backup.LikeOwner(h.key(), h.c.Data)
 	var n store.Forgotten
 	err = st.Write(ctx, func(tx *sql.Tx) (err error) {
 		if n, err = st.ForgetSecrets(ctx, tx); err != nil {

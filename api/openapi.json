@@ -7119,6 +7119,13 @@
             },
             "type": "array"
           },
+          "no_token": {
+            "description": "Secret stores that have to be given their token now: new ones, and those whose address or way to sign in is another.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "problems": {
             "items": {
               "$ref": "#/components/schemas/ImportProblem"

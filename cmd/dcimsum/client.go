@@ -747,6 +747,8 @@ type importResult struct {
 		Width    int64  `json:"width_mm"`
 		Depth    int64  `json:"depth_mm"`
 	} `json:"grown"`
+	// NoToken are the secret stores that have to be given their token.
+	NoToken []string `json:"no_token"`
 }
 
 // mapFlags is --map field=column, given more than once.
@@ -898,6 +900,9 @@ func printImport(w io.Writer, r *importResult, dry bool) error {
 	tw.Flush()
 	for _, g := range r.Grown {
 		fmt.Fprintf(w, "Room %s made larger for its new racks: %s x %s m, it was %s x %s m\n", visible(g.Room), metres(g.Width), metres(g.Depth), metres(g.WasWidth), metres(g.WasDepth))
+	}
+	for _, name := range r.NoToken {
+		fmt.Fprintf(w, "Give the secret store %s its token: dcimsum stores set %s --secret-file FILE\n", visible(name), visible(name))
 	}
 	for _, p := range r.Problems {
 		field := ""

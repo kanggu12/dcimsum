@@ -65,6 +65,8 @@ type Result struct {
 	// Grown are the rooms that were there already and were made larger, for the racks this import
 	// placed by itself: the counts say only that a room changed.
 	Grown []Grown `json:"grown,omitempty" nullable:"false" doc:"Rooms made larger to hold the racks that were added to them."`
+	// NoToken are the secret stores that a file made or gave another address: a file has no token in it.
+	NoToken []string `json:"no_token,omitempty" nullable:"false" doc:"Secret stores that have to be given their token now: new ones, and those whose address or way to sign in is another."`
 }
 
 // Grown is a room that an import made larger, with its size before and after.
@@ -83,6 +85,9 @@ type Env struct {
 	// passphrase); Seal seals it for the credential with that id.
 	CheckSecret func(kind, secret, passphrase string) error
 	Seal        func(id int64, secret, passphrase string) ([]byte, error)
+	// CheckStore checks a secret store as the form does, and writes its address the way it is kept. The
+	// field that is wrong comes with what is wrong with it.
+	CheckStore func(v *model.SecretStoreFields) (field, wrong string)
 	// Audit records one change in the audit log, in the same write.
 	Audit func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error
 	// Finish, when set, runs at the end of an import that is to be kept, in the same write.
@@ -870,6 +875,12 @@ func (a *applier) roomObjects(d *Document) error {
 // whose address or way to sign in is another in the file loses its token, and has it given anew.
 func (a *applier) secretStores(d *Document) error {
 	for _, v := range d.SecretStores {
+		if a.env.CheckStore != nil {
+			if field, wrong := a.env.CheckStore(&v); wrong != "" {
+				a.problem("secret_store", v.Name, field, "invalid", wrong)
+				continue
+			}
+		}
 		other := false
 		id, did, err := a.put("secret_store", v.Name, source{},
 			func() (int64, error) { return a.st.SecretStoreIDByName(a.ctx, a.tx, v.Name) },
@@ -890,6 +901,9 @@ func (a *applier) secretStores(d *Document) error {
 			if err := a.st.SetSecretStoreSecret(a.ctx, a.tx, id, nil); err != nil {
 				return err
 			}
+		}
+		if did == created || did == updated && other {
+			a.res.NoToken = append(a.res.NoToken, v.Name)
 		}
 	}
 	return nil
@@ -920,6 +934,14 @@ func (a *applier) placeOf(c *Credential) (model.SecretPlace, bool, error) {
 	}
 	if !strings.Contains(c.StorePath, "/") {
 		a.problem("credential", c.Name, "store_path", "invalid", "give the secret with its mount in front, as secret/dc/bmc")
+		return model.SecretPlace{}, false, nil
+	}
+	if c.StoreField == "" && !(c.Kind == "snmp_v3" && c.AuthProtocol == "") {
+		a.problem("credential", c.Name, "store_field", "required", "say which field of it is the secret")
+		return model.SecretPlace{}, false, nil
+	}
+	if c.Kind == "snmp_v3" && c.PrivProtocol != "" && c.PassphraseField == "" {
+		a.problem("credential", c.Name, "store_passphrase_field", "required", "say which field of it is the privacy password")
 		return model.SecretPlace{}, false, nil
 	}
 	id, err := a.st.SecretStoreIDByName(a.ctx, a.tx, c.Store)

@@ -293,6 +293,7 @@ func (m *Manager) schedule(ctx context.Context) {
 		m.log.Error("reading when the BMCs' health changed", "error", err)
 	}
 	now := m.now()
+	news := m.newSecrets()
 	for i := range devs {
 		d := &devs[i]
 		// A planned device is not there yet; a device with collection off is left alone.
@@ -305,9 +306,11 @@ func (m *Manager) schedule(ctx context.Context) {
 			// A refused sign-in is not tried again every few minutes: three of them pause the
 			// credential on the device until a person asks, and a sign-in server that was away
 			// for a quarter of an hour would have paused every device.
-			if m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, o.LastSSHFullError, m.interval(d, SettingSSHInterval, DefaultSSHInterval), now) {
+			// Unless the password was changed since: then it is another one that is tried.
+			last, full := news.since(ctx, d, o.LastSSHError, o.LastSSHAt, "ssh"), news.since(ctx, d, o.LastSSHFullError, o.LastSSHFullAt, "ssh")
+			if m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, m.interval(d, SettingSSHInterval, DefaultSSHInterval), now) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
-			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && !needsPerson(o.LastSSHError) && o.LastSSHError != AuthFailed &&
+			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && !needsPerson(last) && last != AuthFailed &&
 				m.due(k, o.LastSSHAt, time.Duration(every)*time.Minute, now) {
 				m.launch(ctx, d.ID, SourceSSH, Status, now)
 			}
@@ -332,14 +335,64 @@ func (m *Manager) schedule(ctx context.Context) {
 		}
 		if hasWay(d, SourceSNMP) && m.snmp != nil {
 			k := runKey{d.ID, SourceSNMP}
-			if m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, o.LastSNMPFullError, m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval), now) {
+			last, full := news.since(ctx, d, o.LastSNMPError, o.LastSNMPAt, "snmp"), news.since(ctx, d, o.LastSNMPFullError, o.LastSNMPFullAt, "snmp")
+			if m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval), now) {
 				m.launch(ctx, d.ID, SourceSNMP, Full, now)
-			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && !needsPerson(o.LastSNMPError) && o.LastSNMPError != AuthFailed &&
+			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && !needsPerson(last) && last != AuthFailed &&
 				m.due(k, o.LastSNMPAt, time.Duration(every)*time.Minute, now) {
 				m.launch(ctx, d.ID, SourceSNMP, Status, now)
 			}
 		}
 	}
+}
+
+// newSecrets tells for one look at the schedule whose credential was changed. It reads nothing before a
+// device is asked for that refused one.
+type newSecrets struct {
+	m *Manager
+	// at is when the secret of each credential was last changed, by its id.
+	at map[int64]model.Millis
+}
+
+func (m *Manager) newSecrets() *newSecrets { return &newSecrets{m: m} }
+
+// since is the class of a device's last failure, or none when it was a refusal of a credential that has
+// another secret since: that one was never refused.
+func (n *newSecrets) since(ctx context.Context, d *model.Device, class string, at *model.Millis, purpose string) string {
+	if class != AuthFailed || at == nil {
+		return class
+	}
+	q := n.m.store.Read()
+	if n.at == nil {
+		n.at = map[int64]model.Millis{}
+		all, err := n.m.store.ListCredentials(ctx, q)
+		if err != nil {
+			return class
+		}
+		for _, c := range all {
+			if c.SecretAt != nil {
+				n.at[c.ID] = *c.SecretAt
+			}
+		}
+	}
+	creds, err := n.m.store.ResolveCredentials(ctx, q, d.ID)
+	if err != nil {
+		return class
+	}
+	if c, ok := creds[purpose]; ok && n.at[c.CredentialID] > *at {
+		return ""
+	}
+	if d.AccessPathID != nil && purpose == "ssh" {
+		// It may have been a host on the way that refused its own.
+		if p, err := n.m.store.GetAccessPath(ctx, q, *d.AccessPathID); err == nil {
+			for _, h := range p.Hops {
+				if n.at[h.CredentialID] > *at {
+					return ""
+				}
+			}
+		}
+	}
+	return class
 }
 
 // needsPerson tells whether a failure stays until someone does something about it: a credential

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -136,5 +137,36 @@ func TestSecretsElsewhere(t *testing.T) {
 	}
 	if e.m.isPaused(dev, root, nil) {
 		t.Error("the credential is paused for what the store did")
+	}
+}
+
+// A device that refused a sign-in once is left alone by the short reads, until its credential has another
+// secret: a password that is changed on the device and in its store a little later is used at once.
+func TestScheduleAfterANewSecret(t *testing.T) {
+	e := newEnv(t)
+	cred := e.cred("root", "ssh_password", "root", "none", vault.Secret{Secret: "old"})
+	dev := e.device("n1", func(d *model.DeviceInput) { d.HostIP = ptr("192.0.2.10") })
+	e.give(dev, "ssh", cred)
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, Full, nil, false, false); out != OutcomeOK {
+		t.Fatal(out)
+	}
+	e.ssh.set(func(context.Context, SSHTarget) (*Result, error) { return nil, Errorf(AuthFailed, "refused") })
+	if out := e.m.collectOne(e.ctx, dev, SourceSSH, Status, nil, false, false); out != OutcomeFailed {
+		t.Fatal(out)
+	}
+	n := len(e.ssh.calls())
+	// Ten minutes later, by the clock of the schedule.
+	e.m.now = func() time.Time { return time.Now().Add(10 * time.Minute) }
+	e.m.schedule(e.ctx)
+	e.m.wg.Wait()
+	if got := len(e.ssh.calls()); got != n {
+		t.Fatalf("it was asked again with the secret that it refused: %d", got-n)
+	}
+	e.sql("UPDATE credentials SET secret_at = ? WHERE id = ?", time.Now().Add(time.Second).UnixMilli(), cred)
+	e.ssh.set(nil)
+	e.m.schedule(e.ctx)
+	e.m.wg.Wait()
+	if got := len(e.ssh.calls()); got != n+1 {
+		t.Fatalf("%d calls after the change", got-n)
 	}
 }

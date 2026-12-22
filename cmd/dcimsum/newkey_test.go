@@ -91,36 +91,78 @@ func TestChangeKey(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "1 secret sealed with a new key") {
 		t.Fatalf("change-key: %d %q %q", code, out, errOut)
 	}
+	keys := func() []string {
+		t.Helper()
+		all, _ := filepath.Glob(key + ".old-*")
+		return all
+	}
+	if len(keys()) != 1 {
+		t.Fatalf("kept: %v", keys())
+	}
+	first := keys()[0]
 	now, _ := os.ReadFile(key)
-	old, _ := os.ReadFile(key + ".old")
+	old, _ := os.ReadFile(first)
 	if string(now) == string(was) || string(old) != string(was) {
 		t.Fatalf("the key was %q, is %q, and the one kept is %q", was, now, old)
 	}
-	if info, err := os.Stat(key + ".old"); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(first); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("%v, %v", info, err)
 	}
 	if got := opens(t, dir, key, id); got != "a password" {
 		t.Errorf("with the new key: %s", got)
 	}
-	if got := opens(t, dir, key+".old", id); !strings.HasPrefix(got, "no: ") {
+	if got := opens(t, dir, first, id); !strings.HasPrefix(got, "no: ") {
 		t.Errorf("with the old key: %s", got)
 	}
 	if _, err := os.Stat(key + ".new"); !os.IsNotExist(err) {
 		t.Errorf("left behind: %v", err)
 	}
 
-	// Without the old key a restore says what to do, with it the secrets open again.
-	if _, errOut, code = cli(t, "", "restore", copied, "--data", dir); code != 0 || !strings.Contains(errOut, "--backup-key-file") {
-		t.Fatalf("restore without the key: %d %q", code, errOut)
-	}
-	// What was there is kept under the time, in seconds.
+	// Changed once more, the first one stays: the backup is from before both. What is kept has the time in
+	// its name, in seconds.
 	time.Sleep(1100 * time.Millisecond)
-	out, errOut, code = cli(t, "", "restore", copied, "--data", dir, "--backup-key-file", key+".old")
-	if code != 0 || !strings.Contains(out, "1 secret sealed with this server's key") {
-		t.Fatalf("restore with the key: %d %q %q", code, out, errOut)
+	if out, errOut, code = cli(t, "", "admin", "change-key", "--data", dir); code != 0 || len(keys()) != 2 {
+		t.Fatalf("change-key: %d %q %q, kept %v", code, out, errOut, keys())
+	}
+	if again, _ := os.ReadFile(first); string(again) != string(was) {
+		t.Errorf("the first key is %q", again)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	out, errOut, code = cli(t, "", "restore", copied, "--data", dir)
+	if code != 0 || !strings.Contains(out, "1 secret opened with "+first) {
+		t.Fatalf("restore: %d %q %q", code, out, errOut)
 	}
 	if got := opens(t, dir, key, id); got != "a password" {
 		t.Errorf("after the restore: %s", got)
+	}
+	// Where the old keys are not, a restore says what to do, and with one given the secrets open again.
+	away := filepath.Join(t.TempDir(), "old.key")
+	if err := os.Rename(first, away); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	if _, errOut, code = cli(t, "", "restore", copied, "--data", dir); code != 0 || !strings.Contains(errOut, "--backup-key-file") {
+		t.Fatalf("restore without the key: %d %q", code, errOut)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	out, errOut, code = cli(t, "", "restore", copied, "--data", dir, "--backup-key-file", away)
+	if code != 0 || !strings.Contains(out, "1 secret sealed with this server's key") {
+		t.Fatalf("restore with the key: %d %q %q", code, out, errOut)
+	}
+
+	// Cut off when all was sealed and the new key had not taken its place yet: typed again, the command ends
+	// that and makes no third key, and nothing that a backup needs is lost.
+	before := keys()
+	sealed, _ := os.ReadFile(key)
+	if err := os.Rename(key, key+".new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(key, old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code = cli(t, "", "admin", "change-key", "--data", dir)
+	if got, _ := os.ReadFile(key); code != 0 || !strings.Contains(out, "finished now") || string(got) != string(sealed) || len(keys()) != len(before) {
+		t.Fatalf("%d %q %q, kept %v", code, out, errOut, keys())
 	}
 }
 

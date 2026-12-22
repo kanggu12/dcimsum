@@ -148,8 +148,8 @@ flags given now. The settings not named stay as they are, and one given empty, a
 --public-url "", goes back to its default.`,
 	"dcimsum admin change-key": `Makes a new key and seals the secrets of the credentials, the alert channels, the identity
 providers, the clusters, the NetBoxes and the openDCIMs with it, all or none of them. The key in the
-data folder changes in its place, and the one before stays beside it as secret.key.old for the backups
-made until then. A key that is given with --secret-key-file or DCIMSUM_SECRET_KEY goes into the file
+data folder changes in its place, and the one before stays beside it as secret.key.old-TIME for the
+backups made until then. A key that is given with --secret-key-file or DCIMSUM_SECRET_KEY goes into the file
 that --new-key-file names, for every server to be started with.`,
 	"dcimsum service remove": `Stops the service and takes it out of systemd. The data, the user and the program stay.`,
 	"dcimsum power-chain add": `A panel is NAME, or ROOM/NAME where two rooms have one of that name; a circuit is added as

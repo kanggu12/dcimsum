@@ -5,7 +5,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileUp, Network } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { PageHead, useProblemText } from "../components/Bits";
 import { DevicesFile } from "../components/DevicesFile";
@@ -667,6 +667,13 @@ export function Outcome({ result, canMake }: { result: Result; canMake?: boolean
           {t("transfer.grown", { room: g.room, was: t("plan.room.size", metres(g.was_width_mm, g.was_depth_mm)), now: t("plan.room.size", metres(g.width_mm, g.depth_mm)) })}
         </p>
       ))}
+      {(result.no_token ?? []).length > 0 && (
+        <p className="text-ink-2">
+          <Link to="/access/stores" className="hover:text-ink hover:underline">
+            {t("transfer.no_token", { names: result.no_token!.join(", ") })}
+          </Link>
+        </p>
+      )}
       {canMake && problems.some((p) => p.code === "not_found" && ["site", "room", "rack", "role"].includes(p.field ?? "")) && <p className="text-ink-2">{t("transfer.problem.make_missing")}</p>}
       {problems.length > 0 && <Problems problems={problems} />}
     </div>

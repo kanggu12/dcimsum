@@ -66,8 +66,8 @@ provider can be there too: their forms offer it once there is a store, and the A
 
 - The secrets are read every minute. A password that is changed in the store is used here a minute later, and nothing
   of it is written into dcimsum's database, its backups or its log.
-- While the store does not answer, what was read last is used for an hour. After that the devices with these credentials
-  are not collected from, which the store's line on the page says; it is not told as an issue of each device.
+- While the store does not answer, what was read last is used for an hour, and nobody waits for it. After that the
+  devices with these credentials are not collected from, which is an issue of the store and not of each device.
 - The token has to be able to read the secrets and nothing more. One that can be renewed is renewed. With an AppRole
   dcimsum signs in anew whenever its token ends, so the secret id has to be good for any number of uses.
 - The token is sealed like the other secrets and goes only to the address, certificate authority, namespace and way of

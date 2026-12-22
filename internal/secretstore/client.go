@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -65,6 +66,9 @@ type session struct {
 	until time.Time
 	// unknown is a token that was refused a look at itself.
 	unknown bool
+	// own is a token that was made for this session.
+	own bool
+	mu  sync.Mutex
 	// mounts are the ones asked about, by the first part of a path, and whether each keeps versions.
 	mounts map[string]mount
 }
@@ -136,16 +140,21 @@ func open(ctx context.Context, src *Source) (*session, error) {
 		path = "approle"
 	}
 	if err := s.ask(ctx, http.MethodPost, "auth/"+path+"/login", map[string]string{"role_id": src.Fields.RoleID, "secret_id": src.Secret}, "signing in with the role", &in); err != nil {
-		// A role or a secret id that is wrong is answered with 400.
+		// A role or a secret id that is wrong is answered with 400, or with 403.
 		var e *collect.Error
-		if errors.As(err, &e) && e.Class == collect.Protocol {
-			e.Class = collect.AuthFailed
+		if errors.As(err, &e) && (e.Class == collect.Protocol || e.Class == collect.Permission || e.Class == collect.NotConfigured) {
+			_, said, _ := strings.Cut(e.Detail, ": ")
+			if said != "" {
+				said = ": " + said
+			}
+			return nil, collect.Errorf(collect.AuthFailed, "the store does not take the role id or the secret id%s", said)
 		}
 		return nil, err
 	}
 	if s.token = in.Auth.Token; s.token == "" {
 		return nil, collect.Errorf(collect.Protocol, "the sign-in gave no token")
 	}
+	s.own = true
 	s.lasts(in.Auth.Lasts)
 	return s, nil
 }
@@ -197,14 +206,48 @@ func (s *session) renew(ctx context.Context) error {
 // over is whether the session has to be opened anew.
 func (s *session) over() bool { return !s.until.IsZero() && time.Now().After(s.until) }
 
-func (s *session) close() { s.http.CloseIdleConnections() }
+// close leaves the store. A token that was made for this session goes with it: a new one every minute would
+// pile up there for as long as the role has them last.
+func (s *session) close() {
+	if s.own {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = s.ask(ctx, http.MethodPost, "auth/token/revoke-self", map[string]string{}, "the token", new(struct{}))
+	}
+	s.http.CloseIdleConnections()
+}
+
+// alive asks the store for the token itself, which tells whether both are good.
+func (s *session) alive(ctx context.Context) error {
+	err := s.ask(ctx, http.MethodGet, "auth/token/lookup-self", nil, "the token", new(struct{}))
+	if collect.ClassOf(err) == collect.Permission {
+		return nil
+	}
+	return err
+}
 
 // read is what is at a place.
 func (s *session) read(ctx context.Context, p Place) (*Value, error) {
 	path := strings.Trim(strings.TrimSpace(p.Path), "/")
+	v, known, err := s.readAt(ctx, path, p)
+	if err != nil && known && collect.ClassOf(err) == collect.NotConfigured {
+		// The mount may keep versions now, which it did not when it was looked at.
+		s.mu.Lock()
+		delete(s.mounts, path)
+		s.mu.Unlock()
+		v, _, err = s.readAt(ctx, path, p)
+	}
+	return v, err
+}
+
+// readAt reads a place, and says whether its mount was known before.
+func (s *session) readAt(ctx context.Context, path string, p Place) (_ *Value, known bool, err error) {
+	s.mu.Lock()
+	_, known = s.mounts[path]
+	s.mu.Unlock()
 	m, err := s.mountOf(ctx, path)
 	if err != nil {
-		return nil, err
+		return nil, known, err
 	}
 	rest := strings.TrimPrefix(strings.TrimPrefix(path, m.path), "/")
 	at := path
@@ -216,7 +259,7 @@ func (s *session) read(ctx context.Context, p Place) (*Value, error) {
 		Data json.RawMessage `json:"data"`
 	}
 	if err := s.ask(ctx, http.MethodGet, at, nil, path, &got); err != nil {
-		return nil, err
+		return nil, known, err
 	}
 	out := &Value{}
 	fields := got.Data
@@ -229,7 +272,7 @@ func (s *session) read(ctx context.Context, p Place) (*Value, error) {
 			} `json:"metadata"`
 		}
 		if err := json.Unmarshal(got.Data, &v); err != nil {
-			return nil, collect.Errorf(collect.Protocol, "%s is not in a form this dcimsum knows", path)
+			return nil, known, collect.Errorf(collect.Protocol, "%s is not in a form this dcimsum knows", path)
 		}
 		fields, out.Version, out.ChangedAt = v.Data, v.Metadata.Version, v.Metadata.Created
 	}
@@ -238,17 +281,17 @@ func (s *session) read(ctx context.Context, p Place) (*Value, error) {
 	d := json.NewDecoder(bytes.NewReader(fields))
 	d.UseNumber()
 	if err := d.Decode(&all); err != nil || all == nil {
-		return nil, collect.Errorf(collect.NotConfigured, "%s has nothing in it, or its last version was deleted", path)
+		return nil, known, collect.Errorf(collect.NotConfigured, "%s has nothing in it, or its last version was deleted", path)
 	}
 	if out.Secret.Secret, err = field(all, path, p.Field); err != nil {
-		return nil, err
+		return nil, known, err
 	}
 	if p.PassphraseField != "" {
 		if out.Secret.Passphrase, err = field(all, path, p.PassphraseField); err != nil {
-			return nil, err
+			return nil, known, err
 		}
 	}
-	return out, nil
+	return out, known, nil
 }
 
 // field is one field of a secret as text. What there is instead is named: names are no secrets, and a
@@ -282,7 +325,10 @@ func (s *session) mountOf(ctx context.Context, path string) (mount, error) {
 	if !ok || first == "" {
 		return mount{}, collect.Errorf(collect.NotConfigured, "%q is no path of a secret: it has the mount and the name, as secret/dc/bmc", path)
 	}
-	if m, ok := s.mounts[path]; ok {
+	s.mu.Lock()
+	m, ok := s.mounts[path]
+	s.mu.Unlock()
+	if ok {
 		return m, nil
 	}
 	var said struct {
@@ -292,7 +338,7 @@ func (s *session) mountOf(ctx context.Context, path string) (mount, error) {
 			Options map[string]string `json:"options"`
 		} `json:"data"`
 	}
-	m := mount{path: first, versioned: true}
+	m = mount{path: first, versioned: true}
 	err := s.ask(ctx, http.MethodGet, "sys/internal/ui/mounts/"+path, nil, "the mount of "+path, &said)
 	var e *collect.Error
 	switch {
@@ -309,7 +355,9 @@ func (s *session) mountOf(ctx context.Context, path string) (mount, error) {
 	default:
 		return m, err
 	}
+	s.mu.Lock()
 	s.mounts[path] = m
+	s.mu.Unlock()
 	return m, nil
 }
 

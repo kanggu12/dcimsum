@@ -253,3 +253,30 @@ func TestSecretOfAClusterInAStore(t *testing.T) {
 	}
 	a.do("DELETE", path, nil, "If-Match", fmt.Sprintf(`"%v"`, v.body["version"])).want(t, 409, "in_use")
 }
+
+// A file's secret stores are held to what the form is, and an address that is only written another way is
+// the same one: its token stays.
+func TestImportOfSecretStores(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	st := a.do("POST", "/secret-stores", map[string]any{"name": "Vault", "url": "https://vault.example.com:8200", "auth": "token", "secret": "s.x"}).want(t, 201)
+	file := func(url string, more map[string]any) map[string]any {
+		v := map[string]any{"name": "Vault", "url": url, "auth": "token"}
+		for k, x := range more {
+			v[k] = x
+		}
+		return map[string]any{"format": "dcimsum", "version": 1, "secret_stores": []any{v}}
+	}
+	r := a.do("POST", "/import?mode=update", file("https://vault.example.com:8200/ui/", nil)).want(t, 200)
+	if now := a.do("GET", fmt.Sprintf("/secret-stores/%v", st.body["id"]), nil); now.body["has_secret"] != true || r.body["no_token"] != nil {
+		t.Errorf("%s, %s", r.raw, now.raw)
+	}
+	for _, f := range []map[string]any{file("http://169.254.169.254", nil), file("not an address", nil), file("https://vault.example.com", map[string]any{"ca": "x"}), file("https://vault.example.com", map[string]any{"auth": "approle"})} {
+		if r := a.do("POST", "/import?mode=update", f); r.body["applied"] == true || r.body["problems"] == nil || len(r.body["problems"].([]any)) != 1 {
+			t.Errorf("%v: %s", f, r.raw)
+		}
+	}
+	if r := a.do("POST", "/import?mode=update", file("https://another.example.com", nil)).want(t, 200); fmt.Sprint(r.body["no_token"]) != "[Vault]" {
+		t.Errorf("%s", r.raw)
+	}
+}

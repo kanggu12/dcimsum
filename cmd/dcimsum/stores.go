@@ -145,7 +145,7 @@ func storesList(l *look, args []string) error {
 	for _, x := range list {
 		rows = append(rows, []string{x.Name, x.URL, x.Auth, strconv.FormatInt(x.UsedBy, 10), when(x.AnsweredAt), why(nil, x.Error, x.Detail)})
 	}
-	if err := l.table([]string{"STORE", "ADDRESS", "SIGN-IN", "CREDENTIALS", "ANSWERED", "WRONG"}, rows); err != nil {
+	if err := l.table([]string{"STORE", "ADDRESS", "SIGN-IN", "SECRETS", "ANSWERED", "WRONG"}, rows); err != nil {
 		return err
 	}
 	l.counted(len(list), "secret store", "secret stores")

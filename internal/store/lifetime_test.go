@@ -268,3 +268,39 @@ func TestBackupWithoutReadings(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// Months of readings that go at once, as after the time was made shorter, go a little at a time.
+func TestPruneSamplesInPieces(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	id, _ := watched(t, s, "node-1")
+	const days, each = 90, 288
+	now := int64(model.Now())
+	write(t, s, func(tx *sql.Tx) error {
+		for d := range days {
+			args := make([]any, 0, each*4)
+			for i := range each {
+				args = append(args, id, "ssh", now-int64(d)*86_400_000-int64(i)*300_000, []byte("x"))
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO samples (device_id, source, at, data) VALUES (?, ?, ?, ?)"+strings.Repeat(", (?, ?, ?, ?)", each-1), args...); err != nil {
+				return err
+			}
+		}
+		for h := range 200 * 24 {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO sample_hours (device_id, source, hour, data) VALUES (?, 'ssh', ?, ?)", id, now/3_600_000-int64(h), []byte("x")); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err := s.PruneSamples(ctx, model.Millis(now-7*86_400_000), model.Millis(now-30*86_400_000)); err != nil {
+		t.Fatal(err)
+	}
+	var left, hours int
+	if err := s.Read().QueryRowContext(ctx, "SELECT (SELECT count(*) FROM samples), (SELECT count(*) FROM sample_hours)").Scan(&left, &hours); err != nil {
+		t.Fatal(err)
+	}
+	if left != 7*each+1 || hours < 30*24 || hours > 30*24+1 {
+		t.Errorf("%d readings and %d hours are left", left, hours)
+	}
+}

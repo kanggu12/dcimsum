@@ -147,7 +147,9 @@ func TestExportSecretStores(t *testing.T) {
 	if where, token := has(); where != "ops Vault secret/dc/bmc" || !token {
 		t.Errorf("%s, %v", where, token)
 	}
-	take(doc("https://another.example"))
+	if r := take(doc("https://another.example")); len(r.NoToken) != 1 || r.NoToken[0] != "Vault" {
+		t.Errorf("%+v", r.NoToken)
+	}
 	if where, token := has(); where != "admin Vault secret/dc/bmc" || token {
 		t.Errorf("%s, %v", where, token)
 	}
@@ -155,8 +157,9 @@ func TestExportSecretStores(t *testing.T) {
 	r := run(t, st, &Document{Format: Format, Version: Version, Credentials: []Credential{
 		{Name: "a", Kind: "bmc", Username: "x", Store: "Nowhere", StorePath: "secret/a", StoreField: "p"},
 		{Name: "b", Kind: "bmc", Username: "x", Store: "Vault", StorePath: "secret/a", StoreField: "p", Secret: "y"},
-		{Name: "c", Kind: "bmc", Username: "x", Store: "Vault", StorePath: "a", StoreField: "p"}}}, Options{Mode: "update"})
-	if len(r.Problems) != 3 {
+		{Name: "c", Kind: "bmc", Username: "x", Store: "Vault", StorePath: "a", StoreField: "p"},
+		{Name: "d", Kind: "bmc", Username: "x", Store: "Vault", StorePath: "secret/a"}}}, Options{Mode: "update"})
+	if len(r.Problems) != 4 {
 		t.Errorf("%+v", r)
 	}
 }

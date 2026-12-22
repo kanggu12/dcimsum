@@ -9,8 +9,9 @@ import { Combo, PasswordField } from "./Fields";
 type Entity = S["SecretRef"]["entity"];
 type Place = { store: string; path: string; field: string };
 
-// written is a place as it is sent, and empty until all of it is there.
-const written = (p: Place) => (p.store && p.path.includes("/") && p.field ? `store://${p.store}/${p.path}#${p.field}` : "");
+// written is a place as it is sent, and empty while nothing of it is there. One that lacks a part is sent
+// too: the server says what is missing, and left out it would have stayed as it was without a word.
+const written = (p: Place) => (p.path || p.field ? `store://${p.store}/${p.path}#${p.field}` : "");
 
 export function SecretField({
   id,

@@ -393,10 +393,10 @@ sudo systemctl start dcimsum
 ```
 
 It makes a new key, seals every stored secret with it, all of them or none, and keeps the key before as
-`secret.key.old`. A backup made until then is still sealed with that one: `restore FILE --backup-key-file
-secret.key.old` puts it back and seals its secrets with the key in use. Who has the old key and such a backup has the
-passwords in it, so change those on the devices too, and delete the old backups with the old key once they are not
-needed any more.
+`secret.key.old-<time>`. A backup made until then is still sealed with that one: `restore` finds it there and seals the
+secrets of the backup with the key in use. On another machine the old key is given with `--backup-key-file`. Who has the
+old key and such a backup has the passwords in it, so change those on the devices too, and delete the old backups with
+the old key once they are not needed any more.
 
 A key that every server is given with `--secret-key-file` or `DCIMSUM_SECRET_KEY` changes the same way, with all servers
 stopped: `--new-key-file FILE` says where the new one goes, and each server is started with that.

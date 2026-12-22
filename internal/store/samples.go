@@ -504,26 +504,51 @@ func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) 
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	// A hundred devices to a write, so that a run waiting to store its own is not held up.
-	for len(ids) > 0 {
-		n := min(100, len(ids))
-		some := ids[:n]
-		ids = ids[n:]
-		err := s.Write(ctx, func(tx *sql.Tx) error {
-			for _, id := range some {
-				for _, source := range sampleSources {
-					if _, err := tx.ExecContext(ctx, "DELETE FROM samples WHERE device_id = ? AND source = ? AND at < ?", id, source, readings); err != nil {
+	// A day of one device and one source at a time, and as many of those to a write as take about pieceTime:
+	// a run that waits to store its own is not held up, also not after the time was made much shorter.
+	type part struct {
+		device int64
+		source string
+	}
+	var parts []part
+	for _, id := range ids {
+		for _, source := range sampleSources {
+			parts = append(parts, part{id, source})
+		}
+	}
+	const day = int64(24 * 60 * 60 * 1000)
+	for _, h := range []struct {
+		table, at string
+		before    int64
+		step      int64
+	}{
+		{"samples", "at", int64(readings), day},
+		// A hundred times fewer rows, each of an hour.
+		{"sample_hours", "hour", int64(hours) / hourMS, 30 * 24},
+	} {
+		oldest := "SELECT min(" + h.at + ") FROM " + h.table + " WHERE device_id = ? AND source = ? AND " + h.at + " < ?"
+		remove := "DELETE FROM " + h.table + " WHERE device_id = ? AND source = ? AND " + h.at + " < ?"
+		for i := 0; i < len(parts); {
+			err := s.Write(ctx, func(tx *sql.Tx) error {
+				for began := time.Now(); i < len(parts) && time.Since(began) < pieceTime; {
+					p := parts[i]
+					var from sql.NullInt64
+					if err := tx.QueryRowContext(ctx, oldest, p.device, p.source, h.before).Scan(&from); err != nil {
 						return err
 					}
-					if _, err := tx.ExecContext(ctx, "DELETE FROM sample_hours WHERE device_id = ? AND source = ? AND hour < ?", id, source, int64(hours)/hourMS); err != nil {
+					if !from.Valid {
+						i++
+						continue
+					}
+					if _, err := tx.ExecContext(ctx, remove, p.device, p.source, min(h.before, from.Int64+h.step)); err != nil {
 						return err
 					}
 				}
+				return nil
+			})
+			if err != nil {
+				return err
 			}
-			return nil
-		})
-		if err != nil {
-			return err
 		}
 	}
 	// The series no reading is left of. Two days more than the hours are kept: an id is given
