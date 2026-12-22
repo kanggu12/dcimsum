@@ -154,6 +154,17 @@ export default async function (t) {
     const moved = await waitFor(async () => /Step 3 of 6/.test(await main()), 6000);
     await t.check("through: and when steps are put before it", moved && (await main()).includes(devices[1].name) && page.url().includes("step=3"), `${page.url()} ${(await main()).slice(0, 200)}`);
     await api.req("DELETE", `/cables/${cable.id}`, undefined, { "If-Match": `"${cable.version}"` });
+    // Deleted, it says so, and nothing else comes under the thumb until the person goes on.
+    const steps = (await api.get(`/work-orders/${w.id}`)).steps;
+    const mine = steps.find((x) => x.seq === 3);
+    await olive.req("DELETE", `/work-orders/${w.id}/steps/${mine.id}`, undefined, { "If-Match": `"${mine.version}"` });
+    const other = (await api.get(`/work-orders/${w.id}`)).steps.at(-1);
+    await olive.req("POST", `/work-orders/${w.id}/steps/${other.id}/done`, {}, { "If-Match": `"${other.version}"` });
+    const told_ = await waitFor(async () => (await main()).includes("This step was deleted."), 6000);
+    await t.check("through: a step that someone deletes is said to be gone, with nothing to mark", told_ && (await page.getByRole("button", { name: "Done", exact: true }).count()) === 0, (await main()).slice(0, 200));
+    await page.getByRole("button", { name: "Next step" }).click();
+    await t.check("through: and the person goes on to the next one", await waitFor(async () => /Step 3 of/.test(await main()), 6000), (await main()).slice(0, 200));
+    await t.check("through: no errors on the page while others change the steps", page.errors.length === 0, page.errors.join(" | "));
   });
 
   await t.step("a step done in error, on the phone", async () => {

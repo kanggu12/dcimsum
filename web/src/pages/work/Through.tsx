@@ -31,8 +31,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const [held, setHeld] = useState<number>();
   const first = steps.find((s) => !s.done_at) ?? steps[steps.length - 1];
   const holding = steps.findIndex((s) => s.id === held);
-  const at = holding >= 0 ? holding : Math.max(0, steps.findIndex((s) => s.seq === (asked || first?.seq)));
-  const step = steps[at];
+  // Deleted by someone else, it is said to be, and the person goes on by themselves: the step that
+  // has its number now would stand under their thumb.
+  const gone = held !== undefined && holding < 0 && steps.length > 0;
+  const seat = steps.findIndex((s) => s.seq >= (asked || (first?.seq ?? 0)));
+  const at = holding >= 0 ? holding : seat < 0 ? Math.max(0, steps.length - 1) : seat;
+  const step = gone ? undefined : steps[at];
   const goTo = (i: number) => setHeld(steps[i]?.id);
   const goToStep = (s: { id: number }) => setHeld(s.id);
   const [viewId, viewSeq] = [step?.id, step?.seq];
@@ -55,6 +59,14 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const [doneHere, setDoneHere] = useState<number>();
   const came = useRef<{ id?: number; done: boolean }>({ done: false });
   if (step && came.current.id !== step.id) came.current = { id: step.id, done: !!step.done_at };
+  // Taken back since, it is to be done again, by whoever is first.
+  const undone = !!step && !step.done_at;
+  if (undone) came.current.done = false;
+  const wasDone = useRef(false);
+  useEffect(() => {
+    if (wasDone.current && undone) setDoneHere(undefined);
+    wasDone.current = !undone;
+  }, [undone]);
   // The next step comes under the thumb that just pressed Done: for a moment the button takes no
   // press, so that a double tap does not mark both.
   const [settling, setSettling] = useState(false);
@@ -142,7 +154,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
         </div>
       </div>
       {!step ? (
-        <section className="panel px-5 py-4 text-ink-2">{t("work.through.empty")}</section>
+        <section className="panel px-5 py-4 text-ink-2">{t(gone ? "work.through.gone" : "work.through.empty")}</section>
       ) : (
         <section className="panel px-5 py-4">
           <StepBody step={step} noRack={noRack} large />
@@ -186,7 +198,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
           ) : (
             <span className="flex items-center justify-center gap-2 text-ink-2">{step?.done_at && <><span className="dot dot-ok" />{t("work.state.done")}</>}</span>
           )}
-          <button className="btn btn-icon-phone justify-center" disabled={at >= steps.length - 1} onClick={() => goTo(at + 1)} aria-label={t("work.through.next")}>
+          <button className="btn btn-icon-phone justify-center" disabled={!gone && at >= steps.length - 1} onClick={() => goTo(gone ? at : at + 1)} aria-label={t("work.through.next")}>
             {!phone && t("work.through.next")} <ChevronRight size={14} />
           </button>
         </div>
