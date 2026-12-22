@@ -11066,6 +11066,26 @@
         ],
         "type": "object"
       },
+      "PageSpareMoved": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SpareMoved"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageTLSPin": {
         "additionalProperties": false,
         "properties": {
@@ -16322,61 +16342,75 @@
         ],
         "type": "object"
       },
-      "StepCable": {
+      "SpareMoved": {
         "additionalProperties": false,
         "properties": {
-          "a": {
-            "$ref": "#/components/schemas/StepEnd"
-          },
-          "b": {
-            "$ref": "#/components/schemas/StepEnd",
-            "description": "The other end; left out when it is not on record."
-          },
-          "color": {
-            "maxLength": 30,
+          "actor": {
             "type": "string"
           },
-          "description": {
-            "maxLength": 2000,
+          "at": {
+            "format": "date-time",
             "type": "string"
           },
-          "kind": {
-            "default": "copper",
-            "enum": [
-              "copper",
-              "fiber",
-              "dac",
-              "aoc",
-              "infiniband",
-              "power",
-              "other"
-            ],
-            "type": "string"
+          "count": {
+            "format": "int64",
+            "type": "integer"
           },
-          "label": {
-            "maxLength": 100,
-            "type": "string"
-          },
-          "length_m": {
-            "exclusiveMinimum": 0,
-            "format": "double",
+          "device_id": {
+            "description": "The device they went into or came out of; null for none, and for one that was deleted.",
+            "format": "int64",
             "type": [
-              "number",
+              "integer",
               "null"
             ]
           },
-          "status": {
-            "default": "connected",
+          "device_name": {
+            "type": "string"
+          },
+          "id": {
+            "description": "The entry's id in the audit log.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "note": {
+            "type": "string"
+          },
+          "quantity": {
+            "description": "How many were left in the room after it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "spare": {
+            "description": "The part's name, as it is now; as it was for a part that was deleted.",
+            "type": "string"
+          },
+          "spare_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "way": {
+            "description": "take: out of the room; put: back into it.",
             "enum": [
-              "planned",
-              "connected",
-              "decommissioning"
+              "take",
+              "put"
             ],
             "type": "string"
           }
         },
         "required": [
-          "a"
+          "id",
+          "at",
+          "actor",
+          "way",
+          "count",
+          "quantity",
+          "spare_id",
+          "spare",
+          "room_name",
+          "device_id"
         ],
         "type": "object"
       },
@@ -35738,6 +35772,96 @@
           }
         ],
         "summary": "Create a spare",
+        "tags": [
+          "Spare parts"
+        ]
+      }
+    },
+    "/spares/moves": {
+      "get": {
+        "description": "Needs the viewer role. They are read from the audit log, and go back as far as it is kept.",
+        "operationId": "listSpareMoves",
+        "parameters": [
+          {
+            "description": "Only of this part.",
+            "explode": false,
+            "in": "query",
+            "name": "spare",
+            "schema": {
+              "description": "Only of this part.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only into or out of this device.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only into or out of this device.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only those with an id below this, for the next page.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only those with an id below this, for the next page.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSpareMoved"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "When spare parts were taken out and put back, by whom, how many and into which device, the last first",
         "tags": [
           "Spare parts"
         ]

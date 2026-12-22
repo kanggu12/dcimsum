@@ -312,6 +312,9 @@ func TestTools(t *testing.T) {
 	do("save_spare", obj{"name": "Rail kit", "room": "Hall B", "quantity": 2, "minimum": 1}, `"Rail kit"`)
 	do("move_spares", obj{"name": "Rail kit", "way": "take", "count": 2, "device": "gpu-new", "note": "new rails"}, `"quantity":0`)
 	do("move_spares", obj{"name": "rail kit", "way": "put"}, `"quantity":1`)
+	do("list_spares", obj{"moves": true, "device": "gpu-new"}, `"way":"take"`, `"note":"new rails"`, `"device_name":"gpu-new"`)
+	do("list_spares", obj{"moves": true, "query": "Rail kit"}, `"way":"put"`)
+	l.fails(viewer, "list_spares", obj{"device": "gpu-new"}, "say moves too")
 	l.fails(operator, "move_spares", obj{"name": "Rail kit", "way": "take", "count": 5}, "fewer than 5")
 	do("delete_spare", obj{"name": "Rail kit"}, `"Rail kit"`)
 

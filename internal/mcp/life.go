@@ -189,10 +189,43 @@ type listSparesInput struct {
 	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the name, the maker, the part number, the place or the description."`
 	Room  string `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
 	Low   bool   `json:"low,omitempty" doc:"Only the parts of which there are fewer than the minimum to keep."`
+	// What went where is asked of the parts, as a tool of its own would be one more to choose from.
+	Moves  bool   `json:"moves,omitempty" doc:"Give, in the place of the parts, when parts were taken out and put back: who, how many, into or out of which device and why, the last first. With query, of the one part it names."`
+	Device string `json:"device,omitempty" doc:"With moves: only those into or out of this device, by its name or id."`
 	Pages
 }
 
+// spareMoves are when parts were taken out and put back, of one part, of one device or all.
+func spareMoves(ctx context.Context, c *call, in *listSparesInput) (any, error) {
+	q := query("limit", num(min(in.size(), 500)))
+	if strings.TrimSpace(in.Query) != "" {
+		p, err := c.spareNamed(ctx, "query", in.Query, in.Room)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("spare", num(p.ID))
+	}
+	if in.Device != "" {
+		d, err := c.device(ctx, "device", in.Device)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("device", num(d.ID))
+	}
+	var page paged[map[string]any]
+	if err := c.get(ctx, "/spares/moves", q, &page); err != nil {
+		return nil, err
+	}
+	return &list{total: -1, rows: rows(page.Items)}, nil
+}
+
 func listSpares(ctx context.Context, c *call, in *listSparesInput) (any, error) {
+	if in.Moves {
+		return spareMoves(ctx, c, in)
+	}
+	if in.Device != "" {
+		return nil, wrong("device", "A device narrows the moves of parts: say moves too.")
+	}
 	q := query("q", in.Query, "low", yes(in.Low), "limit", num(in.size()), "offset", num(in.Offset))
 	if in.Room != "" {
 		r, err := c.room(ctx, "room", in.Room)

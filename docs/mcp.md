@@ -130,7 +130,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | **Warranties and spare parts** | | |
 | `list_models` | viewer | the models devices are recorded with, and the days each is sold and supported until |
 | `update_model` | operator | keeps those days, once for all devices of the model |
-| `list_spares` | viewer | the spare parts kept in each room, and those with fewer than the minimum to keep |
+| `list_spares` | viewer | the spare parts kept in each room, those with fewer than the minimum to keep, and when parts were taken out and into which device |
 | `save_spare` | operator | starts keeping a spare part in a room, or changes one |
 | `move_spares` | operator | takes spare parts out, into a device or not, or puts them back |
 | `delete_spare` | operator | stops keeping a spare part |

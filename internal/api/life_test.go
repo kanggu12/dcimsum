@@ -174,6 +174,32 @@ func TestSpareParts(t *testing.T) {
 		t.Errorf("the log says\n%s", all)
 	}
 
+	// Where the parts went is read back from it: of the part, and of the device, for whoever stands
+	// before the shelf or the machine. The line of the log says it too.
+	moves := func(q string) string {
+		t.Helper()
+		var out []string
+		for _, x := range o.do("GET", "/spares/moves"+q, nil).want(t, 200).body["items"].([]any) {
+			m := x.(map[string]any)
+			out = append(out, fmt.Sprintf("%v %v of %v in %v, %v left, %v, %v", m["way"], m["count"], m["spare"], m["room_name"], m["quantity"], m["device_name"], m["note"]))
+		}
+		return strings.Join(out, "; ")
+	}
+	id := fmt.Sprint(r.body["id"])
+	if got := moves("?spare=" + id); got != "put 1 of Power supply 1600 W in Hall, 2 left, <nil>, came back unused; take 2 of Power supply 1600 W in Hall, 1 left, gpu01, PSU 2 failed" {
+		t.Errorf("the moves of the part: %s", got)
+	}
+	if got := moves(fmt.Sprintf("?device=%v", dev)); !strings.HasPrefix(got, "take 2 of") || strings.Contains(got, ";") {
+		t.Errorf("the moves of the device: %s", got)
+	}
+	if got := moves("?device=1" + fmt.Sprint(dev)); got != "" {
+		t.Errorf("the moves of a device whose number begins so: %s", got)
+	}
+	if items[0].Summary != "1 × Power supply 1600 W (Hall)" || items[1].Summary != "2 × Power supply 1600 W (Hall) → gpu01" {
+		t.Errorf("the lines of the log: %q, %q", items[0].Summary, items[1].Summary)
+	}
+	v.do("GET", "/spares/moves", nil).want(t, 200)
+
 	// A count after counting the shelf needs the version: taking out changed it.
 	body["room_id"], body["quantity"] = room, 5
 	o.do("PUT", path, body, "If-Match", tag).want(t, 409, "version_conflict")
@@ -182,4 +208,13 @@ func TestSpareParts(t *testing.T) {
 	// The room keeps it: not deleted with it in it.
 	a.do("DELETE", fmt.Sprintf("/rooms/%v", room), nil, "If-Match", `"1"`).want(t, 409)
 	o.do("DELETE", path, nil, "If-Match", tag).want(t, 204)
+	// Of a machine that is gone its name is.
+	a.do("DELETE", fmt.Sprintf("/devices/%v", dev), nil, "If-Match", `"1"`).want(t, 204)
+	if m := o.do("GET", "/spares/moves?limit=2", nil).want(t, 200).body["items"].([]any)[1].(map[string]any); m["device_id"] != nil || m["device_name"] != "gpu01" {
+		t.Errorf("into a device that was deleted: %v", m)
+	}
+	// Of a part that is kept no more, what went into a machine is still known.
+	if got := moves(fmt.Sprintf("?device=%v", dev)); !strings.HasPrefix(got, "take 2 of Power supply 1600 W in Hall") {
+		t.Errorf("the moves of a deleted part: %s", got)
+	}
 }

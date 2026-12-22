@@ -29,6 +29,9 @@ const sparesUsage = `Usage:
                                         take parts out, into a device or not
   dcimsum spares put NAME [--room ROOM] [--count N] [--device DEVICE] [--note TEXT]
                                         put parts back, out of a device or not
+  dcimsum spares moves [NAME] [--room ROOM] [--device DEVICE] [--json]
+                                        when parts were taken out and put back, by whom and into
+                                        which device, the last first
   dcimsum spares delete NAME [--room ROOM]
                                         stop keeping a part
 
@@ -395,7 +398,7 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 	what := "list"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
-		case "list", "add", "set", "take", "put", "delete":
+		case "list", "add", "set", "take", "put", "moves", "delete":
 			what, args = args[0], args[1:]
 		}
 	}
@@ -512,6 +515,17 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 			fmt.Fprintf(stdout, "Fewer than the %d to keep.\n", out.Minimum)
 		}
 		return nil
+	case "moves":
+		device := fs.String("device", "", "only parts that went into or came out of this device")
+		asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
+		names, err := parseFlags(fs, args)
+		if err != nil {
+			return err
+		}
+		if len(names) > 1 {
+			return errors.New("name one part, or none for all of them")
+		}
+		return spareMoves(stdout, stderr, names, *roomName, *device, *asJSON)
 	case "delete":
 		names, err := parseFlags(fs, args)
 		if err != nil {
@@ -534,6 +548,72 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "%s is no longer kept in %s.\n", visible(p.Name), visible(p.RoomName))
 		return nil
 	}
+	return nil
+}
+
+// spareMoves prints when parts were taken out and put back: of one part, of one device, or all.
+func spareMoves(stdout, stderr io.Writer, names []string, roomName, device string, asJSON bool) error {
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	q := url.Values{"limit": {"500"}}
+	if len(names) == 1 {
+		p, err := c.spareNamed(names[0], roomName)
+		if err != nil {
+			return err
+		}
+		q.Set("spare", strconv.FormatInt(p.ID, 10))
+	}
+	if device != "" {
+		devs, err := c.devicesNamed([]string{device})
+		if err != nil {
+			return err
+		}
+		q.Set("device", strconv.FormatInt(devs[0].ID, 10))
+	}
+	type move struct {
+		ID         int64  `json:"id"`
+		At         string `json:"at"`
+		Actor      string `json:"actor"`
+		Way        string `json:"way"`
+		Count      int64  `json:"count"`
+		Quantity   int64  `json:"quantity"`
+		Spare      string `json:"spare"`
+		RoomName   string `json:"room_name"`
+		DeviceName string `json:"device_name"`
+		Note       string `json:"note"`
+	}
+	var list []move
+	var raw []json.RawMessage
+	// To the first one: each page is what came before the last line of the one before it.
+	for {
+		some, items, err := listOf[move](c, "/spares/moves?"+q.Encode())
+		if err != nil {
+			return err
+		}
+		list, raw = append(list, some...), append(raw, items...)
+		if len(items) < 500 {
+			break
+		}
+		q.Set("before", strconv.FormatInt(some[len(some)-1].ID, 10))
+	}
+	if asJSON {
+		return printItems(stdout, raw)
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "WHEN\tWHO\tMOVE\tPART\tROOM\tDEVICE\tLEFT\tNOTE")
+	for _, m := range list {
+		way := "out"
+		if m.Way == "put" {
+			way = "in"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%d %s\t%s\t%s\t%s\t%d\t%s\n", when(m.At), visible(m.Actor), m.Count, way, visible(m.Spare), visible(m.RoomName), visible(m.DeviceName), m.Quantity, visible(m.Note))
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Fprintf(stderr, "%d %s\n", len(list), plural(len(list), "move"))
 	return nil
 }
 

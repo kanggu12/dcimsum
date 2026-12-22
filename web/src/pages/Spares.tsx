@@ -15,6 +15,7 @@ import { can } from "../components/Header";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
+import { SpareMoves } from "../components/SpareMoves";
 import { useT } from "../i18n";
 
 type Spare = S["Spare"];
@@ -38,6 +39,12 @@ export default function Spares({ me }: { me: S["Me"] }) {
     }
     setParams(next, { replace: true });
   };
+  // The list asked for by the menu or a link says what it is of: the field kept the old word over a
+  // list of everything.
+  useEffect(() => {
+    if (q !== typed) setText(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   useEffect(() => {
     if (typed !== q) update({ q: typed });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +59,16 @@ export default function Spares({ me }: { me: S["Me"] }) {
   const [editing, setEditing] = useState<Spare | null>(null);
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<{ spare: Spare; way: "take" | "put" } | null>(null);
+  // One part, as the search and a link name it: its sheet opens over the list, and who may not change
+  // it has the list of it alone.
+  const part = Number(get("part")) || 0;
+  const one = useQuery({ queryKey: ["spares", "one", part], queryFn: () => call(api.GET("/spares/{id}", { params: { path: { id: part } } })), enabled: part > 0, retry: false });
+  useEffect(() => {
+    if (!part || one.isFetching || (!one.data && !one.error)) return;
+    if (one.data && operator) setEditing(one.data);
+    update({ part: null, ...(one.data && !operator ? { q: one.data.name } : {}) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [part, one.isFetching, one.data, one.error]);
   const filtered = !!(room || low || q);
   // clear takes every filter away, the words typed too.
   const clear = () => {
@@ -223,7 +240,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
         </div>
       )}
       {(adding || editing) && <SpareForm spare={editing ?? undefined} room={room} rooms={rooms.data?.items ?? []} onClose={() => (setAdding(false), setEditing(null))} />}
-      {moving && <MoveDialog spare={moving.spare} way={moving.way} onClose={() => setMoving(null)} />}
+      {moving && <MoveDialog spare={items.find((p) => p.id === moving.spare.id) ?? moving.spare} way={moving.way} onClose={() => setMoving(null)} />}
     </>
   );
 }
@@ -323,6 +340,7 @@ function SpareForm({ spare, room, rooms, onClose }: { spare?: Spare; room: numbe
           {(id) => <textarea id={id} className="field" rows={2} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} aria-invalid={!!fe("description")} />}
         </Field>
       </FormSection>
+      {spare && <SpareMoves spare={spare.id} />}
       {deleting && spare && (
         <Confirm
           title={t("spares.delete.title", { name: spare.name })}
@@ -352,8 +370,11 @@ function MoveDialog({ spare, way, onClose }: { spare: Spare; way: "take" | "put"
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
-  const n = Math.trunc(Number(count));
-  const good = n >= 1 && n <= 10000 && (way === "put" || n <= spare.quantity);
+  // A part is whole: 2.7 was taken for 2, and two were gone from the shelf's count.
+  const n = Number(count);
+  const whole = count.trim() !== "" && Number.isInteger(n);
+  const most = way === "take" ? Math.min(spare.quantity, 10000) : 10000;
+  const good = whole && n >= 1 && n <= 10000 && (way === "put" || n <= spare.quantity);
   const save = async () => {
     setBusy(true);
     setErr(null);
@@ -367,6 +388,8 @@ function MoveDialog({ spare, way, onClose }: { spare: Spare; way: "take" | "put"
     } catch (e) {
       setErr(e);
       setBusy(false);
+      // Someone else took some meanwhile: how many there are now is what the refusal says.
+      void qc.invalidateQueries({ queryKey: ["spares"] });
     }
   };
   // Fewer kept than asked for, when someone took some meanwhile: said at the count.
@@ -396,7 +419,13 @@ function MoveDialog({ spare, way, onClose }: { spare: Spare; way: "take" | "put"
         <Field
           label={t("spares.field.count")}
           hint={way === "take" ? t("spares.field.count.kept", { n: spare.quantity }) : undefined}
-          error={notEnough || (way === "take" && n > spare.quantity) ? t("spares.error.not_enough", { n: spare.quantity }) : undefined}
+          error={
+            (whole && way === "take" && n > spare.quantity) || (notEnough && n > spare.quantity)
+              ? t("spares.error.not_enough", { n: spare.quantity })
+              : count.trim() !== "" && !good
+                ? t("spares.error.whole", { min: 1, max: Math.max(1, most) })
+                : undefined
+          }
         >
           {(id) => <input id={id} className="field mono" type="number" min={1} max={way === "take" ? spare.quantity : 10000} step={1} autoFocus value={count} onChange={(e) => setCount(e.target.value)} aria-invalid={!good} />}
         </Field>

@@ -1,12 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -550,4 +552,90 @@ func (s *Store) MoveSpare(ctx context.Context, tx *sql.Tx, id, by int64, deviceI
 		return &FieldError{Code: "too_many", Field: "count", Detail: fmt.Sprintf("there are %d of %s in %s, fewer than %d", p.Quantity, p.Name, p.RoomName, -by)}
 	}
 	return &FieldError{Code: "invalid", Field: "count", Detail: fmt.Sprintf("a room keeps at most %d of one part", maxSpares)}
+}
+
+// SpareMovesFilter narrows the moves of spare parts to those of one part, or into and out of one
+// device.
+type SpareMovesFilter struct {
+	SpareID, DeviceID int64
+	// Before is only those with an id below it, for the next page.
+	Before int64
+	Limit  int
+}
+
+// ListSpareMoves lists when parts were taken out and put back, the last first. They are read from the
+// audit log, which keeps how many, of or into which device and why with each: a table of their own
+// would say the same twice, and as long as the log is kept.
+func (s *Store) ListSpareMoves(ctx context.Context, q querier, f SpareMovesFilter) ([]model.SpareMoved, error) {
+	query := `SELECT a.id, a.at, a.actor, a.verb, a.entity_id, a.summary, ifnull(a.after, '{}'), ifnull(p.name, ''), ifnull(m.name, '')
+		FROM audit a LEFT JOIN spares p ON p.id = a.entity_id LEFT JOIN rooms m ON m.id = p.room_id
+		WHERE a.entity = 'spare' AND a.verb IN ('take', 'put')`
+	var args []any
+	if f.SpareID != 0 {
+		query, args = query+" AND a.entity_id = ?", append(args, f.SpareID)
+	}
+	if f.DeviceID != 0 {
+		// The entry is JSON of this program's own writing: the key, its number and the comma after it.
+		// Text in it cannot look so, as its quotes are escaped.
+		query, args = query+" AND a.after LIKE ?", append(args, `%"device_id":`+strconv.FormatInt(f.DeviceID, 10)+`,%`)
+	}
+	if f.Before != 0 {
+		query, args = query+" AND a.id < ?", append(args, f.Before)
+	}
+	rows, err := q.QueryContext(ctx, query+" ORDER BY a.id DESC LIMIT "+itoa(pageLimit(f.Limit, 100)), args...)
+	if err != nil {
+		return nil, err
+	}
+	out := []model.SpareMoved{}
+	for rows.Next() {
+		var v model.SpareMoved
+		var summary, after string
+		if err := rows.Scan(&v.ID, &v.At, &v.Actor, &v.Way, &v.SpareID, &summary, &after, &v.Spare, &v.RoomName); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		var said struct {
+			Count      int64  `json:"count"`
+			Quantity   int64  `json:"quantity"`
+			DeviceID   *int64 `json:"device_id"`
+			DeviceName string `json:"device_name"`
+			Note       string `json:"note"`
+			Part       string `json:"part"`
+			Room       string `json:"room"`
+		}
+		if err := json.Unmarshal([]byte(after), &said); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		v.Count, v.Quantity, v.DeviceID, v.DeviceName, v.Note = said.Count, said.Quantity, said.DeviceID, said.DeviceName, said.Note
+		// A part that was deleted is called as it was then.
+		if v.Spare == "" {
+			v.Spare, v.RoomName = cmp.Or(said.Part, summary), said.Room
+		}
+		out = append(out, v)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// A device is called as it is now, and one that was deleted as it was then, with no id to follow.
+	var ids []any
+	for _, v := range out {
+		if v.DeviceID != nil {
+			ids = append(ids, *v.DeviceID)
+		}
+	}
+	names, err := namesBy(ctx, q, "SELECT id, name FROM devices WHERE id IN ("+marks(len(ids))+")", ids...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if d := out[i].DeviceID; d != nil {
+			if name, ok := names[*d]; ok {
+				out[i].DeviceName = name
+			} else {
+				out[i].DeviceID = nil
+			}
+		}
+	}
+	return out, nil
 }

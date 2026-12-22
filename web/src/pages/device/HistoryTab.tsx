@@ -8,6 +8,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { Older, useMoveWords, useSpareMoves } from "../../components/SpareMoves";
 import { formatTime, useT } from "../../i18n";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { olderThan, shownOf } from "../../lib/pages";
@@ -22,6 +23,7 @@ export function HistoryTab() {
     <div className="panel">
       <Changes />
       <Runs />
+      <Parts />
       {operator && <Edits />}
     </div>
   );
@@ -424,6 +426,51 @@ export function diff(before: unknown, after: unknown): { field: string; was: unk
     out.push({ field: f, was: n ? b[n] || b[f] : b[f], now: n ? a[n] || a[f] : a[f] });
   }
   return out;
+}
+
+// Parts are the spare parts that went into the device or came out of it. A device that had none has no
+// such section.
+function Parts() {
+  const ctx = useT();
+  const { t } = ctx;
+  const { device: d } = useDevice();
+  const moves = useSpareMoves({ device: d.id }, 20);
+  const words = useMoveWords();
+  if (moves.items.length === 0) return null;
+  return (
+    <Section title={t("nav.spares")}>
+      <div className="-mx-2.5 overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              <th className="w-[150px]">{t("detail.history.when")}</th>
+              <th>{t("spares.move.part")}</th>
+              <th>{t("detail.history.did")}</th>
+              <th className="hidden sm:table-cell">{t("detail.history.who")}</th>
+              <th className="hidden md:table-cell">{t("spares.field.note")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {moves.items.map((m) => (
+              <tr key={m.id}>
+                <td className="!h-auto py-2 align-top tabular-nums">{formatTime(ctx, m.at, "long")}</td>
+                <td className="!h-auto py-2 align-top !whitespace-normal">
+                  <Link to={`/spares?part=${m.spare_id}`} className="font-medium hover:underline">
+                    {m.spare}
+                  </Link>
+                  {m.note && <div className="text-xs text-ink-2 md:hidden">{m.note}</div>}
+                </td>
+                <td className="!h-auto py-2 align-top">{words(m)}</td>
+                <td className="hidden !h-auto py-2 align-top sm:table-cell">{m.actor}</td>
+                <td className="hidden !h-auto py-2 align-top !whitespace-normal text-ink-2 md:table-cell">{m.note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Older moves={moves} />
+    </Section>
+  );
 }
 
 // Edits are the audit log entries of this device.

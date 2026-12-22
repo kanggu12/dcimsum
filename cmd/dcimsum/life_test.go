@@ -89,6 +89,12 @@ func TestLifeCommands(t *testing.T) {
 	}
 	refused("fewer than 9", "spares", "take", "Power supply 1600 W", "--count", "9")
 	ok("spares", "put", "Power supply 1600 W", "--count", "2")
+	if out := ok("spares", "moves", "--device", "cn002"); !strings.Contains(out, "1 out") || !strings.Contains(out, "PSU 1 failed") || strings.Contains(out, "2 in") {
+		t.Errorf("what went into cn002:\n%s", out)
+	}
+	if out := ok("spares", "moves", "Power supply 1600 W", "--room", "Hall A"); !strings.Contains(out, "2 in") || !strings.Contains(out, "cn002") {
+		t.Errorf("the moves of the part:\n%s", out)
+	}
 	ok("spares", "add", "Rail kit", "--room", "Hall B", "--quantity", "2", "--minimum", "1", "--where", "Cage 3")
 	ok("spares", "set", "Rail kit", "--quantity", "0")
 	if out := ok("spares", "list", "rail", "--low"); !strings.Contains(out, "Rail kit") {

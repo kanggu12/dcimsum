@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -97,6 +98,21 @@ func (s *Server) registerLife(api huma.API) {
 		read:    viewer, write: operator, del: operator,
 	}).register(s, api)
 
+	type SpareMovesInput struct {
+		Spare  int64 `query:"spare" minimum:"0" doc:"Only of this part."`
+		Device int64 `query:"device" minimum:"0" doc:"Only into or out of this device."`
+		Before int64 `query:"before" minimum:"0" doc:"Only those with an id below this, for the next page."`
+		Limit  int   `query:"limit" minimum:"1" maximum:"500" default:"50"`
+	}
+	sm := op("listSpareMoves", http.MethodGet, "/spares/moves", viewer, "When spare parts were taken out and put back, by whom, how many and into which device, the last first", "Spare parts")
+	// A viewer reads them too, as who did a step of a work order or marked a rack is no secret either:
+	// the log itself, with everything everyone changed, is an operator's.
+	sm.Description += " They are read from the audit log, and go back as far as it is kept."
+	huma.Register(api, sm, func(ctx context.Context, in *SpareMovesInput) (*List[model.SpareMoved], error) {
+		v, err := s.store.ListSpareMoves(ctx, s.store.Read(), store.SpareMovesFilter{SpareID: in.Spare, DeviceID: in.Device, Before: in.Before, Limit: in.Limit})
+		return listOf(s, ctx, v, err)
+	})
+
 	// Taking out and putting in count from what is there when the step is saved, and not from what
 	// a page showed: no If-Match, as two people who each take one have taken two.
 	move := func(id, path, summary string, sign int64) {
@@ -116,15 +132,19 @@ func (s *Server) registerLife(api huma.API) {
 					}
 					// The entry says how many, to or from which device and why, beside the count
 					// before and after: the history of a part is its entries.
-					after := map[string]any{"quantity": out.Quantity, "count": in.Body.Count, "note": in.Body.Note}
+					after := map[string]any{"quantity": out.Quantity, "count": in.Body.Count, "note": in.Body.Note, "part": out.Name, "room": out.RoomName}
+					// The line of the log says the same in short: it named the part alone, and how many went
+					// where took opening it.
+					said := strconv.FormatInt(in.Body.Count, 10) + " × " + out.Name + " (" + out.RoomName + ")"
 					if in.Body.DeviceID != nil {
 						d, err := s.store.GetStoredDevice(ctx, tx, *in.Body.DeviceID)
 						if err != nil {
 							return nil, err
 						}
 						after["device_id"], after["device_name"] = d.ID, d.Name
+						said += map[int64]string{-1: " → ", 1: " ← "}[sign] + d.Name
 					}
-					return &edit{Action: path, Entity: "spare", ID: in.ID, Summary: out.Name + " (" + out.RoomName + ")",
+					return &edit{Action: path, Entity: "spare", ID: in.ID, Summary: said,
 						Before: map[string]any{"quantity": before.Quantity}, After: after}, nil
 				})
 				if err != nil {

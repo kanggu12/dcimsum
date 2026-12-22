@@ -188,7 +188,7 @@ Rooms and racks:
   dcimsum set-model MODEL [--maker M] [--end-of-sale DAY] [--end-of-support DAY]
                                         keep when a model is sold and supported until, for all its
                                         devices at once; none takes a day away
-  dcimsum spares list | add | set | take | put | delete
+  dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
   dcimsum pdu NAME [--json]             what is plugged into a PDU, against its rating and what it

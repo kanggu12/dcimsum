@@ -92,8 +92,9 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 export const affects: Record<string, string[]> = {
   device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders"],
   // A label says the names and places of what it is stuck on.
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "work-orders", "rack-check", "rack-checks"],
-  room: ["rooms", "room", "racks", "overview", "photos", "compare", "labels"],
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain"],
+  // The spare parts are listed under the rooms that keep them.
+  room: ["rooms", "room", "racks", "overview", "photos", "compare", "labels", "spares"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],
