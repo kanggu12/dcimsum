@@ -5,6 +5,84 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.3.0] - 2026-12-22
+
+The power from the UPS to each plug, cooling units and leaks, patch panels and labels, warranties and spare parts, work
+at the racks planned in steps, racks checked from a phone, the screen of a BMC in the browser, power through PDU
+outlets, cluster nodes taken out of work before a power order, and openDCIM to import from.
+
+### Added
+
+- The power chain: the UPSes and utility feeds, the panels they feed, the circuits of each panel and the circuit each PDU
+  is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget, and
+  what goes dark or loses its second feed when a source, a panel, a circuit or a PDU fails. A device whose power cables
+  all go through one part, and a part that would be over its rating if the other side failed, are issues.
+- UPSes and cooling units as kinds of device, read over SNMP (UPS-MIB and APC InRow), and leak detectors read over
+  Redfish. An object of the floor plan tied to one shows what it reads, in 2D, in 3D and in its side panel, and the Power
+  page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery, a UPS battery low and a
+  cooling unit's alarm are issues and alerts.
+- Warranties and support: a device's purchase day, the last day of its warranty and its support contract, and a model's
+  end of sale and end of support, entered once for the model. A warranty that ends within 90 days (the setting
+  `health.warranty_days`) and a model out of support are issues. The device list filters and sorts by both days, and
+  shows the warranties that end in each month of the coming year, each month a link to its devices (`warranty_month`).
+- Spare parts on their own page: what each room keeps, put in and taken out, with the parts below their minimum marked.
+- Patch panels with paired ports: front port N is wired to rear port N, written F3 and R3, and a cable plugs into either.
+  A cable is followed from a device's port through the panels to the port at its far end, on the device's network tab,
+  the cables page and the cable map, with the API, `dcimsum trace` and the MCP tool `follow_cable`. A way that stops at a
+  panel or comes back on itself says so. LLDP is held against the device at the far end, so a cable through a panel is
+  no longer drift.
+- Labels to print for cables (one for each end, with both ends' rack, unit, device and port), racks and devices, with a
+  QR code of the page if wanted, in the usual sizes or any size in millimeters, one to a page or on A4 sheets, from the
+  Labels page, the API and `dcimsum labels`.
+- Work orders: a move, an install or a removal planned in steps (move a device, install a new one, remove one, connect
+  or disconnect a cable, a note), with an assignee, a time and a link to the ticket. Each step changes the records when
+  it is marked done, with an entry in the audit log, and first says what changed since it was planned. A device a step
+  installs with an address, or moves to where another credential fits it, waits for an admin to confirm how it is
+  reached, whoever marks the step done. A move or a connection marked done by mistake is taken back from its toast or
+  the step's menu while the records are as it left them, also with `dcimsum work undo` and the MCP tool
+  `undo_work_step`; an install or a disconnection asks first, naming the change. The racks are drawn as the work will
+  leave them, a move step draws its rack to pick the units from, and a phone goes through the steps one at a time. Work
+  orders with a time are in the calendar feed.
+- Rack checks: a rack opened on a phone from its QR code is checked from the top unit down, each device marked as
+  recorded, missing or different, with the serial on its label, a note and a photo, and a device that is not on record
+  added. Two people can check one rack together. What was found goes to the drift page, where the serial is taken into
+  the record, the device found is added, or it is left as it is. A check ended early leaves the devices nobody looked at
+  unmarked and counts as partial. The racks say when each was last fully checked, and a rack with devices that was not
+  checked within the days of the setting `health.rack_check_days` is a warning of the rack (off by default).
+- Power through PDU outlets: a device without a BMC is turned on, off and off and on again through the outlets its power
+  cables go to, over SNMP with a write credential of its own (APC rPDU2 and the older rPDU, Raritan PDU2), with the same
+  dialog, roles, audit log and confirmation as orders to a BMC. Every PDU of the device is reached and read before any
+  outlet is switched, an order is refused while another device's cable is in one of its outlets, and each outlet is
+  read back before the order is done. A PDU's page turns one outlet on or off, with the cluster nodes, the drain and
+  the other power cables of the device on it.
+- Before a server is shut down, turned off or restarted, the power dialog shows what its Slurm and Kubernetes clusters
+  run on it. Where a cluster allows it and the order asks for it, as the power dialog does by default, dcimsum drains or
+  cordons the node first, waits until it is empty, and puts it back into work once the server was seen to start again,
+  or at once when nothing was switched. It uncordons only a node it cordoned itself. Every step is in the job and the
+  audit log.
+- A device's screen in the browser: dcimsum signs in to the BMC's KVM (plain VNC, or OpenBMC's KVM) through the same
+  access path, roles, audit log and idle limit as the other consoles. `dcimsum screen NAME` passes it to a VNC viewer on
+  your own machine, with a password that holds for that run.
+- Import from openDCIM 26.01: data centers, zones, cabinets, devices with their slots and warranties, network and power
+  connections, power panels with the circuits their PDUs are on, and patch panels with their paired ports, from the
+  Import and export page, the API, `dcimsum opendcim` and MCP. The openDCIM is kept with its password or API key
+  encrypted, and what cannot be carried over is listed by its openDCIM name and id.
+- Patch panels with their paired ports come in from sheets, which have a column for them both ways, and from NetBox,
+  where a panel whose front ports each go to one rear port becomes one with as many pairs, and its cables take the F and
+  R names.
+- Commands, API operations and MCP tools for all of it: 90 tools now.
+
+### Changed
+
+- A new CA certificate for a cluster or a followed NetBox, or a change to whether NetBox's certificate is checked, asks
+  for its token or password again, as a new address does.
+
+### Upgrading
+
+- The first start of 0.3.0 brings the database from schema 4 to schema 9. A version before it does not open the database
+  after that, so make a [backup](https://github.com/kanggu12/dcimsum/blob/v0.3.0/docs/install.md#backup-and-restore)
+  first if you may want to go back.
+
 ## [0.2.1] - 2026-12-21
 
 A fix release: moves taken back by the keys on a rack's page, an IPMI console that could stand still, the audit log on
