@@ -88,6 +88,12 @@ export default async function (t) {
     await page.goto(`${page.url().split("/spares")[0]}/`);
     await page.getByRole("link", { name: /Spare parts below minimum/ }).click();
     await t.check("life: the front page leads to the parts that run low", await waitFor(() => page.url().includes("/spares?low=1")), page.url());
+    // A list the filters leave empty is cleared from where it says so.
+    await page.locator("main input.field").first().fill("no such part");
+    const clear = page.getByRole("button", { name: "Clear filters" });
+    await t.check("life: a list the filters leave empty offers to clear them", await waitFor(() => clear.isVisible()));
+    await clear.click();
+    await t.check("life: clearing them brings every part back", await waitFor(async () => (await page.locator("table tbody tr", { hasText: "Power supply 1600 W" }).count()) === 1 && !page.url().includes("low=") && !page.url().includes("q=")), page.url());
   });
 
   await t.step("a viewer reads the parts and changes none", async () => {

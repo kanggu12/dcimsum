@@ -53,6 +53,11 @@ export default function Spares({ me }: { me: S["Me"] }) {
   const [adding, setAdding] = useState(false);
   const [moving, setMoving] = useState<{ spare: Spare; way: "take" | "put" } | null>(null);
   const filtered = !!(room || low || q);
+  // clear takes every filter away, the words typed too.
+  const clear = () => {
+    setText("");
+    update({ room: null, low: null, q: null });
+  };
   const manyRooms = (rooms.data?.items.length ?? 0) > 1;
   // The parts by room, in the order the server sends them: by room, then by name.
   const byRoom = useMemo(() => {
@@ -149,8 +154,9 @@ export default function Spares({ me }: { me: S["Me"] }) {
                         onKeyDown={operator ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(p) : undefined}
                       >
                         {/* On a narrow window the maker and the number go under the name, and the
-                            row grows to hold the two lines; on a wide one each has its column. */}
-                        <td className="max-md:py-2">
+                            row grows to hold the two lines; on a wide one each has its column. The
+                            lines wrap: held on one, they pushed the buttons past the phone's edge. */}
+                        <td className="whitespace-normal max-md:py-2">
                           <span className="block font-medium break-words">{p.name}</span>
                           {(p.manufacturer || p.part_number) && (
                             <span className="block text-xs text-ink-3 md:hidden">
@@ -167,7 +173,9 @@ export default function Spares({ me }: { me: S["Me"] }) {
                             {p.low && <span className="dot dot-warn" />}
                             {p.quantity}
                           </span>
-                          {p.low && <span className="block text-xs text-warn sm:hidden">{t("spares.low", { n: p.minimum ?? 0 })}</span>}
+                          {/* On two lines where the column has no room: held on one, "fewer than 4" widened it
+                              and pushed Put back past the phone's edge. */}
+                          {p.low && <span className="block text-xs whitespace-normal text-warn sm:hidden">{t("spares.low", { n: p.minimum ?? 0 })}</span>}
                         </td>
                         <td className="num mono hidden text-ink-2 sm:table-cell">{p.minimum || <span className="text-ink-3">-</span>}</td>
                         <td className="hidden break-words text-ink-2 lg:table-cell">{p.location}</td>
@@ -175,10 +183,10 @@ export default function Spares({ me }: { me: S["Me"] }) {
                           <td onClick={(e) => e.stopPropagation()}>
                             {/* At least 10 px between the two buttons' edges; on a phone each is its sign alone. */}
                             <span className="flex justify-end gap-2.5">
-                              <button className="btn btn-sm btn-icon-phone whitespace-nowrap" disabled={p.quantity === 0} onClick={() => setMoving({ spare: p, way: "take" })} aria-label={t("spares.take")}>
+                              <button className="btn btn-sm btn-icon-phone whitespace-nowrap" disabled={p.quantity === 0} onClick={() => setMoving({ spare: p, way: "take" })} aria-label={t("spares.take_of", { name: p.name })}>
                                 <Minus size={14} /> <span className="max-sm:hidden">{t("spares.take")}</span>
                               </button>
-                              <button className="btn btn-sm btn-icon-phone whitespace-nowrap" onClick={() => setMoving({ spare: p, way: "put" })} aria-label={t("spares.put")}>
+                              <button className="btn btn-sm btn-icon-phone whitespace-nowrap" onClick={() => setMoving({ spare: p, way: "put" })} aria-label={t("spares.put_of", { name: p.name })}>
                                 <Plus size={14} /> <span className="max-sm:hidden">{t("spares.put")}</span>
                               </button>
                             </span>
@@ -194,11 +202,17 @@ export default function Spares({ me }: { me: S["Me"] }) {
               <Empty
                 title={filtered ? t("spares.none_match") : t("spares.none")}
                 action={
-                  !filtered &&
-                  operator && (
-                    <button className="btn btn-primary" onClick={() => setAdding(true)}>
-                      <Plus size={14} /> {t("spares.add")}
+                  // A list the filters left empty is cleared from here, as the other lists are.
+                  filtered ? (
+                    <button className="btn" onClick={clear}>
+                      {t("devices.clear_filters")}
                     </button>
+                  ) : (
+                    operator && (
+                      <button className="btn btn-primary" onClick={() => setAdding(true)}>
+                        <Plus size={14} /> {t("spares.add")}
+                      </button>
+                    )
                   )
                 }
               />

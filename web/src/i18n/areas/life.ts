@@ -91,6 +91,9 @@ export default {
     "audit.action.take": "Took out",
     "audit.action.put": "Put back",
     "settings.key.health.warranty_days": "Warranty expiry notice",
+    "spares.take_of": "Take out {name}",
+    "spares.put_of": "Put back {name}",
+    "life.chart.within": "within {days} days",
   },
   ko: {
     "nav.spares": "예비 부품",
@@ -179,5 +182,8 @@ export default {
     "audit.action.take": "꺼냄",
     "audit.action.put": "넣음",
     "settings.key.health.warranty_days": "보증 만료 알림 시점",
+    "spares.take_of": "{name} 꺼내기",
+    "spares.put_of": "{name} 넣기",
+    "life.chart.within": "{days}일 이내",
   },
 };
