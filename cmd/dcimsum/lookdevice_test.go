@@ -33,7 +33,7 @@ func TestDeviceFacts(t *testing.T) {
 	answers := map[string]string{
 		"/api/v1/devices":         `{"items":[{"id":7,"name":"gpu-01"}],"total":1}`,
 		"/api/v1/devices/7":       `{"id":7,"name":"gpu-01","kind":"server","status":"active","room_name":"Hall A","rack_name":"A02","position_u":5,"height_u":2,"face":"front","host_ip":"192.0.2.7","ssh_port":2222,"access_path_name":"jump","tags":["a","b"]}`,
-		"/api/v1/devices/7/facts": `{"facts":[{"key":"memory.total_bytes","value":540000000000,"source":"ssh","observed_at":"2026-12-01T00:00:00Z"},{"key":"storage.disks","value":[{"name":"nvme0n1","size_bytes":1024,"odd":1},{"name":"sda\tb"}],"source":"ssh","observed_at":"2026-12-01T00:00:00Z"}],"drift":[{"kind":"identity","field":"serial","recorded":"A","observed":"B"}],"missing":[],"neighbors":[]}`,
+		"/api/v1/devices/7/facts": `{"facts":[{"key":"memory.total_bytes","value":540000000000,"source":"ssh","observed_at":"2026-12-01T00:00:00Z"},{"key":"storage.disks","value":[{"name":"nvme0n1","size_bytes":1024,"odd":1},{"name":"sda\tb"}],"source":"ssh","observed_at":"2026-12-01T00:00:00Z"},{"key":"cron.entries","value":[],"source":"ssh","observed_at":"2026-12-01T00:00:00Z"}],"drift":[{"kind":"identity","field":"serial","recorded":"A","observed":"B"}],"missing":[],"neighbors":[]}`,
 		"/api/v1/facts":           `{"items":[{"key":"memory.total_bytes","unit":"bytes"},{"key":"storage.disks","columns":[{"key":"name"},{"key":"size_bytes","unit":"bytes"},{"key":"serial"}]}],"total":2}`,
 	}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,7 +49,7 @@ func TestDeviceFacts(t *testing.T) {
 	t.Setenv("DCIMSUM_SERVER", s.URL)
 	t.Setenv("DCIMSUM_TOKEN", "dcs_made_up")
 
-	want(t, []string{"device", "gpu-01"}, "Hall A, A02 U5 (2U, front)", "192.0.2.7:2222 through jump", "a, b", "identity serial", "502.9 GiB", "2 rows", "storage.disks")
+	want(t, []string{"device", "gpu-01"}, "Hall A, A02 U5 (2U, front)", "192.0.2.7:2222 through jump", "a, b", "identity serial", "502.9 GiB", "2 rows", "storage.disks", "none\n")
 	out := want(t, []string{"device", "gpu-01", "--fact", "memory"}, "memory.total_bytes")
 	if strings.Contains(out, "storage") || strings.Contains(out, "RECORD") {
 		t.Errorf("--fact memory shows more than that:\n%s", out)

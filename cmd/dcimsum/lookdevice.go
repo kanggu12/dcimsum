@@ -269,9 +269,16 @@ func deviceCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	rows := make([][]string, 0, len(f.Facts))
 	for _, x := range f.Facts {
-		rows = append(rows, []string{x.Key, factText(x.Value, kinds[x.Key].Unit), x.Source, when(x.ObservedAt)})
+		value := factText(x.Value, kinds[x.Key].Unit)
+		// Looked for, and there are none: an empty cell read as a value that was not read.
+		if string(x.Value) == "[]" {
+			value = "none"
+		}
+		rows = append(rows, []string{x.Key, x.Source, when(x.ObservedAt), value})
 	}
-	if err := l.table([]string{"FACT", "VALUE", "FROM", "SEEN"}, rows); err != nil {
+	// The value last: a kernel's command line of 250 characters pushed what came after it out of every
+	// row's sight.
+	if err := l.table([]string{"FACT", "FROM", "SEEN", "VALUE"}, rows); err != nil {
 		return err
 	}
 	l.counted(len(rows), "fact", "facts")
