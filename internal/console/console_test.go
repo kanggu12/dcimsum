@@ -526,3 +526,159 @@ func TestClose(t *testing.T) {
 		t.Error("a console opened after the stop:", err)
 	}
 }
+
+// port is a serial port of the tests that can be opened again after its BMC was gone.
+type port struct {
+	*term
+	// again answers a try to open it once more.
+	again func() (collect.Terminal, error)
+	mu    sync.Mutex
+	// looked counts how often it was told to look whether its BMC is there.
+	looked int
+}
+
+func (p *port) Resume(context.Context) (collect.Terminal, error) { return p.again() }
+func (p *port) Check()                                           { p.mu.Lock(); p.looked++; p.mu.Unlock() }
+
+// openPort opens a serial port of the tests, with the pauses of a console that waits made short.
+func openPort(t *testing.T, w *world, p *port) *Session {
+	t.Helper()
+	w.every, w.refused = 10*time.Millisecond, 20*time.Millisecond
+	s, _, err := w.Open(context.Background(), Open{Info: Info{DeviceID: 1, Device: "n1", Kind: "serial", Shared: true, Cols: 80, Rows: 25}, By: ann,
+		Dial: func(context.Context) (collect.Terminal, string, error) { return p, "root", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// state reads until the view is told a state that is as wanted.
+func state(t *testing.T, v *View, want func(State) bool) {
+	t.Helper()
+	for {
+		n := next(t, v)
+		if n.Why != "" {
+			t.Fatalf("it ended: %s %s", n.Why, n.Detail)
+		}
+		if n.State != nil && want(*n.State) {
+			return
+		}
+	}
+}
+
+func TestWaitsForItsDevice(t *testing.T) {
+	w := newWorld(t)
+	second := &port{term: newTerm()}
+	back := make(chan struct{})
+	first := &port{term: newTerm(), again: func() (collect.Terminal, error) {
+		select {
+		case <-back:
+			return second, nil
+		default:
+			return nil, collect.Errorf(collect.Unreachable, "no answer")
+		}
+	}}
+	s := openPort(t, w, first)
+	a, _ := s.Look(ann)
+	first.say.Write([]byte("panic: out of memory"))
+	read(t, a, "memory")
+	first.say.CloseWithError(collect.Errorf(collect.Unreachable, "the BMC stopped answering"))
+	state(t, a, func(s State) bool { return s.Waiting })
+	if !s.Info().Waiting || !w.List(0)[0].Waiting {
+		t.Error("the list does not say that it waits")
+	}
+	// Nothing goes to a device that does not answer, now or when it does again.
+	if in, err := a.Type([]byte("rm -rf x\r")); in || err != nil {
+		t.Errorf("typed while it waits: %v, %v", in, err)
+	}
+	if err := a.Break(context.Background()); collect.ClassOf(err) != collect.Unreachable {
+		t.Errorf("a break while it waits: %v", err)
+	}
+	close(back)
+	state(t, a, func(s State) bool { return !s.Waiting })
+	second.say.Write([]byte("n1 login: "))
+	if got := read(t, a, "login: "); !strings.Contains(got, "[the BMC stopped answering; open again after ") {
+		t.Errorf("no line between the two: %q", got)
+	}
+	if in, _ := a.Type([]byte("root\r")); !in || second.typed() != "root\r" || first.typed() != "" {
+		t.Errorf("typed %q into the new one and %q into the old one", second.typed(), first.typed())
+	}
+	// Whoever comes now sees what was there before it was gone.
+	b, _ := s.Look(bob)
+	if got := read(t, b, "login: "); !strings.HasPrefix(got, "panic: out of memory") {
+		t.Errorf("what was printed before is gone: %q", got)
+	}
+	if first.shut == 0 {
+		t.Error("the terminal that broke is not closed")
+	}
+	if n := w.ended(); len(n) != 0 {
+		t.Errorf("it ended: %v", n)
+	}
+}
+
+func TestGivesUpWaiting(t *testing.T) {
+	refusal := func(class string) func() (collect.Terminal, error) {
+		return func() (collect.Terminal, error) { return nil, collect.Errorf(class, "no") }
+	}
+	for _, c := range []struct {
+		class string
+		waits time.Duration
+		why   string
+		tries int
+	}{
+		// Somebody else has the port by then, and keeps it.
+		{collect.InUse, time.Minute, Taken, 1},
+		// A BMC that has just started may not know its accounts yet; one that locks them counts.
+		{collect.AuthFailed, time.Minute, Refused, 2},
+		{collect.Unreachable, 50 * time.Millisecond, Lost, 0},
+		{collect.Busy, 50 * time.Millisecond, Lost, 0},
+	} {
+		w := newWorld(t)
+		w.waits = c.waits
+		tries := 0
+		p := &port{term: newTerm()}
+		no := refusal(c.class)
+		p.again = func() (collect.Terminal, error) { tries++; return no() }
+		s := openPort(t, w, p)
+		a, _ := s.Look(ann)
+		p.say.CloseWithError(collect.Errorf(collect.Unreachable, "the BMC stopped answering"))
+		for {
+			if n := next(t, a); n.Why != "" {
+				if n.Why != c.why || c.tries > 0 && tries != c.tries {
+					t.Errorf("%s: it ended with %s after %d tries, not %s", c.class, n.Why, tries, c.why)
+				}
+				break
+			}
+		}
+	}
+	// One that is ended while it waits goes at once.
+	w := newWorld(t)
+	p := &port{term: newTerm(), again: refusal(collect.Unreachable)}
+	s := openPort(t, w, p)
+	a, _ := s.Look(ann)
+	p.say.CloseWithError(collect.Errorf(collect.Unreachable, "the BMC stopped answering"))
+	state(t, a, func(s State) bool { return s.Waiting })
+	s.End(ByPerson, "bob")
+	for {
+		if n := next(t, a); n.Why != "" {
+			if n.Why != ByPerson || n.Detail != "bob" {
+				t.Errorf("it ended with %s %s", n.Why, n.Detail)
+			}
+			break
+		}
+	}
+}
+
+// The one console of a serial port, given to somebody who asks for it, is told to look whether its
+// BMC is still there.
+func TestLooksBeforeItIsGiven(t *testing.T) {
+	w := newWorld(t)
+	p := &port{term: newTerm(), again: func() (collect.Terminal, error) { return nil, collect.Errorf(collect.Unreachable, "no") }}
+	s := openPort(t, w, p)
+	if s2, _, found := w.open(bob, "serial", 1, true); s2 != s || !found {
+		t.Fatal("the port has a second console")
+	}
+	if p.looked != 1 {
+		t.Errorf("it was told to look %d times", p.looked)
+	}
+}

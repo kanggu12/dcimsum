@@ -49,6 +49,7 @@ const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
 const Labels = later<Mine>(() => import("./pages/Labels"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
+const Consoles = later<Mine>(() => import("./pages/Consoles"));
 const Access = later<Mine>(() => import("./pages/Access"));
 const Audit = later<Mine>(() => import("./pages/Audit"));
 const Alerts = later<Mine>(() => import("./pages/Alerts"));
@@ -75,6 +76,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   spares: Spares,
   labels: Labels,
   jobs: Jobs,
+  consoles: Consoles,
   access: Access,
   audit: Audit,
   alerts: Alerts,
@@ -283,6 +285,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/labels" element={<Labels me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />
               <Route path="/jobs/:id" element={<Jobs me={me} />} />
+              {me.can_console && <Route path="/consoles" element={<Consoles me={me} />} />}
               {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
               {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
               {can(me, "admin") && <Route path="/alerts/*" element={<Alerts me={me} />} />}

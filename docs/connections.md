@@ -10,6 +10,7 @@ read is in [Reading your machines](collection.md), and people who sign in with a
 - [Clusters](#clusters)
 - [Following a NetBox](#following-a-netbox)
 - [Importing from openDCIM](#importing-from-opendcim)
+- [The serial port behind a jump host](#the-serial-port-behind-a-jump-host)
 - [Graphical consoles](#graphical-consoles)
 - [Switching PDU outlets](#switching-pdu-outlets)
 - [MCP clients](#mcp-clients)
@@ -328,14 +329,33 @@ reason; with any such object nothing is stored, unless `--skip-problems` leaves 
 is here to what openDCIM has, and `--create-missing` makes the sites, rooms, racks and roles that things name and that
 neither openDCIM nor dcimsum has. Every import is in the audit log under the openDCIM's name.
 
+## The serial port behind a jump host
+
+IPMI's Serial over LAN is UDP, which no SSH host passes on. A BMC that has an access path is therefore asked for the
+serial port over SSH, on its own command line, with the device's BMC credential. Elsewhere that way can be picked in the
+console's menu, with `--over ssh` of `dcimsum console --serial`, or `way` of the API.
+
+| BMC | How its serial port is opened | How it is left |
+|:---|:---|:---|
+| Dell iDRAC | SSH on port 22, then `console com2` | Enter, Esc, T |
+| HPE iLO 5 | SSH on port 22, then `start /system1/oemHPE_vsp1` | Esc, ( |
+| Lenovo XClarity Controller | SSH on port 22, then `console 1` | Esc, ( |
+| OpenBMC | SSH on port 2200, which is the serial port | the connection is closed |
+
+This was written to the makers' guides and tried against pretend BMCs, not on real ones. The maker is told from what
+the BMC and the machine said when they were collected, or else from the manufacturer on record. For other makers the
+BMC's command line opens, and the order for the port can be typed there. dcimsum sends the keys that leave the port when
+the console ends. SSH has to be turned on in the BMC, at the port in the table.
+
 ## Graphical consoles
 
 A device's graphical console is the KVM of its BMC. The dcimsum server connects to it, through the BMC's access path
 when it has one, signs in, and passes the screen on to the page; the browser never reaches the BMC. It speaks two ways:
 
-- VNC, on TCP port 5900 of the BMC address unless an admin gives another port. It signs in with the password of the
-  device's BMC credential, or with a VNC password typed when it is opened, which is used once and not kept. VNC keeps
-  the first eight characters of a password.
+- VNC, on TCP port 5900 of the BMC address, or 5901 for an iDRAC, unless an admin gives another port. It signs in with
+  the password of the device's BMC credential, or with a VNC password typed when it is opened, which is used once and not
+  kept. VNC keeps the first eight characters of a password. An iDRAC has nothing at the port until its VNC server is
+  turned on, under Configuration, Virtual Console, where it also gets a password of its own.
 - OpenBMC's KVM, a WebSocket at `/kvm/0` of the BMC's HTTPS server on the port of the BMC address, signed in to with
   the device's BMC credential. The certificate is checked as for Redfish. Another port is taken only where dcimsum
   trusts that port's certificate already, as the account goes with the request.
@@ -343,7 +363,7 @@ when it has one, signs in, and passes the screen on to the page; the browser nev
 The setting `console.role` says who may open one, as for the other consoles. One ends when its page closes, after
 `console.idle_min` minutes without a key or a move of the pointer, and when its opener's role no longer allows consoles.
 A person has at most 4 open, the server 32. Where a BMC's Redfish says that it has a graphical console, the device page
-also links to the BMC's own console page.
+also links to the BMC's own console page, unless the BMC is behind an access path: a browser does not go through one.
 
 ## Switching PDU outlets
 

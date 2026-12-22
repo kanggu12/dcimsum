@@ -166,8 +166,10 @@ export function useGive() {
 // PowerMenu is the button and its menu. For one device it says what is going on instead while an
 // order is; for several it leaves out those with neither a BMC nor an outlet on record. Devices
 // without a BMC are offered what outlets do. iconClass is for a row of buttons that has no room for
-// signs on a phone, bare for one that has no room for words.
-export function PowerMenu({ devices, onDone, className, iconClass, bare }: { devices: S["Device"][]; onDone?: () => void; className?: string; iconClass?: string; bare?: "phone" }) {
+// signs on a phone, bare for one that has no room for words. home is where the keyboard goes when the
+// menu or the window after it closes, in the place of the button, which is turned off while an order is
+// carried out.
+export function PowerMenu({ devices, onDone, className, iconClass, bare, home }: { devices: S["Device"][]; onDone?: () => void; className?: string; iconClass?: string; bare?: "phone"; home?: () => void }) {
   const { t } = useT();
   const [asking, setAsking] = useState<Action | null>(null);
   const { what } = useOrderWords();
@@ -190,6 +192,7 @@ export function PowerMenu({ devices, onDone, className, iconClass, bare }: { dev
         className={className}
         iconClass={iconClass}
         bare={bare}
+        home={home}
         disabled={!!open || able.length === 0}
         title={open ? what(open) : able.length === 0 ? t("power.no_way") : undefined}
         actions={menu

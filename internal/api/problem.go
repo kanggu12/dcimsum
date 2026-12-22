@@ -36,6 +36,8 @@ type Problem struct {
 	// Class says why a device was not reached or did not let dcimsum in, as the error class of a
 	// collection run does, with a console_failed.
 	Class string `json:"class,omitempty" doc:"With console_failed: why, as the error_class of a collection run."`
+	// By is who has the serial port, with a console_busy.
+	By string `json:"by,omitempty" doc:"With console_busy: the address of the program that has the serial port, when the BMC says it."`
 	// Server is the one that does what was asked for, or has it, with a leader_unreachable or a
 	// server_away.
 	Server *ProblemServer `json:"server,omitempty" doc:"With leader_unreachable: the server that does this, which the one that was asked cannot connect to. With server_away: the server that has this and does not answer."`

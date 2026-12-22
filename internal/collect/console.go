@@ -2,6 +2,7 @@ package collect
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"strings"
@@ -31,6 +32,17 @@ type Terminal interface {
 	Break(ctx context.Context) error
 }
 
+// Resumer is a Terminal that ends when the other side stops answering, with the class Unreachable,
+// and can then be opened again: what is behind it goes on by itself, as a machine does behind its
+// serial port. Resume tries once. Busy says that the port may still be held for the terminal that
+// broke, and InUse that somebody else has it by now, who keeps it.
+type Resumer interface {
+	Resume(ctx context.Context) (Terminal, error)
+}
+
+// Checker is a Terminal that can be told to find out now whether the other side is still there.
+type Checker interface{ Check() }
+
 // Size is a terminal's, in characters.
 type Size struct{ Cols, Rows int }
 
@@ -59,8 +71,11 @@ type ConsoleAsk struct {
 	Device int64
 	Kind   string
 	Size   Size
-	// Force takes a serial port from the program that has it.
+	// Force takes a serial port from the program that has it, over IPMI.
 	Force bool
+	// Way is how a serial port is reached, SerialIPMI or SerialSSH; empty takes the one that goes
+	// (SerialWay).
+	Way string
 	// Account signs in with a name and password of the person's own in the place of the device's
 	// credential. It is used for this one sign-in and not kept.
 	Account *Auth
@@ -73,6 +88,7 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 	var d *model.Device
 	var ssh *sshTarget
 	var bmc *bmcTarget
+	var makers []string
 	var reach error
 	err = m.atOnce(ctx, func(q store.Querier) (err error) {
 		if d, err = m.store.GetDevice(ctx, q, ask.Device); err != nil {
@@ -85,8 +101,9 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 			ssh, reach = m.resolveSSHAs(ctx, q, d, ask.Account)
 		} else {
 			bmc, reach = m.resolveBMCAs(ctx, q, d, ask.Account)
+			makers, err = bmcMakers(ctx, m.store, q, d)
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) {
@@ -127,6 +144,7 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 	if m.isPaused(d.ID, credential, hops) {
 		return nil, "", Errorf(Paused, "%s refused the credential %d times in a row; collect from it once the credential is right", d.Name, AuthStrikes)
 	}
+	overSSH := ask.Kind == ConsoleSerial && SerialWay(d, ask.Way) == SerialSSH
 	// Opening has the time a collection run has; the console itself lasts as long as it is used.
 	ctx, cancel := m.budget(ctx)
 	defer cancel()
@@ -135,6 +153,10 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 		case ConsoleSSH:
 			t, err = m.shell(ctx, ssh.target, ask.Size, false)
 		case ConsoleSerial:
+			if overSSH {
+				t, err = m.serialShell(ctx, bmc, makers, ask.Size)
+				break
+			}
 			so, ok := m.bmc.(SerialOpener)
 			if !ok {
 				return Errorf(Unsupported, "this server cannot open serial consoles")
@@ -142,7 +164,7 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 			t, err = so.Serial(ctx, bmc.target, ask.Force)
 		case ConsoleBMC:
 			var at *SSHTarget
-			if at, err = m.bmcShell(bmc); err == nil {
+			if at, err = m.bmcShell(bmc, sshPort); err == nil {
 				t, err = m.shell(ctx, *at, ask.Size, true)
 			}
 		default:
@@ -152,7 +174,7 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 	})
 	// The BMC's command line is asked over SSH for the account that Redfish or IPMI uses. Many BMCs have
 	// no SSH for it, and that says nothing about the credential, which collection would stop using.
-	if ask.Account == nil && ask.Kind != ConsoleBMC {
+	if ask.Account == nil && ask.Kind != ConsoleBMC && !overSSH {
 		m.countAuth(d.ID, err, err == nil, credential, hops)
 	} else if len(hops) > 0 {
 		// A refusal may be a jump host's, which has a credential of dcimsum's.
@@ -176,8 +198,43 @@ func (m *Manager) shell(ctx context.Context, t SSHTarget, size Size, old bool) (
 	return sh.Shell(ctx, t, m.keys, size, old)
 }
 
-// bmcShell is the SSH side of a BMC: its host on port 22, with the account its other side has.
-func (m *Manager) bmcShell(t *bmcTarget) (*SSHTarget, error) {
+// sshPort is where a BMC has its command line. Nothing in the record says another.
+const sshPort = 22
+
+// bmcMakers are the names of who made a BMC, the nearest first: what it said of itself when it was
+// read, what the machine did, and what is on record.
+func bmcMakers(ctx context.Context, st *store.Store, q store.Querier, d *model.Device) ([]string, error) {
+	facts, err := st.ListFacts(ctx, q, d.ID)
+	if err != nil {
+		return nil, err
+	}
+	said := func(key string) (v string) {
+		for _, f := range facts {
+			if f.Key == key {
+				// Not a text, it says nothing.
+				_ = json.Unmarshal(f.Value, &v)
+			}
+		}
+		return v
+	}
+	return []string{said("bmc.vendor"), said("bmc.system.manufacturer"), said("system.manufacturer"), d.RecordedManufacturer}, nil
+}
+
+// serialShell opens a machine's serial port with the command line of its BMC.
+func (m *Manager) serialShell(ctx context.Context, bmc *bmcTarget, makers []string, size Size) (Terminal, error) {
+	order, ok := serialOrderOf(makers...)
+	if !ok {
+		return nil, Errorf(SerialUnknown, "dcimsum does not know how this BMC opens the serial port over SSH; it knows iDRAC, iLO, XClarity and OpenBMC")
+	}
+	at, err := m.bmcShell(bmc, order.port)
+	if err != nil {
+		return nil, err
+	}
+	return openSSHSerial(ctx, order, func(ctx context.Context) (Terminal, error) { return m.shell(ctx, *at, size, true) })
+}
+
+// bmcShell is the SSH side of a BMC: its host on a port, with the account its other side has.
+func (m *Manager) bmcShell(t *bmcTarget, port int) (*SSHTarget, error) {
 	finder, ok := m.bmc.(WayFinder)
 	if !ok {
 		return nil, Errorf(Unsupported, "this server cannot reach BMCs")
@@ -186,7 +243,7 @@ func (m *Manager) bmcShell(t *bmcTarget) (*SSHTarget, error) {
 	if err != nil || len(ways) == 0 {
 		return nil, Errorf(NotConfigured, "the BMC address of %s is not an address", t.target.Name)
 	}
-	return &SSHTarget{DeviceID: t.target.DeviceID, Name: t.target.Name, Address: ways[0].Host, Port: 22, Hops: t.hops,
+	return &SSHTarget{DeviceID: t.target.DeviceID, Name: t.target.Name, Address: ways[0].Host, Port: port, Hops: t.hops,
 		Auth: Auth{Username: t.target.Username, Password: t.target.Password}, Sudo: "none"}, nil
 }
 

@@ -3,12 +3,12 @@ package main
 import (
 	"bytes"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,13 +53,19 @@ func pty(t *testing.T) (keys, tty *os.File) {
 type paper struct {
 	mu sync.Mutex
 	b  bytes.Buffer
+	// seen is everything.
+	seen bytes.Buffer
 }
 
 func (p *paper) Write(b []byte) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.seen.Write(b)
 	return p.b.Write(b)
 }
+
+// all is everything that was printed.
+func (p *paper) all() string { p.mu.Lock(); defer p.mu.Unlock(); return p.seen.String() }
 
 // wants waits until something was printed after what was waited for before.
 func (p *paper) wants(t *testing.T, s string) {
@@ -105,6 +111,8 @@ func TestConsoleCommand(t *testing.T) {
 		{nil, "takes one device's name"},
 		{[]string{"cn001", "--serial", "--bmc"}, "two different consoles"},
 		{[]string{"cn001", "--force"}, "--force goes with --serial"},
+		{[]string{"cn001", "--over", "ssh"}, "--over goes with --serial"},
+		{[]string{"cn001", "--serial", "--over", "udp"}, "--over is ipmi or ssh"},
 		{[]string{"--list", "cn001"}, "stand alone"},
 	} {
 		if _, errs, code := cli(t, "", append([]string{"console"}, c.args...)...); code != 1 || !strings.Contains(errs, c.want) {
@@ -185,7 +193,7 @@ func TestConsoleCommand(t *testing.T) {
 	ends(done, 0)
 	keys, _, said, done, _ = begin("cn001", "--serial", "--user", "lee")
 	keys.WriteString("secret\r")
-	said.wants(t, "[cn001, serial port, as lee.")
+	said.wants(t, "[cn001, serial port over IPMI, as lee.")
 	keys.WriteString("\r~.")
 	ends(done, 0)
 	_, _, said, done, _ = begin("--join", "no-such")
@@ -193,8 +201,9 @@ func TestConsoleCommand(t *testing.T) {
 	ends(done, 1)
 }
 
-// relay passes connections on to a server, and cuts all there are when it is told to.
-func relay(t *testing.T, to string) (address string, cut func()) {
+// relay passes connections on to a server, and cuts all there are when it is told to, or holds what
+// goes through them back without a word.
+func relay(t *testing.T, to string) (address string, cut func(), hold func(bool)) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -202,6 +211,21 @@ func relay(t *testing.T, to string) (address string, cut func()) {
 	t.Cleanup(func() { l.Close() })
 	var mu sync.Mutex
 	var open []net.Conn
+	var held atomic.Bool
+	pass := func(to, from net.Conn) {
+		b := make([]byte, 32<<10)
+		for {
+			n, err := from.Read(b)
+			for held.Load() {
+				time.Sleep(5 * time.Millisecond)
+			}
+			if err != nil {
+				to.Close()
+				return
+			}
+			to.Write(b[:n])
+		}
+	}
 	go func() {
 		for {
 			in, err := l.Accept()
@@ -216,8 +240,8 @@ func relay(t *testing.T, to string) (address string, cut func()) {
 			mu.Lock()
 			open = append(open, in, out)
 			mu.Unlock()
-			go io.Copy(in, out)
-			go io.Copy(out, in)
+			go pass(in, out)
+			go pass(out, in)
 		}
 	}()
 	return "http://" + l.Addr().String(), func() {
@@ -227,14 +251,14 @@ func relay(t *testing.T, to string) (address string, cut func()) {
 			c.Close()
 		}
 		open = nil
-	}
+	}, held.Store
 }
 
 // A connection that is lost on the way is made again, and the console is where it was.
 func TestConsoleCommandGoesOn(t *testing.T) {
 	ownConfig(t)
 	server := exampleServer(t)
-	between, cut := relay(t, strings.TrimPrefix(server, "http://"))
+	between, cut, hold := relay(t, strings.TrimPrefix(server, "http://"))
 	t.Setenv("DCIMSUM_SERVER", "")
 	t.Setenv("DCIMSUM_TOKEN", "")
 	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", between); code != 0 {
@@ -256,7 +280,7 @@ func TestConsoleCommandGoesOn(t *testing.T) {
 	was, _ := term.MakeRaw(int(tty.Fd()))
 	defer term.Restore(int(tty.Fd()), was)
 	shown, said, done := &paper{}, &paper{}, make(chan error, 1)
-	a := &attached{c: c, id: got.ID, out: shown, say: said, size: func() (int, int) { return 100, 30 }, retry: 20 * time.Millisecond, patience: 10 * time.Second}
+	a := &attached{c: c, id: got.ID, out: shown, say: said, size: func() (int, int) { return 100, 30 }, retry: 20 * time.Millisecond, patience: 10 * time.Second, quiet: 7 * time.Second}
 	go func() { done <- a.run(t.Context(), tty) }()
 	shown.wants(t, ":~$ ")
 	keys.WriteString("echo before\r")
@@ -267,6 +291,20 @@ func TestConsoleCommandGoesOn(t *testing.T) {
 	shown.wants(t, "echo before")
 	keys.WriteString("echo after\r")
 	shown.wants(t, "\r\nafter\r\n")
+	// A line on which nothing comes through any more, and that does not say so. What was typed into it
+	// is said to be lost, and is not carried out when the line comes back.
+	hold(true)
+	keys.WriteString("echo late\r")
+	said.wants(t, "trying again")
+	hold(false)
+	shown.wants(t, "\x1bc")
+	shown.wants(t, "echo after")
+	said.wants(t, "10 characters were typed that the server did not get")
+	keys.WriteString("echo there\r")
+	shown.wants(t, "\r\nthere\r\n")
+	if s := shown.all(); strings.Contains(s, "late") {
+		t.Errorf("what was typed before the line was given up was carried out: %q", s)
+	}
 	keys.WriteString("exit\r")
 	said.wants(t, "the device ended the console")
 	if err := <-done; err != nil {

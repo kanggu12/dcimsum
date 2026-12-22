@@ -7,7 +7,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, collectsNothing, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
-import { ScreenOpen, openbmc } from "../../components/console/ScreenOpen";
+import { NoBmcPage } from "../../components/BmcPage";
+import { ScreenOpen, useScreen } from "../../components/console/ScreenOpen";
+import { behindHosts, deviceMaker, makerOf, webPage } from "../../lib/bmc";
 import { Combo, Field, Toggle } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
 import { PowerConfirm, useGive, useOpenOrder } from "../../components/Power";
@@ -22,18 +24,9 @@ type Boot = "none" | "network" | "disk" | "cd" | "bios";
 // How many of the last orders the tab shows; the audit log has them all.
 const LAST = 5;
 
-// webPage is the address of the BMC's own page: on the port Redfish was given, if it was given one,
-// as they are one service. IPMI's port is not that of a page. A bare IPv6 address takes brackets.
-export const webPage = (d: S["Device"]) => {
-  let host = d.bmc_address!;
-  if (host.split(":").length > 2 && !host.startsWith("[")) host = `[${host}]`;
-  else if (d.bmc_protocol === "ipmi") host = host.replace(/:\d+$/, "");
-  return `https://${host}`;
-};
-
 // consolePage is the BMC's own page of its graphical console: OpenBMC's web interface has one of
 // its own, other BMCs open theirs from their first page.
-export const consolePage = (d: S["Device"], vendor: unknown) => webPage(d) + (openbmc(vendor) ? "/#/operations/kvm" : "");
+export const consolePage = (d: S["Device"], vendor: unknown) => webPage(d) + (makerOf(vendor) === "openbmc" ? "/#/operations/kvm" : "");
 
 export function BmcControl() {
   const { device: d, operator } = useDevice();
@@ -69,7 +62,7 @@ function Control({ live }: { live: boolean }) {
   const { what, why } = useOrderWords();
   const [booting, setBooting] = useState(false);
   const [restarting, setRestarting] = useState(false);
-  const [screen, setScreen] = useState(false);
+  const screen = useScreen(d);
   const facts = useFacts(d.id);
   const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
   // The BMC's own console where its Redfish says it has one; dcimsum's for whoever may open consoles.
@@ -164,9 +157,13 @@ function Control({ live }: { live: boolean }) {
         <Row label={t("bmcctl.bmc")}>
           {/* The signs of the links keep their size (shrink-0): where the words wrapped on a phone,
               they were pressed to 13 px. */}
-          <a href={webPage(d)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-            {t("bmcctl.web")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
-          </a>
+          {behindHosts(d) ? (
+            <NoBmcPage device={d} />
+          ) : (
+            <a href={webPage(d)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+              {t("bmcctl.web")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
+            </a>
+          )}
           {can("bmc_restart") && (
             <button className="btn btn-sm" disabled={!!open} onClick={() => setRestarting(true)}>
               {t("power.order.bmc_restart")}
@@ -175,20 +172,25 @@ function Control({ live }: { live: boolean }) {
         </Row>
         {(graphical || mayScreen) && (
           <Row label={t("bmcctl.screen")}>
-            {graphical && (
+            {graphical && !behindHosts(d) && (
               <a href={consolePage(d, fact("bmc.vendor"))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
                 {t("bmcctl.screen.bmc")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
               </a>
             )}
             {mayScreen && (
-              <button className="btn btn-sm" onClick={() => setScreen(true)}>
+              <button className="btn btn-sm" disabled={screen.busy} onClick={screen.open}>
                 {t("bmcctl.screen.here")}
+              </button>
+            )}
+            {mayScreen && screen.known && (
+              <button className="btn btn-sm" disabled={screen.busy} onClick={screen.ask}>
+                {t("bmcctl.screen.other")}
               </button>
             )}
           </Row>
         )}
       </dl>
-      {screen && <ScreenOpen device={d} vendor={fact("bmc.vendor")} onClose={() => setScreen(false)} />}
+      {screen.asking && <ScreenOpen device={d} vendor={deviceMaker(d, fact("bmc.vendor"))} error={screen.error} onClose={screen.close} />}
       {booting && s && <BootDialog state={s} onClose={() => setBooting(false)} />}
       {restarting && <PowerConfirm devices={[d]} action="bmc_restart" onClose={() => setRestarting(false)} />}
     </Section>

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -114,8 +115,19 @@ func (c *client) at(t *testing.T, id string, headers ...string) (*wire, int) {
 	return &wire{t, conn}, 0
 }
 
-// next is the next message: what was printed, or what the server tells.
+// next is the next message: what was printed, or what the server tells, but for the word that the
+// line is there, which comes at any time.
 func (w *wire) next() (string, map[string]any) {
+	w.t.Helper()
+	for {
+		if said, m := w.any(); m == nil || m["type"] != "alive" {
+			return said, m
+		}
+	}
+}
+
+// any is the next message, whatever it is.
+func (w *wire) any() (string, map[string]any) {
 	w.t.Helper()
 	ctx, cancel := context.WithTimeout(w.t.Context(), 10*time.Second)
 	defer cancel()
@@ -432,6 +444,8 @@ func TestConsoleProblems(t *testing.T) {
 		{collect.Errorf(collect.ReachUnconfirmed, "not confirmed"), 409, "reach_unconfirmed", ""},
 		{collect.Errorf(collect.InUse, "another program has the serial port open"), 409, "console_busy", ""},
 		{collect.Errorf(collect.Unreachable, "no answer"), 502, "console_failed", "unreachable"},
+		// What a library said of it is for the log, and not for a page.
+		{&collect.Error{Class: collect.AuthFailed, Detail: "the BMC refused the user name or password", Err: errors.New("rakp1 failed")}, 502, "console_failed", "auth"},
 		{collect.Errorf(collect.HostKeyChanged, "another key"), 502, "console_failed", "host_key_changed"},
 		{store.ErrNotFound, 404, "not_found", ""},
 	} {
@@ -442,9 +456,13 @@ func TestConsoleProblems(t *testing.T) {
 		if got, _ := r.body["class"].(string); got != c.class {
 			t.Errorf("%v: the class is %q", c.err, got)
 		}
+		if strings.Contains(string(r.raw), "rakp1") {
+			t.Errorf("a library's words went to the page: %s", r.raw)
+		}
 	}
 	a.do("POST", "/devices/99/consoles", map[string]any{"kind": "ssh"}).want(t, 404)
 	a.do("POST", "/devices/1/consoles", map[string]any{"kind": "telnet"}).want(t, 422)
+	a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh", "way": "ipmi"}).want(t, 422)
 	e.srv.collect = nil
 	a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 503, "stopping")
 }
@@ -532,6 +550,70 @@ func TestConsoleStreamsHaveAMost(t *testing.T) {
 }
 
 // The consoles end with the server, and what looks at them is told.
+// A page hears that its line is there also while nothing is printed, and how much of what it typed
+// has come in: by that it knows what did not when the line breaks.
+func TestConsoleSaysItIsAlive(t *testing.T) {
+	_, _, a := consoleServer(t)
+	id := a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 201).body["id"].(string)
+	w, _ := a.at(t, id)
+	alive := func(typed float64) map[string]any {
+		t.Helper()
+		for {
+			if _, m := w.any(); m != nil && m["type"] == "alive" && m["typed"] == typed {
+				return m
+			}
+		}
+	}
+	run := alive(0)["run"]
+	if list := a.do("GET", "/consoles", nil).want(t, 200).body["run"]; run == "" || run != list {
+		t.Errorf("the stream is of the run %v, the list of %v", run, list)
+	}
+	w.send(websocket.MessageBinary, "uptime\r")
+	w.send(websocket.MessageBinary, "w\r")
+	alive(9)
+	// Without anything typed or printed, too.
+	start := time.Now()
+	alive(9)
+	if took := time.Since(start); took > aliveEvery+2*time.Second {
+		t.Errorf("nothing was heard for %s", took)
+	}
+}
+
+// What was typed into a line that the page has given up by then is not carried out when the line
+// comes back: the page said that it was not sent.
+func TestConsoleDropsWhatComesLate(t *testing.T) {
+	_, _, a := consoleServer(t)
+	for _, answers := range []bool{true, false} {
+		id := a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 201).body["id"].(string)
+		w, _ := a.at(t, id)
+		w.prints("$ ")
+		if answers {
+			w.send(websocket.MessageText, `{"type":"alive"}`)
+		}
+		time.Sleep(lateAfter + 500*time.Millisecond)
+		w.send(websocket.MessageBinary, "reboot\r")
+		if !answers {
+			// A program that never answered is not judged by it.
+			w.prints("reboot")
+			continue
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		for {
+			kind, b, err := w.c.Read(ctx)
+			if err != nil {
+				break
+			}
+			if kind == websocket.MessageBinary && strings.Contains(string(b), "reboot") {
+				t.Fatal("it was typed into the device")
+			}
+		}
+		cancel()
+		// The console itself goes on.
+		w2, _ := a.at(t, id)
+		w2.told("live")
+	}
+}
+
 func TestConsolesEndWithTheServer(t *testing.T) {
 	e, _, a := consoleServer(t)
 	id := a.do("POST", "/devices/1/consoles", map[string]any{"kind": "ssh"}).want(t, 201).body["id"].(string)

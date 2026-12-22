@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -14,7 +14,7 @@ import { useManyRooms } from "../api/queries";
 import { useT } from "../i18n";
 import { recent, type Seen } from "../lib/recent";
 import { useDebounced } from "./Fields";
-import { can, main, more } from "./Header";
+import { can, main, mayGo, more } from "./Header";
 import { HealthDot } from "./Health";
 import { useEscape } from "./Layer";
 import { composing, usePointed } from "./listKeys";
@@ -50,6 +50,7 @@ export const icons: Record<string, LucideIcon> = {
   "/ip": Network,
   "/drift": GitCompare,
   "/jobs": ListChecks,
+  "/consoles": SquareTerminal,
   "/work": ClipboardList,
   "/clusters": Boxes,
   "/spares": Package,
@@ -184,7 +185,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   const qc = useQueryClient();
   const room = Number(/^\/plan\/(\d+)\//.exec(here)?.[1] ?? 0);
   const places = useMemo(() => {
-    const go = (list: typeof main) => list.filter((i) => !i.role || can(me, i.role)).map((i) => ({ to: i.to, page: t(i.key), icon: icons[i.to]! }));
+    const go = (list: typeof main) => list.filter((i) => mayGo(me, i)).map((i) => ({ to: i.to, page: t(i.key), icon: icons[i.to]! }));
     const add = can(me, "operator") ? adds.map((a) => ({ to: a.to, page: t(a.key), icon: Plus })) : [];
     // The photos have no place in the menu: they are found here and on the list of racks.
     const all = [...main, ...more];

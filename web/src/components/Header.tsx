@@ -16,7 +16,8 @@ import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 
-type Item = { to: string; key: string; role?: "operator" | "admin" };
+// needs is a right of its own beside the role, which the settings give.
+type Item = { to: string; key: string; role?: "operator" | "admin"; needs?: "can_console" };
 export const main: Item[] = [
   { to: "/", key: "nav.overview" },
   { to: "/plan", key: "nav.plan" },
@@ -37,6 +38,7 @@ export const more: Item[] = [
   // What the server did (collections, power orders, scans), beside what people changed. In the bar as
   // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
   { to: "/jobs", key: "nav.jobs" },
+  { to: "/consoles", key: "nav.consoles", needs: "can_console" },
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
   { to: "/alerts", key: "nav.alerts", role: "admin" },
@@ -46,6 +48,9 @@ export const more: Item[] = [
 
 const rank = { viewer: 0, operator: 1, admin: 2 };
 export const can = (me: S["Me"] | null | undefined, role: "viewer" | "operator" | "admin") => !!me && rank[me.role] >= rank[role];
+
+// mayGo tells whether a page of the menu is there for a person.
+export const mayGo = (me: S["Me"], i: Item) => (!i.role || can(me, i.role)) && (!i.needs || me[i.needs]);
 
 // MenuSheet is a menu of the bar: a sheet that hangs from the bar's foot, under its button, as
 // tall as what it holds; on a phone it spans the page's width. The page under it is dimmed a
@@ -212,7 +217,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // updates put each job into it (lib/live.ts), and a reconnection asks again.
   const jobs = useQuery({ queryKey: ["busy-jobs"], queryFn: () => call(api.GET("/jobs", { params: { query: { limit: 5 } } })), retry: false, staleTime: Infinity });
   const busy = !!jobs.data?.items.some((j) => j.state === "queued" || j.state === "running");
-  const items = more.filter((i) => !i.role || can(me, i.role));
+  const items = more.filter((i) => mayGo(me, i));
   const under = (to: string) => pathname === to || pathname.startsWith(to + "/");
   // The photos have no word of their own in the menu: they are reached from the racks.
   const isCurrent = (i: Item) => (i.to === "/" ? pathname === "/" : under(i.to) || (i.to === "/racks" && under("/photos")));

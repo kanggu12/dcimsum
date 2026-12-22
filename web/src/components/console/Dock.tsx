@@ -3,25 +3,27 @@
 // each console; it can be drawn higher, fill the window, or shrink to the bar. The consoles live on
 // the server: a page that is read again finds the ones it had.
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Maximize2, Minimize2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Columns2, Maximize2, Minimize2, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { useT } from "../../i18n";
-import { at } from "../../lib/base";
+import { at as path } from "../../lib/base";
 import type { Kind } from "../../lib/console";
 import { keep, recall } from "../../lib/keep";
 import { useToast } from "../Layer";
 import { useProblemText } from "../Bits";
 import { OwnAccount } from "./Open";
-import { alone, kindIcon, Pane, tabOf, Tools, useFont, type Tab } from "./Pane";
+import { alone, ConsoleKeys, kindIcon, Pane, stripsOf, tabOf, Tools, useLook, type Look, type Tab } from "./Pane";
 
 // Own is an account to sign in with in the place of the device's credential.
 export type Own = { username: string; password: string };
+export type SerialWay = "ipmi" | "ssh";
 type Device = { id: number; name: string };
 type Consoles = {
   // open opens a console in the dock, and join shows one that is open.
-  open: (d: Device, kind: Kind, own?: Own) => void;
+  // way is how a serial port is reached, when a person picked it.
+  open: (d: Device, kind: Kind, own?: Own, way?: SerialWay) => void;
   join: (c: S["Console"]) => void;
 };
 
@@ -31,6 +33,21 @@ export const useConsoles = () => useContext(Ctx);
 type Mode = "open" | "min" | "max";
 const BAR = 40;
 const LEAST = 160;
+// The window from which two consoles stand beside each other, each with room for 80 characters.
+const TWO = 1400;
+// How long a console whose tab was closed goes on, for who closed it by mistake: as long as the note
+// that gives it back.
+const UNDO = 10_000;
+
+// openConsole asks the server for a console on a device: about as wide as it will stand, so that what a
+// shell prints first is not broken short.
+export const openConsole = (device: number, kind: Kind, o: { own?: Own; way?: SerialWay; force?: boolean } = {}) =>
+  call(
+    api.POST("/devices/{id}/consoles", {
+      params: { path: { id: device } },
+      body: { kind, cols: Math.max(20, Math.min(500, Math.floor((window.innerWidth - 40) / 7.8))), rows: 24, ...(o.own ?? {}), ...(o.way ? { way: o.way } : {}), ...(o.force ? { force: true } : {}) },
+    }),
+  );
 
 // What this window had open, for when its page is read again. Another window has its own.
 type Kept = { ids: string[]; at?: string; mode: Mode };
@@ -57,29 +74,39 @@ let made = 0;
 export function ConsolesProvider({ me, children }: { me: S["Me"]; children: ReactNode }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [active, setActive] = useState("");
+  // beside is the console that stands next to the active one, on a window that is wide enough.
+  const [beside, setBeside] = useState("");
   const [mode, setMode] = useState<Mode>("open");
   const now = useRef(tabs);
   now.current = tabs;
+  const at = useRef({ active, beside });
+  at.current = { active, beside };
+  const { t } = useT();
   const toast = useToast();
   const problem = useProblemText();
+  // Consoles whose tabs were closed and that end in a moment, by their id.
+  const ending = useRef(new Map<string, number>());
+  const spare = useCallback((id: string) => {
+    window.clearTimeout(ending.current.get(id));
+    ending.current.delete(id);
+  }, []);
 
   const patch = useCallback((key: string, p: Partial<Tab>) => setTabs((all) => all.map((x) => (x.key === key ? { ...x, ...p } : x))), []);
   const show = useCallback((key: string) => {
+    // The two change places, and stay where they stand.
+    if (key === at.current.beside) setBeside(at.current.active);
     setActive(key);
     setMode((m) => (m === "min" ? "open" : m));
   }, []);
 
   const start = useCallback(
-    async (key: string, device: Device, kind: Kind, own?: Own, force?: boolean) => {
-      patch(key, { problem: undefined, end: undefined, id: undefined, seen: undefined, term: undefined, find: false, found: undefined });
+    async (key: string, device: Device, kind: Kind, o: { own?: Own; way?: SerialWay; force?: boolean } = {}) => {
+      // The terminal stays, with what the console before printed.
+      patch(key, { problem: undefined, end: undefined, id: undefined, seen: undefined, away: false, unsent: 0, quiet: false });
       try {
-        const c = await call(
-          api.POST("/devices/{id}/consoles", {
-            params: { path: { id: device.id } },
-            // About as wide as it will stand, so that what a shell prints first is not broken short.
-            body: { kind, cols: Math.max(20, Math.min(500, Math.floor((window.innerWidth - 40) / 7.8))), rows: 24, ...(own ?? {}), ...(force ? { force } : {}) },
-          }),
-        );
+        const c = await openConsole(device.id, kind, o);
+        // The port's one console, whose tab was closed a moment ago.
+        spare(c.id);
         if (!now.current.some((x) => x.key === key)) {
           // Closed while it opened.
           if (c.opened_by_id === me.user.id && c.watching === 0) void api.DELETE("/consoles/{id}", { params: { path: { id: c.id } } });
@@ -92,30 +119,31 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
           show(there.key);
           return;
         }
-        patch(key, { id: c.id, opener: c.opened_by_id, account: c.account });
+        patch(key, { id: c.id, ever: true, opener: c.opened_by_id, account: c.account });
       } catch (e) {
         patch(key, { problem: e });
       }
     },
-    [me.user.id, patch, show],
+    [me.user.id, patch, show, spare],
   );
 
   const open = useCallback(
-    (d: Device, kind: Kind, own?: Own) => {
+    (d: Device, kind: Kind, own?: Own, way?: SerialWay) => {
       const key = `new ${++made}`;
-      setTabs((all) => [...all, { key, device: d.id, name: d.name, kind, own: own?.username }]);
+      setTabs((all) => [...all, { key, device: d.id, name: d.name, kind, own: own?.username, way }]);
       show(key);
-      void start(key, d, kind, own);
+      void start(key, d, kind, { own, way });
     },
     [show, start],
   );
   const join = useCallback(
     (c: S["Console"]) => {
+      spare(c.id);
       const there = now.current.find((x) => x.id === c.id);
       if (!there) setTabs((all) => [...all, tabOf(c)]);
       show(there?.key ?? c.id);
     },
-    [show],
+    [show, spare],
   );
 
   const drop = useCallback((key: string) => {
@@ -124,7 +152,9 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
     const rest = all.filter((x) => x.key !== key);
     setTabs(rest);
     // The one beside it comes to the front.
-    setActive((a) => (a === key ? (rest[Math.min(i, rest.length - 1)]?.key ?? "") : a));
+    const { active: a, beside: b } = at.current;
+    if (a === key) setActive(rest.find((x) => x.key === b)?.key ?? rest[Math.min(i, rest.length - 1)]?.key ?? "");
+    if (a === key || b === key) setBeside("");
     if (!rest.length) setMode("open");
   }, []);
   // end ends the console on the server; the others who look are told who did.
@@ -136,7 +166,33 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [drop, toast],
   );
-  const close = useCallback((tab: Tab) => (alone(tab, me) ? end(tab) : drop(tab.key)), [me, end, drop]);
+  // close takes a tab away. A console that nobody else looks at ends with it, but not at once: what
+  // runs in it went with one slip of the pointer. A page that is gone before leaves it to the server,
+  // which ends what nobody looks at.
+  const close = useCallback(
+    (tab: Tab) => {
+      const i = now.current.findIndex((x) => x.key === tab.key);
+      drop(tab.key);
+      const id = tab.id;
+      if (!id || tab.end || !alone(tab, me)) return;
+      ending.current.set(
+        id,
+        window.setTimeout(() => {
+          ending.current.delete(id);
+          end(tab);
+        }, UNDO),
+      );
+      const back = () => {
+        if (!ending.current.has(id)) return;
+        spare(id);
+        const { key, device, name, kind, opener, account, own, way } = tab;
+        setTabs((all) => all.toSpliced(Math.min(i, all.length), 0, { key, device, name, kind, opener, account, own, way, id, ever: true }));
+        show(key);
+      };
+      toast(t("console.closed", { name: tab.name }), "ok", { action: { label: t("console.undo"), run: back } });
+    },
+    [me, end, drop, show, spare, toast, t],
+  );
 
   // What the page had before it was read again, if it is still there.
   const [back, setBack] = useState(false);
@@ -169,7 +225,7 @@ export function ConsolesProvider({ me, children }: { me: S["Me"]; children: Reac
   return (
     <Ctx.Provider value={value}>
       {children}
-      {tabs.length > 0 && <Dock me={me} tabs={tabs} active={active} mode={mode} setMode={setMode} show={show} patch={patch} start={start} drop={drop} end={end} close={close} />}
+      {tabs.length > 0 && <Dock me={me} tabs={tabs} active={active} beside={beside} setBeside={setBeside} mode={mode} setMode={setMode} show={show} patch={patch} start={start} drop={drop} end={end} close={close} />}
     </Ctx.Provider>
   );
 }
@@ -178,26 +234,38 @@ type DockProps = {
   me: S["Me"];
   tabs: Tab[];
   active: string;
+  beside: string;
+  setBeside: (key: string) => void;
   mode: Mode;
   setMode: (m: Mode) => void;
   show: (key: string) => void;
   patch: (key: string, p: Partial<Tab>) => void;
-  start: (key: string, d: Device, kind: Kind, own?: Own, force?: boolean) => Promise<void>;
+  start: (key: string, d: Device, kind: Kind, o?: { own?: Own; way?: SerialWay; force?: boolean }) => Promise<void>;
   drop: (key: string) => void;
   end: (tab: Tab) => void;
   close: (tab: Tab) => void;
 };
 
-function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, close }: DockProps) {
+function Dock({ me, tabs, active, beside, setBeside, mode, setMode, show, patch, start, drop, end, close }: DockProps) {
   const { t } = useT();
   const nav = useNavigate();
-  const [font, setFont] = useFont();
+  const [look, setLook] = useLook();
   const [asking, setAsking] = useState<Tab | null>(null);
   const [height, setHeight] = useState(() => Number(recall("console.height")) || Math.round(window.innerHeight * 0.42));
   const [drawn, setDrawn] = useState(false);
-  const room = useRoom();
-  const tall = Math.max(LEAST, Math.min(height, room - 96));
+  const { high: room, wide } = useRoom();
   const tab = tabs.find((x) => x.key === active) ?? tabs[0]!;
+  const two = wide >= TWO && beside !== tab.key ? tabs.find((x) => x.key === beside) : undefined;
+  // A serial port stands whole: the dock is as high as it needs, however low it was drawn.
+  const least = Math.min(room - 96, Math.max(LEAST, ...[tab, two].map((x) => (x?.need ? BAR + x.need : 0))));
+  const tall = Math.max(least, Math.min(height, room - 96));
+  const strips = two ? Math.max(stripsOf(tab), stripsOf(two)) : 0;
+  // The lines of the two stand at one height, too: the letters beside a serial port, which are made
+  // smaller there so that all of it shows, are as small.
+  const lookOf = (x: Tab): Look => {
+    const other = x === tab ? two : tab;
+    return two && (x === tab || x === two) && x.kind !== "serial" && other?.kind === "serial" ? { ...look, font: Math.min(look.font, other.px ?? look.font) } : look;
+  };
   // The page ends above the dock, also where it has a bar of its own at its foot.
   const shown = mode === "min" ? BAR : mode === "max" ? 0 : tall;
   useEffect(() => {
@@ -213,7 +281,7 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
     el.setPointerCapture(e.pointerId);
     setDrawn(true);
     let h = was;
-    const move = (m: PointerEvent) => setHeight((h = Math.max(LEAST, Math.min(room - 96, was + from - m.clientY))));
+    const move = (m: PointerEvent) => setHeight((h = Math.max(least, Math.min(room - 96, was + from - m.clientY))));
     const stop = () => {
       el.removeEventListener("pointermove", move);
       el.removeEventListener("lostpointercapture", stop);
@@ -224,12 +292,17 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
     el.addEventListener("lostpointercapture", stop);
   };
   const step = (by: number) => {
-    const h = Math.max(LEAST, Math.min(room - 96, tall + by));
+    const h = Math.max(least, Math.min(room - 96, tall + by));
     setHeight(h);
     keep("console.height", String(Math.round(h)));
   };
+  // The keyboard goes back into the console after a button of the bar.
+  const fill = (m: Mode) => {
+    setMode(m);
+    tab.term?.focus();
+  };
   const window_ = (x: Tab) => {
-    window.open(at(`/console/${encodeURIComponent(x.id!)}`), "_blank", "noopener,noreferrer,popup,width=960,height=620");
+    window.open(path(`/console/${encodeURIComponent(x.id!)}`), "_blank", "noopener,noreferrer,popup,width=960,height=620");
     drop(x.key);
   };
 
@@ -245,7 +318,7 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
           aria-orientation="horizontal"
           aria-label={t("console.height")}
           aria-valuenow={tall}
-          aria-valuemin={LEAST}
+          aria-valuemin={least}
           aria-valuemax={room - 96}
           tabIndex={0}
           className="absolute inset-x-0 -top-1 z-10 h-2 cursor-ns-resize touch-none outline-none after:absolute after:inset-x-0 after:top-1 after:h-0.5 after:transition-colors hover:after:bg-[var(--accent)] focus-visible:after:bg-[var(--accent)] max-sm:hidden"
@@ -259,10 +332,11 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
           }}
         />
       )}
-      <div className="flex flex-none items-stretch border-b border-line pr-2" style={{ height: BAR }}>
+      {/* The dock's own line at its top is part of the bar's height. */}
+      <div className="flex flex-none items-stretch border-b border-line pr-1.5" style={{ height: BAR - 1 }}>
         <div role="tablist" aria-label={t("console.title")} className="dock-tabs flex min-w-0 flex-1 overflow-x-auto">
           {tabs.map((x) => (
-            <DockTab key={x.key} tab={x} on={x.key === tab.key && mode !== "min"} title={t(alone(x, me) || x.end || !x.id ? "console.end" : "console.leave")} onPick={() => show(x.key)} onClose={() => close(x)} />
+            <DockTab key={x.key} tab={x} on={x.key === tab.key && mode !== "min"} second={x === two && mode !== "min"} title={t(alone(x, me) || x.end || !x.id ? "console.end" : "console.leave")} onPick={() => show(x.key)} onClose={() => close(x)} />
           ))}
         </div>
         <div className="flex flex-none items-center gap-1 pl-3">
@@ -270,8 +344,8 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
             <Tools
               tab={tab}
               me={me}
-              font={font}
-              setFont={setFont}
+              look={look}
+              setLook={setLook}
               onFind={() => patch(tab.key, { find: true })}
               onEnd={() => end(tab)}
               onLeave={() => drop(tab.key)}
@@ -282,30 +356,50 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
               }}
             />
           )}
+          {mode !== "min" && wide >= TWO && tabs.length > 1 && (
+            <IconButton
+              label={t("console.beside")}
+              on={!!two}
+              icon={<Columns2 size={14} />}
+              onClick={() => {
+                // Its neighbour, the one after it before the one before it.
+                const i = tabs.indexOf(tab);
+                setBeside(two ? "" : (tabs[i + 1] ?? tabs[i - 1]!).key);
+                tab.term?.focus();
+              }}
+            />
+          )}
           {mode !== "min" && (
-            <IconButton className="max-sm:hidden" label={t(mode === "max" ? "console.restore" : "console.max")} icon={mode === "max" ? <Minimize2 size={14} /> : <Maximize2 size={14} />} onClick={() => setMode(mode === "max" ? "open" : "max")} />
+            <IconButton className="max-sm:hidden" label={t(mode === "max" ? "console.restore" : "console.max")} icon={mode === "max" ? <Minimize2 size={14} /> : <Maximize2 size={14} />} onClick={() => fill(mode === "max" ? "open" : "max")} />
           )}
           <IconButton label={t(mode === "min" ? "console.show" : "console.min")} icon={mode === "min" ? <ChevronUp size={16} /> : <ChevronDown size={16} />} onClick={() => setMode(mode === "min" ? "open" : "min")} />
         </div>
       </div>
-      <div className={`flex min-h-0 flex-1 flex-col ${mode === "min" ? "hidden" : ""}`}>
-        {tabs.map((x) => {
-          const d = { id: x.device, name: x.name };
-          return (
-            <Pane
-              key={x.key}
-              tab={x}
-              me={me}
-              shown={x.key === tab.key && mode !== "min"}
-              font={font}
-              patch={(p) => patch(x.key, p)}
-              // With an account typed in the password is asked for again: it is not kept.
-              again={(force) => (x.own ? setAsking(x) : void start(x.key, d, x.kind, undefined, force))}
-              as={() => setAsking(x)}
-              onClose={() => drop(x.key)}
-            />
-          );
-        })}
+      <div data-pane="" className={`flex min-h-0 flex-1 flex-col bg-[var(--term)] ${mode === "min" ? "hidden" : ""}`}>
+        <div className="flex min-h-0 flex-1 divide-x divide-line">
+          {tabs.map((x) => {
+            const d = { id: x.device, name: x.name };
+            return (
+              <Pane
+                key={x.key}
+                tab={x}
+                me={me}
+                shown={(x === tab || x === two) && mode !== "min"}
+                on={!!two && x === tab}
+                onPick={() => two && x !== tab && show(x.key)}
+                strips={x === tab || x === two ? strips : 0}
+                look={lookOf(x)}
+                patch={(p) => patch(x.key, p)}
+                // With an account typed in the password is asked for again: it is not kept.
+                again={(force) => (x.own ? setAsking(x) : void start(x.key, d, x.kind, { way: x.way, force }))}
+                as={() => setAsking(x)}
+                onClose={() => drop(x.key)}
+              />
+            );
+          })}
+        </div>
+        {/* One row for both, under them: a row in each was folded in two as each is half as wide. */}
+        <ConsoleKeys tab={tab} shown={two ? [tab, two] : [tab]} look={look} setLook={setLook} />
       </div>
       {asking && (
         <OwnAccount
@@ -315,7 +409,7 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
           onClose={() => setAsking(null)}
           onOpen={(kind, own) => {
             patch(asking.key, { own: own.username, kind });
-            void start(asking.key, { id: asking.device, name: asking.name }, kind, own);
+            void start(asking.key, { id: asking.device, name: asking.name }, kind, { own, way: asking.way });
           }}
         />
       )}
@@ -323,27 +417,27 @@ function Dock({ me, tabs, active, mode, setMode, show, patch, start, drop, end, 
   );
 }
 
-function IconButton({ label, icon, onClick, className = "" }: { label: string; icon: ReactNode; onClick: () => void; className?: string }) {
+function IconButton({ label, icon, onClick, on, className = "" }: { label: string; icon: ReactNode; onClick: () => void; on?: boolean; className?: string }) {
   return (
-    <button type="button" className={`btn btn-quiet btn-sm btn-icon ${className}`} aria-label={label} title={label} onClick={onClick}>
+    <button type="button" className={`btn btn-quiet btn-sm btn-icon ${className}`} aria-label={label} aria-pressed={on} title={label} onClick={onClick}>
       {icon}
     </button>
   );
 }
 
 // DockTab is one console in the bar: what kind it is, the device's name, and a light for one that
-// is over, away or in another person's hands.
-function DockTab({ tab, on, title, onPick, onClose }: { tab: Tab; on: boolean; title: string; onPick: () => void; onClose: () => void }) {
+// is over, away or in another person's hands. second is the one that stands beside the one that is on.
+function DockTab({ tab, on, second, title, onPick, onClose }: { tab: Tab; on: boolean; second: boolean; title: string; onPick: () => void; onClose: () => void }) {
   const { t } = useT();
   const Icon = kindIcon[tab.kind];
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (on) el.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [on]);
-  const light = tab.problem ? "dot-bad" : tab.end ? "dot-over" : tab.away ? "dot-warn" : tab.seen && !tab.seen.mine && tab.seen.typing ? "dot-info" : "";
+  const light = tab.problem ? "dot-bad" : tab.end ? "dot-over" : tab.away || tab.seen?.waiting ? "dot-warn" : tab.seen && !tab.seen.mine && tab.seen.typing ? "dot-info" : "";
   const kind = t(`console.kind.${tab.kind}`);
   return (
-    <div ref={el} className={`dock-tab group relative flex flex-none items-center border-r border-line ${on ? "dock-tab-on" : "text-ink-2 hover:text-ink"}`}>
+    <div ref={el} className={`dock-tab group relative flex flex-none items-center border-r border-line ${on ? "dock-tab-on" : second ? "bg-[var(--term)] text-ink" : "text-ink-2 hover:text-ink"}`}>
       <button type="button" role="tab" aria-selected={on} className={`flex h-full items-center gap-2 pr-8 pl-3 ${tab.end ? "text-ink-3" : ""}`} title={tab.account} onClick={onPick} onAuxClick={(e) => e.button === 1 && onClose()}>
         <Icon size={14} className="flex-none sm:hidden" />
         <span className="max-w-[180px] truncate">{tab.name}</span>
@@ -358,15 +452,15 @@ function DockTab({ tab, on, title, onPick, onClose }: { tab: Tab; on: boolean; t
   );
 }
 
-// useRoom is the height of the window.
+// useRoom is how large the window is.
 function useRoom() {
-  const [h, setH] = useState(() => window.innerHeight);
+  const [size, setSize] = useState(() => ({ high: window.innerHeight, wide: window.innerWidth }));
   useEffect(() => {
-    const fit = () => setH(window.innerHeight);
+    const fit = () => setSize({ high: window.innerHeight, wide: window.innerWidth });
     window.addEventListener("resize", fit);
     return () => window.removeEventListener("resize", fit);
   }, []);
-  return h;
+  return size;
 }
 
 // useOpenOn are the consoles that are open on a device and that the person may look at.

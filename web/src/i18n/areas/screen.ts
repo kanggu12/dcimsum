@@ -2,6 +2,7 @@
 export default {
   en: {
     "screen.menu": "Graphical console",
+    "screen.menu.other": "Graphical console in another way",
     "screen.open.title": "Open the graphical console of {name}",
     "screen.way": "How the BMC serves it",
     "screen.way.vnc": "VNC",
@@ -19,6 +20,9 @@ export default {
     "screen.fit": "Fit to the window",
     "screen.end": "End",
     "screen.back": "Back to the device",
+    "screen.again": "Open again",
+    "screen.special": "Special keys",
+    "screen.idrac": "On an iDRAC, turn the VNC server on first, under Configuration > Virtual Console.",
     "screen.gone": "This graphical console has ended. Open it again from the device page.",
     "error.console_shown": "Another page shows this graphical console already. Open a new one from the device page.",
     "screen.end.device": "The BMC closed the graphical console.",
@@ -33,6 +37,7 @@ export default {
     "bmcctl.screen": "Graphical console",
     "bmcctl.screen.bmc": "Open the BMC's console page",
     "bmcctl.screen.here": "Open in dcimsum",
+    "bmcctl.screen.other": "Open in another way",
 
     "fact.bmc.graphical_console": "Graphical console",
 
@@ -43,6 +48,7 @@ export default {
   },
   ko: {
     "screen.menu": "그래픽 콘솔",
+    "screen.menu.other": "그래픽 콘솔 다른 방식으로 열기",
     "screen.open.title": "{name} 그래픽 콘솔 열기",
     "screen.way": "BMC 제공 방식",
     "screen.way.vnc": "VNC",
@@ -60,6 +66,9 @@ export default {
     "screen.fit": "창에 맞추기",
     "screen.end": "끝내기",
     "screen.back": "장비로 돌아가기",
+    "screen.again": "다시 열기",
+    "screen.special": "특수 키",
+    "screen.idrac": "iDRAC은 Configuration > Virtual Console에서 VNC 서버를 먼저 켜야 열립니다.",
     "screen.gone": "이 그래픽 콘솔은 끝났습니다. 장비 화면에서 다시 여세요.",
     "error.console_shown": "다른 화면이 이미 이 그래픽 콘솔을 보여 주고 있습니다. 장비 화면에서 새로 여세요.",
     "screen.end.device": "BMC가 그래픽 콘솔을 닫았습니다.",
@@ -74,6 +83,7 @@ export default {
     "bmcctl.screen": "그래픽 콘솔",
     "bmcctl.screen.bmc": "BMC 콘솔 화면 열기",
     "bmcctl.screen.here": "dcimsum에서 열기",
+    "bmcctl.screen.other": "다른 방식으로 열기",
 
     "fact.bmc.graphical_console": "그래픽 콘솔",
 

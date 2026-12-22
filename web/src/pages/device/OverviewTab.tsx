@@ -2,7 +2,6 @@
 // beside what collection saw, where the two disagree, how collection of it goes, and the notes
 // people keep on it.
 import { useQuery } from "@tanstack/react-query";
-import { ExternalLink } from "lucide-react";
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
@@ -19,7 +18,7 @@ import { useMatch } from "../../lib/match";
 import { kgText } from "../../lib/weight";
 import { hasWay, isPassive, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
 import { CheckFinding } from "../rack/Checked";
-import { webPage } from "./BmcControl";
+import { BmcPage } from "../../components/BmcPage";
 import { Knock } from "./Knock";
 import { PanelPairs } from "./NetworkTab";
 import { Now } from "./Now";
@@ -102,9 +101,7 @@ export function OverviewTab() {
       label: t("device.bmc_address"),
       rec: d.bmc_protocol === "none" ? <span className="text-ink-3">{t("device.bmc_protocol.none")}</span> : d.bmc_address && (
         // The machine's own page is beside its address: the next thing one does with it.
-        <Copyable className="mono" text={d.bmc_address} extra={<a href={webPage(d)} target="_blank" rel="noreferrer" className="-my-0.5 flex size-5 flex-none items-center justify-center rounded-xs text-ink-3 hover:bg-[var(--hover)] hover:text-ink" aria-label={t("bmcctl.web")} title={t("bmcctl.web")}>
-            <ExternalLink size={14} />
-          </a>} />
+        <Copyable className="mono" text={d.bmc_address} extra={<BmcPage device={d} />} />
       ),
       seen: typeof bmcIP === "string" && bmcIP ? <Copyable className="mono" text={bmcIP} /> : null,
     }]),

@@ -131,8 +131,17 @@ export default async function (t) {
     await t.check("two: taken over, it is typed into and seen by both", (await says(o.page, /\nmine/)) && (await says(a.page, /\nmine/)) && (await waitFor(() => a.page.getByText("olga is typing.").isVisible())));
     await dock(o.page).getByRole("button", { name: "Stop watching: cn004" }).click();
     await t.check("two: one leaves, and it goes on for the other", (await waitFor(async () => !(await a.page.getByText("is typing.").isVisible()))) && (await list()).length === 1);
+    // Closed by the last it ends, after the time there is to take that back.
     await dock(a.page).getByRole("button", { name: "End the console: cn004" }).click();
-    await t.check("two: closed by the last, it ends", await waitFor(async () => (await list()).length === 0));
+    await a.page.getByRole("button", { name: "Undo" }).click();
+    await t.check("two: a tab that was closed comes back, with its console", (await says(a.page, /\nmine/)) && (await list()).length === 1);
+    await a.page.locator(".dock-pane:not(.hidden) .xterm").click();
+    await a.page.keyboard.type("echo still\n");
+    await t.check("two: and it goes on", await says(a.page, /\nstill/), await shown(a.page));
+    await dock(a.page).getByRole("button", { name: "End the console: cn004" }).click();
+    await sleep(1000);
+    await t.check("two: closed, it waits for a moment", (await tabs(a.page).count()) === 0 && (await list()).length === 1);
+    await t.check("two: and then ends", await waitFor(async () => (await list()).length === 0, 15000));
     const log = (await api.get("/audit?limit=20")).items.map((e) => e.action);
     await t.check("two: the audit log has each of it", ["device.console_open", "device.console_join", "device.console_take", "device.console_close"].every((x) => log.includes(x)), log.join(" "));
   });
@@ -147,9 +156,13 @@ export default async function (t) {
     // The name typed to confirm; the minutes to wait for its Slurm node stand beside it.
     await page.getByRole("alertdialog").locator("input.mono").fill("cn006");
     await page.getByRole("alertdialog").getByRole("button", { name: "Force restart" }).click();
+    await waitFor(async () => (await page.getByRole("alertdialog").count()) === 0);
+    // Past the moment the button is turned off, on which the keyboard went to the page.
+    await sleep(2000);
+    await t.check("serial: the keyboard is back in the console, for the key that opens the setup", await page.evaluate(() => !!document.activeElement.closest(".term")));
     await t.check("serial: the machine is seen to start", (await says(page, "Booting from disk", 60000)) && (await says(page, /Started OpenBSD|ssh\.service/, 90000)), await shown(page));
     await menu(page).click();
-    await page.getByRole("menuitem", { name: "Serial port", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Serial port (IPMI SOL)", exact: true }).click();
     await t.check("serial: a port has one console", (await waitFor(async () => (await tabs(page).count()) === 1)) && (await list()).length === 1);
     await dock(page).getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: /Send a break/ }).waitFor();
@@ -191,6 +204,188 @@ export default async function (t) {
     await t.check("quiet: consoles that are turned off are said to be", await waitFor(() => page.getByText("The console ended because consoles were turned off in the settings.").isVisible()));
     for (const c of await list()) await api.del(`/consoles/${c.id}`);
     await page.context().close();
+  });
+
+  // play has the page's consoles answered here and not by the server: what they print, and what the
+  // server says of them. It gives what was sent to each.
+  const play = async (page, begin) => {
+    const lines = [];
+    await page.routeWebSocket(/\/consoles\/[^/]+\/stream$/, (ws) => {
+      const line = { ws, typed: "", said: [], tell: (m) => ws.send(JSON.stringify(m)), print: (s) => ws.send(Buffer.from(s)) };
+      lines.push(line);
+      ws.onMessage((m) => (typeof m === "string" ? line.said.push(JSON.parse(m)) : (line.typed += Buffer.from(m).toString())));
+      line.state = (more = {}) => line.tell({ type: "state", typing: "admin", mine: true, watching: 1, waiting: false, cols: 80, rows: 24, ...more });
+      line.state();
+      line.tell({ type: "live" });
+      begin?.(line, lines.length);
+    });
+    await page.reload();
+    return lines;
+  };
+  const drop = async (page) => {
+    for (const c of await list()) await api.del(`/consoles/${c.id}`);
+    await page.context().close();
+  };
+  // A setup page of firmware: 80 by 25, each line put where it belongs.
+  const setup = Array.from({ length: 25 }, (_, i) => `\x1b[${i + 1};1H\x1b[44;37m${(i === 0 ? "Setup Utility" : `line ${i + 1}`).padEnd(i === 24 ? 79 : 80)}`).join("") + "\x1b[0m";
+  const rows = (page) => page.locator(".dock-pane:not(.hidden) .xterm-rows > div").allInnerTexts().then((all) => all.map((s) => s.replaceAll("\u00a0", " ").trimEnd()));
+  const whole = async (page) => {
+    const all = await rows(page);
+    return all.length === 25 && all[0] === "Setup Utility" && all[1] === "line 2" && all[24] === "line 25";
+  };
+  // seen tells whether all of the terminal is in its pane, with nothing to scroll.
+  const seen = (page) =>
+    page.evaluate(() => {
+      const el = document.querySelector(".dock-pane:not(.hidden) .term");
+      const s = el.querySelector(".xterm-screen").getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      return s.right <= r.right && s.bottom <= r.bottom && s.top >= r.top && el.scrollWidth <= el.clientWidth + 1;
+    });
+
+  await t.step("a serial port stands whole", async () => {
+    for (const [name, ctx] of [["a laptop", { viewport: { width: 1280, height: 800 } }], ["a low window", { viewport: { width: 1280, height: 640 } }], ["a phone", { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }]]) {
+      const { page } = await t.open("admin", `/devices/${id("cn003")}`, { ctx });
+      const lines = await play(page, (l) => l.print(setup));
+      await open(page, "Serial port (IPMI SOL)");
+      await waitFor(() => whole(page), 5000);
+      await t.check(`size: firmware's page is whole on ${name}`, (await whole(page)) && (await seen(page)), JSON.stringify((await rows(page)).slice(0, 2)) + ` of ${(await rows(page)).length}`);
+      await t.check(`size: the server is told 80 by 25 on ${name}`, lines[0].said.some((m) => m.type === "resize" && m.cols === 80 && m.rows === 25), JSON.stringify(lines[0].said));
+      if (name === "a laptop") {
+        const more = dock(page).getByRole("button", { name: "More", exact: true });
+        await more.click();
+        await t.check("size: the menu says which it is", (await page.getByRole("menuitemradio", { name: "Screen of 80 x 25" }).getAttribute("aria-checked")) === "true");
+        await page.getByRole("menuitemradio", { name: "Screen of 100 x 31" }).click();
+        await t.check("size: another is picked", (await waitFor(async () => (await rows(page)).length === 31)) && (await seen(page)) && lines[0].said.at(-1).cols === 100, JSON.stringify(lines[0].said.at(-1)));
+        await more.click();
+        await page.getByRole("menuitem", { name: "Larger text" }).click();
+        const larger = await page.locator(".dock-pane:not(.hidden) .xterm-rows").evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+        await more.click();
+        await page.getByRole("menuitem", { name: "Larger text" }).click();
+        await t.check("size: the text grows from what is seen", (await page.locator(".dock-pane:not(.hidden) .xterm-rows").evaluate((e) => parseFloat(getComputedStyle(e).fontSize))) === larger + 1);
+        await page.reload();
+        await t.check("size: what was picked is kept", await waitFor(async () => (await rows(page)).length === 31));
+        await more.click();
+        await page.getByRole("menuitemradio", { name: "Screen of 80 x 25" }).click();
+      }
+      await drop(page);
+    }
+  });
+
+  await t.step("the keys that have buttons", async () => {
+    const { page } = await t.open("admin", `/devices/${id("cn003")}`);
+    const lines = await play(page);
+    await open(page, "Serial port (IPMI SOL)");
+    await t.check("keys: a quiet port says that it is open", await waitFor(() => page.getByText("Connected to the serial port. Press Enter if the screen is empty.").isVisible()));
+    await dock(page).getByRole("button", { name: "Special keys", exact: true }).click();
+    const row = page.getByRole("group", { name: "Special keys" });
+    await row.getByRole("button", { name: "F2", exact: true }).click();
+    await row.getByRole("button", { name: "Del", exact: true }).click();
+    await t.check("keys: a button sends its key", await waitFor(() => lines[0].typed === "\x1bOQ\x1b[3~"), JSON.stringify(lines[0].typed));
+    await row.getByRole("button", { name: "F keys as Esc + number" }).click();
+    lines[0].typed = "";
+    await row.getByRole("button", { name: "F2", exact: true }).click();
+    await page.keyboard.press("F10");
+    await page.keyboard.press("ArrowUp");
+    await t.check("keys: as firmware set to VT100+ reads them, from the keyboard too", await waitFor(() => lines[0].typed === "\x1b2\x1b0\x1b[A"), JSON.stringify(lines[0].typed));
+    await row.getByRole("button", { name: "F keys as Esc + number" }).click();
+    await dock(page).getByRole("button", { name: "Special keys", exact: true }).click();
+    await t.check("keys: the row goes, and the keyboard stays in the console", (await row.isHidden()) && (await page.evaluate(() => !!document.activeElement.closest(".term"))));
+    lines[0].print("login: ");
+    await t.check("keys: once something is printed nothing is said over it", await waitFor(async () => (await page.getByText("Connected to the serial port.").count()) === 0));
+    await drop(page);
+  });
+
+  await t.step("a line that goes quiet, a BMC that does, and a port that is taken", async () => {
+    const { page } = await t.open("admin", `/devices/${id("cn003")}`);
+    const lines = await play(page, (l) => l.tell({ type: "alive", run: "a", typed: 0 }));
+    await open(page, "Serial port (IPMI SOL)");
+    await waitFor(() => lines.length === 1);
+    lines[0].print("before the silence\r\n");
+    await says(page, "before the silence");
+    await t.check("silence: the page answers that it is there", await waitFor(() => lines[0].said.some((m) => m.type === "alive")));
+    await page.keyboard.type("abc");
+    await t.check("silence: a line on which nothing is heard is said to be lost, with what was not sent", await waitFor(() => page.getByText("Connection to the server lost. Reconnecting. 3 keys you typed were not sent.").isVisible(), 16000), await dock(page).innerText());
+    await t.check("silence: another is made", (await waitFor(() => lines.length === 2, 5000)) && (await waitFor(() => page.getByText("3 keys you typed were not sent.").isVisible())) && lines[1].typed === "");
+    await dock(page).locator(".dock-pane:not(.hidden)").getByRole("button", { name: "Close", exact: true }).click();
+    await t.check("silence: what was read goes", await waitFor(async () => (await page.getByText("were not sent.").count()) === 0));
+    const alive = setInterval(() => lines.at(-1).tell({ type: "alive", run: "a", typed: lines.at(-1).typed.length }), 3000);
+    lines[1].print("kernel panic\r\n");
+    lines[1].state({ waiting: true });
+    await t.check("waiting: a BMC that does not answer is waited for, in words", await waitFor(() => page.getByText("Waiting for the BMC to answer. What you type now is not sent.").isVisible()));
+    await page.keyboard.type("x");
+    await sleep(300);
+    await t.check("waiting: nothing typed is sent, and what was printed stays", lines[1].typed === "" && (await says(page, "kernel panic")));
+    lines[1].state();
+    await t.check("waiting: and it goes on", await waitFor(async () => (await page.getByText("Waiting for the BMC").count()) === 0));
+    lines[1].tell({ type: "end", why: "taken", detail: "192.0.2.7" });
+    await t.check("taken: it is said from where", await waitFor(() => page.getByText("The serial port was taken from 192.0.2.7.").isVisible()));
+    await t.check("taken: and it is taken back only when that is asked for", (await dock(page).getByRole("button", { name: "End the other session" }).isVisible()) && (await dock(page).getByRole("button", { name: "Open again" }).count()) === 0);
+    await dock(page).getByRole("button", { name: "End the other session" }).click();
+    await t.check("again: another console stands under what the one before printed", (await waitFor(() => lines.length === 3)) && (await says(page, /kernel panic[\s\S]*Opened again, /)), await shown(page));
+    lines[2].print("login: ");
+    await t.check("again: and prints there", await says(page, /Opened again, [^\n]*\nlogin: /), await shown(page));
+    clearInterval(alive);
+    await drop(page);
+  });
+
+  await t.step("one press, the list, and two beside each other", async () => {
+    const { page } = await t.open("admin", `/devices/${id("cn003")}`, { ctx: { viewport: { width: 1600, height: 900 } } });
+    await open(page, "BMC command line");
+    await says(page, "bmc>");
+    await page.goto(t.base + `/devices/${id("cn001")}`);
+    await page.getByRole("button", { name: "BMC console", exact: true }).click();
+    await t.check("press: the button opens the kind that was opened last", (await waitFor(async () => (await tabs(page).count()) === 2)) && (await says(page, "bmc>")));
+    await dock(page).getByRole("button", { name: "Side by side" }).click();
+    const panes = page.locator(".dock-pane:not(.hidden)");
+    await t.check("beside: two consoles are seen", (await panes.count()) === 2);
+    const wide = await panes.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().width)));
+    await t.check("beside: as wide as each other", Math.abs(wide[0] - wide[1]) <= 1, wide.join(" "));
+    await panes.first().locator(".xterm").click();
+    await page.keyboard.type("power\n");
+    await t.check("beside: a press into one gives it the keyboard", (await waitFor(async () => /Power is/.test((await panes.first().locator(".xterm-rows").innerText()).replaceAll("\u00a0", " ")))) && !(await panes.last().locator(".xterm-rows").innerText()).includes("power"));
+    await page.goto(t.base + "/consoles");
+    const table = page.locator("main table");
+    await t.check("list: it has both, with who opened them", await waitFor(async () => /cn001[\s\S]*cn003|cn003[\s\S]*cn001/.test(await table.innerText()) && /BMC command line/.test(await table.innerText()) && /admin/.test(await table.innerText())), await table.innerText());
+    await page.getByRole("row", { name: /cn003/ }).getByRole("button", { name: "End" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "End" }).click();
+    await t.check("list: one is ended from there", (await waitFor(async () => (await list()).length === 1)) && (await waitFor(async () => (await table.locator("tbody tr").count()) === 1)));
+    await drop(page);
+  });
+
+  await t.step("two beside each other stand at one height", async () => {
+    const { page } = await t.open("admin", `/devices/${id("cn003")}`, { ctx: { viewport: { width: 1440, height: 900 } } });
+    await open(page, "Serial port (IPMI SOL)");
+    await says(page, "cn003 login:");
+    await open(page, "SSH");
+    await says(page, "admin@cn003");
+    await dock(page).getByRole("button", { name: "Side by side" }).click();
+    // Where the two terminals begin and end, and how high a line of each is.
+    const level = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll(".dock-pane:not(.hidden)")].map((p) => {
+          const r = p.querySelector(".term").getBoundingClientRect();
+          const s = p.querySelector(".xterm-screen").getBoundingClientRect();
+          return [r.top, r.bottom, s.top, Math.round((10 * s.height) / p.querySelectorAll(".xterm-rows > div").length) / 10].join(" ");
+        }),
+      );
+    const same = async () => (await waitFor(async () => { const [a, b] = await level(); return a && a === b; }, 5000)) || (await level()).join(" | ");
+    const check = async (name) => { const r = await same(); await t.check(`level: ${name}`, r === true, r === true ? "" : r); };
+    await check("the two, with a serial port whose letters are smaller");
+    await dock(page).getByRole("button", { name: "Special keys", exact: true }).click();
+    await t.check("level: one row of keys for both", (await page.getByRole("group", { name: "Special keys" }).count()) === 1);
+    await check("with the row of keys");
+    await page.keyboard.press("Control+Shift+F");
+    await check("with the search open in one");
+    await page.keyboard.press("Escape");
+    await api.del(`/consoles/${(await list()).find((c) => c.kind === "serial").id}`);
+    await dock(page).getByRole("button", { name: "Open again" }).waitFor();
+    await check("with one that has ended");
+    const tall = (await level())[0];
+    await page.locator(".dock-pane:not(.hidden) .xterm").first().click();
+    await sleep(300);
+    await t.check("level: nothing moves when the other one is picked", (await level())[0] === tall, `${tall} | ${(await level())[0]}`);
+    await dock(page).getByRole("button", { name: "Special keys", exact: true }).count().then((n) => n && dock(page).getByRole("button", { name: "Special keys", exact: true }).click());
+    await drop(page);
   });
 
   await t.step("an account of one's own", async () => {

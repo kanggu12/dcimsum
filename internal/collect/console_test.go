@@ -88,7 +88,7 @@ func TestConsoleTargets(t *testing.T) {
 	if g := sh.got[0]; g.Address != "192.0.2.10" || g.Auth.Password != "s3" || len(g.Hops) != 1 || sh.old[0] {
 		t.Errorf("the shell went to %+v", g)
 	}
-	if a := open(ConsoleAsk{Kind: ConsoleSerial, Force: true}); a != "ops" || se.got[0].Address != "192.0.2.20" || se.got[0].Password != "b4" || !se.force[0] {
+	if a := open(ConsoleAsk{Kind: ConsoleSerial, Force: true, Way: SerialIPMI}); a != "ops" || se.got[0].Address != "192.0.2.20" || se.got[0].Password != "b4" || !se.force[0] {
 		t.Errorf("the serial port went to %+v as %q", se.got[0], a)
 	}
 	if a := open(ConsoleAsk{Kind: ConsoleBMC}); a != "ops" {
@@ -104,7 +104,7 @@ func TestConsoleTargets(t *testing.T) {
 	if g := sh.got[2]; g.Auth.Username != "lee" || g.Auth.Password != "mine" || len(g.Auth.PrivateKey) > 0 || len(g.Hops) != 1 {
 		t.Errorf("an own account went as %+v", g)
 	}
-	open(ConsoleAsk{Kind: ConsoleSerial, Account: &Auth{Username: "lee", Password: "mine"}})
+	open(ConsoleAsk{Kind: ConsoleSerial, Way: SerialIPMI, Account: &Auth{Username: "lee", Password: "mine"}})
 	if g := se.got[1]; g.Username != "lee" || g.Password != "mine" {
 		t.Errorf("an own account went to the BMC as %+v", g)
 	}

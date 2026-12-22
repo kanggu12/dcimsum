@@ -1,40 +1,68 @@
 // The terminal of one console on the page. The code of the terminal itself comes with the first.
 import { useEffect, useRef } from "react";
 import { ApiError, api, call } from "../../api/client";
-import { at } from "../../lib/base";
+import { at as path } from "../../lib/base";
+import type { There } from "../../lib/console";
 import type { TermHandle, TermOptions } from "./term";
 
 // loadTerm brings the code, also ahead of time: the menu asks for it as it opens.
 export const loadTerm = () => import("./term");
 
-const url = (id: string) => `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${at(`/api/v1/consoles/${encodeURIComponent(id)}/stream`)}`;
+const url = (id: string) => `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}${path(`/api/v1/consoles/${encodeURIComponent(id)}/stream`)}`;
 
-// stillThere asks whether a console goes on; undefined is a server that does not answer.
-const stillThere = async (id: string): Promise<boolean | undefined> => {
+// stillThere asks whether a console goes on, and which server has it; undefined is a server that does
+// not answer.
+const stillThere = async (id: string): Promise<There> => {
   try {
-    return (await call(api.GET("/consoles"))).items.some((c) => c.id === id);
+    const r = await call(api.GET("/consoles"));
+    return { there: r.items.some((c) => c.id === id), run: r.run };
   } catch (e) {
-    return e instanceof ApiError && e.status >= 400 && e.status < 500 ? false : undefined;
+    return e instanceof ApiError && e.status >= 400 && e.status < 500 ? { there: false, run: "" } : undefined;
   }
 };
 
-export function Screen({ id, label, shown, onTerm, ...on }: { id: string; label: string; shown: boolean; onTerm: (t: TermHandle | undefined) => void } & Omit<TermOptions, "url" | "there">) {
+type ScreenProps = {
+  // id is the console shown, and undefined while another one is opened in its place. The terminal stays
+  // from the first one on: what a machine printed last is what one opens the next one for.
+  id: string | undefined;
+  label: string;
+  shown: boolean;
+  // line stands between the two.
+  line: string;
+  onTerm: (t: TermHandle | undefined) => void;
+} & Omit<TermOptions, "url" | "there">;
+
+export function Screen({ id, label, shown, line, onTerm, ...on }: ScreenProps) {
   const host = useRef<HTMLDivElement>(null);
   const term = useRef<TermHandle | undefined>(undefined);
   // What is called is always the newest, though the terminal is made once.
-  const now = useRef({ ...on, onTerm });
-  now.current = { ...on, onTerm };
+  const now = useRef({ ...on, id, line, onTerm });
+  now.current = { ...on, id, line, onTerm };
+  // at is the console the terminal shows, and need what it says it needs to be whole.
+  const at = useRef("");
+  const need = useRef(0);
+  // tall is how high the pane has to be: the terminal, and what stands over and under it now.
+  const tall = () => {
+    const el = host.current;
+    const pane = el?.closest<HTMLElement>("[data-pane]");
+    if (el && pane && pane.offsetHeight) now.current.onNeed(need.current && need.current + pane.offsetHeight - el.offsetHeight);
+  };
   useEffect(() => {
     let gone = false;
     // With its typeface there before it measures a character.
-    const faces = Promise.all(["400 13px", "500 13px"].map((f) => document.fonts.load(`${f} "JetBrains Mono"`))).catch(() => {});
+    const faces = Promise.all(["400 13px", "500 13px"].map((f) => document.fonts.load(`${f} "JetBrains Mono"`, "A\u2502"))).catch(() => {});
     void Promise.all([loadTerm(), faces]).then(([m]) => {
-      if (gone || !host.current) return;
+      if (gone || !host.current || !now.current.id) return;
+      at.current = now.current.id;
       const t = m.openTerm(host.current, {
-        url: url(id),
-        there: () => stillThere(id),
-        font: now.current.font,
+        ...now.current,
+        url: url(at.current),
+        there: () => stillThere(at.current),
         onSeen: (s) => now.current.onSeen(s),
+        onNeed: (px) => ((need.current = px), tall()),
+        onFont: (px) => now.current.onFont(px),
+        onQuiet: (q) => now.current.onQuiet(q),
+        onUnsent: (n) => now.current.onUnsent(n),
         onEnd: (e) => now.current.onEnd(e),
         onAway: (a) => now.current.onAway(a),
         onTold: (w, d) => now.current.onTold(w, d),
@@ -46,13 +74,26 @@ export function Screen({ id, label, shown, onTerm, ...on }: { id: string; label:
       now.current.onTerm(t);
       t.focus();
     }, (e) => !gone && now.current.onTold("error", String(e)));
+    // A line that comes over the terminal takes its height from it.
+    const sized = new ResizeObserver(tall);
+    if (host.current) sized.observe(host.current);
     return () => {
       gone = true;
+      sized.disconnect();
       term.current?.close();
       term.current = undefined;
     };
-  }, [id]);
-  useEffect(() => term.current?.font(on.font), [on.font]);
+  }, []);
+  useEffect(() => {
+    if (!term.current || id === at.current) return;
+    // While the next one is opened there is none, and it may be the same again: a port has one.
+    at.current = id ?? "";
+    if (!id) return;
+    term.current.go(url(id), () => stillThere(id), line);
+  }, [id, line]);
+  useEffect(() => void term.current?.font(on.font), [on.font]);
+  useEffect(() => void term.current?.grid(on.grid), [on.grid]);
+  useEffect(() => void term.current?.esc(on.esc), [on.esc]);
   // Brought to the front it takes the keyboard, and the size it has now.
   useEffect(() => {
     if (!shown) return;

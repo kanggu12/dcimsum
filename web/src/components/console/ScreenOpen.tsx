@@ -2,44 +2,82 @@
 // with which password. dcimsum signs in to the BMC; the page that follows shows what it relays.
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { api, ApiError, call, type S } from "../../api/client";
+import { api, call, type S } from "../../api/client";
 import { useMe } from "../../api/queries";
 import { useT } from "../../i18n";
+import { vncPort, type Maker } from "../../lib/bmc";
 import { keep, recall } from "../../lib/keep";
-import { useErrorText } from "../../pages/device/parts";
 import { ProblemLine } from "../Bits";
 import { Field, PasswordField, Segmented, Toggle } from "../Fields";
 import { can } from "../Header";
 import { Dialog } from "../Layer";
+import { useRefusal } from "./refusal";
 
 type Way = "vnc" | "websocket";
 
 // Kept is how this browser last opened a device's graphical console, without its password: the
-// way and port of a BMC do not change from one time to the next.
-type Kept = { way: Way; port: string };
+// way and port of a BMC do not change from one time to the next. own says that a password was typed,
+// which has to be typed again.
+type Kept = { way: Way; port: string; own: boolean };
 const kept = (id: number): Kept | undefined => {
   try {
     const v = JSON.parse(recall(`screen.${id}`) ?? "null");
-    return v && (v.way === "vnc" || v.way === "websocket") ? { way: v.way, port: typeof v.port === "string" ? v.port : "" } : undefined;
+    return v && (v.way === "vnc" || v.way === "websocket") ? { way: v.way, port: typeof v.port === "string" ? v.port : "", own: v.own === true } : undefined;
   } catch {
     return undefined;
   }
 };
 
-// openbmc tells from the BMC's own word whether its KVM is OpenBMC's websocket.
-export const openbmc = (vendor: unknown) => typeof vendor === "string" && /openbmc/i.test(vendor);
+// openScreen asks the server to connect to the BMC and sign in to it, and keeps how: for the next time,
+// and for this window's page, which opens it again when it is read again (ScreenWindow).
+export async function openScreen(device: number, how: Kept, password?: string): Promise<S["Screen"]> {
+  const port = how.port.trim() === "" ? undefined : Number(how.port);
+  const s = await call(api.POST("/devices/{id}/kvm", { params: { path: { id: device } }, body: { way: how.way, ...(port !== undefined ? { port } : {}), ...(password !== undefined ? { password } : {}) } }));
+  keep(`screen.${device}`, JSON.stringify({ ...how, port: how.port.trim() }));
+  return s;
+}
 
-export function ScreenOpen({ device: d, vendor, onClose }: { device: Pick<S["Device"], "id" | "name">; vendor?: unknown; onClose: () => void }) {
+// keptScreen is how to open a device's graphical console without asking anything, when that is known.
+export const keptScreen = (device: number): Kept | undefined => {
+  const was = kept(device);
+  return was?.own ? undefined : was;
+};
+
+// useScreen opens a device's graphical console: as it was opened the last time, or else the dialog that
+// asks how, which also says why it did not open. known says that it opens without a question, and ask
+// then opens the dialog all the same, for another way or a password of one's own.
+export function useScreen(d: Pick<S["Device"], "id">) {
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const open = () => {
+    const was = keptScreen(d.id);
+    setError(null);
+    if (!was) return setAsking(true);
+    setBusy(true);
+    openScreen(d.id, was)
+      .then(
+        (s) => navigate(`/screen/${encodeURIComponent(s.id)}`),
+        (e) => (setError(e), setAsking(true)),
+      )
+      .finally(() => setBusy(false));
+  };
+  return { open, asking, busy, error, known: !!keptScreen(d.id), ask: () => (setError(null), setAsking(true)), close: () => setAsking(false) };
+}
+
+export function ScreenOpen({ device: d, vendor, error: before = null, onClose }: { device: Pick<S["Device"], "id" | "name">; vendor?: Maker; error?: unknown; onClose: () => void }) {
   const { t } = useT();
   const navigate = useNavigate();
   const was = kept(d.id);
-  const [way, setWay] = useState<Way>(was?.way ?? (openbmc(vendor) ? "websocket" : "vnc"));
+  const [way, setWay] = useState<Way>(was?.way ?? (vendor === "openbmc" ? "websocket" : "vnc"));
   const [port, setPort] = useState(was?.port ?? "");
-  const [own, setOwn] = useState(false);
+  // The VNC server of an iDRAC has a password of its own.
+  const [own, setOwn] = useState(was?.own ?? vendor === "dell");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  // VNC on another port than 5900 is for admins, as the server has it: for others there is no port
+  const [error, setError] = useState<unknown>(before);
+  // VNC on another port than the usual one is for admins, as the server has it: for others there is no port
   // to give, and one kept from before is not sent.
   const admin = can(useMe().data, "admin");
   const portShown = way !== "vnc" || admin;
@@ -51,13 +89,8 @@ export function ScreenOpen({ device: d, vendor, onClose }: { device: Pick<S["Dev
     setBusy(true);
     setError(null);
     try {
-      const s = await call(
-        api.POST("/devices/{id}/kvm", {
-          params: { path: { id: d.id } },
-          body: { way, ...(n !== undefined ? { port: n } : {}), ...(own && way === "vnc" ? { password } : {}) },
-        }),
-      );
-      keep(`screen.${d.id}`, JSON.stringify({ way, port: port.trim() }));
+      const typed = own && way === "vnc";
+      const s = await openScreen(d.id, { way, port: n === undefined ? "" : String(n), own: typed }, typed ? password : undefined);
       onClose();
       navigate(`/screen/${encodeURIComponent(s.id)}`);
     } catch (e) {
@@ -98,7 +131,7 @@ export function ScreenOpen({ device: d, vendor, onClose }: { device: Pick<S["Dev
         {portShown && (
           <Field label={t("screen.port")} error={portOk ? undefined : t("access.error.port")}>
             {(id) => (
-              <input id={id} className="field w-32" inputMode="numeric" autoComplete="off" placeholder={way === "vnc" ? "5900" : "443"} value={port} onChange={(e) => setPort(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} />
+              <input id={id} className="field w-32" inputMode="numeric" autoComplete="off" placeholder={way === "vnc" ? String(vncPort(vendor)) : "443"} value={port} onChange={(e) => setPort(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} />
             )}
           </Field>
         )}
@@ -112,24 +145,25 @@ export function ScreenOpen({ device: d, vendor, onClose }: { device: Pick<S["Dev
             )}
           </>
         )}
-        {error !== null && <Refused error={error} />}
+        {error !== null && <Refused error={error} idrac={vendor === "dell" && way === "vnc"} />}
       </div>
     </Dialog>
   );
 }
 
-// Refused says why the BMC's console did not open: for a sign-in or a connection that failed, the
-// kind of failure in the words of a collection run, and what the BMC or the jump host answered.
-function Refused({ error }: { error: unknown }) {
-  const errorText = useErrorText();
-  const cls = error instanceof ApiError && error.code === "console_failed" ? (error.problem as { class?: string }).class : undefined;
-  if (!cls || !(error instanceof ApiError)) return <ProblemLine error={error} />;
+// Refused says why the BMC's console did not open, and what the BMC or the jump host answered. An iDRAC
+// has nothing at the port until its VNC server is turned on, which is the first thing to look at.
+function Refused({ error, idrac }: { error: unknown; idrac: boolean }) {
+  const { t } = useT();
+  const { text, cls, detail } = useRefusal()(error, "screen");
+  if (!cls) return <ProblemLine error={error} />;
   return (
     <div role="alert" className="flex items-start gap-2.5">
       <span className="dot dot-bad mt-1.5" />
       <div className="min-w-0 flex-1">
-        <p className="text-ink">{errorText(cls)}</p>
-        {error.problem.detail && <p className="mono mt-1 text-ink-3 [overflow-wrap:anywhere]">{error.problem.detail}</p>}
+        <p className="text-ink">{text}</p>
+        {idrac && (cls === "unreachable" || cls === "timeout") && <p className="mt-1">{t("screen.idrac")}</p>}
+        {detail && <p className="mono mt-1 text-ink-3 [overflow-wrap:anywhere]">{detail}</p>}
       </div>
     </div>
   );

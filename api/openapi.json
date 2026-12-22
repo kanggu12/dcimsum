@@ -2902,7 +2902,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "ssh is a shell on the device, serial its serial port through the BMC (IPMI Serial over LAN), bmc the BMC's own command line.",
+            "description": "ssh is a shell on the device, serial its serial port through the BMC, bmc the BMC's own command line.",
             "enum": [
               "ssh",
               "serial",
@@ -2933,10 +2933,22 @@
             "description": "Who has the keyboard; empty when nobody does.",
             "type": "string"
           },
+          "waiting": {
+            "description": "The device has stopped answering, and the console waits for it: what is typed now goes nowhere.",
+            "type": "boolean"
+          },
           "watching": {
             "description": "How many pages and terminals show it now.",
             "format": "int64",
             "type": "integer"
+          },
+          "way": {
+            "description": "How a serial port was reached: ipmi is Serial over LAN, ssh an order on the BMC's command line.",
+            "enum": [
+              "ipmi",
+              "ssh"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -2952,6 +2964,7 @@
           "active_at",
           "watching",
           "typing",
+          "waiting",
           "cols",
           "rows"
         ],
@@ -8095,10 +8108,15 @@
               "$ref": "#/components/schemas/Console"
             },
             "type": "array"
+          },
+          "run": {
+            "description": "Names the run of the server that holds the consoles. While it is the same, a console that is no longer in the list has ended by itself or was ended; with another one, it is gone with the server that held it.",
+            "type": "string"
           }
         },
         "required": [
-          "items"
+          "items",
+          "run"
         ],
         "type": "object"
       },
@@ -9819,7 +9837,7 @@
             "type": "boolean"
           },
           "kind": {
-            "description": "ssh is a shell on the device, serial its serial port through the BMC (IPMI Serial over LAN), bmc the BMC's own command line over SSH.",
+            "description": "ssh is a shell on the device, serial its serial port through the BMC, bmc the BMC's own command line over SSH.",
             "enum": [
               "ssh",
               "serial",
@@ -9839,8 +9857,16 @@
             "type": "integer"
           },
           "username": {
-            "description": "Sign in with this account in the place of the device's credential. It is used once and not kept, and the console is for the person who opened it alone.",
+            "description": "Sign in with this account in the place of the device's credential. It is for this console alone and written down nowhere, and the console is for the person who opened it alone.",
             "maxLength": 256,
+            "type": "string"
+          },
+          "way": {
+            "description": "For serial: ipmi is Serial over LAN, and ssh an order on the BMC's own command line, which goes through jump hosts and is known for iDRAC, iLO 5, XClarity and OpenBMC. Left out, it is ipmi, and ssh for a BMC that has an access path.",
+            "enum": [
+              "ipmi",
+              "ssh"
+            ],
             "type": "string"
           }
         },
@@ -9858,7 +9884,7 @@
             "type": "string"
           },
           "port": {
-            "description": "For vnc the TCP port, 5900 when left out, and another one for admins only; for websocket the HTTPS port, that of the BMC address when left out, and another one only where dcimsum has trusted that port's certificate already.",
+            "description": "For vnc the TCP port, 5900 when left out, or 5901 for an iDRAC, which has its own viewer at 5900, and another one for admins only; for websocket the HTTPS port, that of the BMC address when left out, and another one only where dcimsum has trusted that port's certificate already.",
             "format": "int64",
             "maximum": 65535,
             "minimum": 1,
@@ -13576,6 +13602,10 @@
               "array",
               "null"
             ]
+          },
+          "by": {
+            "description": "With console_busy: the address of the program that has the serial port, when the BMC says it.",
+            "type": "string"
           },
           "class": {
             "description": "With console_failed: why, as the error_class of a collection run.",
@@ -22414,7 +22444,7 @@
     },
     "/consoles/{id}/stream": {
       "get": {
-        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). Binary messages are what the console prints, from the last of what it has printed on, and what is typed into it. Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, cols and rows; {\"type\":\"live\"} once, between the last of what was printed before and what is printed now, whose questions to the terminal are to be answered; {\"type\":\"missed\"} when a part was left out because it was read too slowly; {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, {\"type\":\"break\"}, a serial break, and {\"type\":\"pause\"} and {\"type\":\"resume\"}, for a page that is behind with showing what it was sent. Only the one who has the keyboard types and sets the size. The stream ends when the sign-in or token it was opened with does.",
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). Binary messages are what the console prints, from the last of what it has printed on, and what is typed into it. Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, waiting (the device has stopped answering and what is typed goes nowhere), cols and rows; {\"type\":\"alive\"} every 5 seconds and after what was typed came in, with run, as GET /consoles has it, and typed, how many bytes this stream has taken so far; {\"type\":\"live\"} once, between the last of what was printed before and what is printed now, whose questions to the terminal are to be answered; {\"type\":\"missed\"} when a part was left out because it was read too slowly; {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, {\"type\":\"break\"}, a serial break, {\"type\":\"pause\"} and {\"type\":\"resume\"}, for a page that is behind with showing what it was sent, and {\"type\":\"alive\"} in answer to the server's: a stream that answers and then is silent for 7 seconds is ended with whatever comes next, so that nothing typed into a line that broke is carried out later. Only the one who has the keyboard types and sets the size. The stream ends when the sign-in or token it was opened with does.",
         "operationId": "streamConsole",
         "parameters": [
           {
@@ -25136,7 +25166,7 @@
     },
     "/devices/{id}/consoles": {
       "post": {
-        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). The console stays open on the server: GET /consoles/{id}/stream shows it and types into it. A serial port that has a console open gives that one. A device that cannot be reached or refuses the sign-in is a console_failed problem, whose class is that of a collection run. A serial port that another program holds is console_busy; force takes it.",
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). The console stays open on the server: GET /consoles/{id}/stream shows it and types into it. A serial port that has a console open gives that one. A device that cannot be reached or refuses the sign-in is a console_failed problem, whose class is that of a collection run. A serial port that another program holds is console_busy, with the address of that program in by when the BMC says it; force takes the port. A console of a serial port whose BMC stops answering, as one that starts anew does, waits for it for some minutes and goes on by itself.",
         "operationId": "openConsole",
         "parameters": [
           {

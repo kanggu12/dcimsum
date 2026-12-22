@@ -6,12 +6,14 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/bougou/go-ipmi/pkg/client"
+	"github.com/bougou/go-ipmi/pkg/command/app"
 	"github.com/bougou/go-ipmi/pkg/command/transport"
 	"github.com/bougou/go-ipmi/pkg/types"
 
@@ -21,9 +23,20 @@ import (
 // portInstance is the serial port's number among a BMC's payloads of that type. They have one.
 const portInstance = 1
 
-// aliveEvery is how often the BMC of an open port is asked whether it is there. A port on which
-// nothing is printed says nothing, and neither does a BMC that has lost its power.
-const aliveEvery = 30 * time.Second
+// aliveEvery is how often the BMC of an open port is asked whether it is there, and whose the port
+// is. A port on which nothing is printed says nothing, and neither does a BMC that has lost its
+// power, nor most BMCs when they give the port to somebody else.
+const aliveEvery = 10 * time.Second
+
+// askedNow is how long a BMC has to answer when somebody has just asked for the port again.
+const askedNow = 4500 * time.Millisecond
+
+// takeTime is how long whoever takes the port from a session has to open it.
+const takeTime = time.Second
+
+// sessionQuiet is how long a BMC keeps a session that says nothing (IPMI 2.0, 6.12.15: 60 seconds,
+// 3 more or less), and with it the port the session holds.
+const sessionQuiet = 75 * time.Second
 
 // maxAgain is how often in a minute the port is opened again after its stream failed.
 const maxAgain = 10
@@ -40,53 +53,213 @@ func (r *Reader) Serial(ctx context.Context, t collect.BMCTarget, force bool) (c
 	if err != nil {
 		return nil, err
 	}
-	// What the connection reads is counted, for unstick.
-	got := new(atomic.Int64)
-	// Most BMCs give the port to an administrator alone, as they come; some to an operator.
-	c, suite, err := r.connectOver(ctx, t, host, port, pacedDialer{got: got}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
-	if err != nil {
+	s := &serial{r: r, t: t, host: host, port: port, got: new(meter)}
+	if err := s.signIn(ctx); err != nil {
 		return nil, err
 	}
-	closeBMC := func() {
-		cctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
-		defer cancel()
-		if err := c.Close(cctx); err != nil {
-			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
+	if err := activate(ctx, s.c, s.suite, force, lastNumber); err != nil {
+		var ce *collect.Error
+		if errors.As(err, &ce) && ce.Class == collect.InUse && !force {
+			// Whose it is helps more than that it is in use: a colleague can be asked.
+			ce.By = s.askFor(ctx, askedNow).by
 		}
-	}
-	if err := activate(ctx, c, suite, force, lastNumber); err != nil {
-		closeBMC()
+		s.closeBMC(closeTimeout)
 		return nil, err
 	}
-	// The console has a context of its own, as ctx is only for the opening.
+	s.held = holderOf(ctx, s.c)
+	s.begin()
+	return s, nil
+}
+
+// signIn opens the session with the BMC that the port goes over.
+func (s *serial) signIn(ctx context.Context) (err error) {
+	// Most BMCs give the port to an administrator alone, as they come; some to an operator.
+	s.c, s.suite, err = s.r.connectOver(ctx, s.t, s.host, s.port, pacedDialer{got: s.got}, types.PrivilegeLevelAdministrator, types.PrivilegeLevelOperator)
+	return err
+}
+
+// closeBMC ends the session with the BMC, which gives back the port it holds.
+func (s *serial) closeBMC(most time.Duration) {
+	cctx, cancel := context.WithTimeout(context.Background(), most)
+	defer cancel()
+	if err := s.c.Close(cctx); err != nil && !s.lost.Load() {
+		s.r.log.Warn("closing the IPMI session failed", "device", s.t.Name, "err", err)
+	}
+}
+
+// begin has the port, which is open, carry what is typed and printed.
+func (s *serial) begin() {
+	// The console has a context of its own, as the one that opened it is only for the opening.
 	life, end := context.WithCancel(context.Background())
-	s := &serial{c: c, end: end, done: make(chan struct{}), fresh: make(chan *io.PipeWriter, 1), got: got}
+	s.end, s.done, s.fresh, s.look = end, make(chan struct{}), make(chan *io.PipeWriter, 1), make(chan struct{}, 1)
 	s.typed, s.typing = io.Pipe()
 	s.shown, s.showing = io.Pipe()
 	go s.feed()
 	go func() {
 		defer close(s.done)
 		err := s.run(life, func(ctx context.Context, number uint8) error {
-			return activate(ctx, c, suite, false, number)
+			return activate(ctx, s.c, s.suite, false, number)
 		})
 		s.showing.CloseWithError(err)
 		s.typed.CloseWithError(err)
-		// Given back to the BMC, or the next one is told that the port is in use.
+		end()
+		if s.lost.Load() {
+			// Nobody hears it. Resume or Close ends the session, once the BMC is there again.
+			return
+		}
+		// Given back to the BMC, or the next one is told that the port is in use; but never when it
+		// is somebody else's by now, who would lose it.
 		dctx, cancel := context.WithTimeout(context.Background(), closeTimeout)
 		if collect.ClassOf(err) != collect.InUse {
-			_ = deactivate(dctx, c)
+			if s.ask(dctx, s.c).who != others {
+				_ = deactivate(dctx, s.c)
+			}
 		}
 		cancel()
-		closeBMC()
-		end()
+		s.closeBMC(closeTimeout)
 	}()
-	go s.watch(life, r.ask)
+	go s.watch(life, s.r.ask)
 	go s.unstick(life, time.Second)
-	return s, nil
+}
+
+// Resume opens the port again after the BMC had stopped answering and the console ended for it. A
+// BMC that was away for a moment only may still hold the port for the session that broke; that one
+// is ended, but no other: a colleague who opened the port meanwhile keeps it, which is told with
+// the class InUse. Busy is a port that may still be the broken session's: the BMC lets go of it by
+// itself within a minute or so.
+func (s *serial) Resume(ctx context.Context) (collect.Terminal, error) {
+	n := &serial{r: s.r, t: s.t, host: s.host, port: s.port, got: new(meter)}
+	if err := n.signIn(ctx); err != nil {
+		return nil, err
+	}
+	// The session that broke is ended with its own keys, which nobody else has. A BMC that was
+	// started anew does not know it, and does not answer.
+	s.over.Do(func() { s.closeBMC(greetTime) })
+	err := activate(ctx, n.c, n.suite, false, lastNumber)
+	if collect.ClassOf(err) == collect.InUse {
+		switch now := s.ask(ctx, n.c); now.who {
+		case ours:
+			if err = deactivate(ctx, n.c); err == nil || code(err) != 0 {
+				err = activate(ctx, n.c, n.suite, false, lastNumber)
+			}
+		case others:
+			err = errTaken(now.by)
+		default:
+			if s.busy.IsZero() {
+				s.busy = time.Now()
+			}
+			if time.Since(s.busy) < sessionQuiet {
+				err = collect.Errorf(collect.Busy, "the BMC still has a session on the serial port")
+			}
+		}
+	}
+	if err != nil {
+		n.closeBMC(closeTimeout)
+		return nil, err
+	}
+	n.held = holderOf(ctx, n.c)
+	n.begin()
+	return n, nil
+}
+
+// errTaken is the end of a console whose port somebody else took, from an address when the BMC says it.
+func errTaken(by string) error {
+	e := collect.Errorf(collect.InUse, "another program took the serial port")
+	e.By = by
+	return e
+}
+
+// holder is the session that has the port, as the BMC names it.
+type holder struct {
+	// id is the BMC's number of the session, 0 when it does not say.
+	id uint32
+	// from is the address and port its other end has, empty when the BMC does not say.
+	from string
+}
+
+// holderOf is the session c, which has just opened the port, as the BMC names it.
+func holderOf(ctx context.Context, c *client.Client) holder {
+	i, err := c.GetPayloadInstanceInfo(ctx, types.PayloadTypeSOL, portInstance)
+	if err != nil || i.SessionID == 0 {
+		return holder{}
+	}
+	_, _, from := sessionOf(ctx, c, &app.GetSessionInfoRequest{SessionIndex: 0})
+	return holder{id: i.SessionID, from: from}
+}
+
+// sessionOf asks whether the BMC has a session, and where its other end is; told says that it answered.
+func sessionOf(ctx context.Context, c *client.Client, which *app.GetSessionInfoRequest) (told, live bool, from string) {
+	i, err := c.GetSessionInfo(ctx, which)
+	if err != nil {
+		return false, false, ""
+	}
+	if i.UserID == 0 {
+		return true, false, ""
+	}
+	if ip := i.RemoteConsoleIPAddr; len(ip) > 0 && !ip.IsUnspecified() {
+		from = net.JoinHostPort(ip.String(), strconv.Itoa(int(i.RemoteConsolePort)))
+	}
+	return true, true, from
+}
+
+// Who has the port.
+const (
+	unknown = iota
+	nobody
+	ours
+	others
+)
+
+// owner is what a BMC answers when it is asked who has the port.
+type owner struct {
+	who int
+	// by is the address of others, when the BMC says it.
+	by string
+	// err is why it did not say, and silent that it did not answer at all.
+	err    error
+	silent bool
+}
+
+// ask asks the BMC, over a session with it, who has the port: the session it was opened with, no one,
+// or somebody else. Get Payload Instance Info names the session that a payload is active on (IPMI 2.0,
+// 24.5), which every BMC with a serial port over the LAN is to have. It is unknown when the BMC did
+// not say when the port was opened either.
+//
+// Over another session than the one the port was opened with, the number alone may mislead: a BMC
+// that was started anew counts from the beginning again, and the first colleague after that has the
+// number that was ours. A session that is alive there and has its other end elsewhere is theirs.
+func (s *serial) ask(ctx context.Context, c *client.Client) owner {
+	i, err := c.GetPayloadInstanceInfo(ctx, types.PayloadTypeSOL, portInstance)
+	switch {
+	case err != nil:
+		return owner{err: err, silent: code(err) == 0}
+	case i.SessionID == 0 && s.held.id != 0:
+		return owner{who: nobody}
+	case i.SessionID == 0:
+		return owner{}
+	case i.SessionID == s.held.id && c == s.c:
+		return owner{who: ours}
+	}
+	told, live, from := sessionOf(ctx, c, &app.GetSessionInfoRequest{SessionIndex: 0xff, SessionID: i.SessionID})
+	if i.SessionID == s.held.id && (!live || from == "" || s.held.from == "" || from == s.held.from) {
+		return owner{who: ours}
+	}
+	if told && !live {
+		// A number that no session of the BMC has says nothing: of one that is gone, or made up.
+		return owner{}
+	}
+	host, _, _ := net.SplitHostPort(from)
+	if s.held.id == 0 {
+		return owner{by: host}
+	}
+	return owner{who: others, by: host}
 }
 
 // lostLine is shown where the BMC could not keep up and some of what the machine printed is missing.
 const lostLine = "\r\n\x1b[0m[the BMC lost some of the output here]\r\n"
+
+// unheardLine is shown where the BMC did not take what was typed.
+const unheardLine = "\r\n\x1b[0m[the BMC did not take what was typed last]\r\n"
 
 // run carries what is typed and printed until the console ends, and says why it did: io.EOF for a
 // console that was closed. The library's stream ends when the BMC says that it lost some output,
@@ -112,6 +285,10 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 			s.cut = true
 			halt()
 		}
+		if s.lost.Load() || s.taken.Load() {
+			// Found out while there was none.
+			halt()
+		}
 		s.mu.Unlock()
 		err := s.c.SOLStream(ctx, in, screen{s})
 		stop()
@@ -126,10 +303,12 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 		s.broke, s.cut = nil, false
 		s.mu.Unlock()
 		switch {
-		case s.lost.Load():
-			err = collect.Errorf(collect.Unreachable, "the BMC stopped answering")
 		case life.Err() != nil || err == nil && !cut:
 			err = io.EOF
+		case s.taken.Load():
+			err = errTaken(s.by)
+		case s.lost.Load():
+			err = s.gone()
 		default:
 			err = s.reopen(life, err, cut, broke, &again, open)
 		}
@@ -145,16 +324,29 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 // errAgain is what the stream before hears when it is replaced.
 var errAgain = errors.New("the serial port is opened again")
 
+// gone is the end of a console whose BMC does not answer any more, with what became of the keys
+// that were typed last: a BMC answers every packet it is sent, and none came after these.
+func (s *serial) gone() error {
+	s.lost.Store(true)
+	if s.sent.Load() > s.got.at.Load() {
+		return collect.Errorf(collect.Unreachable, "the BMC stopped answering, the last keys were lost")
+	}
+	return collect.Errorf(collect.Unreachable, "the BMC stopped answering")
+}
+
 // reopen opens the port again after the stream ended with err, or was cut to send a break, which
-// may have been given up since.
+// may have been given up since. A port that somebody else has by now is left to them: most BMCs do
+// not tell the one who had it, so whose it is is asked before anything is taken.
 func (s *serial) reopen(life context.Context, err error, cut bool, broke chan error, again *[]time.Time, open func(context.Context, uint8) error) error {
 	ended := func(err error) error {
 		return &collect.Error{Class: collect.Unreachable, Detail: "the serial console ended", Err: errors.New(oneLine(err))}
 	}
 	ctx, cancel := context.WithTimeout(life, 2*closeTimeout)
 	defer cancel()
-	// The library has no kind for it, only the words.
-	taken := err != nil && strings.Contains(err.Error(), "SOL deactivation")
+	// silent tells whether it was for want of an answer that something failed.
+	silent := func(err error) bool {
+		return err != nil && life.Err() == nil && (ctx.Err() != nil || unanswered(err))
+	}
 	if !cut {
 		// Not for ever: a BMC that fails each time is left alone.
 		now := time.Now()
@@ -163,8 +355,31 @@ func (s *serial) reopen(life context.Context, err error, cut bool, broke chan er
 			return ended(err)
 		}
 	}
-	if !taken {
-		_ = deactivate(ctx, s.c)
+	// The library has no kind for it, only the words.
+	told := err != nil && strings.Contains(err.Error(), "SOL deactivation")
+	if told {
+		// The BMC says that the port was taken from this session. Whoever did opens it next, and
+		// is not to find it opened from here in between.
+		select {
+		case <-time.After(takeTime):
+		case <-life.Done():
+			return io.EOF
+		}
+	}
+	now := s.ask(ctx, s.c)
+	switch {
+	case now.who == others:
+		return errTaken(now.by)
+	case now.silent && silent(now.err):
+		return s.gone()
+	case now.who == nobody, now.who == unknown && told:
+	case now.who == unknown && !cut && unanswered(err):
+		// The BMC answers, but not what is typed into the port, and does not say whose that is.
+		// Opened without ending what is there, it tells one that somebody else has.
+	default:
+		if derr := deactivate(ctx, s.c); silent(derr) {
+			return s.gone()
+		}
 	}
 	// With a break to send, it is the packet before the stream's first.
 	number := uint8(lastNumber)
@@ -172,8 +387,13 @@ func (s *serial) reopen(life context.Context, err error, cut bool, broke chan er
 		number--
 	}
 	if oerr := open(ctx, number); oerr != nil {
-		if collect.ClassOf(oerr) == collect.InUse {
-			return collect.Errorf(collect.InUse, "another program took the serial port")
+		switch {
+		case collect.ClassOf(oerr) == collect.InUse:
+			return errTaken("")
+		case life.Err() != nil:
+			return io.EOF
+		case collect.ClassOf(oerr) == collect.Timeout:
+			return s.gone()
 		}
 		return ended(oerr)
 	}
@@ -184,15 +404,27 @@ func (s *serial) reopen(life context.Context, err error, cut bool, broke chan er
 		}
 		return nil
 	}
-	// What a machine printed before anyone looked is not missed, and nothing was lost when the
-	// stream was cut from here.
-	if cut || !s.said.Load() {
+	line := lostLine
+	switch {
+	case cut:
+		// Nothing was lost when the stream was cut from here.
+		return nil
+	case unanswered(err):
+		line = unheardLine
+	case !s.said.Load():
+		// What a machine printed before anyone looked is not missed.
 		return nil
 	}
-	if _, err := io.WriteString(s.showing, lostLine); err != nil {
+	if _, err := io.WriteString(s.showing, line); err != nil {
 		return io.EOF
 	}
 	return nil
+}
+
+// unanswered tells whether a request failed because no answer came in time.
+func unanswered(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && ne.Timeout() || errors.Is(err, context.DeadlineExceeded) || err != nil && strings.Contains(err.Error(), "timeout")
 }
 
 // screen is what the stream writes to: the reader of the console, and a note that there was
@@ -228,6 +460,7 @@ func (s *serial) feed() {
 			if k > 0 {
 				// Each packet typed is answered, with nothing printed when the machine does not echo.
 				s.moved.Store(true)
+				s.sent.Store(time.Now().UnixNano())
 			}
 			if rest = rest[k:]; err != nil {
 				to = nil
@@ -269,7 +502,7 @@ func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, 
 	case types.CodeActivatePayloadAlreadyActive:
 		return collect.Errorf(collect.InUse, "another program has the serial port open")
 	case types.CodeActivatePayloadTypeDisabled:
-		return collect.Errorf(collect.Unsupported, "Serial over LAN is turned off in this BMC")
+		return collect.Errorf(collect.SerialOff, "Serial over LAN is turned off in this BMC")
 	case types.CodeActivatePayloadActivationLimitReached:
 		return collect.Errorf(collect.InUse, "the BMC has as many serial sessions open as it takes")
 	case types.CodeInsufficientPrivilege:
@@ -277,8 +510,8 @@ func activate(ctx context.Context, c *client.Client, suite types.CipherSuiteID, 
 	case types.CodeInvalidCommand, types.CodeInvalidCommandForLUN:
 		return collect.Errorf(collect.Unsupported, "this BMC has no Serial over LAN")
 	}
-	if ctx.Err() != nil {
-		return &collect.Error{Class: collect.Timeout, Detail: "the BMC did not open the serial port in time", Err: ctx.Err()}
+	if ctx.Err() != nil || unanswered(err) {
+		return &collect.Error{Class: collect.Timeout, Detail: "the BMC did not open the serial port in time", Err: errors.New(oneLine(err))}
 	}
 	return &collect.Error{Class: collect.Protocol, Detail: "the BMC did not open the serial port", Err: errors.New(oneLine(err))}
 }
@@ -315,8 +548,19 @@ func oneLine(err error) string { return strings.Join(strings.Fields(err.Error())
 
 // serial is an open serial port.
 type serial struct {
-	c   *client.Client
-	end context.CancelFunc
+	// r, t, host and port are what the port is opened again with.
+	r    *Reader
+	t    collect.BMCTarget
+	host string
+	port int
+	// c is the session with the BMC, over a cipher suite.
+	c     *client.Client
+	suite types.CipherSuiteID
+	// held is that session as the BMC names it.
+	held holder
+	// busy is since when Resume finds the port in use without knowing by whom.
+	busy time.Time
+	end  context.CancelFunc
 	// typed and typing are the two ends of what is typed, shown and showing of what the port says.
 	typed   *io.PipeReader
 	typing  *io.PipeWriter
@@ -332,13 +576,23 @@ type serial struct {
 	stop  context.CancelFunc
 	cut   bool
 	broke chan error
-	// lost says that the BMC stopped answering, and said that the port has printed something.
-	lost, said atomic.Bool
-	// got counts the packets the connection read, and moved says that something was printed or
-	// typed since unstick last looked.
-	got   *atomic.Int64
+	// lost says that the BMC stopped answering, taken that somebody else has the port, and said that
+	// it has printed something. by is who took it, written before taken is set.
+	lost, taken, said atomic.Bool
+	by                string
+	// over ends the session with a BMC that stopped answering, once.
+	over sync.Once
+	// look has the BMC asked now.
+	look chan struct{}
+	// got is what the connection read, and moved says that something was printed or typed since
+	// unstick last looked. sent is when something typed last went to the BMC.
+	got   *meter
 	moved atomic.Bool
+	sent  atomic.Int64
 }
+
+// meter counts the packets a connection read, and when the last one came, in nanoseconds since 1970.
+type meter struct{ n, at atomic.Int64 }
 
 func (s *serial) Read(p []byte) (int, error)  { return s.shown.Read(p) }
 func (s *serial) Write(p []byte) (int, error) { return s.typing.Write(p) }
@@ -385,30 +639,83 @@ func (s *serial) Close() error {
 	select {
 	case <-s.done:
 	case <-time.After(2 * closeTimeout):
+		return nil
+	}
+	if s.lost.Load() {
+		// In case it is there again. Not waited for as long as another: it did not answer before.
+		s.over.Do(func() { s.closeBMC(greetTime) })
 	}
 	return nil
 }
 
-// watch ends the console when the BMC has not answered twice.
+// Check has the BMC asked now whether it is there, for somebody who has just asked for the port: one
+// that was started anew answers nothing of a session it does not know, and would only be found out
+// at the next look.
+func (s *serial) Check() {
+	select {
+	case s.look <- struct{}{}:
+	default:
+	}
+}
+
+// watch asks whether the BMC is there and whose the port is, and ends the stream when it has not
+// answered twice, or when it gave the port to somebody else.
 func (s *serial) watch(ctx context.Context, every time.Duration) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
+	// over ends the stream there is, for a reason that run looks at.
+	over := func(why *atomic.Bool) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		why.Store(true)
+		if s.stop != nil {
+			s.stop()
+		}
+	}
+	// again looks once more soon after a look that was not answered.
+	again := time.NewTimer(time.Hour)
+	defer again.Stop()
 	for silent := 0; ; {
+		asked, most := false, time.Duration(0)
 		select {
 		case <-ctx.Done():
 			return
 		case <-s.done:
 			return
+		case <-s.look:
+			// Somebody waits for it.
+			asked, most = true, askedNow
+		case <-again.C:
 		case <-tick.C:
-			if _, err := s.c.GetDeviceID(ctx); err == nil || code(err) != 0 {
-				silent = 0
-			} else if silent++; silent == 2 && ctx.Err() == nil {
-				s.lost.Store(true)
-				s.end()
+		}
+		now := s.askFor(ctx, most)
+		switch {
+		case ctx.Err() != nil:
+			return
+		case now.who == others:
+			s.by = now.by
+			over(&s.taken)
+			return
+		case !now.silent:
+			silent = 0
+		default:
+			if silent++; silent == 2 || asked {
+				over(&s.lost)
 				return
 			}
+			again.Reset(min(every, time.Second))
 		}
 	}
+}
+
+// askFor is ask, with at most some time for the answer when most is given.
+func (s *serial) askFor(ctx context.Context, most time.Duration) owner {
+	if most > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, most)
+		defer cancel()
+	}
+	return s.ask(ctx, s.c)
 }
 
 // spinRate is how many packets a second may come while nothing is printed or typed before a stream
@@ -426,7 +733,7 @@ const spinRate = 100
 func (s *serial) unstick(ctx context.Context, tick time.Duration) {
 	t := time.NewTicker(tick)
 	defer t.Stop()
-	before := s.got.Load()
+	before := s.got.n.Load()
 	for still := 0; ; {
 		select {
 		case <-ctx.Done():
@@ -435,7 +742,7 @@ func (s *serial) unstick(ctx context.Context, tick time.Duration) {
 			return
 		case <-t.C:
 		}
-		now := s.got.Load()
+		now := s.got.n.Load()
 		// Swap also clears it, for the next tick.
 		if s.moved.Swap(false) || now-before < int64(spinRate*tick/time.Second) {
 			still = 0
@@ -453,7 +760,7 @@ func (s *serial) unstick(ctx context.Context, tick time.Duration) {
 }
 
 // pacedDialer makes the connections that a console runs over, and counts what they read in got.
-type pacedDialer struct{ got *atomic.Int64 }
+type pacedDialer struct{ got *meter }
 
 func (d pacedDialer) Dial(network, address string) (net.Conn, error) {
 	return d.DialContext(context.Background(), network, address)
@@ -480,7 +787,7 @@ type pacedConn struct {
 	short bool
 	quiet time.Time
 	// got counts the packets read, when it is not nil.
-	got *atomic.Int64
+	got *meter
 }
 
 // loopTick is how long the library's loop waits for a packet; an exchange waits longer.
@@ -517,7 +824,8 @@ func (c *pacedConn) Read(b []byte) (int, error) {
 	}
 	n, err := c.Conn.Read(b)
 	if n > 0 && c.got != nil {
-		c.got.Add(1)
+		c.got.n.Add(1)
+		c.got.at.Store(time.Now().UnixNano())
 	}
 	return n, err
 }

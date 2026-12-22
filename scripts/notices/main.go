@@ -295,6 +295,7 @@ func npmPackages() ([]component, error) {
 // and the license file is the one its project publishes.
 var vendored = []struct{ name, version, source, what, file string }{
 	{"Unbounded", "1.701", "https://github.com/googlefonts/unbounded", "font, Latin letters, weights 500 to 800", "web/src/styles/fonts/Unbounded-OFL.txt"},
+	{"JetBrains Mono", "2.304", "https://github.com/JetBrains/JetBrainsMono", "font, the lines, blocks and arrows, weights 400 and 500", "web/src/styles/fonts/JetBrainsMono-OFL.txt"},
 }
 
 // npmName is the name of the package at a path of the lock file: what follows its last

@@ -37,6 +37,25 @@ type GraphicalAsk struct {
 	Password string
 }
 
+// The ports of VNC on BMCs. An iDRAC has its own viewer at the usual one, and VNC beside it once that is
+// turned on (iDRAC9 User's Guide, "iDRAC port information").
+const (
+	vncPort      = 5900
+	vncPortIDRAC = 5901
+)
+
+// VNCPort is where the BMC of a device has VNC when nobody says.
+func VNCPort(ctx context.Context, st *store.Store, q store.Querier, d *model.Device) (int, error) {
+	makers, err := bmcMakers(ctx, st, q, d)
+	if err != nil {
+		return 0, err
+	}
+	if o, ok := serialOrderOf(makers...); ok && o.maker == "dell" {
+		return vncPortIDRAC, nil
+	}
+	return vncPort, nil
+}
+
 // Graphical opens a device's graphical console through its BMC, on the same terms as a console:
 // the address and credential are read at one moment, through the access path of the BMC, never to
 // an address no admin has confirmed. It says which account it signed in with, empty for a password

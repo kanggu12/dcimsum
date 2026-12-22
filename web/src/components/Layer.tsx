@@ -296,8 +296,9 @@ export function Dialog({
         <h2 id={titleId} className="px-5 pt-[15px]">
           {title}
         </h2>
-        {/* What is longer than the window scrolls between the title and the buttons. */}
-        {children && <div className="mt-2 min-h-0 overflow-y-auto px-5 text-ink-2">{children}</div>}
+        {/* What is longer than the window scrolls between the title and the buttons. The 4 px at its
+            foot are the light round a field that stands last, which the box cut off, and take no room. */}
+        {children && <div className="-mb-1 mt-2 min-h-0 overflow-y-auto px-5 pb-1 text-ink-2">{children}</div>}
         <div data-foot="" className="flex justify-end gap-2 p-5">
           {actions}
         </div>

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,16 +26,26 @@ type openConsole struct {
 	ID       string    `json:"id"`
 	Device   string    `json:"device"`
 	Kind     string    `json:"kind"`
+	Way      string    `json:"way"`
 	Account  string    `json:"account"`
 	Shared   bool      `json:"shared"`
 	OpenedBy string    `json:"opened_by"`
 	OpenedAt time.Time `json:"opened_at"`
 	Watching int       `json:"watching"`
 	Typing   string    `json:"typing"`
+	Waiting  bool      `json:"waiting"`
 }
 
 // consoleKinds are the kinds in words.
 var consoleKinds = map[string]string{"ssh": "SSH", "serial": "serial port", "bmc": "BMC"}
+
+// kind is what sort of console it is, a serial port with the way it goes over.
+func (o openConsole) kind() string {
+	if o.Way != "" {
+		return consoleKinds[o.Kind] + " over " + map[string]string{"ipmi": "IPMI", "ssh": "SSH"}[o.Way]
+	}
+	return consoleKinds[o.Kind]
+}
 
 // consoleCmd opens a console on a device in this terminal, or joins one that is open.
 func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
@@ -42,6 +53,7 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	serial := l.Bool("serial", false, "the serial port, through the BMC (Serial over LAN)")
 	bmc := l.Bool("bmc", false, "the command line of the BMC itself")
 	user := l.String("user", "", "sign in to the device with this account, and not with its credential; the password is asked for")
+	over := l.String("over", "", "with --serial: ipmi (Serial over LAN) or ssh (an order on the BMC's command line, for iDRAC, iLO 5, XClarity and OpenBMC); without it ipmi, and ssh for a BMC behind a jump host")
 	force := l.Bool("force", false, "with --serial: end the session another program has on the serial port")
 	take := l.Bool("take", false, "take the keyboard when somebody else has it")
 	list := l.Bool("list", false, "list the consoles that are open")
@@ -61,6 +73,10 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		return errors.New("--serial and --bmc are two different consoles")
 	case *force && !*serial:
 		return errors.New("--force goes with --serial")
+	case *over != "" && !*serial:
+		return errors.New("--over goes with --serial")
+	case *over != "" && *over != "ipmi" && *over != "ssh":
+		return errors.New("--over is ipmi or ssh")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -86,6 +102,9 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		if *serial {
 			ask["kind"] = "serial"
 			ask["force"] = *force
+			if *over != "" {
+				ask["way"] = *over
+			}
 		} else if *bmc {
 			ask["kind"] = "bmc"
 		}
@@ -110,7 +129,7 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 			return err
 		}
 		id = got.ID
-		fmt.Fprintf(stderr, "[%s, %s, as %s. Enter and ~? for the keys that are for dcimsum.]\n", visible(got.Device), consoleKinds[got.Kind], visible(got.Account))
+		fmt.Fprintf(stderr, "[%s, %s, as %s. Enter and ~? for the keys that are for dcimsum.]\n", visible(got.Device), got.kind(), visible(got.Account))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
@@ -146,7 +165,11 @@ func listConsoles(c *apiClient, l *look) error {
 		if typing == "" {
 			typing = "-"
 		}
-		rows = append(rows, []string{o.ID, o.Device, consoleKinds[o.Kind], o.Account, o.OpenedBy, o.OpenedAt.Local().Format("2006-01-02 15:04"), fmt.Sprint(o.Watching), typing})
+		if o.Waiting {
+			// Nobody types into it: its BMC does not answer.
+			typing = "waits for the BMC"
+		}
+		rows = append(rows, []string{o.ID, o.Device, o.kind(), o.Account, o.OpenedBy, o.OpenedAt.Local().Format("2006-01-02 15:04"), fmt.Sprint(o.Watching), typing})
 	}
 	if len(rows) > 0 {
 		if err := l.table([]string{"ID", "DEVICE", "KIND", "ACCOUNT", "OPENED BY", "SINCE", "WATCHING", "TYPING"}, rows); err != nil {
@@ -170,6 +193,16 @@ type attached struct {
 	// mine says whether what is typed here goes to the device, typing who has the keyboard.
 	mine   bool
 	typing string
+	// waits says that the device does not answer and the server waits for it.
+	waits bool
+	// sent counts what was typed into this stream, in bytes, and took how much of it the server said
+	// it has. unsent is how much of it was lost with a line before.
+	sent, took, unsent int64
+	// beats says that this server says every few seconds that the line is there, and quiet for how
+	// long it may say nothing before the line is given up, quietMost when it is 0.
+	// answer says that one of those words waits for its answer.
+	beats, answer bool
+	quiet         time.Duration
 	// told is set once something was said about who types, and said is what was said last.
 	told bool
 	said string
@@ -197,6 +230,12 @@ const keyHelp = "\r\nAfter Enter:\r\n" +
 
 // errLeft is the end of a console that goes on without this terminal.
 var errLeft = errors.New("left")
+
+// quietMost is how long the server may say nothing: it says every five seconds that the line is there.
+const quietMost = 12 * time.Second
+
+// errQuiet is a line on which nothing is heard any more, which no program is told of.
+var errQuiet = errors.New("nothing is heard from the server")
 
 // run shows the console and types into it until it ends or is left.
 func (a *attached) run(ctx context.Context, keys io.Reader) error {
@@ -226,10 +265,15 @@ func (a *attached) run(ctx context.Context, keys io.Reader) error {
 			if !lost.IsZero() {
 				// The server sends the last of what was printed once more, so the screen is begun anew.
 				fmt.Fprint(a.out, "\x1bc")
+				if a.unsent > 0 {
+					a.note("%d characters were typed that the server did not get", a.unsent)
+					a.unsent = 0
+				}
 			}
 			lost = time.Time{}
 			err = a.show(ctx, stream, typed, esc)
 			stream.CloseNow()
+			a.unsent += a.sent - a.took
 			if err == nil || errors.Is(err, errLeft) {
 				return nil
 			}
@@ -266,6 +310,7 @@ func (a *attached) run(ctx context.Context, keys io.Reader) error {
 			if !ok || strings.ContainsRune(string(b), 3) {
 				return fmt.Errorf("the connection was lost: %w", err)
 			}
+			a.unsent += int64(len(b))
 		}
 	}
 }
@@ -330,9 +375,18 @@ func (a *attached) show(ctx context.Context, stream *websocket.Conn, typed <-cha
 		}
 	}
 	first, live := true, false
+	a.sent, a.took, a.beats = 0, 0, false
+	quiet := cmp.Or(a.quiet, quietMost)
+	still := time.NewTimer(quiet)
+	defer still.Stop()
 	for {
 		select {
+		case <-still.C:
+			if a.beats {
+				return errQuiet
+			}
 		case n := <-got:
+			still.Reset(quiet)
 			if n.err != nil {
 				return n.err
 			}
@@ -348,6 +402,13 @@ func (a *attached) show(ctx context.Context, stream *websocket.Conn, typed <-cha
 			}
 			had := a.mine
 			over, isLive, err := a.hear(n.bytes)
+			if a.answer {
+				// Answered, or the server takes what is typed after a silence for what was typed before it.
+				a.answer = false
+				if err := send(websocket.MessageText, []byte(`{"type":"alive"}`)); err != nil {
+					return err
+				}
+			}
 			live = live || isLive
 			if over || err != nil {
 				return err
@@ -370,10 +431,16 @@ func (a *attached) show(ctx context.Context, stream *websocket.Conn, typed <-cha
 			}
 			pass, order := esc.take(b)
 			if len(pass) > 0 {
-				if !a.mine {
+				switch {
+				case a.waits:
+					// Said when the wait began, and nothing typed meanwhile goes anywhere.
+				case !a.mine:
 					a.who()
-				} else if err := send(websocket.MessageBinary, pass); err != nil {
-					return err
+				default:
+					a.sent += int64(len(pass))
+					if err := send(websocket.MessageBinary, pass); err != nil {
+						return err
+					}
 				}
 			}
 			switch order {
@@ -428,7 +495,8 @@ var termAsks = regexp.MustCompile(`\x05|\x1bZ|` +
 func (a *attached) hear(b []byte) (over, live bool, err error) {
 	var m struct {
 		Type, Typing, Why, Detail string
-		Mine                      bool
+		Mine, Waiting             bool
+		Typed                     int64
 	}
 	if err := json.Unmarshal(b, &m); err != nil {
 		return false, false, fmt.Errorf("the server sent something else than a console: %w", err)
@@ -437,6 +505,11 @@ func (a *attached) hear(b []byte) (over, live bool, err error) {
 	case "state":
 		had := a.mine
 		a.mine, a.typing = m.Mine, m.Typing
+		if m.Waiting != a.waits {
+			if a.waits = m.Waiting; a.waits {
+				a.note("the BMC does not answer; the console waits for it, and nothing typed now is sent")
+			}
+		}
 		if a.mine {
 			a.said = ""
 			if a.told && !had {
@@ -446,6 +519,8 @@ func (a *attached) hear(b []byte) (over, live bool, err error) {
 			a.who()
 		}
 		a.told = true
+	case "alive":
+		a.beats, a.answer, a.took = true, true, m.Typed
 	case "live":
 		return false, true, nil
 	case "missed":
@@ -482,6 +557,10 @@ func ending(why, detail string) string {
 		return "the sign-in to dcimsum no longer allows consoles"
 	case "lost":
 		return with("the connection to the device was lost", ": ")
+	case "taken":
+		return with("another program took the serial port", ", from ")
+	case "refused":
+		return with("the BMC no longer takes the account", ": ")
 	}
 	return "the device ended the console"
 }

@@ -29,6 +29,8 @@ type sim struct {
 	say map[string]types.CompletionCode
 	// deaf has it do a command and lose the answer.
 	deaf map[string]bool
+	// answer is what it answers a command with in the place of its own.
+	answer map[string][]byte
 	// stop takes it away.
 	stop func()
 }
@@ -62,7 +64,7 @@ func newSimOn(t *testing.T, priv uint8, chassis *mock.HAL, opts ...server.Server
 		access.MaxPrivilege = simbmc.PrivilegeLevelAdministrator
 	}
 	u.ChannelAccess[1] = access
-	s := &sim{t: t, got: map[string]int{}, say: map[string]types.CompletionCode{}, deaf: map[string]bool{}}
+	s := &sim{t: t, got: map[string]int{}, say: map[string]types.CompletionCode{}, deaf: map[string]bool{}, answer: map[string][]byte{}}
 	reg := handlers.NewRegistry()
 	reg.Use(func(next handlers.Handler) handlers.Handler {
 		return handlers.HandlerFunc(func(ctx context.Context, h *handlers.HandlerContext, req []byte) ([]byte, types.CompletionCode, error) {
@@ -70,10 +72,13 @@ func newSimOn(t *testing.T, priv uint8, chassis *mock.HAL, opts ...server.Server
 			s.mu.Lock()
 			s.got[name]++
 			cc, refuse := s.say[name]
-			deaf := s.deaf[name]
+			deaf, answer := s.deaf[name], s.answer[name]
 			s.mu.Unlock()
 			if refuse {
 				return nil, cc, nil
+			}
+			if answer != nil {
+				return answer, types.CodeOK, nil
 			}
 			out, cc, err := next.Handle(ctx, h, req)
 			if deaf {

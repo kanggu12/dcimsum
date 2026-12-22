@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -34,6 +36,15 @@ const (
 	// askEvery is how often the other end of a stream is asked whether it is there. It also keeps
 	// proxies that close quiet connections from closing this one.
 	askEvery = 25 * time.Second
+	// aliveEvery is how often a stream says that it is there, in a message that the page can see: a
+	// line that has gone quiet looks to a browser like a console on which nothing happens, and what
+	// is typed into it is lost without a word.
+	aliveEvery = 5 * time.Second
+	// lateAfter is how long a page that answers those words may be silent. One gives its line up twelve
+	// seconds after the last word it heard, which was said at most five before the line broke: what
+	// comes in after seven may have been typed into a line that the page has given up, and told its
+	// person was not sent. A command must not run then, minutes after it was typed.
+	lateAfter = 7 * time.Second
 )
 
 // roleCanConsole tells whether a role may open consoles: the console.role setting says from which
@@ -95,7 +106,11 @@ func (s *Server) CloseConsoles() {
 
 // noted is what the audit log says about a console.
 func noted(i console.Info) map[string]any {
-	return map[string]any{"console": i.ID, "kind": i.Kind, "account": i.Account}
+	m := map[string]any{"console": i.ID, "kind": i.Kind, "account": i.Account}
+	if i.Way != "" {
+		m["way"] = i.Way
+	}
+	return m
 }
 
 // closed is the same of one that has ended.
@@ -126,6 +141,7 @@ func (s *Server) registerConsoles(api huma.API) {
 	type ListOutput struct {
 		Body struct {
 			Items []console.Info `json:"items" nullable:"false"`
+			Run   string         `json:"run" doc:"Names the run of the server that holds the consoles. While it is the same, a console that is no longer in the list has ended by itself or was ended; with another one, it is gone with the server that held it."`
 		}
 	}
 	list := op("listConsoles", http.MethodGet, "/consoles", operator, "List the open consoles", "Consoles")
@@ -135,7 +151,7 @@ func (s *Server) registerConsoles(api huma.API) {
 			return nil, err
 		}
 		p, out := principal(ctx), &ListOutput{}
-		out.Body.Items = []console.Info{}
+		out.Body.Items, out.Body.Run = []console.Info{}, s.consoles.Run()
 		for _, i := range s.consoles.List(in.DeviceID) {
 			if sees(p, i) || p.Can(admin) {
 				out.Body.Items = append(out.Body.Items, i)
@@ -147,8 +163,9 @@ func (s *Server) registerConsoles(api huma.API) {
 	type OpenInput struct {
 		ID   int64 `path:"id" minimum:"1"`
 		Body struct {
-			Kind     string `json:"kind" enum:"ssh,serial,bmc" doc:"ssh is a shell on the device, serial its serial port through the BMC (IPMI Serial over LAN), bmc the BMC's own command line over SSH."`
-			Username string `json:"username,omitempty" maxLength:"256" doc:"Sign in with this account in the place of the device's credential. It is used once and not kept, and the console is for the person who opened it alone."`
+			Kind     string `json:"kind" enum:"ssh,serial,bmc" doc:"ssh is a shell on the device, serial its serial port through the BMC, bmc the BMC's own command line over SSH."`
+			Way      string `json:"way,omitempty" enum:"ipmi,ssh" doc:"For serial: ipmi is Serial over LAN, and ssh an order on the BMC's own command line, which goes through jump hosts and is known for iDRAC, iLO 5, XClarity and OpenBMC. Left out, it is ipmi, and ssh for a BMC that has an access path."`
+			Username string `json:"username,omitempty" maxLength:"256" doc:"Sign in with this account in the place of the device's credential. It is for this console alone and written down nowhere, and the console is for the person who opened it alone."`
 			Password string `json:"password,omitempty" maxLength:"1024"`
 			Cols     int    `json:"cols,omitempty" minimum:"10" maximum:"500" doc:"The width of the terminal in characters; 80 when left out."`
 			Rows     int    `json:"rows,omitempty" minimum:"2" maximum:"300" doc:"Its height; 24 when left out."`
@@ -159,7 +176,8 @@ func (s *Server) registerConsoles(api huma.API) {
 	open.DefaultStatus = http.StatusCreated
 	open.Description += needs
 	open.Description += " The console stays open on the server: GET /consoles/{id}/stream shows it and types into it. A serial port that has a console open gives that one."
-	open.Description += " A device that cannot be reached or refuses the sign-in is a console_failed problem, whose class is that of a collection run. A serial port that another program holds is console_busy; force takes it."
+	open.Description += " A device that cannot be reached or refuses the sign-in is a console_failed problem, whose class is that of a collection run. A serial port that another program holds is console_busy, with the address of that program in by when the BMC says it; force takes the port."
+	open.Description += " A console of a serial port whose BMC stops answering, as one that starts anew does, waits for it for some minutes and goes on by itself."
 	huma.Register(api, open, func(ctx context.Context, in *OpenInput) (*struct{ Body console.Info }, error) {
 		if err := s.mayConsole(ctx); err != nil {
 			return nil, err
@@ -176,7 +194,14 @@ func (s *Server) registerConsoles(api huma.API) {
 		if b.Username == "" && b.Password != "" {
 			return nil, fieldProblem("username", "required", "Say whose password it is.")
 		}
-		ask := collect.ConsoleAsk{Device: d.ID, Kind: b.Kind, Force: b.Force, Size: collect.Size{Cols: b.Cols, Rows: b.Rows}}
+		if b.Way != "" && b.Kind != collect.ConsoleSerial {
+			return nil, fieldProblem("way", "invalid", "Only a serial port has more than one way to it.")
+		}
+		way := ""
+		if b.Kind == collect.ConsoleSerial {
+			way = collect.SerialWay(d, b.Way)
+		}
+		ask := collect.ConsoleAsk{Device: d.ID, Kind: b.Kind, Way: way, Force: b.Force, Size: collect.Size{Cols: b.Cols, Rows: b.Rows}}
 		if ask.Size.Cols == 0 {
 			ask.Size.Cols = 80
 		}
@@ -208,7 +233,7 @@ func (s *Server) registerConsoles(api huma.API) {
 			}
 		}
 		sess, found, err := s.consoles.Open(ctx, console.Open{
-			Info: console.Info{DeviceID: d.ID, Device: d.Name, Kind: b.Kind, Shared: ask.Account == nil, Cols: ask.Size.Cols, Rows: ask.Size.Rows},
+			Info: console.Info{DeviceID: d.ID, Device: d.Name, Kind: b.Kind, Way: way, Shared: ask.Account == nil, Cols: ask.Size.Cols, Rows: ask.Size.Rows},
 			By:   console.Person{ID: p.UserID, Name: p.Username},
 			Dial: func(ctx context.Context) (collect.Terminal, string, error) {
 				t, account, err := term.Console(ctx, ask)
@@ -257,9 +282,10 @@ func (s *Server) registerConsoles(api huma.API) {
 	stream := op("streamConsole", http.MethodGet, "/consoles/{id}/stream", operator, "Look at a console and type into it, over a WebSocket", "Consoles")
 	stream.Description += needs
 	stream.Description += " Binary messages are what the console prints, from the last of what it has printed on, and what is typed into it." +
-		" Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, cols and rows; {\"type\":\"live\"} once, between the last of what was printed before and what is printed now, whose questions to the terminal are to be answered; {\"type\":\"missed\"} when a part was left out because it was read too slowly;" +
+		" Text messages are JSON. The server sends {\"type\":\"state\"} with typing (who has the keyboard), mine, watching, waiting (the device has stopped answering and what is typed goes nowhere), cols and rows; {\"type\":\"alive\"} every 5 seconds and after what was typed came in, with run, as GET /consoles has it, and typed, how many bytes this stream has taken so far; {\"type\":\"live\"} once, between the last of what was printed before and what is printed now, whose questions to the terminal are to be answered; {\"type\":\"missed\"} when a part was left out because it was read too slowly;" +
 		" {\"type\":\"error\",\"detail\"} and {\"type\":\"end\",\"why\",\"detail\"}. It takes {\"type\":\"resize\",\"cols\",\"rows\"}, {\"type\":\"take\"}, which takes the keyboard from the one who has it, {\"type\":\"break\"}, a serial break," +
-		" and {\"type\":\"pause\"} and {\"type\":\"resume\"}, for a page that is behind with showing what it was sent." +
+		" {\"type\":\"pause\"} and {\"type\":\"resume\"}, for a page that is behind with showing what it was sent," +
+		" and {\"type\":\"alive\"} in answer to the server's: a stream that answers and then is silent for 7 seconds is ended with whatever comes next, so that nothing typed into a line that broke is carried out later." +
 		" Only the one who has the keyboard types and sets the size. The stream ends when the sign-in or token it was opened with does."
 	stream.Responses = map[string]*huma.Response{"101": {Description: "The WebSocket"}}
 	huma.Register(api, stream, func(ctx context.Context, in *OneInput) (*huma.StreamResponse, error) {
@@ -310,10 +336,28 @@ func (s *Server) consoleProblem(ctx context.Context, err error) error {
 	case collect.ReachUnconfirmed:
 		return problem(http.StatusConflict, "reach_unconfirmed", "No console was opened: "+why.Detail+".")
 	case collect.InUse:
-		return problem(http.StatusConflict, "console_busy", "No console was opened: "+why.Error()+".")
+		p := problem(http.StatusConflict, "console_busy", "No console was opened: "+why.Detail+".")
+		p.By = why.By
+		return p
+	}
+	// What a library said of it is for the log: a page has no use for the names of its messages.
+	s.log.Info("a console did not open", "class", why.Class, "error", err)
+	detail := why.Detail
+	var hop *collect.HopError
+	if errors.As(err, &hop) {
+		// Which host on the way it was.
+		detail = "jump host " + itoa(hop.Hop+1) + " (" + hop.Address + "): " + detail
+	}
+	var op *net.OpError
+	switch {
+	case detail == "":
+		detail = why.Error()
+	case errors.As(err, &op) && op.Err != nil:
+		// Refused, and no answer, are two things.
+		detail += ": " + op.Err.Error()
 	}
 	// Not a 401 or a 403, which would be about the sign-in to dcimsum.
-	p := problem(http.StatusBadGateway, "console_failed", "No console was opened: "+why.Error()+".")
+	p := problem(http.StatusBadGateway, "console_failed", "No console was opened: "+detail+".")
 	p.Class = why.Class
 	return p
 }
@@ -347,6 +391,9 @@ type told struct {
 	*console.State
 	Why    string `json:"why,omitempty"`
 	Detail string `json:"detail,omitempty"`
+	// Run and Typed are of an alive message.
+	Run   string `json:"run,omitempty"`
+	Typed *int64 `json:"typed,omitempty"`
 }
 
 // serveConsole shows a console to one person over a WebSocket, until either ends.
@@ -413,10 +460,12 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 		defer close(typed)
 		keys.run(typing)
 	}()
+	in := &intake{came: make(chan struct{}, 1)}
 	go func() {
 		defer cancel()
-		s.hearConsole(ctx, typing, c, p, sess, view, hold, keys)
+		s.hearConsole(ctx, typing, c, p, sess, view, hold, keys, in)
 	}()
+	go s.sayAlive(ctx, c, in)
 	go s.watchConsole(ctx, cancel, c, p, view, hold, keys)
 	for {
 		n, err := view.Next(ctx)
@@ -462,16 +511,50 @@ func tell(ctx context.Context, c *websocket.Conn, m told) error {
 	return c.Write(ctx, websocket.MessageText, b)
 }
 
+// intake counts what one stream has taken of what was typed. came has a value put in it when that
+// grew.
+type intake struct {
+	n    atomic.Int64
+	came chan struct{}
+}
+
+// sayAlive tells a page now and then that its line is there, and how much of what was typed has come
+// in, which it also hears as that grows. Beside the reading of the stream: a page that is behind with
+// what is printed takes its time to read this, and what it types is to be heard all the same.
+func (s *Server) sayAlive(ctx context.Context, c *websocket.Conn, in *intake) {
+	tick := time.NewTicker(aliveEvery)
+	defer tick.Stop()
+	for {
+		n := in.n.Load()
+		if tell(ctx, c, told{Type: "alive", Run: s.consoles.Run(), Typed: &n}) != nil {
+			// The end of the stream is found by those who read and write it.
+			return
+		}
+		select {
+		case <-tick.C:
+		case <-in.came:
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
 // hearConsole takes what one person types and asks for, until their end of the stream is gone.
 // typing is for what has its place between what is typed, and may be done after that.
-func (s *Server) hearConsole(ctx, typing context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate, keys *typist) {
+func (s *Server) hearConsole(ctx, typing context.Context, c *websocket.Conn, p *auth.Principal, sess *console.Session, view *console.View, hold *gate, keys *typist, in *intake) {
+	// answers says that the page answers the word that its line is there.
+	answers := false
 	for goesOn := true; goesOn; {
+		since := time.Now()
 		kind, b, err := c.Read(ctx)
-		if err != nil {
+		if err != nil || answers && time.Since(since) > lateAfter {
+			// Late, all that waits in the line is dropped with it, and the page makes a new one.
 			return
 		}
 		if kind == websocket.MessageBinary {
 			goesOn = keys.put(ctx, b)
+			in.n.Add(int64(len(b)))
+			poke(in.came)
 			continue
 		}
 		var m struct {
@@ -483,6 +566,8 @@ func (s *Server) hearConsole(ctx, typing context.Context, c *websocket.Conn, p *
 			continue
 		}
 		switch m.Type {
+		case "alive":
+			answers = true
 		case "resize":
 			if m.Cols < 10 || m.Cols > 500 || m.Rows < 2 || m.Rows > 300 {
 				tell(ctx, c, told{Type: "error", Detail: "A terminal is 10 to 500 characters wide and 2 to 300 high."})
@@ -515,7 +600,7 @@ func (s *Server) hearConsole(ctx, typing context.Context, c *websocket.Conn, p *
 				}
 			})
 		default:
-			tell(ctx, c, told{Type: "error", Detail: "The message is of no known type: resize, take, break, pause or resume."})
+			tell(ctx, c, told{Type: "error", Detail: "The message is of no known type: resize, take, break, pause, resume or alive."})
 		}
 	}
 }

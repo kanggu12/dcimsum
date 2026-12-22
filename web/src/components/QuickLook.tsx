@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { ago, formatTime, useT } from "../i18n";
+import { behindHosts } from "../lib/bmc";
 import { withUnit } from "../lib/facts";
 import { bytes } from "../lib/format";
 import { issuePath } from "../lib/health";
@@ -13,6 +14,7 @@ import { heatOf } from "../lib/hues";
 import { hasWay } from "../lib/ways";
 import { useErrorText } from "../pages/device/parts";
 import { Status } from "./Bits";
+import { BmcPage, NoBmcPage } from "./BmcPage";
 import { ConsoleMenu } from "./console/Open";
 import { Copyable } from "./Copyable";
 import { DeviceForm } from "./DeviceForm";
@@ -71,7 +73,8 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
       ),
     ],
     [t("device.host_ip"), d.host_ip && <Copyable className="mono" text={d.host_ip} extra={hasWay(d, "ssh") && <ShellCopy device={d} operator={can(me, "operator")} />} />],
-    [t("device.bmc_address"), d.bmc_address && <Copyable className="mono" text={d.bmc_address} />],
+    [t("device.bmc_address"), d.bmc_address && <Copyable className="mono" text={d.bmc_address} extra={hasWay(d, "bmc") && !behindHosts(d) && <BmcPage device={d} />} />],
+    [t("bmcctl.web.short"), hasWay(d, "bmc") && behindHosts(d) && <NoBmcPage device={d} />],
     [t("device.snmp_address"), d.snmp_enabled && d.snmp_address && <Copyable className="mono" text={d.snmp_address} />],
     [t("device.model"), [o.manufacturer || d.recorded_manufacturer, o.model || d.recorded_model].filter(Boolean).join(" ")],
     [t("device.serial"), (o.serial || d.recorded_serial) && <Copyable className="mono" text={(o.serial || d.recorded_serial)!} />],

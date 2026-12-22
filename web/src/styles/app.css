@@ -29,6 +29,31 @@
   font-display: swap;
 }
 
+/* The lines, blocks and arrows of JetBrains Mono 2.304 (SIL OFL 1.1, fonts/JetBrainsMono-OFL.txt),
+   which the files above leave out. Of another typeface they do not reach the next line, and the
+   frames that firmware and installers draw in a terminal were dashed. */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/jetbrains-mono-lines-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+2190-2195, U+2500-25FF, U+2713, U+2717, U+276F, U+2776;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./fonts/jetbrains-mono-lines-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  unicode-range: U+2190-2195, U+2500-25FF, U+2713, U+2717, U+276F, U+2776;
+}
+
+/* A phone, or a window as narrow as one: where the keys of a console stand as on a phone's keyboard. */
+@custom-variant held {
+  @media (pointer: coarse), (max-width: 639px) {
+    @slot;
+  }
+}
+
 /* The theme follows the system unless the user chose one; data-theme on <html> says which. */
 :root {
   color-scheme: light;
@@ -1083,7 +1108,8 @@
     color: var(--ink);
   }
   /* What is chosen: the colour of a choice, and a tick where the line ends. */
-  .drop-row[aria-selected="true"]:has(.drop-check) {
+  .drop-row[aria-selected="true"]:has(.drop-check),
+  .drop-row[aria-checked="true"] {
     background: var(--accent-soft);
     font-weight: 600;
   }
@@ -1095,8 +1121,14 @@
     color: var(--accent);
     visibility: hidden;
   }
-  .drop-row[aria-selected="true"] > .drop-check {
+  .drop-row[aria-selected="true"] > .drop-check,
+  .drop-row[aria-checked="true"] > .drop-check {
     visibility: visible;
+  }
+  /* What cannot be done here, with why under it. */
+  .drop-row:disabled {
+    background: none;
+    color: var(--ink-3);
   }
   .drop-hint {
     flex: none;
@@ -1367,6 +1399,16 @@
   }
   .dock-pane {
     background: var(--term);
+  }
+  /* Of two beside each other, the one with the keyboard has the line of its tab over it. */
+  .dock-pane-on::before {
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--accent);
+    content: "";
+    pointer-events: none;
   }
   .term .xterm {
     height: 100%;

@@ -1,42 +1,100 @@
-// The button that opens a console on a device: its shell, its serial port, its BMC, or one of
-// those with an account of one's own; and the consoles that are open on it already.
-import { KeyRound, Eye, Monitor } from "lucide-react";
+// The button that opens a console on a device: at one press the kind that was opened last, and beside
+// it the menu of all of them: its shell, its serial port, its BMC, its screen, one of those with an
+// account of one's own, and the consoles that are open on it already.
+import { ChevronDown, Eye, KeyRound, Monitor, MonitorCog } from "lucide-react";
 import { useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
+import { behindHosts, deviceMaker } from "../../lib/bmc";
 import type { Kind } from "../../lib/console";
+import { keep, recall } from "../../lib/keep";
 import { hasWay } from "../../lib/ways";
+import { useFacts } from "../../pages/device/parts";
 import { Combo, Field, PasswordField } from "../Fields";
 import { Dialog } from "../Layer";
 import { MoreMenu, type Action } from "../MoreMenu";
 import { useConsoles, useOpenOn, type Own } from "./Dock";
 import { kindIcon } from "./Pane";
 import { loadTerm } from "./Screen";
-import { ScreenOpen } from "./ScreenOpen";
+import { ScreenOpen, useScreen } from "./ScreenOpen";
 
 // kindsOf are the consoles a device can have: a shell where it has an address, and the two of its
 // BMC where it has one.
 export const kindsOf = (d: S["Device"]): Kind[] => [...(hasWay(d, "ssh") || d.host_ip ? (["ssh"] as const) : []), ...(hasWay(d, "bmc") ? (["serial", "bmc"] as const) : [])];
 
+// Go is what the button opens: a console, or the graphical one.
+type Go = Kind | "screen";
+const LAST = "console.last";
+
 export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: S["Me"]; bare?: "phone" }) {
   const { t } = useT();
   const consoles = useConsoles();
   const [own, setOwn] = useState(false);
-  const [screen, setScreen] = useState(false);
-  const kinds = kindsOf(d);
+  const [asked, setAsked] = useState(false);
+  const [last, setLast] = useState(() => recall(LAST));
+  const screen = useScreen(d);
   const on = !!consoles && !d.reach_unconfirmed;
   const there = useOpenOn(d.id, on);
+  // Who made the BMC says whether its serial port can be opened over SSH. Read as the menu opens, where
+  // it matters.
+  const facts = useFacts(d.id, asked && hasWay(d, "bmc"));
   if (!on) return null;
+  const maker = deviceMaker(d, facts.data?.facts.find((f) => f.key === "bmc.vendor")?.value);
+  const kinds = kindsOf(d);
+  const behind = behindHosts(d);
+  // Behind a jump host, of a maker whose way is not known. Not said before anything is known of the maker.
+  const shut = behind && !maker && !!(facts.data || d.observed.manufacturer || d.recorded_manufacturer);
+  const can: Go[] = [...kinds.filter((k) => k !== "serial" || !shut), ...(hasWay(d, "bmc") ? (["screen"] as const) : [])];
+  const first = can.find((k) => k === last) ?? can[0];
+  const go = (k: Go, way?: "ipmi" | "ssh") => {
+    keep(LAST, k);
+    setLast(k);
+    if (k === "screen") screen.open();
+    else consoles.open(d, k, undefined, way);
+  };
+  // A port over IPMI, and over the BMC's SSH where its maker is known to have that. Behind a jump host
+  // there is the second only: IPMI goes through none.
+  const serial: Action[] = [
+    ...(behind ? [] : [{ label: t("console.menu.serial"), icon: kindIcon.serial, run: () => go("serial", "ipmi") }]),
+    ...(maker || behind ? [{ label: t("console.menu.serial.ssh"), hint: shut ? t("console.menu.serial.unknown") : undefined, disabled: shut, icon: kindIcon.serial, run: () => go("serial", "ssh") }] : []),
+  ];
   const actions: Action[] = [
     ...there.filter((c) => c.shared || c.opened_by_id === me.user.id).map((c) => ({ label: t("console.opened", { kind: t(`console.kind.${c.kind}`), who: c.opened_by }), icon: Eye, run: () => consoles.join(c) })),
-    ...kinds.map((k, i) => ({ label: t(`console.kind.${k}`), icon: kindIcon[k], rule: i === 0 && there.length > 0, run: () => consoles.open(d, k) })),
-    ...(hasWay(d, "bmc") ? [{ label: t("screen.menu"), icon: Monitor, rule: true, run: () => setScreen(true) }] : []),
+    ...kinds.flatMap((k): Action[] => (k === "serial" ? serial : [{ label: t(`console.menu.${k}`), icon: kindIcon[k], run: () => go(k) }])).map((a, i) => ({ ...a, rule: i === 0 && there.length > 0 })),
+    ...(hasWay(d, "bmc") ? [{ label: t("screen.menu"), icon: Monitor, rule: true, run: () => go("screen") }] : []),
+    ...(hasWay(d, "bmc") && screen.known ? [{ label: t("screen.menu.other"), icon: MonitorCog, run: screen.ask }] : []),
     { label: t("console.as"), icon: KeyRound, rule: true, run: () => setOwn(true) },
   ];
+  const Icon = first === "screen" ? Monitor : kindIcon[first ?? "ssh"];
+  const label = first ? t(`console.go.${first}`) : t("console.menu");
   return (
     <>
-      <MoreMenu label={t("console.menu")} icon={kindIcon.ssh} bare={bare} disabled={kinds.length === 0} title={kinds.length === 0 ? t("console.nothing") : undefined} actions={actions} onOpen={() => void loadTerm().catch(() => {})} />
-      {screen && <ScreenOpen device={d} onClose={() => setScreen(false)} />}
+      <span className="inline-flex flex-none">
+        <button
+          type="button"
+          className={`btn rounded-r-none ${bare === "phone" ? "btn-icon-phone" : ""}`}
+          disabled={!first || screen.busy}
+          title={first ? undefined : t("console.nothing")}
+          aria-label={label}
+          onPointerEnter={() => void loadTerm().catch(() => {})}
+          onClick={() => first && go(first)}
+        >
+          <Icon size={14} /> {bare === "phone" ? <span className="hidden sm:inline">{label}</span> : label}
+        </button>
+        <MoreMenu
+          label={t("console.menu")}
+          icon={ChevronDown}
+          bare
+          className="w-7 justify-center rounded-l-none border-l-0 px-0"
+          disabled={kinds.length === 0}
+          actions={actions}
+          onOpen={() => {
+            setAsked(true);
+            void loadTerm().catch(() => {});
+          }}
+        />
+      </span>
+      {screen.asking && <ScreenOpen device={d} vendor={maker} error={screen.error} onClose={screen.close} />}
       {own && <OwnAccount name={d.name} kind={kinds[0]!} kinds={kinds} onClose={() => setOwn(false)} onOpen={(k, account) => consoles.open(d, k, account)} />}
     </>
   );

@@ -233,17 +233,27 @@ right.
 ### Consoles
 
 A device's shell over SSH, its serial port through the BMC, and the BMC's own command line open at the foot of the page,
-and stay open while other pages are looked at. A serial console shows a machine start, from its firmware on, with the
-power button beside it. A console goes on when the page is closed or the connection drops, and is found again where it
-was. Others can watch one and take over the keyboard, its text can be searched and saved as a file, and
-`dcimsum console NAME` opens the same ones in a terminal. The screen of a BMC's KVM opens in the browser on a page of
-its own, is its opener's alone, and ends when that page closes. `dcimsum screen NAME` passes it to a VNC viewer on your
-own machine, which signs in with a password that it prints for that run only.
+and stay open while other pages are looked at, two beside each other on a wide window. The button on a device opens the
+kind that was opened last, and the arrow beside it has the others. A console goes on when the page is closed or the
+connection drops, and is found again where it was. Others can watch one and take over the keyboard, its text can be
+searched and saved as a file, and `dcimsum console NAME` opens the same ones in a terminal. **Open consoles** lists all
+that are open, with who has them and who types.
+
+A serial console shows a machine start, from its firmware on, with the power button beside it. It stands in 80 by 25
+characters, for which firmware draws, or in 100 by 31, or as large as the window; F1 to F12, Del and the like have
+buttons, also as Escape and a number for firmware set to VT100+. When the BMC stops answering, as while it restarts, the
+console waits for it for five minutes and goes on, with what was printed before still there. A port that another program
+takes is left to it, and the page says from which address where the BMC tells.
+
+The screen of a BMC's KVM opens in the browser on a page of its own, is its opener's alone, and ends when that page
+closes. `dcimsum screen NAME` passes it to a VNC viewer on your own machine, which signs in with a password that it
+prints for that run only.
 
 They sign in with the credential and over the jump hosts that collection uses, or with an account typed in for that one
-time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI, as UDP, so it
-needs a way from the dcimsum server to the BMC, also for a BMC that is read over Redfish, and no jump host between them.
-Admins have them; a setting gives them to operators too or turns them off. The audit log has who opened which, who
+time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI (Serial over
+LAN), also for a BMC that is read over Redfish. A BMC behind a jump host is asked over SSH instead, which is known for
+iDRAC, iLO 5, XClarity and OpenBMC ([The serial port behind a jump
+host](connections.md#the-serial-port-behind-a-jump-host)). Admins have them; a setting gives them to operators too or turns them off. The audit log has who opened which, who
 watched and who took over, and not what was typed.
 
 <p>

@@ -18,6 +18,8 @@ type port struct {
 	collect.Terminal
 	said chan string
 	all  string
+	// end is why it ended, once said is closed.
+	end error
 }
 
 func openPort(t *testing.T, force bool) (*port, error) {
@@ -39,6 +41,7 @@ func openPort(t *testing.T, force bool) (*port, error) {
 				p.said <- string(b[:n])
 			}
 			if err != nil {
+				p.end = err
 				return
 			}
 		}
@@ -102,6 +105,26 @@ func TestLabSerial(t *testing.T) {
 	}
 	say(q, "choi\r")
 	q.until(t, "Login of choi noted.")
+	// This simulator says nothing to the one who had it. They are told all the same, and take nothing
+	// back, also when they type on.
+	say(p, "lee\r")
+	for late := time.After(20 * time.Second); ; {
+		select {
+		case _, ok := <-p.said:
+			if ok {
+				continue
+			}
+			if collect.ClassOf(p.end) != collect.InUse {
+				t.Fatalf("the one the port was taken from is told %v", p.end)
+			}
+		case <-late:
+			t.Fatal("the one the port was taken from is not told")
+		}
+		break
+	}
+	p.Close()
+	say(q, "jang\r")
+	q.until(t, "Login of jang noted.")
 	// Closed, it is free for the next.
 	q.Close()
 	r, err := openPort(t, false)

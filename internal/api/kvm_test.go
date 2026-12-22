@@ -286,3 +286,18 @@ func TestGraphicalConsoleLimits(t *testing.T) {
 		t.Errorf("answers %v", codes)
 	}
 }
+
+// An iDRAC has VNC at a port of its own, which an operator may open without naming it.
+func TestKVMPortOfAnIDRAC(t *testing.T) {
+	e, dev, a, _ := screenServer(t)
+	a.consoles(t, "operator")
+	o := e.user(a, "olga", "operator")
+	id := int64(a.do("POST", "/devices", map[string]any{"name": "r740", "kind": "server", "recorded_manufacturer": "Dell Inc."}).want(t, 201).body["id"].(float64))
+	path := fmt.Sprintf("/devices/%d/kvm", id)
+	if r := o.do("POST", path, map[string]any{"way": "vnc"}).want(t, 201); r.body["port"] != 5901.0 || dev.gasked[0].Way.Port != 5901 {
+		t.Errorf("an iDRAC was asked at %v, and the console says %v", dev.gasked[0].Way, r.body["port"])
+	}
+	o.do("POST", path, map[string]any{"way": "vnc", "port": 5901}).want(t, 201)
+	// The viewer of its own is there.
+	o.do("POST", path, map[string]any{"way": "vnc", "port": 5900}).want(t, 403, "forbidden")
+}

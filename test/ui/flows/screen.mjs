@@ -63,7 +63,8 @@ export default async function (t) {
     await page.keyboard.down("Alt");
     await page.keyboard.up("Alt");
     await page.keyboard.up("Control");
-    await t.check("keys: Ctrl+Alt hands the keyboard to the bar, at Fit", await waitFor(() => page.evaluate(() => document.activeElement?.getAttribute("role") === "switch")), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+    await t.check("keys: Ctrl+Alt hands the keyboard to the bar, at its first button", await waitFor(() => page.evaluate(() => document.activeElement?.textContent.trim() === "Special keys")), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await t.check("keys: from where Tab reaches Ctrl+Alt+Del", await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Send Ctrl+Alt+Del"), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
     const named = await page.title();
@@ -79,6 +80,40 @@ export default async function (t) {
     await t.check("page: going back to a console that was ended says that it is over", page.url() !== consoleAt || (await waitFor(() => page.getByText("This graphical console has ended.").isVisible(), 5000)), (await page.locator("body").innerText()).slice(0, 200));
     await t.check("page: nothing is left open", (await api.get("/kvm")).items.length === 0);
     await t.check("page: no errors", page.errors.length === 0, page.errors.join(" | "));
+  });
+
+  await t.step("the second time", async () => {
+    const { page } = await t.open("admin", `/devices/${id("cn004")}`);
+    const drawn = () => waitFor(async () => near(await pixel(page, 12, 12), [0xaa, 0xaa, 0xaa]), 15000);
+    await page.getByRole("button", { name: "Console", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Graphical console", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Open", exact: true }).click();
+    await page.waitForURL(/\/screen\//, { timeout: 15000 });
+    await drawn();
+    // The server ends a graphical console with its page; the page read again goes on with another.
+    const before = page.url();
+    await page.reload();
+    await t.check("again: a page that is read again goes on", (await drawn()) && page.url() !== before && (await waitFor(async () => (await api.get("/kvm")).items.length === 1)), page.url());
+    // Every key pressed is one the server passes on: the message begins with 4, and 1 for down.
+    const sent = [];
+    page.on("websocket", (ws) => ws.on("framesent", (f) => typeof f.payload !== "string" && f.payload[0] === 4 && f.payload[1] === 1 && sent.push(f.payload.readUInt32BE(4).toString(16))));
+    await page.reload();
+    await drawn();
+    await page.getByRole("button", { name: "Special keys" }).click();
+    const row = page.getByRole("group", { name: "Special keys" });
+    await row.getByRole("button", { name: "F2", exact: true }).click();
+    await row.getByRole("button", { name: "Del", exact: true }).click();
+    await t.check("again: the keys that have buttons go to the machine", await waitFor(() => sent.join(" ") === "ffbf ffff"), sent.join(" "));
+    await page.getByRole("button", { name: "End", exact: true }).click();
+    await page.waitForURL(/\/bmc$/);
+    await page.goto(t.base + `/devices/${id("cn004")}`);
+    await page.getByRole("button", { name: "Graphical console", exact: true }).click();
+    await t.check("again: one press opens it the way it was opened before", (await drawn()) && (await page.getByRole("alertdialog").count()) === 0);
+    await page.getByRole("button", { name: "End", exact: true }).click();
+    await page.waitForURL(/\/bmc$/);
+    await page.getByRole("button", { name: "Open in another way" }).click();
+    await t.check("again: and another way is asked for apart", await page.getByRole("alertdialog").isVisible());
+    await page.context().close();
   });
 
   await t.step("the BMC tab", async () => {
@@ -143,15 +178,18 @@ export default async function (t) {
     await page.getByRole("button", { name: "End", exact: true }).click();
     // A wrong VNC password of one's own is refused on the page.
     await page.waitForURL(/\/bmc$/);
-    await page.getByRole("button", { name: "Open in dcimsum" }).click();
+    await page.getByRole("button", { name: "Open in another way" }).click();
     const ask = page.getByRole("alertdialog");
     await ask.getByRole("switch").click();
     await ask.getByLabel("VNC password", { exact: true }).fill("Not-The-Pass");
     await ask.getByRole("button", { name: "Open", exact: true }).click();
-    // In the words of a refused sign-in, with what x11vnc answered under them.
     const said = await waitFor(async () => (await ask.getByRole("alert").count()) === 1, 20000);
     const alert = said ? await ask.getByRole("alert").textContent() : "";
-    const answer = said ? await ask.getByRole("alert").locator("p.mono").count() : 0;
-    await t.check("lab: a wrong password is said", said && alert.startsWith("Sign-in refused") && answer === 1, alert);
+    await t.check("lab: a wrong password is said", said && alert === "The BMC refused the password of its graphical console.", alert);
+    await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+    // That try is not what the next press opens it with.
+    await page.getByRole("button", { name: "Open in dcimsum" }).click();
+    await page.waitForURL(/\/screen\//, { timeout: 30000 });
+    await t.check("lab: the way that worked opens it again without a question", await waitFor(async () => near(await pixel(page, 400, 300), [0x2f, 0x6f, 0x9f]), 20000));
   });
 }

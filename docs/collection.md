@@ -21,7 +21,8 @@ Every connection goes out from the dcimsum server. Nothing connects back to it.
 | Linux servers, switches with a Linux shell | 22/tcp | everything about the system, and a shell in the browser |
 | BMCs with Redfish | 443/tcp | power, health, parts, firmware, event log, power orders |
 | BMCs with IPMI | 623/udp | the same where there is no Redfish, and the serial console of every BMC |
-| BMCs with a VNC server | 5900/tcp | the screen in the browser |
+| BMCs | 22/tcp, 2200/tcp for OpenBMC | their command line, and the serial console of one behind a jump host |
+| BMCs with a VNC server | 5900/tcp, 5901/tcp for iDRAC | the screen in the browser |
 | Switches, PDUs, UPSes, cooling units | 161/udp | ports, neighbors and MAC tables, power, battery, air |
 
 A port other than these is set on the device.
@@ -96,7 +97,8 @@ To switch the outlets of a PDU, dcimsum uses a second credential that may write
 
 Under **Access**, **Paths**, a path names the hosts to go through in their order, each with the account to sign in
 there. Give it to the devices behind them. SSH, Redfish and the consoles go through. IPMI and SNMP do not, as they are
-UDP: where only those are spoken, run a dcimsum that reaches them itself.
+UDP: where only those are spoken, run a dcimsum that reaches them itself. The serial console of such a BMC goes over its
+SSH, for the makers in [The serial port behind a jump host](connections.md#the-serial-port-behind-a-jump-host).
 
 The jump host needs nothing but `AllowTcpForwarding yes`, which is the default of OpenSSH.
 

@@ -31,6 +31,16 @@ const ALLOW = [
   // The tile of the servers has no button: its heading stands on the line of the headings beside it,
   // which are in the middle of theirs.
   { check: "pad", shot: /^settings-servers/, what: /section\.panel.*padding top 27/ },
+  // The dock of the consoles stands over the foot of the window, and the page scrolls on above it: what
+  // is cut by its edge is read by scrolling, as at the foot of any window.
+  { check: "layer", shot: /^console-/, what: /section\.dock/ },
+  { check: "covered", shot: /^console-/, what: /section\.dock|dock-tab/ },
+  // The tabs of the consoles go on to the side when there are more than fit, as a browser's do.
+  { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
+  // The tab that is on is open to its console: the line between the two is not drawn under it.
+  { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
+  // The terminal draws its scrollbar at its side, as every window does.
+  { check: "near", shot: /^console-/, what: /scrollbar.*slider/ },
 ];
 
 const browser = await chromium.launch();

@@ -56,6 +56,11 @@ const (
 	// SecretStore: the credential's secret is in a store that did not give it; nothing was sent to the
 	// device.
 	SecretStore = "secret_store"
+	// SerialOff: the BMC has Serial over LAN and it is turned off there.
+	SerialOff = "serial_off"
+	// SerialUnknown: the serial port was to be opened over the BMC's SSH, and dcimsum does not know how
+	// the BMCs of its maker do that.
+	SerialUnknown = "serial_unknown"
 	// HalfSwitched: an order through outlets switched some outlets of a device and not the others,
 	// and those it switched could not all be put back; the detail names them.
 	HalfSwitched = "half_switched"
@@ -69,6 +74,8 @@ type Error struct {
 	// Missing is what a NotConfigured one lacks, as one of model.Switch*, for a page to say it in the
 	// words of its language.
 	Missing string
+	// By is the address of who has what is InUse, when the device says it.
+	By string
 }
 
 // lacks says what is missing for an error that is NotConfigured.

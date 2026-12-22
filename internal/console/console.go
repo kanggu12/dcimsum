@@ -9,6 +9,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -31,6 +32,16 @@ const (
 	// stuckAfter is how long the one who types may take to read what is there before the console goes on
 	// without waiting: their line is gone, and nobody has noticed yet.
 	stuckAfter = 20 * time.Second
+	// waitMost is how long a console waits for a device that stopped answering, as a BMC that starts
+	// anew does for some minutes. resumeEvery is the pause between two tries, and resumeTime how
+	// long one may take.
+	waitMost    = 5 * time.Minute
+	resumeEvery = 3 * time.Second
+	resumeTime  = 25 * time.Second
+	// refusedMost is how often a sign-in may be refused while a console waits, refusedEvery apart: a
+	// BMC that has just started may not know its accounts yet, and one that locks them counts.
+	refusedMost  = 2
+	refusedEvery = 30 * time.Second
 )
 
 // Why a console ended.
@@ -51,6 +62,10 @@ const (
 	SignedOut = "signed_out"
 	// Lost: the connection to the device broke.
 	Lost = "lost"
+	// Taken: another program took the serial port, which a BMC gives to one.
+	Taken = "taken"
+	// Refused: the BMC no longer took the account when the port was to be opened again.
+	Refused = "refused"
 )
 
 var (
@@ -72,7 +87,8 @@ type Info struct {
 	ID         string       `json:"id"`
 	DeviceID   int64        `json:"device_id"`
 	Device     string       `json:"device" doc:"The device's name when the console was opened."`
-	Kind       string       `json:"kind" enum:"ssh,serial,bmc" doc:"ssh is a shell on the device, serial its serial port through the BMC (IPMI Serial over LAN), bmc the BMC's own command line."`
+	Kind       string       `json:"kind" enum:"ssh,serial,bmc" doc:"ssh is a shell on the device, serial its serial port through the BMC, bmc the BMC's own command line."`
+	Way        string       `json:"way,omitempty" enum:"ipmi,ssh" doc:"How a serial port was reached: ipmi is Serial over LAN, ssh an order on the BMC's command line."`
 	Account    string       `json:"account" doc:"The account it is signed in with."`
 	Shared     bool         `json:"shared" doc:"Others may look at it and type. One that was opened with an account of a person's own is that person's alone."`
 	OpenedByID int64        `json:"opened_by_id"`
@@ -81,6 +97,7 @@ type Info struct {
 	ActiveAt   model.Millis `json:"active_at" doc:"When something was last typed or printed."`
 	Watching   int          `json:"watching" doc:"How many pages and terminals show it now."`
 	Typing     string       `json:"typing" doc:"Who has the keyboard; empty when nobody does."`
+	Waiting    bool         `json:"waiting" doc:"The device has stopped answering, and the console waits for it: what is typed now goes nowhere."`
 	Cols       int          `json:"cols"`
 	Rows       int          `json:"rows"`
 }
@@ -95,6 +112,8 @@ type Limits struct {
 // Manager holds the open consoles.
 type Manager struct {
 	log *slog.Logger
+	// run names this manager, and with it the run of the server whose consoles it holds.
+	run string
 	// limits are read again at every look, so that a changed setting counts for open ones too.
 	limits func() Limits
 	// changed is called when a console opens, ends or changes hands.
@@ -102,8 +121,9 @@ type Manager struct {
 	// ended is called once for each console, after it has ended.
 	ended func(Info, string)
 	now   func() time.Time
-	// stuck is stuckAfter; tests shorten it.
-	stuck time.Duration
+	// stuck, waits, every and refused are stuckAfter, waitMost, resumeEvery and refusedEvery; tests
+	// shorten them.
+	stuck, waits, every, refused time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -120,9 +140,20 @@ type Manager struct {
 
 // New makes a manager. Close ends what it holds.
 func New(log *slog.Logger, limits func() Limits, changed func(), ended func(Info, string)) *Manager {
-	return &Manager{log: log, limits: limits, changed: changed, ended: ended, now: time.Now, stuck: stuckAfter,
+	return &Manager{log: log, run: newID(), limits: limits, changed: changed, ended: ended, now: time.Now, stuck: stuckAfter, waits: waitMost, every: resumeEvery, refused: refusedEvery,
 		sessions: map[string]*Session{}, opening: map[int64]int{}, stop: make(chan struct{}), soon: make(chan struct{}, 1)}
 }
+
+// newID is a name that nobody guesses.
+func newID() string {
+	b := make([]byte, 8)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// Run names the run of the server that holds the consoles: with another one, those from before are
+// gone with it.
+func (m *Manager) Run() string { return m.run }
 
 // Recheck holds the open consoles against the limits at once, after one of them was changed.
 func (m *Manager) Recheck() {
@@ -165,6 +196,8 @@ func (m *Manager) Open(ctx context.Context, o Open) (s *Session, found bool, err
 	}
 	if s := m.serial(o); s != nil {
 		m.mu.Unlock()
+		// One whose BMC was started anew meanwhile is not found out before the next look at it.
+		s.check()
 		return s, true, nil
 	}
 	mine, all := m.opening[o.By.ID], 0
@@ -200,11 +233,9 @@ func (m *Manager) Open(ctx context.Context, o Open) (s *Session, found bool, err
 		t.Close()
 		return nil, false, ErrGone
 	}
-	b := make([]byte, 8)
-	rand.Read(b)
 	now := model.Millis(m.now().UnixMilli())
-	s = &Session{m: m, info: o.Info, term: t, views: map[*View]struct{}{}, met: map[int64]bool{o.By.ID: true}, left: m.now(), room: make(chan struct{}, 1)}
-	s.info.ID, s.info.Account = hex.EncodeToString(b), account
+	s = &Session{m: m, info: o.Info, term: t, views: map[*View]struct{}{}, met: map[int64]bool{o.By.ID: true}, left: m.now(), room: make(chan struct{}, 1), over: make(chan struct{}), soon: make(chan struct{}, 1)}
+	s.info.ID, s.info.Account = newID(), account
 	s.info.OpenedByID, s.info.OpenedBy, s.info.OpenedAt, s.info.ActiveAt = o.By.ID, o.By.Name, now, now
 	m.sessions[s.info.ID] = s
 	// Under the lock, as Close waits for them once it has said that there are no more.
@@ -319,15 +350,19 @@ func (m *Manager) Close() {
 
 // Session is one open console.
 type Session struct {
-	m    *Manager
-	term collect.Terminal
+	m *Manager
 	// typing keeps what two people type at the moment the keyboard changes hands apart.
 	typing sync.Mutex
 	// room has a value put in it when the one who types has read on.
 	room chan struct{}
+	// over is closed when the console ends, and soon has a value put in it when a console that waits
+	// for its device is to try now.
+	over, soon chan struct{}
 
 	mu   sync.Mutex
 	info Info
+	// term is the open terminal. A console that waited for its device goes on with another one.
+	term collect.Terminal
 	// said is the end of what was printed, and from the place of its first byte since the start.
 	said []byte
 	from int64
@@ -365,24 +400,143 @@ func (s *Session) end() int64 { return s.from + int64(len(s.said)) }
 // pump takes what the device prints, until it ends.
 func (s *Session) pump() {
 	buf := make([]byte, 32<<10)
+	term := s.terminal()
 	for {
-		n, err := s.term.Read(buf)
+		n, err := term.Read(buf)
 		if n > 0 {
 			s.print(buf[:n])
 		}
-		if err != nil {
-			switch {
-			case errors.Is(err, io.EOF):
-				s.End(ByDevice, "")
-			case errors.Is(err, io.ErrClosedPipe):
-				// End closed it and has said why.
-				s.End(ByPerson, "")
-			default:
-				s.End(Lost, err.Error())
-			}
-			return
+		if err == nil {
+			s.wait()
+			continue
 		}
-		s.wait()
+		if collect.ClassOf(err) == collect.Unreachable {
+			// What is behind a serial port goes on without the BMC, and so does the console.
+			if r, ok := term.(collect.Resumer); ok {
+				if term, err = s.resume(r, err); err == nil {
+					continue
+				}
+			}
+		}
+		switch {
+		case errors.Is(err, io.EOF):
+			s.End(ByDevice, "")
+		case errors.Is(err, io.ErrClosedPipe):
+			// End closed it and has said why.
+			s.End(ByPerson, "")
+		case collect.ClassOf(err) == collect.InUse:
+			// By whom, when the BMC says it.
+			var why *collect.Error
+			errors.As(err, &why)
+			s.End(Taken, why.By)
+		case collect.ClassOf(err) == collect.AuthFailed:
+			s.End(Refused, err.Error())
+		default:
+			s.End(Lost, err.Error())
+		}
+		return
+	}
+}
+
+// terminal is the open terminal.
+func (s *Session) terminal() collect.Terminal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.term
+}
+
+// check has the terminal find out now whether its device is still there, and a console that waits
+// for its device try now.
+func (s *Session) check() {
+	if c, ok := s.terminal().(collect.Checker); ok {
+		c.Check()
+	}
+	select {
+	case s.soon <- struct{}{}:
+	default:
+	}
+}
+
+// waiting says whether the console waits for its device, and tells those who look.
+func (s *Session) waiting(on bool) {
+	s.mu.Lock()
+	s.info.Waiting = on
+	s.wake()
+	s.mu.Unlock()
+	s.m.changed()
+}
+
+// resume waits for a device that stopped answering, for which it gives lost, and opens the terminal
+// again. What was printed before stays, with a line after it that says how long nothing was heard.
+// It gives up after some minutes, when the BMC refuses the account, and when somebody else has the
+// port by then.
+func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error) {
+	// Something asked for before is not about this.
+	select {
+	case <-s.soon:
+	default:
+	}
+	since := time.Now()
+	s.waiting(true)
+	defer s.waiting(false)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-s.over:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	refused := 0
+	for {
+		tctx, done := context.WithTimeout(ctx, resumeTime)
+		term, err := r.Resume(tctx)
+		done()
+		pause := s.m.every
+		if err == nil {
+			s.mu.Lock()
+			if s.why != "" {
+				// Ended while the last try went on.
+				s.mu.Unlock()
+				term.Close()
+				return nil, io.ErrClosedPipe
+			}
+			old := s.term
+			s.term = term
+			s.mu.Unlock()
+			old.Close()
+			s.print(fmt.Appendf(nil, "\r\n\x1b[0m[%s; open again after %s]\r\n", lost, time.Since(since).Round(time.Second)))
+			return term, nil
+		}
+		s.m.log.Debug("a console waits for its device", "device", s.Info().Device, "error", err)
+		switch collect.ClassOf(err) {
+		case collect.InUse, collect.HostKeyChanged:
+			return nil, err
+		case collect.AuthFailed, collect.Permission:
+			if refused++; refused == refusedMost {
+				return nil, err
+			}
+			pause = s.m.refused
+		}
+		if ctx.Err() != nil {
+			return nil, io.ErrClosedPipe
+		}
+		if time.Since(since) > s.m.waits {
+			return nil, lost
+		}
+		select {
+		case <-time.After(pause):
+		case <-s.soon:
+			// Somebody asked for the console; but a BMC that refused the account is not asked sooner.
+			if refused > 0 {
+				select {
+				case <-time.After(pause):
+				case <-ctx.Done():
+				}
+			}
+		case <-ctx.Done():
+		}
 	}
 }
 
@@ -481,7 +635,8 @@ func (s *Session) End(why, detail string) {
 	s.m.mu.Lock()
 	delete(s.m.sessions, info.ID)
 	s.m.mu.Unlock()
-	if err := s.term.Close(); err != nil {
+	close(s.over)
+	if err := s.terminal().Close(); err != nil {
 		s.m.log.Debug("closing a console", "device", info.Device, "kind", info.Kind, "error", err)
 	}
 	s.m.ended(info, why)
@@ -525,8 +680,10 @@ type State struct {
 	Typing   string `json:"typing"`
 	Mine     bool   `json:"mine"`
 	Watching int    `json:"watching"`
-	Cols     int    `json:"cols"`
-	Rows     int    `json:"rows"`
+	// Waiting says that the device stopped answering, and that the console waits for it.
+	Waiting bool `json:"waiting"`
+	Cols    int  `json:"cols"`
+	Rows    int  `json:"rows"`
 }
 
 // Look adds a view of the console for a person. They get the keyboard when nobody has it, or when
@@ -629,7 +786,7 @@ func (v *View) take() (News, bool) {
 
 func (v *View) state() State {
 	s := v.s
-	st := State{Mine: s.hand == v, Watching: len(s.views), Cols: s.info.Cols, Rows: s.info.Rows}
+	st := State{Mine: s.hand == v, Watching: len(s.views), Waiting: s.info.Waiting, Cols: s.info.Cols, Rows: s.info.Rows}
 	if s.hand != nil {
 		st.Typing = s.hand.who.Name
 	}
@@ -637,7 +794,8 @@ func (v *View) state() State {
 }
 
 // Type types into the console. Only the one who has the keyboard can; when nobody has, typing takes
-// it. It says whether what was typed went in.
+// it. It says whether what was typed went in: while the console waits for its device nothing does,
+// as nobody expects an order to be carried out minutes after it was typed.
 func (v *View) Type(b []byte) (bool, error) {
 	s := v.s
 	s.typing.Lock()
@@ -651,15 +809,15 @@ func (v *View) Type(b []byte) (bool, error) {
 		s.hand = v
 		s.wake()
 	}
-	mine := s.hand == v
-	if mine {
+	in, term := s.hand == v && !s.info.Waiting, s.term
+	if in {
 		s.info.ActiveAt = model.Millis(s.m.now().UnixMilli())
 	}
 	s.mu.Unlock()
-	if !mine {
+	if !in {
 		return false, nil
 	}
-	_, err := s.term.Write(b)
+	_, err := term.Write(b)
 	return err == nil, err
 }
 
@@ -691,21 +849,25 @@ func (v *View) Resize(cols, rows int) error {
 		return nil
 	}
 	s.info.Cols, s.info.Rows = cols, rows
+	term := s.term
 	s.wake()
 	s.mu.Unlock()
-	return s.term.Resize(cols, rows)
+	return term.Resize(cols, rows)
 }
 
 // Break sends a serial break, for the one who types.
 func (v *View) Break(ctx context.Context) error {
 	s := v.s
 	s.mu.Lock()
-	mine := s.why == "" && s.hand == v
+	mine, waits, term := s.why == "" && s.hand == v, s.info.Waiting, s.term
 	s.mu.Unlock()
-	if !mine {
+	switch {
+	case !mine:
 		return nil
+	case waits:
+		return collect.Errorf(collect.Unreachable, "the device does not answer")
 	}
-	return s.term.Break(ctx)
+	return term.Break(ctx)
 }
 
 // drop takes the keyboard from the view, which goes on looking.

@@ -37,8 +37,8 @@ export function useDevice(): DeviceCtx {
 
 // The queries of a device. Their keys start with "device", so an event about the device fetches
 // them again with the device itself.
-export function useFacts(id: number) {
-  return useQuery({ queryKey: ["device", id, "facts"], queryFn: () => call(api.GET("/devices/{id}/facts", { params: { path: { id } } })) });
+export function useFacts(id: number, enabled = true) {
+  return useQuery({ queryKey: ["device", id, "facts"], queryFn: () => call(api.GET("/devices/{id}/facts", { params: { path: { id } } })), enabled });
 }
 // useRuns is the last finished run of each way. The BMC is read every few minutes, so the newest
 // hundred runs reach back only hours: an SSH that had stopped was not among them any more, and
@@ -114,14 +114,14 @@ export function useErrorText() {
 }
 
 // The classes of failure that a person fixes on the access pages, not on the device.
-const accessClasses = new Set(["auth", "not_configured", "permission", "host_key_changed", "tls_pin_changed"]);
+const accessClasses = new Set(["auth", "paused", "not_configured", "permission", "host_key_changed", "tls_pin_changed"]);
 
 // useFixLink is where a failure of a way of collecting is put right, as a link, for the people
 // who can do it there: a missing credential opens the new rule already aimed at this device (or
 // the new credential, when there is none of the kind yet), a changed key the page of keys, a
 // refused sign-in the credentials. Only an admin changes those pages; an operator reads them,
 // and was sent there to put right what they cannot.
-function useFixLink(cls: string, source: Way, device: number, admin: boolean) {
+export function useFixLink(cls: string, source: Way, device: number, admin: boolean) {
   const { t } = useT();
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: admin && cls === "not_configured" });
   if (!admin || !accessClasses.has(cls)) return null;

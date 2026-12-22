@@ -134,7 +134,7 @@ export const affects: Record<string, string[]> = {
   rack_check: ["rack-check", "rack-checks", "racks-checked"],
   calendar: ["calendar"],
   // A console that was opened or has ended, or whose keyboard somebody else has now.
-  console: ["consoles"],
+  console: ["consoles", "screens"],
   // The days kept for a model are shown on each device of it; a spare part only on its own page.
   device_model: ["device-models", "devices", "device", "issues", "overview", "warranties"],
   spare: ["spares", "overview"],
