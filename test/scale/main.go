@@ -8,6 +8,7 @@
 //	scale take -url URL -data DIR site.json set the server up and take the file in
 //	scale fill -data DIR                     what the machines say, with the server stopped
 //	scale use -url URL                       work orders and rack checks, over the API
+//	scale rolled -data DIR                   waits until the server has added up the hours of every rack
 //	scale read -url URL -pid PID [-n 15]     the reads, one line each
 package main
 
@@ -25,6 +26,7 @@ import (
 	"net/http/cookiejar"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -42,7 +44,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(errors.New("say what to do: make, take, fill, use or read"))
+		fail(errors.New("say what to do: make, take, fill, use, rolled or read"))
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	devices := fs.Int("devices", 20000, "how many servers")
@@ -65,6 +67,8 @@ func main() {
 		err = fill(*where, fs.Arg(0))
 	case "use":
 		err = use(*url)
+	case "rolled":
+		err = rolled(*data)
 	case "read":
 		err = read(*url, *pid, *n, fs.Args())
 	default:
@@ -471,7 +475,36 @@ func use(base string) error {
 	return nil
 }
 
+// rolled waits until the hours that were there before are added up (store.RollPlaces), and says how long
+// that took and how much there is of them. It reads the file beside the server.
+func rolled(data string) error {
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(data, "dcimsum.db")+"?mode=ro")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	for start := time.Now(); ; time.Sleep(200 * time.Millisecond) {
+		var v string
+		var first, last, n int64
+		if err := db.QueryRow("SELECT value FROM meta WHERE key = 'places.rolled'").Scan(&v); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if _, err := fmt.Sscan(v, &first, &last); err == nil && first == 0 {
+			if err := db.QueryRow("SELECT count(*) FROM place_hours").Scan(&n); err != nil {
+				return err
+			}
+			fmt.Printf("the hours of every rack, room and of everything are added up after %.1f s: %d rows\n", time.Since(start).Seconds(), n)
+			return nil
+		}
+		if time.Since(start) > 20*time.Minute {
+			return errors.New("the hours of the racks are not added up after 20 minutes")
+		}
+	}
+}
+
 func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
+
+var lastHours = regexp.MustCompile(`hours=(\d+)`)
 
 // read makes each read n times after one that warms it up, and prints the middle and the slow end
 // of how long they took, with the answer's size and the server's memory after them.
@@ -507,7 +540,9 @@ func read(base string, pid, n int, only []string) error {
 		"/devices?limit=50&support_ended=true", "/devices?limit=50&power=on", "/devices?room=" + room + "&limit=5000", "/devices?rack=" + rack,
 		"/devices/" + server, "/devices/" + server + "/facts", "/devices/" + server + "/graph?hours=24", "/devices/" + server + "/trace?port=eth0", "/devices/" + server + "/ports", "/devices/" + server + "/feeds",
 		"/devices/" + pdu + "/pdu", "/devices/" + leaf + "/ports", "/devices/" + panel + "/ports",
-		"/racks", "/racks/" + rack, "/racks/" + rack + "/uplinks", "/rooms", "/rooms/" + room + "/plan.svg", "/room-objects?room=" + room, "/graph?hours=24", "/graph/racks?hours=24&measure=power", "/graph?room=" + room + "&hours=336",
+		"/racks", "/racks/" + rack, "/racks/" + rack + "/uplinks", "/rooms", "/rooms/" + room + "/plan.svg", "/room-objects?room=" + room, "/graph?hours=24", "/graph?hours=168", "/graph?hours=4320", "/graph?room=" + room + "&hours=336", "/graph?rack=" + rack + "&hours=24", "/graph?rack=" + rack + "&hours=6",
+		"/graph/racks?hours=24", "/graph/racks?hours=168&measure=power", "/racks/" + rack + "/graph?hours=24", "/racks/" + rack + "/graph?hours=4320",
+		"/devices/" + server + "/graph?hours=4320", "/devices/" + server + "/timeline?hours=24", "/devices/" + server + "/timeline?hours=4320", "/devices/" + server + "/forecast", "/issues/graph?hours=24", "/issues/graph?hours=4320",
 		"/power", "/power?room_id=" + room, "/power?rack_id=" + rack, "/power/failure?level=source&id=" + source, "/plant", "/warranties", "/spares", "/device-models",
 		"/cables?limit=50", "/cables?limit=50&q=cn0123", "/cables?limit=50&open=true", "/cables?device_id=" + leaf, "/cables/map?room_id=" + room, "/cables/map?device_id=" + leaf, "/cables/links",
 		"/search?q=cn0123", "/search?limit=4&kind=room,cable,power_source,power_panel,power_circuit,work_order,spare&q=cn0123", "/work-orders", "/rack-checks", "/rack-checks/racks", "/prefixes", "/audit?limit=100", "/jobs", "/facts", "/export", "/metrics",
@@ -520,8 +555,15 @@ func read(base string, pid, n int, only []string) error {
 		var took []time.Duration
 		size, status := 0, 0
 		for i := range n + 1 {
+			// The graphs of places are kept for a minute: of another minute each time, they are worked out.
+			ask := p
+			if m := lastHours.FindStringSubmatch(p); m != nil && strings.HasPrefix(p, "/graph") {
+				hours, _ := strconv.Atoi(m[1])
+				to := time.Now().Add(-time.Duration(i) * 2 * time.Minute)
+				ask = strings.Replace(p, m[0], fmt.Sprintf("from=%d&to=%d", to.Add(-time.Duration(hours)*time.Hour).UnixMilli(), to.UnixMilli()), 1)
+			}
 			start := time.Now()
-			st, b, err := c.do("GET", p, nil)
+			st, b, err := c.do("GET", ask, nil)
 			if err != nil {
 				return err
 			}

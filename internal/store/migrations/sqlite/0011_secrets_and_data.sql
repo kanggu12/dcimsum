@@ -44,3 +44,24 @@ CREATE TABLE storage_days (
   row_count INTEGER NOT NULL,
   PRIMARY KEY (day, kind)
 ) WITHOUT ROWID, STRICT;
+-- What a rack, a room or everything drew in an hour and the warmest air that went into its devices, added
+-- up from sample_hours once the hour is over: a graph of half a year of 20,000 devices would read every
+-- one of their hours. kind says what place_id is of, which is 0 for everything. A place keeps what was
+-- read in it when a device leaves it, and what is left of one that is gone goes with the old hours.
+CREATE TABLE place_hours (
+  kind     TEXT    NOT NULL CHECK (kind IN ('all', 'room', 'rack')),
+  place_id INTEGER NOT NULL,
+  hour     INTEGER NOT NULL,
+  -- The average power, and the highest it was at once as read every few minutes; null where nothing
+  -- was read, and the highest where only the hours were left to add up.
+  watts    REAL,
+  peak     REAL,
+  -- How many devices said what they draw, and of how many racks it is what their PDUs measured.
+  devices  INTEGER NOT NULL DEFAULT 0,
+  metered  INTEGER NOT NULL DEFAULT 0,
+  inlet    REAL,
+  PRIMARY KEY (kind, place_id, hour)
+) WITHOUT ROWID, STRICT;
+
+-- The faults that began in a time, for the count of them by the hour.
+CREATE INDEX issues_opened ON issues (opened_at);

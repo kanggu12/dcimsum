@@ -19,10 +19,25 @@ type Metric struct {
 	Key  string `json:"key"`
 	Unit string `json:"unit,omitempty"`
 	// Group is the graph it belongs on.
-	Group string `json:"group" enum:"cpu,load,memory,filesystem,network,disk,gpu,gpu_memory,gpu_temp,gpu_power,power,temperature,fan"`
+	Group string `json:"group" enum:"cpu,load,memory,filesystem,network,port_errors,disk,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,temperature,fan,battery,ups,cooling"`
 	// PerPart says that a device has several, told apart by a label: a port, a mount, a sensor.
 	PerPart bool `json:"per_part,omitempty"`
+	// Counted is a metric whose readings are how many there were since the reading before: a graph
+	// adds them up over a step. A step without one had none.
+	Counted bool `json:"counted,omitempty" doc:"Its readings are how many there were since the reading before, so they are added up over a step: read the sum of a line, not its average. A time without a reading had none."`
+	// States are the names of a metric that is a state and not an amount: its value is a place in
+	// this list, the worst last, and the highest of a step is what the step is.
+	States []string `json:"states,omitempty" doc:"The names of the values of a state, from 0 on, the worst last: read the max of a line, not its average."`
 }
+
+// The states of gpu.limit: what holds a GPU's clock under what it was asked for. That it rests, or
+// that somebody set its clock, is no such thing.
+const (
+	LimitNone = iota
+	LimitPower
+	LimitHeat
+	LimitHardware
+)
 
 // All is every metric, in the order the pages show their graphs.
 var All = []Metric{
@@ -34,12 +49,17 @@ var All = []Metric{
 	{Key: "filesystem.used", Unit: "percent", Group: "filesystem", PerPart: true},
 	{Key: "net.rx", Unit: "bytes_per_sec", Group: "network", PerPart: true},
 	{Key: "net.tx", Unit: "bytes_per_sec", Group: "network", PerPart: true},
+	// Errors and dropped packets of a port, both ways together.
+	{Key: "net.errors", Group: "port_errors", PerPart: true, Counted: true},
+	{Key: "net.drops", Group: "port_errors", PerPart: true, Counted: true},
 	{Key: "disk.read", Unit: "bytes_per_sec", Group: "disk", PerPart: true},
 	{Key: "disk.write", Unit: "bytes_per_sec", Group: "disk", PerPart: true},
 	{Key: "gpu.busy", Unit: "percent", Group: "gpu", PerPart: true},
 	{Key: "gpu.memory", Unit: "percent", Group: "gpu_memory", PerPart: true},
 	{Key: "gpu.temp", Unit: "celsius", Group: "gpu_temp", PerPart: true},
 	{Key: "gpu.power", Unit: "watts", Group: "gpu_power", PerPart: true},
+	{Key: "gpu.clock", Unit: "mhz", Group: "gpu_clock", PerPart: true},
+	{Key: "gpu.limit", Group: "gpu_limit", PerPart: true, States: []string{"none", "power", "heat", "hardware"}},
 	{Key: "power.draw", Unit: "watts", Group: "power"},
 	{Key: "temp.inlet", Unit: "celsius", Group: "temperature"},
 	{Key: "temp.cpu", Unit: "celsius", Group: "temperature"},
@@ -47,6 +67,19 @@ var All = []Metric{
 	{Key: "fan.speed", Unit: "", Group: "fan", PerPart: true},
 	// A BMC that gives a fan's speed as a share of its most.
 	{Key: "fan.duty", Unit: "percent", Group: "fan", PerPart: true},
+	// A UPS: how full its battery is, how long that lasts, whether it runs on it, and what it gives.
+	{Key: "ups.charge", Unit: "percent", Group: "battery"},
+	{Key: "ups.runtime", Unit: "seconds", Group: "battery"},
+	{Key: "ups.battery", Group: "battery", States: []string{"mains", "battery"}},
+	{Key: "ups.load", Unit: "percent", Group: "ups"},
+	{Key: "ups.output", Unit: "watts", Group: "ups"},
+	// A cooling unit: the air it gives and takes back, that in front of the racks, its fans, and the
+	// heat it takes away.
+	{Key: "cooling.supply", Unit: "celsius", Group: "cooling"},
+	{Key: "cooling.return", Unit: "celsius", Group: "cooling"},
+	{Key: "cooling.inlet", Unit: "celsius", Group: "cooling"},
+	{Key: "cooling.fan", Unit: "percent", Group: "cooling"},
+	{Key: "cooling.output", Unit: "watts", Group: "cooling"},
 }
 
 // Lookup is the metric with a key.
@@ -121,11 +154,32 @@ func From(facts map[string]any) []Reading {
 			}
 		}
 		share("gpu.memory", label, g["memory_used_bytes"], g["memory_total_bytes"])
+		// A card that does not tell its clock has 0 there, and nothing holds it back or lets it go.
+		if v, _ := number(g["clock_mhz"]); v > 0 {
+			add("gpu.clock", label, v)
+			add("gpu.limit", label, limitOf(words(g["limited_by"])))
+		}
 	}
 	one("power.draw", "bmc.power_watts")
 	one("power.draw", "pdu.power_watts")
 	one("temp.inlet", "bmc.inlet_temp_c")
 	one("temp.cpu", "cpu.temperature_c")
+	one("ups.charge", "ups.charge_pct")
+	one("ups.runtime", "ups.runtime_seconds")
+	if on, ok := facts["ups.on_battery"].(bool); ok {
+		v := 0.0
+		if on {
+			v = 1
+		}
+		add("ups.battery", "", v)
+	}
+	one("ups.load", "ups.load_pct")
+	one("ups.output", "ups.output_watts")
+	one("cooling.supply", "cooling.supply_c")
+	one("cooling.return", "cooling.return_c")
+	one("cooling.inlet", "cooling.inlet_c")
+	one("cooling.fan", "cooling.fan_pct")
+	one("cooling.output", "cooling.output_watts")
 	for _, s := range append(rows(facts["bmc.sensors"]), rows(facts["snmp.sensors"])...) {
 		v, ok := number(s["value"])
 		if !ok {
@@ -149,8 +203,31 @@ func From(facts map[string]any) []Reading {
 		tx, _ := number(p["tx_bytes_per_sec"])
 		add("net.rx", text(p["name"]), rx)
 		add("net.tx", text(p["name"]), tx)
+		// Only where there were some: a port without an error takes no room for saying so.
+		if n, _ := number(p["new_errors"]); n > 0 {
+			add("net.errors", text(p["name"]), n)
+		}
+		if n, _ := number(p["new_dropped"]); n > 0 {
+			add("net.drops", text(p["name"]), n)
+		}
 	}
 	return out
+}
+
+// limitOf is the state of gpu.limit of the reasons a GPU gives, the worst of them.
+func limitOf(by []string) float64 {
+	worst := LimitNone
+	for _, w := range by {
+		switch w {
+		case "power":
+			worst = max(worst, LimitPower)
+		case "heat":
+			worst = max(worst, LimitHeat)
+		case "hardware":
+			worst = max(worst, LimitHardware)
+		}
+	}
+	return float64(worst)
 }
 
 func text(v any) string { s, _ := v.(string); return s }
@@ -175,6 +252,15 @@ func number(v any) (float64, bool) {
 		}
 	}
 	return 0, false
+}
+
+// words are the words of a list in a row, before it is stored and after.
+func words(v any) (out []string) {
+	list, _ := v.([]any)
+	for _, x := range list {
+		out = append(out, text(x))
+	}
+	return out
 }
 
 // rows are the rows of a table fact.

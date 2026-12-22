@@ -22,7 +22,7 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
   const heavy = tooHeavy(sum.kg, limit);
   const free = Math.max(0, rack.height_u - rack.used_u);
   return (
-    <div className={`grid flex-none gap-4 ${plain ? "" : "border-b border-line px-4 pt-3.5 pb-4 sm:px-5"}`}>
+    <div className={`grid flex-none grid-cols-[minmax(0,1fr)] gap-4 ${plain ? "" : "border-b border-line px-4 pt-3.5 pb-5 sm:px-5"}`}>
       <Row label={t("rack.vital.units")} value={t("rack.units", { used: rack.used_u, total: rack.height_u })}>
         <Parts
           fill
@@ -34,7 +34,7 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
         />
       </Row>
       {sum.watts != null && (
-        <Row label={t("place.power")} tone={over ? "text-bad" : ""} value={budget ? t("racks.power_of", { now: kw(sum.watts), budget: kw(budget) }) : t("racks.kw", { now: kw(sum.watts) })}>
+        <Row label={t("place.power")} hint={rack.pdu_power_w != null ? t("place.metered") : undefined} tone={over ? "text-bad" : ""} value={budget ? t("racks.power_of", { now: kw(sum.watts), budget: kw(budget) }) : t("racks.kw", { now: kw(sum.watts) })}>
           {/* Only against what it is allowed is there a share to draw. */}
           {budget ? <Meter share={Math.min(1, sum.watts / budget)} colour={over ? "var(--bad-dot)" : "var(--watt)"} /> : null}
         </Row>
@@ -58,7 +58,7 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
       )}
       {sum.inlet != null && (
         <Row label={t("place.inlet")} tone={inkOf(toneOf(sum.inlet, heat))} value={`${numberText(locale, sum.inlet, 1)} °C`}>
-          <div className="-mt-1 -mb-3">
+          <div className={plain ? "-mt-1 -mb-3" : "-mt-1 -mb-1"}>
             <Warm value={sum.inlet} warmth={{ low: 15, ...heat }} text={(v) => `${v}°`} />
           </div>
         </Row>
@@ -67,11 +67,14 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
   );
 }
 
-function Row({ label, value, tone = "", children }: { label: string; value: string; tone?: string; children: ReactNode }) {
+function Row({ label, hint, value, tone = "", children }: { label: string; hint?: string; value: string; tone?: string; children: ReactNode }) {
   return (
     <div>
       <div className="flex items-baseline gap-3">
-        <span className="flex-1 truncate text-ink-2">{label}</span>
+        <span className="flex-1 truncate text-ink-2">
+          {label}
+          {hint && <span className="ml-2 text-ink-3">{hint}</span>}
+        </span>
         <span className={`font-semibold whitespace-nowrap tabular-nums ${tone}`}>{value}</span>
       </div>
       {children && <div className="mt-2">{children}</div>}

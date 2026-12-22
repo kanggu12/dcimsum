@@ -60,6 +60,31 @@ func TestIssuesAndMetrics(t *testing.T) {
 	if _, errs, code := cli(t, "", "metrics", "gpu05", "--metric", "nonsense"); code != 1 {
 		t.Fatalf("a metric nobody knows: %d %s", code, errs)
 	}
+	if out, _, code := cli(t, "", "rack-metrics", "A01", "--measure", "power"); code != 0 || !strings.Contains(out, "cn001") || !strings.Contains(out, " watts") {
+		t.Fatalf("%d %s", code, out)
+	}
+	// What is counted is told as how many there were, and a state by its word.
+	if out, _, code := cli(t, "", "metrics", "gpu05", "--metric", "gpu.limit", "--since", "12h"); code != 0 || !strings.Contains(out, "heat") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if out, _, code := cli(t, "", "metrics", "cn021", "--metric", "net.errors", "--hours", "336"); code != 0 || !strings.Contains(out, " in all") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if out, errs, code := cli(t, "", "timeline", "cn019", "--hours", "6"); code != 0 || !strings.Contains(out, "ssh") || !strings.Contains(out, "critical") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, _, code := cli(t, "", "forecast", "st01"); code != 0 || !strings.Contains(out, "/srv/pool") || !strings.Contains(out, " days") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if out, _, code := cli(t, "", "issues", "--by-time", "--since", "2d"); code != 0 || !strings.Contains(out, "CRITICAL") || strings.Count(out, "\n") < 20 {
+		t.Fatalf("%d %s", code, out)
+	}
+	if out, _, code := cli(t, "", "issues", "--closed", "--since", "40h"); code != 0 || !strings.Contains(out, "cn003") || strings.Contains(out, "cn036") {
+		t.Fatalf("%d %s", code, out)
+	}
+	if out, _, code := cli(t, "", "issues", "gpu02", "--by-time", "--closed", "--since", "9d"); code != 0 || strings.Count(out, "  0         1        ") != 1 {
+		t.Fatalf("one that is over: %d %s", code, out)
+	}
 	// A device that nothing reads has no readings, and says so.
 	if _, errs, code := cli(t, "", "metrics", "pp-a01"); code != 0 && !strings.Contains(errs, "no device") {
 		t.Fatalf("%d %s", code, errs)

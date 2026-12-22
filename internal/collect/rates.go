@@ -65,6 +65,7 @@ func Rates(a, b *Counters) map[string]any {
 		net = append(net, map[string]any{
 			"name": name, "rx_bytes_per_sec": per(x.RxBytes, y.RxBytes), "tx_bytes_per_sec": per(x.TxBytes, y.TxBytes),
 			"rx_errors": int64(y.RxErrors), "tx_errors": int64(y.TxErrors), "rx_dropped": int64(y.RxDropped), "tx_dropped": int64(y.TxDropped),
+			"new_errors": since(x.RxErrors, y.RxErrors) + since(x.TxErrors, y.TxErrors), "new_dropped": since(x.RxDropped, y.RxDropped) + since(x.TxDropped, y.TxDropped),
 		})
 	}
 	if b.Net != nil {
@@ -90,6 +91,10 @@ func Rates(a, b *Counters) map[string]any {
 	}
 	return out
 }
+
+// since is how many a counter counted from one reading to the next: none when it went back, as one
+// that began again does.
+func since(x, y float64) int64 { return int64(max(0, y-x)) }
 
 func clamp(v, lo, hi float64) float64 { return min(max(v, lo), hi) }
 

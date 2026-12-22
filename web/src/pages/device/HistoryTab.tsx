@@ -1,16 +1,18 @@
 // The history tab: what collection saw change, each run of collection, and the edits people
 // made, newest first.
-import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
+import { FaultText } from "../../components/Health";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { Older, useMoveWords, useSpareMoves } from "../../components/SpareMoves";
 import { formatTime, useT } from "../../i18n";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
+import { issuePath } from "../../lib/health";
 import { olderThan, shownOf } from "../../lib/pages";
 import { sourceNames, wayOf, ways, type Way } from "../../lib/ways";
 import { Dash, Outcome, Section, useDevice, useErrorText } from "./parts";
@@ -21,11 +23,65 @@ export function HistoryTab() {
   const { operator } = useDevice();
   return (
     <div className="panel">
+      <Issues />
       <Changes />
       <Runs />
       <Parts />
       {operator && <Edits />}
     </div>
+  );
+}
+
+// Issues are what was wrong with the device and is over, the last to end first, each with how long it
+// went on and the way to where it is seen, for one of a reading its graph at that time. Nothing is said
+// of a device that never had any: what is wrong now stands on its first tab.
+function Issues() {
+  const ctx = useT();
+  const { t, locale } = ctx;
+  const { device: d } = useDevice();
+  const [all, setAll] = useState(false);
+  const FEW = 10;
+  const q = useQuery({
+    queryKey: ["issues", "device", d.id, "closed", all],
+    queryFn: () => call(api.GET("/issues", { params: { query: { device: d.id, state: "closed", limit: all ? 500 : FEW } } })),
+    placeholderData: keepPreviousData,
+  });
+  const items = q.data?.items ?? [];
+  if (!items.length) return null;
+  return (
+    <Section title={t("detail.history.issues")}>
+      <div className="-mx-2.5 overflow-x-auto">
+        <table className="table">
+          <thead>
+            <tr>
+              <th className="w-[150px]">{t("issues.col.since")}</th>
+              <th className="hidden w-[150px] sm:table-cell">{t("issues.col.ended")}</th>
+              <th className="hidden w-[120px] sm:table-cell">{t("detail.history.lasted")}</th>
+              <th>{t("issues.col.what")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((i) => (
+              <tr key={i.id}>
+                <td className="text-ink-2 tabular-nums">{formatTime(ctx, i.opened_at)}</td>
+                <td className="hidden text-ink-2 tabular-nums sm:table-cell">{formatTime(ctx, i.closed_at)}</td>
+                <td className="hidden text-ink-2 sm:table-cell">{duration(locale, Math.max(60, (Date.parse(i.closed_at!) - Date.parse(i.opened_at)) / 1000))}</td>
+                <td className="!whitespace-normal">
+                  <Link to={issuePath(d.id, i, d)} className="inline-flex flex-wrap items-center gap-x-2.5 hover:underline">
+                    <FaultText fault={i} />
+                  </Link>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {!all && (q.data?.total ?? 0) > items.length && (
+        <button className="btn btn-sm mt-3" onClick={() => setAll(true)}>
+          {t("detail.history.older")}
+        </button>
+      )}
+    </Section>
   );
 }
 

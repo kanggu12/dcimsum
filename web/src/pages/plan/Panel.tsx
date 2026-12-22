@@ -753,7 +753,7 @@ function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { ra
       {/* How its power and its air went, while the plan is looked at and not drawn. */}
       {!editing && (
         <div className="mt-5 empty:hidden">
-          <PlaceTrend place={{ rack: rack.id }} hours={24} stacked />
+          <PlaceTrend place={{ rack: rack.id }} budget={rack.power_budget_w} stacked />
         </div>
       )}
     </>

@@ -1083,7 +1083,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (site, room) (dcimsum_device_power_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "expr": "sum by (site, room) (max by (site, room, rack) (dcimsum_rack_power_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
           "editorMode": "code",
           "range": true,
           "instant": false,
@@ -1148,7 +1148,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "topk(10, sum by (site, room, rack) (dcimsum_device_power_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}) / on (site, room, rack) max by (site, room, rack) (dcimsum_rack_power_limit_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
+          "expr": "topk(10, max by (site, room, rack) (dcimsum_rack_power_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}) / on (site, room, rack) max by (site, room, rack) (dcimsum_rack_power_limit_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -1255,7 +1255,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (site, room, rack) (dcimsum_device_power_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "expr": "max by (site, room, rack) (dcimsum_rack_power_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -1279,7 +1279,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (site, room, rack) (dcimsum_device_power_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}) / on (site, room, rack) max by (site, room, rack) (dcimsum_rack_power_limit_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "expr": "max by (site, room, rack) (dcimsum_rack_power_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}) / on (site, room, rack) max by (site, room, rack) (dcimsum_rack_power_limit_watts{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
           "editorMode": "code",
           "range": false,
           "instant": true,
@@ -1621,13 +1621,524 @@
       }
     },
     {
+      "id": 22,
+      "type": "row",
+      "title": "UPSes, PDUs and cooling",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 23,
+      "type": "bargauge",
+      "title": "UPS load",
+      "description": "How much of what each UPS can give it gives now. A bar turns orange at 80 % and red at the limit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device) (dcimsum_ups_load_ratio * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "displayName": "${__series.name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "text",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizWidth": 8,
+        "minVizHeight": 12,
+        "maxVizHeight": 24,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "bargauge",
+      "title": "UPS battery",
+      "description": "How full the battery of each UPS is. A bar is red under 50 % and orange under 90 %.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 47,
+        "w": 8,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device) (dcimsum_ups_battery_charge_ratio * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "blue",
+                "value": 0.9
+              }
+            ]
+          },
+          "displayName": "${__series.name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "text",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizWidth": 8,
+        "minVizHeight": 12,
+        "maxVizHeight": 24,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "bargauge",
+      "title": "PDUs nearest their rating",
+      "description": "The ten PDUs that carry the largest share of what they can give. One whose volts and amperes are not recorded is not among them.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 47,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(10, max by (device) (dcimsum_pdu_power_watts / on (instance, device) dcimsum_pdu_rated_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "displayName": "${__series.name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "text",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizWidth": 8,
+        "minVizHeight": 12,
+        "maxVizHeight": 24,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "state-timeline",
+      "title": "On battery",
+      "description": "When each UPS ran on its battery. An empty place is a time without a reading.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 16,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device) (dcimsum_ups_on_battery * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#80808066",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          },
+          "custom": {
+            "fillOpacity": 100,
+            "lineWidth": 0
+          },
+          "noValue": "No UPS was read.",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "on the mains",
+                  "color": "#80808066",
+                  "index": 0
+                },
+                "1": {
+                  "text": "on battery",
+                  "color": "orange",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "never",
+        "rowHeight": 0.8,
+        "mergeValues": true,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "Air of the cooling units",
+      "description": "The air each unit gives and the air it takes back. The nearer the two come, the less heat it takes away.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device) (dcimsum_cooling_supply_temperature_celsius * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{device}} gives"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device) (dcimsum_cooling_return_temperature_celsius * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{device}} takes back"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 10,
+            "axisSoftMax": 35,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Heat taken away",
+      "description": "What the cooling units take out of the rooms, one on the other.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 57,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device) (dcimsum_cooling_heat_watts * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{device}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 1,
+            "fillOpacity": 30,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 13,
       "type": "row",
       "title": "Air and GPUs",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 46,
+        "y": 66,
         "w": 24,
         "h": 1
       },
@@ -1644,7 +2155,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 47,
+        "y": 67,
         "w": 12,
         "h": 9
       },
@@ -1731,7 +2242,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 47,
+        "y": 67,
         "w": 12,
         "h": 9
       },
@@ -1796,7 +2307,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 56,
+        "y": 76,
         "w": 12,
         "h": 10
       },
@@ -1884,7 +2395,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 56,
+        "y": 76,
         "w": 12,
         "h": 10
       },
@@ -1972,7 +2483,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 86,
         "w": 24,
         "h": 1
       },
@@ -1989,7 +2500,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 67,
+        "y": 87,
         "w": 8,
         "h": 9
       },
@@ -2134,7 +2645,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 67,
+        "y": 87,
         "w": 8,
         "h": 9
       },
@@ -2300,7 +2811,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 67,
+        "y": 87,
         "w": 8,
         "h": 9
       },

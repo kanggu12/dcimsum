@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { HealthDot } from "../../components/Health";
 import { useT } from "../../i18n";
-import type { Row, Translate } from "../../lib/facts";
+import { withUnit, type Row, type Translate } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
 import { useDevice } from "./parts";
 
@@ -45,6 +45,19 @@ function Share({ pct, code, subject }: { pct: number; code?: string; subject?: s
       </span>
       <span className="w-9 text-right tabular-nums">{Math.round(pct)}%</span>
       {fault ? <HealthDot state={fault.level} /> : null}
+    </span>
+  );
+}
+
+// Clock is how fast a GPU runs of the fastest it can, and what holds it back.
+function Clock({ row: r }: { row: Row }) {
+  const { t, locale } = useT();
+  const by = Array.isArray(r.limited_by) ? r.limited_by.map((w) => t(`trends.gpu_limit.${String(w)}`)) : [];
+  const most = num(r.clock_max_mhz);
+  return (
+    <span className="inline-flex items-center gap-2">
+      {most ? <Share pct={(100 * num(r.clock_mhz)!) / most} /> : null}
+      <span className="text-ink-3">{[withUnit(locale, num(r.clock_mhz)!, "mhz"), ...by].join(", ")}</span>
     </span>
   );
 }
@@ -120,8 +133,14 @@ export const looks: Record<string, Look> = {
   // with both here the last columns were past the edge of a 1440 px window.
   "gpu.devices": { hide: ["driver_version", "pcie_width_max"] },
   "gpu.state": {
-    hide: ["memory_used_bytes", "memory_total_bytes", "uuid"],
+    hide: ["memory_used_bytes", "memory_total_bytes", "uuid", "clock_mhz", "clock_max_mhz", "limited_by", "power_limit_watts"],
     extra: [
+      {
+        // How fast it runs of the fastest it can, and what holds it back.
+        key: "clock", after: "power_watts", label: (t) => t("factcol.clock_mhz"),
+        cell: (r) => (num(r.clock_mhz) ? <Clock row={r} /> : null),
+        sort: (r) => num(r.clock_mhz) ?? -1,
+      },
       { key: "busy", after: "busy_percent", label: (t) => t("factcol.busy_percent"), cell: (r) => (num(r.busy_percent) === null ? null : <Share pct={num(r.busy_percent)!} />), sort: (r) => num(r.busy_percent) ?? -1 },
       {
         key: "memory", after: "busy_percent", label: (t) => t("factgroup.memory"),
@@ -140,7 +159,8 @@ export const looks: Record<string, Look> = {
   },
   "storage.io": { first: "busy_percent" },
   "net.traffic": {
-    hide: ["rx_bytes_per_sec", "tx_bytes_per_sec"],
+    // The errors since the last read are in the graph of them.
+    hide: ["rx_bytes_per_sec", "tx_bytes_per_sec", "new_errors", "new_dropped"],
     extra: [
       { key: "rx", after: "name", numeric: true, label: (t) => t("now.in_head"), cell: (r) => <Speed v={r.rx_bytes_per_sec} />, sort: (r) => num(r.rx_bytes_per_sec) ?? -1 },
       { key: "tx", after: "name", numeric: true, label: (t) => t("now.out_head"), cell: (r) => <Speed v={r.tx_bytes_per_sec} />, sort: (r) => num(r.tx_bytes_per_sec) ?? -1 },

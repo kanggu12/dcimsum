@@ -848,7 +848,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     return items.filter((i) => i.rack && n.get(i.rack.name.toLowerCase())! > 1);
   }, [items, racksNow]);
 
-  const stats = useMemo(() => rackStats(devices), [devices]);
+  const stats = useMemo(() => rackStats(devices, racks), [devices, racks]);
   const scale = useMemo(() => scaleOf(paint, racksNow, stats), [paint, racksNow, stats]);
   const heat = useHeat();
   // A rack that is as it was keeps the look it had, and is not drawn again: every change of the

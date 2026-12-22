@@ -39,3 +39,15 @@ CREATE TABLE storage_days (
   row_count BIGINT NOT NULL,
   PRIMARY KEY (day, kind)
 );
+CREATE TABLE place_hours (
+  kind TEXT COLLATE "C" NOT NULL CHECK (kind IN ('all', 'room', 'rack')),
+  place_id BIGINT NOT NULL,
+  hour BIGINT NOT NULL,
+  watts DOUBLE PRECISION,
+  peak DOUBLE PRECISION,
+  devices BIGINT NOT NULL DEFAULT 0,
+  metered BIGINT NOT NULL DEFAULT 0,
+  inlet DOUBLE PRECISION,
+  PRIMARY KEY (kind, place_id, hour)
+);
+CREATE INDEX issues_opened ON issues (opened_at);

@@ -31,10 +31,19 @@ var zones sync.Map
 
 // today is the installation's day, in the time zone of its settings, as days are written.
 func today(ctx context.Context, q querier) (string, error) {
+	zone, err := zoneOf(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	return model.Day(time.Now(), zone), nil
+}
+
+// zoneOf is the time zone of the settings.
+func zoneOf(ctx context.Context, q querier) (*time.Location, error) {
 	var raw string
 	err := q.QueryRowContext(ctx, "SELECT value FROM settings WHERE key = 'install.timezone'").Scan(&raw)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", err
+		return nil, err
 	}
 	var name string
 	zone := time.UTC
@@ -47,7 +56,7 @@ func today(ctx context.Context, q querier) (string, error) {
 			zone = z
 		}
 	}
-	return model.Day(time.Now(), zone), nil
+	return zone, nil
 }
 
 // Today is the installation's day, in the time zone of its settings, as 2027-03-31.

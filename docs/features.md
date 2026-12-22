@@ -179,8 +179,21 @@ other, and the nodes that no device was found for are listed.
 ### Metrics
 
 Load, memory, disks, GPUs, network, power and temperatures, now and over up to 180 days, each drawn in the form that
-fits it: a GPU server has a strip of time for each card. A rack adds up what its devices draw, and the front page
-shows every device of every rack by health, load, power or inlet temperature.
+fits it. A GPU server has a strip of time for each card, of its work, heat, memory, power and clock, and of what holds
+the clock down: its power limit, heat or a brake from outside. A port has the share of its speed that goes through it,
+and columns for when it counted errors. A strip over all of them says when the device answered, when it failed and when
+it was off, and what was wrong with it. A disk that fills up says when it is full, going on as it did over the last
+seven days. A UPS shows its charge, its load and how long its battery lasts, with the times it ran on it, and a cooling
+unit the air it gives and takes back, its fans and the heat it takes away.
+
+A stretch dragged out in any graph, or chosen by its two ends, by "last night" or by a step back, is what the page
+shows then. The day or the week before lies behind the graphs as a thin line. The time is in the address, so that what
+is seen can be sent as a link, and an issue leads to the graphs of the time it began.
+
+A rack draws what its PDUs measure when all of them do, or else its devices added up, against its budget, and the air
+each of its devices takes in is a strip of its own. The front page has the power, the warmest air of each rack and the
+new issues of everything or of one room over any time, and shows every device of every rack by health, load, power or
+inlet temperature.
 
 <p>
   <img alt="The last 24 hours of the GPU server gpu01: processors, load, memory with its warning line at 95%, and filesystems with theirs at 90 and 97%." src="assets/screen-trends-dark.png" width="100%">
@@ -211,8 +224,9 @@ Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its ow
 fail together, as when a rack loses its power, come as one message, a message that does not get through is tried again
 for a day, and a maintenance window keeps a device, a rack or a room silent while someone works on it. Everyone can have
 the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
-health and the last readings of every device, the units and the power and weight limits of every rack and the clusters'
-nodes are at `/metrics` for Prometheus.
+health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the units and the
+limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over are listed by
+when they ended, for any time, under how many began in each hour of it.
 
 ### Power control
 

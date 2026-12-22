@@ -186,7 +186,7 @@ func TestEveryCommandsHelp(t *testing.T) {
 		{[]string{"racks", "-h"}, "Usage: dcimsum racks [TEXT] [flags]"},
 		{[]string{"rack", "-h"}, "Usage: dcimsum rack NAME [flags]"},
 		{[]string{"wall", "-h"}, "Usage: dcimsum wall [flags]"},
-		{[]string{"rack-metrics", "-h"}, "Usage: dcimsum rack-metrics [flags]"},
+		{[]string{"rack-metrics", "-h"}, "Usage: dcimsum rack-metrics [RACK] [flags]"},
 		{[]string{"add", "-h"}, "Usage: dcimsum add NAME [flags]"},
 		{[]string{"move", "-h"}, "Usage: dcimsum move NAME... --rack R | --out [flags]"},
 		{[]string{"add-racks", "-h"}, "Usage: dcimsum add-racks NAME --room R [flags]"},

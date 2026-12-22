@@ -81,6 +81,8 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	level := fs.String("level", "", "only faults of this level: critical or warning")
 	code := fs.String("code", "", "only faults of this kind, such as psu, drive or filesystem")
 	closed := fs.Bool("closed", false, "faults that are over, instead of the open ones")
+	since := fs.String("since", "", "only those that began or ended since then: 7d, 12h or 2026-12-01")
+	byTime := fs.Bool("by-time", false, "how many began and ended over time, of the last day or since --since, instead of a list")
 	unknown := fs.Bool("unacknowledged", false, "only those nobody has said they know of")
 	ack := fs.Int64("ack", 0, "say that the fault with this id is known")
 	unack := fs.Int64("unack", 0, "take that back for the fault with this id")
@@ -123,8 +125,21 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	if *unknown {
 		q.Set("acked", "no")
 	}
+	if *since != "" {
+		t, err := sinceTime(*since, time.Now())
+		if err != nil {
+			return err
+		}
+		q.Set("from", strconv.FormatInt(t.UnixMilli(), 10))
+	}
 	if q, _, err = ofView(c, q); err != nil {
 		return err
+	}
+	if *byTime {
+		if *asJSON {
+			return printAnswer(c, "/issues/graph?"+q.Encode(), stdout)
+		}
+		return issuesOverTime(c, q, stdout)
 	}
 	q.Set("limit", "1000")
 	list := []issue{}
@@ -246,6 +261,7 @@ type graph struct {
 		Avg    []*float64 `json:"avg"`
 		Min    []*float64 `json:"min"`
 		Max    []*float64 `json:"max"`
+		Sum    []*float64 `json:"sum"`
 		Last   *float64   `json:"last"`
 	} `json:"lines"`
 }
@@ -255,7 +271,7 @@ type graph struct {
 func metricsCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum metrics", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	hours := fs.Float64("hours", 24, "how far back to look")
+	at := spanFlags(fs)
 	only := fs.String("metric", "", "only these metrics, with commas between, such as cpu.busy,gpu.temp")
 	asCSV := fs.Bool("csv", false, "print every point as CSV: time, metric, part, lowest, average, highest")
 	asJSON := fs.Bool("json", false, "print the server's answer as JSON")
@@ -274,7 +290,10 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	q := url.Values{"hours": {strconv.FormatFloat(*hours, 'f', -1, 64)}}
+	q := url.Values{}
+	if err := at.into(q); err != nil {
+		return err
+	}
 	if *only != "" {
 		q.Set("metric", *only)
 	}
@@ -292,16 +311,17 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	var list struct {
 		Items []struct {
-			Key  string `json:"key"`
-			Unit string `json:"unit"`
+			Key    string   `json:"key"`
+			Unit   string   `json:"unit"`
+			States []string `json:"states"`
 		} `json:"items"`
 	}
 	if _, err := c.do(http.MethodGet, "/metrics", nil, &list); err != nil {
 		return err
 	}
-	unit := map[string]string{}
+	unit, states := map[string]string{}, map[string][]string{}
 	for _, m := range list.Items {
-		unit[m.Key] = m.Unit
+		unit[m.Key], states[m.Key] = m.Unit, m.States
 	}
 	if *asCSV {
 		w := csv.NewWriter(stdout)
@@ -340,6 +360,28 @@ func metricsCmd(args []string, stdout, stderr io.Writer) error {
 			continue
 		}
 		avg, u := sum/float64(n), unit[l.Metric]
+		if l.Sum != nil {
+			// What is counted has no lowest and no average that says anything: how many there were does.
+			all := 0.0
+			for _, v := range l.Sum {
+				if v != nil {
+					all += *v
+				}
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s in all\t\t\t\n", visible(l.Metric), visible(l.Label), reading(&all, ""))
+			continue
+		}
+		if names := states[l.Metric]; names != nil {
+			// A state is a word, and the worst it was says more than the lowest.
+			word := func(v *float64) string {
+				if v == nil || int(*v) < 0 || int(*v) >= len(names) {
+					return ""
+				}
+				return visible(names[int(*v)])
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t\t\t%s\n", visible(l.Metric), visible(l.Label), word(l.Last), word(hi))
+			continue
+		}
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", visible(l.Metric), visible(l.Label), short(l.Last, l.Metric, u), short(lo, l.Metric, u), short(&avg, l.Metric, u), short(hi, l.Metric, u))
 	}
 	if err := w.Flush(); err != nil {

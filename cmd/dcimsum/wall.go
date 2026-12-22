@@ -210,15 +210,15 @@ func rackMetricsCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	in := fs.String("room", "", "only the racks of this room, as ROOM or SITE/ROOM")
 	measure := fs.String("measure", "inlet", "inlet, the hottest among a rack's devices, or power, theirs added up")
-	hours := fs.Float64("hours", 24, "how far back to look")
+	at := spanFlags(fs)
 	asCSV := fs.Bool("csv", false, "print every point as CSV: time, room, rack, value")
 	asJSON := fs.Bool("json", false, "print the server's answer as JSON")
 	rest, err := parseFlags(fs, args)
 	if err != nil {
 		return err
 	}
-	if len(rest) > 0 {
-		return fmt.Errorf("there is nothing to name: dcimsum rack-metrics --room ROOM")
+	if len(rest) > 1 {
+		return fmt.Errorf("name one rack for each of its devices, or none for every rack: dcimsum rack-metrics [RACK] [--room ROOM]")
 	}
 	if *measure != "inlet" && *measure != "power" {
 		return fmt.Errorf("--measure is inlet or power, not %q", *measure)
@@ -227,7 +227,14 @@ func rackMetricsCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	q := url.Values{"measure": {*measure}, "hours": {strconv.FormatFloat(*hours, 'f', -1, 64)}}
+	q := url.Values{"measure": {*measure}}
+	if err := at.into(q); err != nil {
+		return err
+	}
+	unit := map[string]string{"inlet": "celsius", "power": "watts"}[*measure]
+	if len(rest) == 1 {
+		return rackDevicesMetrics(c, rest[0], *in, unit, q, *asCSV, *asJSON, stdout)
+	}
 	if *in != "" {
 		r, err := findRoom(c, *in)
 		if err != nil {
@@ -258,19 +265,18 @@ func rackMetricsCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	at := map[int64]rackRow{}
+	of := map[int64]rackRow{}
 	for _, r := range racks {
-		at[r.ID] = r
+		of[r.ID] = r
 	}
 	// By room and name, as the list of racks is.
 	sort.SliceStable(g.Racks, func(a, b int) bool {
-		x, y := at[g.Racks[a].RackID], at[g.Racks[b].RackID]
+		x, y := of[g.Racks[a].RackID], of[g.Racks[b].RackID]
 		if x.RoomName != y.RoomName {
 			return x.RoomName < y.RoomName
 		}
 		return x.Name < y.Name
 	})
-	unit := map[string]string{"inlet": "celsius", "power": "watts"}[*measure]
 	if *asCSV {
 		w := csv.NewWriter(stdout)
 		_ = w.Write([]string{"time", "room", "rack", unit})
@@ -278,7 +284,7 @@ func rackMetricsCmd(args []string, stdout, stderr io.Writer) error {
 			for i, v := range l.Values {
 				if v != nil {
 					when := g.From.Add(time.Duration(int64(i)*g.Step) * time.Millisecond).UTC().Format(time.RFC3339)
-					_ = w.Write([]string{when, cell(at[l.RackID].RoomName), cell(at[l.RackID].Name), strconv.FormatFloat(*v, 'f', -1, 64)})
+					_ = w.Write([]string{when, cell(of[l.RackID].RoomName), cell(of[l.RackID].Name), strconv.FormatFloat(*v, 'f', -1, 64)})
 				}
 			}
 		}
@@ -288,25 +294,86 @@ func rackMetricsCmd(args []string, stdout, stderr io.Writer) error {
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "RACK\tROOM\tLAST\tLOWEST\tAVERAGE\tHIGHEST")
 	for _, l := range g.Racks {
-		var last, lo, hi *float64
-		sum, n := 0.0, 0
-		for _, v := range l.Values {
-			if v == nil {
-				continue
-			}
-			last, sum, n = v, sum+*v, n+1
-			if lo == nil || *v < *lo {
-				lo = v
-			}
-			if hi == nil || *v > *hi {
-				hi = v
-			}
+		if s := course(l.Values, unit); s != "" {
+			fmt.Fprintf(w, "%s\t%s\t%s\n", visible(of[l.RackID].Name), visible(of[l.RackID].RoomName), s)
 		}
-		if n == 0 {
-			continue
-		}
-		avg := sum / float64(n)
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", visible(at[l.RackID].Name), visible(at[l.RackID].RoomName), reading(last, unit), reading(lo, unit), reading(&avg, unit), reading(hi, unit))
 	}
 	return w.Flush()
+}
+
+// course is the last, the lowest, the average and the highest of a line's values as cells, or nothing for
+// a line without any.
+func course(values []*float64, unit string) string {
+	var last, lo, hi *float64
+	sum, n := 0.0, 0
+	for _, v := range values {
+		if v == nil {
+			continue
+		}
+		last, sum, n = v, sum+*v, n+1
+		if lo == nil || *v < *lo {
+			lo = v
+		}
+		if hi == nil || *v > *hi {
+			hi = v
+		}
+	}
+	if n == 0 {
+		return ""
+	}
+	avg := sum / float64(n)
+	return reading(last, unit) + "\t" + reading(lo, unit) + "\t" + reading(&avg, unit) + "\t" + reading(hi, unit)
+}
+
+// rackDevicesMetrics prints the inlet or the power of each device of one rack over a time.
+func rackDevicesMetrics(c *apiClient, name, room, unit string, q url.Values, asCSV, asJSON bool, stdout io.Writer) error {
+	r, err := c.rackNamed(name, room)
+	if err != nil {
+		return err
+	}
+	path := "/racks/" + strconv.FormatInt(r.ID, 10) + "/graph?" + q.Encode()
+	if asJSON {
+		return printAnswer(c, path, stdout)
+	}
+	var g struct {
+		From    time.Time `json:"from"`
+		Step    int64     `json:"step"`
+		Devices []struct {
+			Name   string     `json:"name"`
+			Unit   *int64     `json:"u"`
+			Values []*float64 `json:"values"`
+		} `json:"devices"`
+	}
+	if _, err := c.do(http.MethodGet, path, nil, &g); err != nil {
+		return err
+	}
+	if asCSV {
+		w := csv.NewWriter(stdout)
+		_ = w.Write([]string{"time", "device", unit})
+		for _, l := range g.Devices {
+			for i, v := range l.Values {
+				if v != nil {
+					when := g.From.Add(time.Duration(int64(i)*g.Step) * time.Millisecond).UTC().Format(time.RFC3339)
+					_ = w.Write([]string{when, cell(l.Name), strconv.FormatFloat(*v, 'f', -1, 64)})
+				}
+			}
+		}
+		w.Flush()
+		return w.Error()
+	}
+	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "DEVICE\tU\tLAST\tLOWEST\tAVERAGE\tHIGHEST")
+	for _, l := range g.Devices {
+		if s := course(l.Values, unit); s != "" {
+			fmt.Fprintf(w, "%s\t%s\t%s\n", visible(l.Name), whole64(l.Unit), s)
+		}
+	}
+	return w.Flush()
+}
+
+func whole64(v *int64) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatInt(*v, 10)
 }

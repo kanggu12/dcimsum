@@ -122,7 +122,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
 | `compare_devices` | viewer | two to eight devices beside each other, with what is not alike |
-| `get_metrics` | viewer | readings over time of a device, a rack, a room or everything |
+| `get_metrics` | viewer | readings over time of a device, a UPS or a cooling unit, a rack or each of its devices, a room or everything |
+| `get_timeline` | viewer | how a device answered over time: when it failed, when it was off, and the issues it had |
+| `get_forecast` | viewer | when the file systems of a device are full, filling up as they did over the last week |
 | `add_devices` | operator | adds devices, a patch panel with its paired ports |
 | `update_devices` | operator | changes their record |
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |
@@ -159,6 +161,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `follow_cable` | viewer | the way of a cable through the patch panels, from end to end |
 | **Faults and alerts** | | |
 | `list_issues` | viewer | what is wrong, worst first |
+| `count_issues` | viewer | how many issues began and ended over time, to see when things went wrong |
 | `acknowledge_issues` | operator | marks issues as known, with a note |
 | `list_drift` | viewer | where the record and the machines disagree |
 | `accept_drift` | operator | takes what was seen into the record |

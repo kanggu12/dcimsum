@@ -74,7 +74,8 @@ export function rackTrouble(r: S["Rack"]): "critical" | "warning" | null {
   return r.worst_health === "warning" || r.own_health === "warning" ? "warning" : null;
 }
 
-export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
+// racks are those whose PDUs may measure what they draw, which is then their power.
+export function rackStats(devices: S["Device"][], racks: S["Rack"][] = []): Map<number, RackStats> {
   const out = new Map<number, RackStats>();
   const units = new Map<number, Map<number, number>>();
   for (const d of devices) {
@@ -119,6 +120,10 @@ export function rackStats(devices: S["Device"][]): Map<number, RackStats> {
       }
     }
     out.get(rack)!.role = best;
+  }
+  for (const r of racks) {
+    const s = out.get(r.id);
+    if (s && r.pdu_power_w != null) s.watts = r.pdu_power_w;
   }
   return out;
 }

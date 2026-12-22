@@ -113,7 +113,8 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 		{"overview", func(q querier) error {
 			_, err := s.GetOverview(ctx, q)
 			return err
-		}, []string{"facts_power", "issues_open", "facts_search"}, []string{"PRIMARY KEY (device_id=? AND key=?)"}},
+			// A look for each PDU at what it measures is all there is of those.
+		}, []string{"facts_power", "issues_open", "facts_search"}, []string{"SEARCH f USING PRIMARY KEY (device_id=? AND key=?)", "SEARCH facts USING PRIMARY KEY (device_id=? AND key=?)"}},
 		{"audit of a person", func(q querier) error {
 			_, err := s.ListAudit(ctx, q, AuditFilter{UserID: 1})
 			return err

@@ -4,6 +4,7 @@
 import type { S } from "../api/client";
 import type { Locale } from "../i18n";
 import { withUnit, type Translate } from "./facts";
+import { aroundIssue } from "./range";
 
 export type Health = S["Device"]["health"];
 // An issue as a device carries it, or as the list of all of them does.
@@ -63,11 +64,19 @@ const parts: Record<string, string> = {
   memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes", "life.warranty_ending": "life", "life.end_of_support": "life", "power.single_source": "feeds", "power.failover_over": "feeds",
 };
 
-// issuePath is where a fault is seen: the tab of its device, and on it the row of the very part.
-export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "detail">, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string {
+// The graph a fault shows in, by its kind: those of the readings it is found from.
+const trends: Record<string, string> = {
+  memory: "memory", filesystem: "filesystem", gpu_temp: "gpu", inlet: "inlet", power_off: "power", psu: "power", "power.on_battery": "battery", "power.battery_low": "battery", "leak.detected": "cooling", "cooling.alarm": "cooling",
+};
+export const trendOf = (code: string): string | undefined => trends[code];
+
+// issuePath is where a fault is seen: the tab of its device, and on it the row of the very part. One
+// seen in a graph is at the time it began, which for one of last week is not the last day.
+export function issuePath(device: number, i: Pick<Fault, "code" | "subject" | "detail"> & { opened_at?: string; closed_at?: string | null }, d?: Pick<S["Device"], "snmp_enabled" | "bmc_address">): string {
   // The first tab has no name of its own in the address.
   const tab = tabOf(i.code, d);
-  const path = `/devices/${device}${tab === "overview" ? "" : `/${tab}`}`;
+  const span = tab === "trends" && i.opened_at ? aroundIssue(Date.parse(i.opened_at), i.closed_at ? Date.parse(i.closed_at) : null) : null;
+  const path = `/devices/${device}${tab === "overview" ? "" : `/${tab}`}${span ? `?from=${Math.round(span.from)}&to=${Math.round(span.to)}` : ""}`;
   if (parts[i.code]) return `${path}#${parts[i.code]}`;
   const part = i.code === "gpu_lost" ? i.detail : i.subject;
   return part ? `${path}#${i.code}/${encodeURIComponent(part)}` : path;

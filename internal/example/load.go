@@ -61,6 +61,7 @@ func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Devic
 			for p := range work {
 				for at := now.Add(-farSpan).Truncate(farStep); at.Before(now); {
 					if f := w.Facts(p.device, p.source, at); f != nil {
+						outage(p.device.Name, now.Sub(at), f)
 						p.at = append(p.at, model.Millis(at.UnixMilli()))
 						p.reading = append(p.reading, metrics.From(f))
 					}

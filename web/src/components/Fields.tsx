@@ -289,7 +289,8 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
   );
 }
 
-// Segmented picks one of a few, all visible: the chosen one has the underline.
+// Segmented picks one of a few, all visible: the chosen one has the underline. Over the words there is
+// as much as the line under them takes, or they stood a pixel over the words and signs beside them.
 // With many choices they stand in rows of four on a phone, where one row is too narrow for them.
 export function Segmented<V extends string>({ value, options, onChange, label, many }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string; many?: boolean }) {
   return (
@@ -301,7 +302,7 @@ export function Segmented<V extends string>({ value, options, onChange, label, m
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-7 border-b-2 px-0.5 transition-colors duration-150 ${o.value === value ? "border-[var(--accent)] text-ink" : "border-transparent text-ink-3 hover:text-ink-2"}`}
+          className={`h-7 border-y-2 border-t-transparent px-0.5 transition-colors duration-150 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
         >
           {o.label}
         </button>

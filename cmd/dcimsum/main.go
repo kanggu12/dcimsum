@@ -91,10 +91,16 @@ Devices and how they are doing:
   dcimsum compare NAME NAME... [--all] [--fact FACT] [--json]
                                         two to eight devices beside each other: what is not alike in
                                         their records and facts, or with --all every line
-  dcimsum issues [TEXT] [--level critical|warning] [--json]
-                                        what is wrong with devices; --ack ID says one is known
-  dcimsum metrics NAME [--hours N] [--metric KEYS] [--csv]
+  dcimsum issues [TEXT] [--level critical|warning] [--closed] [--since 12h] [--by-time] [--json]
+                                        what is wrong with devices, or was; --ack ID says one is
+                                        known, and --by-time how many began and ended when
+  dcimsum metrics NAME [--hours N | --since T [--until T]] [--metric KEYS] [--csv]
                                         a device's load, temperatures, traffic and power over time
+  dcimsum timeline NAME [--hours N | --since T [--until T]] [--json]
+                                        when a device answered, when it failed and when it was off,
+                                        and the issues it had
+  dcimsum forecast NAME [--json]        when the file systems of a device are full, going on as they
+                                        did over the last week
   dcimsum alerts list | test CHANNEL | log [CHANNEL] | resend ID
                                         where issues are told, a test message, and what was sent
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
@@ -156,8 +162,10 @@ Rooms and racks:
   dcimsum wall [--room ROOM] [--by health|busy|power|inlet] [--width N] [--json]
                                         every rack beside the others, a letter for each unit: what
                                         is wrong, or how busy, how much power, how hot
-  dcimsum rack-metrics [--room ROOM] [--measure inlet|power] [--hours N] [--csv] [--json]
-                                        the hottest inlet or the power of each rack over time
+  dcimsum rack-metrics [RACK] [--room ROOM] [--measure inlet|power] [--hours N | --since T]
+                       [--csv] [--json]
+                                        the hottest inlet or the power of each rack over time, or
+                                        of each device in the rack named
   dcimsum rack NAME [--json] [--image FILE.svg]
                                         one rack: its devices from the top down and its uplinks, or
                                         its drawing
@@ -340,6 +348,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = issuesCmd(args[1:], stdout, stderr)
 	case "metrics":
 		err = metricsCmd(args[1:], stdout, stderr)
+	case "timeline":
+		err = timelineCmd(args[1:], stdout, stderr)
+	case "forecast":
+		err = forecastCmd(args[1:], stdout, stderr)
 	case "check":
 		err = checkCmd(args[1:], stdout, stderr)
 	case "discover":

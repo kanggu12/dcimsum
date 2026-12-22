@@ -3,7 +3,7 @@
 // one more device, or the one that runs hot, is found without opening each. The search, the
 // room and the order are in the address bar, as the device list's are.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Columns3, Images, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
@@ -203,6 +203,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
         }
         actions={
           <>
+            {/* The power and the air of the room that is chosen, or of all, over time. */}
+            <Link to={room ? `/?room=${room}#trend` : "/#trend"} className="btn">
+              <ChartColumn size={14} /> {t("detail.tab.trends")}
+            </Link>
             <Link to={room ? `/photos?room=${room}` : "/photos"} className="btn">
               <Images size={14} /> {t("photos.title")}
             </Link>

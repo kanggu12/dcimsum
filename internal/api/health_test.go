@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -74,6 +75,25 @@ func TestHealthOverTheAPI(t *testing.T) {
 	a.do("GET", "/graph/racks?measure=noise", nil).want(t, 422)
 	if l := a.do("GET", "/graph/racks?measure=power", nil).want(t, 200).body; len(l["racks"].([]any)) != 0 {
 		t.Fatalf("racks over time: %v", l)
+	}
+	// How it answered, what was wrong with it, when, and its disks; and the rack it stands in by device.
+	if l := a.do("GET", dev+"/timeline?hours=1", nil).want(t, 200).body; len(l["ways"].([]any)) != 2 || len(l["issues"].([]any)) != 1 || l["step"] != 300000.0 {
+		t.Fatalf("the timeline: %v", l)
+	}
+	a.do("GET", "/devices/999/timeline", nil).want(t, 404)
+	if l := a.do("GET", dev+"/forecast", nil).want(t, 200).body; len(l["items"].([]any)) != 0 {
+		t.Fatalf("the forecast of no disks: %v", l)
+	}
+	if l := a.do("GET", "/issues/graph?hours=6", nil).want(t, 200).body; l["warning"].([]any)[int(l["count"].(float64))-1] != 1.0 {
+		t.Fatalf("issues over time: %v", l)
+	}
+	if l := a.do("GET", fmt.Sprintf("/issues?state=all&to=%d", time.Now().Add(-time.Hour).UnixMilli()), nil).want(t, 200).body; l["total"] != 0.0 {
+		t.Fatalf("an hour ago: %v", l)
+	}
+	a.do("GET", "/racks/999/graph", nil).want(t, 404)
+	// Half a year asked for of what was read just now is a day.
+	if l := a.do("GET", dev+"/graph?hours=4320&fit=true", nil).want(t, 200).body; l["count"].(float64)*l["step"].(float64) > 25*3600_000 {
+		t.Fatalf("fitted: %v steps of %v", l["count"], l["step"])
 	}
 	if l := a.do("GET", "/wall", nil).want(t, 200).body; len(l["items"].([]any)) != 0 {
 		t.Fatalf("the wall: %v", l)

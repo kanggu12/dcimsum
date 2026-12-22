@@ -35,12 +35,19 @@ describe("fact values", () => {
     expect(duration("en", 3600)).toBe("1 h");
     expect(duration("ko", 90061)).toBe("1일 1시간");
     expect(duration("en", 0.00042)).toBe("0.42 ms");
+    expect(duration("en", 0)).toBe("0 s");
+    expect(duration("ko", 0)).toBe("0초");
   });
   it("writes booleans and lists in words", () => {
     expect(valueText(true, "bool", "", "en", en)).toBe("Yes");
     expect(valueText(false, "bool", "", "ko", ko)).toBe("아니요");
     expect(valueText(["apparmor", "yama"], "list", "", "en", en)).toBe("apparmor, yama");
     expect(valueText(null, "string", "", "en", en)).toBe("");
+    // The same word of two facts of a UPS is not the same in words.
+    expect(valueText("normal", "string", "", "ko", ko, "ups.output_source")).toBe("상용 전원");
+    expect(valueText("normal", "string", "", "ko", ko, "ups.battery_status")).toBe("정상");
+    expect(valueText("battery", "string", "", "en", en, "ups.output_source")).toBe("Battery");
+    expect(valueText("standby", "string", "", "ko", ko, "cooling.mode")).toBe("예비 대기");
   });
   it("sets identifiers in the data face and names in the text face", () => {
     expect(isData("SN100037")).toBe(true);

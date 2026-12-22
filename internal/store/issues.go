@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -381,6 +382,12 @@ func (s *Store) PastIssue(ctx context.Context, tx *sql.Tx, deviceID int64, i hea
 	return err
 }
 
+// PastFailure adds a read of a device that failed at a time before now, for the example too.
+func (s *Store) PastFailure(ctx context.Context, tx *sql.Tx, deviceID int64, source, class string, at model.Millis) error {
+	_, err := tx.ExecContext(ctx, "INSERT INTO runs (device_id, source, scope, started_at, finished_at, outcome, error_class, duration_ms) VALUES (?, ?, 'status', ?, ?, 'failed', ?, 10000)", deviceID, source, at-10000, at, class)
+	return err
+}
+
 // IssueFilter selects faults.
 type IssueFilter struct {
 	DeviceID int64
@@ -392,8 +399,10 @@ type IssueFilter struct {
 	// they know of, or only the others.
 	State string
 	Acked *bool
-	Q     string
-	Limit int
+	// From and To keep those that began or ended in a time.
+	From, To *model.Millis
+	Q        string
+	Limit    int
 	// Before pages by "older than this one", for the closed ones.
 	Offset int
 }
@@ -432,6 +441,16 @@ func (f IssueFilter) where() (string, []any) {
 			add("i.acked_at IS NULL")
 		}
 	}
+	if f.From != nil || f.To != nil {
+		from, to := model.Millis(0), model.Millis(math.MaxInt64)
+		if f.From != nil {
+			from = *f.From
+		}
+		if f.To != nil {
+			to = *f.To
+		}
+		add("(i.opened_at >= ? AND i.opened_at <= ? OR i.closed_at >= ? AND i.closed_at <= ?)", from, to, from, to)
+	}
 	if q := strings.TrimSpace(f.Q); q != "" {
 		like := "%" + likeEscape(q) + "%"
 		add(`(d.name LIKE ? ESCAPE '\' OR r.name LIKE ? ESCAPE '\' OR m.name LIKE ? ESCAPE '\' OR i.subject LIKE ? ESCAPE '\' OR i.detail LIKE ? ESCAPE '\')`, like, like, like, like, like)
@@ -442,15 +461,16 @@ func (f IssueFilter) where() (string, []any) {
 	return " WHERE " + strings.Join(conds, " AND "), args
 }
 
-// ListIssues lists faults, the open critical ones first and the newest first among the same, with
-// how many there are before the page is cut.
+// ListIssues lists faults, the open critical ones first and the newest first among the same, and after
+// them those that are over in the order they ended, the last first: how bad one was that is over says
+// less than when it was. With how many there are before the page is cut.
 func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]model.Issue, int64, error) {
 	where, args := f.where()
 	var total int64
 	if err := q.QueryRowContext(ctx, "SELECT count(*)"+issueFrom+where, args...).Scan(&total); err != nil {
 		return nil, 0, err
 	}
-	query := issueQuery + where + " ORDER BY i.closed_at IS NOT NULL, i.acked_at IS NOT NULL, i.level = 'warning', i.opened_at DESC, i.id DESC"
+	query := issueQuery + where + " ORDER BY i.closed_at IS NOT NULL, i.closed_at IS NULL AND i.acked_at IS NOT NULL, i.closed_at IS NULL AND i.level = 'warning', ifnull(i.closed_at, i.opened_at) DESC, i.id DESC"
 	if f.Limit > 0 {
 		query += " LIMIT " + itoa(f.Limit) + " OFFSET " + itoa(max(f.Offset, 0))
 	}

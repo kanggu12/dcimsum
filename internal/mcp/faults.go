@@ -13,8 +13,11 @@ import (
 func faultTools() []*tool {
 	return []*tool{
 		define("list_issues", "List issues",
-			"Lists what is wrong with devices, worst first: open issues, or those that are over.",
+			"Lists what is wrong with devices, worst first: open issues, or those that are over, the last to end first; of any time, as last night.",
 			reads, viewer, listIssues),
+		define("count_issues", "Issues over time",
+			"How many issues began and ended over time, step by step, to see when things went wrong.",
+			reads, viewer, countIssues),
 		define("acknowledge_issues", "Acknowledge issues",
 			"Says that issues are known, with a note for whoever looks next, so that the devices no longer count as unwell for them; or takes that back.",
 			repeats, operator, acknowledgeIssues),
@@ -49,6 +52,8 @@ type listIssuesInput struct {
 	Level string `json:"level,omitempty" enum:"warning,critical"`
 	Code  string `json:"code,omitempty" doc:"ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, certificate, clock, cluster_node (a cluster says the node is down) or cluster_alert (an alert of a Prometheus fires for it)."`
 	Known string `json:"acknowledged,omitempty" enum:"yes,no" doc:"Only issues that someone said they know of, or only the others."`
+	Since string `json:"since,omitempty" doc:"Only issues that began or ended since then, as 2026-12-01T18:00:00Z, 2026-12-01, 12h or 7d."`
+	Until string `json:"until,omitempty" doc:"Only issues that began or ended up to then."`
 	Pages
 }
 
@@ -76,13 +81,27 @@ func listIssues(ctx context.Context, c *call, in *listIssuesInput) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	q := query("q", in.Query, "state", in.State, "level", in.Level, "code", in.Code, "acked", in.Known,
+		"device", num(device), "rack", num(rack), "room", num(room), "limit", num(in.size()), "offset", num(in.Offset))
+	for field, name := range map[string]string{"since": "from", "until": "to"} {
+		text := in.Since
+		if field == "until" {
+			text = in.Until
+		}
+		if text == "" {
+			continue
+		}
+		t, err := moment(field, text, time.Now(), false)
+		if err != nil {
+			return nil, err
+		}
+		q.Set(name, num(t.UnixMilli()))
+	}
 	var page paged[issueRow]
-	err = c.get(ctx, "/issues", query("q", in.Query, "state", in.State, "level", in.Level, "code", in.Code, "acked", in.Known,
-		"device", num(device), "rack", num(rack), "room", num(room), "limit", num(in.size()), "offset", num(in.Offset)), &page)
-	if err != nil {
+	if err := c.get(ctx, "/issues", q, &page); err != nil {
 		return nil, err
 	}
-	return &list{total: page.Total, rows: rows(page.Items), offset: in.Offset, narrow: "limit, level, code, device, rack and room"}, nil
+	return &list{total: page.Total, rows: rows(page.Items), offset: in.Offset, narrow: "limit, level, code, device, rack, room, since and until"}, nil
 }
 
 type acknowledgeInput struct {

@@ -132,6 +132,10 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	plant, err := s.store.AllPlantMetrics(ctx, s.store.Read())
+	if err != nil {
+		return nil, err
+	}
 	own, err := s.store.GetServerMetrics(ctx, s.store.Read())
 	if err != nil {
 		return nil, err
@@ -203,7 +207,46 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 		}
 	}
 
+	// What a PDU, a UPS and a cooling unit say, each under the name of what it is.
+	for _, g := range []struct {
+		name, help, key string
+		scale           float64
+	}{
+		{"pdu_power_watts", "Power a PDU measures, all its outlets together.", "pdu.power_watts", 1},
+		{"pdu_current_amperes", "Current of the phase of a PDU that carries the most.", "pdu.current_amps", 1},
+		{"ups_battery_charge_ratio", "How full the battery of a UPS is, from 0 to 1.", "ups.charge_pct", 100},
+		{"ups_battery_runtime_seconds", "How long the battery of a UPS lasts at its present load.", "ups.runtime_seconds", 1},
+		{"ups_on_battery", "Whether a UPS runs on its battery: 1 or 0.", "ups.on_battery", 1},
+		{"ups_load_ratio", "Load of a UPS as a share of what it can give, of its line that carries the most.", "ups.load_pct", 100},
+		{"ups_output_watts", "Power a UPS gives.", "ups.output_watts", 1},
+		{"cooling_supply_temperature_celsius", "Temperature of the air a cooling unit gives.", "cooling.supply_c", 1},
+		{"cooling_return_temperature_celsius", "Temperature of the air a cooling unit takes back.", "cooling.return_c", 1},
+		{"cooling_inlet_temperature_celsius", "Temperature of the air in front of the racks beside a cooling unit.", "cooling.inlet_c", 1},
+		{"cooling_fan_ratio", "Speed of the fans of a cooling unit, from 0 to 1.", "cooling.fan_pct", 100},
+		{"cooling_heat_watts", "Heat a cooling unit takes away.", "cooling.output_watts", 1},
+		{"cooling_leak", "Whether a cooling unit has water under it: 1 or 0.", "cooling.leak", 1},
+	} {
+		e.family("dcimsum_"+g.name, "gauge", g.help)
+		for i := range plant {
+			if v, ok := plant[i].Values[g.key]; ok {
+				e.sample("dcimsum_"+g.name, v/g.scale, "device", plant[i].Name)
+			}
+		}
+	}
+	e.family("dcimsum_pdu_rated_watts", "gauge", "Power a PDU can give, for those whose volts and amperes are recorded.")
+	for i := range plant {
+		if p := &plant[i]; p.Kind == "pdu" && p.RatedW != nil {
+			e.sample("dcimsum_pdu_rated_watts", *p.RatedW, "device", p.Name)
+		}
+	}
+
 	// A room is named once in its site and a rack once in its room, so a rack is all three.
+	e.family("dcimsum_rack_power_watts", "gauge", "Power a rack draws: what its PDUs measure when all of them do, or else its devices added up.")
+	for i := range racks {
+		if r := &racks[i]; r.Watts != nil {
+			e.sample("dcimsum_rack_power_watts", *r.Watts, "site", r.Site, "room", r.Room, "rack", r.Rack)
+		}
+	}
 	e.family("dcimsum_rack_power_limit_watts", "gauge", "Power a rack may draw, for the racks that have a limit.")
 	for i := range racks {
 		if r := &racks[i]; r.LimitW != nil {

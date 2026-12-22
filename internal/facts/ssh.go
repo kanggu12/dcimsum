@@ -221,6 +221,8 @@ func init() {
 		Fact{Key: "net.traffic", Type: Table, Source: "ssh", Group: "network", SNMP: true, Identity: "name", Volatile: true, Columns: []Column{
 			str("name"), col("rx_bytes_per_sec", Number, "bytes_per_sec"), col("tx_bytes_per_sec", Number, "bytes_per_sec"),
 			num("rx_errors"), num("tx_errors"), num("rx_dropped"), num("tx_dropped"),
+			// How many of both ways were counted since the run before.
+			num("new_errors"), num("new_dropped"),
 		}},
 		Fact{Key: "net.routes", Type: Table, Source: "ssh", Group: "network", Identity: "route", Columns: []Column{
 			str("route"), str("destination"), str("gateway"), str("interface"), str("kind"), num("metric"),
@@ -248,6 +250,11 @@ func init() {
 			num("index"), str("uuid"), str("name"), col("busy_percent", Number, "percent"), col("memory_used_bytes", Integer, "bytes"),
 			col("memory_total_bytes", Integer, "bytes"), col("temperature_c", Number, "celsius"), col("power_watts", Number, "watts"),
 			num("pcie_gen"), num("pcie_width"), num("pcie_width_max"), num("ecc_errors"),
+			// The most it may draw, the clock of its processors now and the highest there is, and what
+			// holds the clock under what it was asked for: power (its limit), heat, hardware (a brake
+			// from outside, as a power supply pulls), sync (kept as slow as the slowest of its group) or
+			// setting (somebody set it). A card that does not say has a clock of 0.
+			col("power_limit_watts", Number, "watts"), col("clock_mhz", Integer, "mhz"), col("clock_max_mhz", Integer, "mhz"), col("limited_by", List, ""),
 		}},
 
 		// The vendor's driver package, and the subnet manager that runs the fabric: another one

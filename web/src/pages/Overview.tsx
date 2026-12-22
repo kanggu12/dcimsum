@@ -3,8 +3,8 @@
 // air over the day; and what the installation is made of. Everything leads to the list it counts.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
 import { Combo, Segmented } from "../components/Fields";
@@ -12,8 +12,11 @@ import { can } from "../components/Header";
 import { FaultLine, HealthDot } from "../components/Health";
 import { useNavigateHere } from "../components/Leave";
 import { Blocks, Day, Figure, Parts, Warm } from "../components/Mini";
-import { PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
+import { usePointer } from "../components/Chart";
+import { Counts } from "../components/Counts";
+import { peakOf, PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../components/PlaceTrend";
 import { Sk, SkText, useArrive } from "../components/Skeleton";
+import { TimeBar, useRange } from "../components/TimeBar";
 import { useWall, Wall, WallKey } from "../components/Wall";
 import { ago, formatNumber, useT } from "../i18n";
 import { nodePaint, nodeStates } from "../lib/cluster";
@@ -22,6 +25,7 @@ import { codes, faultLine, faultName, issuePath } from "../lib/health";
 import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
 import { useMatch } from "../lib/match";
+import { queryOf } from "../lib/range";
 import { inOrder } from "../lib/text";
 import { measures, type Measure } from "../lib/wall";
 import { tooHeavy, weightText } from "../lib/weight";
@@ -236,7 +240,7 @@ export function Overview({ me }: { me: S["Me"] }) {
         </section>
         <OpenIssues wide={small} failed={d.by_status.failed ?? 0} room={attention.length * 37 + (kindsOfFault.length ? Math.ceil(kindsOfFault.length / 2) * 28 + 17 : 0)} />
 
-        <DayOfPower many={roomList.length > 1} racks={rackList} />
+        <DayOfPower rooms={roomList} racks={rackList} />
 
         {/* Side by side they share their rows; one under the other each is as high as it is. */}
         <div className="grid min-w-0 gap-4 max-lg:order-1 lg:col-span-2 lg:grid-cols-2 lg:gap-y-0">
@@ -339,7 +343,9 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
   const loose = o.inlet_max_c != null && (at?.stats?.inlet_max_c == null || o.inlet_max_c > at.stats.inlet_max_c);
   const hottest = loose ? o.inlet_max_c : at?.stats?.inlet_max_c;
   const hotName = loose ? o.inlet_max_device : at?.name;
-  const top = day ? Math.max(0, ...day.watts.map((w) => w ?? 0)) : 0;
+  const top = day ? peakOf(day) : 0;
+  // What PDUs measure is power as well, where no BMC says any.
+  const powered = o.power_read > 0 || o.power_metered > 0;
   const share = o.units_total ? (100 * o.units_used) / o.units_total : 0;
   const ill = (o.health.critical ?? 0) + (o.health.warning ?? 0);
   return (
@@ -356,9 +362,9 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
             ]}
           />
         </Vital>
-        <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={o.power_read > 0 ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
-          {o.power_read === 0 && !top && <span className="text-ink-3">{t("overview.unread")}</span>}
-          {day && (o.power_read > 0 || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
+        <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={powered ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
+          {!powered && !top && <span className="text-ink-3">{t("overview.unread")}</span>}
+          {day && (powered || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
         <Vital to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("place.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
           {hottest == null && <span className="text-ink-3">{t("overview.unread")}</span>}
@@ -529,27 +535,109 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
   );
 }
 
-// DayOfPower is the last day of everything: the power in columns, and beside it the air at each
-// rack as a strip, so that the place and the hour it got warm are read off together.
-function DayOfPower({ many, racks }: { many: boolean; racks: Rack[] }) {
+// How far back the front page goes: by the hour, as all of a site is added up.
+const days = ["24", "168", "720", "2160", "4320"] as const;
+
+// DayOfPower is the last day of everything or of one room, or any other time: the power in columns,
+// beside it the air at each rack as a strip, so that the place and the hour it got warm are read off
+// together, and under both when issues began.
+function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
   const { t, locale } = useT();
-  const heat = useRackHeat(racks, many);
-  const g = usePlaceGraph({}, 24).data;
-  if (!g || !g.watts.some((w) => w !== null)) return null;
-  const top = Math.max(...g.watts.map((w) => w ?? 0));
+  const [params, setParams] = useSearchParams();
+  const ranged = useRange();
+  const led = useRef(false);
+  const withRacks = rooms.filter((r) => racks.some((k) => k.room_id === r.id));
+  const room = withRacks.find((r) => r.id === Number(params.get("room")))?.id;
+  const many = rooms.length > 1 && !room;
+  const heat = useRackHeat(racks, many, ranged, room);
+  const place = useMemo(() => (room ? { room } : {}), [room]);
+  const g = usePlaceGraph(place, queryOf(ranged.range)).data;
+  // The pane is there once anything was read, whatever time is looked at.
+  const ever = usePlaceGraph({}, 24).data?.watts.some((w) => w !== null) || heat.g?.racks.length || g?.watts.some((w) => w !== null);
+  if (!g || !ever) return null;
+  const top = peakOf(g);
   return (
-    <section className="panel max-lg:order-1 lg:col-span-2">
-      <div className="pane-head">
-        <h2>{t("place.title")}</h2>
-        <span className="text-ink-3">{t("place.day")}</span>
-        {top > 0 && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
+    <section
+      id="trend"
+      // Where the list of racks leads: this comes long after the page itself.
+      ref={(el) => {
+        if (el && location.hash === "#trend" && !led.current) {
+          led.current = true;
+          el.scrollIntoView({ block: "start" });
+        }
+      }}
+      className="panel scroll-mt-16 max-lg:order-1 lg:col-span-2"
+    >
+      <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:pt-[13px] sm:pb-2.5">
+        {/* On one line of writing: they are of two sizes, and one is in a field. */}
+        <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
+          <h2>{t("place.title")}</h2>
+          {withRacks.length > 1 && (
+            <Combo
+              // Without a frame, as the choices beside it: framed it was higher than they are, and the
+              // name of this pane stood lower than the names of the others.
+              className="h-[26px] w-auto max-w-[220px] border-transparent bg-transparent px-2 -mx-2 hover:bg-[var(--hover)]"
+              label={t("devices.filter.room")}
+              value={room ?? 0}
+              onChange={(v) =>
+                setParams(
+                  (p) => {
+                    const n = new URLSearchParams(p);
+                    if (v) n.set("room", String(v));
+                    else n.delete("room");
+                    return n;
+                  },
+                  { replace: true, preventScrollReset: true },
+                )
+              }
+              options={[{ value: 0, label: t("place.everywhere") }, ...withRacks.map((r) => ({ value: r.id, label: r.name, text: r.name }))]}
+            />
+          )}
+          {top > 0 && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
+        </div>
+        <div className="sm:ml-auto">
+          <TimeBar ranged={ranged} options={days} compare />
+        </div>
       </div>
-      <div className="px-5 pb-5">
+      <div className="px-5 pt-1 pb-5">
         {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
             there instead: the strips of racks left half the pane empty. */}
-        <PlaceTrend place={{}} hours={24} height={heat.height} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} {...p} />} />
+        <PlaceTrend place={place} ranged={ranged} height={heat.height} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} ranged={ranged} {...p} />} />
+        <Began room={room} ranged={ranged} />
       </div>
     </section>
+  );
+}
+
+// Began is how many issues began in each hour of that time: a night in which twenty began at once is
+// seen without opening the list. A column leads to its issues.
+function Began({ room, ranged }: { room?: number; ranged: ReturnType<typeof useRange> }) {
+  const { t, locale } = useT();
+  const go = useNavigate();
+  const [at, setAt] = usePointer(ranged.key);
+  const { fit: _, ...query } = queryOf(ranged.range);
+  const g = useQuery({
+    queryKey: ["issues", "graph", query, room ?? 0],
+    queryFn: () => call(api.GET("/issues/graph", { params: { query: { ...query, room } } })),
+    placeholderData: keepPreviousData,
+  }).data;
+  if (!g) return null;
+  const parts = [
+    { key: "critical", label: t("health.critical"), values: g.critical, colour: "var(--bad-dot)" },
+    { key: "warning", label: t("health.warning"), values: g.warning, colour: "var(--warn-dot)" },
+  ];
+  const all = [...g.critical, ...g.warning].reduce((a, b) => a + b, 0);
+  return (
+    <div className="mt-5">
+      <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+        <span className="text-ink-3">{t("issues.began")}</span>
+        {all > 0 ? <Counts.Names parts={parts} at={at} format={(v) => formatNumber(locale, v)} /> : <span className="text-ink-2">{t("issues.began.none")}</span>}
+      </div>
+      {all > 0 && (
+        <Counts title={t("issues.began")} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={104} at={at} onAt={setAt} onSpan={ranged.onSpan} onBack={ranged.onBack}
+          onStep={(from, to) => void go(`/issues?state=all&from=${from}&to=${Math.min(to, Date.now())}${room ? `&room=${room}` : ""}`)} />
+      )}
+    </div>
   );
 }
 
@@ -867,7 +955,9 @@ function Slat({ colour, hollow }: { colour: string; hollow?: boolean }) {
 // on in the tile beside it, whatever each holds.
 function Tile({ title, figure, to, whole, children }: { title: string; figure: ReactNode; to: string; whole: ReactNode; children: ReactNode }) {
   return (
-    <section className="panel min-w-0 px-5 pb-4 lg:row-span-3 lg:grid lg:grid-rows-subgrid">
+    // One column that can be narrower than the bars in it are now: in a window made wide enough for two
+    // tiles in a row, they kept this one as wide as the page.
+    <section className="panel min-w-0 px-5 pb-4 lg:row-span-3 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid">
       <div className="min-w-0">
         <div className="pane-head -mx-5">
           <Link to={to} className="group flex items-center gap-1 hover:text-ink">

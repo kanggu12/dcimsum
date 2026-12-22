@@ -173,7 +173,12 @@ function RackView({ me }: { me: S["Me"] }) {
   useGone("rack", id, lost(rackQ));
   const fit = useMemo(() => fitRack(height, devices), [height, devices]);
   const byId = useMemo(() => new Map(shownAll.map((d) => [d.id, d])), [shownAll]);
-  const sum = useMemo(() => sumUp(devices), [devices]);
+  // Its power is what its PDUs measure, when all of them do: that has the switches in it.
+  const metered = rack?.pdu_power_w;
+  const sum = useMemo(() => {
+    const s = sumUp(devices);
+    return metered == null ? s : { ...s, watts: metered };
+  }, [devices, metered]);
   const heat = useHeat();
   const moves = useMoves();
   // The racks a device can be carried between: this one, or all of its row.
@@ -634,7 +639,7 @@ function RackView({ me }: { me: S["Me"] }) {
 
       {/* Of this rack alone, so not under its row. */}
       {!row && <PhotoPane album={album} className="mt-8" />}
-      {!row && <TrendPanel place={{ rack: id }} className="mt-8" />}
+      {!row && <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-8" />}
       {!row && <Uplinks rack={id} />}
       {/* The note over the foot of the window must not hide the page's last rows; the bar of what is
           picked has room of its own. */}

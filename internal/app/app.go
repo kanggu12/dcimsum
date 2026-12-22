@@ -448,6 +448,28 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 	}
 }
 
+// rollPlaces keeps the power and the air of places added up by the hour (store.RollPlaces): each hour
+// once it is over, and after a start those that were there before, a day at a time.
+func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
+	for {
+		more, err := st.RollPlaces(ctx, time.Now())
+		if err != nil && ctx.Err() == nil {
+			log.Warn("adding up the power of racks and rooms", "error", err)
+		}
+		// Between two days of the past others have their turn; an hour that is over is found soon enough
+		// by looking every few minutes, as a graph adds it up by itself until then.
+		wait := 5 * time.Minute
+		if more && err == nil {
+			wait = 200 * time.Millisecond
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
 // logRequests logs failed requests at warn and the rest at debug, with how long they took.
 // Requests turned away because the server is busy (503 with Retry-After) come in floods, so
 // they are counted and logged at most once every 10 seconds, with how many there were.

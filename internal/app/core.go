@@ -136,6 +136,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	deps.NetBoxes = boxes
 	k := b.serve(term, deps, world)
 	go maintain(ctx, st, sc, last, log)
+	go rollPlaces(ctx, st, log)
 	// A copy of a database opened to look at finds no faults, as it collects nothing.
 	if !c.NoCollect {
 		go checkPower(ctx, st, ev, log)

@@ -1,12 +1,9 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
-	"slices"
 
-	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -97,105 +94,55 @@ type RackLine struct {
 // and their power added up.
 var RackGraphMetrics = map[string]string{"inlet": "temp.inlet", "power": "power.draw"}
 
-// GetRackGraph is how each rack of a room, or of every room when it is 0, was doing over time,
-// from the hours: the hottest inlet of each step, or the power of its devices added up.
+// GetRackGraph is how each rack of a room, or of every room when it is 0, was doing over time: the
+// hottest inlet of each step, or its power (PlaceGraph).
 func (s *Store) GetRackGraph(ctx context.Context, q querier, measure string, roomID int64, from, to model.Millis) (*RackGraph, error) {
-	metric := RackGraphMetrics[measure]
-	names, err := seriesNames(ctx, q, []string{metric})
+	scope := placeScope{room: roomID}
+	step, start, count, _, err := s.placeFrame(ctx, q, scope, from, to, 0)
 	if err != nil {
 		return nil, err
 	}
-	step := stepFor(int64(to-from), hourMS)
-	start := int64(from) / step * step
-	g := &RackGraph{From: model.Millis(start), To: to, Step: step, Count: int((int64(to)-start)/step) + 1, Racks: []RackLine{}}
-	// Where each device stands is read first and kept: joined to the hours it would be looked up
-	// again for every hour of every device.
-	rackOf := map[int64]int64{}
-	where, args := "", []any{}
-	if roomID != 0 {
-		where, args = " WHERE r.room_id = ?", []any{roomID}
-	}
-	places, err := q.QueryContext(ctx, "SELECT d.id, d.rack_id FROM devices d JOIN racks r ON r.id = d.rack_id"+where, args...)
+	g := &RackGraph{From: model.Millis(start), To: to, Step: step, Count: count, Racks: []RackLine{}}
+	hours, err := s.hoursOfPlaces(ctx, q, "rack", scope, start/hourMS, int64(to)/hourMS)
 	if err != nil {
 		return nil, err
 	}
-	for places.Next() {
-		var dev, rack int64
-		if err := places.Scan(&dev, &rack); err != nil {
-			places.Close()
-			return nil, err
-		}
-		rackOf[dev] = rack
+	type cell struct {
+		v float64
+		n int
 	}
-	if err := closeRows(places); err != nil {
-		return nil, err
-	}
-	rows, err := q.QueryContext(ctx, `SELECT device_id, hour, data FROM sample_hours WHERE source = 'bmc' AND hour >= ? AND hour <= ?
-		AND device_id IN (SELECT d.id FROM devices d JOIN racks r ON r.id = d.rack_id`+where+") ORDER BY device_id, hour", append([]any{start / hourMS, int64(to) / hourMS}, args...)...)
-	if err != nil {
-		return nil, err
-	}
-	lines := map[int64][]*float64{}
-	// One device at a time, as for a place: its own average over a step of several hours comes
-	// before it is added to the others'.
-	var cur int64
-	mine := make([]metrics.Span, g.Count)
-	flush := func() {
-		for i, sp := range mine {
-			if sp.N == 0 {
-				continue
-			}
-			line := lines[rackOf[cur]]
-			if line == nil {
-				line = make([]*float64, g.Count)
-				lines[rackOf[cur]] = line
-			}
-			v := float64(sp.Max)
-			if measure == "power" {
-				v = sp.Avg()
-				if line[i] != nil {
-					v += *line[i]
-				}
-			} else if line[i] != nil {
-				v = max(v, *line[i])
-			}
-			line[i] = &v
-			mine[i] = metrics.Span{}
+	lines := map[int64][]cell{}
+	for k, h := range hours {
+		v, i := h.inlet, int((k.hour*hourMS-start)/step)
+		if measure == "power" {
+			v = h.watts
 		}
-	}
-	for rows.Next() {
-		var dev, hour int64
-		var data sql.RawBytes
-		if err := rows.Scan(&dev, &hour, &data); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if dev != cur {
-			flush()
-			cur = dev
-		}
-		i := int((hour*hourMS - start) / step)
-		if i < 0 || i >= g.Count {
+		if v == nil || i < 0 || i >= count {
 			continue
 		}
-		metrics.EachSpan(data, func(id uint64, sp metrics.Span) {
-			if names[id].Metric == metric {
-				mine[i] = mine[i].Join(sp)
-			}
-		})
-	}
-	if err := closeRows(rows); err != nil {
-		return nil, err
-	}
-	flush()
-	for rack, line := range lines {
-		for _, v := range line {
-			if v != nil {
-				*v = round3(*v)
-			}
+		if lines[k.id] == nil {
+			lines[k.id] = make([]cell, count)
 		}
-		g.Racks = append(g.Racks, RackLine{RackID: rack, Values: line})
+		c := &lines[k.id][i]
+		if c.n++; measure == "power" {
+			// The average of the hours that have one.
+			c.v += *v
+		} else if c.n == 1 || *v > c.v {
+			c.v = *v
+		}
 	}
-	slices.SortFunc(g.Racks, func(a, b RackLine) int { return cmp.Compare(a.RackID, b.RackID) })
+	for _, rack := range sortedKeys(lines) {
+		l := RackLine{RackID: rack, Values: make([]*float64, count)}
+		for i, c := range lines[rack] {
+			if c.n == 0 {
+				continue
+			}
+			if measure == "power" {
+				c.v /= float64(c.n)
+			}
+			l.Values[i] = rounded(&c.v)
+		}
+		g.Racks = append(g.Racks, l)
+	}
 	return g, nil
 }

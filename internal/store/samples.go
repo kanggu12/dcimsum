@@ -125,6 +125,9 @@ func (s *Store) AddSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sour
 // up: those from since on one by one as well, and all of them in their hours. Nothing else may have
 // kept readings of the device at those times.
 func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, since model.Millis, readings iter.Seq2[model.Millis, []metrics.Reading]) error {
+	if err := s.forgetPlaces(ctx, tx); err != nil {
+		return err
+	}
 	one, err := tx.PrepareContext(ctx, "INSERT INTO samples (device_id, source, at, data) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
 	if err != nil {
 		return err
@@ -203,6 +206,7 @@ type Line struct {
 	Avg    []*float64 `json:"avg" nullable:"false"`
 	Min    []*float64 `json:"min" nullable:"false"`
 	Max    []*float64 `json:"max" nullable:"false"`
+	Sum    []*float64 `json:"sum,omitempty" doc:"How many there were in each step, only for a metric that is counted."`
 	// Last is the newest reading in the time asked for.
 	Last *float64 `json:"last"`
 }
@@ -236,6 +240,30 @@ func stepFor(span, least int64) int64 {
 	return steps[len(steps)-1]
 }
 
+// deviceFrame is the step of a device's graph, where it starts and how many points it has. raw is that
+// it is drawn from the runs themselves and not from the hours. every is the time between two of them.
+func (s *Store) deviceFrame(ctx context.Context, q querier, deviceID int64, from, to model.Millis, every int64) (step, start int64, count int, raw bool, err error) {
+	span := int64(to - from)
+	// Two days in the past are longer ago than the runs are kept, and there it is the hours that have them.
+	if raw = span <= rawSpan; raw {
+		if raw, err = readingsReach(ctx, q, "device_id = ? AND source IN ('ssh', 'bmc', 'snmp')", []any{deviceID}, from, to); err != nil {
+			return 0, 0, 0, false, err
+		}
+	}
+	// No finer than the readings come, or a line would be points with gaps between them.
+	least := max(every, 60_000)
+	if !raw {
+		least = hourMS
+	}
+	zone, err := zoneAhead(ctx, q, to)
+	if err != nil {
+		return 0, 0, 0, false, err
+	}
+	step = stepFor(span, least)
+	start = startOf(int64(from), step, zone)
+	return step, start, int((int64(to)-start)/step) + 1, raw, nil
+}
+
 // DeviceGraph is a device's readings from one time to another. metricKeys keeps only those
 // metrics; none is all.
 func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from, to model.Millis, every int64, metricKeys []string) (*Graph, error) {
@@ -243,24 +271,32 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 	if err != nil {
 		return nil, err
 	}
-	span := int64(to - from)
-	raw := span <= rawSpan
-	// No finer than the readings come, or a line would be points with gaps between them.
-	least := max(every, 60_000)
-	if !raw {
-		least = hourMS
+	step, start, count, raw, err := s.deviceFrame(ctx, q, deviceID, from, to, every)
+	if err != nil {
+		return nil, err
 	}
-	step := stepFor(span, least)
-	g := &Graph{Step: step, Lines: []Line{}}
-	start := int64(from) / step * step
-	g.From, g.To = model.Millis(start), to
-	g.Count = int((int64(to)-start)/step) + 1
+	g := &Graph{From: model.Millis(start), To: to, Step: step, Count: count, Lines: []Line{}}
 	cells := map[uint64][]metrics.Span{}
 	last := map[uint64]float64{}
-	put := func(id uint64, at int64, sp metrics.Span) {
+	// The ports of a switch may be read by two ways, which count the same errors: those of the first
+	// way that has any are added up, and not both.
+	counted, by := map[uint64]bool{}, map[uint64]string{}
+	for id, se := range names {
+		m, _ := metrics.Lookup(se.Metric)
+		counted[id] = m.Counted
+	}
+	put := func(source string, id uint64, at int64, sp metrics.Span) {
 		i := int((at - start) / step)
 		if _, ok := names[id]; !ok || i < 0 || i >= g.Count {
 			return
+		}
+		if counted[id] {
+			if by[id] == "" {
+				by[id] = source
+			}
+			if by[id] != source {
+				return
+			}
 		}
 		if cells[id] == nil {
 			cells[id] = make([]metrics.Span, g.Count)
@@ -269,12 +305,12 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 		last[id] = sp.Avg()
 	}
 	if raw {
-		err = eachRow(ctx, q, "SELECT at, data FROM samples WHERE device_id = ? AND source = ? AND at >= ? AND at <= ? ORDER BY at", func(at int64, data []byte) {
-			metrics.EachValue(data, func(id uint64, v float32) { put(id, at, metrics.Span{N: 1, Min: v, Max: v, Sum: v}) })
+		err = eachRow(ctx, q, "SELECT at, data FROM samples WHERE device_id = ? AND source = ? AND at >= ? AND at <= ? ORDER BY at", func(source string, at int64, data []byte) {
+			metrics.EachValue(data, func(id uint64, v float32) { put(source, id, at, metrics.Span{N: 1, Min: v, Max: v, Sum: v}) })
 		}, deviceID, start, int64(to))
 	} else {
-		err = eachRow(ctx, q, "SELECT hour, data FROM sample_hours WHERE device_id = ? AND source = ? AND hour >= ? AND hour <= ? ORDER BY hour", func(hour int64, data []byte) {
-			metrics.EachSpan(data, func(id uint64, sp metrics.Span) { put(id, hour*hourMS, sp) })
+		err = eachRow(ctx, q, "SELECT hour, data FROM sample_hours WHERE device_id = ? AND source = ? AND hour >= ? AND hour <= ? ORDER BY hour", func(source string, hour int64, data []byte) {
+			metrics.EachSpan(data, func(id uint64, sp metrics.Span) { put(source, id, hour*hourMS, sp) })
 		}, deviceID, start/hourMS, int64(to)/hourMS)
 	}
 	if err != nil {
@@ -282,7 +318,7 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 	}
 	if !raw {
 		// An hour's average is not what the device says now: the newest run is.
-		err = eachRow(ctx, q, "SELECT at, data FROM samples WHERE device_id = ? AND source = ? AND at >= ? AND at <= ? ORDER BY at DESC LIMIT 1", func(_ int64, data []byte) {
+		err = eachRow(ctx, q, "SELECT at, data FROM samples WHERE device_id = ? AND source = ? AND at >= ? AND at <= ? ORDER BY at DESC LIMIT 1", func(_ string, _ int64, data []byte) {
 			metrics.EachValue(data, func(id uint64, v float32) {
 				if _, ok := last[id]; ok {
 					last[id] = float64(v)
@@ -295,6 +331,15 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 	}
 	for id, c := range cells {
 		l := lineOf(names[id], c)
+		if counted[id] {
+			l.Sum = make([]*float64, len(c))
+			for i, sp := range c {
+				if sp.N > 0 {
+					n := float64(sp.Sum)
+					l.Sum[i] = &n
+				}
+			}
+		}
 		v := round3(last[id])
 		l.Last = &v
 		g.Lines = append(g.Lines, l)
@@ -303,8 +348,23 @@ func (s *Store) DeviceGraph(ctx context.Context, q querier, deviceID int64, from
 	return g, nil
 }
 
+// FirstReading is the time of the first hour kept of a device from a time on, 0 when there is none.
+func (s *Store) FirstReading(ctx context.Context, q querier, deviceID int64, from model.Millis) (model.Millis, error) {
+	var first int64
+	for _, source := range sampleSources {
+		var hour sql.NullInt64
+		if err := q.QueryRowContext(ctx, "SELECT min(hour) FROM sample_hours WHERE device_id = ? AND source = ? AND hour >= ?", deviceID, source, int64(from)/hourMS).Scan(&hour); err != nil {
+			return 0, err
+		}
+		if hour.Valid && (first == 0 || hour.Int64 < first) {
+			first = hour.Int64
+		}
+	}
+	return model.Millis(first * hourMS), nil
+}
+
 // eachRow runs a query of a device's rows for each source and calls f with them.
-func eachRow(ctx context.Context, q querier, query string, f func(at int64, data []byte), device, from, to int64) error {
+func eachRow(ctx context.Context, q querier, query string, f func(source string, at int64, data []byte), device, from, to int64) error {
 	for _, source := range sampleSources {
 		rows, err := q.QueryContext(ctx, query, device, source, from, to)
 		if err != nil {
@@ -317,7 +377,7 @@ func eachRow(ctx context.Context, q querier, query string, f func(at int64, data
 				rows.Close()
 				return err
 			}
-			f(at, data)
+			f(source, at, data)
 		}
 		if err := closeRows(rows); err != nil {
 			return err
@@ -393,98 +453,6 @@ func seriesNames(ctx context.Context, q querier, keys []string) (map[uint64]metr
 	return out, closeRows(rows)
 }
 
-// PlaceGraph is the power and the hottest air inlet over the devices of a room or a rack, or of
-// everything with neither, from the hours. Power is added up over the devices and temperature is
-// the highest among them.
-type PlaceGraph struct {
-	From  model.Millis `json:"from"`
-	To    model.Millis `json:"to"`
-	Step  int64        `json:"step"`
-	Count int          `json:"count"`
-	// Watts is the power added up over the devices that gave a reading in the step; Devices is
-	// how many those were. A sum that dropped because fewer answered must not look like power
-	// saved.
-	Watts   []*float64 `json:"watts" nullable:"false"`
-	Devices []int      `json:"devices" nullable:"false"`
-	InletC  []*float64 `json:"inlet_c" nullable:"false"`
-}
-
-// GetPlaceGraph adds up the devices of a place.
-func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID int64, from, to model.Millis) (*PlaceGraph, error) {
-	names, err := seriesNames(ctx, q, []string{"power.draw", "temp.inlet"})
-	if err != nil {
-		return nil, err
-	}
-	step := stepFor(int64(to-from), hourMS)
-	start := int64(from) / step * step
-	g := &PlaceGraph{From: model.Millis(start), To: to, Step: step, Count: int((int64(to)-start)/step) + 1}
-	g.Watts, g.Devices, g.InletC = make([]*float64, g.Count), make([]int, g.Count), make([]*float64, g.Count)
-	// The hours are kept by device, so the devices are always named: without them the query read
-	// every hour of every device ever kept.
-	where, args := " AND device_id IN (SELECT id FROM devices)", []any{start / hourMS, int64(to) / hourMS}
-	switch {
-	case rackID != 0:
-		where, args = " AND device_id IN (SELECT id FROM devices WHERE rack_id = ?)", append(args, rackID)
-	case roomID != 0:
-		where, args = " AND device_id IN (SELECT d.id FROM devices d JOIN racks r ON r.id = d.rack_id WHERE r.room_id = ?)", append(args, roomID)
-	}
-	rows, err := q.QueryContext(ctx, "SELECT device_id, hour, data FROM sample_hours WHERE source = 'bmc' AND hour >= ? AND hour <= ?"+where+" ORDER BY device_id, hour", args...)
-	if err != nil {
-		return nil, err
-	}
-	// One device at a time: the average over a step of several hours is the device's own before
-	// it is added to the others'.
-	var cur int64
-	watts := make([]metrics.Span, g.Count)
-	flush := func() {
-		for i, sp := range watts {
-			if sp.N > 0 {
-				v := sp.Avg()
-				if g.Watts[i] != nil {
-					v += *g.Watts[i]
-				}
-				g.Watts[i] = &v
-				g.Devices[i]++
-			}
-			watts[i] = metrics.Span{}
-		}
-	}
-	for rows.Next() {
-		var dev, hour int64
-		var data sql.RawBytes
-		if err := rows.Scan(&dev, &hour, &data); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if dev != cur {
-			flush()
-			cur = dev
-		}
-		i := int((hour*hourMS - start) / step)
-		if i < 0 || i >= g.Count {
-			continue
-		}
-		metrics.EachSpan(data, func(id uint64, sp metrics.Span) {
-			switch names[id].Metric {
-			case "power.draw":
-				watts[i] = watts[i].Join(sp)
-			case "temp.inlet":
-				if hi := float64(sp.Max); g.InletC[i] == nil || hi > *g.InletC[i] {
-					g.InletC[i] = &hi
-				}
-			}
-		})
-	}
-	flush()
-	for i, w := range g.Watts {
-		if w != nil {
-			v := round3(*w)
-			g.Watts[i] = &v
-		}
-	}
-	return g, closeRows(rows)
-}
-
 // PruneSamples deletes the readings and the hours older than their cut-off times. It goes device
 // by device: the tables are kept in that order, and have no index by time alone.
 func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) error {
@@ -550,6 +518,9 @@ func (s *Store) PruneSamples(ctx context.Context, readings, hours model.Millis) 
 				return err
 			}
 		}
+	}
+	if err := s.prunePlaces(ctx, int64(hours)/hourMS); err != nil {
+		return err
 	}
 	// The series no reading is left of. Two days more than the hours are kept: an id is given
 	// again once its row is gone, and must not be in any hour by then.

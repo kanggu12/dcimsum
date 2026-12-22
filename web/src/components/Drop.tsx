@@ -2,13 +2,15 @@
 // a short list, as rows of a "drop-rows". It stands at the end of <body>, over everything, so the
 // keyboard is taken to it as it opens, goes through it with the arrows, and goes back with Escape or
 // past its end.
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DropPane } from "./DropPane";
 import { useEscape } from "./Layer";
 import { useListPlace } from "./listPlace";
 
-// children can be a function, which is given what closes the panel.
-export function Drop({ name, button, className = "", title, children }: { name: string; button: ReactNode; className?: string; title?: string; children: ReactNode | ((close: () => void) => ReactNode) }) {
+// children can be a function, which is given what closes the panel. field gives the button the look of
+// a field, where it stands among those of a list's filters.
+export function Drop({ name, button, className = "", title, field, children }: { name: string; button: ReactNode; className?: string; title?: string; field?: boolean; children: ReactNode | ((close: () => void) => ReactNode) }) {
   const [open, setOpen] = useState(false);
   const by = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -38,8 +40,9 @@ export function Drop({ name, button, className = "", title, children }: { name: 
   };
   return (
     <>
-      <button ref={by} type="button" className={`btn btn-quiet ${className}`} title={title} aria-label={title} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={by} type="button" className={`${field ? "field flex items-center gap-2 text-left" : "btn btn-quiet"} ${className}`} title={title} aria-label={title} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
         {button}
+        {field && <ChevronDown size={14} className="drop-sign ml-auto" />}
       </button>
       {open && (
         <DropPane ref={panel} at={pos} by={by} role="dialog" aria-label={name} min={190} tabIndex={-1} onKeyDown={keys}>

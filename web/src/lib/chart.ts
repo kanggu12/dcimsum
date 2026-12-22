@@ -105,6 +105,9 @@ export function cells(colours: readonly (string | null)[], x0: number, step: num
   return out;
 }
 
+// DAYS is how long an axis is whose marks are days and not the hours of the clock.
+const DAYS = 4 * 86_400_000;
+
 // The lengths between two times on the axis, in minutes.
 const spans = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 4320, 7200, 10080, 20160, 43200];
 
@@ -115,7 +118,10 @@ export function timeTicks(from: number, to: number, most: number, offset: (at: n
   const min = 60_000;
   // With a little to spare: a day of steps is a little longer than a day, and for that it had one
   // time on a narrow axis instead of two.
-  const step = (spans.find((s) => (to - from) / min / s <= most * 1.05) ?? spans[spans.length - 1]!) * min;
+  // An axis of days has the days on it (tickText), and with a mark at noon as well it had each of them
+  // twice.
+  const least = to - from < DAYS ? 0 : 1440;
+  const step = (spans.find((s) => s >= least && (to - from) / min / s <= most * 1.05) ?? spans[spans.length - 1]!) * min;
   const shift = offset(from) * min;
   const out: number[] = [];
   for (let at = Math.ceil((from + shift) / step) * step - shift; at <= to; at += step) {
@@ -148,7 +154,7 @@ export function tickText(at: number, span: number, locale: Locale, tz: string): 
   const o = { timeZone: tz };
   try {
     const clock = timeWriter("en-GB", { ...o, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
-    if (clock !== "00:00" && span < 4 * 86_400_000) return clock;
+    if (clock !== "00:00" && span < DAYS) return clock;
     // "19 Dec" in English: 12/19 and 19/12 are read both ways.
     return timeWriter(lang, { ...o, month: locale === "ko" ? "numeric" : "short", day: "numeric" }).format(at);
   } catch {

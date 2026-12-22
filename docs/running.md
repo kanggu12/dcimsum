@@ -458,9 +458,9 @@ docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless
 
 ## Prometheus
 
-`/metrics` has the health, the open issues and the last readings of every device, the height, the units in use, the
-power limit, the weight and the weight limit of every rack, the state of the clusters and their nodes, and the state of
-the server itself, in Prometheus' text format. It takes an API token with
+`/metrics` has the health, the open issues and the last readings of every device, what the PDUs, UPSes and cooling units
+say, the height, the units in use, the power, the power limit, the weight and the weight limit of every rack, the state
+of the clusters and their nodes, and the state of the server itself, in Prometheus' text format. It takes an API token with
 the role viewer, made on the Account page:
 
 ```yaml
@@ -483,12 +483,21 @@ the machine stopped answering. `dcimsum_device_info` names the site, the room, t
 and the metrics of a rack have the same three names:
 
 ```promql
-# The power of each rack, in kilowatts.
-sum by (site, room, rack) (dcimsum_device_power_watts * on (device) group_left (site, room, rack) dcimsum_device_info) / 1000
+# The power of each rack, in kilowatts: what its PDUs measure when all of them do, or else its devices added up.
+dcimsum_rack_power_watts / 1000
 
 # The same as a share of the power the rack may draw.
-sum by (site, room, rack) (dcimsum_device_power_watts * on (device) group_left (site, room, rack) dcimsum_device_info)
-  / on (site, room, rack) dcimsum_rack_power_limit_watts
+dcimsum_rack_power_watts / dcimsum_rack_power_limit_watts
+
+# The power of the servers of each room alone, by what their BMCs say.
+sum by (site, room) (dcimsum_device_power_watts * on (device) group_left (site, room) dcimsum_device_info{kind="server"})
+
+# How much of its rating each PDU carries, and the UPSes that run on their battery.
+dcimsum_pdu_power_watts / dcimsum_pdu_rated_watts
+dcimsum_ups_on_battery == 1
+
+# How much warmer the air comes back to each cooling unit than it leaves.
+dcimsum_cooling_return_temperature_celsius - dcimsum_cooling_supply_temperature_celsius
 
 # The units of each rack that are free.
 dcimsum_rack_units - dcimsum_rack_units_used
@@ -499,4 +508,4 @@ dcimsum_rack_units - dcimsum_rack_units_used
 ```
 
 [deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,
-the power and the space of each rack, temperatures, GPUs and collection. Import it under Dashboards, New, Import.
+the power and the space of each rack, the UPSes, PDUs and cooling units, temperatures, GPUs and collection. Import it under Dashboards, New, Import.

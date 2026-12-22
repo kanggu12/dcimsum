@@ -12,8 +12,14 @@ sec rates sh -c 'r() { echo "@uptime"; cat /proc/uptime; echo "@cpu"; head -n 1 
 sec hwmon sh -c 'for d in /sys/class/hwmon/hwmon*; do [ -r "$d/name" ] || continue; read -r n < "$d/name"; case $n in coretemp|k10temp|zenpower|cpu_thermal) ;; *) continue ;; esac; for t in "$d"/temp*_input; do [ -r "$t" ] && read -r v < "$t" 2>/dev/null && echo "$n $v"; done; done; exit 0'
 
 # What each NVIDIA GPU is doing. Apart from the list of the GPUs: these fields move by the
-# second, and the list keeps a history of what changed.
-sec nvidia-state nvidia-smi --query-gpu=index,uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,pcie.link.gen.current,pcie.link.width.current,pcie.link.width.max,ecc.errors.uncorrected.volatile.total --format=csv,nounits
+# second, and the list keeps a history of what changed. What holds the clocks down has two names, the
+# older of which new drivers take as well; nvidia-smi answers nothing at all when it is asked for a
+# field it does not know, so a refusal is asked again by the other name, and then without it.
+if have nvidia-smi; then
+	sec nvidia-state sh -c 'q=index,uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,pcie.link.gen.current,pcie.link.width.current,pcie.link.width.max,ecc.errors.uncorrected.volatile.total,power.limit; for w in throttle event; do o=$(nvidia-smi --query-gpu=$q,clocks.current.sm,clocks.max.sm,clocks_${w}_reasons.active --format=csv,nounits); r=$?; case $o in *"not a valid field"*) ;; *) printf "%s\n" "$o"; exit $r ;; esac; done; exec nvidia-smi --query-gpu=$q --format=csv,nounits'
+else
+	sec nvidia-state nvidia-smi
+fi
 
 # Services that should run and do not.
 sec services-failed systemctl list-units --type=service --state=failed --no-pager --no-legend --plain

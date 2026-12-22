@@ -21,10 +21,12 @@ type Overview struct {
 	Health map[string]int64 `json:"health"`
 	// Issues counts the open faults nobody has said they know of, by what kind they are.
 	Issues map[string]int64 `json:"issues"`
-	// Watts is the power the devices draw now, added up over the PowerRead of them whose BMC
-	// says.
-	Watts     float64 `json:"watts"`
-	PowerRead int64   `json:"power_read"`
+	// Watts is the power drawn now: of the racks whose PDUs all measure it what those measure, and of
+	// the other devices what the BMCs say. PowerRead is how many devices say, and PowerMetered how many
+	// racks are measured.
+	Watts        float64 `json:"watts"`
+	PowerRead    int64   `json:"power_read"`
+	PowerMetered int64   `json:"power_metered" doc:"How many racks the power is of what their PDUs measure."`
 	// InletMaxC is the warmest air a device takes in, of those whose BMC says, and InletMaxDevice
 	// that device: one in no rack counts as well, which the racks' figures leave out.
 	InletMaxC      *float64 `json:"inlet_max_c,omitempty"`
@@ -170,9 +172,32 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 			return nil, err
 		}
 	}
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM racks r WHERE r.power_budget_w > 0 AND r.power_budget_w < (
-		SELECT sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id WHERE d.rack_id = r.id AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?)`, seenSince()).Scan(&o.OverBudget)
+	draws, err := rackDraws(ctx, q, 0)
 	if err != nil {
+		return nil, err
+	}
+	for _, d := range draws {
+		if d.metered {
+			o.Watts += d.watts - d.said
+			o.PowerMetered++
+		}
+	}
+	budgets, err := q.QueryContext(ctx, "SELECT id, power_budget_w FROM racks WHERE power_budget_w > 0")
+	if err != nil {
+		return nil, err
+	}
+	for budgets.Next() {
+		var rack int64
+		var most float64
+		if err := budgets.Scan(&rack, &most); err != nil {
+			budgets.Close()
+			return nil, err
+		}
+		if d := draws[rack]; d != nil && d.watts > most {
+			o.OverBudget++
+		}
+	}
+	if err := closeRows(budgets); err != nil {
 		return nil, err
 	}
 	if o.OverWeight, err = racksOverWeight(ctx, q); err != nil {

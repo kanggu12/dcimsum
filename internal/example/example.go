@@ -294,6 +294,8 @@ const (
 	oldCert     = "st02"
 	failedRAID  = "cn027"
 	oldBattery  = "cn033"
+	badCable    = "cn021"
+	fillingDisk = "st01"
 )
 
 // raided tells whether a machine's data is behind a RAID controller.

@@ -105,9 +105,94 @@ func (s *Store) CreateDevices(ctx context.Context, tx *sql.Tx, in []model.Device
 	return ids, nil
 }
 
+// rackDraw is what a rack draws now: what its devices say added up, how many of them do, and where all
+// of its PDUs measure what they carry that, which has the switches and all else in it that has no BMC.
+type rackDraw struct {
+	said    float64
+	read    int64
+	metered bool
+	watts   float64
+}
+
+// rackDraws is what the racks draw now, of one rack when only is not 0. Racks of which nothing is known
+// are left out.
+func rackDraws(ctx context.Context, q querier, only int64) (map[int64]*rackDraw, error) {
+	where, args := "", []any{seenSince()}
+	if only != 0 {
+		where, args = " AND d.rack_id = ?", append(args, only)
+	}
+	out := map[int64]*rackDraw{}
+	at := func(rack int64) *rackDraw {
+		if out[rack] == nil {
+			out[rack] = &rackDraw{}
+		}
+		return out[rack]
+	}
+	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, count(n.power_watts), sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id
+		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`+where+" GROUP BY d.rack_id", args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var rack, n int64
+		var w float64
+		if err := rows.Scan(&rack, &n, &w); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		r := at(rack)
+		r.read, r.said, r.watts = n, w, w
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// Every PDU in use of each rack, with what it said the last time while it answers.
+	rows, err = q.QueryContext(ctx, `SELECT d.rack_id, meter.value FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND n.snmp_ok = 1 AND n.snmp_seen_at >= ?
+		LEFT JOIN facts meter ON meter.device_id = n.device_id AND meter.key = 'pdu.power_watts' AND meter.observed_at >= n.snmp_seen_at WHERE `+ofPDUs+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	type meters struct {
+		pdus, read int
+		watts      float64
+	}
+	by := map[int64]*meters{}
+	for rows.Next() {
+		var rack int64
+		var value sql.NullString
+		if err := rows.Scan(&rack, &value); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if by[rack] == nil {
+			by[rack] = &meters{}
+		}
+		by[rack].pdus++
+		var w *float64
+		if value.Valid && json.Unmarshal([]byte(value.String), &w) == nil && w != nil {
+			by[rack].read, by[rack].watts = by[rack].read+1, by[rack].watts+*w
+		}
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	for rack, m := range by {
+		said := 0.0
+		if out[rack] != nil {
+			said = out[rack].said
+		}
+		if byPDUs(m.pdus, m.read, m.watts, said) {
+			r := at(rack)
+			r.metered, r.watts = true, m.watts
+		}
+	}
+	return out, nil
+}
+
 // RackStatsOf works out what the devices of racks say together, of one rack when only is not 0:
 // the power they draw, the warmest air they take in, and how many of them have an issue, disagree
-// with their record or could not be collected. Power and air are of the BMCs that still answer.
+// with their record or could not be collected. Power and air are of the BMCs that still answer, or the
+// power of the PDUs where all of a rack's measure it (rackDraws).
 func (s *Store) RackStatsOf(ctx context.Context, q querier, only int64) (map[int64]*model.RackStats, error) {
 	out := map[int64]*model.RackStats{}
 	at := func(rack int64) *model.RackStats {
@@ -123,32 +208,30 @@ func (s *Store) RackStatsOf(ctx context.Context, q querier, only int64) (map[int
 	now := append([]any{seenSince()}, args...)
 	// From the one row each device has of how it is now, and not from its facts: with 20,000 devices
 	// that took 200 ms of every look at the chain of power.
-	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, n.power_watts, n.inlet_temp FROM devices d JOIN device_now n ON n.device_id = d.id
-		WHERE d.rack_id IS NOT NULL AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`+where, now...)
+	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, max(n.inlet_temp) FROM devices d JOIN device_now n ON n.device_id = d.id
+		WHERE d.rack_id IS NOT NULL AND n.inlet_temp IS NOT NULL AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`+where+" GROUP BY d.rack_id", now...)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var rack int64
-		var watts, inlet sql.NullFloat64
-		if err := rows.Scan(&rack, &watts, &inlet); err != nil {
+		var inlet float64
+		if err := rows.Scan(&rack, &inlet); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		st := at(rack)
-		if watts.Valid {
-			if st.PowerW == nil {
-				st.PowerW = new(float64)
-			}
-			*st.PowerW += watts.Float64
-			st.PowerRead++
-		}
-		if inlet.Valid && (st.InletMaxC == nil || inlet.Float64 > *st.InletMaxC) {
-			st.InletMaxC = &inlet.Float64
-		}
+		at(rack).InletMaxC = &inlet
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
+	}
+	draws, err := rackDraws(ctx, q, only)
+	if err != nil {
+		return nil, err
+	}
+	for rack, d := range draws {
+		st := at(rack)
+		st.PowerW, st.PowerRead, st.PowerMetered = &d.watts, d.read, d.metered
 	}
 	for _, c := range []struct {
 		add func(*model.RackStats, int64)

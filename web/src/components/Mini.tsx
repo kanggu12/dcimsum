@@ -235,6 +235,31 @@ export function Day({ values, other, form, hue = "load", warmth, min, max, heigh
   );
 }
 
+// Two is the last day of two that belong together, on one scale, with what is between them: the air a
+// cooling unit gives and the air it takes back.
+export function Two({ a, b, height = 48 }: { a: Values; b: Values; height?: number }) {
+  const [box, width] = useWidth<HTMLDivElement>();
+  const id = useId().replaceAll(":", "");
+  const range = extent([a, b]);
+  const n = a.length;
+  const x = (i: number) => ((i + 0.5) / n) * width;
+  const y = (v: number) => 2 + (1 - (v - range![0]) / (range![1] - range![0] || 1)) * (height - 4);
+  return (
+    <div ref={box} aria-hidden="true" style={{ height }}>
+      {width > 0 && range && n > 1 && (
+        <svg data-drawing width={width} height={height} className="wipe block overflow-visible">
+          <defs>
+            <Rules id={`${id}-c`} colour="var(--ink-3)" />
+          </defs>
+          <path d={between(a, b, x, y)} fill={`url(#${id}-c)`} />
+          <path d={smooth(a, x, y)} fill="none" stroke="var(--into)" strokeWidth={1.75} strokeLinejoin="round" />
+          <path d={smooth(b, x, y)} fill="none" stroke="var(--outof)" strokeWidth={1.75} strokeLinejoin="round" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 // The fine upright rules under a line, as in the graphs.
 function Rules({ id, colour }: { id: string; colour: string }) {
   return (

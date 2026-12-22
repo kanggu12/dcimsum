@@ -4398,6 +4398,53 @@
         ],
         "type": "object"
       },
+      "DeviceLine": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "last": {
+            "description": "The newest reading in the time asked for.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "u": {
+            "description": "The lowest unit it takes; null for one that stands in none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "values": {
+            "description": "The highest of a step for the air, the average for the power.",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "u",
+          "values",
+          "last"
+        ],
+        "type": "object"
+      },
       "DeviceModel": {
         "additionalProperties": false,
         "properties": {
@@ -5206,6 +5253,59 @@
           "room_name",
           "rack_name",
           "position_u"
+        ],
+        "type": "object"
+      },
+      "Forecast": {
+        "additionalProperties": false,
+        "properties": {
+          "full_at": {
+            "description": "When it is full, going on like that; null for one that is not within a year.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "mount": {
+            "type": "string"
+          },
+          "percent_per_day": {
+            "description": "How much more of it is used with each day; null when that cannot be told, as of one that goes up and down or that was not read for two days yet.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "since": {
+            "description": "The first of the readings this is worked out from: of the last seven days, or since it was last cleared.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "used_percent": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "mount",
+          "used_percent",
+          "percent_per_day",
+          "full_at",
+          "since"
+        ],
+        "type": "object"
+      },
+      "ForecastOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Forecast"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
         ],
         "type": "object"
       },
@@ -7482,6 +7582,61 @@
         ],
         "type": "object"
       },
+      "IssuesGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "description": "Issues that ended in the step.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "critical": {
+            "description": "Issues that began in the step and are or came to be critical.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "warning": {
+            "description": "Issues that began in the step and never were more than a warning.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "critical",
+          "warning",
+          "closed"
+        ],
+        "type": "object"
+      },
       "Job": {
         "additionalProperties": false,
         "properties": {
@@ -8073,6 +8228,20 @@
               ]
             },
             "type": "array"
+          },
+          "sum": {
+            "description": "How many there were in each step, only for a metric that is counted.",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -8438,6 +8607,10 @@
       "Metric": {
         "additionalProperties": false,
         "properties": {
+          "counted": {
+            "description": "Its readings are how many there were since the reading before, so they are added up over a step: read the sum of a line, not its average. A time without a reading had none.",
+            "type": "boolean"
+          },
           "group": {
             "enum": [
               "cpu",
@@ -8445,14 +8618,20 @@
               "memory",
               "filesystem",
               "network",
+              "port_errors",
               "disk",
               "gpu",
               "gpu_memory",
               "gpu_temp",
               "gpu_power",
+              "gpu_clock",
+              "gpu_limit",
               "power",
               "temperature",
-              "fan"
+              "fan",
+              "battery",
+              "ups",
+              "cooling"
             ],
             "type": "string"
           },
@@ -8461,6 +8640,16 @@
           },
           "per_part": {
             "type": "boolean"
+          },
+          "states": {
+            "description": "The names of the values of a state, from 0 on, the worst last: read the max of a line, not its average.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           },
           "unit": {
             "type": "string"
@@ -10133,6 +10322,11 @@
             },
             "type": "object"
           },
+          "power_metered": {
+            "description": "How many racks the power is of what their PDUs measure.",
+            "format": "int64",
+            "type": "integer"
+          },
           "power_read": {
             "format": "int64",
             "type": "integer"
@@ -10178,6 +10372,7 @@
           "issues",
           "watts",
           "power_read",
+          "power_metered",
           "power",
           "drift",
           "failing",
@@ -11849,6 +12044,7 @@
             "type": "integer"
           },
           "devices": {
+            "description": "How many devices said what they draw.",
             "items": {
               "format": "int64",
               "type": "integer"
@@ -11869,6 +12065,25 @@
             },
             "type": "array"
           },
+          "metered": {
+            "description": "Of how many racks the power is what their PDUs measured.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "peak": {
+            "description": "The highest the power was at once within the step, as read every few minutes; null where only averages are left, and for steps shorter than an hour.",
+            "items": {
+              "format": "double",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
           "step": {
             "format": "int64",
             "type": "integer"
@@ -11878,6 +12093,7 @@
             "type": "string"
           },
           "watts": {
+            "description": "The average power of each step: what the devices say added up, or for a rack whose PDUs are all metered what those measure.",
             "items": {
               "format": "double",
               "type": [
@@ -11894,7 +12110,9 @@
           "step",
           "count",
           "watts",
+          "peak",
           "devices",
+          "metered",
           "inlet_c"
         ],
         "type": "object"
@@ -13984,6 +14202,14 @@
             ],
             "type": "string"
           },
+          "pdu_power_w": {
+            "description": "What the rack's PDUs measure together, when all of them do and they carry all of it; null otherwise, and then its power is its devices added up.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "power_budget_w": {
             "description": "Power the rack may draw, in watts; null when nobody has said.",
             "format": "int64",
@@ -14414,6 +14640,42 @@
         ],
         "type": "object"
       },
+      "RackDevicesGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "devices": {
+            "description": "Those with a reading in the time asked for, from the top of the rack down.",
+            "items": {
+              "$ref": "#/components/schemas/DeviceLine"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "devices"
+        ],
+        "type": "object"
+      },
       "RackGraph": {
         "additionalProperties": false,
         "properties": {
@@ -14690,13 +14952,17 @@
               "null"
             ]
           },
+          "power_metered": {
+            "description": "Whether power_w is what the rack's PDUs measure and not its devices added up.",
+            "type": "boolean"
+          },
           "power_read": {
-            "description": "How many devices power_w is the sum of.",
+            "description": "How many of its devices say what they draw.",
             "format": "int64",
             "type": "integer"
           },
           "power_w": {
-            "description": "What its devices draw, of those whose BMC says; null when none does.",
+            "description": "What the rack draws: what its PDUs measure when all of them do, or else its devices added up, of those whose BMC says; null when neither is known.",
             "format": "double",
             "type": [
               "number",
@@ -14711,6 +14977,7 @@
         },
         "required": [
           "power_read",
+          "power_metered",
           "critical",
           "warning",
           "drift",
@@ -18132,6 +18399,79 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Timeline": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "issues": {
+            "description": "The issues that were open at some moment of it, the first to begin first.",
+            "items": {
+              "$ref": "#/components/schemas/Issue"
+            },
+            "type": "array"
+          },
+          "step": {
+            "description": "Milliseconds from one state to the next, the same as of the device's graph over that time.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ways": {
+            "description": "One for each way the device was read by in that time.",
+            "items": {
+              "$ref": "#/components/schemas/TimelineWay"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "ways",
+          "issues"
+        ],
+        "type": "object"
+      },
+      "TimelineWay": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "enum": [
+              "ssh",
+              "bmc",
+              "snmp"
+            ],
+            "type": "string"
+          },
+          "states": {
+            "description": "ok: every read went well; part: some failed; failed: all did; off: the BMC said that the device was off; null: it was not read.",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "source",
+          "states"
+        ],
         "type": "object"
       },
       "Token": {
@@ -25451,6 +25791,58 @@
         ]
       }
     },
+    "/devices/{id}/forecast": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getDeviceForecast",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "When the file systems of a device are full, filling up as they did over the last seven days",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/devices/{id}/graph": {
       "get": {
         "description": "Needs the viewer role.",
@@ -25518,6 +25910,16 @@
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
             }
           }
         ],
@@ -26109,6 +26511,112 @@
         "summary": "Collection runs of a device",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/timeline": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getDeviceTimeline",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Timeline"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How a device answered over time, when it was off, and what was wrong with it, in the steps of its graph",
+        "tags": [
+          "Health"
         ]
       }
     },
@@ -27532,6 +28040,16 @@
               "minimum": 0,
               "type": "integer"
             }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -27571,7 +28089,7 @@
             "token": []
           }
         ],
-        "summary": "Power added up, and the hottest inlet, over the devices of a room, a rack or everything",
+        "summary": "The power and the hottest inlet of a room, a rack or everything over time",
         "tags": [
           "Health"
         ]
@@ -27644,6 +28162,16 @@
               "format": "int64",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
             }
           }
         ],
@@ -28525,6 +29053,30 @@
             }
           },
           {
+            "description": "Only faults that began or ended since this time, in milliseconds since 1970.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only faults that began or ended since this time, in milliseconds since 1970.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only faults that began or ended up to this time.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only faults that began or ended up to this time.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "limit",
@@ -28577,7 +29129,195 @@
             "token": []
           }
         ],
-        "summary": "What is wrong with devices, worst first",
+        "summary": "What is wrong with devices, worst first, and what was, the last to end first",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/issues/graph": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getIssuesGraph",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Of those that are open now, of those that are over, or of all.",
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "default": "all",
+              "description": "Of those that are open now, of those that are over, or of all.",
+              "enum": [
+                "open",
+                "closed",
+                "all"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "acked",
+            "schema": {
+              "enum": [
+                "",
+                "yes",
+                "no"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "level",
+            "schema": {
+              "enum": [
+                "",
+                "warning",
+                "critical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only faults of this kind, as in /issues.",
+            "explode": false,
+            "in": "query",
+            "name": "code",
+            "schema": {
+              "description": "Only faults of this kind, as in /issues.",
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssuesGraph"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How many faults began and ended over time",
         "tags": [
           "Health"
         ]
@@ -34269,6 +35009,127 @@
         "summary": "Copy a rack, with the devices named, to the nearest free place in its room",
         "tags": [
           "Places"
+        ]
+      }
+    },
+    "/racks/{id}/graph": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getRackDevicesGraph",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "inlet is the air each device takes in, power what it draws.",
+            "explode": false,
+            "in": "query",
+            "name": "measure",
+            "schema": {
+              "default": "inlet",
+              "description": "inlet is the air each device takes in, power what it draws.",
+              "enum": [
+                "inlet",
+                "power"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RackDevicesGraph"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The inlet or the power of each device of a rack over time, in the steps of the rack's own graph",
+        "tags": [
+          "Health"
         ]
       }
     },

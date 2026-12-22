@@ -440,7 +440,7 @@ func TestPlaceGraph(t *testing.T) {
 		}
 		return nil
 	})
-	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, now-4*hourMS, now-1)
+	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, now-4*hourMS, now-1, 300_000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestPlaceGraph(t *testing.T) {
 		t.Fatalf("%+v watts %v %v", g, *g.Watts[0], g.Devices)
 	}
 	// A rack with nothing in it has no power, and no zero either.
-	g, err = s.GetPlaceGraph(ctx, s.Read(), 0, 99, now-4*hourMS, now-1)
+	g, err = s.GetPlaceGraph(ctx, s.Read(), 0, 99, now-4*hourMS, now-1, 300_000)
 	if err != nil || g.Watts[0] != nil {
 		t.Fatalf("%v %v", g.Watts, err)
 	}

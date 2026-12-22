@@ -210,6 +210,8 @@ export default {
     "detail.cable.status.connected": "Connected",
     "detail.cable.status.decommissioning": "Being removed",
 
+    "detail.history.issues": "Past issues",
+    "detail.history.lasted": "Lasted",
     "detail.history.changes": "Changes in collected values",
     "detail.history.no_changes": "No changes yet.",
     "detail.history.when": "When",
@@ -472,6 +474,8 @@ export default {
     "detail.cable.status.connected": "연결됨",
     "detail.cable.status.decommissioning": "철거 중",
 
+    "detail.history.issues": "지난 문제",
+    "detail.history.lasted": "지속",
     "detail.history.changes": "수집값 변경 이력",
     "detail.history.no_changes": "변경 이력이 없습니다.",
     "detail.history.when": "시각",

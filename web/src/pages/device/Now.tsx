@@ -8,12 +8,12 @@ import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
-import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Warm } from "../../components/Mini";
+import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Two, Warm } from "../../components/Mini";
 import { NodeDot, NodeReason } from "../../components/NodeState";
 import { ago, useT } from "../../i18n";
 import { faultLine, issuePath } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
-import { withUnit } from "../../lib/facts";
+import { kwText, withUnit } from "../../lib/facts";
 import { carriedNow, ownPorts } from "../../lib/traffic";
 import { bits, bytes } from "../../lib/format";
 import { inOrder } from "../../lib/text";
@@ -30,6 +30,36 @@ export function useGraph(id: number, hours: number, metric: readonly string[], k
     placeholderData: keep ? (last) => last : undefined,
   });
 }
+
+// useRanged is those over any time, and useTimeline how the device answered in it.
+export function useRanged(id: number, query: RangeQuery, metric: readonly string[], enabled = true) {
+  return useQuery({
+    queryKey: ["device", id, "graph", query, ...metric],
+    queryFn: () => call(api.GET("/devices/{id}/graph", { params: { path: { id }, query: { ...query, metric: [...metric] } } })),
+    placeholderData: (last) => last,
+    enabled,
+  });
+}
+
+export function useTimeline(id: number, query: RangeQuery) {
+  return useQuery({
+    queryKey: ["device", id, "timeline", query],
+    queryFn: () => call(api.GET("/devices/{id}/timeline", { params: { path: { id }, query } })),
+    placeholderData: (last) => last,
+  });
+}
+
+// useForecast is when its file systems are full. It turns with the week behind it, not with a reading.
+export function useForecast(id: number, enabled = true) {
+  return useQuery({
+    queryKey: ["forecast", id],
+    queryFn: () => call(api.GET("/devices/{id}/forecast", { params: { path: { id } } })),
+    staleTime: 10 * 60_000,
+    enabled,
+  });
+}
+
+type RangeQuery = { hours?: number; from?: number; to?: number; fit?: boolean };
 
 // Issues are the faults open on the device, the worst first, each with the way to the part it is
 // about and to say that someone knows of it.
@@ -108,6 +138,7 @@ function Nodes() {
 
 // The metrics behind the tiles, all in one question.
 const behind = ["cpu.busy", "memory.used", "filesystem.used", "gpu.busy", "gpu.temp", "net.rx", "net.tx", "power.draw", "temp.inlet"];
+const behindPlant = ["ups.charge", "ups.runtime", "ups.load", "ups.output", "ups.battery", "cooling.supply", "cooling.return", "cooling.fan", "cooling.output"];
 
 // GPU_COLD and COLD are what no card and no room is colder than, where the shades of heat begin.
 const GPU_COLD = 25;
@@ -142,7 +173,9 @@ export function Now() {
   const facts = useFacts(d.id);
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
   const o = d.observed;
-  const graph = useGraph(d.id, 24, behind);
+  const plant = d.kind === "ups" || d.kind === "cooling";
+  const graph = useGraph(d.id, 24, plant ? behindPlant : behind);
+  const forecast = useForecast(d.id, !plant && o.disk_used != null);
   const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
   const all = (metric: string) => graph.data?.lines.filter((l) => l.metric === metric) ?? [];
   const line = (metric: string): Values => all(metric)[0]?.avg ?? [];
@@ -215,9 +248,12 @@ export function Now() {
       .map((l) => ({ key: l.label, label: l.label, share: l.last ?? lastOf(l.avg) ?? 0 }))
       .sort((a, b) => b.share - a.share);
     const shown = disks.length ? disks : [{ key: o.disk_mount, label: o.disk_mount, share: o.disk_used }];
+    // The first to be full, going on as it does, when that is near enough to do something about.
+    const full = forecast.data?.items.find((f) => f.full_at);
+    const left = full ? Math.floor((Date.parse(full.full_at!) - Date.now()) / 86_400_000) : Infinity;
     cells.push({
       key: "disk", to: "memory", label: t("now.disk"), level: worst("filesystem"), value: <Figure value={Math.round(o.disk_used)} unit="%" />,
-      more: shown.length > 2 ? t("now.disks", { n: shown.length }) : undefined,
+      more: left <= 90 ? t(left < 1 ? "trends.full.today" : "trends.full", { mount: full!.mount, n: left }) : shown.length > 2 ? t("now.disks", { n: shown.length }) : undefined,
       picture: <Fills rows={shown.slice(0, 2)} limit={limit("health.disk_warning_percent")} />,
     });
   }
@@ -292,6 +328,70 @@ export function Now() {
       ),
     });
   }
+  if (plant && !o.snmp_stale && o.snmp_seen_at) {
+    // What a UPS and a cooling unit say of themselves, each in the form that fits it: what fills up to a
+    // limit is filled, the two airs of a cooling unit are one picture, and how long a battery lasts is a
+    // time in words.
+    const n = (key: string) => {
+      const v = fact(key);
+      return typeof v === "number" ? v : null;
+    };
+    const kilo = (v: number) => kwText(locale, v);
+    const [charge, load, runtime, output] = ["ups.charge_pct", "ups.load_pct", "ups.runtime_seconds", "ups.output_watts"].map(n);
+    const onBattery = fact("ups.on_battery") === true;
+    if (charge != null)
+      cells.push({
+        key: "charge", to: "battery", label: t("trends.ups_charge"), level: worst("power.battery_low", "power.on_battery"), value: <Figure value={Math.round(charge)} unit="%" />,
+        more: onBattery ? t("trends.on_battery") : undefined, picture: <Blocks share={charge} rows={5} />,
+      });
+    if (runtime != null)
+      cells.push({
+        key: "runtime", to: "battery", label: t("now.runtime"), value: <Lasts minutes={Math.round(runtime / 60)} />,
+        picture: day(line("ups.runtime"), <Day values={line("ups.runtime")} form="area" hue="room" min={0} height={48} />),
+      });
+    if (load != null)
+      cells.push({
+        key: "ups_load", to: "ups", label: t("trends.ups_load"), value: <Figure value={Math.round(load)} unit="%" />, more: peak(line("ups.load"), pct),
+        picture: (
+          <>
+            <Level share={load} />
+            {day(line("ups.load"), <div className="mt-3"><Day values={line("ups.load")} form="area" min={0} max={100} height={28} /></div>)}
+          </>
+        ),
+      });
+    if (output != null)
+      cells.push({
+        key: "ups_output", to: "ups", label: t("trends.ups_output"), value: <Figure value={output / 1000} unit="kW" digits={1} />, more: peak(line("ups.output"), (v) => `${kilo(v)} kW`),
+        picture: day(line("ups.output"), <Day values={line("ups.output")} form="columns" hue="watt" height={48} />),
+      });
+    const [supply, back, fan, heat] = ["cooling.supply_c", "cooling.return_c", "cooling.fan_pct", "cooling.output_watts"].map(n);
+    if (supply != null && back != null)
+      cells.push({
+        key: "air", to: "cooling", wide: true, label: t("trends.cooling_air"), level: worst("leak.detected", "cooling.alarm"), more: `${t("trends.apart")} ${celsius(Math.round((back - supply) * 10) / 10)}`,
+        value: (
+          <span className="flex gap-6">
+            <Air v={supply} way={t("trends.line.cooling.supply")} colour="var(--into)" />
+            <Air v={back} way={t("trends.line.cooling.return")} colour="var(--outof)" />
+          </span>
+        ),
+        picture: day(line("cooling.supply"), <Two a={line("cooling.supply")} b={line("cooling.return")} height={56} />),
+      });
+    if (fan != null)
+      cells.push({
+        key: "fan", to: "cooling", label: t("trends.cooling_fan"), value: <Figure value={Math.round(fan)} unit="%" />,
+        picture: (
+          <>
+            <Level share={fan} hue="air" />
+            {day(line("cooling.fan"), <div className="mt-3"><Day values={line("cooling.fan")} form="area" hue="air" min={0} max={100} height={28} /></div>)}
+          </>
+        ),
+      });
+    if (heat != null)
+      cells.push({
+        key: "heat", to: "cooling", label: t("trends.cooling_output"), value: <Figure value={heat / 1000} unit="kW" digits={1} />, more: peak(line("cooling.output"), (v) => `${kilo(v)} kW`),
+        picture: day(line("cooling.output"), <Day values={line("cooling.output")} form="columns" hue="air" height={52} />),
+      });
+  }
   // A way that stopped answering takes its readings out of the cells, and the head says since when.
   // One that never answered had none.
   // A device that its BMC says is off answers over neither SSH nor SNMP, and nothing is wrong with that.
@@ -329,6 +429,39 @@ export function Now() {
         ))}
       </ul>
     </section>
+  );
+}
+
+// Lasts is a time in hours and minutes, the numbers set as every other of the tiles.
+function Lasts({ minutes: m }: { minutes: number }) {
+  const { t } = useT();
+  return (
+    <span className="flex gap-2.5">
+      {m >= 60 && <Figure value={Math.floor(m / 60)} unit={t("dur.h")} />}
+      {(m < 60 || m % 60 > 0) && <Figure value={m % 60} unit={t("dur.m")} />}
+    </span>
+  );
+}
+
+// Level is how much of what it can do something does, as a bar up to all of it.
+function Level({ share, hue = "load" }: { share: number; hue?: "load" | "air" }) {
+  return (
+    <span data-drawing aria-hidden="true" className="track block h-3">
+      <span className="block h-full" style={{ width: `${Math.min(100, share)}%`, background: share >= 100 ? "var(--bad-dot)" : `var(--${hue})` }} />
+    </span>
+  );
+}
+
+// Air is one of the two airs of a cooling unit, with a block in the colour its line has.
+function Air({ v, way, colour }: { v: number; way: string; colour: string }) {
+  return (
+    <span>
+      <Figure value={v} unit="°C" digits={1} />
+      <span className="flex items-center gap-1.5 text-xs text-ink-3">
+        <Swatch colour={colour} />
+        {way}
+      </span>
+    </span>
   );
 }
 

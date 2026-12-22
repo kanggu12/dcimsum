@@ -69,3 +69,21 @@ CREATE TABLE IF NOT EXISTS storage_days (
   row_count BIGINT NOT NULL,
   PRIMARY KEY (day, kind)
 ) CHARACTER SET utf8mb4 COLLATE {text};
+CREATE TABLE IF NOT EXISTS place_hours (
+  kind VARCHAR(32) NOT NULL CHECK (kind IN ('all', 'room', 'rack')),
+  place_id BIGINT NOT NULL,
+  hour BIGINT NOT NULL,
+  watts DOUBLE,
+  peak DOUBLE,
+  devices BIGINT NOT NULL DEFAULT 0,
+  metered BIGINT NOT NULL DEFAULT 0,
+  inlet DOUBLE,
+  PRIMARY KEY (kind, place_id, hour)
+) CHARACTER SET utf8mb4 COLLATE {text};
+
+SET @add_index = (SELECT if(count(*) = 0,
+  'CREATE INDEX issues_opened ON issues (opened_at)',
+  'DO 0') FROM information_schema.statistics WHERE table_schema = database() AND table_name = 'issues' AND index_name = 'issues_opened');
+PREPARE add_index FROM @add_index;
+EXECUTE add_index;
+DEALLOCATE PREPARE add_index;

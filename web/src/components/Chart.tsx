@@ -3,15 +3,23 @@
 //   columns  an amount for each step of time, such as the average power of each hour
 //   line     a number that stands on no zero, such as a temperature, in the colours of heat
 //   mirror   two ways of one thing, such as in and out: one up, the other down from one zero
+//   pair     two that belong together and are read by how far apart they are, such as the air a
+//            cooling unit gives and the air it takes back: two lines and what is between them
 //   pile     parts that add up to something
 // Many of a kind at once (eight GPUs, twenty sensors) are no lines at all but strips (Strip.tsx).
 // The numbers of the scale stand at the right, where the newest reading is, which has its value
 // there on a tab. Every graph of a page shares one pointer: the time under it is marked in all of
 // them, and what comes after it steps back. A limit is a dashed line.
+//
+// A stretch dragged out with the mouse, or with Shift and the arrow keys, is what the page shows then;
+// a double click goes back (useSweep). The same hours of the day or the week before lie behind a graph
+// as a thin grey line (Before), in steps of their own, as what is long ago is kept by the hour. An
+// issue is a rail over the plot from when it began to when it was over (Mark).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTime, useT } from "../i18n";
 import { between, extent, piled, scale, smooth, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
 import { heatStops, type Hue, type Warmth } from "../lib/hues";
+import { wallOf } from "../lib/quiet";
 
 // Line is one line of a graph, its points the steps of the graph's time.
 export type Line = {
@@ -25,9 +33,35 @@ export type Line = {
   // main is the line the graph is about, side the one beside it, and one of many has no part.
   tone: "main" | "side" | "many";
 };
-export type Limit = { value: number; label: string; level?: "warning" | "critical" };
+// Limit is where something ends. One that a value fills up to is always in the picture (always): how far
+// a PDU is from what it can give is what its graph is looked at for.
+export type Limit = { value: number; label: string; level?: "warning" | "critical"; always?: boolean };
 export type Frame = { from: number; step: number; count: number };
-export type Form = "area" | "columns" | "line" | "mirror" | "pile";
+export type Form = "area" | "columns" | "line" | "mirror" | "pair" | "pile";
+// Before is what the graph's line, and the one beside it, were a day or a week before. Its frame is
+// that of its readings, moved to the time they are held against.
+export type Before = { frame: Frame; main: Values; side?: Values; label: string };
+// Mark is something that went on for a time, such as an issue: to is null while it does.
+export type Mark = { key: string; from: number; to: number | null; label: string; level?: string };
+// Band is some steps of a graph in which something was so, such as a UPS on its battery.
+export type Band = { from: number; to: number };
+
+// beforeAt is what a line was that long before a time.
+export function beforeAt(f: Frame, v: Values | undefined, at: number): number | null {
+  return v?.[Math.floor((at - f.from) / f.step)] ?? null;
+}
+
+// bandsOf are the runs of steps in which a line is so.
+export function bandsOf(v: Values, is: (v: number) => boolean): Band[] {
+  const out: Band[] = [];
+  for (let i = 0; i < v.length; i++) {
+    if (v[i] == null || !is(v[i]!)) continue;
+    const last = out[out.length - 1];
+    if (last && last.to === i) last.to = i + 1;
+    else out.push({ from: i, to: i + 1 });
+  }
+  return out;
+}
 
 // useWidth is the width of an element as it is laid out.
 export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
@@ -36,7 +70,9 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const read = () => setW(Math.round(el.clientWidth));
+    // One that has none for a moment, as in a window made small, keeps the width it had: a graph drawn
+    // anew for it came in once more.
+    const read = () => setW((w) => Math.round(el.clientWidth) || w);
     read();
     const ro = new ResizeObserver(read);
     ro.observe(el);
@@ -45,9 +81,11 @@ export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, n
   return [ref, w];
 }
 
-// Under the plot the axis of time, over it room for the number of the highest column.
-export const FOOT = 22;
-const HEAD = 16;
+// Under the plot the axis of time, over it room for the number of the highest column. The axis is as
+// high as its words down to the line they stand on, so that a pane has the same room under them as over
+// its name; what reaches further down, as the tab at the pointer, is drawn past it.
+export const FOOT = 18;
+export const HEAD = 16;
 
 // ASIDE is how wide the numbers beside a plot are, the scale of a graph as the values of strips:
 // one width for all, so that the plots of a page end at one line and their times stand under each
@@ -58,9 +96,10 @@ export const ROOMY = 400;
 // The colour of a part of a graph: the line it is about in the colour of its nature; what stands
 // beside it in grey, but for the second way of two, which has a colour of its own.
 const paintOf = (hue: Hue, form: Form, tone: Line["tone"]) =>
-  form === "mirror" ? (tone === "main" ? "var(--into)" : "var(--outof)") : tone === "main" ? (hue === "heat" ? "var(--ink)" : `var(--${hue})`) : "var(--ink-3)";
+  form === "mirror" || form === "pair" ? (tone === "main" ? "var(--into)" : "var(--outof)") : tone === "main" ? (hue === "heat" ? "var(--ink)" : `var(--${hue})`) : "var(--ink-3)";
 
 const none: Limit[] = [];
+const noMarks: Mark[] = [];
 
 // useSame is what was first given for as long as what comes is the same.
 function useSame<T>(v: T, same: (a: T, b: T) => boolean): T {
@@ -70,7 +109,7 @@ function useSame<T>(v: T, same: (a: T, b: T) => boolean): T {
 }
 
 // plotScale is from where to where a graph runs, and its marks.
-export function plotScale({ lines, limits = none, percent, from0, binary, form = "area" }: { lines: Line[]; limits?: Limit[]; percent?: boolean; from0?: boolean; binary?: boolean; form?: Form }): { min: number; max: number; ticks: number[] } {
+export function plotScale({ lines, limits = none, percent, from0, binary, form = "area", before, peak }: { lines: Line[]; limits?: Limit[]; percent?: boolean; from0?: boolean; binary?: boolean; form?: Form; before?: Before; peak?: Values }): { min: number; max: number; ticks: number[] } {
   const main = lines.find((l) => l.tone === "main") ?? lines[0];
   const side = lines.find((l) => l.tone === "side");
   const pile = form === "pile" ? piled(lines.map((l) => l.avg)) : null;
@@ -78,19 +117,115 @@ export function plotScale({ lines, limits = none, percent, from0, binary, form =
   if (form === "mirror") {
     // Each way has the room it needs, on one scale: a port that mostly sends is mostly under
     // the zero.
-    const up = extent([main?.max ?? main?.avg ?? []])?.[1] ?? 0;
-    const down = extent([side?.max ?? side?.avg ?? []])?.[1] ?? 0;
+    let up = extent([main?.max ?? main?.avg ?? [], before?.main ?? []])?.[1] ?? 0;
+    let down = extent([side?.max ?? side?.avg ?? [], before?.side ?? []])?.[1] ?? 0;
+    // The speed of a port is drawn once a way comes near it.
+    for (const l of limits) {
+      if (l.value <= up * 1.6) up = Math.max(up, l.value);
+      if (l.value <= down * 1.6) down = Math.max(down, l.value);
+    }
     const whole = scale([0, Math.max(up, down, 1e-9)], { from0: true, binary, steps: 2 });
     const each = whole.ticks[1]! - whole.ticks[0]!;
     const hi = Math.max(1, Math.ceil(up / each - 1e-9));
     const lo = Math.max(1, Math.ceil(down / each - 1e-9));
     return { min: -lo * each, max: hi * each, ticks: Array.from({ length: hi + lo + 1 }, (_, i) => (i - lo) * each) };
   }
-  const range = extent(pile ? pile.map((p) => p.high) : lines.flatMap((l) => (l.tone !== "many" && l.max && l.min && form !== "columns" ? [l.avg, l.max, l.min] : [l.avg])));
+  const range = extent([...(pile ? pile.map((p) => p.high) : lines.flatMap((l) => (l.tone !== "many" && l.max && l.min && form !== "columns" ? [l.avg, l.max, l.min] : [l.avg]))), before?.main ?? [], (form === "pair" && before?.side) || [], peak ?? []]);
   if (!range) return { min: 0, max: 1, ticks: [] as number[] };
   // A limit is drawn when the readings come near it; far above them it would flatten the line.
-  const near = limits.filter((l) => l.value <= range[1] + (range[1] - (from0 ? 0 : range[0])) * 0.6).map((l) => l.value);
-  return scale([Math.min(range[0], ...near), Math.max(range[1], ...near)], { from0: from0 || form !== "line", binary });
+  const near = limits.filter((l) => l.always || l.value <= range[1] + (range[1] - (from0 ? 0 : range[0])) * 0.6).map((l) => l.value);
+  return scale([Math.min(range[0], ...near), Math.max(range[1], ...near)], { from0: from0 || (form !== "line" && form !== "pair"), binary });
+}
+
+// useSweep is what the pointer and the keys do over steps of time, in a graph as in strips: the step
+// under the pointer is read, and a stretch that is dragged out is given to onSpan. A finger only reads:
+// dragged sideways it goes along the line, as it did before there was anything to drag out, and the
+// buttons over the graphs zoom for it. onTap is a press that was no drag.
+export function useSweep({ frame, slot, at, onAt, onSpan, onBack, onTap, onHere }: {
+  frame: Frame;
+  slot: number;
+  at: number | null;
+  onAt: (i: number | null) => void;
+  onSpan?: (from: number, to: number) => void;
+  onBack?: () => void;
+  onTap?: (i: number, y: number) => void;
+  onHere?: (on: boolean) => void;
+}) {
+  const { from, step, count } = frame;
+  const [sweep, setSweep] = useState<[number, number] | null>(null);
+  const begun = useRef<{ x: number; i: number } | null>(null);
+  const place = (clientX: number, el: Element) => Math.floor((clientX - el.getBoundingClientRect().left) / slot);
+  const inside = (i: number) => Math.max(0, Math.min(count - 1, i));
+  const read = (i: number) => (onHere?.(true), onAt(i < 0 || i >= count ? null : i));
+  const leave = () => {
+    if (begun.current) return;
+    onHere?.(false);
+    onAt(null);
+  };
+  const give = ([a, b]: [number, number]) => {
+    setSweep(null);
+    onSpan?.(from + Math.min(a, b) * step, from + (Math.max(a, b) + 1) * step);
+  };
+  return {
+    sweep,
+    leave,
+    handlers: {
+      onPointerDown: (e: React.PointerEvent) => {
+        const i = place(e.clientX, e.currentTarget);
+        read(i);
+        if (e.pointerType === "mouse" && e.button === 0 && (onSpan || onTap)) begun.current = { x: e.clientX, i: inside(i) };
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const i = place(e.clientX, e.currentTarget);
+        const b = begun.current;
+        if (!b || !onSpan || (!sweep && Math.abs(e.clientX - b.x) < 6)) return b ? undefined : read(i);
+        // Held on to once it is a drag, so that it goes on past the edge of the plot. Taken at the
+        // press, it kept a link under the pointer from being one.
+        if (!sweep) e.currentTarget.setPointerCapture(e.pointerId);
+        setSweep([b.i, inside(i)]);
+        read(inside(i));
+      },
+      onPointerUp: (e: React.PointerEvent) => {
+        const b = begun.current;
+        begun.current = null;
+        if (sweep) give(sweep);
+        else if (b && onTap) onTap(b.i, e.clientY - e.currentTarget.getBoundingClientRect().top);
+      },
+      onPointerCancel: () => ((begun.current = null), setSweep(null)),
+      onPointerLeave: leave,
+      onDoubleClick: onBack,
+      onKeyDown: (e: React.KeyboardEvent) => {
+        const by = { ArrowLeft: -1, ArrowRight: 1, PageUp: -12, PageDown: 12 }[e.key];
+        if (by) {
+          e.preventDefault();
+          const i = inside((at ?? count) + by);
+          setSweep(e.shiftKey && onSpan ? [sweep?.[0] ?? inside(at ?? count - 1), i] : null);
+          read(i);
+        } else if (e.key === "Enter" && sweep) {
+          e.preventDefault();
+          give(sweep);
+        } else if (e.key === "Escape" && (sweep || at !== null)) {
+          e.stopPropagation();
+          begun.current = null;
+          setSweep(null);
+          if (!sweep) leave();
+        }
+      },
+      onBlur: () => ((begun.current = null), setSweep(null), leave()),
+    },
+  };
+}
+
+// Sweep is the stretch being dragged out: the page shows it when it is let go.
+export function Sweep({ sweep, slot, top, height }: { sweep: [number, number] | null; slot: number; top: number; height: number }) {
+  if (!sweep) return null;
+  const [a, b] = [Math.min(...sweep) * slot, (Math.max(...sweep) + 1) * slot];
+  return (
+    <g pointerEvents="none">
+      <rect x={a} y={top} width={b - a} height={height} style={{ fill: "var(--accent-soft)" }} />
+      <path d={`M${Math.round(a) + 0.5} ${top}v${height}M${Math.round(b) - 0.5} ${top}v${height}`} stroke="var(--accent)" />
+    </g>
+  );
 }
 
 // SLIM is the narrowest a column can be and still be one: with more steps than that the columns
@@ -110,8 +245,14 @@ export function Chart({
   from0,
   binary,
   percent,
+  before,
+  marks: things = noMarks,
+  bands,
+  peak,
   at,
   onAt,
+  onSpan,
+  onBack,
 }: {
   title: string;
   frame: Frame;
@@ -129,9 +270,17 @@ export function Chart({
   binary?: boolean;
   // percent is a share: the scale is always the whole of it, so a quiet machine looks quiet.
   percent?: boolean;
+  before?: Before;
+  marks?: Mark[];
+  // bands are steps with a tone behind them, and peak the highest within each column.
+  bands?: Band[];
+  peak?: Values;
   // The step under the pointer, shared by the graphs of a page.
   at: number | null;
   onAt: (i: number | null) => void;
+  // onSpan is given a stretch that was dragged out, and onBack goes back from it.
+  onSpan?: (from: number, to: number) => void;
+  onBack?: () => void;
 }) {
   const ctx = useT();
   const { t } = ctx;
@@ -149,7 +298,7 @@ export function Chart({
   const side = lines.find((l) => l.tone === "side");
   const pile = useMemo(() => (form === "pile" ? piled(lines.map((l) => l.avg)) : null), [form, lines]);
 
-  const s = useMemo(() => plotScale({ lines, limits, percent, from0, binary, form }), [lines, limits, percent, from0, binary, form]);
+  const s = useMemo(() => plotScale({ lines, limits, percent, from0, binary, form, before, peak }), [lines, limits, percent, from0, binary, form, before, peak]);
 
   // The numbers of the scale stand at the right in a column as wide as the longest of them, which
   // the tab of the newest value has to fit as well.
@@ -177,8 +326,8 @@ export function Chart({
       case "columns": {
         // As wide as the step, with a gap where there is room for one.
         const gap = slot >= 12 ? 3 : slot >= 5 ? 2 : slot >= 3 ? 1 : 0;
-        const bars = main.avg.map((v, i) => (v == null ? null : { i, v, x: i * slot + gap / 2, w: Math.max(1, slot - gap), y: y(v), h: Math.max(1, base - y(v)) }));
-        const top = bars.reduce<(typeof bars)[number]>((a, b) => (b && (!a || b.v > a.v) ? b : a), null);
+        const bars = main.avg.map((v, i) => (v == null ? null : { i, v, top: peak?.[i] ?? v, x: i * slot + gap / 2, w: Math.max(1, slot - gap), y: y(v), h: Math.max(1, base - y(v)) }));
+        const top = bars.reduce<(typeof bars)[number]>((a, b) => (b && (!a || b.top > a.top) ? b : a), null);
         return { bars, top };
       }
       case "pile":
@@ -198,31 +347,36 @@ export function Chart({
               tone: l.tone,
               edge: smooth(l.avg, x, y),
               // From zero up: what it did. Its lowest and highest in each step lie round the line.
-              area: form === "area" && l.tone === "main" ? between(Math.max(0, s.min), l.avg, x, y) : "",
-              band: l.tone === "main" && l.min && l.max ? between(l.min, l.max, x, y) : "",
+              area: form === "area" && l.tone === "main" ? between(Math.max(0, s.min), l.avg, x, y) : form === "pair" && l.tone === "main" && side ? between(l.avg, side.avg, x, y) : "",
+              band: form !== "pair" && l.tone === "main" && l.min && l.max ? between(l.min, l.max, x, y) : "",
             })),
         };
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lines, plotW, s, count, form, height]);
+  }, [lines, peak, plotW, s, count, form, height]);
 
-  const pick = (clientX: number, el: Element) => {
-    const i = Math.floor((clientX - el.getBoundingClientRect().left) / slot);
-    onAt(i < 0 || i >= count ? null : i);
-  };
-  const leave = () => (setHere(false), onAt(null));
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowRight: 1, PageUp: -12, PageDown: 12 }[e.key];
-    if (by) {
-      e.preventDefault();
-      setHere(true);
-      onAt(Math.max(0, Math.min(count - 1, (at ?? count) + by)));
-    } else if (e.key === "Escape" && at !== null) {
-      e.stopPropagation();
-      leave();
-    }
-  };
+  // The line behind, by the times of its own steps, each at its middle: under columns as their outline,
+  // so that a step of one is held against the same step of the other.
+  const ghost = useMemo(() => {
+    if (!before || !plotW) return [];
+    const f = before.frame;
+    const px = (ms: number) => ((ms - from) / (step * count)) * plotW;
+    const gx = (i: number) => px(f.from + (i + 0.5) * f.step);
+    const shown = (v: Values, sign: 1 | -1): Values => v.map((n, i) => (n == null || gx(i) < 0 || gx(i) > plotW ? null : sign * n));
+    const lines = [shown(before.main, 1), ...(before.side ? [shown(before.side, form === "mirror" ? -1 : 1)] : [])];
+    if (form !== "columns") return lines.map((v) => smooth(v, gx, y));
+    let d = "";
+    lines[0]!.forEach((v, i) => {
+      if (v === null) return;
+      const [a, b] = [Math.max(0, px(f.from + i * f.step)), Math.min(plotW, px(f.from + (i + 1) * f.step))];
+      d += `${lines[0]![i - 1] == null ? "M" : "L"}${a.toFixed(1)} ${y(v).toFixed(1)}H${b.toFixed(1)}`;
+    });
+    return [d];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [before, plotW, s, from, step, count, form, height]);
+
+  const { sweep, handlers } = useSweep({ frame, slot, at, onAt, onSpan, onBack, onHere: setHere });
   const time = (ms: number) => formatTime(ctx, new Date(ms).toISOString());
   const paint = (tone: Line["tone"]) => paintOf(hue, form, tone);
   const edge = form === "line" && hue === "heat" ? `url(#${id}-heat)` : paint("main");
@@ -260,12 +414,8 @@ export function Chart({
         tabIndex={0}
         width={width || "100%"}
         height={height}
-        className="block touch-pan-y outline-offset-4"
-        onPointerMove={(e) => (setHere(true), pick(e.clientX, e.currentTarget))}
-        onPointerDown={(e) => (setHere(true), pick(e.clientX, e.currentTarget))}
-        onPointerLeave={leave}
-        onKeyDown={onKeyDown}
-        onBlur={leave}
+        className={`block touch-pan-y overflow-visible outline-offset-4 select-none ${onSpan ? "cursor-crosshair" : ""}`}
+        {...handlers}
       >
         <title id={`${id}-t`}>{t("trends.read", { title, from: time(from), to: time(to) })}</title>
         {plotW > 0 && drawn && (
@@ -273,6 +423,7 @@ export function Chart({
             <defs>
               <Ruled id={`${id}-a`} colour={form === "mirror" ? "var(--into)" : paint("main")} />
               <Ruled id={`${id}-b`} colour="var(--outof)" />
+              {form === "pair" && <Ruled id={`${id}-c`} colour="var(--ink-3)" />}
               {hue === "heat" && (
                 <linearGradient id={`${id}-heat`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={y(s.max)} y2={y(s.min)}>
                   {heatStops(s.min, s.max, warmth ?? { low: 15 }).map((c, i) => (
@@ -291,20 +442,27 @@ export function Chart({
                   <line x1={0} x2={plotW} y1={Math.round(y(v)) + 0.5} y2={Math.round(y(v)) + 0.5} stroke="var(--line)" strokeDasharray="1 7" />
                 )}
                 {/* The number the tab lies over is not drawn: half of it looked out from under. */}
-                {!(told !== null && form !== "mirror" && Math.abs(y(v) - tabAt(y(told))) < 14) && (
+                {!(told !== null && form !== "mirror" && Math.abs(y(v) - tabAt(y(told))) < 16) && (
                   <text x={plotW + 10} y={y(v) + 4} className="fill-[var(--ink-3)] text-[11px] tabular-nums">
                     {marks[i]}
                   </text>
                 )}
               </g>
             ))}
-            <TimeAxis frame={frame} width={plotW} y={height - FOOT} at={shown} />
+            <TimeAxis frame={frame} width={plotW} y={height - FOOT} at={shown} sweep={sweep} />
+            {bands?.map((b) => <rect key={b.from} x={b.from * slot} y={HEAD - 6} width={(b.to - b.from) * slot} height={plotH + 6} style={{ fill: "var(--warn-dot)" }} opacity={0.2} />)}
             <g mask={`url(#${id}-m)`}>
               <g className="reveal">
                 {"bars" in drawn &&
                   drawn.bars!.map(
                     (b) =>
-                      b && <rect key={b.i} x={b.x} y={b.y} width={b.w} height={b.h} fill={paint("main")} opacity={shown === null ? (b === drawn.top ? 1 : 0.72) : b.i === shown ? 1 : 0.5} />,
+                      b && (
+                        <g key={b.i} opacity={shown === null ? (b === drawn.top ? 1 : 0.72) : b.i === shown ? 1 : 0.5}>
+                          <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={paint("main")} />
+                          {/* How high it went within the step, as a cap over its average. */}
+                          {b.top > b.v && y(b.v) - y(b.top) >= 2 && <rect x={b.x} y={y(b.top)} width={b.w} height={1.5} fill={paint("main")} />}
+                        </g>
+                      ),
                   )}
                 {"layers" in drawn &&
                   drawn.layers!.map((l, i) => (
@@ -332,38 +490,45 @@ export function Chart({
                   drawn.lines!.map((l) => (
                     <g key={l.key}>
                       {l.band && <path d={l.band} fill={hue === "heat" ? edge : paint("main")} opacity={0.18} />}
-                      {l.area && <path d={l.area} fill={`url(#${id}-a)`} />}
+                      {l.area && <path d={l.area} fill={`url(#${id}-${form === "pair" ? "c" : "a"})`} />}
                       <path d={l.edge} fill="none" stroke={l.tone === "main" ? edge : paint(l.tone)} strokeWidth={l.tone === "main" ? 2 : l.tone === "side" ? 1.5 : 1} opacity={l.tone === "many" ? 0.42 : 1} strokeLinejoin="round" />
                     </g>
                   ))}
               </g>
             </g>
+            {ghost.map((d, i) => (
+              <path key={i} d={d} fill="none" stroke="var(--ink-3)" strokeWidth={1.5} strokeLinejoin="round" opacity={0.65} />
+            ))}
             {"top" in drawn && drawn.top && shown === null && (
               // The highest column has its number on it: what the breakers had to carry.
-              <text x={Math.max(14, Math.min(plotW - 14, drawn.top.x + drawn.top.w / 2))} y={drawn.top.y - 5} textAnchor="middle" className="fill-[var(--ink-2)] text-[11px] tabular-nums">
-                {format(drawn.top.v, true)}
+              <text x={Math.max(14, Math.min(plotW - 14, drawn.top.x + drawn.top.w / 2))} y={y(drawn.top.top) - 5} textAnchor="middle" className="fill-[var(--ink-2)] text-[11px] tabular-nums">
+                {format(drawn.top.top, true)}
               </text>
             )}
             {limits
+              .flatMap((l) => (form === "mirror" ? [l, { ...l, value: -l.value }] : [l]))
               .filter((l) => l.value >= s.min && l.value <= s.max)
               .map((l) => {
                 const py = Math.round(y(l.value)) + 0.5;
                 // Unnamed in the plot: beside a line that runs near it the name was unreadable. It
                 // is in the head, with the same dashes (LimitNames).
-                return <line key={l.label} x1={0} x2={plotW} y1={py} y2={py} stroke={dash(l)} strokeWidth={1.5} strokeDasharray="5 4" />;
+                return <line key={l.label + Math.sign(l.value)} x1={0} x2={plotW} y1={py} y2={py} stroke={dash(l)} strokeWidth={1.5} strokeDasharray="5 4" />;
               })}
+            <Marks marks={things} frame={frame} width={plotW} foot={height - FOOT} />
+            <Sweep sweep={sweep} slot={slot} top={HEAD - 6} height={plotH + 6} />
             {shown !== null && <line x1={x(shown)} x2={x(shown)} y1={HEAD - 6} y2={height - FOOT} stroke="var(--ink-2)" strokeWidth={1} />}
             {mark !== null && told !== null && (
               <>
                 {form !== "columns" && <Head x={x(mark)} y={y(told)} colour={hue === "heat" && form === "line" ? "var(--ink)" : paint("main")} live={shown === null} />}
                 {form === "mirror" && side?.avg[mark] != null && <Head x={x(mark)} y={y(-side.avg[mark]!)} colour="var(--outof)" live={shown === null} />}
+                {form === "pair" && side?.avg[mark] != null && <Head x={x(mark)} y={y(side.avg[mark]!)} colour="var(--outof)" live={shown === null} />}
                 {form !== "mirror" && <Tab right={width} y={tabAt(y(told))} least={gutter - 4} text={format(said!, true)} colour={hue === "heat" ? "var(--ink)" : `var(--${hue}-hi)`} />}
               </>
             )}
           </>
         )}
       </svg>
-      {rows.length > 0 && shown !== null && (
+      {rows.length > 0 && shown !== null && !sweep && (
         // Beside the pointer, on the side with more room, so that it never covers what is read.
         <div className="panel absolute z-10 w-max max-w-[260px] px-3 py-2 text-xs" style={{ top: HEAD, ...(x(shown) < plotW / 2 ? { left: x(shown) + 12 } : { right: width - x(shown) + 12 }), pointerEvents: "none" }}>
           {rows.slice(0, MOST).map(({ l, v }) => (
@@ -377,6 +542,57 @@ export function Chart({
         </div>
       )}
     </div>
+  );
+}
+
+// Marks are what went on for a time, as rails over the plot: a thin line where one begins and ends.
+function Marks({ marks, frame, width, foot }: { marks: Mark[]; frame: Frame; width: number; foot: number }) {
+  const span = frame.step * frame.count;
+  const px = (ms: number) => ((ms - frame.from) / span) * width;
+  return (
+    <g pointerEvents="none">
+      {marks.map((m) => {
+        const [a, b] = [px(m.from), m.to === null ? width : px(m.to)];
+        if (b < 0 || a > width) return null;
+        const colour = m.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)";
+        return (
+          <g key={m.key}>
+            <title>{m.label}</title>
+            <rect x={Math.max(0, a)} y={2} width={Math.max(2, Math.min(width, b) - Math.max(0, a))} height={3} fill={colour} />
+            {[a, m.to === null ? -1 : b].filter((v) => v >= 0 && v <= width).map((v, i) => (
+              <line key={i} x1={Math.round(v) + 0.5} x2={Math.round(v) + 0.5} y1={2} y2={foot} stroke={colour} strokeDasharray={i ? "2 3" : undefined} opacity={0.8} />
+            ))}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+// MarkNames say what the rails over a graph are and since when, with a piece of the rail.
+export function MarkNames({ marks }: { marks: Mark[] }) {
+  const ctx = useT();
+  if (!marks.length) return null;
+  const MOST = 2;
+  const dayOf = (ms: number) => wallOf(new Date(ms), ctx.tz).slice(0, 10);
+  return (
+    <ul className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-ink-3">
+      {marks.slice(0, MOST).map((m) => (
+        <li key={m.key} className="flex min-w-0 gap-2">
+          {/* Beside the first line of its words, where they take two. */}
+          <span aria-hidden="true" className="mt-[9px] h-[3px] w-3.5 flex-none" style={{ background: m.level === "critical" ? "var(--bad-dot)" : "var(--warn-dot)" }} />
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {m.label},{" "}
+            {/* The times stay together, and the day is said once where it ended on the one it began on. */}
+            <span className="inline-block">
+              {formatTime(ctx, new Date(m.from).toISOString())}
+              {m.to !== null && ` ~ ${dayOf(m.to) === dayOf(m.from) ? wallOf(new Date(m.to), ctx.tz).slice(11) : formatTime(ctx, new Date(m.to).toISOString())}`}
+            </span>
+          </span>
+        </li>
+      ))}
+      {marks.length > MOST && <li>{ctx.t("detail.more", { n: marks.length - MOST })}</li>}
+    </ul>
   );
 }
 
@@ -429,15 +645,18 @@ function Tab({ right, y, least, text, colour }: { right: number; y: number; leas
 }
 
 // TimeAxis is the times under a plot, with the one at the pointer on a tab of its own.
-export function TimeAxis({ frame, width, y, at, x0 = 0 }: { frame: Frame; width: number; y: number; at: number | null; x0?: number }) {
+export function TimeAxis({ frame, width, y, at, sweep, x0 = 0 }: { frame: Frame; width: number; y: number; at: number | null; sweep?: [number, number] | null; x0?: number }) {
   const ctx = useT();
   const { tz, locale } = ctx;
   const { from, step, count } = frame;
   const to = from + step * count;
   const ticks = useMemo(() => timeTicks(from, to, Math.max(2, Math.floor(width / (width < 300 ? 62 : 84))), zoneOffset(tz)), [from, to, width, tz]);
-  const said = at === null ? "" : formatTime(ctx, new Date(from + at * step).toISOString());
+  const say = (i: number) => formatTime(ctx, new Date(from + i * step).toISOString());
+  // While a stretch is dragged out it says both of its ends.
+  const [a, b] = sweep ? [Math.min(...sweep), Math.max(...sweep) + 1] : [at ?? 0, at ?? 0];
+  const said = at === null ? "" : sweep ? `${say(a)} ~ ${say(b)}` : say(at);
   const w = said.length * 6.6 + 14;
-  const px = at === null ? 0 : x0 + Math.max(0, Math.min(width - w, ((at + 0.5) / count) * width - w / 2));
+  const px = at === null ? 0 : x0 + Math.max(0, Math.min(width - w, ((sweep ? (a + b) / 2 : at + 0.5) / count) * width - w / 2));
   // Where the words of a mark are. Those the pointer's tab lies over are not drawn: half of "18:00"
   // beside it read as another time.
   const middle = (ms: number) => x0 + Math.min(width - 17, Math.max(17, ((ms - from) / (to - from)) * width));
@@ -498,7 +717,12 @@ export function LimitNames({ limits, within }: { limits: Limit[]; within?: { min
 }
 
 // Legend names the lines of a graph of two, each with what it says where the pointer is, or now.
-export function Legend({ lines, at, format, form = "area", hue = "load" }: { lines: Line[]; at: number | null; format: (v: number) => string; form?: Form; hue?: Hue }) {
+export function Legend({ lines, at, format, form = "area", hue = "load", before, frame }: { lines: Line[]; at: number | null; format: (v: number) => string; form?: Form; hue?: Hue; before?: Before; frame?: Frame }) {
+  // What it was that long before, at the pointer or at the newest reading.
+  let i = at;
+  if (i === null && lines[0]) for (i = lines[0].avg.length - 1; i > 0 && lines[0].avg[i] == null; ) i--;
+  const then = before && frame && i !== null ? frame.from + (i + 0.5) * frame.step : null;
+  const was = then === null ? [] : [before!.main, ...(before!.side ? [before!.side] : [])].map((v) => beforeAt(before!.frame, v, then));
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {lines.map((l) => {
@@ -512,6 +736,13 @@ export function Legend({ lines, at, format, form = "area", hue = "load" }: { lin
           </li>
         );
       })}
+      {before && (
+        <li className="flex items-center gap-2">
+          <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />
+          <span className="text-ink-3">{before.label}</span>
+          <span className="whitespace-nowrap text-ink-2 tabular-nums">{was.map((v) => (v == null ? "-" : format(v))).join(" / ")}</span>
+        </li>
+      )}
     </ul>
   );
 }

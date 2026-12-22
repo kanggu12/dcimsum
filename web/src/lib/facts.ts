@@ -115,6 +115,8 @@ export function duration(locale: Locale, seconds: number): string {
   const u = { d: translate(locale, "dur.d"), h: translate(locale, "dur.h"), m: translate(locale, "dur.m"), s: translate(locale, "dur.s") };
   const sign = seconds < 0 ? "-" : "";
   const s = Math.abs(seconds);
+  // Nothing at all is no fraction of a second: a UPS on the mains was "0 ms" on its battery.
+  if (s === 0) return `0${locale === "ko" ? "" : " "}${u.s}`;
   if (s < 1) return `${sign}${numberText(locale, s * 1000, s * 1000 < 10 ? 2 : 0)} ms`;
   const parts: [number, string][] = [
     [Math.floor(s / 86400), u.d],
@@ -188,7 +190,7 @@ export function valueText(v: unknown, type: string, unit: string | undefined, lo
   if (typeof v === "number") return withUnit(locale, v, unit);
   if (Array.isArray(v)) return v.map((x) => (typeof x === "object" && x !== null ? JSON.stringify(x) : String(x))).join(", ");
   if (typeof v === "object") return JSON.stringify(v);
-  return word(String(v), t);
+  return word(String(v), t, key);
 }
 
 // What the BMC says of the same thing the operating system does, by the operating system's key;
@@ -226,10 +228,13 @@ export const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.t
 
 // word puts the words collection uses in values (ok, warning, up, fan, ssd) into the page's
 // language; any other text is shown as collection read it.
-function word(v: string, t: Translate): string {
+function word(v: string, t: Translate, key?: string): string {
   // A graphics driver says "Enabled" where everything else that is read is in small letters.
   const said = v === "Enabled" || v === "Disabled" ? v.toLowerCase() : v;
   if (!/^[a-z_]+$/.test(said)) return v;
+  // A word that means something else in one fact: a UPS that is "normal" gives the mains.
+  const own = key ? t(`factval.${key}.${said}`) : "";
+  if (own && own !== `factval.${key}.${said}`) return own;
   const k = `factval.${said}`;
   const w = t(k);
   return w === k ? v : w;

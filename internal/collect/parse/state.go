@@ -1,8 +1,10 @@
 package parse
 
 import (
+	"cmp"
 	"encoding/json"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -153,7 +155,11 @@ func parseGPUState(r *run) {
 			"memory_total_bytes": atoi(get("memory.total")) << 20, "temperature_c": atof(get("temperature.gpu")),
 			"power_watts": atof(get("power.draw")), "pcie_gen": atoi(get("pcie.link.gen.current")),
 			"pcie_width": atoi(get("pcie.link.width.current")), "pcie_width_max": atoi(get("pcie.link.width.max")),
-			"ecc_errors": atoi(get("ecc.errors.uncorrected.volatile.total")),
+			"ecc_errors": atoi(get("ecc.errors.uncorrected.volatile.total")), "power_limit_watts": atof(get("power.limit")),
+			"clock_mhz": atoi(get("clocks.current.sm")), "clock_max_mhz": atoi(get("clocks.max.sm")),
+			// Under the name the driver has for it: a new one names the column by the new word, whichever
+			// it was asked by.
+			"limited_by": limitedBy(cmp.Or(get("clocks_event_reasons.active"), get("clocks_throttle_reasons.active"))),
 		})
 	})
 	if err != nil {
@@ -161,6 +167,42 @@ func parseGPUState(r *run) {
 		return
 	}
 	r.set("gpu.state", []any(rows))
+}
+
+// clockReasons are the bits of what holds a GPU's clock down (nvmlClocksEventReasons in nvml.h),
+// each by the word for it here. Bit 0x1 says that the card rests, which holds nothing down.
+var clockReasons = []struct {
+	bits uint64
+	word string
+}{
+	// Its own power limit.
+	{0x4, "power"},
+	// Too hot, as the driver or the card itself judges it.
+	{0x20 | 0x40, "heat"},
+	// A brake from outside.
+	{0x80, "hardware"},
+	{0x10, "sync"},
+	{0x2 | 0x100, "setting"},
+}
+
+// slowdown says that the card itself halved its clock, for heat or for a brake: a driver that does
+// not say which gives this bit alone.
+const slowdown, slowdownWhy = 0x8, 0x40 | 0x80
+
+// limitedBy reads the bits as nvidia-smi writes them, 0x0000000000000004. It is empty for a card that
+// nothing holds back, and for one that does not say: that one has no clock either.
+func limitedBy(s string) []any {
+	bits, _ := strconv.ParseUint(strings.TrimPrefix(strings.TrimSpace(s), "0x"), 16, 64)
+	out := []any{}
+	for _, r := range clockReasons {
+		if bits&r.bits != 0 {
+			out = append(out, r.word)
+		}
+	}
+	if bits&slowdown != 0 && bits&slowdownWhy == 0 {
+		out = append(out, "hardware")
+	}
+	return out
 }
 
 // parseFailedServices reads the services systemd gave up on.

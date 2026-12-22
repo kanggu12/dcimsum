@@ -61,6 +61,7 @@ var ended = []struct {
 	{machine: "gpu02", code: health.GPUTemp, subject: "GPU 4", level: health.Warning, unit: "celsius", value: 86, ago: 3 * 24 * time.Hour, lasted: 5 * time.Hour},
 	{machine: "gpu04", code: health.PSU, subject: "PSU 2", level: health.Critical, ago: 8 * 24 * time.Hour, lasted: 29 * time.Hour},
 	{machine: "st01", code: health.NoBMC, level: health.Warning, detail: "unreachable", ago: 4 * 24 * time.Hour, lasted: 8 * time.Hour},
+	{machine: outageUPS, code: health.PowerOnBattery, level: health.Warning, unit: "seconds", value: 2400, ago: outageAgo, lasted: outageLasted},
 	{machine: "leaf-a01", code: health.Link, subject: "Ethernet7", level: health.Warning, ago: 5 * 24 * time.Hour, lasted: 90 * time.Minute},
 }
 
@@ -88,5 +89,28 @@ func date(ctx context.Context, st *store.Store, tx *sql.Tx, devices []model.Devi
 			return err
 		}
 	}
-	return nil
+	return missed(ctx, st, tx, ids, now)
+}
+
+// missed adds the reads that failed in those of the faults that are one: a device that did not answer
+// was asked every few minutes all the same.
+func missed(ctx context.Context, st *store.Store, tx *sql.Tx, ids map[string]int64, now time.Time) error {
+	add := func(machine, code, class string, from, to time.Time) error {
+		source := map[string]string{health.NoSSH: "ssh", health.NoBMC: "redfish"}[code]
+		if source == "" || ids[machine] == 0 {
+			return nil
+		}
+		for at := from; at.Before(to); at = at.Add(5 * time.Minute) {
+			if err := st.PastFailure(ctx, tx, ids[machine], source, class, model.Millis(at.UnixMilli())); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	for _, e := range ended {
+		if err := add(e.machine, e.code, e.detail, now.Add(-e.ago), now.Add(-e.ago+e.lasted)); err != nil {
+			return err
+		}
+	}
+	return add(hung, health.NoSSH, "timeout", since(hung, health.NoSSH, now).Time(), now)
 }

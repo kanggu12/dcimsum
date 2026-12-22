@@ -155,6 +155,12 @@ func Draw(in Plan) []byte {
 		racks = nil
 	}
 	of := statsOf(in.Devices)
+	// What the PDUs of a rack measure is its power, as on the plan itself.
+	for _, r := range in.Racks {
+		if s := of[r.ID]; s != nil && r.PDUPowerW != nil {
+			s.watts = r.PDUPowerW
+		}
+	}
 	sc := scaleOf(in.Paint, racks, of)
 	looks := make(map[int64]look, len(racks))
 	for i := range racks {

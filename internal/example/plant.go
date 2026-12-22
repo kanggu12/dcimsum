@@ -60,6 +60,36 @@ func (w *World) upsState(m machine, at time.Time, f map[string]any) {
 	f["ups.output_volts"], f["ups.output_watts"], f["ups.load_pct"] = 230.0, math.Round(watts), math.Round(load*100)
 }
 
+// The mains of one side of the example were gone for a while last night: its UPS ran on its battery,
+// which was full again some hours later.
+const (
+	outageUPS    = "ups-b"
+	outageAgo    = 9 * time.Hour
+	outageLasted = 25 * time.Minute
+	outageFull   = 3 * time.Hour
+)
+
+// outage puts that into what a UPS said so long ago. It is of the past alone: what the UPS says when it
+// is read is that all is well.
+func outage(name string, ago time.Duration, f map[string]any) {
+	in := outageAgo - ago
+	if name != outageUPS || in < 0 || in > outageLasted+outageFull {
+		return
+	}
+	// It gave a third of its charge.
+	const taken = 34.0
+	charge := 100 - taken*float64(in)/float64(outageLasted)
+	if in < outageLasted {
+		f["ups.on_battery"], f["ups.output_source"], f["ups.seconds_on_battery"], f["ups.input_volts"] = true, "battery", in.Seconds(), 0.0
+	} else {
+		charge = 100 - taken*(1-float64(in-outageLasted)/float64(outageFull))
+	}
+	f["ups.charge_pct"] = math.Round(charge)
+	if s, ok := f["ups.runtime_seconds"].(float64); ok {
+		f["ups.runtime_seconds"] = math.Round(s*charge/100/60) * 60
+	}
+}
+
 // coolingState is what a cooling unit says: the air it gives and takes back, and the heat of its
 // share of the room.
 func (w *World) coolingState(m machine, at time.Time, f map[string]any) {

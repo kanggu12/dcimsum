@@ -144,6 +144,13 @@ func TestTools(t *testing.T) {
 	do("get_metrics", obj{"device": "cn001", "metrics": []string{"cpu.busy"}, "hours": 1}, `"points"`)
 	do("get_metrics", obj{"rack": "A01"}, `power`)
 	do("get_metrics", nil)
+	do("get_metrics", obj{"rack": "A01", "each_device": "inlet"}, `"part":"cn001"`, `"unit":"celsius"`)
+	do("get_metrics", obj{"device": "gpu05", "metrics": []string{"gpu.limit"}}, `"states":["none","power","heat","hardware"]`, `"part":"6"`)
+	do("get_metrics", obj{"device": "cn021", "metrics": []string{"net.errors"}, "hours": 336}, `"count":`)
+	do("get_metrics", obj{"device": "ups-a"}, `ups.charge`)
+	l.fails(viewer, "get_metrics", obj{"device": "cn001", "each_device": "inlet"}, `"field":"each_device"`)
+	do("get_timeline", obj{"device": "cn001"}, `"source":"ssh"`, `"answered_percent":100`)
+	do("get_forecast", obj{"device": "st01"}, `"mount":"/srv/pool"`, `"full_at":"`)
 	do("check_connection", obj{"device": "cn001"}, `"tried"`)
 
 	// What was seen and what is on record.
@@ -166,6 +173,8 @@ func TestTools(t *testing.T) {
 	id := in(t, text, "items", 0, "id")
 	do("acknowledge_issues", obj{"issues": []any{id}, "note": "ordered a part"}, `"ordered a part"`)
 	do("list_issues", obj{"acknowledged": "yes"}, `"total":1`)
+	do("list_issues", obj{"state": "closed", "since": "31h", "until": "29h"}, `"total":1`, `"cn003"`)
+	do("count_issues", obj{"hours": 48}, `"step_seconds":7200`, `"ended":1`)
 	do("acknowledge_issues", obj{"issues": []any{id}, "undo": true})
 	text = do("add_maintenance", obj{"rack": "A01", "until": "2h", "reason": "new switch"}, `"new switch"`)
 	do("list_maintenance", obj{"device": "cn001"}, `"new switch"`)

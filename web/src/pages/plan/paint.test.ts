@@ -40,6 +40,8 @@ test("power stands as high as its share of the budget, or of the most a rack dra
   const read = (rack_id: number, power_watts: number, inlet_c: number) => ({ rack_id, status: "active", drift_count: 0, height_u: 1, nodes: [], observed: { power_state: "on", power_watts, inlet_c } }) as unknown as S["Device"];
   const stats = rackStats([read(1, 4000, 20), read(2, 9500, 25), read(3, 12000, 40)]);
   const of = (budgets: (number | null)[]) => budgets.map((power_budget_w, i) => ({ ...rack(i + 1, "active"), power_budget_w }) as S["Rack"]);
+  // What the PDUs of a rack measure is its power, with what its devices do not say.
+  expect(rackStats([read(1, 4000, 20), read(2, 9500, 25)], [{ ...rack(1, "active"), pdu_power_w: 4300 }, { ...rack(2, "active"), pdu_power_w: null }] as S["Rack"][]).get(1)!.watts).toBe(4300);
   const gauges = (racks: S["Rack"][]) => racks.map((r) => look("power", r, stats.get(r.id), [], scaleOf("power", racks, stats)));
   // Every rack has a budget: each against its own, golden past nine tenths of it.
   const own = gauges(of([10000, 10000, 10000]));

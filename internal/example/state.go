@@ -186,8 +186,14 @@ func (m machine) mounts(at time.Time) []mount {
 	case "switch":
 		return []mount{{"/", "/dev/sda1", "ext4", 110_000_000_000, 0.18 + 0.1*unit(m.seed, ofDisk, 1)}}
 	case "storage":
+		pool := 0.58 + 0.22*unit(m.seed, ofDisk, 2) + 0.004*day(at)
+		if m.name == fillingDisk {
+			// Half a percent a day, until somebody makes room after eight weeks.
+			const span = 56 * 86400
+			pool = 0.6 + 0.28*float64(at.Unix()%span)/span + 0.002*day(at)
+		}
 		out = append(out, mount{"/var/lib/pool", "/dev/mapper/meta-state", "ext4", 1_610_000_000_000, 0.07 + 0.05*unit(m.seed, ofDisk, 3)},
-			mount{"/srv/pool", "/dev/md0", "xfs", 390_000_000_000_000, 0.58 + 0.22*unit(m.seed, ofDisk, 2) + 0.004*day(at)})
+			mount{"/srv/pool", "/dev/md0", "xfs", 390_000_000_000_000, pool})
 	default:
 		// Scratch fills as jobs write to it and is emptied when one ends.
 		used := 0.2 + 0.45*unit(m.seed, ofDisk, 2) + 0.08*wander(m.seed, ofDisk, at, 4*time.Hour)
@@ -241,6 +247,63 @@ func (m machine) gpuWatts(i int, at time.Time) float64 {
 	return round(68+(560+60*unit(m.seed, ofGPU, int64(i)))*b, 1)
 }
 
+// What a GPU of the example may draw, and the clocks its processors run at: the highest, that at its
+// power limit, and that of a card with nothing to do.
+const gpuLimit, gpuClockMax, gpuClockBusy, gpuClockRest = 700.0, 1980.0, 1755.0, 345.0
+
+// gpuLimited is what holds a GPU's clock down: the hot one its heat, and one near its power limit
+// that.
+func (m machine) gpuLimited(i int, at time.Time) []any {
+	switch {
+	case m.name == hotGPU && i == 6:
+		return []any{"heat"}
+	case m.gpuWatts(i, at) > 0.93*gpuLimit:
+		return []any{"power"}
+	}
+	return []any{}
+}
+
+// gpuClock is the clock of a GPU's processors, in megahertz.
+func (m machine) gpuClock(i int, at time.Time) int64 {
+	if m.gpuBusy(i, at) == 0 {
+		return gpuClockRest
+	}
+	c := gpuClockBusy + 180*wander(m.seed, ofGPU+int64(500+i), at, 14*time.Minute)
+	for _, why := range m.gpuLimited(i, at) {
+		if why == "heat" {
+			// So hot that it runs at two thirds.
+			c *= 0.66
+		} else {
+			c -= 120
+		}
+	}
+	// In steps of 15, as the clocks of a card go.
+	return int64(c/15) * 15
+}
+
+// badCableRate is about how many errors the port with the bad cable counts in five minutes, while it
+// does.
+const badCableRate = 60.0
+
+// portErrors is how many errors a port has counted since the machine started, and how many of them in
+// the five minutes before at.
+func (m machine) portErrors(port string, at time.Time) (all, fresh int64) {
+	if m.name != badCable || port != "eth0" {
+		return 0, 0
+	}
+	in := func(at time.Time) int64 {
+		// Errors come while somebody works at the cables, or the cable moves in the air: not all day.
+		w := wander(m.seed, ofNet+80, at, 5*time.Hour)
+		if w < 0.72 {
+			return 0
+		}
+		return int64(badCableRate * (w - 0.72) / 0.28 * (0.5 + unit(m.seed, ofNet+81, at.Unix()/300)))
+	}
+	fresh = in(at)
+	// The count itself only has to grow with the time.
+	return 9*int64(at.Sub(m.booted(at)).Hours()) + fresh, fresh
+}
+
 // sshState is how a machine is doing as its operating system says.
 func (w *World) sshState(m machine, at time.Time) map[string]any {
 	busy := m.busy(at)
@@ -281,8 +344,10 @@ func (w *World) sshState(m machine, at time.Time) map[string]any {
 	}
 	f["storage.filesystems"] = fs
 	line := func(name string, rx, tx float64) {
+		// The errors of a bad cable are in no other port.
+		all, fresh := m.portErrors(name, at)
 		net = append(net, row{"name": name, "rx_bytes_per_sec": math.Round(rx), "tx_bytes_per_sec": math.Round(tx),
-			"rx_errors": 0, "tx_errors": 0, "rx_dropped": 0, "tx_dropped": 0})
+			"rx_errors": all, "tx_errors": 0, "rx_dropped": 0, "tx_dropped": 0, "new_errors": fresh, "new_dropped": 0})
 	}
 	if m.kind == "switch" {
 		for _, p := range w.portsOf(m) {
@@ -330,7 +395,8 @@ func (w *World) sshState(m machine, at time.Time) map[string]any {
 			}
 			g = append(g, row{"index": i, "uuid": m.gpuID(i), "name": "EX-G80 80GB", "busy_percent": math.Round(100 * b),
 				"memory_used_bytes": int64(mem * gpuMemory), "memory_total_bytes": int64(gpuMemory), "temperature_c": m.gpuTemp(i, at), "power_watts": m.gpuWatts(i, at),
-				"pcie_gen": 5, "pcie_width": width, "pcie_width_max": 16, "ecc_errors": 0})
+				"pcie_gen": 5, "pcie_width": width, "pcie_width_max": 16, "ecc_errors": 0,
+				"power_limit_watts": gpuLimit, "clock_mhz": m.gpuClock(i, at), "clock_max_mhz": int64(gpuClockMax), "limited_by": m.gpuLimited(i, at)})
 		}
 		f["gpu.state"] = g
 	}

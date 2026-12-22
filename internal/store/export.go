@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"encoding/json"
 
 	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -89,9 +91,70 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	return out, closeRows(rows)
 }
 
+// plantMetrics are the facts of PDUs, UPSes and cooling units that /metrics gives.
+var plantMetrics = []string{"pdu.power_watts", "pdu.current_amps", "ups.charge_pct", "ups.load_pct", "ups.runtime_seconds", "ups.on_battery", "ups.output_watts",
+	"cooling.supply_c", "cooling.return_c", "cooling.inlet_c", "cooling.fan_pct", "cooling.output_watts", "cooling.leak"}
+
+// PlantMetrics is a PDU, a UPS or a cooling unit as /metrics gives it: what it said the last time, by the
+// key of the fact, a yes as 1 and a no as 0. Of one that does not answer there is nothing.
+type PlantMetrics struct {
+	Name, Kind string
+	Values     map[string]float64
+	// RatedW is what a PDU can give, nil when its label is not recorded.
+	RatedW *float64
+}
+
+// AllPlantMetrics is every PDU, UPS and cooling unit for /metrics, by name.
+func (s *Store) AllPlantMetrics(ctx context.Context, q querier) ([]PlantMetrics, error) {
+	args := []any{seenSince()}
+	for _, k := range plantMetrics {
+		args = append(args, k)
+	}
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.pdu_volts, d.pdu_amps, d.pdu_phases, meter.key, meter.value FROM devices d
+		LEFT JOIN device_now n ON n.device_id = d.id AND n.snmp_ok = 1 AND n.snmp_seen_at >= ?
+		LEFT JOIN facts meter ON meter.device_id = n.device_id AND meter.observed_at >= n.snmp_seen_at AND meter.key IN (`+marks(len(plantMetrics))+`)
+		WHERE d.kind IN ('pdu', 'ups', 'cooling') ORDER BY d.name, d.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := []PlantMetrics{}
+	var last int64
+	for rows.Next() {
+		var id int64
+		var p PlantMetrics
+		var in model.DeviceInput
+		var key, value sql.NullString
+		if err := rows.Scan(&id, &p.Name, &p.Kind, &in.PDUVolts, &in.PDUAmps, &in.PDUPhases, &key, &value); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if id != last {
+			p.Values, p.RatedW = map[string]float64{}, ratedWatts(&in)
+			out, last = append(out, p), id
+		}
+		var v any
+		if !key.Valid || json.Unmarshal([]byte(value.String), &v) != nil {
+			continue
+		}
+		switch v := v.(type) {
+		case float64:
+			out[len(out)-1].Values[key.String] = v
+		case bool:
+			n := 0.0
+			if v {
+				n = 1
+			}
+			out[len(out)-1].Values[key.String] = n
+		}
+	}
+	return out, closeRows(rows)
+}
+
 // RackMetrics is a rack as /metrics gives it.
 type RackMetrics struct {
 	Site, Room, Rack string
+	// Watts is what it draws: what its PDUs measure when all of them do, or else its devices added up.
+	Watts *float64
 	// LimitW is the power it may draw, nil when nobody has said.
 	LimitW *int64
 	// Units is its height and Used how many of them are in use, counted as the rack list does.
@@ -112,6 +175,10 @@ func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, e
 	if err != nil {
 		return nil, err
 	}
+	draws, err := rackDraws(ctx, q, 0)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `SELECT r.id, s.name, m.name, r.name, r.power_budget_w, r.height_u, r.max_weight_kg
 		FROM racks r JOIN rooms m ON m.id = r.room_id JOIN sites s ON s.id = m.site_id ORDER BY s.name, m.name, r.name`)
 	if err != nil {
@@ -126,6 +193,9 @@ func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, e
 			return nil, err
 		}
 		r.Used, r.KG, r.Without = used[id], heavy[id].kg, heavy[id].without
+		if d := draws[id]; d != nil {
+			r.Watts = &d.watts
+		}
 		out = append(out, r)
 	}
 	return out, closeRows(rows)

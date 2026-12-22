@@ -63,10 +63,7 @@ spec:
               the reason for each.
         - alert: DcimsumRackOverPowerLimit
           expr: |-
-            sum by (site, room, rack) (
-              dcimsum_device_power_watts{ {{- $of -}} }
-              * on (instance, device) group_left (site, room, rack) dcimsum_device_info{ {{- $of -}} }
-            )
+            max by (site, room, rack) (dcimsum_rack_power_watts{ {{- $of -}} })
             > on (site, room, rack) max by (site, room, rack) (dcimsum_rack_power_limit_watts{ {{- $of -}} })
           for: 15m
           labels:

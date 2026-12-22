@@ -3,33 +3,39 @@
 // What kind of graph each has follows from what is measured.
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
-import { Chart, Legend, LimitNames, plotScale, usePointer, type Form, type Frame, type Limit, type Line } from "../../components/Chart";
-import { Combo, Segmented } from "../../components/Fields";
+import { bandsOf, beforeAt, Chart, Legend, LimitNames, MarkNames, plotScale, usePointer, type Band, type Before, type Form, type Frame, type Limit, type Line, type Mark } from "../../components/Chart";
+import { Counts } from "../../components/Counts";
+import { Combo } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
 import { useArrive } from "../../components/Skeleton";
-import { nameW, ScaleKey, Strip, tallOf } from "../../components/Strip";
+import { StateStrip } from "../../components/StateStrip";
+import { besideOf, nameW, ScaleKey, StateKey, Strip } from "../../components/Strip";
+import { TimeBar, useRange, type Ranged } from "../../components/TimeBar";
 import { useT } from "../../i18n";
-import { lastOf, summary } from "../../lib/chart";
-import { numberText, withUnit } from "../../lib/facts";
+import { lastOf, summary, type Values } from "../../lib/chart";
+import { faultLine, trendOf } from "../../lib/health";
+import { isOwn, lags, queryOf } from "../../lib/range";
+import { duration, kwText, numberText, withUnit } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
 import { heatOfMachine } from "../../lib/intake";
 import { heatOf, shadeOf, type Hue, type Shade, type Warmth } from "../../lib/hues";
 import { inOrder } from "../../lib/text";
 import { SkeletonSections } from "../../components/Skeleton";
-import { useGraph } from "./Now";
+import { useForecast, useRanged, useTimeline } from "./Now";
 import { useDevice, useFacts } from "./parts";
-
-const ranges = ["1", "6", "24", "168", "720", "2160", "4320"] as const;
-type Range = (typeof ranges)[number];
 
 // Every metric with a graph here, for the one question that fetches them all.
 const metrics = [
-  "cpu.busy", "cpu.iowait", "load.1m", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "disk.read", "disk.write", "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power",
-  "power.draw", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
+  "cpu.busy", "cpu.iowait", "load.1m", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "net.errors", "net.drops", "disk.read", "disk.write",
+  "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power", "gpu.clock", "gpu.limit", "power.draw", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
+] as const;
+// A UPS and a cooling unit have readings of their own and none of those, but what a card in them says.
+const plantMetrics = [
+  "ups.charge", "ups.runtime", "ups.battery", "ups.load", "ups.output", "cooling.supply", "cooling.return", "cooling.inlet", "cooling.fan", "cooling.output", "temp.sensor", "net.rx", "net.tx",
 ] as const;
 
 type Raw = S["Line"];
@@ -40,18 +46,27 @@ export function TrendsTab() {
   const { t, locale } = useT();
   const { device: d } = useDevice();
   const [params, setParams] = useSearchParams();
-  const range = (ranges.includes(params.get("h") as Range) ? params.get("h") : "24") as Range;
+  const ranged = useRange();
+  const { range, compared } = ranged;
   const asTable = params.get("as") === "table";
-  const set = (k: string, v: string | null) => {
+  const setTable = (on: boolean) => {
     const n = new URLSearchParams(params);
-    if (v === null) n.delete(k);
-    else n.set(k, v);
+    if (on) n.set("as", "table");
+    else n.delete("as");
     setParams(n, { replace: true, preventScrollReset: true });
   };
-  const q = useGraph(d.id, Number(range), metrics, true);
+  const plant = d.kind === "ups" || d.kind === "cooling";
+  const query = useMemo(() => queryOf(range), [range.hours, range.from, range.to]);
+  const q = useRanged(d.id, query, plant ? plantMetrics : metrics);
+  const timeline = useTimeline(d.id, query);
+  // The same hours a day or a week before, by what is drawn now, whose start may be the first reading.
+  const lag = compared && q.data && !q.isPlaceholderData ? lags[compared] : 0;
+  const then = useRanged(d.id, lag ? { from: new Date(q.data!.from).getTime() - lag, to: new Date(q.data!.to).getTime() - lag } : {}, plant ? plantMetrics : metrics, lag > 0);
   const facts = useFacts(d.id);
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
-  const [at, setAt] = usePointer(`${range}`);
+  const forecast = useForecast(d.id, !plant);
+  const pdu = useQuery({ queryKey: ["device", d.id, "pdu"], queryFn: () => call(api.GET("/devices/{id}/pdu", { params: { path: { id: d.id } } })), enabled: d.kind === "pdu" }).data;
+  const [at, setAt] = usePointer(ranged.key);
   const arrive = useArrive(!!q.data);
   // The GPU picked stands out in all four graphs of the section.
   const [gpu, setGpu] = useState<string | null>(null);
@@ -79,7 +94,7 @@ export function TrendsTab() {
   if (q.error && !q.data) return <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <SkeletonSections n={4} lines={6} />;
   const g = q.data;
-  if (g.lines.length === 0 && range === "4320")
+  if (g.lines.length === 0 && range.hours === "4320" && !isOwn(range))
     return (
       <div className="panel flex flex-col items-center gap-1 px-6 pt-14 pb-[59px] text-center">
         <div className="font-medium">{t("trends.empty")}</div>
@@ -106,7 +121,21 @@ export function TrendsTab() {
 
   const line = (r: Raw, tone: Line["tone"], label = t(`trends.line.${r.metric}`)): Line => ({ key: `${r.metric}/${r.label}`, label, avg: r.avg, min: r.min, max: r.max, last: r.last, tone });
   const one = (metric: string, tone: Line["tone"]) => (by.get(metric) ?? []).map((r) => line(r, tone));
-  const common = { frame, at, onAt: setAt, asTable };
+  const common = { frame, at, onAt: setAt, asTable, onSpan: ranged.onSpan, onBack: ranged.onBack };
+  // What a line was that long before, in the steps it has there.
+  const beforeOf = (metric: string, side?: string, label = "", factor = 1): Before | undefined => {
+    if (!lag || !then.data || then.isPlaceholderData) return undefined;
+    const find = (m?: string) => m && then.data!.lines.find((l) => l.metric === m && l.label === label)?.avg;
+    const main = find(metric);
+    if (!main) return undefined;
+    const scaled = (v: Values) => (factor === 1 ? v : v.map((n) => (n == null ? null : n * factor)));
+    return { frame: { from: new Date(then.data.from).getTime() + lag, step: then.data.step, count: then.data.count }, main: scaled(main), side: find(side) || undefined, label: t(`range.${compared}`) };
+  };
+  // The issues of that time, each over the graph it shows in.
+  const marksOf = (key: string): Mark[] =>
+    (timeline.data?.issues ?? [])
+      .filter((i) => trendOf(i.code) === key)
+      .map((i) => ({ key: String(i.id), from: Date.parse(i.opened_at), to: i.closed_at ? Date.parse(i.closed_at) : null, label: faultLine(t, locale, i), level: i.level }));
   const gpuLines = (metric: string) => by.get(metric) ?? [];
   const gpuName = (l: string) => t("trends.gpu_n", { n: l });
   const gpus = [...new Set(["gpu.busy", "gpu.temp"].flatMap((m) => gpuLines(m).map((l) => l.label)))].sort(inOrder);
@@ -134,18 +163,70 @@ export function TrendsTab() {
   // The fans and the temperatures stand one under the other.
   const heatNames = nameW([...[...(by.get("fan.speed") ?? []), ...(by.get("fan.duty") ?? [])].map((r) => r.label), ...heatLines.map((r) => r.label || t(`trends.line.${r.metric}`))]);
   const gpuRow = { name: (r: Raw) => gpuName(r.label), picked: oneGpu, onPick: setGpu };
+  // The most a card may do, as it says itself, for the scales of its power and its clock.
+  const cards = facts.data?.facts.find((f) => f.key === "gpu.state")?.value;
+  const mostOf = (column: string, metric: string) =>
+    Math.max(...(Array.isArray(cards) ? (cards as Record<string, unknown>[]) : []).map((c) => positive(c[column]) ?? 0), ...gpuLines(metric).flatMap((l) => l.avg.map((v) => v ?? 0)), 1);
+  const gpuMost = mostOf("power_limit_watts", "gpu.power");
+  const clockMost = mostOf("clock_max_mhz", "gpu.clock");
+  const rated = pdu?.rated_w;
+  const drawn = by.get("power.draw")?.[0];
+  const draws = drawn && (at !== null ? drawn.avg[at] : (drawn.last ?? lastOf(drawn.avg)));
+  const ofRated = rated && draws != null ? `, ${Math.round((100 * draws) / rated)}%` : "";
+  const ghz = (v: number, axis?: boolean) => numberText(locale, v / 1000) + (axis ? "" : " GHz");
+  // How fast each port is, to tell how much of that goes through it.
+  const ports = facts.data?.facts.find((f) => f.key === "net.interfaces")?.value;
+  const speeds = new Map((Array.isArray(ports) ? (ports as Record<string, unknown>[]) : []).map((x) => [String(x.name), positive(x.speed_mbps)]));
+  // The day the fullest file system is full, going on as it does.
+  const full = forecast.data?.items.find((f) => f.full_at);
+  const left = full ? Math.floor((Date.parse(full.full_at!) - Date.now()) / 86_400_000) : 0;
+  const onBattery = bandsOf(by.get("ups.battery")?.[0]?.max ?? [], (v) => v > 0);
+  const kw = (v: number, axis?: boolean, exact?: boolean) => (exact ? numberText(locale, v / 1000) : kwText(locale, v)) + (axis ? "" : " kW");
+  // How long a battery lasts is counted in minutes, so that its scale has round ones.
+  const minutes = (v: number, axis?: boolean) => (axis ? numberText(locale, v, 0) : duration(locale, Math.round(v) * 60));
+  const inMinutes = (l: Line): Line => {
+    const m = (v?: Values) => v?.map((n) => (n == null ? null : n / 60));
+    return { ...l, avg: m(l.avg)!, min: m(l.min), max: m(l.max), last: l.last == null ? l.last : l.last / 60 };
+  };
 
   // Each measure has the kind of graph that fits what it is (Chart.tsx says which): parts of one
   // whole are piled, two ways of one thing mirrored, amounts are columns, and many of a kind are
   // strips.
+  const upsLimits: Limit[] = [{ value: 100, level: "critical", label: t("trends.limit.rated", { value: "100%" }) }];
   const sections: [string, (Shown | false)[]][] = [
+    [
+      "battery",
+      [
+        by.has("ups.charge") && { node: <Graph key="charge" {...common} title={t("trends.ups_charge")} hue="room" lines={one("ups.charge", "main")} format={pct} percent bands={onBattery} marks={marksOf("battery")} before={beforeOf("ups.charge")} /> },
+        by.has("ups.runtime") && { node: <Graph key="runtime" {...common} title={t("trends.ups_runtime")} hue="room" lines={one("ups.runtime", "main").map(inMinutes)} format={minutes} from0 bands={onBattery} before={beforeOf("ups.runtime", undefined, "", 1 / 60)} /> },
+      ],
+    ],
+    [
+      "ups",
+      [
+        by.has("ups.load") && { node: <Graph key="load" {...common} title={t("trends.ups_load")} lines={one("ups.load", "main")} format={pct} percent limits={upsLimits} bands={onBattery} before={beforeOf("ups.load")} /> },
+        by.has("ups.output") && { node: <Graph key="output" {...common} title={t("trends.ups_output")} form="columns" hue="watt" lines={one("ups.output", "main")} peak={by.get("ups.output")![0]!.max} format={kw} from0 before={beforeOf("ups.output")} /> },
+      ],
+    ],
+    [
+      "cooling",
+      [
+        by.has("cooling.supply") && by.has("cooling.return") && {
+          full: true,
+          node: <Graph key="air" {...common} title={t("trends.cooling_air")} form="pair" lines={[...one("cooling.supply", "main"), ...one("cooling.return", "side")]} format={heat} before={beforeOf("cooling.supply", "cooling.return")} marks={marksOf("cooling")} />,
+        },
+        by.has("cooling.inlet") && { node: <Graph key="front" {...common} title={t("trends.cooling_inlet")} form="line" hue="heat" warmth={inletWarmth} lines={one("cooling.inlet", "main")} format={heat} limits={limitsOf("health.inlet_warning_c", "health.inlet_critical_c", "celsius")} before={beforeOf("cooling.inlet")} /> },
+        by.has("cooling.fan") && { node: <Graph key="fan" {...common} title={t("trends.cooling_fan")} hue="air" lines={one("cooling.fan", "main")} format={pct} percent before={beforeOf("cooling.fan")} /> },
+        by.has("cooling.output") && { node: <Graph key="heat" {...common} title={t("trends.cooling_output")} form="columns" hue="air" lines={one("cooling.output", "main")} peak={by.get("cooling.output")![0]!.max} format={kw} from0 before={beforeOf("cooling.output")} /> },
+      ],
+    ],
     [
       "cpu",
       [
-        by.has("cpu.busy") && { node: <Graph key="cpu" {...common} title={t("trends.cpu")} form="pile" lines={[...one("cpu.busy", "main"), ...one("cpu.iowait", "side")]} format={pct} percent /> },
+        by.has("cpu.busy") && { node: <Graph key="cpu" {...common} title={t("trends.cpu")} form="pile" before={beforeOf("cpu.busy")} lines={[...one("cpu.busy", "main"), ...one("cpu.iowait", "side")]} format={pct} percent /> },
         by.has("load.1m") && {
           node: (
-            <Graph key="load" {...common} title={t("trends.load")} lines={one("load.1m", "main")} format={(v) => numberText(locale, v, v < 1 ? 2 : 1)} from0
+            <Graph key="load" {...common} title={t("trends.load")} before={beforeOf("load.1m")} lines={one("load.1m", "main")} format={(v) => numberText(locale, v, v < 1 ? 2 : 1)} from0
               limits={typeof cores === "number" ? [{ value: cores, label: t("trends.limit.cores", { n: cores }) }] : []} />
           ),
         },
@@ -155,11 +236,12 @@ export function TrendsTab() {
       "memory",
       [
         by.has("memory.used") && {
-          node: <Graph key="memory" {...common} title={t("trends.memory")} hue="room" lines={[...one("memory.used", "main"), ...one("memory.swap", "side")]} format={pct} percent limits={limitsOf("health.memory_warning_percent", null, "percent")} />,
+          node: <Graph key="memory" {...common} title={t("trends.memory")} hue="room" before={beforeOf("memory.used")} marks={marksOf("memory")} lines={[...one("memory.used", "main"), ...one("memory.swap", "side")]} format={pct} percent limits={limitsOf("health.memory_warning_percent", null, "percent")} />,
         },
         by.has("filesystem.used") && {
           node: (
-            <Many key="fs" {...common} title={t("trends.filesystem")} hue="room" raw={by.get("filesystem.used")!} name={(r) => r.label} format={pct} percent
+            <Many key="fs" {...common} title={t("trends.filesystem")} hue="room" raw={by.get("filesystem.used")!} name={(r) => r.label} format={pct} percent beforeOf={beforeOf} marks={marksOf("filesystem")}
+              note={full && !isOwn(range) ? t(left < 1 ? "trends.full.today" : "trends.full", { mount: full.mount, n: left }) : undefined}
               limits={limitsOf("health.disk_warning_percent", "health.disk_critical_percent", "percent")} />
           ),
         },
@@ -168,8 +250,9 @@ export function TrendsTab() {
     [
       "io",
       [
-        by.has("net.rx") && { node: <Pair key="net" {...common} title={t("trends.network")} part={t("trends.part.port")} a={by.get("net.rx")!} b={by.get("net.tx") ?? []} line={line} format={net} /> },
-        by.has("disk.read") && { node: <Pair key="disk" {...common} title={t("trends.disk")} part={t("trends.part.disk")} a={by.get("disk.read")!} b={by.get("disk.write") ?? []} line={line} format={rate} binary /> },
+        by.has("net.rx") && { node: <Pair key="net" {...common} title={t("trends.network")} part={t("trends.part.port")} a={by.get("net.rx")!} b={by.get("net.tx") ?? []} line={line} format={net} speeds={speeds} beforeOf={beforeOf} /> },
+        by.has("disk.read") && { node: <Pair key="disk" {...common} title={t("trends.disk")} part={t("trends.part.disk")} a={by.get("disk.read")!} b={by.get("disk.write") ?? []} line={line} format={rate} binary beforeOf={beforeOf} /> },
+        (by.has("net.errors") || by.has("net.drops")) && { full: true, node: <PortErrors key="errors" {...common} title={t("trends.port_errors")} errors={by.get("net.errors") ?? []} drops={by.get("net.drops") ?? []} format={(v) => numberText(locale, v, 0)} /> },
       ],
     ],
     [
@@ -181,16 +264,25 @@ export function TrendsTab() {
         },
         gpuLines("gpu.memory").length > 0 && { node: <Rows key="mem" {...common} {...gpuRow} title={t("trends.gpu_memory")} raw={gpuLines("gpu.memory")} format={pct} shade={(v) => shadeOf("room", v / 100)} span={[0, 100]} /> },
         // Power adds up over the cards, as none of the others does: the pile is what they draw
-        // together.
-        gpuLines("gpu.power").length > 0 && { node: <Sum key="power" {...common} title={t("trends.gpu_power")} raw={gpuLines("gpu.power")} name={(r) => gpuName(r.label)} format={watts} picked={oneGpu} height={Math.max(176, tallOf(gpus.length))} /> },
+        // together. One card that draws less than the others is a little less of it, and a row of its own
+        // in a strip.
+        gpuLines("gpu.power").length > 0 && { node: <Sum key="power" {...common} title={t("trends.gpu_power")} raw={gpuLines("gpu.power")} name={(r) => gpuName(r.label)} format={watts} picked={oneGpu} height={besideOf(gpus.length)} />, graph: true },
+        gpuLines("gpu.power").length > 1 && { node: <Rows key="each" {...common} {...gpuRow} title={t("trends.gpu_power.each")} raw={gpuLines("gpu.power")} format={watts} shade={(v) => shadeOf("watt", v / gpuMost)} of={String(gpuMost)} span={[0, gpuMost]} /> },
+        gpuLines("gpu.clock").length > 0 && { node: <Rows key="clock" {...common} {...gpuRow} title={t("trends.gpu_clock")} raw={gpuLines("gpu.clock")} format={ghz} bare shade={(v) => shadeOf("load", v / clockMost)} of={String(clockMost)} span={[0, clockMost]} /> },
+        // What holds the clock down is a state: the worst of each step, in the colour of what it is.
+        gpuLines("gpu.limit").length > 0 && { node: <Limits key="limit" {...common} {...gpuRow} title={t("trends.gpu_limit")} raw={gpuLines("gpu.limit")} /> },
       ],
     ],
     [
       "heat",
       [
-        by.has("power.draw") && { node: <Graph key="power" {...common} title={t("trends.power")} form="columns" hue="watt" lines={one("power.draw", "main")} format={watts} from0 /> },
+        by.has("power.draw") && {
+          // What a PDU is rated for is where its breaker goes: how far its power is from there is what is asked of it.
+          node: <Graph key="power" {...common} title={t("trends.power")} form="columns" hue="watt" lines={one("power.draw", "main")} peak={by.get("power.draw")![0]!.max} before={beforeOf("power.draw")} marks={marksOf("power")} format={watts} from0
+            limits={rated ? [{ value: rated, level: "critical", always: true, label: t("trends.limit.rated", { value: withUnit(locale, rated, "watts") }) + ofRated }] : []} />,
+        },
         airLines.length > 0 && {
-          node: <Many key="air" {...common} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("health.inlet_warning_c", "health.inlet_critical_c", "celsius")} />,
+          node: <Many key="air" {...common} beforeOf={beforeOf} marks={marksOf("inlet")} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("health.inlet_warning_c", "health.inlet_critical_c", "celsius")} />,
         },
         by.has("fan.speed") && { node: <Rows key="fan" {...common} title={t("trends.fan")} raw={by.get("fan.speed")!} name={(r) => r.label} format={rpm} bare names={heatNames} shade={(v) => shadeOf("air", v / fanMost)} span={[0, fanMost]} /> },
         // Given as a share of its most by some BMCs, which is no speed.
@@ -198,7 +290,7 @@ export function TrendsTab() {
         // One sensor is a line of its own: a strip tells many apart, and of one it was a bar of a
         // single blue.
         heatLines.length === 1 && {
-          node: <Many key="temp" {...common} title={t("trends.temperature")} form="line" hue="heat" warmth={warmthOf(heatLines[0]!)} raw={heatLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} />,
+          node: <Many key="temp" {...common} beforeOf={beforeOf} title={t("trends.temperature")} form="line" hue="heat" warmth={warmthOf(heatLines[0]!)} raw={heatLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} />,
         },
         heatLines.length > 1 && {
           full: true,
@@ -214,34 +306,48 @@ export function TrendsTab() {
   return (
     <div className={arrive}>
       {/* What all the graphs under it show, in one row. */}
-      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2" aria-label={t("trends.range")}>
-        <Segmented<Range> value={range} options={ranges.map((r) => ({ value: r, label: t(`trends.${r}`) }))} onChange={(v) => set("h", v === "24" ? null : v)} />
-        <div className="ml-auto flex items-center gap-2">
-          <button className="btn btn-sm" onClick={() => set("as", asTable ? null : "table")}>
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <TimeBar ranged={ranged} compare />
+        <div className="flex items-center gap-2 sm:ml-auto">
+          <button className="btn btn-sm" onClick={() => setTable(!asTable)}>
             {t(asTable ? "trends.chart" : "trends.table")}
           </button>
-          <button className="btn btn-sm" disabled={!any} onClick={() => download(`${d.name}-${range}h.csv`, csvOf(g))}>
+          <button className="btn btn-sm" disabled={!any} onClick={() => download(`${d.name}-${isOwn(range) ? new Date(range.from).toISOString().slice(0, 16).replace(":", "") : `${range.hours}h`}.csv`, csvOf(g))}>
             <Download size={14} /> {t("trends.csv")}
           </button>
         </div>
       </div>
       <div className={`panel ${q.isPlaceholderData ? "opacity-70 transition-opacity" : ""}`}>
+        {timeline.data && timeline.data.ways.length > 0 && !asTable && (
+          <section id="trend-state" className="scroll-mt-16 px-5 pt-[13px] pb-5">
+            <StateStrip timeline={timeline.data} at={at} onAt={setAt} onSpan={ranged.onSpan} onBack={ranged.onBack} names={heatNames} />
+          </section>
+        )}
         {!any && <p className="px-5 py-10 text-center text-ink-2">{t("trends.none")}</p>}
         {sections
           .filter(([, list]) => list.length > 0)
           .map(([key, list]) => (
             <section key={key} id={`trend-${key}`} className="scroll-mt-16 border-t border-line first:border-t-0">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-4">
+              {/* As high with the choice of a GPU in it as without: the names of the sections stand as far
+                  under their lines in all of them. */}
+              <div className="flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-[13px]">
                 <h2>{t(`trends.section.${key}`)}</h2>
                 {key === "gpu" && gpus.length > 1 && !asTable && <GpuPicker gpus={gpus} value={oneGpu} name={gpuName} onPick={setGpu} faults={d.issues} />}
+                {/* The shaded time is in the graphs of both sections of a UPS: named once over each. */}
+                {(key === "battery" || key === "ups") && onBattery.length > 0 && !asTable && (
+                  <span className="flex items-center gap-2 text-ink-3">
+                    <span aria-hidden="true" className="h-2.5 w-3.5 flex-none bg-[var(--warn-dot)] opacity-40" />
+                    {t("trends.on_battery")}
+                  </span>
+                )}
               </div>
               {/* A graph alone in its row takes the whole of it: there is no hole beside it. A
                   graph and its head are two rows of this grid, so that beside a head of two lines
                   the plots still stand at one height. */}
-              <div className="grid gap-x-10 px-5 pt-2 pb-5 lg:grid-cols-2">
-                {paired(list as Shown[]).map(({ node, full }, i) => (
-                  <div key={i} className={`row-span-2 mt-3 grid min-w-0 grid-rows-subgrid gap-y-2 ${full ? "lg:col-span-2" : ""}`}>
-                    {node}
+              <div className="grid gap-x-10 px-5 pb-5 lg:grid-cols-2">
+                {paired(list as Shown[]).map(({ node, full, beside }, i) => (
+                  <div key={i} className={`row-span-2 mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-2 ${full ? "lg:col-span-2" : ""}`}>
+                    <Beside value={!!beside}>{node}</Beside>
                   </div>
                 ))}
               </div>
@@ -252,8 +358,10 @@ export function TrendsTab() {
   );
 }
 
-// Shown is a graph of a section; full takes the whole width.
-type Shown = { node: ReactNode; full?: boolean };
+// Shown is a graph of a section; full takes the whole width. graph is one that stands among strips, and
+// beside a strip with one next to it: the two are then of one height, and begin and end at one line.
+type Shown = { node: ReactNode; full?: boolean; graph?: boolean; beside?: boolean };
+const Beside = createContext(false);
 
 // paired lets a graph with none beside it take the whole row.
 function paired(list: Shown[]): Shown[] {
@@ -263,25 +371,32 @@ function paired(list: Shown[]): Shown[] {
     if (g.full) {
       if (half) half.full = true;
       half = null;
-    } else half = half ? null : g;
+    } else if (half) {
+      if (g.graph && !half.graph) half.beside = true;
+      if (half.graph && !g.graph) g.beside = true;
+      half = null;
+    } else half = g;
   }
   if (half) half.full = true;
   return out;
 }
 
-type Common = { form?: Form; hue?: Hue; warmth?: Warmth; title: string; frame: Frame; at: number | null; onAt: (i: number | null) => void; asTable: boolean; format: (v: number, axis?: boolean, exact?: boolean) => string; from0?: boolean; binary?: boolean; percent?: boolean; limits?: Limit[]; height?: number };
+type Common = Pick<Ranged, "onSpan" | "onBack"> & { before?: Before; marks?: Mark[]; bands?: Band[]; peak?: Values; form?: Form; hue?: Hue; warmth?: Warmth; title: string; frame: Frame; at: number | null; onAt: (i: number | null) => void; asTable: boolean; format: (v: number, axis?: boolean, exact?: boolean) => string; from0?: boolean; binary?: boolean; percent?: boolean; limits?: Limit[]; height?: number };
 
 // Graph is one graph with its name and, beside it, what its lines say at the pointer or now.
-function Graph({ title, lines, extra, names = true, asTable, ...p }: Common & { lines: Line[]; extra?: ReactNode; names?: boolean }) {
+function Graph({ title, lines, extra, names = true, limitNames = true, asTable, ...p }: Common & { lines: Line[]; extra?: ReactNode; names?: boolean; limitNames?: boolean }) {
   const { t } = useT();
   const any = lines.some((l) => l.avg.some((v) => v !== null));
   return (
     <>
       <div className="flex min-h-7 flex-wrap content-start items-center gap-x-5 gap-y-1">
         <h3 className="flex h-7 items-center font-semibold">{title}</h3>
-        {names && any && !asTable && <Legend lines={lines} at={p.at} format={(v) => p.format(v)} form={p.form} hue={p.hue} />}
+        {names && any && !asTable && <Legend lines={lines} at={p.at} format={(v) => p.format(v)} form={p.form} hue={p.hue} before={p.before} frame={p.frame} />}
         {extra}
-        {any && !asTable && p.limits && p.limits.length > 0 && <LimitNames limits={p.limits} within={plotScale({ lines, ...p })} />}
+        {/* How far apart the two are is what a pair is read by. */}
+        {any && !asTable && p.form === "pair" && <Apart lines={lines} at={p.at} format={(v) => p.format(v)} />}
+        {limitNames && any && !asTable && p.limits && p.limits.length > 0 && <LimitNames limits={p.limits} within={plotScale({ lines, ...p })} />}
+        {any && !asTable && p.marks && <MarkNames marks={p.marks} />}
       </div>
       {!any ? (
         <p className="text-ink-3">{t("trends.none")}</p>
@@ -294,8 +409,80 @@ function Graph({ title, lines, extra, names = true, asTable, ...p }: Common & { 
   );
 }
 
+// Apart is how far the two lines of a pair are from each other, at the pointer or now.
+function Apart({ lines, at, format }: { lines: Line[]; at: number | null; format: (v: number) => string }) {
+  const { t } = useT();
+  const [a, b] = lines.map((l) => (at !== null ? l.avg[at] : (l.last ?? lastOf(l.avg))));
+  if (a == null || b == null) return null;
+  return (
+    <span className="flex items-center gap-2">
+      <span className="text-ink-3">{t("trends.apart")}</span>
+      <span className="font-medium tabular-nums">{format(b - a)}</span>
+    </span>
+  );
+}
+
+// Limits is what held the clock of each GPU down: a row for each, the worst of every step.
+function Limits({ title, raw, name, picked, onPick, asTable, frame, at, onAt, onSpan, onBack }: Omit<Common, "format"> & { raw: Raw[]; name: (r: Raw) => string; picked?: string; onPick?: (label: string) => void }) {
+  const { t } = useT();
+  const rows = useMemo(() => raw.map((r) => ({ key: r.label, label: name(r), values: r.max, last: r.last })), [raw]);
+  const word = (v: number) => t(`trends.gpu_limit.${["none", "power", "heat", "hardware"][Math.round(v)] ?? "none"}`);
+  return (
+    <>
+      <div className="flex min-h-7 flex-wrap content-start items-center gap-x-5 gap-y-1">
+        <h3 className="flex h-7 items-center font-semibold">{title}</h3>
+        {!asTable && <StateKey items={[1, 2, 3].map((v) => ({ css: heldBy(v).css, label: word(v) }))} />}
+      </div>
+      {asTable ? (
+        <Stats lines={raw.map((r) => ({ key: r.label, label: name(r), avg: r.avg, min: r.min, max: r.max, last: r.last, tone: "many" as const }))} format={word} bare />
+      ) : (
+        <Strip title={title} frame={frame} rows={rows} solid shade={heldBy} format={word} at={at} onAt={onAt} onSpan={onSpan} onBack={onBack} picked={picked} onPick={onPick} />
+      )}
+    </>
+  );
+}
+
+// heldBy is the colour of what holds a clock down: nothing is quiet, its power limit the colour of
+// power, heat that of trouble, and a brake from outside that of a warning.
+const heldBy = (v: number): Shade => [{ key: "s0", css: "var(--load-lo)" }, { key: "s1", css: "var(--watt)" }, { key: "s2", css: "var(--bad-dot)" }, { key: "s3", css: "var(--warn-dot)" }][Math.round(v)] ?? { key: "s0", css: "var(--load-lo)" };
+
+// PortErrors is how many errors the ports counted in each step: when they came, which the count since
+// the machine started does not say. The port with the most is picked, as one bad cable is what it is.
+function PortErrors({ title, errors, drops, format, asTable, frame, at, onAt, onSpan, onBack }: Common & { errors: Raw[]; drops: Raw[] }) {
+  const { t } = useT();
+  const [own, setOwn] = useState<string | null>(null);
+  const all = (l?: Raw) => (l?.sum ?? []).reduce<number>((a, v) => a + (v ?? 0), 0);
+  const names = [...new Set([...errors, ...drops].map((r) => r.label))].sort(inOrder);
+  const of = (list: Raw[], name: string) => list.find((r) => r.label === name);
+  const worst = names.reduce((a, b) => (all(of(errors, b)) * 1e6 + all(of(drops, b)) > all(of(errors, a)) * 1e6 + all(of(drops, a)) ? b : a), names[0]!);
+  const main = own !== null && names.includes(own) ? own : worst;
+  const parts = [
+    { key: "errors", label: t("trends.line.net.errors"), values: of(errors, main)?.sum ?? [], colour: "var(--bad-dot)" },
+    { key: "drops", label: t("trends.line.net.drops"), values: of(drops, main)?.sum ?? [], colour: "var(--ink-3)" },
+  ].filter((x) => x.values.length > 0);
+  return (
+    <>
+      <div className="flex min-h-7 flex-wrap content-start items-center gap-x-5 gap-y-1">
+        <h3 className="flex h-7 items-center font-semibold">{title}</h3>
+        <Counts.Names parts={parts} at={at} format={format} />
+        <span className="ml-auto flex items-center gap-2">
+          <span className="text-ink-3">{t("trends.part.port")}</span>
+          {names.length > 1 ? (
+            <span className="w-[150px]">
+              <Combo value={main} onChange={setOwn} options={names.map((n) => ({ value: n, label: <span className="mono">{n}</span>, text: n, hint: format(all(of(errors, n)) + all(of(drops, n))) }))} />
+            </span>
+          ) : (
+            <span className="mono">{main}</span>
+          )}
+        </span>
+      </div>
+      {!asTable && <Counts title={title} parts={parts} height={120} frame={frame} at={at} onAt={onAt} onSpan={onSpan} onBack={onBack} />}
+    </>
+  );
+}
+
 // Rows is a graph of many of a kind: a strip for each, with the key of its colours in the head.
-function Rows({ title, raw, name, shade, of, span, picked, onPick, bare, names, asTable, limits, format, frame, at, onAt }: Common & {
+function Rows({ title, raw, name, shade, of, span, picked, onPick, bare, names, asTable, limits, format, frame, at, onAt, onSpan, onBack }: Common & {
   raw: Raw[];
   name: (r: Raw) => string;
   // shade is the colour of a value of a row, or with none of the key.
@@ -312,6 +499,7 @@ function Rows({ title, raw, name, shade, of, span, picked, onPick, bare, names, 
 }) {
   const { t } = useT();
   const rows = useMemo(() => raw.map((r) => ({ key: onPick ? r.label : `${r.metric}/${r.label}`, label: name(r), values: r.avg, last: r.last, raw: r })), [raw]);
+  const beside = useContext(Beside);
   const any = raw.some((l) => l.avg.some((v) => v !== null));
   return (
     <>
@@ -325,7 +513,7 @@ function Rows({ title, raw, name, shade, of, span, picked, onPick, bare, names, 
       ) : asTable ? (
         <Stats lines={raw.map((r) => ({ key: `${r.metric}/${r.label}`, label: name(r), avg: r.avg, min: r.min, max: r.max, last: r.last, tone: "many" }))} format={(v) => format(v)} />
       ) : (
-        <Strip title={title} frame={frame} rows={rows} shade={(v, r) => shade(v, (r as (typeof rows)[number]).raw)} of={of} format={(v) => format(v, bare)} at={at} onAt={onAt} picked={picked} onPick={onPick} names={names} />
+        <Strip title={title} frame={frame} rows={rows} shade={(v, r) => shade(v, (r as (typeof rows)[number]).raw)} of={of} format={(v) => format(v, bare)} at={at} onAt={onAt} onSpan={onSpan} onBack={onBack} picked={picked} onPick={onPick} names={names} tall={beside ? besideOf(rows.length) : undefined} />
       )}
     </>
   );
@@ -363,8 +551,9 @@ function Sum({ raw, name, picked, ...p }: Common & { raw: Raw[]; name: (r: Raw) 
   );
 }
 
-// Stats are a graph's lines as numbers.
-function Stats({ lines, format }: { lines: Line[]; format: (v: number) => string }) {
+// Stats are a graph's lines as numbers. bare is for states, of which only the last and the worst say
+// anything.
+function Stats({ lines, format, bare }: { lines: Line[]; format: (v: number) => string; bare?: boolean }) {
   const { t } = useT();
   return (
     <div className="-mx-2.5 max-h-[320px] overflow-auto">
@@ -387,7 +576,7 @@ function Stats({ lines, format }: { lines: Line[]; format: (v: number) => string
               <tr key={l.key}>
                 {/* The name takes two lines on a phone if it must: the numbers then stay in the pane. */}
                 <td className="max-sm:py-1.5 max-sm:whitespace-normal">{l.label}</td>
-                {[last, s?.avg, s?.min, s?.max].map((v, i) => (
+                {[last, bare ? null : s?.avg, bare ? null : s?.min, s?.max].map((v, i) => (
                   <td key={i} className="num tabular-nums">
                     {v == null ? "-" : format(v)}
                   </td>
@@ -409,25 +598,48 @@ const LETTERS = 44;
 // Many is a graph of one line for each part, for what changes slowly and runs towards a limit: the
 // one picked stands out, the others are the crowd it is in. Until one is picked it is the highest,
 // as that is the one a person looks for.
-function Many({ raw, name, ...p }: Common & { raw: Raw[]; name: (r: Raw) => string }) {
+function Many({ raw, name, beforeOf, note, ...p }: Common & { raw: Raw[]; name: (r: Raw) => string; beforeOf: (metric: string, side: string | undefined, label: string) => Before | undefined; note?: string }) {
   const [own, setOwn] = useState<string | null>(null);
   const top = raw.reduce<Raw | null>((a, r) => ((r.last ?? -Infinity) > (a?.last ?? -Infinity) ? r : a), null);
   const main = raw.find((r) => r.label === own) ?? top ?? raw[0]!;
   const lines: Line[] = raw.map((r) => ({ key: r.label, label: name(r), avg: r.avg, min: r.min, max: r.max, last: r.last, tone: r === main ? "main" : "many" }));
+  const before = beforeOf(main.metric, undefined, main.label);
+  const said = before && !p.asTable && <Was before={before} frame={p.frame} line={main} at={p.at} format={(v) => p.format(v)} />;
   return (
     <Graph
       {...p}
+      before={before}
       lines={lines}
       names={false}
       extra={
         // A table has every part in a row of its own: there is nothing to pick.
-        p.asTable ? null : raw.length > 1 ? (
-          <Picker raw={raw} main={main.label} keyOf={(r) => r.label} name={name} onPick={setOwn} format={p.format} at={p.at} others={<Others lines={lines} at={p.at} format={(v) => p.format(v)} />} />
-        ) : (
-          <Legend lines={lines} at={p.at} format={(v) => p.format(v)} />
+        p.asTable ? null : (
+          <>
+            {raw.length > 1 ? (
+              <Picker raw={raw} main={main.label} keyOf={(r) => r.label} name={name} onPick={setOwn} format={p.format} at={p.at} others={<Others lines={lines} at={p.at} format={(v) => p.format(v)} />} />
+            ) : (
+              <Legend lines={lines} at={p.at} format={(v) => p.format(v)} />
+            )}
+            {said}
+            {note && <span className="text-ink-2">{note}</span>}
+          </>
         )
       }
     />
+  );
+}
+
+// Was is what the picked line was a day or a week before, beside its name where the legend has no room.
+function Was({ before, frame, line, at, format }: { before: Before; frame: Frame; line: Raw; at: number | null; format: (v: number) => string }) {
+  let i = at;
+  if (i === null) for (i = line.avg.length - 1; i > 0 && line.avg[i] == null; ) i--;
+  const v = beforeAt(before.frame, before.main, frame.from + (i + 0.5) * frame.step);
+  return (
+    <span className="flex items-center gap-2 whitespace-nowrap">
+      <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />
+      <span className="text-ink-3">{before.label}</span>
+      <span className="text-ink-2 tabular-nums">{v == null ? "-" : format(v)}</span>
+    </span>
   );
 }
 
@@ -443,7 +655,8 @@ function Others({ lines, at, format }: { lines: Line[]; at: number | null; forma
 // GpuPicker picks the GPU that stands out in the section's graphs; one with a fault has its light.
 function GpuPicker({ gpus, value, name, onPick, faults }: { gpus: string[]; value: string; name: (l: string) => string; onPick: (l: string) => void; faults: S["DeviceIssue"][] }) {
   return (
-    <span className="flex flex-wrap gap-1" role="radiogroup">
+    // On a phone they are a line of their own, and the first word of it stands under the name.
+    <span className="flex flex-wrap gap-1 max-sm:-ml-2" role="radiogroup">
       {gpus.map((g) => {
         const fault = faults.find((i) => i.subject === `GPU ${g}`);
         return (
@@ -471,9 +684,9 @@ function Picker({ raw, main, keyOf, name, onPick, format, at, others }: { raw: R
   const letters = raw.reduce((n, r) => n + name(r).length + (lastOf(r.avg) === null ? 1 : format(lastOf(r.avg)!).length) + 3, 0);
   if (letters > LETTERS) {
     return (
-      <span className="flex min-w-0 items-center gap-3">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
         <span className="w-[170px]">
-          <Combo value={main} onChange={onPick} options={raw.map((r) => ({ value: keyOf(r), label: name(r), text: name(r), hint: now(r) }))} />
+          <Combo className="h-7" value={main} onChange={onPick} options={raw.map((r) => ({ value: keyOf(r), label: name(r), text: name(r), hint: now(r) }))} />
         </span>
         {chosen && <span className="font-medium tabular-nums">{now(chosen)}</span>}
         {others}
@@ -481,7 +694,7 @@ function Picker({ raw, main, keyOf, name, onPick, format, at, others }: { raw: R
     );
   }
   return (
-    <span className="flex flex-wrap gap-x-1 gap-y-1" role="radiogroup">
+    <span className="flex flex-wrap gap-x-1 gap-y-1 max-sm:-ml-2" role="radiogroup">
       {raw.map((r) => {
         const on = keyOf(r) === main;
         return (
@@ -504,7 +717,9 @@ function Picker({ raw, main, keyOf, name, onPick, format, at, others }: { raw: R
 
 // Pair is a graph of two ways of one part (in and out of a port): the part is picked from a list,
 // the busiest to begin with.
-function Pair({ a, b, part, line, ...p }: Common & { a: Raw[]; b: Raw[]; part: string; line: (r: Raw, tone: Line["tone"]) => Line }) {
+function Pair({ a, b, part, line, speeds, beforeOf, ...p }: Common & { a: Raw[]; b: Raw[]; part: string; line: (r: Raw, tone: Line["tone"]) => Line; speeds?: Map<string, number | undefined>; beforeOf: (metric: string, side: string | undefined, label: string) => Before | undefined }) {
+  const { t, locale } = useT();
+  const share = (v: number) => (v > 0 && v < 1 ? "<1%" : `${Math.round(v)}%`);
   const [own, setOwn] = useState<string | null>(null);
   const other = (l: string) => b.find((r) => r.label === l);
   // Over the whole time shown, not at this moment: a port resting now may be the one that works.
@@ -516,20 +731,33 @@ function Pair({ a, b, part, line, ...p }: Common & { a: Raw[]; b: Raw[]; part: s
   const main = a.find((r) => r.label === own) ?? top;
   const second = other(main.label);
   const lines = [line(main, "main"), ...(second ? [line(second, "side")] : [])];
+  // How much of what the port can carry goes through it, of the way that carries more: in bytes, as the
+  // readings are, of its megabits.
+  const speed = speeds?.get(main.label);
+  const most = speed ? (speed * 1e6) / 8 : 0;
+  const now = [main, second].map((r) => (r ? ((p.at !== null ? r.avg[p.at] : (r.last ?? lastOf(r.avg))) ?? null) : null)).filter((v): v is number => v !== null);
+  const limits: Limit[] = most ? [{ value: most, label: now.length ? t("trends.of_speed", { share: share((100 * Math.max(...now)) / most), speed: withUnit(locale, speed!, "mbps") }) : withUnit(locale, speed!, "mbps") }] : [];
+  const before = beforeOf(main.metric, second?.metric, main.label);
   return (
     <Graph
       {...p}
       form="mirror"
       lines={lines}
+      limits={limits}
+      limitNames={false}
+      before={before}
       extra={
-        a.length > 1 && (
-          <span className="ml-auto flex items-center gap-2">
-            <span className="text-ink-3">{part}</span>
-            <span className="w-[150px]">
-              <Combo value={main.label} onChange={setOwn} options={a.map((r) => ({ value: r.label, label: <span className="mono">{r.label}</span>, text: r.label, hint: p.format(work(r)) }))} />
+        <>
+          {/* Before the field of the port, which stands at the end of the row. */}
+          {!p.asTable && limits.length > 0 && <LimitNames limits={limits} within={plotScale({ lines, limits, form: "mirror", binary: p.binary, before })} />}
+          {a.length > 1 && (
+            // As wide as the name in it and without a word before it, which is said to a reader of the
+            // screen: with both the field went to a line of its own, half of it empty.
+            <span className="ml-auto max-w-[170px]">
+              <Combo className="h-7 w-auto max-w-full" label={part} value={main.label} onChange={setOwn} options={a.map((r) => ({ value: r.label, label: <span className="mono">{r.label}</span>, text: r.label, hint: p.format(work(r)) }))} />
             </span>
-          </span>
-        )
+          )}
+        </>
       }
     />
   );

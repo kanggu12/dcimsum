@@ -50,6 +50,12 @@ describe("time axis", () => {
     const from = Date.UTC(2026, 0, 5, 1);
     expect(timeTicks(from, from + 24 * H + H / 12, 2, () => 0)).toHaveLength(2);
   });
+  it("has each day once on an axis of days, however wide it is", () => {
+    const from = Date.UTC(2026, 11, 16, 5);
+    const said = timeTicks(from, from + 7 * 24 * H, 20, () => 0).map((v) => tickText(v, 7 * 24 * H, "ko", "UTC"));
+    expect(said).toHaveLength(7);
+    expect(new Set(said).size).toBe(7);
+  });
   it("keeps to the clock over its change", () => {
     // Berlin goes from +2 to +1 on 2026-10-25 at 01:00 UTC.
     const from = Date.UTC(2026, 9, 24, 12);

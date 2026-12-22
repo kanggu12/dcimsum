@@ -49,6 +49,9 @@ func TestRackCommands(t *testing.T) {
 	if out := ok("rack-metrics", "--room", "Hall A"); !strings.Contains(out, "HIGHEST") {
 		t.Errorf("%s", out)
 	}
+	if out := ok("rack-metrics", "A01", "--measure", "power"); !strings.Contains(out, "DEVICE") {
+		t.Errorf("each device of a rack: %s", out)
+	}
 	if out := ok("rack-metrics", "--measure", "power", "--csv"); !strings.Contains(out, "time,room,rack,watts") {
 		t.Errorf("%.300s", out)
 	}

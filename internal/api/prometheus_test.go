@@ -48,6 +48,19 @@ func TestMetricsForPrometheus(t *testing.T) {
 	run("ssh", "ok", "", map[string]any{"load.avg_1m": 2.5, "cpu.busy_percent": 31.0})
 	dev = int64(a.do("POST", "/devices", map[string]any{"name": "leaf-1", "kind": "switch", "host_ip": "192.0.2.3", "snmp_enabled": true}).want(t, 201).body["id"].(float64))
 	run("snmp", "ok", "", map[string]any{"uptime.seconds": 5})
+	// A UPS that runs on its battery, a cooling unit, and a PDU that measures what a rack draws.
+	for name, facts := range map[string]map[string]any{
+		"ups-1":  {"ups.charge_pct": 91.0, "ups.load_pct": 42.0, "ups.on_battery": true, "ups.runtime_seconds": 1500.0},
+		"crah-1": {"cooling.supply_c": 18.5, "cooling.return_c": 29.0, "cooling.fan_pct": 65.0, "cooling.leak": false},
+		"pdu-1":  {"pdu.power_watts": 903.5, "pdu.current_amps": 4.1},
+	} {
+		in := map[string]any{"name": name, "kind": map[string]string{"ups-1": "ups", "crah-1": "cooling", "pdu-1": "pdu"}[name], "host_ip": map[string]string{"ups-1": "192.0.2.4", "crah-1": "192.0.2.5", "pdu-1": "192.0.2.6"}[name], "snmp_enabled": true}
+		if name == "pdu-1" {
+			in["pdu_volts"], in["pdu_amps"], in["rack_id"] = 230, 32, 1
+		}
+		dev = int64(a.do("POST", "/devices", in).want(t, 201).body["id"].(float64))
+		run("snmp", "ok", "", facts)
+	}
 	dev = id
 	// A room and a rack of the same names in another site, this rack with limits. Two
 	// devices of half depth share a unit, one on each face, and a third takes two units.
@@ -105,10 +118,13 @@ func TestMetricsForPrometheus(t *testing.T) {
 		`dcimsum_rack_power_limit_watts{site="Annex",room="Hall \"A\"",rack="A01"} 6000`,
 		`dcimsum_rack_units{site="Annex",room="Hall \"A\"",rack="A01"} 24`, `dcimsum_rack_units_used{site="Annex",room="Hall \"A\"",rack="A01"} 3`,
 		`dcimsum_rack_weight_limit_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 900.5`, `dcimsum_rack_weight_kilograms{site="Annex",room="Hall \"A\"",rack="A01"} 21.5`,
-		`dcimsum_rack_devices_without_weight{site="Annex",room="Hall \"A\"",rack="A01"} 1`, `dcimsum_rack_devices_without_weight{site="Main",room="Hall \"A\"",rack="A01"} 1`,
+		`dcimsum_rack_devices_without_weight{site="Annex",room="Hall \"A\"",rack="A01"} 1`, `dcimsum_rack_devices_without_weight{site="Main",room="Hall \"A\"",rack="A01"} 2`,
 		`dcimsum_device_health{device="node-1"} 1`, `dcimsum_device_health{device="never-read"} -1`, `dcimsum_device_issues{device="node-1"} 1`,
 		`dcimsum_device_power_watts{device="node-1"} 412.5`, `dcimsum_device_inlet_temperature_celsius{device="node-1"} 34`,
 		`dcimsum_device_cpu_usage_ratio{device="node-1"} 0.31`, `dcimsum_device_load1{device="node-1"} 2.5`,
+		`dcimsum_ups_battery_charge_ratio{device="ups-1"} 0.91`, `dcimsum_ups_load_ratio{device="ups-1"} 0.42`, `dcimsum_ups_on_battery{device="ups-1"} 1`, `dcimsum_ups_battery_runtime_seconds{device="ups-1"} 1500`,
+		`dcimsum_cooling_supply_temperature_celsius{device="crah-1"} 18.5`, `dcimsum_cooling_return_temperature_celsius{device="crah-1"} 29`, `dcimsum_cooling_fan_ratio{device="crah-1"} 0.65`, `dcimsum_cooling_leak{device="crah-1"} 0`,
+		`dcimsum_pdu_power_watts{device="pdu-1"} 903.5`, `dcimsum_pdu_rated_watts{device="pdu-1"} 7360`, `dcimsum_rack_power_watts{site="Main",room="Hall \"A\"",rack="A01"} 903.5`,
 		`dcimsum_issues{code="inlet",level="warning"} 1`, `dcimsum_jobs{state="queued"} 0`, `dcimsum_alerts_waiting 0`, `dcimsum_build_info{version="test"} 1`,
 		`dcimsum_database_info{kind="` + string(e.st.Kind()) + `",version="` + e.st.ServerVersion() + `"} 1`,
 	} {

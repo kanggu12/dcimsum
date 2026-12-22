@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // deviceTools look at devices and change their records.
@@ -26,8 +25,14 @@ func deviceTools() []*tool {
 			"Two to eight devices beside each other: the lines of their records and of what collection saw in which they are not alike, with what is not like the others marked. Parts are held against each other by their place, such as the slot of a memory module. Serials, addresses and readings that move all the time never count as a difference.",
 			reads, viewer, compareDevices),
 		define("get_metrics", "Readings over time",
-			"Readings over time of a device (CPU, memory, disks, network, GPUs, power, temperatures, fans), or the power and the hottest inlet of a rack, a room or everything. Without metrics, a device's answer has the last, average, lowest and highest of each; with them, the points too.",
+			"Readings over time of a device (CPU, memory, disks, network, GPUs, power, temperatures, fans; what a UPS and a cooling unit say), or the power and the hottest inlet of a rack, a room or everything, or of each device of a rack. Without metrics, a device's answer has the last, average, lowest and highest of each; with them, the points too.",
 			reads, viewer, getMetrics),
+		define("get_timeline", "How a device answered",
+			"How a device answered over time by each way it is read (SSH, its BMC, SNMP): how much of the time, and the times it failed, failed now and then, or was off; with the issues it had in that time.",
+			reads, viewer, getTimeline),
+		define("get_forecast", "When its disks are full",
+			"When the file systems of a device are full, filling up as they did over the last seven days, the first in front. One that goes up and down, or was read for less than two days, has no day.",
+			reads, viewer, getForecast),
 		define("add_devices", "Add devices",
 			"Adds devices to the record, all of them or none. With a model that others are recorded with, the height, depth and kind left out are theirs.",
 			0, operator, addDevices),
@@ -343,11 +348,10 @@ func runRows(runs []run) []runRow {
 
 type metricsInput struct {
 	Scope
-	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, power.draw, temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty."`
-	Hours   float64  `json:"hours,omitempty" minimum:"0" maximum:"87600" default:"24" doc:"The last so many hours."`
-	From    string   `json:"from,omitempty" doc:"The start instead of hours, as 2026-12-01T18:00:00Z, 2026-12-01 or 7d."`
-	To      string   `json:"to,omitempty" doc:"The end; now when left out."`
-	Points  int      `json:"points,omitempty" minimum:"1" maximum:"500" default:"48" doc:"How many points a line has at most; the readings between are averaged."`
+	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, net.errors, net.drops, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, gpu.clock, gpu.limit (what holds the clock down), power.draw, temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty; of a UPS ups.charge, ups.runtime, ups.battery, ups.load, ups.output; of a cooling unit cooling.supply, cooling.return, cooling.inlet, cooling.fan, cooling.output."`
+	Each    string   `json:"each_device,omitempty" enum:"inlet,power" doc:"With a rack: this of each of its devices, instead of the rack as one."`
+	Span
+	Points int `json:"points,omitempty" minimum:"1" maximum:"500" default:"48" doc:"How many points a line has at most; the readings between are averaged."`
 }
 
 func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
@@ -358,6 +362,9 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 	if device > 0 && rack+room > 0 {
 		return nil, wrong("device", "Give a device, a rack or a room, not two of them.")
 	}
+	if in.Each != "" && rack == 0 {
+		return nil, wrong("each_device", "Name the rack whose devices it is of.")
+	}
 	if device == 0 && len(in.Metrics) > 0 {
 		return nil, wrong("metrics", "The metrics are a device's. A rack, a room or everything has its power and its hottest inlet.")
 	}
@@ -365,28 +372,22 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 		in.Points = 48
 	}
 	q := url.Values{}
-	if in.Hours > 0 {
-		q.Set("hours", strconv.FormatFloat(in.Hours, 'f', -1, 64))
-	}
-	for name, text := range map[string]string{"from": in.From, "to": in.To} {
-		if text == "" {
-			continue
-		}
-		t, err := moment(name, text, time.Now(), false)
-		if err != nil {
-			return nil, err
-		}
-		q.Set(name, num(t.UnixMilli()))
+	if err := in.into(q); err != nil {
+		return nil, err
 	}
 	// A line of the answer. The first point covers the step from "from" on.
 	type line struct {
-		Metric string     `json:"metric"`
-		Part   string     `json:"part"`
-		Unit   string     `json:"unit"`
-		Last   *float64   `json:"last"`
-		Avg    *float64   `json:"avg"`
-		Min    *float64   `json:"min"`
-		Max    *float64   `json:"max"`
+		Metric string   `json:"metric"`
+		Part   string   `json:"part"`
+		Unit   string   `json:"unit"`
+		Last   *float64 `json:"last"`
+		Avg    *float64 `json:"avg"`
+		Min    *float64 `json:"min"`
+		Max    *float64 `json:"max"`
+		// Count is how many there were in all, of what is counted, and States the words of a state,
+		// whose numbers are places in them.
+		Count  *float64   `json:"count,omitempty"`
+		States []string   `json:"states,omitempty"`
 		Points []*float64 `json:"points"`
 	}
 	type span struct {
@@ -403,6 +404,31 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 		}
 		return l
 	}
+	if in.Each != "" {
+		q.Set("measure", in.Each)
+		var g struct {
+			span
+			Devices []struct {
+				Name   string     `json:"name"`
+				Values []*float64 `json:"values"`
+				Last   *float64   `json:"last"`
+			} `json:"devices"`
+		}
+		if err := c.get(ctx, byID("/racks", rack, "/graph"), q, &g); err != nil {
+			return nil, err
+		}
+		joined := (max(g.Count, 1) + in.Points - 1) / in.Points
+		metric, unit := "temp.inlet", "celsius"
+		if in.Each == "power" {
+			metric, unit = "power.draw", "watts"
+		}
+		lines := []line{}
+		for _, d := range g.Devices {
+			s := summary(d.Values, d.Values, d.Values)
+			lines = append(lines, line{Metric: metric, Part: d.Name, Unit: unit, Last: rounded(d.Last), Avg: s[0], Min: s[1], Max: s[2], Points: joinPoints(d.Values, joined)})
+		}
+		return answer(g.span, lines, joined), nil
+	}
 	if device == 0 {
 		for name, id := range map[string]int64{"rack": rack, "room": room} {
 			if id > 0 {
@@ -411,13 +437,16 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 		}
 		var g struct {
 			span
-			Watts  []*float64 `json:"watts"`
-			InletC []*float64 `json:"inlet_c"`
+			Watts   []*float64 `json:"watts"`
+			Peak    []*float64 `json:"peak"`
+			Metered []int      `json:"metered"`
+			InletC  []*float64 `json:"inlet_c"`
 		}
 		if err := c.get(ctx, "/graph", q, &g); err != nil {
 			return nil, err
 		}
-		power, inlet := summary(g.Watts, g.Watts, g.Watts), summary(g.InletC, g.InletC, g.InletC)
+		// The highest is that of one moment where it is known, and not of an hour's average.
+		power, inlet := summary(g.Watts, g.Watts, slices.Concat(g.Watts, g.Peak)), summary(g.InletC, g.InletC, g.InletC)
 		joined := (max(g.Count, 1) + in.Points - 1) / in.Points
 		return answer(g.span, []line{
 			{Metric: "power.draw", Unit: "watts", Last: last(g.Watts), Avg: power[0], Min: power[1], Max: power[2], Points: joinPoints(g.Watts, joined)},
@@ -436,6 +465,7 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 			Avg    []*float64 `json:"avg"`
 			Min    []*float64 `json:"min"`
 			Max    []*float64 `json:"max"`
+			Sum    []*float64 `json:"sum"`
 		} `json:"lines"`
 	}
 	if err := c.get(ctx, byID("/devices", device, "/graph"), q, &g); err != nil {
@@ -443,16 +473,17 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 	}
 	var known struct {
 		Items []struct {
-			Key  string `json:"key"`
-			Unit string `json:"unit"`
+			Key    string   `json:"key"`
+			Unit   string   `json:"unit"`
+			States []string `json:"states"`
 		} `json:"items"`
 	}
 	if err := c.get(ctx, "/metrics", nil, &known); err != nil {
 		return nil, err
 	}
-	unit := map[string]string{}
+	unit, states := map[string]string{}, map[string][]string{}
 	for _, m := range known.Items {
-		unit[m.Key] = m.Unit
+		unit[m.Key], states[m.Key] = m.Unit, m.States
 	}
 	joined := 0
 	if len(in.Metrics) > 0 {
@@ -461,9 +492,40 @@ func getMetrics(ctx context.Context, c *call, in *metricsInput) (any, error) {
 	lines := []line{}
 	for _, l := range g.Lines {
 		s := summary(l.Avg, l.Min, l.Max)
-		n := line{Metric: l.Metric, Part: l.Label, Unit: unit[l.Metric], Last: rounded(l.Last), Avg: s[0], Min: s[1], Max: s[2]}
-		if joined > 0 {
-			n.Points = joinPoints(l.Avg, joined)
+		n := line{Metric: l.Metric, Part: l.Label, Unit: unit[l.Metric], Last: rounded(l.Last), Avg: s[0], Min: s[1], Max: s[2], States: states[l.Metric]}
+		points := l.Avg
+		switch {
+		case l.Sum != nil:
+			// An average of counts says nothing: how many there were does.
+			n.Last, n.Avg, n.Min, n.Max, n.Count = nil, nil, nil, summary(nil, nil, l.Sum)[2], new(float64)
+			for _, v := range l.Sum {
+				if v != nil {
+					*n.Count += *v
+				}
+			}
+			points = nil
+			if joined > 0 {
+				for part := range slices.Chunk(l.Sum, max(joined, 1)) {
+					sum := 0.0
+					for _, v := range part {
+						if v != nil {
+							sum += *v
+						}
+					}
+					n.Points = append(n.Points, &sum)
+				}
+			}
+		case n.States != nil:
+			// The worst of a time is what it was, and halfway between two states is neither.
+			n.Avg, points = nil, nil
+			if joined > 0 {
+				for part := range slices.Chunk(l.Max, max(joined, 1)) {
+					n.Points = append(n.Points, summary(nil, nil, part)[2])
+				}
+			}
+		}
+		if joined > 0 && points != nil {
+			n.Points = joinPoints(points, joined)
 		}
 		lines = append(lines, n)
 	}

@@ -134,6 +134,11 @@ Each of these times is a setting, and [what they come to](running.md#what-the-da
 tables are not split into partitions, nor the data over several databases: a day of 20,000 servers is deleted in seconds
 beside the ones who write, and one database has room for them.
 
+The power and the air of racks, rooms and everything are added up from the hours of their devices once each hour is
+over, and kept as long. After an update the hours that were there before are added up a day at a time, the newest first,
+and until that is done a graph adds up the rest by itself: it is slower then, and never another. What was drawn in a
+rack stays in the graph of that rack when a device moves on or is deleted.
+
 ## Trust and secrets
 
 - **Passwords and keys of devices** are sealed with AES-256-GCM, each bound to its own row. They go in through the API

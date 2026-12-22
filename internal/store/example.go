@@ -83,8 +83,11 @@ func (s *Store) ExampleItems(ctx context.Context, q querier) ([]ExampleItem, err
 	return out, closeRows(rows)
 }
 
-// ClearExampleItems forgets the record, once the example is gone.
+// ClearExampleItems forgets the record, once the example is gone, and the power its machines never drew.
 func (s *Store) ClearExampleItems(ctx context.Context, tx *sql.Tx) error {
+	if err := s.forgetPlaces(ctx, tx); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, "DELETE FROM example_items")
 	return err
 }

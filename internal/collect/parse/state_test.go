@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -67,6 +68,13 @@ func TestRatesOverARestart(t *testing.T) {
 	if r := collect.Rates(a, b); r != nil {
 		t.Fatalf("rates over a restart: %v", r)
 	}
+	// What was counted anew is told apart from the count, both ways of a port as one; a counter that
+	// went back counted nothing anew.
+	x := &collect.Counters{Uptime: 100, Net: map[string]collect.NetCount{"eno1": {RxErrors: 5, TxErrors: 1, RxDropped: 9}}}
+	y := &collect.Counters{Uptime: 400, Net: map[string]collect.NetCount{"eno1": {RxErrors: 12, TxErrors: 3, RxDropped: 2}}}
+	if p := collect.Rates(x, y)["net.traffic"].([]any)[0].(map[string]any); p["new_errors"] != int64(9) || p["new_dropped"] != int64(0) || p["rx_errors"] != int64(12) {
+		t.Errorf("errors counted anew: %v", p)
+	}
 	// A port that was taken out and put in counts from zero: nothing is known of it, rather than a
 	// negative, a flood or a quiet that was not there.
 	a = &collect.Counters{Uptime: 100, Net: map[string]collect.NetCount{"eno1": {RxBytes: 1 << 40}, "eno2": {RxBytes: 1000}}}
@@ -111,6 +119,39 @@ unused devices: <none>
 	md := rows(t, res, "storage.arrays")
 	if len(md) != 3 || md[0]["state"] != "ok" || md[1]["state"] != "rebuilding" || md[1]["rebuild_percent"] != 12.6 || md[1]["disks_working"] != int64(3) || md[2]["state"] != "inactive" {
 		t.Errorf("arrays %v", md)
+	}
+}
+
+// The clocks and what holds them down, as nvidia-smi writes them: under the older name of the column
+// and the newer, for a card that says nothing of them, and without them from a driver that has none.
+func TestGPUClocks(t *testing.T) {
+	const head = "index, uuid, name, utilization.gpu [%], memory.used [MiB], memory.total [MiB], temperature.gpu, power.draw [W], pcie.link.gen.current, pcie.link.width.current, pcie.link.width.max, ecc.errors.uncorrected.volatile.total, power.limit [W]"
+	line := func(more string) string {
+		return "0, GPU-00000000-0000-0000-0000-000000000001, NVIDIA H100 80GB HBM3, 97, 70000, 81559, 63, 612.34, 5, 16, 16, 0, 700.00" + more + "\n"
+	}
+	for _, c := range []struct {
+		name, out string
+		clock     int64
+		by        []any
+	}{
+		{"its power limit", head + ", clocks.current.sm [MHz], clocks.max.sm [MHz], clocks_throttle_reasons.active\n" + line(", 1755, 1980, 0x0000000000000004"), 1755, []any{"power"}},
+		{"the new name, too hot", head + ", clocks.current.sm [MHz], clocks.max.sm [MHz], clocks_event_reasons.active\n" + line(", 1200, 1980, 0x0000000000000048"), 1200, []any{"heat"}},
+		{"a brake and its limit", head + ", clocks.current.sm [MHz], clocks.max.sm [MHz], clocks_event_reasons.active\n" + line(", 990, 1980, 0x0000000000000084"), 990, []any{"power", "hardware"}},
+		{"halved, and it does not say why", head + ", clocks.current.sm [MHz], clocks.max.sm [MHz], clocks_throttle_reasons.active\n" + line(", 990, 1980, 0x0000000000000008"), 990, []any{"hardware"}},
+		{"at rest", head + ", clocks.current.sm [MHz], clocks.max.sm [MHz], clocks_throttle_reasons.active\n" + line(", 345, 1980, 0x0000000000000001"), 345, []any{}},
+		{"does not say", head + ", clocks.current.sm [MHz], clocks.max.sm [MHz], clocks_throttle_reasons.active\n" + line(", [N/A], [N/A], [Not Supported]"), 0, []any{}},
+		{"a driver without them", head + "\n" + line(""), 0, []any{}},
+	} {
+		res := Parse(build("root", true, sec{"nvidia-state", "0", c.out}))
+		checkContract(t, c.name, res)
+		g := rows(t, res, "gpu.state")
+		if len(g) != 1 || g[0]["clock_mhz"] != c.clock || g[0]["power_limit_watts"] != 700.0 {
+			t.Errorf("%s: %v", c.name, g)
+			continue
+		}
+		if by, _ := g[0]["limited_by"].([]any); !slices.Equal(by, c.by) {
+			t.Errorf("%s: held back by %v, want %v", c.name, g[0]["limited_by"], c.by)
+		}
 	}
 }
 

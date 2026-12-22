@@ -7,6 +7,8 @@ import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
+import { usePointer } from "../components/Chart";
+import { Counts } from "../components/Counts";
 import { Combo, Segmented, Toggle, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
@@ -15,10 +17,12 @@ import { NothingYet } from "../components/NothingYet";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
+import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
-import { ago, formatTime, useT } from "../i18n";
+import { ago, formatNumber, formatTime, useT } from "../i18n";
 import { duration } from "../lib/facts";
 import { codes, faultLine, faultName, issuePath, rackCodes } from "../lib/health";
+import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
 import { pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
 
@@ -63,7 +67,21 @@ export default function Issues({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
 
-  const query = { q: q || undefined, state, level: level || undefined, code: code || undefined, room: room || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
+  // A time keeps the issues that began or ended in it, as last night; none is all there are.
+  const timed = params.has("h") || params.has("from");
+  const range: Range | null = timed ? readRange(params) : null;
+  const setRange = (r: Range | null) => {
+    const next = r ? writeRange(params, r, "") : new URLSearchParams(params);
+    if (!r) for (const k of ["h", "from", "to"]) next.delete(k);
+    next.delete("offset");
+    // What went on in a time is looked at whole: in the list of what is open it is most often nothing.
+    if (r && !timed && !next.has("state")) next.set("state", "all");
+    setParams(next, { replace: !r || r.from === undefined });
+  };
+  // Asked for by the minute, so that the same question is the same one while the page is drawn again.
+  const minute = Math.floor(Date.now() / 60_000) * 60_000;
+  const from = range ? Math.round(ends(range, minute)[0]) : undefined;
+  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, room: room || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
   const list = useQuery({
     queryKey: ["issues", query],
     queryFn: () => call(api.GET("/issues", { params: { query } })),
@@ -78,7 +96,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
-  const filtered = !!(q || level || code || room || unseen || state !== "open");
+  const filtered = !!(q || level || code || room || unseen || timed || state !== "open");
   // With nothing found wrong, whether anything was looked at.
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: !!list.data && items.length === 0 && !filtered });
 
@@ -145,11 +163,16 @@ export default function Issues({ me }: { me: S["Me"] }) {
             <Combo value={room} onChange={(v) => update({ room: v })} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.data!.items.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, true, t("views.gone"))} />
           </div>
         )}
+        <div className={`min-w-0 flex-[1_1_140px] ${range?.from ? "sm:flex-[1_1_230px]" : "sm:flex-[1_1_150px]"}`}>
+          <TimeFilter range={range} onChange={setRange} />
+        </div>
         <span className="flex basis-full flex-wrap items-center gap-x-5 gap-y-2 sm:basis-auto">
           <Segmented<State> value={state} onChange={(v) => update({ state: v === "open" ? null : v })} options={(["open", "closed", "all"] as const).map((v) => ({ value: v, label: t(`issues.state.${v}`) }))} />
           <Toggle checked={unseen} onChange={(v) => update({ acked: v ? "no" : null })} label={t("issues.ack.only_unseen")} />
         </span>
       </div>
+
+      {(ended || timed) && <Began range={range ?? { hours: "168" }} timed={timed} filter={{ q: q || undefined, state, level: level || undefined, code: code || undefined, room: room || undefined, acked: unseen ? "no" : undefined }} onRange={(r) => setRange(r)} />}
 
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
@@ -287,6 +310,38 @@ export default function Issues({ me }: { me: S["Me"] }) {
       {quiet && <QuietSheet operator={operator} onClose={() => setQuiet(false)} />}
       {asking && <AckDialog ids={chosen.map((i) => i.id)} what={t("issues.selected", { n: chosen.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}
     </>
+  );
+}
+
+// Began is when the issues of the list began, over it: the hours in which many did are seen at once, and
+// dragged out they are what is listed. Of the same as the list is, and of the last week where no time is
+// chosen.
+function Began({ range, timed, filter, onRange }: { range: Range; timed: boolean; filter: { q?: string; state: State; level?: "critical" | "warning"; code?: string; room?: number; acked?: "no" }; onRange: (r: Range) => void }) {
+  const { t, locale } = useT();
+  const minute = Math.floor(Date.now() / 60_000) * 60_000;
+  const [from, to] = ends(range, minute);
+  const [at, setAt] = usePointer(`${from} ${to}`);
+  const query = { from: Math.round(from), to: Math.round(to), ...filter };
+  const g = useQuery({ queryKey: ["issues", "graph", query], queryFn: () => call(api.GET("/issues/graph", { params: { query } })), placeholderData: keepPreviousData }).data;
+  if (!g) return null;
+  const parts = [
+    { key: "critical", label: t("health.critical"), values: g.critical, colour: "var(--bad-dot)" },
+    { key: "warning", label: t("health.warning"), values: g.warning, colour: "var(--warn-dot)" },
+  ];
+  const all = [...g.critical, ...g.warning].reduce((a, b) => a + b, 0);
+  if (!all) return null;
+  return (
+    <section className="panel mb-3 px-5 pt-[15px] pb-5">
+      <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
+        {/* On one line of writing, as they are of two sizes. */}
+        <span className="flex items-baseline gap-x-4">
+          <h2>{t("issues.began")}</h2>
+          {!timed && <span className="text-ink-3">{t("range.7d")}</span>}
+        </span>
+        <Counts.Names parts={parts} at={at} format={(v) => formatNumber(locale, v)} />
+      </div>
+      <Counts title={t("issues.began")} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={104} at={at} onAt={setAt} onSpan={(a, b) => onRange(zoomed(range, a, b))} onStep={(a, b) => onRange(zoomed(range, a, b))} />
+    </section>
   );
 }
 
