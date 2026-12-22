@@ -61,6 +61,12 @@ func TestTools(t *testing.T) {
 		"bmc_address": "192.0.2.230", "tags": []string{"lab"}}}}, `"gpu-new"`)
 	do("update_devices", obj{"devices": []string{"gpu-new"}, "serial": "EX-9", "weight_kg": 30.5, "description": "spare", "tags_add": []string{"spare"}}, `"gpu-new"`)
 	do("get_device", obj{"device": "gpu-new"}, `"EX-9"`, `"spare"`, `"lab"`, `30.5`)
+	// The pairs of a patch panel, which a cable is followed through; another kind has none.
+	do("add_devices", obj{"items": []obj{{"name": "panel-new", "kind": "patch_panel", "panel_ports": 24}}}, `"panel-new"`)
+	do("get_device", obj{"device": "panel-new"}, `"panel_ports":24`)
+	do("update_devices", obj{"devices": []string{"panel-new"}, "panel_ports": 48}, `"panel-new"`)
+	do("update_devices", obj{"devices": []string{"panel-new"}, "kind": "other"}, `"panel-new"`)
+	do("delete_devices", obj{"devices": []string{"panel-new"}})
 	do("update_devices", obj{"devices": []string{"gpu-new", "cn-new1"}, "status": "staged", "tags_add": []string{"batch"}, "role": "Compute"}, `"staged"`)
 	free := do("find_free_space", obj{"height_u": 2, "room": "Hall A"}, `"rack"`)
 	do("find_free_space", obj{"height_u": 1, "shallow": true, "face": "rear"})

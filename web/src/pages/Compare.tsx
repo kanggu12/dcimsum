@@ -287,6 +287,9 @@ type T = (key: string, vars?: Vars) => string;
 function label(key: string, t: T): string {
   const field = key.startsWith("record.") ? key.slice("record.".length) : "";
   if (!field) return factLabel(t, key);
+  // What says how long it is looked after has the words of its own section.
+  const life = { bought_on: "bought", warranty_ends: "warranty", support_contract: "contract", support_number: "contract_number" }[field];
+  if (life) return t(`life.${life}`);
   const named = { height_u: "height", weight_kg: "weight", collect_interval_min: "interval" }[field] ?? field;
   return t(`device.${named}`);
 }

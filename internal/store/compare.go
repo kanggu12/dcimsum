@@ -80,7 +80,8 @@ func recordOf(d *model.Device) map[string]any {
 		"access_path": d.AccessPathName, "bmc_protocol": d.BMCProtocol, "bmc_access_path": d.BMCAccessPathName,
 		"snmp_enabled": d.SNMPEnabled, "collect_enabled": d.CollectEnabled, "description": d.Description,
 	}
-	for key, v := range map[string]*string{"host_ip": d.HostIP, "bmc_address": d.BMCAddress} {
+	r["support_contract"], r["support_number"] = d.SupportContract, d.SupportNumber
+	for key, v := range map[string]*string{"host_ip": d.HostIP, "bmc_address": d.BMCAddress, "bought_on": d.BoughtOn, "warranty_ends": d.WarrantyEnds} {
 		if v != nil {
 			r[key] = *v
 		}
@@ -88,7 +89,7 @@ func recordOf(d *model.Device) map[string]any {
 	if d.WeightKG != nil {
 		r["weight_kg"] = *d.WeightKG
 	}
-	numbers := map[string]*int64{"collect_interval_min": d.CollectIntervalMin}
+	numbers := map[string]*int64{"collect_interval_min": d.CollectIntervalMin, "panel_ports": d.PanelPorts}
 	// What a PDU gives has a value on every device, and means something on a PDU alone.
 	if d.Kind == "pdu" {
 		numbers["pdu_volts"], numbers["pdu_amps"], numbers["pdu_phases"], numbers["pdu_outlets"] = d.PDUVolts, d.PDUAmps, &d.PDUPhases, d.PDUOutlets

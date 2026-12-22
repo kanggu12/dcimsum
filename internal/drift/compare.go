@@ -62,7 +62,8 @@ var CompareRecord = []struct {
 	{"kind", false}, {"status", false}, {"role", false}, {"manufacturer", false}, {"model", false}, {"serial", true}, {"asset_tag", true},
 	{"hostname", true}, {"height_u", false}, {"weight_kg", false}, {"tags", false}, {"host_ip", true}, {"access_path", false}, {"bmc_address", true},
 	{"bmc_protocol", false}, {"bmc_access_path", false}, {"snmp_enabled", false}, {"collect_enabled", false}, {"collect_interval_min", false},
-	{"pdu_volts", false}, {"pdu_amps", false}, {"pdu_phases", false}, {"pdu_outlets", false}, {"description", true},
+	{"pdu_volts", false}, {"pdu_amps", false}, {"pdu_phases", false}, {"pdu_outlets", false}, {"panel_ports", false},
+	{"bought_on", false}, {"warranty_ends", false}, {"support_contract", false}, {"support_number", true}, {"description", true},
 }
 
 // compareGroups is the order of the groups, that of the hardware tab with what runs on the machine

@@ -542,6 +542,7 @@ type DeviceFields struct {
 	PDUAmps      *int64   `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
 	PDUPhases    *int64   `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
 	PDUOutlets   *int64   `json:"pdu_outlets,omitempty" minimum:"1" doc:"For a PDU."`
+	PanelPorts   *int64   `json:"panel_ports,omitempty" minimum:"0" maximum:"512" doc:"For a patch panel: how many of its front ports are wired to the rear port of the same number, F1 to R1; 0 for none on record."`
 	// When it was bought, its warranty and its support contract (life.go).
 	LifeFields
 }
@@ -577,6 +578,12 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 		record["weight_kg"] = *f.WeightKG
 		if *f.WeightKG == 0 {
 			record["weight_kg"] = nil
+		}
+	}
+	if f.PanelPorts != nil {
+		record["panel_ports"] = *f.PanelPorts
+		if *f.PanelPorts == 0 {
+			record["panel_ports"] = nil
 		}
 	}
 	f.LifeFields.put(record, false)
@@ -743,6 +750,10 @@ func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, e
 	slices.Sort(alone)
 	if len(alone) > 0 && len(devs) > 1 {
 		return nil, wrong("devices", and(alone)+" can be changed on one device at a time.")
+	}
+	// Only a patch panel has paired ports: one that becomes another kind has none, as on the page.
+	if in.Kind != nil && *in.Kind != "patch_panel" && in.PanelPorts == nil {
+		set["panel_ports"] = nil
 	}
 	if len(alone) == 0 {
 		// The bulk edit has 0 for none, where the record has null.

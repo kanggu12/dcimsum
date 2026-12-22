@@ -522,7 +522,8 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 		n := model.DeviceInput{Name: c.Name, Kind: d.Kind, RoleID: d.RoleID, Status: "planned", RackID: &rack, PositionU: d.PositionU,
 			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay, WeightKG: d.WeightKG, SSHPort: d.SSHPort,
 			BMCProtocol: d.BMCProtocol, BMCTLS: d.BMCTLS, RecordedManufacturer: d.RecordedManufacturer, RecordedModel: d.RecordedModel,
-			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets}
+			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets,
+			PanelPairs: d.PanelPairs}
 		// Two devices the first rack holds in one place on purpose are in one place in the copy.
 		did, err := s.CreateDevice(ctx, tx, &n, true)
 		if err != nil {
