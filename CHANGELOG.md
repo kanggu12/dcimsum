@@ -5,6 +5,69 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.4.0] - 2026-12-22
+
+Quicker with large installations, new servers planned many at a time, a search that finds cables and circuits, a guide
+for the first days, and some seventy faults fixed that turned up when 0.3.0 was walked through from end to end.
+
+### Added
+
+- Work orders plan several new servers in one go, their names and units counting on. A cable can go to a server that the
+  same work order puts in, and a move to another rack shows the cables of its device and plans the steps that disconnect
+  and connect them.
+- The search finds cables by their label, power circuits and panels, work orders by their title and devices, and spare
+  parts, also as `GET /search` and with MCP's `search`.
+- Circuits of a panel are added several at a time, on the page, with `--count` and through the API, and a PDU is made
+  and plugged into its circuit without leaving the Power page.
+- A spreadsheet can leave out the rows that cannot be taken in and take the rest. It reads units written as 14-15 or
+  U14~15, and says which columns are not taken.
+- Where a spare part went and when is shown with the part and on the device it went into (`GET /spares/moves`).
+- Labels for the devices that a work order puts in, or that are selected in the device list.
+- What a check of the rack found stands on the page of the device.
+- A page for a patch panel: its pairs from the first day on, and no fields for collecting from it.
+- Documents: [the first days](https://github.com/kanggu12/dcimsum/blob/v0.4.0/docs/guide.md), [how to prepare machines
+  and what a failed collection means](https://github.com/kanggu12/dcimsum/blob/v0.4.0/docs/collection.md), and the guide
+  to installing in four parts.
+
+### Changed
+
+- **Work orders** are in the bar of every page, and what was **Jobs** there is **Job history** in the menu Manage.
+- A device that a work order puts in is active unless something else is picked. It was planned, and was then not
+  collected from and missing from the power it draws.
+- A power cable into a power supply that has failed counts as giving no power: in what a failure takes down, in the
+  devices that are not redundant, and in the load of the PDU.
+- A cable written without its kind is a power cable when an end is in an outlet of a PDU or a UPS.
+- The Power page folds the panels of a large installation, says "-" where nothing was read instead of 0 kW, and has a
+  heading over what happens if a part fails.
+- The job history names what an order was and which device it was for.
+- `dcimsum device` prints the value of each fact last.
+- With 20,000 servers and 80,000 cables: a file with all of it is taken in within 35 seconds and took 108, the Power
+  page opens in 0.1 seconds and took 1.4, and what a device's page asks about its power takes 11 ms and took 630.
+  `scripts/scale.sh` measures it.
+
+### Fixed
+
+- A work order lost its time when the maintenance window it was planned in was canceled or cleaned up after 90 days.
+- Someone who chose to keep their own change of a work order or a step put back the old values of everything another
+  person had changed, also of one that had been called off.
+- A fault of a cooling unit or a UPS that stands on the floor, a leak among them, was of no room: a channel for that
+  room was not told, a maintenance window of the room did not cover it, and `/metrics` gave it no room.
+- What a person was about to mark changed under their thumb when someone else marked it, in a check of a rack and in the
+  steps of a work order. A double tap on Done marked two steps, and the sheet for a difference could not be saved after
+  a conflict.
+- The only step of a work order, taken back, left it done and out of the list.
+- A PDU or a UPS made another kind stayed in its circuit and on the plan, and the file of such an installation was
+  refused by a new one.
+- A copied rack had patch panels without their pairs.
+- Every look of an admin at the overview worked out in a write what removing the example would do: four seconds with
+  PostgreSQL, in which nothing was stored.
+- The forms of the power chain left out a number with a decimal point or below 0 without a word, and so did the commands
+  for spare parts and weights with one below 0.
+- A power order through PDU outlets that nothing can switch was taken and then failed.
+- A place for a rack in a room of a kilometer took 6 GB of memory.
+- What an openDCIM or a NetBox carries over with a change is told in the language of the page.
+- Lists of checks and work orders on the command line stopped at 500 and 1,000.
+
 ## [0.3.0] - 2026-12-22
 
 The power from the UPS to each plug, cooling units and leaks, patch panels and labels, warranties and spare parts, work
@@ -143,7 +206,7 @@ Consoles in the browser, the state of the clusters the machines work in, photos,
 - The power dialog says how many people are signed in before a machine is shut down or restarted.
 - Viewers can select devices in the list of a rack, to compare them.
 - nginx in front of dcimsum needs a `map` block and two more lines to pass consoles on: see [behind a reverse
-  proxy](https://github.com/kanggu12/dcimsum/blob/v0.2.0/docs/install.md#behind-a-reverse-proxy).
+  proxy](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#behind-a-reverse-proxy).
 - What the server says of a problem stands folded under the page's own words, which are in the page's language.
 - Every secret field has a button that shows what was typed.
 - A link at the top of every page skips the menus for the keyboard.
