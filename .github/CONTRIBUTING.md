@@ -145,8 +145,9 @@ A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens wi
 `make badges`, which puts the release into the README's badge and install commands, the lab's guide and the chart,
 a commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
 `.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
-install script and the container image, signs a record of where each file was built, and then installs the release on
-x64 and on arm64 as people would. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
+install script, the container image and the Helm chart, signs a record of where each was built, and then installs the
+release on x64 and on arm64 as people would. Where the registry fails on the chart alone, `gh workflow run chart.yml -f
+version=vX.Y.Z` publishes it. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
 versioning](https://semver.org/).
 
 ## Style

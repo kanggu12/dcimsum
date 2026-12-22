@@ -1,0 +1,97 @@
+name: chart
+
+# The Helm chart of a release into the GitHub container registry, with its signed record. The
+# release workflow calls this once the image is out, so that nobody gets a chart whose image is not
+# there yet. It is apart from the job that publishes the files and the image: where the registry
+# fails on the chart, this alone is run again, by hand if it must be, and nothing that is out
+# already is built or published a second time.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: release whose chart to publish, as v1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  chart:
+    name: the Helm chart into the registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+      # For the signed record: a token to sign it with, and the right to store it with the
+      # repository's attestations.
+      id-token: write
+      attestations: write
+    steps:
+      - name: the version is that of a release, whose chart is not out yet
+        env:
+          V: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$V" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "give the release as v1.2.3"; exit 1; }
+          gh release view "$V" --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName
+          # One that is out with its record stays as it is: people have it by its digest.
+          if gh attestation verify "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts/dcimsum:${V#v}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "the chart of $V is out already"
+            exit 1
+          fi
+      # The chart as the release's tag has it, also when this is started by hand from main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          # One of the versions scripts/chart.sh checks the chart with.
+          version: v4.3.3
+          checksum-policy: required
+      - name: pack
+        env:
+          V: ${{ inputs.version }}
+        run: helm package deploy/helm/dcimsum --version "${V#v}" --app-version "${V#v}" --destination build/chart
+      # The registry can say "not found" of a chart it took a moment before, when helm comes to give
+      # it its version (the release of 0.3.0). The same file pushed again has the same digest.
+      - name: push
+        id: chart
+        env:
+          V: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          pushed=
+          for wait in 5 10 20 40 0; do
+            if helm push "build/chart/dcimsum-${V#v}.tgz" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts" >build/chart/push.txt 2>&1; then
+              pushed=yes
+              break
+            fi
+            cat build/chart/push.txt
+            sleep "$wait"
+          done
+          test -n "$pushed"
+          cat build/chart/push.txt
+          digest=$(sed -n 's/^Digest: //p' build/chart/push.txt)
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "helm push named no digest"; exit 1; }
+          echo "digest=$digest" >>"$GITHUB_OUTPUT"
+      # The attestation signs in to the registry with the login docker keeps.
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # `gh attestation verify oci://ghcr.io/kanggu12/charts/dcimsum:X.Y.Z --repo kanggu12/dcimsum`.
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository_owner }}/charts/dcimsum
+          subject-digest: ${{ steps.chart.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
