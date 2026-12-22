@@ -116,7 +116,7 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],
       [d.nodes_unmatched, "overview.nodes_unmatched", "/clusters?state=unmatched"],
-      // Spare parts with fewer than the fewest to keep: to order before one is needed.
+      // Spare parts with fewer than the minimum to keep: to order before one is needed.
       [d.spares_low, "overview.spares_low", "/spares?low=1"],
       // Not a fault, a choice: grey, last, so that a device left off is not forgotten.
       [d.collect_off, "overview.collect_off", "/devices?collect_off=1"],

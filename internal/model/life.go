@@ -54,7 +54,7 @@ type SpareInput struct {
 	// Quantity is set when the part is first counted, and when a count finds another number;
 	// what is taken out and put in goes through takeSpare and putSpare.
 	Quantity    int64  `db:"quantity" json:"quantity" minimum:"0" maximum:"1000000" doc:"How many there are."`
-	Minimum     int64  `db:"minimum" json:"minimum,omitempty" minimum:"0" maximum:"1000000" doc:"The fewest to keep; 0 for no fewest."`
+	Minimum     int64  `db:"minimum" json:"minimum,omitempty" minimum:"0" maximum:"1000000" doc:"The minimum to keep; 0 for none."`
 	Location    string `db:"location" json:"location,omitempty" maxLength:"200" doc:"Where in the room they are kept: a shelf, a cabinet, a box."`
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
 }
@@ -65,8 +65,8 @@ type Spare struct {
 	SpareInput
 	RoomName string `db:"-" json:"room_name"`
 	SiteName string `db:"-" json:"site_name"`
-	// Low is fewer than the fewest to keep.
-	Low bool `db:"-" json:"low" doc:"There are fewer than the fewest to keep."`
+	// Low is fewer than the minimum to keep.
+	Low bool `db:"-" json:"low" doc:"There are fewer than the minimum to keep."`
 }
 
 // Warranties are when the warranties of the devices end, by month, for planning what to renew.

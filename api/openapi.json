@@ -3806,7 +3806,7 @@
         "additionalProperties": false,
         "properties": {
           "cords": {
-            "description": "Its power cords, in the order of its ports.",
+            "description": "Its power cables, in the order of its ports.",
             "items": {
               "$ref": "#/components/schemas/PowerCord"
             },
@@ -11666,7 +11666,7 @@
             "type": "array"
           },
           "one_source": {
-            "description": "Devices with two power cords or more that all come through one source, panel, circuit or PDU.",
+            "description": "Devices with two power cables or more that all come through one source, panel, circuit or PDU.",
             "format": "int64",
             "type": "integer"
           },
@@ -11988,7 +11988,7 @@
         "additionalProperties": false,
         "properties": {
           "cords": {
-            "description": "How many power cords it has.",
+            "description": "How many power cables it has.",
             "format": "int64",
             "type": "integer"
           },
@@ -12049,7 +12049,7 @@
         "additionalProperties": false,
         "properties": {
           "dark": {
-            "description": "Devices whose cords all come through it, which go dark.",
+            "description": "Devices whose power cables all come through it, which go dark.",
             "items": {
               "$ref": "#/components/schemas/PowerDevice"
             },
@@ -12092,7 +12092,7 @@
         "additionalProperties": false,
         "properties": {
           "devices": {
-            "description": "How many devices it feeds, with one cord or more.",
+            "description": "How many devices it feeds, with one power cable or more.",
             "format": "int64",
             "type": "integer"
           },
@@ -16027,7 +16027,7 @@
             "type": "string"
           },
           "low": {
-            "description": "There are fewer than the fewest to keep.",
+            "description": "There are fewer than the minimum to keep.",
             "type": "boolean"
           },
           "manufacturer": {
@@ -16035,7 +16035,7 @@
             "type": "string"
           },
           "minimum": {
-            "description": "The fewest to keep; 0 for no fewest.",
+            "description": "The minimum to keep; 0 for none.",
             "format": "int64",
             "maximum": 1000000,
             "minimum": 0,
@@ -16111,7 +16111,7 @@
             "type": "string"
           },
           "minimum": {
-            "description": "The fewest to keep; 0 for no fewest.",
+            "description": "The minimum to keep; 0 for none.",
             "format": "int64",
             "maximum": 1000000,
             "minimum": 0,

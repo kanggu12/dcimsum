@@ -99,7 +99,7 @@ type PowerNode struct {
 	LoadW  float64  `json:"load_w" doc:"What it carries now: for a PDU what it measures, or else the share of each device plugged in whose BMC says what it draws; above, the sum of the parts below."`
 	// Measured is whether LoadW of a PDU is its own reading.
 	Measured bool  `json:"measured" doc:"For a PDU: load_w is what it measures itself over SNMP."`
-	Devices  int64 `json:"devices" doc:"How many devices it feeds, with one cord or more."`
+	Devices  int64 `json:"devices" doc:"How many devices it feeds, with one power cable or more."`
 	Read     int64 `json:"read" doc:"How many of them say what they draw."`
 	// WorstW is the most it would carry when one other part fails, and WorstIf that part.
 	WorstW  *float64  `json:"worst_w" doc:"The most it would carry when one other part of the chain fails; null when no failure moves load onto it."`
@@ -140,8 +140,8 @@ type RackPower struct {
 type PowerChain struct {
 	Nodes []PowerNode `json:"nodes" nullable:"false" doc:"Sources, panels, circuits and PDUs, each with its parent."`
 	Racks []RackPower `json:"racks" nullable:"false" doc:"What each rack has left of its budget."`
-	// OneSource counts the devices with two cords or more that all come through one part.
-	OneSource int64 `json:"one_source" doc:"Devices with two power cords or more that all come through one source, panel, circuit or PDU."`
+	// OneSource counts the devices with two power cables or more that all come through one part.
+	OneSource int64 `json:"one_source" doc:"Devices with two power cables or more that all come through one source, panel, circuit or PDU."`
 	// Unplugged counts the PDUs on no circuit.
 	Unplugged int64 `json:"unplugged" doc:"PDUs that are on no circuit."`
 }
@@ -149,8 +149,8 @@ type PowerChain struct {
 // PowerFailure is what happens when one part of the chain fails.
 type PowerFailure struct {
 	Failed PowerRef `json:"failed"`
-	// Dark are the devices whose cords all come through it.
-	Dark []PowerDevice `json:"dark" nullable:"false" doc:"Devices whose cords all come through it, which go dark."`
+	// Dark are the devices whose power cables all come through it.
+	Dark []PowerDevice `json:"dark" nullable:"false" doc:"Devices whose power cables all come through it, which go dark."`
 	// OneWay are the devices that had two ways and are left with one.
 	OneWay []PowerDevice `json:"one_way" nullable:"false" doc:"Devices that had two ways or more and are left with one."`
 	// Loads are the parts left whose load changes, with their rating.
@@ -168,7 +168,7 @@ type PowerDevice struct {
 	RackName string   `json:"rack_name,omitempty"`
 	RoomID   *int64   `json:"room_id"`
 	PowerW   *float64 `json:"power_w" doc:"What it draws; null when its BMC does not say."`
-	Cords    int64    `json:"cords" doc:"How many power cords it has."`
+	Cords    int64    `json:"cords" doc:"How many power cables it has."`
 	Left     int64    `json:"left" doc:"How many of them still have power."`
 }
 
@@ -189,9 +189,9 @@ type PowerRackHit struct {
 	OneWay   int64  `json:"one_way"`
 }
 
-// DeviceFeeds is where a device's power comes from, cord by cord.
+// DeviceFeeds is where a device's power comes from, power cable by power cable.
 type DeviceFeeds struct {
-	Cords []PowerCord `json:"cords" nullable:"false" doc:"Its power cords, in the order of its ports."`
+	Cords []PowerCord `json:"cords" nullable:"false" doc:"Its power cables, in the order of its ports."`
 	// Shared is the part every cord comes through, when they have one.
 	Shared *PowerRef `json:"shared,omitempty" doc:"The part that all its cords come through, when there is one: what takes all of its power with it."`
 }

@@ -1,4 +1,4 @@
-// The spare parts kept in each server room: what, how many, the fewest to keep and where they are.
+// The spare parts kept in each server room: what, how many, the minimum to keep and where they are.
 // Taking some out (into a device or not) and putting them back are steps of their own, each in the
 // audit log; the count itself is changed only after counting the shelf. The filters live in the
 // address bar, so a list can be sent as a link.
