@@ -70,13 +70,41 @@ export default async function (t) {
     await t.check("phone: the check is begun, every device of the rack to mark", !begun.ended_at && begun.to_check.length === target.devices, `${begun.to_check.length} of ${target.devices}`);
     const view = page.locator("main section[aria-live]");
     await t.check("phone: the top device is in view first", await said(view, order[0].name));
-    const bar = await page.getByRole("button", { name: "As recorded" }).boundingBox();
+    const bar = await page.getByRole("button", { name: "Matches" }).boundingBox();
     await t.check("phone: the marks are at the foot of the screen, under the thumb", bar && bar.y > 844 - 110, JSON.stringify(bar));
 
-    await page.getByRole("button", { name: "As recorded" }).click();
+    const right = await page.getByRole("button", { name: "Matches" }).evaluate((b) => b.scrollWidth <= b.clientWidth);
+    await t.check("phone: the main mark's word fits its button", right);
+    // The marks at the foot in Korean on a 360 px touch screen: each word inside its button, with
+    // room on both sides, at the size a finger needs.
+    await api.post("/users", { username: "kim", display_name: "", password, role: "operator", locale: "ko" });
+    const k = await t.open("kim", `/checks/${checkID}`, { ctx: { viewport: { width: 360, height: 780 }, isMobile: true, hasTouch: true } });
+    const foot = k.page.locator("div.glass-strong button");
+    await foot.first().waitFor();
+    const fits = await foot.evaluateAll((bs) =>
+      bs.map((b) => {
+        const r = document.createRange();
+        r.selectNodeContents(b);
+        const w = r.getBoundingClientRect();
+        const o = b.getBoundingClientRect();
+        return { text: b.textContent, left: Math.round(w.left - o.left), right: Math.round(o.right - w.right), h: o.height };
+      }),
+    );
+    await t.check("ko 360 touch: each mark's word stands inside its button, with room on both sides", fits.length === 3 && fits.every((f) => f.left >= 8 && f.right >= 8 && f.h >= 40), JSON.stringify(fits));
+    await k.ctx.close();
+    await page.getByRole("button", { name: "Matches" }).click();
     await t.check("phone: a mark goes on to the next device", await said(view, order[1].name));
     await page.getByRole("button", { name: "Different", exact: true }).click();
     const sheet = page.locator("aside[role=dialog]");
+    // What was typed is asked about before the sheet is left, and nothing is marked then.
+    await sheet.getByLabel("Serial on its label").fill("SN-DROPPED");
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    const leave = page.getByRole("alertdialog");
+    await t.check("phone: cancel with a serial typed asks first", await said(leave, "Leave without saving?"));
+    await leave.getByRole("button", { name: "Leave" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await t.check("phone: left, the device is still to mark", (await api.get(`/rack-checks/${checkID}`)).items.length === 1 && (await said(view, order[1].name)));
+    await page.getByRole("button", { name: "Different", exact: true }).click();
     await sheet.getByLabel("Serial on its label").fill("SN-READ-1");
     await sheet.getByLabel("What is different").fill("Another label on the front.");
     await sheet.getByRole("button", { name: "Different", exact: true }).click();
@@ -114,7 +142,7 @@ export default async function (t) {
       JSON.stringify({ by: ended.ended_by, m: ended.missing, d: ended.different, a: ended.added, r: ended.as_recorded }),
     );
     await t.check("end: the page leads to settling the findings", (await page.getByRole("link", { name: "Settle the findings" }).count()) === 1);
-    await t.check("end: nothing is offered to mark any more", (await page.getByRole("button", { name: "As recorded" }).count()) === 0);
+    await t.check("end: nothing is offered to mark any more", (await page.getByRole("button", { name: "Matches" }).count()) === 0);
     await t.check("phone: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
     await ctx.close();
   });
@@ -131,7 +159,7 @@ export default async function (t) {
     // The second page hears nothing more of the check, as one whose phone was in a pocket.
     await a.page.route("**/api/v1/rack-checks/**", (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
     await api.put(`/rack-checks/${begun.data.id}/marks/${top.id}`, { verdict: "missing", serial: "", note: "" });
-    await a.page.getByRole("button", { name: "As recorded" }).click();
+    await a.page.getByRole("button", { name: "Matches" }).click();
     await t.check("two: the second to mark a device is told what the first said", await said(a.page, `Someone else marked ${top.name} first: Missing.`));
     const c = await api.get(`/rack-checks/${begun.data.id}`);
     const mine = c.items.find((i) => i.device_id === top.id);

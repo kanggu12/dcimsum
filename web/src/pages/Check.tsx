@@ -13,6 +13,7 @@ import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../components/Skeleton";
+import { useUnsaved } from "../components/Unsaved";
 import { ago, formatTime, useT } from "../i18n";
 import { base64 } from "../lib/file";
 import { shrink } from "../lib/shrink";
@@ -146,20 +147,11 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   return (
     <div className={`mx-auto flex max-w-[560px] flex-col gap-4 pt-4 ${operator ? "pb-[72px]" : ""}`}>
       {back}
+      {/* Its actions are the buttons at the foot of the list: a menu here repeated them, and took a
+          row of its own on a phone. */}
       <PageHead
         title={t("check.title", { rack: c.rack_name })}
         facts={<span>{facts}</span>}
-        actions={
-          operator && (
-            <MoreMenu
-              label={t("action.more")}
-              actions={[
-                { label: t("check.add_found"), icon: Plus, run: () => setAdding(true) },
-                { label: t("check.delete"), icon: Trash2, run: () => setDropping(true), danger: true },
-              ]}
-            />
-          )
-        }
       />
       {/* How far: a bar across, the share of the rack's devices marked. */}
       <div>
@@ -177,7 +169,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
           <div className="text-ink-2">
             <Where pos={row.pos} height={row.height} />
           </div>
-          <div className="mt-1 text-[22px] leading-7 font-semibold [overflow-wrap:anywhere]">{row.name || t("check.verdict.added")}</div>
+          <div className="mt-1 text-lg font-semibold [overflow-wrap:anywhere]">{row.name || t("check.verdict.added")}</div>
           <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
             {(row.recorded?.model || row.item?.model) && (
               <>
@@ -298,6 +290,10 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
               {t("check.end")}
             </button>
           )}
+          {/* Deleting the check, apart at the row's end: the one thing here that is not taken back. */}
+          <span className="ml-auto">
+            <MoreMenu label={t("action.more")} bare actions={[{ label: t("check.delete"), icon: Trash2, run: () => setDropping(true), danger: true }]} />
+          </span>
         </div>
       )}
 
@@ -311,8 +307,9 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
             <button className="btn justify-center" disabled={busy} onClick={tap("different")}>
               {t("check.verdict.different")}
             </button>
+            {/* The bar's own short word: the verdict's own ran over the button's edge on a phone. */}
             <button className="btn btn-primary justify-center" disabled={busy} onClick={tap("as_recorded")}>
-              <CheckIcon size={14} /> {t("check.verdict.as_recorded")}
+              <CheckIcon size={14} /> {t("check.bar.as_recorded")}
             </button>
           </div>
         </div>
@@ -371,7 +368,8 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
 }
 
 // Different asks what is not as recorded: the serial on the label, a note, and a photo, which
-// goes to the device's photos first.
+// goes to the device's photos first. Left without saving it asks first when something was typed,
+// and a photo taken in it goes again: the mark it was for was not made.
 function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; onSave: (x: { serial: string; note: string; photo_id?: number }) => Promise<unknown> }) {
   const { t } = useT();
   const toast = useToast();
@@ -379,16 +377,28 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
   const [serial, setSerial] = useState(row.item?.serial ?? "");
   const [note, setNote] = useState(row.item?.note ?? "");
   const [photo, setPhoto] = useState<number | undefined>(row.item?.photo_id ?? undefined);
+  // The photo taken here, with its version, which goes when the sheet is left without saving.
+  const [taken, setTaken] = useState<{ id: number; version: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const saved = useRef(false);
   const camera = useRef<HTMLInputElement>(null);
   const ok = !!(serial.trim() || note.trim() || photo);
+  const dirty = serial !== (row.item?.serial ?? "") || note !== (row.item?.note ?? "") || !!taken;
+  const leave = () => {
+    if (taken && !saved.current) void api.DELETE("/photos/{id}", { params: { path: { id: taken.id } }, headers: ifMatch(taken.version) });
+    onClose();
+  };
+  const { hold, close, question } = useUnsaved(dirty, busy || sending, leave, () => saved.current);
   const take = async (f?: File) => {
     if (!f || !row.device) return;
     setSending(true);
     try {
       const small = await shrink(f);
       const p = await call(api.POST("/photos", { body: { device_id: row.device, caption: note.trim().slice(0, 200), file: await base64(small) } }));
+      // A second photo takes the place of the first, which goes then.
+      if (taken) void api.DELETE("/photos/{id}", { params: { path: { id: taken.id } }, headers: ifMatch(taken.version) });
+      setTaken({ id: p.id, version: p.version });
       setPhoto(p.id);
       toast(t("check.different.photo_added"));
     } catch (e) {
@@ -400,8 +410,11 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
   const save = async () => {
     setBusy(true);
     try {
+      // Saved before the page moves on to the next device, which the sheet would ask about.
+      saved.current = true;
       await onSave({ serial: serial.trim(), note: note.trim(), photo_id: photo });
     } catch {
+      saved.current = false;
       // What went wrong was told; the sheet stays for another try.
     } finally {
       setBusy(false);
@@ -411,11 +424,12 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
     <Sheet
       title={t("check.different.title", { name: row.name })}
       subtitle={units(t, row.pos, row.height)}
-      onClose={onClose}
+      onClose={leave}
+      hold={hold}
       width={420}
       footer={
         <>
-          <button className="btn" onClick={onClose}>
+          <button className="btn" onClick={close}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={!ok || busy || sending} onClick={() => void save()}>
@@ -449,6 +463,7 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
         </Field>
         {!ok && <p className="text-ink-3">{t("check.different.need")}</p>}
       </div>
+      {question}
     </Sheet>
   );
 }
@@ -465,6 +480,10 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<ApiError | null>(null);
+  const saved = useRef(false);
+  // What was typed is asked about before the sheet is left without adding it.
+  const dirty = !!(unit || height !== "1" || model || serial || note);
+  const { hold, close, question } = useUnsaved(dirty, busy, onClose, () => saved.current);
   const pos = unit.trim() ? Number(unit) : null;
   const tall = Number(height) || 1;
   const save = async () => {
@@ -473,6 +492,7 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
     try {
       const out = await call(api.POST("/rack-checks/{id}/found", { params: { path: { id: check.id } }, body: { position_u: pos, height_u: tall, model: model.trim(), serial: serial.trim(), note } }));
       toast(t("check.found.added", { where: units(t, out.position_u, out.height_u) }));
+      saved.current = true;
       await onDone();
       onClose();
     } catch (e) {
@@ -488,11 +508,12 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
       title={t("check.found.title")}
       subtitle={check.rack_name}
       onClose={onClose}
+      hold={hold}
       width={420}
       problem={err}
       footer={
         <>
-          <button className="btn" onClick={onClose}>
+          <button className="btn" onClick={close}>
             {t("action.cancel")}
           </button>
           <button className="btn btn-primary" disabled={busy || (pos != null && !(pos >= 1))} onClick={() => void save()}>
@@ -518,6 +539,7 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
           {(id) => <textarea id={id} className="field min-h-[72px]" maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />}
         </Field>
       </div>
+      {question}
     </Sheet>
   );
 }
