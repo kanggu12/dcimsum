@@ -170,10 +170,14 @@ func TestWorkMovePlansItsCables(t *testing.T) {
 		t.Errorf("web1's cables: %s", got)
 	}
 
-	// Planned with the move itself.
+	// Planned with the move itself; asked of a step with no cables to see to, nothing more is.
 	id = a.do("POST", "/work-orders", map[string]any{"title": "Move it back"}).want(t, 201).body["id"]
 	r := a.do("POST", fmt.Sprintf("/work-orders/%v/steps?cables=true", id), map[string]any{"kind": "move", "device_id": 1, "rack_id": 1, "position_u": 10}).want(t, 201)
 	if r.body["kind"] != "move" || r.body["seq"] != 3.0 || len(steps(t, a, id)) != 5 {
 		t.Errorf("planned with its cables: %s", r.raw)
+	}
+	a.do("POST", fmt.Sprintf("/work-orders/%v/steps?cables=true", id), map[string]any{"kind": "move", "device_id": 2, "rack_id": 1, "position_u": 41}).want(t, 201)
+	if n := len(steps(t, a, id)); n != 6 {
+		t.Errorf("%d steps after a move within its rack", n)
 	}
 }

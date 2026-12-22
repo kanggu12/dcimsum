@@ -141,7 +141,7 @@ func (s *Server) registerWork(api huma.API) {
 
 	type StepCreateInput struct {
 		ID      int64 `path:"id" minimum:"1"`
-		Cables  bool  `query:"cables" doc:"A move to another rack: plan the steps for the cables of its device too, as planMoveCables does."`
+		Cables  bool  `query:"cables" doc:"A move to another rack: plan the steps for the cables of its device too, as planMoveCables does. It does nothing for any other step."`
 		RawBody []byte
 		Body    model.WorkStepInput
 	}
@@ -156,13 +156,17 @@ func (s *Server) registerWork(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if in.Cables {
+			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
+				return nil, err
+			}
+			if in.Cables && len(out.Plugged) > 0 {
 				if _, err := s.store.PlanMoveCables(ctx, tx, in.ID, id); err != nil {
 					return nil, err
 				}
-			}
-			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
-				return nil, err
+				// Its number is another one now, with the disconnects before it.
+				if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
+					return nil, err
+				}
 			}
 			return s.stepEdit(ctx, tx, "create", out, nil, out)
 		})

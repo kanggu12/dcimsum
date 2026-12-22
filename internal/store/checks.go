@@ -29,6 +29,9 @@ func (e *UnmarkedError) Error() string {
 // CheckFilter narrows the list of checks.
 type CheckFilter struct {
 	RackID int64
+	// DeviceID is only the checks that found something of this device that is not as recorded, and
+	// with Unsettled only those where that is not settled yet.
+	DeviceID int64
 	// State is open (being done), done (ended), or empty for both.
 	State string
 	// Found is only those that found something not as recorded; Unsettled only those with a
@@ -105,6 +108,13 @@ func checkWhere(f CheckFilter) (string, []any) {
 		add("c.ended_at IS NULL")
 	case "done":
 		add("c.ended_at IS NOT NULL")
+	}
+	if f.DeviceID != 0 {
+		cond := "c.id IN (SELECT x.rack_check_id FROM rack_check_items x WHERE x.device_id = ? AND x.verdict <> 'as_recorded'"
+		if f.Unsettled {
+			cond += " AND x.settled_at IS NULL"
+		}
+		add(cond+")", f.DeviceID)
 	}
 	if f.Found {
 		add("EXISTS (SELECT 1 FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded')")
@@ -190,7 +200,9 @@ func checkItems(ctx context.Context, q querier, cond string, args ...any) ([]mod
 	return out, closeRows(rows)
 }
 
-// GetCheck is one check with every mark, and, while it is open, the devices still to mark.
+// GetCheck is one check with every mark, and, while it is open, the devices still to mark. Of one
+// ended with some not marked it gives those of the rack now that it did not mark: only how many
+// they were is kept.
 func (s *Store) GetCheck(ctx context.Context, q querier, id int64) (*model.RackCheck, error) {
 	rows, err := q.QueryContext(ctx, "SELECT "+checkColumns+" FROM rack_checks c JOIN racks r ON r.id = c.rack_id WHERE c.id = ?", id)
 	if err != nil {
@@ -211,10 +223,30 @@ func (s *Store) GetCheck(ctx context.Context, q querier, id int64) (*model.RackC
 		return nil, err
 	}
 	c.ToCheck = []model.CheckDevice{}
-	if c.EndedAt == nil {
+	if c.EndedAt == nil || c.Unmarked > 0 {
 		if c.ToCheck, err = unmarked(ctx, q, c.ID, c.RackID); err != nil {
 			return nil, err
 		}
+	}
+	if c.EndedAt != nil {
+		// Not those put on record since, which it could not have marked.
+		since := map[int64]bool{}
+		rows, err := q.QueryContext(ctx, "SELECT id FROM devices WHERE rack_id = ? AND created_at > ?", c.RackID, *c.EndedAt)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			since[id] = true
+		}
+		if err := closeRows(rows); err != nil {
+			return nil, err
+		}
+		c.ToCheck = slices.DeleteFunc(c.ToCheck, func(d model.CheckDevice) bool { return since[d.ID] })
 	}
 	return c, nil
 }

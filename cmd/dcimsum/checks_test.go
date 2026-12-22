@@ -36,6 +36,14 @@ func TestCheckCommands(t *testing.T) {
 	want(t, []string{"checks", "start", "A03"}, "Check 5 of A03:")
 	want(t, []string{"checks", "end", "5", "--rest", "leave"}, "Ended check 5 of A03: nothing found, partial: ")
 	want(t, []string{"checks", "racks"}, "partly checked")
+	// Which they were is told after its end too.
+	want(t, []string{"checks", "show", "5"}, "cn021", "not marked")
+	if list := jsonItems(t, "checks", "list", "--device", "cn011"); len(list) != 1 || list[0]["rack_name"] != "A02" {
+		t.Errorf("checks that found something of cn011: %v", list)
+	}
+	if list := jsonItems(t, "checks", "list", "--device", "cn021"); len(list) != 0 {
+		t.Errorf("checks that found something of cn021: %v", list)
+	}
 	want(t, []string{"checks", "list", "--rack", "A03"}, "partial: ")
 
 	// The example's finding: the serial read goes into gpu05's record.

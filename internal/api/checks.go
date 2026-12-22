@@ -30,6 +30,7 @@ type CheckList struct {
 // CheckListInput narrows the list of checks.
 type CheckListInput struct {
 	Rack      int64  `query:"rack" minimum:"0" doc:"Only the checks of this rack."`
+	Device    int64  `query:"device" minimum:"0" doc:"Only the checks that found something of this device that is not as recorded; with unsettled only those where that is not settled yet."`
 	State     string `query:"state" enum:"open,done," doc:"open: being done; done: ended; empty for both."`
 	Found     bool   `query:"found" doc:"Only those that found something not as recorded."`
 	Unsettled bool   `query:"unsettled" doc:"Only those with a finding not settled yet."`
@@ -82,7 +83,7 @@ type CheckSettle struct {
 func (s *Server) registerChecks(api huma.API) {
 	huma.Register(api, op("listRackChecks", http.MethodGet, "/rack-checks", viewer, "List checks of racks done at the racks, with what each found", "Checks"),
 		func(ctx context.Context, in *CheckListInput) (*CheckList, error) {
-			f := store.CheckFilter{RackID: in.Rack, State: in.State, Found: in.Found, Unsettled: in.Unsettled, Limit: in.Limit, Offset: in.Offset}
+			f := store.CheckFilter{RackID: in.Rack, DeviceID: in.Device, State: in.State, Found: in.Found, Unsettled: in.Unsettled, Limit: in.Limit, Offset: in.Offset}
 			items, total, err := s.store.ListChecks(ctx, s.store.Read(), f)
 			if err != nil {
 				return nil, s.fail(ctx, err)

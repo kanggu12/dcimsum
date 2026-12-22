@@ -15,7 +15,7 @@ func checkTools() []*tool {
 			"Lists each rack with when it was last checked at the rack with every device marked, by whom, how many findings that check had, and whether it is past the days of the setting health.rack_check_days; partial is a later check that left devices not marked, which does not count.",
 			reads, viewer, racksChecked),
 		define("get_rack_check", "Get a check of a rack",
-			"Gets a check with every mark, top to bottom, and while it is open the devices of the rack still to mark.",
+			"Gets a check with every mark, top to bottom, and the devices of the rack not marked.",
 			reads, viewer, getRackCheck),
 		define("start_rack_check", "Begin a check of a rack",
 			"Begins a check of a rack, or joins the one that is being done: a rack has one check at a time.",
@@ -90,6 +90,7 @@ type markRow struct {
 
 type listRackChecksInput struct {
 	Rack      string `json:"rack,omitempty" doc:"Only the checks of this rack, by name, ROOM/RACK or id."`
+	Device    string `json:"device,omitempty" doc:"Only the checks that found something of this device not as recorded, by name or id."`
 	State     string `json:"state,omitempty" enum:"open,done" doc:"open: being done; done: ended."`
 	Found     bool   `json:"found,omitempty" doc:"Only those that found something not as recorded."`
 	Unsettled bool   `json:"unsettled,omitempty" doc:"Only those with a finding not settled yet."`
@@ -105,12 +106,20 @@ func listRackChecks(ctx context.Context, c *call, in *listRackChecksInput) (any,
 		}
 		rack = r.ID
 	}
+	var device int64
+	if in.Device != "" {
+		d, err := c.device(ctx, "device", in.Device)
+		if err != nil {
+			return nil, err
+		}
+		device = d.ID
+	}
 	var page paged[checkRow]
-	if err := c.get(ctx, "/rack-checks", query("rack", num(rack), "state", in.State, "found", yes(in.Found), "unsettled", yes(in.Unsettled),
+	if err := c.get(ctx, "/rack-checks", query("rack", num(rack), "device", num(device), "state", in.State, "found", yes(in.Found), "unsettled", yes(in.Unsettled),
 		"limit", num(min(in.size(), 500)), "offset", num(in.Offset)), &page); err != nil {
 		return nil, err
 	}
-	return &list{total: page.Total, rows: rows(page.Items), offset: in.Offset, narrow: "rack, state, found and unsettled"}, nil
+	return &list{total: page.Total, rows: rows(page.Items), offset: in.Offset, narrow: "rack, device, state, found and unsettled"}, nil
 }
 
 type racksCheckedInput struct {

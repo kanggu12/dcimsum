@@ -32,7 +32,7 @@ type RackCheck struct {
 	// Items are every mark, and ToCheck the devices of the rack not marked yet, top to bottom;
 	// both sent with one check only.
 	Items   []RackCheckItem `db:"-" json:"items,omitempty" doc:"Every mark, top to bottom; with one check, not in a list."`
-	ToCheck []CheckDevice   `db:"-" json:"to_check,omitempty" doc:"The devices of the rack not marked yet, top to bottom; with one open check, not in a list."`
+	ToCheck []CheckDevice   `db:"-" json:"to_check,omitempty" doc:"The devices of the rack not marked, top to bottom; with one check, not in a list. Of a check that is being done those still to mark; of one ended with some not marked (unmarked) those that are in the rack now, as only how many they were is kept."`
 }
 
 // RackCheckItem is one mark of a check: a device on record and what was found of it, or a device

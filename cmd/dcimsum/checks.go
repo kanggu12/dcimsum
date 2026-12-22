@@ -15,13 +15,14 @@ import (
 )
 
 const checksUsage = `Usage:
-  dcimsum checks list [--rack NAME] [--open] [--found] [--unsettled] [--json]
+  dcimsum checks list [--rack NAME] [--device NAME] [--open] [--found] [--unsettled] [--json]
                                         checks of racks: those being done first, then the last
-                                        ended first, with what each found
+                                        ended first, with what each found; --device only those
+                                        that found something of it not as recorded
   dcimsum checks racks [--overdue] [--json]
                                         when each rack was last checked, and by whom; --overdue
                                         only those past health.rack_check_days
-  dcimsum checks show ID [--json]       one check: every mark, and the devices still to mark
+  dcimsum checks show ID [--json]       one check: every mark, and the devices not marked
   dcimsum checks start RACK [--room ROOM]
                                         begin a check of a rack, or join the one being done
   dcimsum checks mark ID DEVICE as_recorded|missing|different [--serial TEXT] [--note TEXT]
@@ -175,6 +176,7 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 	case "list":
 		rack := l.String("rack", "", "only the checks of this rack")
 		room := l.String("room", "", "the room of --rack, when two rooms have a rack of that name")
+		device := l.String("device", "", "only those that found something of this device not as recorded")
 		open := l.Bool("open", false, "only those being done")
 		found := l.Bool("found", false, "only those that found something not as recorded")
 		unsettled := l.Bool("unsettled", false, "only those with a finding not settled yet")
@@ -192,6 +194,13 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 				return err
 			}
 			q.Set("rack", strconv.FormatInt(r.ID, 10))
+		}
+		if *device != "" {
+			d, err := findDevice(c, *device)
+			if err != nil {
+				return err
+			}
+			q.Set("device", strconv.FormatInt(d, 10))
 		}
 		if *open {
 			q.Set("state", "open")

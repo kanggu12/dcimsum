@@ -13630,7 +13630,7 @@
             "type": "string"
           },
           "to_check": {
-            "description": "The devices of the rack not marked yet, top to bottom; with one open check, not in a list.",
+            "description": "The devices of the rack not marked, top to bottom; with one check, not in a list. Of a check that is being done those still to mark; of one ended with some not marked (unmarked) those that are in the rack now, as only how many they were is kept.",
             "items": {
               "$ref": "#/components/schemas/CheckDevice"
             },
@@ -31572,6 +31572,18 @@
             }
           },
           {
+            "description": "Only the checks that found something of this device that is not as recorded; with unsettled only those where that is not settled yet.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only the checks that found something of this device that is not as recorded; with unsettled only those where that is not settled yet.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "description": "open: being done; done: ended; empty for both.",
             "explode": false,
             "in": "query",
@@ -37295,12 +37307,12 @@
             }
           },
           {
-            "description": "A move to another rack: plan the steps for the cables of its device too, as planMoveCables does.",
+            "description": "A move to another rack: plan the steps for the cables of its device too, as planMoveCables does. It does nothing for any other step.",
             "explode": false,
             "in": "query",
             "name": "cables",
             "schema": {
-              "description": "A move to another rack: plan the steps for the cables of its device too, as planMoveCables does.",
+              "description": "A move to another rack: plan the steps for the cables of its device too, as planMoveCables does. It does nothing for any other step.",
               "type": "boolean"
             }
           }
