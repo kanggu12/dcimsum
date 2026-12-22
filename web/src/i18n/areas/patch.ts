@@ -13,6 +13,7 @@ export default {
     "patch.pairs": "Paired ports",
     "patch.pairs_count": "{n} pairs, {used} with a cable",
     "patch.pairs_count_one": "1 pair, {used} with a cable",
+    "patch.pairs_unknown": "The number of paired ports is not recorded.",
     "patch.pair": "Pair",
     "patch.front": "Front",
     "patch.rear": "Rear",
@@ -76,6 +77,7 @@ export default {
 
     "patch.pairs": "짝 포트",
     "patch.pairs_count": "짝 {n}개, 그중 케이블 연결 {used}개",
+    "patch.pairs_unknown": "짝 포트 수가 등록되지 않았습니다.",
     "patch.pair": "짝",
     "patch.front": "앞면",
     "patch.rear": "뒷면",

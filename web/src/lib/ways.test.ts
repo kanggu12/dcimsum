@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { hasWay, systemWay } from "./ways";
+import { hasWay, isPassive, systemWay } from "./ways";
 
 const device = (d: Partial<S["Device"]>, o: Partial<S["Glance"]> = {}) =>
   ({ host_ip: "192.0.2.9", bmc_address: null, bmc_protocol: "auto", snmp_enabled: true, snmp_address: null, ...d, observed: { last_ssh: "", last_ssh_at: null, last_snmp: "", last_snmp_at: null, ...o } }) as unknown as S["Device"];
@@ -11,6 +11,14 @@ describe("hasWay", () => {
     expect(hasWay(device({ snmp_enabled: false }), "snmp")).toBe(false);
     expect(hasWay(device({ host_ip: null }), "snmp")).toBe(false);
     expect(hasWay(device({ host_ip: null, snmp_address: "192.0.2.10" }), "snmp")).toBe(true);
+  });
+});
+
+describe("isPassive", () => {
+  it("is a patch panel with no address, and nothing else", () => {
+    expect(isPassive(device({ kind: "patch_panel", host_ip: null }))).toBe(true);
+    expect(isPassive(device({ kind: "patch_panel" }))).toBe(false);
+    expect(isPassive(device({ kind: "server", host_ip: null }))).toBe(false);
   });
 });
 

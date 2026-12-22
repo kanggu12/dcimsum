@@ -74,6 +74,27 @@ export default async function (t) {
     await t.check("patch: the way through the pair from the panel", await waitFor(async () => (await page.locator("[data-stop]").count()) === 4));
   });
 
+  await t.step("the page of a panel", async () => {
+    const { page } = await t.open("admin", `/devices/${ppA.id}`);
+    const pairs = page.getByRole("table", { name: "Paired ports" });
+    await t.check("panel: its overview has the pairs", await waitFor(async () => (await pairs.locator("tbody tr").count()) === 24 && (await pairs.locator('tr[data-pair="1"]').innerText()).includes("srv01")));
+    const tabs = await page.getByRole("navigation", { name: "Device tabs" }).innerText();
+    await t.check("panel: only the tabs that can hold something", tabs.split(/\s*\n\s*/).filter(Boolean).join("|") === "Overview|Network|History", tabs.replaceAll("\n", "|"));
+    const main = await page.locator("main").innerText();
+    await t.check("panel: nothing of collecting from it", !/Collect now|no host address|BMC/i.test(main), main.replace(/\s+/g, " ").slice(0, 600));
+    await page.goto(`${t.base}/devices/${ppA.id}/trends`);
+    await t.check("panel: an address of a tab it has not leads to its overview", await waitFor(() => new URL(page.url()).pathname === `/devices/${ppA.id}`));
+    // Its form asks for no address; a server's does, and so does a panel that has one.
+    await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("Paired ports").waitFor();
+    await t.check("panel: its form has no part for collecting", (await sheet.getByLabel("BMC address").count()) === 0);
+    await page.keyboard.press("Escape");
+    await page.goto(`${t.base}/devices/${srv.id}`);
+    await page.locator("main").getByRole("button", { name: "Edit", exact: true }).first().click();
+    await t.check("panel: a server's form has it", await waitFor(async () => (await page.getByRole("dialog").getByLabel("BMC address").count()) === 1));
+  });
+
   await t.step("a cable recorded into a free pair", async () => {
     const { page } = await t.open("admin", `/devices/${ppA.id}/network`);
     const five = page.getByRole("table", { name: "Paired ports" }).locator('tr[data-pair="5"]');

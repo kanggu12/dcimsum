@@ -17,7 +17,7 @@ import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
 import { portAt } from "../../lib/health";
 import { cableStart, type CableStart } from "../../lib/ports";
-import { systemWay } from "../../lib/ways";
+import { isPassive, systemWay } from "../../lib/ways";
 import { FactSections } from "./Facts";
 import { Learned, ofSwitch, SwitchPorts, tellsPorts } from "./SwitchPorts";
 import { CollectState, Section, StaleNote, useDevice, useFacts, useRuns } from "./parts";
@@ -136,7 +136,7 @@ export function NetworkTab() {
       {told && <SwitchPorts facts={facts.data} />}
       {told && <Learned />}
       {anyFacts && <FactSections groups={["network"]} data={facts.data} catalog={catalog.data} skip={skip} splitTables />}
-      {!anyFacts && !told && (
+      {!anyFacts && !told && !isPassive(d) && (
         <Section title={t("fact.net.interfaces")}>
           {/* Its button stands as far from the foot of the pane as the table of ports from its top. */}
           <div className="lg:pb-1">
@@ -147,6 +147,52 @@ export function NetworkTab() {
       {form && <CableForm {...form} onClose={() => setForm(null)} />}
       {follow && <TraceSheet of={follow} onClose={() => setFollow(null)} />}
     </div>
+  );
+}
+
+// PanelPairs is the pairs of a patch panel on its overview: which of them are taken, by what, and the
+// way to record a cable or follow one.
+export function PanelPairs() {
+  const { t } = useT();
+  const { device: d, operator, edit } = useDevice();
+  const [form, setForm] = useState<CableStart | null>(null);
+  const [follow, setFollow] = useState<TraceOf | null>(null);
+  const ports = useQuery({
+    queryKey: ["device", d.id, "ports"],
+    queryFn: () => call(api.GET("/devices/{id}/ports", { params: { path: { id: d.id } } })),
+  });
+  const pairs = d.panel_ports ?? 0;
+  return (
+    <section className="panel overflow-hidden">
+      <div className="pane-head">
+        <h2>{t("patch.pairs")}</h2>
+        {operator && (
+          <button className="btn btn-sm ml-auto" onClick={() => setForm({ from: { a: { device_id: d.id, device_name: d.name, port: "" } } })}>
+            <Plus size={14} /> {t("cables.add")}
+          </button>
+        )}
+      </div>
+      {/* The last row's own line would run a few pixels over the pane's edge. */}
+      <div className="border-t border-line px-4 pt-3 sm:px-5 [&_tbody>tr:last-child>td]:border-b-0">
+        {ports.error && !ports.data ? (
+          <ErrorNote error={ports.error} retry={() => ports.refetch()} />
+        ) : pairs === 0 ? (
+          <div className="flex flex-wrap items-center gap-3 pb-3">
+            <span className="text-ink-2">{t("patch.pairs_unknown")}</span>
+            {operator && (
+              <button className="btn btn-sm" onClick={edit}>
+                {t("action.edit")}
+              </button>
+            )}
+          </div>
+        ) : (
+          // The pairs are known before what is in them: the rows stand from the first drawing.
+          <PairTable pairs={pairs} list={ports.data?.items ?? []} onCable={operator && ports.data ? (p) => setForm(cableStart(d, p)) : undefined} onFollow={(port) => setFollow({ device: d.id, port })} />
+        )}
+      </div>
+      {form && <CableForm {...form} onClose={() => setForm(null)} />}
+      {follow && <TraceSheet of={follow} onClose={() => setFollow(null)} />}
+    </section>
   );
 }
 

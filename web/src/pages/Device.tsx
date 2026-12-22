@@ -26,7 +26,7 @@ import { ago, formatTime, useT } from "../i18n";
 import { comparePath } from "../lib/compare";
 import { tabOf } from "../lib/health";
 import { idOf, notThere } from "../lib/route";
-import { hasWay, lastTry, ways } from "../lib/ways";
+import { hasWay, isPassive, lastTry, ways } from "../lib/ways";
 import { useGone, useSeen } from "../lib/recent";
 import { BmcTab, HardwareTab, SoftwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
@@ -43,6 +43,8 @@ import { SkeletonDevice, useArrive } from "../components/Skeleton";
 
 const tabs = ["overview", "trends", "hardware", "software", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
+// The tabs of what collection reads, which a patch panel has none of.
+const collected = new Set<Tab>(["trends", "hardware", "software", "bmc", "raw"]);
 
 // The states in which a job has stopped working.
 const ended = new Set(["done", "failed", "canceled", "interrupted"]);
@@ -169,7 +171,8 @@ function DeviceView({ me }: { me: S["Me"] }) {
   // Waiting: the page's shape, its head with the buttons an operator will have, its tabs in
   // words, and the open tab's panes.
   if (!d) return <SkeletonDevice tab={tab} operator={operator} />;
-  if (!tabs.includes(tab) || (tab === "raw" && !operator)) return <Navigate to={`/devices/${id}`} replace />;
+  const passive = isPassive(d);
+  if (!tabs.includes(tab) || (tab === "raw" && !operator) || (passive && collected.has(tab))) return <Navigate to={`/devices/${id}`} replace />;
   // A list of issues does not know that a switch, whose sensors SNMP reads, has no BMC.
   if (tab === "bmc" && hash && tabOf("sensor", d) !== "bmc") return <Navigate to={`/devices/${id}/${tabOf("sensor", d)}${hash}`} replace />;
 
@@ -298,10 +301,10 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* On a phone the reason takes a line of its own over the buttons, so the
                     buttons stay together on the next. There each has its word or its sign, not
                     both, and the two that are seldom pressed are in a list, which lets them fit. */}
-                {nowhere && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
+                {nowhere && !passive && <span className="w-full text-ink-3 sm:w-auto">{t("detail.collect.nowhere")}</span>}
                 {/* A device whose connection waits for an admin is refused by collection until one
                     confirms it, so the button is not offered, as in the panels under it. */}
-                {!d.reach_unconfirmed && (
+                {!d.reach_unconfirmed && !passive && (
                   <button className={`btn ${!tried && !nowhere && d.collect_enabled ? "btn-primary" : ""}`} disabled={nowhere || collect.isPending || jobID !== null || collectOff} onClick={() => collect.mutate()}>
                     <RefreshCw size={14} className="max-sm:hidden" /> {jobID !== null ? t("detail.collecting") : t("detail.collect")}
                   </button>
@@ -309,7 +312,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 {/* No order goes to a BMC whose address waits for an admin, as no collection does. */}
                 {/* Without a BMC, the menu is there for a device on PDU outlets (PowerOutlets.tsx). */}
                 {me.can_power && (hasBMC(d) ? !d.reach_unconfirmed : d.kind !== "pdu") && <PowerMenu devices={[d]} bare="phone" />}
-                <ConsoleMenu device={d} me={me} bare="phone" />
+                {!passive && <ConsoleMenu device={d} me={me} bare="phone" />}
                 <button className="btn" onClick={() => setEditing(true)}>
                   {t("action.edit")}
                 </button>
@@ -327,7 +330,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
           not fit, and a row that scrolls hides tabs without saying so. */}
       <nav className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-5" aria-label={t("detail.tabs")}>
         {tabs
-          .filter((x) => x !== "raw" || operator)
+          .filter((x) => (x !== "raw" || operator) && !(passive && collected.has(x)))
           .map((x) => (
             <NavLink
               key={x}

@@ -21,6 +21,11 @@ export function hasWay(d: Reached, way: Way): boolean {
   return !!d.snmp_enabled && !!(d.snmp_address || d.host_ip);
 }
 
+// isPassive is a patch panel that nothing reaches: it has cables and no electronics, so there is
+// nothing to collect from it and none of what would be collected. One given an address, as the
+// panels that watch their own ports have, is a device like any other.
+export const isPassive = (d: Pick<S["Device"], "kind" | "observed"> & Reached) => d.kind === "patch_panel" && !ways.some((w) => hasWay(d, w) || lastTry(d.observed, w).at);
+
 type Seen = { at: string | null; outcome: string; error: string };
 
 // lastTry is how the last try of a way went.

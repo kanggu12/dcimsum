@@ -222,6 +222,9 @@ export function DeviceForm({
   const usual = (k: "ssh_port" | "height_u") => (e: React.ChangeEvent<HTMLInputElement>) =>
     set(k, (e.target.value === "" ? undefined : Number(e.target.value)) as unknown as In[typeof k]);
   const { fe, stray } = useFieldText(err, deviceWords(t));
+  // An address once typed keeps its fields in sight, also while it is cleared.
+  const reached = useRef(false);
+  if (f.host_ip || f.bmc_address || f.snmp_enabled) reached.current = true;
   // Beside the units: of no height, and so in no unit.
   const standing = f.height_u === 0;
   const nameField = useRef<HTMLInputElement>(null);
@@ -572,74 +575,77 @@ export function DeviceForm({
         </Section>
       )}
 
-      <Section title={t("device.section.collect")}>
-        <Field label={t("device.collect_enabled")} className="col-span-2">
-          {(id) => <Toggle id={id} checked={f.collect_enabled ?? true} onChange={(v) => set("collect_enabled", v)} />}
-        </Field>
-        <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")}>
-          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
-        </Field>
-        <Field label={t("device.ssh_port")} error={fe("ssh_port")}>
-          {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} placeholder="22" value={f.ssh_port ?? ""} onChange={usual("ssh_port")} aria-invalid={!!fe("ssh_port")} />}
-        </Field>
-        <Field label={t("device.access_path")} error={fe("access_path_id")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.access_path_id ?? null} onChange={(v) => set("access_path_id", v)} options={pathOptions} invalid={!!fe("access_path_id")} />}
-        </Field>
-        <Field label={t("device.bmc_address")} error={fe("bmc_address")}>
-          {(id) => <input id={id} className="field mono" spellCheck={false} value={f.bmc_address ?? ""} onChange={nullable("bmc_address")} aria-invalid={!!fe("bmc_address")} />}
-        </Field>
-        <Field label={t("device.bmc_protocol")}>
-          {(id) => (
-            <Combo
-              id={id}
-              value={f.bmc_protocol}
-              onChange={(v) => set("bmc_protocol", v)}
-              options={[
-                { value: "auto", label: t("device.bmc_protocol.auto") },
-                { value: "redfish", label: "Redfish" },
-                { value: "ipmi", label: "IPMI" },
-                { value: "none", label: t("device.bmc_protocol.none") },
-              ]}
-            />
-          )}
-        </Field>
-        {/* A BMC is often on a management network of its own, reached through another host
-            than the operating system's address. */}
-        <Field label={t("device.bmc_access_path")} error={fe("bmc_access_path_id")} className="col-span-2">
-          {(id) => <Combo id={id} value={f.bmc_access_path_id ?? null} onChange={(v) => set("bmc_access_path_id", v)} options={pathOptions} invalid={!!fe("bmc_access_path_id")} />}
-        </Field>
-        <Field label={t("device.bmc_tls")}>
-          {(id) => <Combo id={id} value={f.bmc_tls} onChange={(v) => set("bmc_tls", v)} options={(["pin", "verify", "insecure"] as const).map((v) => ({ value: v, label: t(`device.bmc_tls.${v}`) }))} />}
-        </Field>
-        <Field label={t("device.interval")} error={fe("collect_interval_min")}>
-          {(id) => (
-            <div className="with-unit with-word">
-              <input
-                id={id}
-                className="field mono"
-                type="number"
-                min={5}
-                max={10080}
-                placeholder={t("device.interval.default")}
-                value={f.collect_interval_min ?? ""}
-                onChange={num("collect_interval_min")}
-                aria-invalid={!!fe("collect_interval_min")}
-              />
-              <span className="unit">{t("device.interval.min")}</span>
-            </div>
-          )}
-        </Field>
-        {/* What a switch or a PDU is read by. The credential says which version and as whom, so it
-            is not asked here. */}
-        <Field label={t("device.snmp_enabled")} hint={t("device.snmp_enabled.hint")} className={f.snmp_enabled ? "" : "col-span-2"}>
-          {(id) => <Toggle id={id} checked={f.snmp_enabled ?? false} onChange={(v) => set("snmp_enabled", v)} />}
-        </Field>
-        {f.snmp_enabled && (
-          <Field label={t("device.snmp_address")} hint={t("device.snmp_address.hint")} error={fe("snmp_address")}>
-            {(id) => <input id={id} className="field mono" spellCheck={false} placeholder={f.host_ip ?? ""} value={f.snmp_address ?? ""} onChange={nullable("snmp_address")} aria-invalid={!!fe("snmp_address")} />}
+      {/* Nothing is collected from a patch panel, unless it was given an address. */}
+      {(f.kind !== "patch_panel" || reached.current) && (
+        <Section title={t("device.section.collect")}>
+          <Field label={t("device.collect_enabled")} className="col-span-2">
+            {(id) => <Toggle id={id} checked={f.collect_enabled ?? true} onChange={(v) => set("collect_enabled", v)} />}
           </Field>
-        )}
-      </Section>
+          <Field label={t("device.host_ip")} hint={t("device.host_ip.hint")} error={fe("host_ip")}>
+            {(id) => <input id={id} className="field mono" spellCheck={false} value={f.host_ip ?? ""} onChange={nullable("host_ip")} aria-invalid={!!fe("host_ip")} />}
+          </Field>
+          <Field label={t("device.ssh_port")} error={fe("ssh_port")}>
+            {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} placeholder="22" value={f.ssh_port ?? ""} onChange={usual("ssh_port")} aria-invalid={!!fe("ssh_port")} />}
+          </Field>
+          <Field label={t("device.access_path")} error={fe("access_path_id")} className="col-span-2">
+            {(id) => <Combo id={id} value={f.access_path_id ?? null} onChange={(v) => set("access_path_id", v)} options={pathOptions} invalid={!!fe("access_path_id")} />}
+          </Field>
+          <Field label={t("device.bmc_address")} error={fe("bmc_address")}>
+            {(id) => <input id={id} className="field mono" spellCheck={false} value={f.bmc_address ?? ""} onChange={nullable("bmc_address")} aria-invalid={!!fe("bmc_address")} />}
+          </Field>
+          <Field label={t("device.bmc_protocol")}>
+            {(id) => (
+              <Combo
+                id={id}
+                value={f.bmc_protocol}
+                onChange={(v) => set("bmc_protocol", v)}
+                options={[
+                  { value: "auto", label: t("device.bmc_protocol.auto") },
+                  { value: "redfish", label: "Redfish" },
+                  { value: "ipmi", label: "IPMI" },
+                  { value: "none", label: t("device.bmc_protocol.none") },
+                ]}
+              />
+            )}
+          </Field>
+          {/* A BMC is often on a management network of its own, reached through another host
+              than the operating system's address. */}
+          <Field label={t("device.bmc_access_path")} error={fe("bmc_access_path_id")} className="col-span-2">
+            {(id) => <Combo id={id} value={f.bmc_access_path_id ?? null} onChange={(v) => set("bmc_access_path_id", v)} options={pathOptions} invalid={!!fe("bmc_access_path_id")} />}
+          </Field>
+          <Field label={t("device.bmc_tls")}>
+            {(id) => <Combo id={id} value={f.bmc_tls} onChange={(v) => set("bmc_tls", v)} options={(["pin", "verify", "insecure"] as const).map((v) => ({ value: v, label: t(`device.bmc_tls.${v}`) }))} />}
+          </Field>
+          <Field label={t("device.interval")} error={fe("collect_interval_min")}>
+            {(id) => (
+              <div className="with-unit with-word">
+                <input
+                  id={id}
+                  className="field mono"
+                  type="number"
+                  min={5}
+                  max={10080}
+                  placeholder={t("device.interval.default")}
+                  value={f.collect_interval_min ?? ""}
+                  onChange={num("collect_interval_min")}
+                  aria-invalid={!!fe("collect_interval_min")}
+                />
+                <span className="unit">{t("device.interval.min")}</span>
+              </div>
+            )}
+          </Field>
+          {/* What a switch or a PDU is read by. The credential says which version and as whom, so it
+              is not asked here. */}
+          <Field label={t("device.snmp_enabled")} hint={t("device.snmp_enabled.hint")} className={f.snmp_enabled ? "" : "col-span-2"}>
+            {(id) => <Toggle id={id} checked={f.snmp_enabled ?? false} onChange={(v) => set("snmp_enabled", v)} />}
+          </Field>
+          {f.snmp_enabled && (
+            <Field label={t("device.snmp_address")} hint={t("device.snmp_address.hint")} error={fe("snmp_address")}>
+              {(id) => <input id={id} className="field mono" spellCheck={false} placeholder={f.host_ip ?? ""} value={f.snmp_address ?? ""} onChange={nullable("snmp_address")} aria-invalid={!!fe("snmp_address")} />}
+            </Field>
+          )}
+        </Section>
+      )}
 
       <Section title={t("device.section.record")}>
         <Field label={t("device.serial")} error={fe("recorded_serial")}>
