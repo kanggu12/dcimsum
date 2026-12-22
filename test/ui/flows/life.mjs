@@ -174,7 +174,7 @@ export default async function (t) {
     await waitFor(async () => (await row.innerText()).includes("3"));
     await row.getByRole("button", { name: "Take out" }).click();
     await dialog.getByLabel("How many").fill("2.7");
-    await t.check("life: 2.7 parts are not taken for 2", (await dialog.locator(".error-text").innerText()) === "Enter a whole number from 1 to 3." && !(await dialog.getByRole("button", { name: "Take out" }).isEnabled()), await dialog.innerText());
+    await t.check("life: 2.7 parts are not taken for 2", (await dialog.locator(".error-text").allInnerTexts()).join() === "Enter a whole number from 1 to 3." && !(await dialog.getByRole("button", { name: "Take out" }).isEnabled()), await dialog.innerText());
     // The live update of the other's step is held back, as on a phone in a cellar.
     await dialog.getByLabel("How many").fill("2");
     const spares = /\/api\/v1\/spares\?/;
@@ -193,6 +193,11 @@ export default async function (t) {
     await page.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Spare parts", exact: true }).click();
     await t.check("life: the menu's own link empties the filter with the list", await waitFor(async () => !page.url().includes("q=") && (await page.locator("main input.field").first().inputValue()) === ""), page.url());
+
+    // The parts stand under their rooms: one renamed by someone else is renamed on the open page.
+    const { version, ...now } = await api.get(`/rooms/${room.id}`);
+    await api.put(`/rooms/${room.id}`, { site_id: now.site_id, name: "Hall One", width_mm: now.width_mm, depth_mm: now.depth_mm, tile_mm: now.tile_mm }, version);
+    await t.check("life: a room renamed elsewhere is renamed over its parts", await waitFor(async () => (await page.locator("main table").innerText()).includes("Hall One")), (await page.locator("main table").innerText()).slice(0, 200));
 
     // From the front page to the parts that run low.
     await page.goto(`${page.url().split("/spares")[0]}/`);

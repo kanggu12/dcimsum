@@ -131,9 +131,9 @@ export default async function (t) {
     await page.goto(`${t.base}/labels?tab=device&device=${all.join(",")}`);
     await t.check("patch: 520 devices have their 520 labels", await waitFor(async () => (await page.locator("[data-label]").count()) === 520, 20000), `${all.length} chosen, ${await page.locator("[data-label]").count()} drawn`);
     // The word typed into the filter goes when the menu asks for the page again.
-    await page.goto(`${t.base}/labels?tab=device`);
-    await page.locator("main input.field").first().fill("srv");
-    await page.waitForURL(/q=srv/);
+    await page.goto(`${t.base}/labels`);
+    await page.locator("main input.field").first().fill("P-00");
+    await page.waitForURL(/q=P-00/);
     await page.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Labels", exact: true }).click();
     await t.check("patch: the menu's own link empties the filter with the list", await waitFor(async () => !page.url().includes("q=") && (await page.locator("main input.field").first().inputValue()) === ""), page.url());

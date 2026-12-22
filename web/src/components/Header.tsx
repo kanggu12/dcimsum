@@ -245,9 +245,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
   // A page of the menu, as tall as a button; the current one in the page's own tone on its block
   // of ink (NavBlock). The weight is the same for both, so that no word moves when another page
-  // is opened.
+  // is opened. Below 1440 px its sides are 2 px narrower: the ten words in English took the room of
+  // the installation's name, which was cut.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 items-center rounded-xs px-2 text-[14px] font-medium whitespace-nowrap transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>

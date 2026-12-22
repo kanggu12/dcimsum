@@ -251,7 +251,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "health",
       label: t("health"),
-      width: "xl:flex-[1_1_118px]",
+      width: "xl:flex-[1_1_114px]",
       // How a device is doing, or one kind of fault: one choice of both, as a fault says the first.
       combo: (id) => (
         <Combo
@@ -269,7 +269,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "status",
       label: t("device.status"),
-      width: "xl:flex-[1_1_118px]",
+      width: "xl:flex-[1_1_114px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -282,11 +282,11 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "kind",
       label: t("device.kind"),
-      width: "xl:flex-[1_1_118px]",
+      width: "xl:flex-[1_1_114px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))]} />,
     },
     ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_118px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
+      ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_114px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
       : []),
     {
       key: "power",
@@ -311,7 +311,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           {
             key: "cluster",
             label: t("devices.filter.cluster"),
-            width: "xl:flex-[1_1_118px]",
+            width: "xl:flex-[1_1_114px]",
             combo: (id?: string) => (
               <Combo
                 id={id}
@@ -338,7 +338,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       // As wide as the others while nothing is chosen, and wider once a choice is: the longest,
       // "Warranty ends in Feb 2027", was cut to "Warranty ends in Fe…", which left out the month
       // the list is of, and a wide field with nothing in it stood out of the row.
-      width: show ? "xl:flex-[2_1_228px]" : "xl:flex-[1_1_140px]",
+      width: show ? "xl:flex-[2_1_216px]" : "xl:flex-[1_1_140px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -424,9 +424,9 @@ export function Devices({ me }: { me: S["Me"] }) {
           has a row and the filters the next, in columns of one width, and a wide window has
           all in one row: left to break where they would, one filter had a row to itself. */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        {/* With a cluster there are seven filters: they and the search are 1200 px together, a line
-            at 1280 with a scroll bar. */}
-        <div className="relative min-w-0 flex-1 xl:flex-[2_1_190px]">
+        {/* With a cluster there are seven filters: they and the search are 1210 px together, a line
+            at 1280 with a scroll bar, and the search is as wide as what it says it searches. */}
+        <div className="relative min-w-0 flex-1 xl:flex-[2_1_232px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           {/* The placeholder names what is searched; the icon says it is a search. With the
               verb it did not fit beside the filters button on a phone. */}

@@ -271,8 +271,9 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
           </button>
         </div>
         {items.length > 0 && (
-          // The first row begins at the rule: lit 4 px under it, it drew two lines close together.
-          <ul ref={box} id={id} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line pb-1.5" role="listbox" aria-label={t("nav.search")}>
+          // The first row begins at the rule, and the last ends at the foot: lit a few px from either,
+          // it drew two lines close together.
+          <ul ref={box} id={id} className="max-h-[min(70vh,560px)] scroll-py-2 overflow-y-auto border-t border-line" role="listbox" aria-label={t("nav.search")}>
             {items.map((e, i) => (
               <Fragment key={e.to}>
                 {e.group && e.group !== items[i - 1]?.group && (

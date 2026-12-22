@@ -16455,6 +16455,64 @@
         ],
         "type": "object"
       },
+      "StepCable": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/StepEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/StepEnd",
+            "description": "The other end; left out when it is not on record."
+          },
+          "color": {
+            "maxLength": 30,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "kind": {
+            "default": "copper",
+            "enum": [
+              "copper",
+              "fiber",
+              "dac",
+              "aoc",
+              "infiniband",
+              "power",
+              "other"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "length_m": {
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "default": "connected",
+            "enum": [
+              "planned",
+              "connected",
+              "decommissioning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "a"
+        ],
+        "type": "object"
+      },
       "StepChange": {
         "additionalProperties": false,
         "properties": {
