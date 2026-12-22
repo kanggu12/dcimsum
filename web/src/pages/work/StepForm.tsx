@@ -465,7 +465,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
           {f.kind === "connect" && (
             <>
               <Field label={t("work.step.field.other")} optional className="col-span-2" hint={t("work.step.other_hint")} error={fe("cable.b.device_id") ?? fe("cable.b.step_id")}>
-                {(id) => <DevicePicker id={id} value={f.other} name={f.otherName} clearable onChange={(d, name) => set({ other: d, otherName: name })} placeholder={t("work.step.pick.device")} invalid={!!(fe("cable.b.device_id") ?? fe("cable.b.step_id"))} extra={coming} />}
+                {(id) => <DevicePicker id={id} value={f.other} name={f.otherName} clearable onChange={(d, name) => set({ other: d, otherName: name, otherPort: f.other && d !== f.other ? "" : f.otherPort })} placeholder={t("work.step.pick.device")} invalid={!!(fe("cable.b.device_id") ?? fe("cable.b.step_id"))} extra={coming} />}
               </Field>
               {f.other && (
                 <Field label={t("work.step.field.port")} error={fe("cable.b.port")}>
