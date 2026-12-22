@@ -103,7 +103,7 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [90 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [91 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
@@ -118,9 +118,10 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
   </picture>
 </p>
 
-One program has the pages, the API and the database in it. The data can also be in PostgreSQL, MySQL or MariaDB, and a
-second server then stands by and takes over. A credential is stored encrypted and goes only to an address that an admin
-confirmed. [Architecture](docs/architecture.md) has the rest, with measured sizes and what happens when something fails.
+One program has the pages, the API and the database in it. The data can also be in PostgreSQL, MySQL or MariaDB, where
+several servers work on it at once and go on when one is gone. A credential is stored encrypted and goes only to an
+address that an admin confirmed. [Architecture](docs/architecture.md) has the rest, with measured sizes and what happens
+when something fails.
 
 ## How it compares
 
@@ -140,7 +141,7 @@ from switches and PDUs with SNMP 2c or 3. [The lab](lab/README.md) starts preten
 - [What dcimsum does](docs/features.md): every part, from the floor plan to the alerts
 - [Installing](docs/install.md), also [on Kubernetes](docs/kubernetes.md)
 - [Reading your machines](docs/collection.md): accounts, sudo and ports, and what a failed collection means
-- [Running](docs/running.md): settings, PostgreSQL and MySQL, a second server, HTTPS, backups, upgrades
+- [Running](docs/running.md): settings, PostgreSQL and MySQL, several servers, HTTPS, backups, upgrades
 - [Connecting](docs/connections.md): alerts, clusters, NetBox, openDCIM
 - [Sign-in](docs/sign-in.md): Keycloak, Entra ID, Active Directory and OpenLDAP
 - [MCP server](docs/mcp.md): connecting an agent or an editor, and its tools

@@ -27,7 +27,7 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
 dcimsum is one program, written in Go, that is the whole server: the pages, the API, collection, alerts and the
 database. It listens on one port and keeps everything in one folder. There is no second service to run, no agent to
 install on the devices, and nothing is loaded from the internet. The data can be in PostgreSQL, MySQL or MariaDB instead
-of that folder, for those who run one or want a second server to stand by.
+of that folder, for those who run one or want several servers of dcimsum on it.
 
 | Part | What it does |
 |:---|:---|
@@ -182,26 +182,55 @@ A thousand servers read at the default times, over SSH and through their BMCs, c
 
 ## Availability
 
-One server is at work at a time, because two of them would collect from every device twice. With SQLite it has the data
-folder to itself, and a second process on the same folder waits half a minute for it and then ends with a message.
+With SQLite there is one server. It has the data folder to itself, and a second process on the same folder waits half a
+minute for it and then ends with a message.
 
-With the data on a database server, others can [stand by](running.md#a-server-that-stands-by). Which one is at work is
-decided by a lock in the database that goes with its connection. A lock alone does not stop a server that was cut off
-and does not know it yet, so the one that takes over also writes its own mark in a row that every write begins with, and
-from then on no write of the other goes through. That one ends as soon as it sees this, and is started again to stand
-by.
+With the data on a database server, [several](running.md#several-servers) work on it at once. Each answers people and
+programs from the database and stores what they send. What there may be only one of is done by the one that leads: the
+schedule, the alerts, the backups, and what lives in memory, as a console or a job.
+
+- **Who leads** stands in a row of the database, with the time until which it does, by the database's own clock. The
+  leader moves that on every two seconds. When it stops, it gives the row up; when it is gone, another takes it after
+  nine. It is a row and no lock of the database's, since a lock is forgotten when another server of the database takes
+  over.
+- **Writes** go one after the other, whichever server they come from. Each begins by changing one row, and so reads what
+  the one before it left: two people who put a device into the same unit at two servers are told so as at one. What the
+  leader's work stores is refused once another leads.
+- **A server that is gone** in the middle of a write would hold up everyone's for as long as the database waits for it.
+  The others end its connections as soon as its time is over.
+- **What only the leader does** is passed on to it by any server that is asked, with who asks and from where, signed
+  with a key made of the installation's secret key. The leader checks the session or the token itself.
+- **What changed** is written into the database by each server, some times a second, and read there by the others, for
+  the pages that are open on them. A page may be told that everything may have changed, when a server was lost before it
+  could say what.
 
 What happens when something fails:
 
 | What fails | What happens |
 |:---|:---|
 | The process | systemd, Docker or Kubernetes starts it again, in a second or two. Jobs that were cut off are marked as such; collection goes on where it was due. |
-| The process or the machine, with a server that stands by | It takes over, within a few seconds when the process ended and within about a minute when the machine or its network is gone without a word. |
-| The database server | Pages and the API say that the database does not answer, and go on by themselves when it does, or when another has its name. A write under way when its machine or the network goes is given up after half a minute. |
+| One of several servers | The others go on. When it was the one that led, another leads: at once when it was stopped, and after about 10 seconds when it is gone without a word. Jobs it was at are marked as cut off, and its consoles end. |
+| The database server | Pages and the API say that the database does not answer, and go on by themselves when it does. A write under way when its machine or the network goes is given up after half a minute. |
+| The one that takes writes, of a database on several machines | dcimsum finds the next one as soon as there is one, and nobody signs in again. |
 | The machine, under Kubernetes | The pod starts on another node with the same volume once the lost node is back, drained or deleted. Kubernetes starts no second one while the first may still be running. |
 | The machine, elsewhere | The last backup and `secret.key` are [put back](running.md#backup-and-restore) on another one. What changed since the backup is missing. |
 | The disk is full | Nothing is lost that was confirmed. The health check fails, so a monitor sees it. |
 | A device or a whole network | Its devices are shown as not answering, with their last facts. The rest goes on. |
+
+For how long that takes is measured by `scripts/ha.sh`, which ends servers one after the other while changes are stored
+some twenty times a second. This is the longest time in which nothing went through, with three servers of dcimsum on
+three of the database, everything on one machine:
+
+| What ends | Storing a change | What only the leader does |
+|:---|:---|:---|
+| The leader is stopped, as for an update | under 1 second | up to 1 second |
+| The leader is killed, stands still or loses the network | about 1 second, or up to 10 when it was in the middle of a write | 7 to 11 seconds |
+| Another server is killed | 1 second | under 1 second |
+| PostgreSQL's primary is killed, and a standby promoted after 5 seconds | 10 seconds | 10 seconds |
+| The primary of a MySQL group is killed or cut off | 22 seconds, in which the group chooses the next | 13 to 22 seconds |
+| A node of a Galera cluster, MariaDB's or Percona's, is killed or cut off | 5 to 7 seconds | 4 to 6 seconds |
+
+Of the changes that were confirmed in these runs, ten to twenty thousand in each, none was missing at the end.
 
 The servers in the racks do not depend on dcimsum: while it is down, they lose nothing but its readings.
 
@@ -210,8 +239,9 @@ The servers in the racks do not depend on dcimsum: while it is down, they lose n
 | Decision | Why | What it costs |
 |:---|:---|:---|
 | One program with everything inside | A server room's record is often kept by one or two people. One file to copy, one folder to back up, and it runs in a network without internet access. | The parts cannot be scaled one by one. |
-| SQLite unless told otherwise | No database server to install, secure and back up. The whole state is one file, and a backup is a copy of it. | A server that stands by needs one of the others. |
-| One at work, others standing by | Every schedule, limit and pinned key has one place, and there is no state to bring together after a split. | Servers add no speed to each other, and a takeover takes seconds. |
+| SQLite unless told otherwise | No database server to install, secure and back up. The whole state is one file, and a backup is a copy of it. | Several servers need one of the others. |
+| All servers answer, one leads | People and programs go on while any server is there. Every schedule, limit and pinned key still has one place, so no device is read or switched twice. | The servers need a way to each other, and a page shows what was changed at another server up to a second later. |
+| The servers meet in the database alone | It has to be there anyway, and what is told goes with what is stored. There is no second system, as a message broker or a cluster protocol, that could disagree with it. | Writes are no quicker with more servers. |
 | No cache beside the database, such as Redis | A page keeps what it was told until the server says that something changed, and what it asks is read in milliseconds where the data lies. A question that was slow with 20,000 servers got a better query, which is quick for everyone and never out of date. | A slow question has to be found and measured: `scripts/scale.sh` does. |
 | No agent on the devices | Nothing to roll out to a thousand servers, nothing that breaks with an update of theirs, and a BMC cannot have one. | An account on each server, and readings every few minutes and not every second. |
 | The script only reads | It can run on a production server without a change window. | dcimsum configures nothing on a server. Through the BMC it turns power on and off, sets the next boot device and switches the identify light; over SNMP it switches PDU outlets, with a credential of its own; in a cluster that allows it, it takes nodes out of work before a power order and puts them back after. |

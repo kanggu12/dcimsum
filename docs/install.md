@@ -260,8 +260,8 @@ The folder holds the database `dcimsum.db`, the key `secret.key` that the stored
 permissions it has. A forgotten password is set again with `dcimsum admin reset-password USER --data FOLDER`, with the
 server running or not.
 
-One server uses a data folder at a time, and one that [stands by](running.md#a-server-that-stands-by) has a folder of
-its own. A second one started on the same folder waits half a minute for the first to stop, so that a restart works, and
+One server uses a data folder at a time, and each of [several servers](running.md#several-servers) has a folder of its
+own. A second one started on the same folder waits half a minute for the first to stop, so that a restart works, and
 then ends with a message.
 
 ## Setting it up

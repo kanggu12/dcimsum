@@ -273,13 +273,13 @@ changed here stays, and the report of each run names it with what NetBox has. A 
 or only adds what is new. Nothing is deleted: what is gone from NetBox is listed. The first look shows what would come
 in before anything is stored.
 
-### The database and a second server
+### The database and several servers
 
 The data is in a file of dcimsum's own, or in [PostgreSQL, MySQL or MariaDB](running.md#the-database) for those who run
-one. Then a second server can [stand by](running.md#a-server-that-stands-by) and take over within seconds when the first
-is gone. A backup of one database goes into any other, so an installation can start with the file and move later. On
-[Kubernetes](kubernetes.md) the chart does all of it, with a PostgreSQL of the CloudNativePG operator if there
-is none yet.
+one. Then [several servers](running.md#several-servers) can work on it at once: each answers and stores, and when one is
+gone the others go on, with a database that is itself kept on several machines too. A backup of one database goes into
+any other, so an installation can start with the file and move later. On [Kubernetes](kubernetes.md) the chart does all
+of it, with a PostgreSQL of the CloudNativePG operator if there is none yet.
 
 ### History and audit log
 

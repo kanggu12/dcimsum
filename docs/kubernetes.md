@@ -29,12 +29,12 @@ can attach. And a node that has only stopped answering may still run the pod, so
 node is back, or until someone says that it is off, with `kubectl delete node NODE` or
 `kubectl taint node NODE node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`.
 
-With the data in [PostgreSQL, MySQL or MariaDB](running.md#the-database) there can be more than one server. One is at
-work and the others [stand by](running.md#a-server-that-stands-by), on nodes of their own where there are enough:
+With the data in [PostgreSQL, MySQL or MariaDB](running.md#the-database) there can be [several
+servers](running.md#several-servers), which all work at once, on nodes of their own where there are enough:
 
 ```yaml
 # values.yaml
-replicas: 2
+replicas: 3
 database:
   existingSecret: dcimsum-database
 secretKey:
@@ -47,14 +47,16 @@ kubectl create secret generic dcimsum-key --from-literal=secret-key="$(openssl r
 ```
 
 With the [CloudNativePG](https://cloudnative-pg.io) operator in the cluster, the chart has the database made as well, as
-a PostgreSQL of two instances, of which one takes over when the first is gone:
+a PostgreSQL of three instances, of which another takes over when the first is gone, with every change on two of them
+before it is confirmed:
 
 ```yaml
 # values.yaml
-replicas: 2
+replicas: 3
 database:
   cloudnativepg:
     enabled: true
+    instances: 3
     storage:
       size: 20Gi
 secretKey:
@@ -65,9 +67,9 @@ secretKey:
 For a cluster of the operator that you have already, name its Secret instead: `existingSecret: CLUSTER-app` and
 `key: uri`.
 
-The server at work gives its own pod the label `dcimsum-at-work=true`, which the Service selects by, so the chart makes
-a role that lets the pods change their own labels. All pods count as ready. `kubectl get pods -L dcimsum-at-work` shows
-which one is at work, and `kubectl logs -l dcimsum-at-work=true --tail=-1` has the link of the first start.
+The Service leads to all pods that are ready. The Settings page shows them and which one leads, and so does
+`dcimsum servers` on a machine that is [signed in](sign-in.md). The pods talk to each other at port 8740, which a
+NetworkPolicy of yours has to let through.
 
 ## The values that matter
 
@@ -109,7 +111,7 @@ helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version X.Y.Z -f va
 - **Any other setting** goes in `extraEnv`, as `DCIMSUM_LOG_FORMAT`, `HTTPS_PROXY` or `SSL_CERT_FILE`.
 
 [The chart's README](../deploy/helm/dcimsum/README.md) lists every value. The probes ask `/api/v1/info`, which answers
-as long as the server works or stands by. While a database elsewhere is away the pod is not ready, and it is not started
+as long as the server works. While a database elsewhere is away the pod is not ready, and it is not started
 again: the server goes on when the database is back. A monitor outside the cluster asks `/api/v1/health` instead. With
 the data in the volume, that also answers 503 when the volume is nearly full, with less than 32 MiB left, which no
 restart would mend.
@@ -231,10 +233,10 @@ kubectl delete pod dcimsum-restore
 kubectl scale statefulset/dcimsum --replicas=1
 ```
 
-With several replicas, each volume has the backups that its own server made, and `--replicas` at the end is their
-number. A copy that is not in the volume is put there first, with the server stopped. dcimsum's own image has no `tar`,
-which `kubectl cp` needs, so the same pod does it with `image: busybox` and `command: [sleep, "3600"]` in place of
-`args`: `kubectl cp dcimsum-auto-20261218-180000.db dcimsum-restore:/data/backups/`, and then the pod is deleted.
+With several replicas, each volume has the backups that were made while its server led, and `--replicas` at the end is
+their number. A copy that is not in the volume is put there first, with the server stopped. dcimsum's own image has no
+`tar`, which `kubectl cp` needs, so the same pod does it with `image: busybox` and `command: [sleep, "3600"]` in place
+of `args`: `kubectl cp dcimsum-auto-20261218-180000.db dcimsum-restore:/data/backups/`, and then the pod is deleted.
 [Backup and restore](running.md#backup-and-restore) says what `restore` does and what it leaves alone.
 
 ## From the volume to a database in a cluster

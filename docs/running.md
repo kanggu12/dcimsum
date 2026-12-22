@@ -5,7 +5,7 @@ HTTPS, backups and upgrades.
 
 - [Settings](#settings)
 - [The database](#the-database)
-- [A server that stands by](#a-server-that-stands-by)
+- [Several servers](#several-servers)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [HTTPS without a proxy](#https-without-a-proxy)
 - [Backup and restore](#backup-and-restore)
@@ -31,6 +31,7 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
 | `--log-level` | `DCIMSUM_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `--no-collect` | `DCIMSUM_NO_COLLECT` | `false` | Collect from no device, read no cluster, read no NetBox by itself and send no alerts but tests, for a copy of a database. |
+| `--peer-url` | `DCIMSUM_PEER_URL` | found by itself | The address at which the [other servers](#several-servers) on the same database reach this one. |
 | `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider, a NetBox, an openDCIM or a cluster be there. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
@@ -42,7 +43,7 @@ backups it keeps the last 7; a backup made by hand stays in `backups/` until som
 
 By default the data is in `dcimsum.db`, an SQLite file in the data folder: there is nothing to install beside dcimsum.
 It can be on a database server instead, for one that you run and back up already, or for
-[a server that stands by](#a-server-that-stands-by):
+[several servers](#several-servers):
 
 | Database | From | Address |
 |:---|:---|:---|
@@ -81,8 +82,8 @@ asks for a certificate that fits the name, and `&sslrootcert=/etc/dcimsum/db-ca.
 authority. With MySQL and MariaDB it is encrypted with `?tls=true`, or `?tls-ca=/etc/dcimsum/db-ca.pem` for your own
 authority, and not otherwise. `?socket=/run/mysqld/mysqld.sock` is a server on the same machine.
 
-dcimsum holds a lock on one connection for as long as it runs. A pooler between the two, such as PgBouncer, has to give
-each client a connection of its own, as in its mode `session`.
+dcimsum tells each connection how to compare text and how long to wait. A pooler between the two, such as PgBouncer, has
+to give each client a connection of its own, as in its mode `session`.
 
 The data folder stays: it has the key, unless that is elsewhere, and the [backups](#backup-and-restore). The commands
 that work on the data, `backup`, `restore` and `admin`, take `--database-url-file` and `--secret-key-file` as the server
@@ -121,16 +122,20 @@ docker compose -f postgres.yaml up -d
 For Kubernetes the steps are in [From the volume to a database in a
 cluster](kubernetes.md#from-the-volume-to-a-database-in-a-cluster).
 
-## A server that stands by
+## Several servers
 
-Two servers or more can have the same database. One is at work: it answers people and programs, reads the devices and
-sends the alerts. The others stand by. When the one at work ends, another takes over within a few seconds, and within
-about a minute when its machine or its network is gone without a word. Everyone stays signed in. This takes:
+Two servers or more can work on the same database, all of them at once. Each answers people and programs and stores what
+they send, and a page that is open at one shows within a second what was changed at another. One of them leads: it also
+reads the devices, sends the alerts, makes the backups and holds the consoles. What only the leader can do is passed on
+to it by whichever server is asked. When it ends, another leads within a few seconds, and within about 10 when its
+machine or its network is gone without a word; pages and changes go on meanwhile. Everyone stays signed in.
 
-- a [database on a server](#the-database) that all of them reach. Keeping that one available is up to the database, with
-  a replica or as a managed service.
-- the same key for the stored passwords on each of them.
-- a load balancer or a proxy in front, which leads to the one at work.
+This takes:
+
+- a [database on a server](#the-database) that all of them reach,
+- the same key for the stored passwords on each of them,
+- a way between them: each has to reach the others at the port it serves on,
+- a load balancer or a proxy in front, which spreads people over those that answer.
 
 Once the first server runs with the database, copy its key and the address to the other machine, and install dcimsum
 there with both:
@@ -138,19 +143,25 @@ there with both:
 ```sh
 sudo install -D -m 0600 secret.key /etc/dcimsum/secret-key
 sudo install -D -m 0600 database-url /etc/dcimsum/database-url
-sudo ~/.local/bin/dcimsum service install --database-url-file /etc/dcimsum/database-url --secret-key-file /etc/dcimsum/secret-key --public-url https://dcim.example.com
+sudo ~/.local/bin/dcimsum service install --database-url-file /etc/dcimsum/database-url --secret-key-file /etc/dcimsum/secret-key --public-url https://dcim.example.com --trusted-proxies 192.0.2.10
 ```
 
-It says that it stands by. A key that does not open the stored passwords is refused then, and not on the day the server
-is needed. The load balancer asks each server for `/api/v1/health`, which answers 200 at the one at work and 503 at the
-others. With HAProxy, whose address goes in [`--trusted-proxies`](#behind-a-reverse-proxy):
+A key that does not open the stored passwords is refused then. The Settings page lists the servers and which one leads,
+and so do `dcimsum servers` and `GET /api/v1/servers`.
+
+The load balancer asks each server for `/api/v1/health`, which answers 200 while the server and its database work. With
+HAProxy, whose address is the one in [`--trusted-proxies`](#behind-a-reverse-proxy):
 
 ```haproxy
 defaults
     mode http
-    timeout connect 5s
-    timeout client 1m
-    timeout server 1m
+    timeout connect 2s
+    # As long as the import of a large file may take.
+    timeout client 10m
+    timeout server 10m
+    # A server that is gone: the request goes to the next one.
+    retries 2
+    option redispatch 1
 
 frontend people
     bind :443 ssl crt /etc/ssl/dcim.example.com.pem
@@ -158,19 +169,57 @@ frontend people
     default_backend servers
 
 backend servers
+    balance leastconn
     option httpchk GET /api/v1/health
     default-server check inter 2s fall 2 rise 1
     server one 192.0.2.11:8740
     server two 192.0.2.12:8740
+    server three 192.0.2.13:8740
 ```
 
-`/api/v1/info?standby=ok` answers 200 at a server that stands by as well, for a monitor that wants to know that it is
-alive. A server whose database was taken over by another ends, and the service starts it again to stand by.
+A server says in the database where the others reach it: the address of its machine on the way to the database, and the
+port of `--listen`. Where that is not it, as behind NAT or with `--listen 127.0.0.1:8740`, `--peer-url` names it. A
+server that cannot reach the one that leads says so in its log and on the Settings page. With a certificate of its own
+(`--tls-cert`) the servers talk to each other over TLS as well.
 
-For an [upgrade](#upgrade), bring the server that stands by up to date first, and then the one at work: the other takes
-over while it starts again. Backups are in the data folder of the server that made them.
+The servers share no files, and their clocks may differ by up to an hour. A backup is in the data folder of the
+server that led when it was made; the Settings page lists those of all servers and says which one has each. A server
+that takes the lead makes the daily one if it has none of that day itself. All servers have to be able to reach the
+devices, since any of them may lead.
 
-[Kubernetes](kubernetes.md#one-server-or-several) does all of this with `replicas: 2`.
+For an [upgrade](#upgrade), start the servers with the new version one after the other. The first one brings the
+database up to date if the version needs that, and from then on the older ones end and wait to be upgraded.
+
+[Kubernetes](kubernetes.md#one-server-or-several) does all of this with `replicas: 3`.
+
+### A database that outlives a server
+
+Several servers of dcimsum are worth as much as the database behind them. dcimsum takes one that is kept on several
+machines, with all of them in the address:
+
+```text
+postgres://dcimsum:PASSWORD@db1.example.com,db2.example.com,db3.example.com/dcimsum
+mysql://dcimsum:PASSWORD@db1.example.com,db2.example.com,db3.example.com/dcimsum
+```
+
+It works with the one that takes writes, and finds the new one when that changes. One address that leads there does as
+well: a virtual address, HAProxy, ProxySQL, MySQL Router or a Service of Kubernetes.
+
+| Database | How it is kept on several machines | So that nothing that was confirmed is lost |
+|:---|:---|:---|
+| PostgreSQL | Patroni, CloudNativePG, repmgr or a managed service, which choose the next primary | `synchronous_standby_names = 'ANY 1 (...)'`, or `synchronous_mode` in Patroni |
+| MySQL | Group Replication or InnoDB Cluster, with one primary (`group_replication_single_primary_mode=ON`, the default) | `group_replication_consistency = 'BEFORE_ON_PRIMARY_FAILOVER'` |
+| MariaDB, Percona XtraDB Cluster | Galera, with three nodes or two and an arbitrator | as it is |
+
+In a MySQL group, a primary that is cut off from the other two goes on taking connections. For dcimsum to leave it, set
+`group_replication_unreachable_majority_timeout = 5` on each server, and let the user see the group:
+`GRANT SELECT ON performance_schema.replication_group_members TO dcimsum`.
+
+The clocks of the database's servers have to agree to a second or so, as NTP keeps them: which server of dcimsum is
+there is told by the clock of the one that takes writes.
+
+With replication that is not synchronous, the last changes before a failure can be missing on the next primary,
+dcimsum's too. What was measured with each of them is in [Architecture](architecture.md#availability).
 
 ## Behind a reverse proxy
 
@@ -370,6 +419,10 @@ scrape_configs:
     static_configs:
       - targets: [dcim.example.com]
 ```
+
+At the one address of [several servers](#several-servers) the answer is always that of the server that leads. To see
+each of them, name them all and add `params: {each: ["1"]}`: what is of the devices then comes from the one that leads,
+and from every server its own state (`dcimsum_leader`, `dcimsum_servers`).
 
 A reading is left out once the device did not answer the last time or the reading is a day old, so a graph ends where
 the machine stopped answering. `dcimsum_device_info` names the site, the room, the rack and the kind of each device,

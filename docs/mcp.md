@@ -216,6 +216,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `list_users` | admin | the users and their roles |
 | `get_settings` | viewer | the settings and what each is for |
 | `update_settings` | admin | changes them |
+| `list_servers` | viewer | the servers that work on the database together, which of them leads and which are gone |
 | `list_backups` | admin | the copies of the database |
 | `make_backup` | admin | makes one |
 | **The API** | | |
