@@ -3,9 +3,9 @@
 // the ways the records are set right elsewhere: the serial taken into the record, the device
 // added with the device form, or left as it is. A check that found nothing stands as clean.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { api, call, ifMatch, type S } from "../../api/client";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { Empty, ErrorNote, PageHead, Pager, useProblemText } from "../../components/Bits";
 import { DeviceForm } from "../../components/DeviceForm";
 import { Segmented } from "../../components/Fields";
@@ -13,6 +13,7 @@ import { can } from "../../components/Header";
 import { useToast } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
+import { pastEnd } from "../../lib/route";
 import { ReadSerial, units, VerdictWord, Where } from "../rack/Checked";
 import { DriftTabs } from "./Fleet";
 
@@ -54,7 +55,9 @@ export function Checks({ me }: { me: S["Me"] }) {
   const { t } = ctx;
   const qc = useQueryClient();
   const toast = useToast();
-  const problem = useProblemText();
+  const said = useProblemText();
+  // Settled by somebody else a moment ago: the server's word for it is one it has for work orders too.
+  const problem = (e: unknown) => (e instanceof ApiError && e.code === "closed" ? t("drift.checks.closed") : said(e));
   const operator = can(me, "operator");
   const [params, setParams] = useSearchParams();
   const show = params.get("show") === "all" ? "all" : "open";
@@ -117,6 +120,14 @@ export function Checks({ me }: { me: S["Me"] }) {
     );
 
   const total = list.data?.total ?? 0;
+  // The last finding of the last page settled leaves the page past the end of the list: on to the one
+  // that is the last now, as the other lists do.
+  const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
+  const page = (o: number) => setParams({ ...(show === "all" ? { show: "all" } : {}), ...(o ? { offset: String(o) } : {}) }, { replace: true });
+  useEffect(() => {
+    if (past !== null) page(past);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [past]);
   // Of every page, not only of the one shown.
   const open = list.data?.open ?? 0;
   return (
@@ -260,7 +271,7 @@ export function Checks({ me }: { me: S["Me"] }) {
           </div>
           {total > PAGE && (
             <div className="flex justify-end border-t border-line px-3 py-2">
-              <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => setParams({ ...(show === "all" ? { show: "all" } : {}), ...(o ? { offset: String(o) } : {}) }, { replace: true })} />
+              <Pager offset={offset} limit={PAGE} total={total} onChange={page} />
             </div>
           )}
         </div>

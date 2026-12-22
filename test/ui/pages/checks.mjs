@@ -54,6 +54,7 @@ export async function seed() {
   at.a06 = racks.find((x) => x.name === "A06").id;
   const done = (await send("GET", "/rack-checks?state=done&limit=50")).items;
   at.found = done.find((c) => c.rack_id === at.a08).id;
+  at.device = done.find((c) => c.rack_id === at.a08).findings[0].device_id;
   // A rack the example did not check, under way: the top device as recorded, the next missing,
   // the third different, and a device there that is not on record.
   const rack = racks.find((x) => !["A01", "A06", "A08"].includes(x.name) && x.devices >= 5);
@@ -127,7 +128,10 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("checks-ended");
   // One ended early, which says it is partial.
   await go(`/checks/${at.partial}`, "main tbody tr");
-  await take("checks-partial");
+  await take("checks-partial", true);
+  // A device's page with what the check found of it.
+  await go(`/devices/${at.device}`, "main table");
+  await take("checks-device");
 
   // With none yet.
   await page.route("**/api/v1/rack-checks?**", (r) => r.fulfill({ json: { items: [], total: 0 } }));

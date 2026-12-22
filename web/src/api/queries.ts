@@ -90,9 +90,9 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds"],
+  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders"],
   // A label says the names and places of what it is stuck on.
-  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain"],
+  rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "work-orders", "rack-check", "rack-checks"],
   room: ["rooms", "room", "racks", "overview", "photos", "compare", "labels"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
@@ -126,7 +126,7 @@ export const affects: Record<string, string[]> = {
   alert_send: ["alert-sends", "alert-send", "alert-channels"],
   quiet_time: ["quiet-times", "issues", "work-orders", "work-order"],
   // A work order's steps name devices, racks and cables, whose changes those steps show.
-  work_order: ["work-orders", "work-order", "calendar"],
+  work_order: ["work-orders", "work-order", "calendar", "quiet-times"],
   // A check of a rack begun, marked, ended or settled: the check, the lists of them, the racks' last checks.
   rack_check: ["rack-check", "rack-checks", "racks-checked"],
   calendar: ["calendar"],

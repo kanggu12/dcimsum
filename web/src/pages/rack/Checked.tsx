@@ -61,6 +61,35 @@ export function useRacksChecked(rack?: number) {
   return { ...q, by };
 }
 
+// CheckFinding is what the last check of its rack found of a device that is not as recorded and is
+// not settled yet, on the device's own page: missing, or different and how. It leads to where it is
+// settled. Nothing when no check found anything of it.
+export function CheckFinding({ device }: { device: number }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const query = { device, unsettled: true, state: "done" as const, limit: 1 };
+  const q = useQuery({ queryKey: ["rack-checks", query], queryFn: () => call(api.GET("/rack-checks", { params: { query } })) });
+  const c = q.data?.items[0];
+  const i = c?.findings.find((f) => f.device_id === device && !f.settled_at);
+  if (!c || !i) return null;
+  const how = [i.serial && `${t("drift.checks.read")} ${i.serial}`, i.note].filter(Boolean).join(", ");
+  return (
+    <div className="flex items-start gap-2.5 border-t border-line bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)] px-4 py-2.5 sm:px-5">
+      <span className={`dot mt-1.5 ${i.verdict === "missing" ? "dot-bad" : "dot-warn"}`} />
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        {t(`check.device.${i.verdict}`, { rack: c.rack_name })}
+        {how && <span className="text-ink-2">: {how}</span>}
+        <span className="ml-2 text-ink-3" title={formatTime(ctx, c.ended_at, "long")}>
+          {ago(ctx, c.ended_at)}, {i.marked_by}
+        </span>
+      </span>
+      <Link to="/drift/checks" className="btn btn-sm -my-0.5 flex-none">
+        {t("check.to_drift")}
+      </Link>
+    </div>
+  );
+}
+
 // useStartCheck begins a check of the rack, or joins the one under way there, and opens it.
 export function useStartCheck(rack: number) {
   const { t } = useT();

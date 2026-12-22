@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
+import { useFieldText } from "../components/EditSheet";
 import { Field } from "../components/Fields";
 import { can } from "../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../components/Layer";
@@ -28,17 +29,26 @@ type Verdict = "as_recorded" | "missing" | "different";
 const touched = ["rack-check", "rack-checks", "racks-checked", "issues"];
 
 // Row is a line of the rack as the check goes through it: a device on record, marked or not, or
-// one that was added.
+// one that was added. key is what the address names it by: a device keeps its own when it is
+// marked, by whoever, and when a mark is taken back.
 type Row = { key: string; device?: number; name: string; pos: number | null; height: number; item?: Item; recorded?: Device };
 
 // rowsOf are the rack's devices and what was added, top to bottom, those in no unit last.
 function rowsOf(c: Check): Row[] {
   const rows: Row[] = [
-    ...(c.items ?? []).map((i) => ({ key: `i${i.id}`, device: i.device_id ?? undefined, name: i.name, pos: i.position_u ?? null, height: i.height_u, item: i })),
+    ...(c.items ?? []).map((i) => ({ key: i.device_id ? `d${i.device_id}` : `i${i.id}`, device: i.device_id ?? undefined, name: i.name, pos: i.position_u ?? null, height: i.height_u, item: i })),
     ...(c.to_check ?? []).map((d) => ({ key: `d${d.id}`, device: d.id, name: d.name, pos: d.position_u ?? null, height: d.height_u, recorded: d })),
   ];
   const top = (r: Row) => (r.pos == null ? -1 : r.pos + Math.max(1, r.height) - 1);
   return rows.sort((a, b) => top(b) - top(a) || (b.pos ?? -1) - (a.pos ?? -1) || a.name.localeCompare(b.name));
+}
+
+// useCheckProblem is why something of a check was refused, in words. Somebody else may have ended it
+// meanwhile, for which the server has one word with work orders.
+function useCheckProblem() {
+  const { t } = useT();
+  const said = useProblemText();
+  return (e: unknown) => (e instanceof ApiError && e.code === "closed" ? t("check.closed") : said(e));
 }
 
 function useCheck(id: number) {
@@ -53,11 +63,13 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   const q = useCheck(id);
   const qc = useQueryClient();
   const toast = useToast();
-  const problem = useProblemText();
+  const problem = useCheckProblem();
   const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [busy, setBusy] = useState(false);
-  const [differing, setDiffering] = useState<Row | null>(null);
+  // The device whose difference is being said, by its id: its line is the one the check has now, so
+  // that after somebody else marked it first another try is made from their mark.
+  const [differing, setDiffering] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [ending, setEnding] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -72,14 +84,16 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   // With every device marked, none is in view until one is picked from the list to mark again.
   const row = rows.find((r) => r.key === asked) ?? firstOpen;
   const goTo = (r?: Row) => setParams(r ? { at: r.key } : {}, { replace: true });
-  // A device's row changes its key once it is marked; the one in view follows it there.
+  // The one shown first is written there at once: two people at one rack both begin at its top, and
+  // once one had marked that device the other had the next one in view, under the thumb.
   useEffect(() => {
-    if (asked && c && !rows.some((r) => r.key === asked) && asked.startsWith("d")) {
-      const was = rows.find((r) => r.device === Number(asked.slice(1)));
-      if (was) goTo(was);
-    }
+    if (c && !c.ended_at && row && row.key !== asked) goTo(row);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [asked, c]);
+  }, [row?.key, asked, c]);
+  // The device in view when an answer comes: the person may have gone to another one meanwhile, and
+  // stays there.
+  const viewing = useRef<string | undefined>(undefined);
+  viewing.current = row?.key;
   // Each device from the top of the page: on a phone the list under it may be scrolled.
   useEffect(() => window.scrollTo({ top: 0 }), [row?.key]);
 
@@ -117,8 +131,8 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       // left, to none, where the page says so. Gone to before the check is read again: read first, the
       // device's line had another key, and the page followed the device there instead.
       const rest = rows.filter((x) => !x.item && x.key !== r.key);
-      const at = rows.indexOf(r);
-      goTo(rest.find((x) => rows.indexOf(x) > at) ?? rest[0]);
+      const at = rows.findIndex((x) => x.key === r.key);
+      if (viewing.current === r.key) goTo(rest.find((x) => rows.indexOf(x) > at) ?? rest[0]);
       setDiffering(null);
       await refresh();
     } catch (e) {
@@ -134,7 +148,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   };
   const tap = (v: Verdict) => () => {
     if (!row) return;
-    if (v === "different") setDiffering(row);
+    if (v === "different") setDiffering(row.device ?? null);
     else void mark(row, v).catch(() => {});
   };
 
@@ -148,6 +162,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   // A check ended with devices not marked is partial, which it says beside who ended it: it does
   // not count as the rack checked.
   const partial = !open && c.unmarked > 0;
+  const different = differing ? rows.find((r) => r.device === differing) : undefined;
   return (
     <div className={`mx-auto flex max-w-[560px] flex-col gap-4 pt-4 ${operator ? "pb-[72px]" : ""}`}>
       {back}
@@ -324,7 +339,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
         </div>
       )}
 
-      {differing && <Different row={differing} onClose={() => setDiffering(null)} onSave={(x) => mark(differing, "different", x)} />}
+      {different && <Different key={different.key} row={different} onClose={() => setDiffering(null)} onSave={(x) => mark(different, "different", x)} />}
       {unmarking && (
         <Confirm
           title={t("check.unmark")}
@@ -336,8 +351,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
             await call(api.DELETE("/rack-checks/{id}/items/{item}", { params: { path: { id, item: unmarking.id } }, headers: ifMatch(unmarking.version) }));
             await refresh();
             // The device stays in view, to be marked again; one that was added is gone.
-            if (unmarking.device_id) goTo({ key: `d${unmarking.device_id}`, name: "", pos: null, height: 1 });
-            else goTo(undefined);
+            if (!unmarking.device_id) goTo(undefined);
           }}
         />
       )}
@@ -381,7 +395,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
 function EndCheck({ left, onClose, onEnd }: { left: number; onClose: () => void; onEnd: (rest: "leave" | "as_recorded") => Promise<void> }) {
   const { t } = useT();
   const toast = useToast();
-  const problem = useProblemText();
+  const problem = useCheckProblem();
   const [rest, setRest] = useState<"leave" | "as_recorded">("leave");
   const [busy, setBusy] = useState(false);
   const go = async () => {
@@ -459,7 +473,7 @@ function EndCheck({ left, onClose, onEnd }: { left: number; onClose: () => void;
 function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; onSave: (x: { serial: string; note: string; photo_id?: number }) => Promise<unknown> }) {
   const { t } = useT();
   const toast = useToast();
-  const problem = useProblemText();
+  const problem = useCheckProblem();
   const [serial, setSerial] = useState(row.item?.serial ?? "");
   const [note, setNote] = useState(row.item?.note ?? "");
   const [photo, setPhoto] = useState<number | undefined>(row.item?.photo_id ?? undefined);
@@ -558,7 +572,7 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
 function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; onDone: () => Promise<unknown> }) {
   const { t } = useT();
   const toast = useToast();
-  const problem = useProblemText();
+  const problem = useCheckProblem();
   const [unit, setUnit] = useState("");
   const [height, setHeight] = useState("1");
   const [model, setModel] = useState("");
@@ -588,7 +602,8 @@ function Found({ check, onClose, onDone }: { check: Check; onClose: () => void; 
       setBusy(false);
     }
   };
-  const fe = (f: string) => err?.field(f)?.message;
+  // In the page's language: the server's own words for a field are English.
+  const { fe } = useFieldText(err, (field) => (field === "position_u" ? t("error.out_of_rack") : undefined));
   return (
     <Sheet
       title={t("check.found.title")}
