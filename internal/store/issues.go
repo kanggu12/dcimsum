@@ -213,10 +213,11 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	// The last run by each way the device still has: the failure of a way that was taken away
-	// says nothing any more.
+	// says nothing any more. One that could not read the secret from its store never reached the
+	// device, and says nothing of it either.
 	last := func(way string) (*health.Run, error) {
 		var r health.Run
-		err := tx.QueryRowContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1", deviceID).Scan(&r.Outcome, &r.Class)
+		err := tx.QueryRowContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL AND error_class <> 'secret_store' ORDER BY id DESC LIMIT 1", deviceID).Scan(&r.Outcome, &r.Class)
 		if err == sql.ErrNoRows {
 			return nil, nil
 		}

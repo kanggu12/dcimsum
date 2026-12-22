@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"sort"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"golang.org/x/crypto/ssh"
@@ -22,11 +24,20 @@ func (s *Server) registerAccess(api huma.API) {
 	huma.Register(api, op("listCredentials", http.MethodGet, "/credentials", operator, "List credentials (never their secrets)", "Access"),
 		func(ctx context.Context, _ *struct{}) (*List[model.Credential], error) {
 			v, err := s.store.ListCredentials(ctx, s.store.Read())
+			for i := range v {
+				s.aged(&v[i])
+			}
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.CredentialInput, model.Credential]{
 		entity: "credential", noun: "Credential", path: "/credentials", tag: "Access",
-		get:     s.store.GetCredential,
+		get: func(ctx context.Context, q store.Querier, id int64) (*model.Credential, error) {
+			v, err := s.store.GetCredential(ctx, q, id)
+			if v != nil {
+				s.aged(v)
+			}
+			return v, err
+		},
 		name:    func(v *model.Credential) string { return v.Name },
 		version: func(v *model.Credential) int64 { return v.Version },
 		read:    operator,
@@ -36,17 +47,24 @@ func (s *Server) registerAccess(api huma.API) {
 	cc := op("createCredential", http.MethodPost, "/credentials", admin, "Add a credential", "Access")
 	cc.DefaultStatus = http.StatusCreated
 	huma.Register(api, cc, func(ctx context.Context, in *CreateInput[model.CredentialInput]) (*One[model.Credential], error) {
-		if err := cmp.Or(checkSecret(&in.Body), checkSNMP(&in.Body, vault.Secret{Secret: in.Body.Secret, Passphrase: in.Body.Passphrase})); err != nil {
-			return nil, err
+		if in.Body.StoreID == nil {
+			if err := cmp.Or(checkSecret(&in.Body), checkSNMP(&in.Body, vault.Secret{Secret: in.Body.Secret, Passphrase: in.Body.Passphrase})); err != nil {
+				return nil, err
+			}
 		}
 		var out *model.Credential
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			if err := s.checkPlace(ctx, tx, &in.Body); err != nil {
+				return nil, err
+			}
 			id, err := s.store.CreateCredential(ctx, tx, &in.Body)
 			if err != nil {
 				return nil, err
 			}
-			if err := s.sealSecret(ctx, tx, id, &in.Body); err != nil {
-				return nil, err
+			if in.Body.StoreID == nil {
+				if err := s.sealSecret(ctx, tx, id, &in.Body); err != nil {
+					return nil, err
+				}
 			}
 			if out, err = s.store.GetCredential(ctx, tx, id); err != nil {
 				return nil, err
@@ -74,13 +92,23 @@ func (s *Server) registerAccess(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
+				if err := s.checkPlace(ctx, tx, &in.Body); err != nil {
+					return nil, err
+				}
 				if err := s.store.UpdateCredential(ctx, tx, in.ID, version, &in.Body); err != nil {
 					return nil, err
 				}
 				// A form that leaves the secret empty keeps the one stored: pages never have it
 				// to send back.
 				replaced := in.Body.Secret != ""
+				moved := (before.StoreID == nil) != (in.Body.StoreID == nil)
 				switch {
+				case in.Body.StoreID != nil:
+					// Another place in a store is another secret.
+					replaced = moved || *before.StoreID != *in.Body.StoreID || before.Path != in.Body.Path || before.Field != in.Body.Field || before.PassphraseField != in.Body.PassphraseField
+					err = checkSNMP(&in.Body, vault.Secret{Secret: in.Body.Field, Passphrase: in.Body.PassphraseField})
+				case moved && in.Body.Secret == "" && !(in.Body.Kind == "snmp_v3" && in.Body.AuthProtocol == ""):
+					err = fieldProblem("secret", "required", "The secret was in a store until now. Give the one to keep here.")
 				case in.Body.Kind == "snmp_v3":
 					replaced, err = s.keepSNMP(ctx, tx, before, &in.Body)
 				case in.Body.Kind == "snmp_v2c" && before.Kind != in.Body.Kind && before.HasSecret && !replaced:
@@ -93,7 +121,11 @@ func (s *Server) registerAccess(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				if replaced {
+				if replaced && in.Body.StoreID != nil {
+					if err := s.store.ForgetCredentialSecret(ctx, tx, in.ID); err != nil {
+						return nil, err
+					}
+				} else if replaced {
 					if err := s.sealSecret(ctx, tx, in.ID, &in.Body); err != nil {
 						return nil, err
 					}
@@ -388,14 +420,94 @@ func checkSNMP(in *model.CredentialInput, sec vault.Secret) error {
 	return nil
 }
 
+// registerCredentialTest declares the try of a credential on one device.
+func (s *Server) registerCredentialTest(api huma.API) {
+	type TestInput struct {
+		Body struct {
+			model.CredentialInput
+			ID       int64 `json:"id,omitempty" minimum:"0" doc:"The credential these are the fields of: its stored secret is used when none is sent."`
+			DeviceID int64 `json:"device_id" minimum:"1" doc:"The device to sign in to."`
+		}
+	}
+	tc := op("testCredential", http.MethodPost, "/credentials/test", admin, "Sign in to one device with a credential as it is sent, and store nothing", "Access")
+	tc.Description += " The answer is 200 whether it works or not; ok says which. It goes to the device's own address, through its own access path, and a refusal pauses nothing."
+	huma.Register(api, tc, func(ctx context.Context, in *TestInput) (*struct{ Body collect.Tried }, error) {
+		if s.collect == nil {
+			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")
+		}
+		c, sec, err := s.asSent(ctx, &in.Body.CredentialInput, in.Body.ID)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out, err := s.collect.TryCredential(ctx, in.Body.DeviceID, c, sec)
+		var why *collect.Error
+		if errors.As(err, &why) && why.Class == collect.ReachUnconfirmed {
+			return nil, problem(http.StatusConflict, "reach_unconfirmed", "The credential was not tried: "+why.Detail+".")
+		}
+		if errors.As(err, &why) && why.Class == collect.NotConfigured {
+			return nil, problem(http.StatusConflict, "no_address", "The credential was not tried: "+why.Detail+".")
+		}
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out.Detail = truncate(out.Detail, 1000)
+		return &struct{ Body collect.Tried }{Body: *out}, nil
+	})
+}
+
+// asSent is a credential as a form holds it, with its secret: the one that was sent, or the stored one of
+// the credential with that id, as a change of it would keep it. One that is in a store comes without.
+func (s *Server) asSent(ctx context.Context, in *model.CredentialInput, id int64) (*model.Credential, vault.Secret, error) {
+	q := s.store.Read()
+	c := &model.Credential{Name: cmp.Or(in.Name, in.Username), Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, AuthProtocol: in.AuthProtocol, PrivProtocol: in.PrivProtocol}
+	sec := vault.Secret{Secret: in.Secret, Passphrase: in.Passphrase}
+	if in.StoreID != nil {
+		if err := s.checkPlace(ctx, q, in); err != nil {
+			return nil, sec, err
+		}
+		st, err := s.store.GetSecretStore(ctx, q, *in.StoreID)
+		if err != nil {
+			return nil, sec, err
+		}
+		c.SecretPlace, c.StoreName = in.SecretPlace, st.Name
+		return c, vault.Secret{}, checkSNMP(in, vault.Secret{Secret: in.Field, Passphrase: in.PassphraseField})
+	}
+	if id != 0 {
+		before, err := s.store.GetCredential(ctx, q, id)
+		if err != nil {
+			return nil, sec, err
+		}
+		if in.Kind == "snmp_v3" {
+			if _, err := s.keepSNMP(ctx, q, before, in); err != nil {
+				return nil, sec, err
+			}
+			return c, vault.Secret{Secret: in.Secret, Passphrase: in.Passphrase}, nil
+		}
+		if in.Secret == "" && before.HasSecret && before.StoreID == nil && before.Kind == in.Kind {
+			sealed, err := s.store.CredentialSecret(ctx, q, id)
+			if err != nil {
+				return nil, sec, err
+			}
+			if sec, err = s.vault.OpenSecret(id, sealed); err != nil {
+				return nil, sec, fieldProblem("secret", "required", "The stored secret cannot be opened and has to be given again.")
+			}
+			return c, sec, nil
+		}
+	}
+	if in.Secret == "" && !(in.Kind == "snmp_v3" && in.AuthProtocol == "") {
+		return nil, sec, fieldProblem("secret", "required", "Give the secret to try.")
+	}
+	return c, sec, cmp.Or(checkSecret(in), checkSNMP(in, sec))
+}
+
 // keepSNMP fills in the passwords of an SNMPv3 user that a change leaves out with those stored: it
 // has two, and a form that replaces one sends only that. A password whose protocol is taken away
 // goes with it. It tells whether there is something to seal.
-func (s *Server) keepSNMP(ctx context.Context, tx *sql.Tx, before *model.Credential, in *model.CredentialInput) (bool, error) {
+func (s *Server) keepSNMP(ctx context.Context, q store.Querier, before *model.Credential, in *model.CredentialInput) (bool, error) {
 	sent := vault.Secret{Secret: in.Secret, Passphrase: in.Passphrase}
 	var had vault.Secret
-	if before.Kind == "snmp_v3" && before.HasSecret {
-		sealed, err := s.store.CredentialSecret(ctx, tx, before.ID)
+	if before.Kind == "snmp_v3" && before.HasSecret && before.StoreID == nil {
+		sealed, err := s.store.CredentialSecret(ctx, q, before.ID)
 		if err != nil {
 			return false, err
 		}
@@ -421,4 +533,10 @@ func (s *Server) sealSecret(ctx context.Context, tx *sql.Tx, id int64, in *model
 		return err
 	}
 	return s.store.SetCredentialSecret(ctx, tx, id, sealed)
+}
+
+// aged says of a credential whether its secret was not changed for longer than the setting has it.
+func (s *Server) aged(c *model.Credential) {
+	days := s.settings.Int("access.secret_days", 365)
+	c.Old = days > 0 && c.SecretAt != nil && time.Since(time.UnixMilli(int64(*c.SecretAt))) > time.Duration(days)*24*time.Hour
 }

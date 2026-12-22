@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
+	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // sshTarget is a device's SSH target and the credentials it uses: the device's own, then one
@@ -45,16 +47,61 @@ type way struct {
 // atOnce runs read with a reader all of whose answers are of the same moment, whatever is written
 // meanwhile. All that read asks of the store goes through q: a second reader taken while holding
 // this one could wait for good when every reader is taken by someone doing the same. Nothing slow
-// belongs in it, such as the network.
+// belongs in it, such as the network. A secret that has to be read from a store first is therefore
+// fetched when the reader is given back, and read is run once more.
 func (m *Manager) atOnce(ctx context.Context, read func(q store.Querier) error) error {
-	tx, err := m.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return err
+	once := func() (missing []*model.Credential, err error) {
+		tx, err := m.store.Read().BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+		if err != nil {
+			return nil, err
+		}
+		// It wrote nothing, so there is nothing to keep.
+		defer tx.Rollback()
+		r := &reading{Querier: tx}
+		err = read(r)
+		return r.missing, err
 	}
-	// It wrote nothing, so there is nothing to keep.
-	defer tx.Rollback()
-	return read(tx)
+	// A device has a credential of its own and one for each host on the way: every round finds the next.
+	for range 20 {
+		missing, err := once()
+		if err != nil || len(missing) == 0 || ctx.Err() != nil {
+			return cmp.Or(err, ctx.Err())
+		}
+		for _, c := range missing {
+			m.stores.Fetch(ctx, c)
+		}
+	}
+	return Errorf(SecretStore, "the secret stores do not give what they were asked for")
 }
+
+// reading is what atOnce reads with. It notes the credentials whose secrets have to be fetched.
+type reading struct {
+	store.Querier
+	missing []*model.Credential
+}
+
+// elsewhere is the secret of a credential that is in a store.
+func (m *Manager) elsewhere(ctx context.Context, q store.Querier, c *model.Credential) (vault.Secret, error) {
+	if m.stores == nil {
+		return vault.Secret{}, Errorf(NotConfigured, "credential %s has its secret in a store, and this server reads none", c.Name)
+	}
+	sec, known, err := m.stores.Secret(ctx, q, c)
+	if known || err != nil {
+		return sec, err
+	}
+	if r, ok := q.(*reading); ok {
+		r.missing = append(r.missing, c)
+		return vault.Secret{}, errFetch
+	}
+	m.stores.Fetch(ctx, c)
+	if sec, known, err = m.stores.Secret(ctx, q, c); err == nil && !known {
+		err = Errorf(SecretStore, "the secret of the credential %s was not read", c.Name)
+	}
+	return sec, err
+}
+
+// errFetch ends a round of atOnce; nobody else sees it.
+var errFetch = Errorf(SecretStore, "the secret is being read")
 
 // wayTo reads a device, whether its reach is confirmed, and the target and credential of a source,
 // at one moment. Read one after the other, a device that was given another address and another
@@ -107,22 +154,34 @@ func (m *Manager) open(ctx context.Context, q store.Querier, id int64, kinds ...
 	if c.Username == "" && c.Kind != "snmp_v2c" {
 		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no username", c.Name)
 	}
-	sealed, err := m.store.CredentialSecret(ctx, q, id)
-	if err != nil {
-		return nil, Auth{}, &Error{Class: Internal, Detail: "reading a credential's secret", Err: err}
+	var sec vault.Secret
+	if c.StoreID != nil {
+		if sec, err = m.elsewhere(ctx, q, c); err != nil {
+			return nil, Auth{}, err
+		}
+	} else {
+		sealed, err := m.store.CredentialSecret(ctx, q, id)
+		if err != nil {
+			return nil, Auth{}, &Error{Class: Internal, Detail: "reading a credential's secret", Err: err}
+		}
+		if sec, err = m.vault.OpenSecret(id, sealed); err != nil {
+			// Sealed with another key (a database moved without its key file): nothing collection
+			// can fix, and not the device's fault.
+			return nil, Auth{}, &Error{Class: Internal, Detail: "credential " + c.Name + " cannot be opened", Err: err}
+		}
 	}
-	sec, err := m.vault.OpenSecret(id, sealed)
-	if err != nil {
-		// Sealed with another key (a database moved without its key file): nothing collection
-		// can fix, and not the device's fault.
-		return nil, Auth{}, &Error{Class: Internal, Detail: "credential " + c.Name + " cannot be opened", Err: err}
-	}
+	a, err := authOf(c, sec)
+	return c, a, err
+}
+
+// authOf is what signs in with a credential, out of it and its secret.
+func authOf(c *model.Credential, sec vault.Secret) (Auth, error) {
 	// A user of SNMP version 3 may be one that signs nothing.
 	if sec.Secret == "" && (c.Kind != "snmp_v3" || c.AuthProtocol != "") {
-		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no secret", c.Name)
+		return Auth{}, Errorf(NotConfigured, "credential %s has no secret", c.Name)
 	}
 	if c.Kind == "snmp_v3" && c.PrivProtocol != "" && sec.Passphrase == "" {
-		return nil, Auth{}, Errorf(NotConfigured, "credential %s has no privacy password", c.Name)
+		return Auth{}, Errorf(NotConfigured, "credential %s has no privacy password", c.Name)
 	}
 	a := Auth{Username: c.Username}
 	if c.Kind == "ssh_key" {
@@ -137,7 +196,7 @@ func (m *Manager) open(ctx context.Context, q store.Querier, id int64, kinds ...
 			a.Passphrase = []byte(sec.Passphrase)
 		}
 	}
-	return c, a, nil
+	return a, nil
 }
 
 // hops reads an access path's hosts with their credentials.
@@ -237,19 +296,9 @@ func (m *Manager) resolveSNMP(ctx context.Context, q store.Querier, d *model.Dev
 
 // resolveSNMPAs is resolveSNMP with the credential of a purpose: snmp to read, snmp_write to set.
 func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.Device, purpose string) (SNMPTarget, int64, error) {
-	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
-	address := snmpAddress(d)
-	if !d.SNMPEnabled || address == "" {
-		return t, 0, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name).lacks(model.SwitchNoSNMP)
-	}
-	// An address of its own is one this server reaches straight. The host's is behind the jump
-	// hosts on record, and they pass on no UDP.
-	if own := d.SNMPAddress; d.AccessPathID != nil && (own == nil || strings.TrimSpace(*own) == "") {
-		return t, 0, Errorf(NoUDP, "%s is reached through jump hosts, and SSH does not pass on UDP, which SNMP needs", d.Name)
-	}
-	var ok bool
-	if t.Address, t.Port, ok = store.SNMPEndpoint(address); !ok {
-		return t, 0, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name).lacks(model.SwitchNoSNMP)
+	t, err := snmpTarget(d)
+	if err != nil {
+		return t, 0, err
 	}
 	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
 	if err != nil {
@@ -266,12 +315,36 @@ func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.D
 	if err != nil {
 		return t, 0, err
 	}
+	t.as(c, a)
+	return t, rc.CredentialID, nil
+}
+
+// snmpTarget is where a device is asked over SNMP, before a credential.
+func snmpTarget(d *model.Device) (SNMPTarget, error) {
+	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
+	address := snmpAddress(d)
+	if !d.SNMPEnabled || address == "" {
+		return t, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name).lacks(model.SwitchNoSNMP)
+	}
+	// An address of its own is one this server reaches straight. The host's is behind the jump
+	// hosts on record, and they pass on no UDP.
+	if own := d.SNMPAddress; d.AccessPathID != nil && (own == nil || strings.TrimSpace(*own) == "") {
+		return t, Errorf(NoUDP, "%s is reached through jump hosts, and SSH does not pass on UDP, which SNMP needs", d.Name)
+	}
+	var ok bool
+	if t.Address, t.Port, ok = store.SNMPEndpoint(address); !ok {
+		return t, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name).lacks(model.SwitchNoSNMP)
+	}
+	return t, nil
+}
+
+// as has a target asked with a credential.
+func (t *SNMPTarget) as(c *model.Credential, a Auth) {
 	if c.Kind == "snmp_v2c" {
 		t.Community = a.Password
-	} else {
-		t.User = &SNMPUser{Name: a.Username, AuthProtocol: c.AuthProtocol, AuthPassword: a.Password, PrivProtocol: c.PrivProtocol, PrivPassword: string(a.Passphrase)}
+		return
 	}
-	return t, rc.CredentialID, nil
+	t.User = &SNMPUser{Name: a.Username, AuthProtocol: c.AuthProtocol, AuthPassword: a.Password, PrivProtocol: c.PrivProtocol, PrivPassword: string(a.Passphrase)}
 }
 
 // resolveBMC works out how to reach a device's BMC.

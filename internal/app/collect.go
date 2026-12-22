@@ -13,6 +13,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/secretstore"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -21,7 +22,7 @@ import (
 
 // startCollection starts collecting from devices on the schedule and returns what the API starts
 // collections with, what it looks for machines with, and a function that stops it and waits for the runs it started.
-func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, jm *jobs.Manager,
+func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *vault.Vault, secrets *secretstore.Keeper, jm *jobs.Manager,
 	ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (api.Collector, *discover.Manager, func()) {
 	// --no-collect: nothing is collected, on the schedule or by hand. A copy of a database
 	// opened to look at must not reach out to the devices it lists.
@@ -29,13 +30,16 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 		log.Info("collection is off (--no-collect)")
 		return nil, nil, func() {}
 	}
-	m, scans := newCollector(st, v, jm, ev, sc, world, log)
+	m, scans := newCollector(st, v, secrets, jm, ev, sc, world, log)
+	if secrets != nil {
+		secrets.Start(ctx)
+	}
 	m.Start(ctx)
 	return m, scans, m.Stop
 }
 
 // newCollector makes what collects from devices and what looks for them, and starts neither.
-func newCollector(st *store.Store, v *vault.Vault, jm *jobs.Manager, ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (*collect.Manager, *discover.Manager) {
+func newCollector(st *store.Store, v *vault.Vault, secrets *secretstore.Keeper, jm *jobs.Manager, ev *events.Broker, sc *settings.Cache, world *example.World, log *slog.Logger) (*collect.Manager, *discover.Manager) {
 	// The manager reads its settings as whole numbers, again at every use, so that a change on
 	// the settings page takes effect without a restart; the on-off switch is 1 or 0.
 	setting := func(key string, def int) int {
@@ -51,6 +55,9 @@ func newCollector(st *store.Store, v *vault.Vault, jm *jobs.Manager, ev *events.
 	m := collect.New(st, v, jm, ev, sshx.New(), bmcs, setting)
 	m.SetLog(log)
 	m.SetSNMP(snmp.New())
+	if secrets != nil {
+		m.SetSecrets(secrets)
+	}
 	if world != nil {
 		m.SetStandin(world)
 	}

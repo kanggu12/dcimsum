@@ -21,11 +21,11 @@ func (s *Store) AnySealedSecret(ctx context.Context, q querier) (id int64, seale
 }
 
 // Forgotten is how many of each kind of thing had a secret that ForgetSecrets emptied.
-type Forgotten struct{ Credentials, Channels, Providers, Clusters, NetBoxes, OpenDCIMs int64 }
+type Forgotten struct{ Credentials, Channels, Providers, Clusters, NetBoxes, OpenDCIMs, Stores int64 }
 
 // All is how many there were together.
 func (f Forgotten) All() int64 {
-	return f.Credentials + f.Channels + f.Providers + f.Clusters + f.NetBoxes + f.OpenDCIMs
+	return f.Credentials + f.Channels + f.Providers + f.Clusters + f.NetBoxes + f.OpenDCIMs + f.Stores
 }
 
 // ForgetSecrets empties every credential's secret, every alert channel's address and secret and the
@@ -53,6 +53,8 @@ func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error
 			"DELETE FROM netbox_secrets", []any{now}},
 		{&out.OpenDCIMs, "UPDATE opendcims SET has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT opendcim_id FROM opendcim_secrets)",
 			"DELETE FROM opendcim_secrets", []any{now}},
+		{&out.Stores, "UPDATE secret_stores SET has_secret = 0, version = version + 1, updated_at = ? WHERE id IN (SELECT store_id FROM store_secrets)",
+			"DELETE FROM store_secrets", []any{now}},
 	} {
 		r, err := tx.ExecContext(ctx, c.update, c.args...)
 		if err != nil {
@@ -83,6 +85,7 @@ var sealedIn = []struct {
 	{vault.OfCluster, "cluster_secrets", "cluster_id", "sealed"},
 	{vault.OfNetBox, "netbox_secrets", "netbox_id", "sealed"},
 	{vault.OfOpenDCIM, "opendcim_secrets", "opendcim_id", "sealed"},
+	{vault.OfStore, "store_secrets", "store_id", "sealed"},
 }
 
 // ResealSecrets seals every secret anew, all of them or none, and gives how many there were. Nothing else

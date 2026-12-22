@@ -55,6 +55,8 @@ type Collector interface {
 	Knock(ctx context.Context, device int64) ([]collect.ConnCheck, error)
 	// Power gives an order to devices' BMCs, as a job. with is written together with the job.
 	Power(ctx context.Context, deviceIDs []int64, o collect.Order, userID *int64, actor string, with func(tx *sql.Tx, jobID int64) error) (int64, error)
+	// TryCredential signs in to a device once with a credential that may not be stored.
+	TryCredential(ctx context.Context, device int64, c *model.Credential, sec vault.Secret) (*collect.Tried, error)
 	// BMCNow asks a device's BMC what it is set to now, and says which protocol it answered.
 	BMCNow(ctx context.Context, d *model.Device) (source string, st *collect.BMCState, err error)
 }
@@ -98,6 +100,8 @@ type Deps struct {
 	Alerts    Alerter
 	// Clusters reads the clusters; nil on a server that reads nothing.
 	Clusters ClusterReader
+	// Stores reads the secrets that credentials have elsewhere; nil for a server that reads none.
+	Stores SecretStores
 	// NetBoxes runs the NetBoxes that are followed.
 	NetBoxes *netboxes.Engine
 	// Scans looks for machines on the network; nil when nothing may be sent to any.
@@ -119,6 +123,7 @@ type Server struct {
 	scans    *discover.Manager
 	alerts   Alerter
 	clusters ClusterReader
+	stores   SecretStores
 	netboxes *netboxes.Engine
 	settings *settings.Cache
 	backups  *backup.Keeper
@@ -192,7 +197,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 		cfg.Limits = NewLimits()
 	}
 	s := &Server{
-		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
+		cfg: cfg, store: d.Store, vault: d.Vault, jobs: d.Jobs, events: d.Events, collect: d.Collector, alerts: d.Alerts, clusters: d.Clusters, stores: d.Stores, netboxes: d.NetBoxes, scans: d.Scans, started: time.Now(),
 		settings: d.Settings, backups: d.Backups, log: d.Log, limiter: cfg.Limits.signIns, refusals: newRefusals(d.Log), guesses: cfg.Limits.guesses, accounts: cfg.Limits.accounts, calendars: newCalendars(cfg.Limits.calendars), setupCode: cfg.SetupCode,
 		touched: map[int64]time.Time{}, streamCheck: 30 * time.Second, importing: make(chan struct{}, 1),
 		streams: streams{of: "event streams", each: maxStreamsEach, all: maxStreams, open: map[int64]int{}},
@@ -238,6 +243,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerLinks(api)
 	s.registerPatch(api)
 	s.registerAccess(api)
+	s.registerSecretStores(api)
 	s.registerTransfer(api)
 	s.registerAdmin(api)
 	s.registerNetBox(api)

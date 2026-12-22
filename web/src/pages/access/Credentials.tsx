@@ -1,6 +1,6 @@
-// Credentials: what dcimsum signs in with. The list shows what each is and how much uses it;
-// a secret never comes back from the server, so the form can only replace one.
-import { useQueryClient } from "@tanstack/react-query";
+// Credentials: what dcimsum signs in with. The list shows what each is, how much uses it and when its
+// secret was last changed; a secret never comes back from the server, so the form can only replace one.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
@@ -12,6 +12,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { ago, useT } from "../../i18n";
 import { ways } from "../../lib/ways";
+import { PlaceCheck, TryOn, Uses, useUses } from "./CredentialMore";
 
 export type ListQ<T> = { data?: { items: T[] }; error: Error | null; refetch: () => unknown };
 
@@ -41,6 +42,8 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
   const [editing, setEditing] = useState<S["Credential"] | null>(null);
   const admin = can(me, "admin");
   const items = list.data?.items ?? [];
+  // Where each is kept is said only where one is kept elsewhere.
+  const elsewhere = items.some((c) => c.store_id);
   // The credentials fade in where the skeleton stood, the first time they come.
   const arrive = useArrive(!!list.data);
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
@@ -55,12 +58,14 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                 <th>{t("access.col.kind")}</th>
                 <th className="hidden sm:table-cell">{t("access.col.username")}</th>
                 <th className="hidden lg:table-cell">{t("access.col.sudo")}</th>
+                {elsewhere && <th className="hidden xl:table-cell">{t("access.col.kept")}</th>}
                 <th className="num">{t("access.col.used_by")}</th>
                 <th className="hidden md:table-cell">{t("access.col.last_used")}</th>
+                <th className="hidden md:table-cell">{t("access.col.changed")}</th>
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden lg:table-cell", "num", "hidden md:table-cell"]} />}
+              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden lg:table-cell", "num", "hidden md:table-cell", "hidden md:table-cell"]} />}
               {items.map((c) => (
                 <tr
                   key={c.id}
@@ -78,8 +83,23 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                   <td className="text-ink-2">{t(`access.kind.${c.kind}`)}</td>
                   <td className="mono hidden sm:table-cell">{c.username}</td>
                   <td className="hidden text-ink-2 lg:table-cell">{c.kind.startsWith("ssh") ? t(`access.sudo.${c.sudo || "none"}`) : ""}</td>
+                  {elsewhere && (
+                    <td className="hidden max-w-[280px] text-ink-2 xl:table-cell">
+                      {c.store_id ? (
+                        <span className="flex gap-2">
+                          {c.store_name}
+                          <span className="mono min-w-0 truncate text-ink-3" title={c.store_path}>
+                            {c.store_path}
+                          </span>
+                        </span>
+                      ) : (
+                        "dcimsum"
+                      )}
+                    </td>
+                  )}
                   <td className="num mono">{c.used_by || <span className="text-ink-3">0</span>}</td>
                   <td className="hidden text-ink-2 md:table-cell">{c.last_used_at ? ago(ctx, c.last_used_at) : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
+                  <td className={`hidden md:table-cell ${c.old ? "text-warn" : "text-ink-2"}`}>{c.secret_at ? ago(ctx, c.secret_at) : ""}</td>
                 </tr>
               ))}
             </tbody>
@@ -126,7 +146,30 @@ const credShape = (cred?: S["Credential"]): In => ({
   // What most switches take, for a new one.
   auth_protocol: cred ? cred.auth_protocol : "sha",
   priv_protocol: cred ? cred.priv_protocol : "aes",
+  store_id: cred?.store_id,
+  store_path: cred?.store_path ?? "",
+  store_field: cred?.store_field ?? "",
+  store_passphrase_field: cred?.store_passphrase_field ?? "",
 });
+
+// bodyOf is what is sent of a form: only what its kind and its place have.
+function bodyOf(f: In): In {
+  const ssh = f.kind === "ssh_password" || f.kind === "ssh_key";
+  const { store_id, store_path, store_field, store_passphrase_field, ...rest } = f;
+  const two = f.kind === "ssh_key" || f.kind === "snmp_v3";
+  return {
+    ...rest,
+    name: f.name.trim(),
+    username: f.kind === "snmp_v2c" ? "" : f.username?.trim(),
+    // sudo with the password only makes sense when there is a password.
+    sudo: ssh ? (f.kind === "ssh_key" && f.sudo === "password" ? "none" : f.sudo) : "none",
+    secret: store_id ? "" : f.secret,
+    passphrase: two && !store_id ? f.passphrase : "",
+    auth_protocol: f.kind === "snmp_v3" ? f.auth_protocol : "",
+    priv_protocol: f.kind === "snmp_v3" && f.auth_protocol ? f.priv_protocol : "",
+    ...(store_id && { store_id, store_path: store_path?.trim(), store_field: store_field?.trim(), store_passphrase_field: two ? store_passphrase_field?.trim() : "" }),
+  };
+}
 
 function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: () => void }) {
   const { t } = useT();
@@ -139,7 +182,10 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
   const ssh = f.kind === "ssh_password" || f.kind === "ssh_key";
   // A credential that changes kind needs the secret of the new kind: the stored one was a
   // password, not a key.
-  const needSecret = !cred || f.kind !== cred.kind || !cred.has_secret;
+  const needSecret = !cred || f.kind !== cred.kind || !cred.has_secret || !!cred.store_id;
+  const stores = useQuery({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) }).data?.items ?? [];
+  const store = stores.find((x) => x.id === f.store_id);
+  const uses = useUses(cred?.id);
   const v3 = f.kind === "snmp_v3";
   // A version 3 user has two passwords, each asked for when its protocol had none before. A
   // message is encrypted only when it is signed, so without the first there is no second.
@@ -151,17 +197,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
     version: cred?.version,
     form: { start, value: f, set: setF, from: credShape },
     run: (version, f) => {
-      const ssh = f.kind === "ssh_password" || f.kind === "ssh_key";
-      const body: In = {
-        ...f,
-        name: f.name.trim(),
-        username: f.kind === "snmp_v2c" ? "" : f.username?.trim(),
-        // sudo with the password only makes sense when there is a password.
-        sudo: ssh ? (f.kind === "ssh_key" && f.sudo === "password" ? "none" : f.sudo) : "none",
-        passphrase: f.kind === "ssh_key" || f.kind === "snmp_v3" ? f.passphrase : "",
-        auth_protocol: f.kind === "snmp_v3" ? f.auth_protocol : "",
-        priv_protocol: f.kind === "snmp_v3" && f.auth_protocol ? f.priv_protocol : "",
-      };
+      const body = bodyOf(f);
       return cred ? call(api.PUT("/credentials/{id}", { params: { path: { id: cred.id } }, body, headers: ifMatch(version) })) : call(api.POST("/credentials", { body }));
     },
     done: () => {
@@ -171,6 +207,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
     },
     words: (field, code) => {
       if (field === "name" && code === "taken") return t("access.error.name_taken");
+      if (field === "store_path") return t("access.error.store_path");
       if (field === "secret") return f.kind === "ssh_key" ? t("access.error.key") : undefined;
       if (field === "passphrase" && f.kind === "snmp_v3") return undefined;
       if (field === "passphrase") return code === "required" ? t("access.error.passphrase_required") : t("access.error.passphrase");
@@ -181,6 +218,10 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
   const secretLabel = f.kind === "ssh_key" ? t("access.field.key") : f.kind === "snmp_v2c" ? t("access.field.community") : v3 ? t("access.field.auth_password") : t("access.field.password");
   const keep = cred && (v3 ? signed && !needAuth : !needSecret);
   const keepHint = keep ? t(f.kind === "ssh_key" ? "access.keep.key" : f.kind === "snmp_v2c" ? "access.keep.community" : "access.keep.password") : undefined;
+  // What signs in is all there: typed, stored, or at a place in a store.
+  const placed = !!(f.store_path ?? "").trim().includes("/") && ((v3 && !signed) || !!(f.store_field ?? "").trim()) && (!sealed || !!(f.store_passphrase_field ?? "").trim());
+  const complete =
+    (!v3 || (f.username ?? "").trim() !== "") && (f.store_id ? placed : v3 ? (!needAuth || !!f.secret) && (!needPriv || !!f.passphrase) : !needSecret || (f.secret ?? "") !== "");
   const sudoOptions = (["none", "nopasswd", "password"] as const)
     .filter((s) => s !== "password" || f.kind === "ssh_password")
     .map((s) => ({ value: s, label: t(`access.sudo.${s}`) }));
@@ -192,10 +233,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={
-        f.name.trim() !== "" &&
-        (v3 ? (f.username ?? "").trim() !== "" && (!needAuth || !!f.secret) && (!needPriv || !!f.passphrase) : !needSecret || (f.secret ?? "") !== "")
-      }
+      canSave={f.name.trim() !== "" && complete}
       creating={!cred}
       footerStart={
         cred && (
@@ -219,12 +257,25 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
             {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.username ?? ""} onChange={(e) => set("username", e.target.value)} aria-invalid={!!fe("username")} />}
           </Field>
         )}
+        {(stores.length > 0 || f.store_id) && (
+          <Field label={t("access.col.kept")} error={fe("store_id")} className="col-span-2">
+            {(id) => (
+              <Combo<number>
+                id={id}
+                value={f.store_id ?? 0}
+                onChange={(v) => setF((x) => ({ ...x, store_id: v || undefined, store_field: x.store_field || (v ? (x.kind === "ssh_key" ? "private_key" : "password") : ""), secret: "", passphrase: "" }))}
+                options={[{ value: 0, label: "dcimsum" }, ...stores.map((x) => ({ value: x.id, label: x.name }))]}
+                invalid={!!fe("store_id")}
+              />
+            )}
+          </Field>
+        )}
         {v3 && (
           <Field label={t("access.field.auth_protocol")} error={fe("auth_protocol")} className={signed ? "" : "col-span-2"}>
             {(id) => <Combo id={id} value={f.auth_protocol ?? ""} onChange={(v) => set("auth_protocol", v)} options={signings.map((p) => ({ value: p, label: algorithms[p] ?? t("access.unsigned") }))} invalid={!!fe("auth_protocol")} />}
           </Field>
         )}
-        {f.kind === "ssh_key" ? (
+        {f.store_id ? null : f.kind === "ssh_key" ? (
           <Field label={secretLabel} hint={keepHint} error={fe("secret")} className="col-span-2">
             {(id) => (
               <textarea
@@ -261,7 +312,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
             {(id) => <Combo id={id} value={f.priv_protocol ?? ""} onChange={(v) => set("priv_protocol", v)} options={ciphers.map((p) => ({ value: p, label: algorithms[p] ?? t("access.unencrypted") }))} invalid={!!fe("priv_protocol")} />}
           </Field>
         )}
-        {sealed && (
+        {sealed && !f.store_id && (
           <Field label={t("access.field.priv_password")} hint={cred && !needPriv ? t("access.keep.password") : undefined} error={fe("passphrase")}>
             {(id) => (
               <PasswordField
@@ -275,12 +326,30 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
             )}
           </Field>
         )}
-        {f.kind === "ssh_key" && (
+        {f.kind === "ssh_key" && !f.store_id && (
           <Field label={t("access.field.passphrase")} hint={t("access.passphrase.hint")} error={fe("passphrase")} optional className="col-span-2">
             {(id) => (
               <PasswordField id={id} autoComplete="new-password" value={f.passphrase ?? ""} onChange={(e) => set("passphrase", e.target.value)} aria-invalid={!!fe("passphrase")} />
             )}
           </Field>
+        )}
+        {!!f.store_id && (
+          <>
+            <Field label={t("access.place.path")} hint={t("access.place.path.hint")} error={fe("store_path")} className="col-span-2">
+              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="secret/dc/bmc" value={f.store_path ?? ""} onChange={(e) => set("store_path", e.target.value)} aria-invalid={!!fe("store_path")} />}
+            </Field>
+            {(!v3 || signed) && (
+              <Field label={t("access.place.field", { what: secretLabel })} error={fe("store_field")} className={f.kind === "ssh_key" || sealed ? "" : "col-span-2"}>
+                {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="password" value={f.store_field ?? ""} onChange={(e) => set("store_field", e.target.value)} aria-invalid={!!fe("store_field")} />}
+              </Field>
+            )}
+            {(f.kind === "ssh_key" || sealed) && (
+              <Field label={t("access.place.field", { what: t(sealed ? "access.field.priv_password" : "access.field.passphrase") })} error={fe("store_passphrase_field")} optional={!sealed}>
+                {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.store_passphrase_field ?? ""} onChange={(e) => set("store_passphrase_field", e.target.value)} aria-invalid={!!fe("store_passphrase_field")} />}
+              </Field>
+            )}
+            <PlaceCheck store={store} path={(f.store_path ?? "").trim()} field={(f.store_field ?? "").trim()} passphrase={f.kind === "ssh_key" || sealed ? (f.store_passphrase_field ?? "").trim() : ""} ready={placed && !(v3 && !signed)} />
+          </>
         )}
         {ssh && (
           <Field label={t("access.col.sudo")} hint={t("access.sudo.hint")} className="col-span-2">
@@ -291,6 +360,8 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           {(id) => <textarea id={id} className="field" rows={2} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} />}
         </Field>
       </FormSection>
+      <TryOn id={cred?.id} body={bodyOf(f)} ready={complete} first={uses.data?.devices[0]} />
+      {cred && <Uses q={uses} />}
       {deleting && cred && (
         <Confirm
           title={t("access.credential.delete.title", { name: cred.name })}

@@ -828,6 +828,9 @@ func forgetSecrets(args []string, stdout, stderr io.Writer) error {
 	if n.OpenDCIMs > 0 {
 		fmt.Fprintf(stdout, "%d openDCIMs have no key or password now; give each its own again on the import and export page.\n", n.OpenDCIMs)
 	}
+	if n.Stores > 0 {
+		fmt.Fprintf(stdout, "%d secret stores have no token now; give each its own again on the access page.\n", n.Stores)
+	}
 	return nil
 }
 

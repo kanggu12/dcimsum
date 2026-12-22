@@ -121,6 +121,8 @@ type Manager struct {
 	// workload takes nodes out of work in their clusters before an order switches them off; nil
 	// where there are no clusters.
 	workload Workload
+	// stores read the secrets that are not kept here; nil where none are read.
+	stores Secrets
 
 	sshLimit  *limiter
 	bmcLimit  *limiter
@@ -194,6 +196,18 @@ func (m *Manager) SetLog(l *slog.Logger) {
 
 // SetSNMP has r read the devices that answer SNMP; without it none are. Call it before Start.
 func (m *Manager) SetSNMP(r SNMPReader) { m.snmp = r }
+
+// Secrets reads the secrets of credentials that are not kept here. Its errors are *Error.
+type Secrets interface {
+	// Secret is what is known of one already, or why it cannot be had. It waits for nothing: known is
+	// false when Fetch has to be called first.
+	Secret(ctx context.Context, q store.Querier, c *model.Credential) (s vault.Secret, known bool, err error)
+	// Fetch reads it from where it is, so that Secret knows it.
+	Fetch(ctx context.Context, c *model.Credential)
+}
+
+// SetSecrets gives the manager what reads those secrets. Call it before Start.
+func (m *Manager) SetSecrets(s Secrets) { m.stores = s }
 
 // SetStandin has s answer for the devices it covers. Call it before Start.
 func (m *Manager) SetStandin(s Standin) { m.standin = s }

@@ -10,6 +10,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // noBMCs is the collector of a server with no BMC to reach: it writes the order down, as the
@@ -21,6 +22,14 @@ func (noBMCs) CollectNow(context.Context, []int64, []string, *int64, string) (in
 }
 
 func (noBMCs) Knock(context.Context, int64) ([]collect.ConnCheck, error) { return nil, nil }
+
+// TryCredential takes the password "right" and no other.
+func (noBMCs) TryCredential(_ context.Context, _ int64, c *model.Credential, sec vault.Secret) (*collect.Tried, error) {
+	if sec.Secret != "right" {
+		return &collect.Tried{Source: "ssh", Error: collect.AuthFailed, Detail: c.Username + " was refused"}, nil
+	}
+	return &collect.Tried{OK: true, Source: "ssh"}, nil
+}
 
 func (n noBMCs) Power(ctx context.Context, ids []int64, o collect.Order, userID *int64, actor string, with func(*sql.Tx, int64) error) (int64, error) {
 	var job int64

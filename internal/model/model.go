@@ -627,6 +627,8 @@ type CredentialInput struct {
 	AuthProtocol string `json:"auth_protocol,omitempty" enum:",md5,sha,sha224,sha256,sha384,sha512" doc:"For snmp_v3: how messages are signed, with secret as the password. Left out, they are not."`
 	PrivProtocol string `json:"priv_protocol,omitempty" enum:",des,aes,aes192,aes256,aes192c,aes256c" doc:"For snmp_v3: how messages are encrypted, with passphrase as the password. Left out, they are not. aes192c and aes256c are the key derivation Cisco and others use."`
 	Description  string `json:"description,omitempty" maxLength:"2000"`
+	// With a store the secret is there and none is sent.
+	SecretPlace
 }
 
 // Credential is a stored credential, without its secret.
@@ -642,8 +644,14 @@ type Credential struct {
 	PrivProtocol string  `db:"priv_protocol" json:"priv_protocol" enum:",des,aes,aes192,aes256,aes192c,aes256c"`
 	Description  string  `db:"description" json:"description"`
 	LastUsedAt   *Millis `db:"last_used_at" json:"last_used_at"`
+	SecretAt     *Millis `db:"secret_at" json:"secret_at" doc:"When the secret was last changed: here, or in its store as that says. Null for one that is older than dcimsum 0.6.0."`
+	SecretPlace
+	// StoreName is the store's, when the secret is in one.
+	StoreName string `db:"-" json:"store_name"`
+	// Old is whether that is longer ago than the setting access.secret_days.
+	Old bool `db:"-" json:"old" doc:"Whether the secret was not changed for longer than the setting access.secret_days says."`
 	// HasSecret says whether a secret is stored; the secret itself is never sent.
-	HasSecret bool `db:"-" json:"has_secret"`
+	HasSecret bool `db:"-" json:"has_secret" doc:"Whether there is a secret: one that is stored here, or a place in a store."`
 	// UsedBy counts the devices, rules and access paths that name it.
 	UsedBy int64 `db:"-" json:"used_by"`
 }

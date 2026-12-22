@@ -45,7 +45,7 @@ type Peers interface {
 var leaderOperations = map[string]bool{
 	"testAlertChannel": true, "resendAlert": true,
 	"createBackup": true,
-	"testCluster":  true, "readCluster": true,
+	"testCluster":  true, "readCluster": true, "testSecretStore": true, "testCredential": true, "readSecretStore": true,
 	"listConsoles": true, "openConsole": true, "closeConsole": true, "streamConsole": true,
 	"listKVM": true, "openKVM": true, "closeKVM": true, "streamKVM": true,
 	"collect": true, "checkDeviceConnection": true, "startScan": true, "addFound": true,

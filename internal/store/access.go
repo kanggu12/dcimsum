@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,9 +34,31 @@ func fillCredentials(ctx context.Context, q querier, creds []model.Credential) e
 	if err != nil {
 		return err
 	}
+	stores := map[int64]string{}
+	if slices.ContainsFunc(creds, func(c model.Credential) bool { return c.StoreID != nil }) {
+		rows, err := q.QueryContext(ctx, "SELECT id, name FROM secret_stores")
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id int64
+			var name string
+			if err := rows.Scan(&id, &name); err != nil {
+				rows.Close()
+				return err
+			}
+			stores[id] = name
+		}
+		if err := closeRows(rows); err != nil {
+			return err
+		}
+	}
 	for i := range creds {
 		creds[i].UsedBy = used[creds[i].ID]
-		creds[i].HasSecret = secret[creds[i].ID] > 0
+		creds[i].HasSecret = secret[creds[i].ID] > 0 || creds[i].StoreID != nil
+		if creds[i].StoreID != nil {
+			creds[i].StoreName = stores[*creds[i].StoreID]
+		}
 	}
 	return nil
 }
@@ -80,12 +103,13 @@ type credentialRow struct {
 	// How an SNMPv3 user's messages are signed and encrypted.
 	AuthProtocol string `db:"auth_protocol"`
 	PrivProtocol string `db:"priv_protocol"`
+	model.SecretPlace
 }
 
 // credentialRowOf is what of a credential goes into its row: all but the secret.
 func credentialRowOf(in *model.CredentialInput) credentialRow {
 	return credentialRow{Name: in.Name, Kind: in.Kind, Username: in.Username, Sudo: in.Sudo, Description: in.Description,
-		AuthProtocol: in.AuthProtocol, PrivProtocol: in.PrivProtocol}
+		AuthProtocol: in.AuthProtocol, PrivProtocol: in.PrivProtocol, SecretPlace: in.SecretPlace}
 }
 
 // CreateCredential adds a credential with an empty secret and returns its id; the caller seals
@@ -115,9 +139,16 @@ func (s *Store) UpdateCredential(ctx context.Context, tx *sql.Tx, id, version in
 	return updateRow(ctx, tx, "credentials", id, version, &row, func() (any, error) { return s.GetCredential(ctx, tx, id) })
 }
 
-// SetCredentialSecret stores a sealed secret.
+// SetCredentialSecret stores a sealed secret, and that it was changed now.
 func (s *Store) SetCredentialSecret(ctx context.Context, tx *sql.Tx, id int64, sealed []byte) error {
-	_, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ? WHERE id = ?", sealed, id)
+	_, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ?, secret_at = ? WHERE id = ?", sealed, model.Now(), id)
+	return err
+}
+
+// ForgetCredentialSecret takes the secret that is stored here away, for one that is in a store from now on:
+// when that was changed is what the store says.
+func (s *Store) ForgetCredentialSecret(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE credentials SET secret = ?, secret_at = NULL WHERE id = ?", []byte{}, id)
 	return err
 }
 

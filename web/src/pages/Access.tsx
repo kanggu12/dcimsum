@@ -1,6 +1,6 @@
-// Access: how dcimsum gets into devices. Four parts under one head: the credentials it signs in
-// with, the rules that give credentials to devices, the hosts it goes through, and the host keys
-// and certificates it trusts. Operators read all of it; only admins change it.
+// Access: how dcimsum gets into devices. Five parts under one head: the credentials it signs in
+// with, the rules that give credentials to devices, the hosts it goes through, the host keys and
+// certificates it trusts, and the stores that secrets may be in. Operators read all of it; only admins change it.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,8 +16,9 @@ import { Keys } from "./access/Keys";
 import { Paths } from "./access/Paths";
 import { Paused, usePaused } from "./access/Paused";
 import { Rules } from "./access/Rules";
+import { Stores } from "./access/Stores";
 
-const parts = ["credentials", "rules", "paths", "keys"] as const;
+const parts = ["credentials", "rules", "paths", "keys", "stores"] as const;
 type Part = (typeof parts)[number];
 
 // Count is a quiet number beside a tab's name.
@@ -50,6 +51,7 @@ export default function Access({ me }: { me: S["Me"] }) {
   const rules = useQuery({ queryKey: ["credential-rules"], queryFn: () => call(api.GET("/credential-rules")) });
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
   const hostKeys = useQuery({ queryKey: ["host-keys"], queryFn: () => call(api.GET("/host-keys")) });
+  const stores = useQuery({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) });
   const pins = useQuery({ queryKey: ["tls-pins"], queryFn: () => call(api.GET("/tls-pins")) });
   // A changed key stops collection from its address until an admin decides: it is the one
   // thing on these pages that needs someone, so it is said in the head of every part.
@@ -58,8 +60,10 @@ export default function Access({ me }: { me: S["Me"] }) {
   // anyone sees, as nothing is tried.
   const paused = usePaused().data?.items ?? [];
   const pausedOn = new Set(paused.map((p) => p.device_id)).size;
+  // A store that does not give what credentials have in it stops the collection with them.
+  const silent = (stores.data?.items ?? []).filter((x) => x.error).length;
   // The list of the part open, whose length decides the head's button.
-  const partList = part === "credentials" ? creds : part === "rules" ? rules : paths;
+  const partList = part === "credentials" ? creds : part === "rules" ? rules : part === "stores" ? stores : paths;
 
   return (
     <>
@@ -112,6 +116,11 @@ export default function Access({ me }: { me: S["Me"] }) {
             label: t("access.tab.keys"),
             badge: changed > 0 ? <span className="tag tag-bad">{changed}</span> : <Count n={(hostKeys.data?.items.length ?? 0) + (pins.data?.items.length ?? 0)} />,
           },
+          {
+            to: "/access/stores",
+            label: t("access.tab.stores"),
+            badge: silent > 0 ? <span className="tag tag-bad">{silent}</span> : <Count n={stores.data?.items.length} />,
+          },
         ]}
       />
       {part === "credentials" && paused.length > 0 && <Paused items={paused} />}
@@ -123,6 +132,7 @@ export default function Access({ me }: { me: S["Me"] }) {
           element={<Rules me={me} list={rules} creds={creds.data?.items ?? []} adding={adding === "rules"} aim={aim.device ? aim : undefined} onAdded={added} onAdd={() => setAdding("rules")} />}
         />
         <Route path="paths" element={<Paths me={me} list={paths} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
+        <Route path="stores" element={<Stores me={me} list={stores} adding={adding === "stores"} onAdded={() => setAdding(null)} onAdd={() => setAdding("stores")} />} />
         <Route path="keys" element={<Keys me={me} hostKeys={hostKeys} pins={pins} />} />
         <Route path="*" element={<Navigate to="/access/credentials" replace />} />
       </Routes>

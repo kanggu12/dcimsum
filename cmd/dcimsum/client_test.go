@@ -64,7 +64,11 @@ func (f *fakeCollector) Knock(context.Context, int64) ([]collect.ConnCheck, erro
 	}, nil
 }
 
-// Power and BMCNow are for tests with a manager of their own.
+// Power, TryCredential and BMCNow are for tests with a manager of their own.
+func (f *fakeCollector) TryCredential(context.Context, int64, *model.Credential, vault.Secret) (*collect.Tried, error) {
+	return &collect.Tried{OK: true, Source: "ssh", TookMS: 40}, nil
+}
+
 func (f *fakeCollector) Power(context.Context, []int64, collect.Order, *int64, string, func(*sql.Tx, int64) error) (int64, error) {
 	return 0, errors.New("the fake collector takes no orders")
 }

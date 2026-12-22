@@ -27,6 +27,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/peers"
+	"github.com/kanggu12/dcimsum/internal/secretstore"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -76,7 +77,7 @@ func (b *base) idle() (*core, error) {
 	// They are made as on the leader, and none is started: some operations ask them what they could
 	// do, as whether an outlet can be switched.
 	if !b.c.NoCollect {
-		m, scans := newCollector(b.st, b.v, jm, b.ev, b.sc, world, b.log)
+		m, scans := newCollector(b.st, b.v, b.secrets(b.log), jm, b.ev, b.sc, world, b.log)
 		deps.Collector, deps.Scans = m, scans
 		deps.Clusters = newClusters(b.c, b.st, b.v, b.ev, world, m, b.log)
 	}
@@ -116,7 +117,11 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	ctx, end := context.WithCancel(ctx)
 	keeper := b.keeper()
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
-	collector, scans, stopCollect := startCollection(ctx, c, st, v, jm, ev, sc, world, log)
+	secrets := b.secrets(log)
+	if !c.NoCollect {
+		deps.Stores = secrets
+	}
+	collector, scans, stopCollect := startCollection(ctx, c, st, v, secrets, jm, ev, sc, world, log)
 	if collector != nil {
 		deps.Collector, deps.Scans = collector, scans
 	}
@@ -179,6 +184,11 @@ func (h untilLost) Handle(ctx context.Context, r slog.Record) error {
 
 func (h untilLost) WithAttrs(as []slog.Attr) slog.Handler { return untilLost{h.Handler.WithAttrs(as)} }
 func (h untilLost) WithGroup(name string) slog.Handler    { return untilLost{h.Handler.WithGroup(name)} }
+
+// secrets reads what credentials have in secret stores.
+func (b *base) secrets(log *slog.Logger) *secretstore.Keeper {
+	return secretstore.New(secretstore.Options{Store: b.st, Vault: b.v, Events: b.ev, Log: log, ThisHost: b.c.AllowThisHost})
+}
 
 func (b *base) keeper() *backup.Keeper {
 	return backup.NewKeeper(b.st, b.c.Data, commandFlags(b.c), b.sc, b.log, func() { b.ev.Changed("backup", 0) })

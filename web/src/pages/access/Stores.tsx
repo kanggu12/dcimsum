@@ -1,0 +1,304 @@
+// Secret stores: the Vaults and OpenBaos that credentials may have their secrets in. A credential then
+// names a place there, and the secret is read from it every minute instead of being kept here.
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Plus, RefreshCw, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { Empty, ErrorNote, ServerWords, useProblemText } from "../../components/Bits";
+import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
+import { Combo, Field, PasswordField } from "../../components/Fields";
+import { can } from "../../components/Header";
+import { Confirm, useToast } from "../../components/Layer";
+import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { ago, useT } from "../../i18n";
+import { useErrorText } from "../device/parts";
+import type { ListQ } from "./Credentials";
+
+type Store = S["SecretStore"];
+
+// useStoreWhy gives a sentence for why a store did not give what it was asked for.
+export function useStoreWhy() {
+  const { t } = useT();
+  const short = useErrorText();
+  return (cls: string) => {
+    const key = `stores.why.${cls}`;
+    const own = t(key);
+    return own === key ? short(cls) : own;
+  };
+}
+
+export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list: ListQ<Store>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
+  const ctx = useT();
+  const { t } = ctx;
+  const [editing, setEditing] = useState<Store | null>(null);
+  const admin = can(me, "admin");
+  const items = list.data?.items ?? [];
+  const arrive = useArrive(!!list.data);
+  const why = useStoreWhy();
+  const toast = useToast();
+  const problem = useProblemText();
+  const qc = useQueryClient();
+  const read = useMutation({
+    mutationFn: (s: Store) => call(api.POST("/secret-stores/{id}/read", { params: { path: { id: s.id } } })),
+    onSuccess: (s) => toast(s.error ? t("stores.read.bad", { name: s.name, why: why(s.error) }) : t("stores.read.done", { name: s.name }), s.error ? "bad" : undefined),
+    onError: (e) => (e instanceof ApiError && e.code === "not_running" ? toast(t("clusters.read.off"), "info") : toast(problem(e), "bad")),
+    onSettled: () => {
+      for (const k of ["secret-stores", "credentials"]) qc.invalidateQueries({ queryKey: [k] });
+    },
+  });
+  if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
+  return (
+    <>
+      <div className="panel overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>{t("access.col.name")}</th>
+                <th className="hidden sm:table-cell">{t("access.col.address")}</th>
+                <th>{t("access.col.state")}</th>
+                <th className="num">{t("stores.col.credentials")}</th>
+                <th className="w-0">
+                  <span className="sr-only">{t("stores.read")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className={arrive}>
+              {!list.data && <SkeletonRows rows={2} cols={["", "hidden sm:table-cell", "", "num", ""]} />}
+              {items.map((s) => (
+                <tr key={s.id} onClick={admin ? () => setEditing(s) : undefined} tabIndex={admin ? 0 : undefined} onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(s) : undefined}>
+                  <td className="font-medium" title={s.description || undefined}>
+                    {s.name}
+                  </td>
+                  <td className="mono hidden sm:table-cell">{s.url}</td>
+                  <td>
+                    {s.error ? (
+                      <span className="flex items-start gap-2 text-bad" title={s.detail || undefined}>
+                        <span className="dot dot-bad mt-1.5" />
+                        <span className="min-w-0">
+                          {why(s.error)}
+                          {s.answered_at && <span className="block text-ink-3">{t("stores.answered", { at: ago(ctx, s.answered_at) })}</span>}
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-2 text-ink-2">
+                        <span className={`dot ${s.answered_at ? "dot-ok" : ""}`} />
+                        {s.answered_at ? ago(ctx, s.answered_at) : t("clusters.waiting")}
+                      </span>
+                    )}
+                  </td>
+                  <td className="num mono">{s.used_by || <span className="text-ink-3">0</span>}</td>
+                  <td>
+                    <button
+                      className="btn btn-sm btn-icon"
+                      disabled={read.isPending}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        read.mutate(s);
+                      }}
+                      aria-label={`${t("stores.read")}: ${s.name}`}
+                      title={t("stores.read")}
+                    >
+                      <RefreshCw size={14} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {list.data && items.length === 0 && (
+            <Empty
+              title={
+                <span className="flex flex-col items-center gap-1.5">
+                  <span className="text-ink">{t("stores.none")}</span>
+                  {admin && <span className="max-w-[560px] text-balance">{t("stores.none.body")}</span>}
+                </span>
+              }
+              action={
+                admin && (
+                  <button className="btn btn-primary" onClick={onAdd}>
+                    <Plus size={14} /> {t("access.add.stores")}
+                  </button>
+                )
+              }
+            />
+          )}
+        </div>
+      </div>
+      {(adding || editing) && (
+        <StoreForm
+          store={editing ?? undefined}
+          onClose={() => {
+            setEditing(null);
+            onAdded();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+type Form = Required<Pick<S["SecretStoreInput"], "name" | "url" | "ca" | "namespace" | "auth" | "auth_mount" | "role_id" | "description">> & { secret: string };
+
+const shape = (s?: Store): Form => ({
+  name: s?.name ?? "",
+  url: s?.url ?? "",
+  ca: s?.ca ?? "",
+  namespace: s?.namespace ?? "",
+  auth: s?.auth ?? "token",
+  auth_mount: s?.auth_mount ?? "",
+  role_id: s?.role_id ?? "",
+  description: s?.description ?? "",
+  secret: "",
+});
+
+function bodyOf(f: Form): S["SecretStoreInput"] {
+  const role = f.auth === "approle";
+  return {
+    name: f.name.trim(),
+    url: f.url.trim(),
+    ca: f.ca.trim(),
+    namespace: f.namespace.trim(),
+    auth: f.auth,
+    auth_mount: role ? f.auth_mount.trim() : "",
+    role_id: role ? f.role_id.trim() : "",
+    description: f.description.trim(),
+    // What is not typed is not sent, and stays as it is.
+    ...(f.secret && { secret: f.secret }),
+  };
+}
+
+function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const why = useStoreWhy();
+  const start = useMemo(() => shape(store), [store]);
+  const [f, setF] = useState<Form>(start);
+  const [deleting, setDeleting] = useState(false);
+  const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
+  const role = f.auth === "approle";
+  const test = useMutation({ mutationFn: (body: S["SecretStoreInput"]) => call(api.POST("/secret-stores/test", { body: { ...body, id: store?.id ?? 0 } })) });
+  // An answer is of what was in the form then.
+  const forget = test.reset;
+  useEffect(() => forget(), [f, forget]);
+  const words = (field: string, code: string) => {
+    if (field === "name" && code === "taken") return t("access.error.name_taken");
+    if (field === "url") return /^https?:\/\/[^/]/i.test(f.url.trim()) ? t("clusters.error.this_host") : t("stores.error.url");
+    if (field === "ca") return t("clusters.error.ca");
+    if (field === "secret" && store?.has_secret) return t("stores.error.secret");
+    return undefined;
+  };
+  const state = useSave({
+    version: store?.version,
+    form: { start, value: f, set: setF, from: (s: Store) => shape(s) },
+    run: (version, f) => {
+      const body = bodyOf(f);
+      return store ? call(api.PUT("/secret-stores/{id}", { params: { path: { id: store.id } }, body, headers: ifMatch(version) })) : call(api.POST("/secret-stores", { body }));
+    },
+    done: (s) => {
+      toast(store ? t("stores.saved") : t("stores.created", { name: s.name }));
+      qc.invalidateQueries({ queryKey: ["secret-stores"] });
+      onClose();
+    },
+    words,
+  });
+  const refused = test.error instanceof ApiError ? test.error : null;
+  const fe = (field: string) => {
+    const p = refused?.field(field);
+    return state.fe(field) ?? (p ? (words(field, p.code) ?? (p.code === "required" ? t("error.required") : t("admin.field.invalid"))) : undefined);
+  };
+  // The stored token goes only where it was given for, as the server has it.
+  const same =
+    !!store?.has_secret && store.url === f.url.trim() && (store.ca ?? "").trim() === f.ca.trim() && (store.namespace ?? "") === f.namespace.trim() && store.auth === f.auth && (store.auth_mount ?? "") === f.auth_mount.trim() && (store.role_id ?? "") === f.role_id.trim();
+  const ready = !!f.name.trim() && !!f.url.trim() && (f.secret !== "" || same) && (!role || !!f.role_id.trim());
+  const r = test.data;
+  return (
+    <EditSheet
+      title={store ? store.name : t("access.add.stores")}
+      onClose={onClose}
+      dirty={JSON.stringify(f) !== JSON.stringify(start)}
+      state={state}
+      canSave={ready}
+      creating={!store}
+      footerStart={
+        <>
+          {store && (
+            <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
+              <Trash2 size={14} /> <span className="max-sm:hidden">{t("action.delete")}</span>
+            </button>
+          )}
+          <button className="btn" disabled={!ready || test.isPending} onClick={() => test.mutate(bodyOf(f))}>
+            {t(test.isPending ? "clusters.test.run" : "clusters.test")}
+          </button>
+        </>
+      }
+    >
+      <FormSection>
+        <Field label={t("access.col.name")} error={fe("name")} className="col-span-2">
+          {(id) => <input id={id} className="field" autoFocus={!store} autoComplete="off" maxLength={100} placeholder="Vault" value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
+        </Field>
+        <Field label={t("access.col.address")} hint={t("stores.url.hint")} error={fe("url")} className="col-span-2">
+          {(id) => <input id={id} className="field mono" type="url" autoComplete="off" spellCheck={false} placeholder="https://vault.example.com:8200" value={f.url} onChange={(e) => set({ url: e.target.value })} aria-invalid={!!fe("url")} />}
+        </Field>
+        <Field label={t("stores.auth")} className="col-span-2">
+          {(id) => <Combo<Form["auth"]> id={id} value={f.auth} onChange={(v) => set({ auth: v, secret: "" })} options={(["token", "approle"] as const).map((v) => ({ value: v, label: t(`stores.auth.${v}`) }))} />}
+        </Field>
+        {role && (
+          <Field label={t("stores.role_id")} error={fe("role_id")} className="col-span-2">
+            {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.role_id} onChange={(e) => set({ role_id: e.target.value })} aria-invalid={!!fe("role_id")} />}
+          </Field>
+        )}
+        <Field label={t(role ? "stores.secret_id" : "stores.token")} hint={t(role ? "stores.secret_id.hint" : "stores.token.hint")} error={fe("secret")} className="col-span-2">
+          {(id) => <PasswordField id={id} autoComplete="new-password" placeholder={same ? t("access.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value.trim() })} aria-invalid={!!fe("secret")} />}
+        </Field>
+        {role && (
+          <Field label={t("stores.auth_mount")} optional>
+            {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="approle" value={f.auth_mount} onChange={(e) => set({ auth_mount: e.target.value })} />}
+          </Field>
+        )}
+        <Field label={t("stores.namespace")} optional className={role ? "" : "col-span-2"}>
+          {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.namespace} onChange={(e) => set({ namespace: e.target.value })} />}
+        </Field>
+        <Field label={t("clusters.form.ca")} hint={t("clusters.form.ca.hint")} error={fe("ca")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field mono text-[12px]" rows={4} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}
+        </Field>
+        <Field label={t("device.description")} optional className="col-span-2">
+          {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
+        </Field>
+        <div role="status" className={r || (test.error && !refused?.problem.fields?.length) ? "col-span-2 border-t border-line pt-4" : "hidden"} ref={(el) => void (r && el?.scrollIntoView({ block: "nearest" }))}>
+          {r?.ok && (
+            <p className="flex items-start gap-2.5">
+              <span className="dot dot-ok mt-1.5" />
+              {t("stores.test.ok")}
+            </p>
+          )}
+          {r && !r.ok && (
+            <div className="flex items-start gap-2.5">
+              <span className="dot dot-bad mt-1.5" />
+              <div className="min-w-0">
+                <p>{why(r.error ?? "")}</p>
+                {r.detail && <ServerWords text={r.detail} />}
+              </div>
+            </div>
+          )}
+          {test.error && !refused?.problem.fields?.length && <p className="text-bad">{t("error.internal")}</p>}
+        </div>
+      </FormSection>
+      {deleting && store && (
+        <Confirm
+          title={t("access.credential.delete.title", { name: store.name })}
+          body={t("stores.delete.body")}
+          action={t("action.delete")}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            await call(api.DELETE("/secret-stores/{id}", { params: { path: { id: store.id } }, headers: ifMatch(store.version) }));
+            toast(t("access.credential.deleted", { name: store.name }));
+            qc.invalidateQueries({ queryKey: ["secret-stores"] });
+            onClose();
+          }}
+        />
+      )}
+    </EditSheet>
+  );
+}

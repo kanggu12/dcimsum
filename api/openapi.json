@@ -3120,6 +3120,7 @@
             "type": "string"
           },
           "has_secret": {
+            "description": "Whether there is a secret: one that is stored here, or a place in a store.",
             "type": "boolean"
           },
           "id": {
@@ -3136,6 +3137,10 @@
           "name": {
             "type": "string"
           },
+          "old": {
+            "description": "Whether the secret was not changed for longer than the setting access.secret_days says.",
+            "type": "boolean"
+          },
           "priv_protocol": {
             "enum": [
               "",
@@ -3146,6 +3151,35 @@
               "aes192c",
               "aes256c"
             ],
+            "type": "string"
+          },
+          "secret_at": {
+            "description": "When the secret was last changed: here, or in its store as that says. Null for one that is older than dcimsum 0.6.0.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "store_field": {
+            "description": "With store_id: the field that is the password, the private key or the community.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "store_id": {
+            "description": "The secret store that has it. Left out, the secret is kept here, sealed.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "store_name": {
+            "type": "string"
+          },
+          "store_passphrase_field": {
+            "description": "With store_id: the field that opens the private key, or that has the privacy password of SNMP version 3.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "store_path": {
+            "description": "With store_id: the secret in it with its mount in front, as secret/dc/bmc.",
+            "maxLength": 1000,
             "type": "string"
           },
           "sudo": {
@@ -3176,6 +3210,9 @@
           "priv_protocol",
           "description",
           "last_used_at",
+          "secret_at",
+          "store_name",
+          "old",
           "has_secret",
           "used_by",
           "id",
@@ -3242,6 +3279,27 @@
             "maxLength": 65536,
             "type": "string",
             "writeOnly": true
+          },
+          "store_field": {
+            "description": "With store_id: the field that is the password, the private key or the community.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "store_id": {
+            "description": "The secret store that has it. Left out, the secret is kept here, sealed.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "store_passphrase_field": {
+            "description": "With store_id: the field that opens the private key, or that has the privacy password of SNMP version 3.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "store_path": {
+            "description": "With store_id: the secret in it with its mount in front, as secret/dc/bmc.",
+            "maxLength": 1000,
+            "type": "string"
           },
           "sudo": {
             "default": "none",
@@ -3376,6 +3434,77 @@
           "credential_id",
           "purpose",
           "match"
+        ],
+        "type": "object"
+      },
+      "CredentialUse": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "purposes": {
+            "description": "What it is used for there: ssh, bmc, snmp, snmp_write.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "via": {
+            "enum": [
+              "device",
+              "rule"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "purposes",
+          "via"
+        ],
+        "type": "object"
+      },
+      "CredentialUses": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "The devices that it is used for, by name; at most as many as were asked for.",
+            "items": {
+              "$ref": "#/components/schemas/CredentialUse"
+            },
+            "type": "array"
+          },
+          "paths": {
+            "description": "The access paths with a host that it signs in to.",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "rules": {
+            "description": "The rules that give it.",
+            "items": {
+              "$ref": "#/components/schemas/Ref"
+            },
+            "type": "array"
+          },
+          "total": {
+            "description": "How many devices there are.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "devices",
+          "total",
+          "rules",
+          "paths"
         ],
         "type": "object"
       },
@@ -11140,6 +11269,26 @@
         ],
         "type": "object"
       },
+      "PageSecretStore": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecretStore"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageServer": {
         "additionalProperties": false,
         "properties": {
@@ -15952,6 +16101,170 @@
         ],
         "type": "object"
       },
+      "SecretStore": {
+        "additionalProperties": false,
+        "properties": {
+          "answered_at": {
+            "description": "When it last gave all that it was asked for.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "asked_at": {
+            "description": "When it was last asked for a secret.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "auth": {
+            "description": "How dcimsum signs in: with a token, which it renews where that is allowed, or with an AppRole.",
+            "enum": [
+              "token",
+              "approle"
+            ],
+            "type": "string"
+          },
+          "auth_mount": {
+            "description": "For approle: where the method is mounted; empty is approle.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, in PEM. Empty trusts the authorities this server's machine does.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the last reading failed, as collection names it: unreachable, timeout, auth, permission, certificate, protocol, not_configured. Empty when it did not.",
+            "type": "string"
+          },
+          "has_secret": {
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "namespace": {
+            "description": "The namespace that everything is in; empty for the root.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "role_id": {
+            "description": "For approle: the role's id. Its secret id is the secret.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "The address of a HashiCorp Vault or an OpenBao, such as https://vault.example.com:8200.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "used_by": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "has_secret",
+          "asked_at",
+          "answered_at",
+          "error",
+          "detail",
+          "used_by",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "url",
+          "auth"
+        ],
+        "type": "object"
+      },
+      "SecretStoreInput": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "description": "How dcimsum signs in: with a token, which it renews where that is allowed, or with an AppRole.",
+            "enum": [
+              "token",
+              "approle"
+            ],
+            "type": "string"
+          },
+          "auth_mount": {
+            "description": "For approle: where the method is mounted; empty is approle.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, in PEM. Empty trusts the authorities this server's machine does.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "namespace": {
+            "description": "The namespace that everything is in; empty for the root.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "role_id": {
+            "description": "For approle: the role's id. Its secret id is the secret.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The token, or the secret id of the AppRole. Left out of a change, the stored one stays.",
+            "maxLength": 20000,
+            "type": "string",
+            "writeOnly": true
+          },
+          "url": {
+            "description": "The address of a HashiCorp Vault or an OpenBao, such as https://vault.example.com:8200.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "auth"
+        ],
+        "type": "object"
+      },
       "SeenPeer": {
         "additionalProperties": false,
         "properties": {
@@ -16973,6 +17286,116 @@
         ],
         "type": "object"
       },
+      "StoreTest": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_at": {
+            "description": "When the secret was last changed.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why it did not work, as the error of a store.",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "version": {
+            "description": "The version of the secret, in a store that counts them.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "type": "object"
+      },
+      "StoreTestInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "description": "How dcimsum signs in: with a token, which it renews where that is allowed, or with an AppRole.",
+            "enum": [
+              "token",
+              "approle"
+            ],
+            "type": "string"
+          },
+          "auth_mount": {
+            "description": "For approle: where the method is mounted; empty is approle.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, in PEM. Empty trusts the authorities this server's machine does.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "field": {
+            "description": "The field to look for in it.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "id": {
+            "description": "The store these are the settings of: its stored token is used when none is sent, for the address it was given for.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "namespace": {
+            "description": "The namespace that everything is in; empty for the root.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "passphrase_field": {
+            "description": "One more field to look for in it.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "path": {
+            "description": "A secret to look for, as secret/dc/bmc. Without it, only signing in is tried.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "role_id": {
+            "description": "For approle: the role's id. Its secret id is the secret.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "secret": {
+            "description": "The token, or the secret id of the AppRole. Left out of a change, the stored one stays.",
+            "maxLength": 20000,
+            "type": "string",
+            "writeOnly": true
+          },
+          "url": {
+            "description": "The address of a HashiCorp Vault or an OpenBao, such as https://vault.example.com:8200.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "url",
+          "auth"
+        ],
+        "type": "object"
+      },
       "StoredModel": {
         "additionalProperties": false,
         "properties": {
@@ -17266,6 +17689,118 @@
       "TestInputBody": {
         "additionalProperties": false,
         "properties": {
+          "auth_protocol": {
+            "description": "For snmp_v3: how messages are signed, with secret as the password. Left out, they are not.",
+            "enum": [
+              "",
+              "md5",
+              "sha",
+              "sha224",
+              "sha256",
+              "sha384",
+              "sha512"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device to sign in to.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The credential these are the fields of: its stored secret is used when none is sent.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "ssh_password",
+              "ssh_key",
+              "bmc",
+              "snmp_v2c",
+              "snmp_v3"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "passphrase": {
+            "maxLength": 1024,
+            "type": "string",
+            "writeOnly": true
+          },
+          "priv_protocol": {
+            "description": "For snmp_v3: how messages are encrypted, with passphrase as the password. Left out, they are not. aes192c and aes256c are the key derivation Cisco and others use.",
+            "enum": [
+              "",
+              "des",
+              "aes",
+              "aes192",
+              "aes256",
+              "aes192c",
+              "aes256c"
+            ],
+            "type": "string"
+          },
+          "secret": {
+            "maxLength": 65536,
+            "type": "string",
+            "writeOnly": true
+          },
+          "store_field": {
+            "description": "With store_id: the field that is the password, the private key or the community.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "store_id": {
+            "description": "The secret store that has it. Left out, the secret is kept here, sealed.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "store_passphrase_field": {
+            "description": "With store_id: the field that opens the private key, or that has the privacy password of SNMP version 3.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "store_path": {
+            "description": "With store_id: the secret in it with its mount in front, as secret/dc/bmc.",
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "sudo": {
+            "default": "none",
+            "enum": [
+              "none",
+              "nopasswd",
+              "password"
+            ],
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "name",
+          "kind"
+        ],
+        "type": "object"
+      },
+      "TestInputBody1": {
+        "additionalProperties": false,
+        "properties": {
           "username": {
             "description": "Someone to look up, for ldap: the answer says what they could do here.",
             "maxLength": 255,
@@ -17448,6 +17983,43 @@
           "label",
           "color",
           "length_m"
+        ],
+        "type": "object"
+      },
+      "Tried": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why it did not work, as a run's error_class: auth, unreachable, timeout and others.",
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "source": {
+            "description": "What was signed in to: ssh, redfish, ipmi or snmp.",
+            "type": "string"
+          },
+          "sudo": {
+            "description": "Whether sudo took the account, for one that is set to use it.",
+            "enum": [
+              "ok",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "took_ms": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "source",
+          "took_ms"
         ],
         "type": "object"
       },
@@ -22065,6 +22637,56 @@
         ]
       }
     },
+    "/credentials/test": {
+      "post": {
+        "description": "Needs the admin role. The answer is 200 whether it works or not; ok says which. It goes to the device's own address, through its own access path, and a refusal pauses nothing.",
+        "operationId": "testCredential",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tried"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Sign in to one device with a credential as it is sent, and store nothing",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
     "/credentials/{id}": {
       "delete": {
         "description": "Needs the admin role.",
@@ -22309,6 +22931,72 @@
           }
         ],
         "summary": "Let the schedule use a paused credential again",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/credentials/{id}/uses": {
+      "get": {
+        "description": "Needs the operator role. A device is there when the credential is the one it is signed in to with, chosen for it or given by a rule.",
+        "operationId": "listCredentialUses",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "How many devices to name.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 200,
+              "description": "How many devices to name.",
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CredentialUses"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What a credential is used for: devices, rules and access paths",
         "tags": [
           "Access"
         ]
@@ -27150,7 +27838,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TestInputBody"
+                "$ref": "#/components/schemas/TestInputBody1"
               }
             }
           },
@@ -35471,6 +36159,397 @@
         "summary": "Find things of every kind by their names, labels and numbers",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/secret-stores": {
+      "get": {
+        "description": "Needs the operator role. A secret store is a HashiCorp Vault or an OpenBao. A credential that names a place in one has its secret read from there, every minute and never written down here.",
+        "operationId": "listSecretStores",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSecretStore"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the secret stores with how their last reading went",
+        "tags": [
+          "Access"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "createSecretStore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretStoreInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretStore"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Add a secret store",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/secret-stores/test": {
+      "post": {
+        "description": "Needs the admin role. The answer is 200 whether it works or not; ok says which. What is read is never in the answer.",
+        "operationId": "testSecretStore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreTestInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Sign in to a secret store with the settings sent, look for a secret, and store nothing",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/secret-stores/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteSecretStore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a secret store",
+        "tags": [
+          "Access"
+        ]
+      },
+      "get": {
+        "description": "Needs the operator role.",
+        "operationId": "getSecretStore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretStore"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a secret store",
+        "tags": [
+          "Access"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role. The stored token goes only to the address it was given for: with another address, certificate, namespace or way to sign in it has to be sent again.",
+        "operationId": "updateSecretStore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SecretStoreInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretStore"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Change a secret store; its token changes only when it is sent",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/secret-stores/{id}/read": {
+      "post": {
+        "description": "Needs the operator role. The answer is the store after it, and is 200 whether it answered or not; error says why it did not.",
+        "operationId": "readSecretStore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecretStore"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Read what credentials have in a secret store now",
+        "tags": [
+          "Access"
         ]
       }
     },

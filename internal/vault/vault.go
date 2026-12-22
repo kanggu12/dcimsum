@@ -160,6 +160,7 @@ const (
 	OfCluster    Owner = "cluster "
 	OfNetBox     Owner = "netbox "
 	OfOpenDCIM   Owner = "opendcim "
+	OfStore      Owner = "secret store "
 )
 
 func (o Owner) aad(id int64) []byte { return append([]byte(o), aad(id)...) }
@@ -343,6 +344,20 @@ func (v *Vault) OpenOpenDCIM(id int64, sealed []byte) (string, error) {
 		return "", nil
 	}
 	b, err := v.open(opendcimAAD(id), sealed)
+	return string(b), err
+}
+
+// SealStore seals the token or the secret id that signs in to a secret store.
+func (v *Vault) SealStore(id int64, secret string) ([]byte, error) {
+	return v.seal(OfStore.aad(id), []byte(secret))
+}
+
+// OpenStore opens what SealStore sealed. An empty stored value is a store without one.
+func (v *Vault) OpenStore(id int64, sealed []byte) (string, error) {
+	if len(sealed) == 0 {
+		return "", nil
+	}
+	b, err := v.open(OfStore.aad(id), sealed)
 	return string(b), err
 }
 
