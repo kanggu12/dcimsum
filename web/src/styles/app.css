@@ -89,7 +89,8 @@
   --glass-thin: rgb(255 255 255 / 0.42);
   --glass-toast: rgb(255 255 255 / 0.84);
   --glass-strong: rgb(255 255 255 / 0.84);
-  --glass-sheet: rgb(251 251 252 / 0.72);
+  --glass-sheet: rgb(251 251 252 / 0.76);
+  --glass-side: rgb(251 251 252 / 0.86);
   --glass-drop: rgb(254 254 255 / 0.78);
   --drop-line: rgb(0 0 0 / 0.42);
   --drop-on: rgb(0 0 0 / 0.065);
@@ -241,7 +242,7 @@
   --term: #0e0e0f;
   --desk: #101010;
   --desk-low: #060606;
-  --desk-high: #3a3a3a;
+  --desk-high: #343434;
   --desk-trays: url("../assets/trays-dark.webp");
   --desk-units: url("../assets/units-dark.webp");
   --desk-lines: url("../assets/lines-dark.webp");
@@ -251,13 +252,14 @@
   --floor: #1a1a1b;
   --mass: #5b5b5d;
   --shade: rgb(0 0 0 / 0.5);
-  --glass-panel: rgb(23 23 24 / 0.58);
-  --glass-lift: 1.5;
+  --glass-panel: rgb(23 23 24 / 0.62);
+  --glass-lift: 1.3;
   --glass: rgb(18 18 19 / 0.66);
   --glass-thin: rgb(30 30 31 / 0.4);
   --glass-toast: rgb(30 30 31 / 0.8);
   --glass-strong: rgb(32 32 33 / 0.8);
-  --glass-sheet: rgb(24 24 25 / 0.64);
+  --glass-sheet: rgb(24 24 25 / 0.7);
+  --glass-side: rgb(24 24 25 / 0.82);
   --glass-drop: rgb(27 27 28 / 0.74);
   --drop-line: rgb(255 255 255 / 0.34);
   --drop-on: rgb(255 255 255 / 0.1);
@@ -716,7 +718,7 @@
   /* Glass that fills a side of the window (the plan's panel): its own lines are drawn by the
      page, as only one side of it meets anything. */
   .glass-side {
-    background: var(--glass-sheet);
+    background: var(--glass-side);
     -webkit-backdrop-filter: blur(30px) saturate(1.6);
     backdrop-filter: blur(30px) saturate(1.6);
   }
@@ -1580,6 +1582,9 @@
   }
   .table tbody tr[aria-selected="true"] {
     background: var(--accent-soft);
+  }
+  .table tbody tr[aria-selected="true"] .tag:not([class*="tag-"]) {
+    color: var(--ink);
   }
   /* On a phone the columns stand closer, so that a row's button is in sight without a swipe. The
      first and the last keep their distance from the edges, which the headings line up with. */

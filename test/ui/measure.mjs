@@ -445,17 +445,24 @@ export function measure() {
     const light = (c) => 0.2126 * channel(c[0]) + 0.7152 * channel(c[1]) + 0.0722 * channel(c[2]);
     const ratio = (a, b) => (Math.max(light(a), light(b)) + 0.05) / (Math.min(light(a), light(b)) + 0.05);
     const token = (name) => rgba(cs(document.documentElement).getPropertyValue(name).trim());
-    const behindPane = [token("--desk-low"), token("--desk-high")];
+    // The desk is brighter through a pane than beside it.
+    const lift = Number(cs(document.documentElement).getPropertyValue("--glass-lift")) || 1;
+    const desk = [token("--desk-low"), token("--desk-high")];
+    const behindPane = desk.map((c) => c.map((v, i) => (i < 3 ? Math.min(255, v * lift) : v)));
     const behindLayer = darkDesk ? [[0, 0, 0], [144, 144, 144]] : [[32, 32, 32], [255, 255, 255]];
-    const roots = new Set(layers.filter((l) => !l.scrim).map((l) => l.root));
+    // Through a dialog's glass comes what the shade over the page leaves of it.
+    const veil = layers.find((l) => l.scrim && cs(l.el).backgroundColor !== softShade);
+    const behindDialog = veil ? behindLayer.map((b) => over(rgba(cs(veil.el).backgroundColor), b)) : behindLayer;
+    const roots = new Map(layers.filter((l) => !l.scrim).map((l) => [l.root, veil && l.el.matches(".glass-sheet") ? behindDialog : behindLayer]));
     // The faces an element is laid over, from its own outwards, to the first that hides the rest.
     const stack = (e) => {
       const up = [];
-      let behind = behindPane;
+      let behind = desk;
       for (let p = e; p && p !== document.documentElement; p = p.parentElement) {
         const c = rgba(cs(p).backgroundColor);
         if (c[3] > 0) up.push(c);
         if (c[3] === 1) break;
+        if (p.matches(".panel")) behind = behindPane;
         // A block drawn under it but beside it in the page (the bar's, which slides from word
         // to word).
         const r = p.getBoundingClientRect();
@@ -465,7 +472,7 @@ export function measure() {
           break;
         }
         if (roots.has(p)) {
-          behind = behindLayer;
+          behind = roots.get(p);
           break;
         }
       }
@@ -1202,7 +1209,8 @@ export function measure() {
     if (side.face || side.line) continue;
     // A choice of a few and a tab have a line under them only, which begins with their words.
     if (!foot && !/^(a|button)$/i.test(first.tagName)) continue;
-    const edge = row.getBoundingClientRect().left + px(cs(row).paddingLeft);
+    // One drawn out by the padding of what is in it begins where its words do.
+    const edge = row.getBoundingClientRect().left + px(cs(row).paddingLeft) - Math.min(0, parseFloat(cs(row).marginLeft) || 0);
     const at = [...first.querySelectorAll("svg.lucide")].filter(shown).map((g) => g.getBoundingClientRect().left);
     for (const l of lines) if (first.contains(l.host)) at.push(l.r.left);
     if (!at.length) continue;

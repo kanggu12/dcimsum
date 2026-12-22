@@ -660,7 +660,7 @@ function Others({ lines, at, format }: { lines: Line[]; at: number | null; forma
 function GpuPicker({ gpus, value, name, onPick, faults }: { gpus: string[]; value: string; name: (l: string) => string; onPick: (l: string) => void; faults: S["DeviceIssue"][] }) {
   return (
     // On a phone they are a line of their own, and the first word of it stands under the name.
-    <span className="flex flex-wrap gap-1 max-sm:-ml-2" role="radiogroup">
+    <span className="flex flex-wrap gap-1 max-sm:-ml-1.5" role="radiogroup">
       {gpus.map((g) => {
         const fault = faults.find((i) => i.subject === `GPU ${g}`);
         return (
@@ -676,7 +676,7 @@ function GpuPicker({ gpus, value, name, onPick, faults }: { gpus: string[]; valu
 
 // chip is the look of one of a few parts to pick.
 const chip = (on: boolean) =>
-  `flex h-7 items-center gap-1.5 rounded-xs px-2 text-xs transition-colors duration-150 ${on ? "bg-[var(--accent-soft)] text-ink" : "text-ink-3 hover:bg-[var(--hover)] hover:text-ink-2"}`;
+  `flex h-7 items-center gap-1.5 rounded-xs px-1.5 text-xs sm:px-2 transition-colors duration-150 ${on ? "bg-[var(--accent-soft)] text-ink" : "text-ink-3 hover:bg-[var(--hover)] hover:text-ink-2"}`;
 
 // Picker picks the part that stands out: a few as buttons with what each says, more as a list.
 function Picker({ raw, main, keyOf, name, onPick, format, at, others }: { raw: Raw[]; main: string; keyOf: (r: Raw) => string; name: (r: Raw) => string; onPick: (k: string) => void; format: (v: number) => string; at: number | null; others: ReactNode }) {
@@ -698,7 +698,7 @@ function Picker({ raw, main, keyOf, name, onPick, format, at, others }: { raw: R
     );
   }
   return (
-    <span className="flex flex-wrap gap-x-1 gap-y-1 max-sm:-ml-2" role="radiogroup">
+    <span className="flex flex-wrap gap-x-1 gap-y-1 max-sm:-ml-1.5" role="radiogroup">
       {raw.map((r) => {
         const on = keyOf(r) === main;
         return (
