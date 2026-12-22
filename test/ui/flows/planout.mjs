@@ -114,7 +114,6 @@ export default async function (t) {
     await page.getByRole("button", { name: "Import a file" }).click();
     const sheet = page.locator("aside[role=dialog]");
     await sheet.locator("input[type=file]").setInputFiles({ name, mimeType: "application/json", buffer: data });
-    await sheet.getByRole("button", { name: "Review", exact: true }).click();
     await sheet.getByText("No errors. Choose Import to save.").waitFor();
     await sheet.getByRole("button", { name: "Import", exact: true }).click();
     await sheet.getByRole("button", { name: "Done" }).waitFor();

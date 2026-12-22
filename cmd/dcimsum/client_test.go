@@ -243,6 +243,16 @@ func TestClientCommands(t *testing.T) {
 	if _, errs, code := cli(t, "", "import", "--map", "name=Nope", sheet); code != 1 || !strings.Contains(errs, "no column") {
 		t.Fatalf("%d %s", code, errs)
 	}
+	// The row that is wrong is left out and said, the rest would go in, and so is the column that
+	// nothing is read from.
+	os.WriteFile(sheet, []byte("장비명,랙,유닛,담당자\nnew01,Z1,1-2,kim\nnew02,Z1,맨 위,kim\n"), 0o600)
+	out, errs, code = cli(t, "", "import", "--create-missing", "--room", "Hall A", "--dry-run", "--skip-problems", sheet)
+	if code != 0 || !strings.Contains(out, `left out row 3: "맨 위" is not a unit number`) || !strings.Contains(out, "A dry run") || !strings.Contains(errs, "Not taken in: 담당자") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if _, errs, code := cli(t, "", "import", "--skip-problems", file); code != 1 || !strings.Contains(errs, "for a sheet") {
+		t.Fatalf("%d %s", code, errs)
+	}
 
 	if _, errs, code := cli(t, "", "collect", "no-such-device"); code != 1 || !strings.Contains(errs, "no device") {
 		t.Fatalf("%d %s", code, errs)

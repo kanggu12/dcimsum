@@ -48,7 +48,7 @@ type Problem struct {
 	// Key names it: its name, its place, or for a spreadsheet its row.
 	Key     string `json:"key"`
 	Field   string `json:"field,omitempty"`
-	Code    string `json:"code" doc:"not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use."`
+	Code    string `json:"code" doc:"not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use; of a cell of a sheet also not_number, not_units (no unit number and no units as 14-15), units_height (the units are more or fewer than the height) and duplicate."`
 	Message string `json:"message"`
 	// Value is the wrong value itself, for a problem about one: the page shows it beside its own
 	// words, as the message's words are the schema's and do not say which value it was.
@@ -62,6 +62,18 @@ type Result struct {
 	Applied  bool              `json:"applied"`
 	Counts   map[string]*Count `json:"counts"`
 	Problems []Problem         `json:"problems" nullable:"false"`
+	// Grown are the rooms that were there already and were made larger, for the racks this import
+	// placed by itself: the counts say only that a room changed.
+	Grown []Grown `json:"grown,omitempty" nullable:"false" doc:"Rooms made larger to hold the racks that were added to them."`
+}
+
+// Grown is a room that an import made larger, with its size before and after.
+type Grown struct {
+	Room       string `json:"room"`
+	WasWidthMM int64  `json:"was_width_mm"`
+	WasDepthMM int64  `json:"was_depth_mm"`
+	WidthMM    int64  `json:"width_mm"`
+	DepthMM    int64  `json:"depth_mm"`
 }
 
 // Env is what an import needs from the server around it.
@@ -779,7 +791,7 @@ func (a *applier) rackID(entity, key, site, room, rack string) (int64, error) {
 func (a *applier) growRooms() error {
 	for id, made := range a.madeRooms {
 		r, err := a.st.GetRoom(a.ctx, a.tx, id)
-		if errors.Is(err, store.ErrNotFound) && a.f != nil {
+		if errors.Is(err, store.ErrNotFound) && (a.f != nil || a.opts.Partly) {
 			// Made for a thing that was then refused, and taken back with it.
 			continue
 		}
@@ -799,6 +811,7 @@ func (a *applier) growRooms() error {
 			// A room that was there already changed: say so, in the counts and the log.
 			if !made {
 				a.count("room").Updated++
+				a.res.Grown = append(a.res.Grown, Grown{Room: r.Name, WasWidthMM: r.WidthMM, WasDepthMM: r.DepthMM, WidthMM: in.WidthMM, DepthMM: in.DepthMM})
 				if err := a.env.Audit(a.tx, "room", "update", id, r.Name, r.RoomInput, in); err != nil {
 					return err
 				}

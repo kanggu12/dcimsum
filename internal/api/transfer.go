@@ -74,6 +74,7 @@ type TableInput struct {
 		Mode          string `json:"mode,omitempty" enum:"create,update" default:"create"`
 		DryRun        bool   `json:"dry_run,omitempty"`
 		CreateMissing bool   `json:"create_missing,omitempty"`
+		SkipProblems  bool   `json:"skip_problems,omitempty" doc:"Leave out the rows that cannot be taken in, and take in the rest. Without it, any such row stops the import."`
 	}
 }
 
@@ -93,8 +94,12 @@ type TablePreview struct {
 
 // TableResult is the preview, and with a mapping what the import did.
 type TableResult struct {
-	Preview TablePreview     `json:"preview"`
-	Result  *importer.Result `json:"result,omitempty"`
+	Preview TablePreview `json:"preview"`
+	// Unused are the columns that nothing is read from, with the mapping given or else the guess.
+	Unused []int            `json:"unused" nullable:"false" doc:"The columns, by their index, that fill no field with the mapping given, or with the guess when none is: what is in them is not taken in."`
+	Result *importer.Result `json:"result,omitempty"`
+	// LeftOut are the rows that were left out, as skip_problems says.
+	LeftOut []importer.Problem `json:"left_out" nullable:"false" doc:"With skip_problems, what is wrong with the rows left out. Without it that is among result.problems, and stops the import."`
 }
 
 // previewRows is how many rows a preview shows, and previewCell how many characters of each
@@ -197,8 +202,9 @@ func (s *Server) registerTransfer(api huma.API) {
 		if err != nil {
 			return nil, fieldProblem("file", "invalid", errText(err))
 		}
-		out := TableResult{Preview: preview(t)}
+		out := TableResult{Preview: preview(t), LeftOut: []importer.Problem{}}
 		if in.Body.Mapping == nil {
+			out.Unused = out.Preview.Guess.Unused(t)
 			return &struct{ Body TableResult }{Body: out}, nil
 		}
 		for field, col := range in.Body.Mapping {
@@ -209,10 +215,20 @@ func (s *Server) registerTransfer(api huma.API) {
 				return nil, fieldProblem("mapping."+field, "invalid", "The sheet has no column with this number.")
 			}
 		}
+		out.Unused = in.Body.Mapping.Unused(t)
 		d, problems := importer.FromTable(t, in.Body.Mapping, in.Body.Place)
-		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing}
+		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing, Partly: in.Body.SkipProblems}
+		if in.Body.SkipProblems && in.Body.Mapping.Has("name") {
+			// A row with something wrong is left out whole, and not taken in without that value.
+			d.WithoutRows(problems)
+			out.LeftOut, problems = problems, nil
+		}
 		if out.Result, err = s.runImport(ctx, d, opts, problems); err != nil {
 			return nil, err
+		}
+		if len(problems) == 0 && in.Body.SkipProblems {
+			// And so are those that the installation refused, such as two devices in one place.
+			out.LeftOut, out.Result.Problems = append(out.LeftOut, out.Result.Problems...), []importer.Problem{}
 		}
 		return &struct{ Body TableResult }{Body: out}, nil
 	})

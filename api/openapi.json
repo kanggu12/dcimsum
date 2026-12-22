@@ -6260,6 +6260,38 @@
         ],
         "type": "object"
       },
+      "ImportGrown": {
+        "additionalProperties": false,
+        "properties": {
+          "depth_mm": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "room": {
+            "type": "string"
+          },
+          "was_depth_mm": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "was_width_mm": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "width_mm": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "room",
+          "was_width_mm",
+          "was_depth_mm",
+          "width_mm",
+          "depth_mm"
+        ],
+        "type": "object"
+      },
       "ImportHop": {
         "additionalProperties": false,
         "properties": {
@@ -6640,7 +6672,7 @@
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use.",
+            "description": "not_found, ambiguous, taken, overlap, invalid, out_of_rack, too_short, in_use; of a cell of a sheet also not_number, not_units (no unit number and no units as 14-15), units_height (the units are more or fewer than the height) and duplicate.",
             "type": "string"
           },
           "entity": {
@@ -6777,6 +6809,13 @@
               "$ref": "#/components/schemas/ImportCount"
             },
             "type": "object"
+          },
+          "grown": {
+            "description": "Rooms made larger to hold the racks that were added to them.",
+            "items": {
+              "$ref": "#/components/schemas/ImportGrown"
+            },
+            "type": "array"
           },
           "problems": {
             "items": {
@@ -16682,6 +16721,10 @@
           "site": {
             "description": "The site of the racks the rows name, for rows with no site; may be left out when there is one.",
             "type": "string"
+          },
+          "skip_problems": {
+            "description": "Leave out the rows that cannot be taken in, and take in the rest. Without it, any such row stops the import.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -16758,15 +16801,32 @@
       "TableResult": {
         "additionalProperties": false,
         "properties": {
+          "left_out": {
+            "description": "With skip_problems, what is wrong with the rows left out. Without it that is among result.problems, and stops the import.",
+            "items": {
+              "$ref": "#/components/schemas/ImportProblem"
+            },
+            "type": "array"
+          },
           "preview": {
             "$ref": "#/components/schemas/TablePreview"
           },
           "result": {
             "$ref": "#/components/schemas/ImportResult"
+          },
+          "unused": {
+            "description": "The columns, by their index, that fill no field with the mapping given, or with the guess when none is: what is in them is not taken in.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "preview"
+          "preview",
+          "unused",
+          "left_out"
         ],
         "type": "object"
       },

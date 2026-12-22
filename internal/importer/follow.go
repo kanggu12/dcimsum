@@ -376,7 +376,10 @@ type state struct {
 }
 
 func (a *applier) state() state {
-	s := state{map[string]Count{}, len(a.res.Problems), a.f.Report}
+	s := state{counts: map[string]Count{}, problems: len(a.res.Problems)}
+	if a.f != nil {
+		s.report = a.f.Report
+	}
 	for k, c := range a.res.Counts {
 		s.counts[k] = *c
 	}
@@ -385,16 +388,20 @@ func (a *applier) state() state {
 
 // backTo forgets what was counted and told since.
 func (a *applier) backTo(s state) {
-	a.f.Report = s.report
+	if a.f != nil {
+		a.f.Report = s.report
+	}
 	for k, c := range a.res.Counts {
 		*c = s.counts[k]
 	}
 }
 
 // whole takes one thing in whole or not at all, with what was made for it on the way. Without a
-// source that is followed it is do alone: there any problem takes everything back.
+// source that is followed it is do alone, as there any problem takes everything back, unless the
+// import is to go on without what it cannot take in: a rack made for a device that is then refused is
+// one that nobody asked for.
 func (a *applier) whole(do func() error) error {
-	if a.f == nil {
+	if a.f == nil && !a.opts.Partly {
 		return do()
 	}
 	before := a.state()

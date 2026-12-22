@@ -254,9 +254,11 @@ Files in and out:
   dcimsum export --format csv|xlsx|ssh-config|ansible [--room R] [--role R] [--tag T] [--out FILE]
                                         write the devices as a spreadsheet, or as hosts for ssh
                                         or Ansible
-  dcimsum import FILE [--update] [--dry-run] [--create-missing]
+  dcimsum import FILE [--update] [--dry-run] [--create-missing] [--skip-problems]
                                         take in a dcimsum file, or a CSV or XLSX list of devices
-                                        (with --sheet, --site, --room and --map field=column)
+                                        (with --sheet, --site, --room and --map field=column;
+                                        --skip-problems takes the rest when some rows cannot
+                                        come over)
   dcimsum import-netbox URL [--token T] [--update] [--dry-run] [--create-missing] [--insecure]
                                         read a NetBox once and take in its sites, racks, devices,
                                         cables and addresses (NETBOX_TOKEN for the token;

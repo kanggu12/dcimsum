@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -313,7 +314,8 @@ var TableFields = []Field{
 	{"panel_ports", []string{"panel ports", "paired ports", "pairs", "port pairs", "number of pairs", "patch ports", "front ports",
 		"짝 포트 수", "짝 포트", "포트 쌍", "포트 쌍 수", "패널 포트", "패널 포트 수", "패치 포트", "패치 포트 수"}},
 	{"host_ip", []string{"ip", "host ip", "ip address", "os ip", "address", "host address", "주소", "ip 주소", "호스트 ip", "호스트 주소"}},
-	{"bmc_address", []string{"bmc", "bmc ip", "bmc address", "ipmi", "ipmi ip", "idrac", "idrac ip", "ilo", "ilo ip", "imm", "xcc", "oob", "oob ip", "out of band", "bmc 주소", "관리 ip"}},
+	// Every name here is a BMC's and nothing else's; what is called only "관리 IP" is in managementNames.
+	{"bmc_address", append([]string{"out of band"}, withAddress("bmc", "ipmi", "idrac", "drac", "ilo", "imm", "xcc", "cimc", "irmc", "oob")...)},
 	{"snmp", []string{"snmp", "snmp ip", "snmp address", "snmp host", "snmp 주소", "snmp 수집"}},
 	{"manufacturer", []string{"manufacturer", "vendor", "make", "brand", "제조사", "제조업체", "벤더"}},
 	{"model", []string{"model", "product", "device model", "모델", "모델명"}},
@@ -330,8 +332,55 @@ var TableFields = []Field{
 	{"description", []string{"description", "notes", "note", "comment", "comments", "remarks", "비고", "메모", "설명"}},
 }
 
+// withAddress is each word by itself and with the ways people say that its address is under it.
+func withAddress(words ...string) []string {
+	var out []string
+	for _, w := range words {
+		for _, after := range []string{"", " ip", " address", " ip address", " host", " 주소", " ip 주소", " 아이피"} {
+			out = append(out, w+after)
+		}
+	}
+	return out
+}
+
+// managementNames are the names of a column that is the BMC's address in one list and the operating
+// system's in the next. It is the BMC's unless another column says that it is, by a name that is
+// nothing else's: a list with both 관리IP and iLO IP put the operating system's address where the
+// BMC's credential is sent.
+var managementNames = func() map[string]bool {
+	out := map[string]bool{}
+	for _, w := range withAddress("관리", "management", "mgmt", "관리용") {
+		// Not the word alone: 관리 over a column is as likely who looks after the machine.
+		if n := fold(w); n != "관리" && n != "관리용" && n != "management" && n != "mgmt" {
+			out[n] = true
+		}
+	}
+	return out
+}()
+
 // Mapping is, for each field, the column (by its index) that fills it.
 type Mapping map[string]int
+
+// Has is whether a column fills the field.
+func (m Mapping) Has(field string) bool { _, ok := m[field]; return ok }
+
+// Unused are the columns of a table that no field takes with this mapping, in their order: what is
+// in them does not come over, which whoever imports is told. A column with no name and nothing
+// under it is no column of the list.
+func (m Mapping) Unused(t *Table) []int {
+	used := map[int]bool{}
+	for _, c := range m {
+		used[c] = true
+	}
+	out := []int{}
+	for i, name := range t.Columns {
+		if used[i] || name == "" && !slices.ContainsFunc(t.Rows, func(row []string) bool { return i < len(row) && row[i] != "" }) {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
+}
 
 // onOffWords are the words a sheet says on or off with.
 var onOffWords = map[string]bool{"on": true, "yes": true, "y": true, "true": true, "1": true, "o": true, "켬": true, "사용": true, "예": true,
@@ -376,6 +425,19 @@ func GuessMapping(columns []string) Mapping {
 		for i := range columns {
 			if !taken[i] && foldedAliases[f.Name][folded[i]] {
 				m[f.Name], taken[i] = i, true
+				break
+			}
+		}
+	}
+	// The address a list calls that of management is the BMC's when nothing else is, and the host's
+	// beside a column that is.
+	for i := range columns {
+		if taken[i] || !managementNames[folded[i]] {
+			continue
+		}
+		for _, field := range []string{"bmc_address", "host_ip"} {
+			if _, ok := m[field]; !ok {
+				m[field], taken[i] = i, true
 				break
 			}
 		}
@@ -445,6 +507,67 @@ func number(s string) (int64, bool) {
 	return n, err == nil
 }
 
+// unitSplit are the marks between the units a device takes: the hyphen, the dashes and the tildes a
+// Korean or Japanese keyboard writes, and a comma or a slash between units written one by one.
+const unitSplit = "-\u2010\u2011\u2012\u2013\u2014\u2212~\u223c\u301c\uff5e,/"
+
+// unitsOf reads where a device is: its lowest unit, written as 12, U12 or 12U, or all of them, as
+// 14-15, U14~15 and 14,15, from either end. count is how many units those are, which is its height,
+// and 0 for one unit alone, which says nothing of it.
+func unitsOf(s string) (low, count int64, ok bool) {
+	if n, ok := number(s); ok {
+		// A spreadsheet takes 3-4 for the fourth of March, and keeps the number of that day: no
+		// rack has a unit of that number, and the day is what was typed.
+		if n >= firstDay && n <= lastDay {
+			day := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC).AddDate(0, 0, int(n))
+			return span(int64(day.Month()), int64(day.Day()))
+		}
+		return n, 0, true
+	}
+	// The same in a CSV file, in the words the spreadsheet showed the day with.
+	for _, form := range []string{"1월 2일", "01월 02일", "2-Jan", "02-Jan", "Jan-2", "Jan-02"} {
+		if day, err := time.Parse(form, s); err == nil {
+			return span(int64(day.Month()), int64(day.Day()))
+		}
+	}
+	var units []int64
+	for _, part := range strings.FieldsFunc(s, func(r rune) bool { return strings.ContainsRune(unitSplit, r) }) {
+		n, ok := number(part)
+		if !ok {
+			return 0, 0, false
+		}
+		units = append(units, n)
+	}
+	list := strings.ContainsAny(s, ",/")
+	slices.Sort(units)
+	switch {
+	case len(units) < 2:
+		return 0, 0, false
+	case !list && len(units) == 2:
+		return span(units[0], units[1])
+	}
+	// One by one, they have to be next to each other: 14 and 17 are two places.
+	for i := 1; i < len(units); i++ {
+		if units[i] != units[i-1]+1 {
+			return 0, 0, false
+		}
+	}
+	return span(units[0], units[len(units)-1])
+}
+
+// firstDay and lastDay are the numbers of the days of this century, as a spreadsheet counts them
+// from the end of 1899: 2000-01-01 and 2099-12-31.
+const (
+	firstDay = 36526
+	lastDay  = 73050
+)
+
+// span is the units from one to another, whichever is lower.
+func span(a, b int64) (low, count int64, ok bool) {
+	low = min(a, b)
+	return low, max(a, b) - low + 1, low >= 1
+}
+
 // grams is what one of each unit of weight is in grams, as NetBox counts them too
 // (netbox/utilities/conversion.py).
 var grams = map[string]float64{"kg": 1000, "g": 1, "lb": 453.592, "oz": 28.3495}
@@ -502,9 +625,12 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			continue
 		}
 		key := fmt.Sprintf("row %d", t.FirstRow+i)
-		bad := func(field, value, message string) {
-			problems = append(problems, Problem{Entity: "device", Key: key, Field: field, Code: "invalid", Message: message, Value: valueText(value)})
+		// unread is a cell that cannot be read, with a code of its own where "not allowed here" says
+		// less than what is wrong with it; bad is one whose value is not among those of its field.
+		unread := func(field, code, value, message string) {
+			problems = append(problems, Problem{Entity: "device", Key: key, Field: field, Code: code, Message: message, Value: valueText(value)})
 		}
+		bad := func(field, value, message string) { unread(field, "invalid", value, message) }
 		v := Device{Has: map[string]bool{"name": true}}
 		cell := func(field string) string {
 			c, ok := m[field]
@@ -557,28 +683,35 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			v.Bays, v.Bay = bays, bay
 			return true
 		})
-		set("position_u", func(s string) bool {
-			n, ok := number(s)
-			if !ok {
-				bad("position_u", s, fmt.Sprintf("%s is not a unit number", short(s)))
-				return false
-			}
-			v.PositionU = &n
-			return true
-		})
 		set("height_u", func(s string) bool {
 			n, ok := number(s)
 			if !ok {
-				bad("height_u", s, fmt.Sprintf("%s is not a number of units", short(s)))
+				unread("height_u", "not_number", s, fmt.Sprintf("%s is not a number of units", short(s)))
 				return false
 			}
 			v.HeightU = &n
 			return true
 		})
+		set("position_u", func(s string) bool {
+			n, count, ok := unitsOf(s)
+			switch {
+			case !ok:
+				unread("position_u", "not_units", s, fmt.Sprintf("%s is not a unit number: the lowest unit, as 14, or all of them, as 14-15", short(s)))
+				return false
+			case count > 0 && v.HeightU == nil:
+				// The units it takes say how high it is, in a list that has no column for that.
+				v.HeightU, v.Has["height_u"] = &count, true
+			case count > 0 && v.HeightU != nil && *v.HeightU != count:
+				unread("position_u", "units_height", s, fmt.Sprintf("%s are %d units, and the height is %d", short(s), count, *v.HeightU))
+				return false
+			}
+			v.PositionU = &n
+			return true
+		})
 		set("panel_ports", func(s string) bool {
 			n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 			if err != nil || n < 0 {
-				bad("panel_ports", s, fmt.Sprintf("%s is not a number of paired ports", short(s)))
+				unread("panel_ports", "not_number", s, fmt.Sprintf("%s is not a number of paired ports", short(s)))
 				return false
 			}
 			// A list that has the column for every device writes 0 for those that are no panels.
@@ -591,7 +724,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 		set("weight_kg", func(s string) bool {
 			kg, ok := kilograms(s)
 			if !ok {
-				bad("weight_kg", s, fmt.Sprintf("%s is not a weight: a number of kilograms, or with its unit as 70 lb", short(s)))
+				unread("weight_kg", "not_number", s, fmt.Sprintf("%s is not a weight: a number of kilograms, or with its unit as 70 lb", short(s)))
 				return false
 			}
 			// Nothing weighs nothing: a sheet has 0 where nobody knows.
@@ -639,6 +772,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Room = at.Room
 			}
 		}
+		v.row = t.FirstRow + i
 		d.Devices = append(d.Devices, v)
 		rows[nocase(v.Name)] = append(rows[nocase(v.Name)], t.FirstRow+i)
 	}
@@ -681,4 +815,14 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 	// twice came in the order of the names, rows 3, 2 and 4.
 	slices.SortStableFunc(problems, func(a, b Problem) int { return rowOf(a) - rowOf(b) })
 	return d, problems
+}
+
+// WithoutRows leaves out the devices of the rows that problems are about, for an import that takes in
+// the rest of a sheet: a row with a cell that could not be read would go in without that value.
+func (d *Document) WithoutRows(problems []Problem) {
+	wrong := map[int]bool{}
+	for _, p := range problems {
+		wrong[rowOf(p)] = true
+	}
+	d.Devices = slices.DeleteFunc(d.Devices, func(v Device) bool { return wrong[v.row] })
 }

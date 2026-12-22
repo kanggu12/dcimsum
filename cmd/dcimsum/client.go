@@ -8,6 +8,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -738,6 +739,14 @@ type importResult struct {
 	Problems []struct {
 		Entity, Key, Field, Code, Message string
 	} `json:"problems"`
+	// Grown are the rooms that were made larger for the racks that came in.
+	Grown []struct {
+		Room     string `json:"room"`
+		WasWidth int64  `json:"was_width_mm"`
+		WasDepth int64  `json:"was_depth_mm"`
+		Width    int64  `json:"width_mm"`
+		Depth    int64  `json:"depth_mm"`
+	} `json:"grown"`
 }
 
 // mapFlags is --map field=column, given more than once.
@@ -756,6 +765,7 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 	sheet := fs.String("sheet", "", "the sheet of a workbook to read")
 	site := fs.String("site", "", "for a sheet: the site of racks in rows that name none")
 	room := fs.String("room", "", "for a sheet: the room of racks in rows that name none")
+	skip := fs.Bool("skip-problems", false, "for a sheet: leave out the rows that cannot be taken in and take in the rest")
 	var maps mapFlags
 	fs.Var(&maps, "map", "for a sheet: field=column, the column (by name) that fills a field; more than once")
 	files, err := parseFlags(fs, args)
@@ -780,6 +790,9 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	var res importResult
 	if strings.EqualFold(filepath.Ext(file), ".json") {
+		if *skip {
+			return errors.New("--skip-problems is for a sheet of devices; a dcimsum file goes in whole or not at all")
+		}
 		q := url.Values{"mode": {mode}, "dry_run": {strconv.FormatBool(*dry)}, "create_missing": {strconv.FormatBool(*missing)}}
 		// Some editors put a byte order mark before the text.
 		data = bytes.TrimPrefix(data, []byte("\xef\xbb\xbf"))
@@ -819,13 +832,30 @@ func importCmd(args []string, stdout, stderr io.Writer) error {
 			visible(strings.Join(preview.Preview.Columns, ", ")))
 	}
 	printMapping(stderr, preview.Preview.Columns, mapping)
-	body["mapping"], body["mode"], body["dry_run"], body["create_missing"] = mapping, mode, *dry, *missing
+	body["mapping"], body["mode"], body["dry_run"], body["create_missing"], body["skip_problems"] = mapping, mode, *dry, *missing, *skip
 	body["site"], body["room"] = *site, *room
 	var out struct {
-		Result importResult `json:"result"`
+		Unused  []int        `json:"unused"`
+		Result  importResult `json:"result"`
+		LeftOut []struct {
+			Key, Message string
+		} `json:"left_out"`
 	}
 	if _, err := c.do(http.MethodPost, "/import/table", body, &out); err != nil {
 		return err
+	}
+	// What the sheet has and nothing reads is said, as someone may be waiting for it in the records.
+	var unused []string
+	for _, i := range out.Unused {
+		if i >= 0 && i < len(preview.Preview.Columns) {
+			unused = append(unused, cmp.Or(preview.Preview.Columns[i], fmt.Sprintf("column %d", i+1)))
+		}
+	}
+	if len(unused) > 0 {
+		fmt.Fprintf(stderr, "Not taken in: %s\n", visible(strings.Join(unused, ", ")))
+	}
+	for _, p := range out.LeftOut {
+		fmt.Fprintf(stdout, "left out %s: %s\n", visible(p.Key), visible(p.Message))
 	}
 	return printImport(stdout, &out.Result, *dry)
 }
@@ -866,6 +896,9 @@ func printImport(w io.Writer, r *importResult, dry bool) error {
 		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\n", visible(k), c.Created, c.Updated, c.Unchanged, c.Skipped)
 	}
 	tw.Flush()
+	for _, g := range r.Grown {
+		fmt.Fprintf(w, "Room %s made larger for its new racks: %s x %s m, it was %s x %s m\n", visible(g.Room), metres(g.Width), metres(g.Depth), metres(g.WasWidth), metres(g.WasDepth))
+	}
 	for _, p := range r.Problems {
 		field := ""
 		if p.Field != "" {

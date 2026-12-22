@@ -13,15 +13,26 @@ export default async function (t) {
     await page.getByRole("button", { name: "Import a spreadsheet" }).click();
     await sheet.locator("input[type=file]").setInputFiles(csv("a.csv", "name\nalpha-1\n"));
     await sheet.getByRole("button", { name: "Next" }).click();
-    await sheet.getByRole("button", { name: "Review", exact: true }).click();
+    // The step reviews by itself: it was called Review, and wanted one more press on Review.
     await sheet.getByText("No errors. Choose Import to save.").waitFor();
+    await t.check("spreadsheet: the review comes with its step", (await sheet.getByRole("button", { name: "Review", exact: true }).count()) === 0);
     await sheet.getByRole("button", { name: "Back" }).click();
     await sheet.getByRole("button", { name: "Back" }).click();
     await sheet.locator("input[type=file]").setInputFiles(csv("b.csv", "name\nbeta-1\nbeta-2\n"));
+    await sheet.getByRole("button", { name: "Next" }).waitFor();
+    // The answer of the second file's review is held back, as from a slow server.
+    let go;
+    const held = new Promise((r) => (go = r));
+    await page.route("**/api/v1/import/table", async (route) => {
+      await held;
+      await route.continue().catch(() => {});
+    });
     await sheet.getByRole("button", { name: "Next" }).click();
     await sleep(300);
     const on = await sheet.getByRole("button", { name: "Import", exact: true }).isEnabled();
     await t.check("spreadsheet: Import is off for a file not checked yet", !on);
+    go();
+    await page.unroute("**/api/v1/import/table");
     if (on) await sheet.getByRole("button", { name: "Import", exact: true }).click();
     await sleep(800);
     const stored = (await api.get("/devices?q=beta")).total;
@@ -34,13 +45,20 @@ export default async function (t) {
     const json = (name, sites) => ({ name, mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ format: "dcimsum", version: 1, sites: sites.map((n) => ({ name: n })) })) });
     await page.getByRole("button", { name: "Import a file" }).click();
     await sheet.locator("input[type=file]").setInputFiles(json("a.json", ["F1"]));
-    await sheet.getByRole("button", { name: "Review", exact: true }).click();
     await sheet.getByText("No errors. Choose Import to save.").waitFor();
     await sheet.getByRole("button", { name: "Back" }).click();
+    let go;
+    const held = new Promise((r) => (go = r));
+    await page.route(/\/api\/v1\/import\?/, async (route) => {
+      await held;
+      await route.continue().catch(() => {});
+    });
     await sheet.locator("input[type=file]").setInputFiles(json("b.json", ["F2", "F3"]));
     await sleep(300);
     const on = await sheet.getByRole("button", { name: "Import", exact: true }).isEnabled();
     await t.check("dcimsum file: Import is off for a file not checked yet", !on);
+    go();
+    await page.unroute(/\/api\/v1\/import\?/);
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
   });
@@ -78,7 +96,6 @@ export default async function (t) {
     await p.getByRole("button", { name: "파일 가져오기" }).click();
     const file = { format: "dcimsum", version: 1, sites: [{ name: "" }] };
     await s.locator("input[type=file]").setInputFiles({ name: "nameless.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(file)) });
-    await s.getByRole("button", { name: "검토", exact: true }).click();
     const found = s.locator("table").filter({ has: p.locator("th", { hasText: "위치" }) });
     await found.waitFor();
     const site = await found.locator("tbody").innerText();
@@ -91,7 +108,6 @@ export default async function (t) {
     await p.getByRole("button", { name: "스프레드시트 가져오기" }).click();
     await s.locator("input[type=file]").setInputFiles(csv("c.csv", "name,rack,position_u\ngpu-1,C01,1\ngpu-2,C01,3\ngpu-3,,\ngpu-3,,\n"));
     await s.getByRole("button", { name: "다음" }).click();
-    await s.getByRole("button", { name: "검토", exact: true }).click();
     await found.waitFor();
     const sheetRows = await found.locator("tbody tr").allInnerTexts();
     const twice = sheetRows.find((r) => r.includes("gpu-3")) ?? "";
@@ -100,7 +116,6 @@ export default async function (t) {
     await s.getByRole("button", { name: "이전" }).click();
     await s.locator("input[type=file]").setInputFiles(csv("d.csv", "name,rack,position_u\ngpu-1,C01,1\ngpu-2,C01,3\n"));
     await s.getByRole("button", { name: "다음" }).click();
-    await s.getByRole("button", { name: "검토", exact: true }).click();
     await found.waitFor();
     const gone = await found.locator("tbody tr").allInnerTexts();
     await t.check("spreadsheet: a rack that is not there is named, once for its two rows", gone.length === 1 && gone[0].includes("C01") && gone[0].includes("gpu-1, gpu-2"), gone.join(" / ").replace(/\n/g, " | "));
@@ -156,6 +171,43 @@ export default async function (t) {
     const notes = await changed.innerText();
     await t.check("netbox: a thing carried over with a change is named in Korean", notes.includes("랙 A03 (id 3)") && !notes.includes("rack A03"), `"${notes.replace(/\n/g, " | ")}"`);
     await p.context().close();
+  });
+
+  // A list as people keep it: the address of management beside iLO's own, units from one to another,
+  // columns nothing reads, and rows that cannot come over among those that can.
+  await t.step("spreadsheet: a server list with everything in it", async () => {
+    if (!(await api.get("/rooms")).items.length) {
+      const site = await api.post("/sites", { name: "Sheet site" });
+      await api.post("/rooms", { site_id: site.id, name: "Sheet hall", width_mm: 9000, depth_mm: 1900 });
+    }
+    const room = (await api.get("/rooms")).items.at(-1);
+    const rows = ["장비명,랙,유닛,관리IP,iLO IP,PDU-A,담당자", "sheet-1,SH1,14-15,192.0.2.71,198.51.100.71,3,kim", "sheet-2,SH1,맨 위,192.0.2.72,,,", "sheet-3,SH1,15,192.0.2.73,,,"];
+    await page.getByRole("button", { name: "Import a spreadsheet" }).click();
+    await sheet.locator("input[type=file]").setInputFiles(csv("servers.csv", rows.join("\n")));
+    await sheet.locator("table").waitFor();
+    await t.check("spreadsheet: the columns that nothing reads are said", (await sheet.getByText(/^Columns not imported:/).innerText()) === "Columns not imported: PDU-A, 담당자", await sheet.getByText(/^Columns not imported:/).innerText().catch(() => "none"));
+    await sheet.getByRole("button", { name: "Next" }).click();
+    await sheet.getByRole("switch", { name: /Add missing racks/ }).click();
+    await sheet.getByLabel("Room of the racks").click();
+    await page.getByRole("option", { name: room.name }).first().click();
+    await sheet.getByText("2 errors. Nothing was saved.").waitFor();
+    const wrong = await sheet.innerText();
+    await t.check("spreadsheet: what is wrong with a unit is said as that", wrong.includes("This is not a unit number.") && !wrong.includes("out of range"), wrong.slice(-400).replace(/\n+/g, " | "));
+    await sheet.getByRole("switch", { name: /Skip what cannot be imported/ }).click();
+    await sheet.getByText("2 items skipped").waitFor();
+    await sheet.getByText("No errors. Choose Import to save.").waitFor();
+    const grown = await sheet.getByText(/^Room enlarged for the new racks:/).innerText().catch(() => "");
+    await t.check("spreadsheet: a room made larger says from what to what", new RegExp(`${room.name} \\(.+ → .+\\)$`).test(grown), grown);
+    await sheet.getByRole("button", { name: "Import", exact: true }).click();
+    await sheet.getByRole("button", { name: "Done" }).waitFor();
+    const d = (await api.get("/devices?q=sheet-")).items;
+    await t.check(
+      "spreadsheet: the row that is right is in, with both addresses, its unit and its height",
+      d.length === 1 && d[0].host_ip === "192.0.2.71" && d[0].bmc_address === "198.51.100.71" && d[0].position_u === 14 && d[0].height_u === 2,
+      JSON.stringify(d.map((x) => [x.name, x.host_ip, x.bmc_address, x.position_u, x.height_u])),
+    );
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "hidden" });
   });
 
   // A file over the limit says it is too large, not that the page is out of date.

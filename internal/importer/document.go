@@ -236,6 +236,9 @@ type Device struct {
 	// to a new device and does not change the kind of one that is there, which people set.
 	KindGuessed bool `json:"-"`
 
+	// row is the row of the sheet it was read from, 0 for one of no sheet.
+	row int
+
 	// Has names the fields the source gave, by their JSON names; an update changes only these.
 	// Read from JSON it is filled in by itself; a spreadsheet fills it with its mapped columns.
 	Has map[string]bool `json:"-"`

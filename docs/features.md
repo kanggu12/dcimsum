@@ -254,7 +254,9 @@ copied with a press. The filters of a list are saved under a name, for yourself 
 Devices come in from a spreadsheet (CSV or XLSX, with the columns matched on the page), from a dcimsum file, from a
 NetBox or from an openDCIM, which names what it cannot carry over by its openDCIM name and id. A patch panel comes in
 with its paired ports from each of them: a sheet has a column for how many pairs it has, and a NetBox panel whose front
-ports each go to one rear port becomes one with as many pairs. The whole record, or one room of it, goes out as one JSON
+ports each go to one rear port becomes one with as many pairs. A sheet may say where a device is by its lowest unit or
+by all of them (14-15), the columns nothing is read from are named, and rows that cannot come in can be left out while
+the rest goes in. The whole record, or one room of it, goes out as one JSON
 file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory. The database is backed
 up every day.
 

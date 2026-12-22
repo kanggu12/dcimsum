@@ -168,6 +168,63 @@ func TestImportTable(t *testing.T) {
 	op.do("POST", "/import/table", map[string]any{"filename": "big.csv", "file": bytes.Repeat([]byte("x"), maxTableBytes*3/4+1024)}).want(t, 413, "too_large")
 }
 
+// One row that cannot be read stopped a whole sheet, and the file had to be put right and taken in again
+// from the start. With skip_problems the rows that are right go in and the others are said: those with a
+// cell that cannot be read, and those the installation refuses. What was made for a row that is then
+// refused is not made after all.
+func TestImportTableWithoutTheWrongRows(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Hall", "width_mm": 3000, "depth_mm": 1900}).want(t, 201)
+	a.do("POST", "/devices", map[string]any{"name": "old", "kind": "server", "host_ip": "192.0.2.9"}).want(t, 201)
+	csv := "장비명,랙,유닛,관리IP,iLO IP,PDU-A,담당자\n" +
+		"web1,R1,1,192.0.2.1,198.51.100.1,3,kim\n" +
+		"web2,R1,14-15,192.0.2.2,198.51.100.2,4,kim\n" +
+		"web3,R1,맨 위,192.0.2.3,,,\n" + // a unit that is none
+		"web4,R1,15,192.0.2.4,,,\n" + // where web2 is
+		"web5,R9,60,192.0.2.5,,,\n" + // over the top of a rack made for it
+		"web6,R2,3,192.0.2.9,,,\n" // an address another device has, in a rack made for it
+	body := map[string]any{"filename": "list.csv", "file": []byte(csv), "create_missing": true, "dry_run": true}
+	r := a.do("POST", "/import/table", map[string]any{"filename": "list.csv", "file": []byte(csv)}).want(t, 200)
+	guess := r.body["preview"].(map[string]any)["guess"].(map[string]any)
+	if guess["host_ip"] != 3.0 || guess["bmc_address"] != 4.0 || fmt.Sprint(r.body["unused"]) != "[5 6]" {
+		t.Fatalf("%v unused %v", guess, r.body["unused"])
+	}
+	body["mapping"] = guess
+	r = a.do("POST", "/import/table", body).want(t, 200)
+	if n := len(r.body["result"].(map[string]any)["problems"].([]any)); n != 4 || len(r.body["left_out"].([]any)) != 0 {
+		t.Fatalf("%s", r.raw)
+	}
+	body["skip_problems"], body["dry_run"] = true, false
+	r = a.do("POST", "/import/table", body).want(t, 200)
+	res := r.body["result"].(map[string]any)
+	var left []string
+	for _, p := range r.body["left_out"].([]any) {
+		m := p.(map[string]any)
+		left = append(left, fmt.Sprintf("%v %v %v", m["key"], m["field"], m["code"]))
+	}
+	if res["applied"] != true || len(res["problems"].([]any)) != 0 || strings.Join(left, "; ") != "row 4 position_u not_units; web4 position_u overlap; web5 position_u out_of_rack; web6 host_ip taken" {
+		t.Fatalf("%s", r.raw)
+	}
+	names := map[string]map[string]any{}
+	for _, d := range e.do(a, "/devices")["items"].([]any) {
+		m := d.(map[string]any)
+		names[m["name"].(string)] = m
+	}
+	if len(names) != 3 || names["web2"]["position_u"] != 14.0 || names["web2"]["height_u"] != 2.0 || names["web1"]["host_ip"] != "192.0.2.1" || names["web1"]["bmc_address"] != "198.51.100.1" {
+		t.Fatalf("%v", names)
+	}
+	// R1 alone was made: nobody asked for R9 and R2 without a device in them. And the room grew for it,
+	// which is said with its size before and after.
+	if racks := e.do(a, "/racks")["items"].([]any); len(racks) != 1 || racks[0].(map[string]any)["name"] != "R1" {
+		t.Fatalf("%v", racks)
+	}
+	if grown := fmt.Sprint(res["grown"]); grown != "[map[depth_mm:3600 room:Hall was_depth_mm:1900 was_width_mm:3000 width_mm:3000]]" {
+		t.Fatalf("grown %s", grown)
+	}
+}
+
 // The example comes out again whole, and an admin sees first what that would delete.
 func TestRemoveExample(t *testing.T) {
 	e := newEnv(t)

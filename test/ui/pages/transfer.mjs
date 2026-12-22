@@ -39,23 +39,20 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("aside table").waitFor();
   await shot("import-columns");
   await page.getByRole("button", { name: ko ? "다음" : "Next" }).click();
-  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
-  await page.locator("aside .dot").first().waitFor();
+  await page.locator("aside .dot-bad").first().waitFor();
   await shot("import-problems");
   // The racks are to be made, in Hall B.
-  await page.getByRole("switch").click();
+  await page.getByRole("switch").first().click();
   await page.getByLabel(ko ? "랙이 있는 서버룸" : "Room of the racks").click();
   await page.getByRole("option", { name: /Hall B/ }).click();
-  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
-  await page.waitForTimeout(400);
+  await page.locator("aside .dot-ok").first().waitFor();
   await shot("import-ready");
   await page.keyboard.press("Escape");
 
   await page.getByRole("button", { name: ko ? "파일 가져오기" : "Import a file" }).click();
   await page.locator("aside input[type=file]").setInputFiles({ name: "edge.json", mimeType: "application/json", buffer: Buffer.from(doc) });
-  await page.getByRole("button", { name: ko ? "검토" : "Review" }).click();
   // The outcome, or the note that says why there is none.
-  await page.locator("aside .dot, aside [role=alert]").first().waitFor();
+  await page.locator("aside .dot-bad, aside .dot-ok, aside [role=alert]").first().waitFor();
   await shot("import-file");
   await page.keyboard.press("Escape");
 

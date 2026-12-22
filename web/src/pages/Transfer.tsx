@@ -4,7 +4,7 @@
 // so the last step shows exactly what was or would be done, row by row where something is wrong.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileUp, Network } from "lucide-react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { PageHead, useProblemText } from "../components/Bits";
@@ -250,6 +250,50 @@ function Pick({ accept, onFile, busy, error }: { accept: string; onFile: (f: Fil
   );
 }
 
+// useReview works out what an import would do as its step opens, and again when anything it is of
+// changes: the step is called Review, and asked for one more press on a button of the same name. What
+// is typed waits for a pause. The one before that is not answered yet is given up.
+function useReview(open: boolean, now: string, run: (signal: AbortSignal) => Promise<void>) {
+  const latest = useRef(run);
+  useEffect(() => {
+    latest.current = run;
+  });
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      begun.current = false;
+      return;
+    }
+    const stop = new AbortController();
+    const wait = setTimeout(() => void latest.current(stop.signal), begun.current ? 300 : 0);
+    begun.current = true;
+    return () => {
+      clearTimeout(wait);
+      stop.abort();
+    };
+  }, [open, now]);
+}
+
+// Checking says that a review is under way, over the last one or in its place.
+function Checking({ busy, children }: { busy: boolean; children?: ReactNode }) {
+  const { t } = useT();
+  return (
+    <>
+      {busy && (
+        <p className="inline-flex items-center gap-2.5 text-ink-2" role="status">
+          <span className="dot dot-info dot-wait" />
+          {t("transfer.checking")}
+        </p>
+      )}
+      {children && (
+        <div className={busy ? "opacity-50" : ""} aria-busy={busy}>
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
+
 function SheetImport({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
@@ -257,6 +301,8 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   const problem = useProblemText();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
+  // Which review is the one at work.
+  const turn = useRef(0);
   // While an import is being stored the sheet stays: closed by a slipped key, nobody was told
   // whether it had gone in. A check stores nothing and may be left.
   const [storing, setStoring] = useState(false);
@@ -270,13 +316,15 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   const [missing, setMissing] = useState(false);
   const [site, setSite] = useState("");
   const [room, setRoom] = useState("");
+  const [skip, setSkip] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
+  const [leftOut, setLeftOut] = useState<S["ImportProblem"][]>([]);
   // Which file was read: a file picked again, even one of the same name, is a new one.
   const [gen, setGen] = useState(0);
   // What a passed check was of. Import is on only while everything it reads is as it was then:
   // a flag turned off by hand at each change missed going back and picking another file, and
   // the other file was imported unchecked.
-  const now = JSON.stringify([gen, sheet, mapping, mode, missing, site.trim(), room.trim()]);
+  const now = JSON.stringify([gen, sheet, mapping, mode, missing, skip, site.trim(), room.trim()]);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const checked = checkedAt === now;
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
@@ -302,15 +350,17 @@ function SheetImport({ onClose }: { onClose: () => void }) {
     }
   };
   // run checks (dry) or imports with the mapping and the options.
-  const run = async (dry: boolean) => {
+  const run = async (dry: boolean, signal?: AbortSignal) => {
     if (!file) return;
     const at = now;
+    const mine = ++turn.current;
     setBusy(true);
     setStoring(!dry);
     setError("");
     try {
       const out = await call(
         api.POST("/import/table", {
+          signal,
           body: {
             filename: file.name,
             file: file.data,
@@ -319,12 +369,14 @@ function SheetImport({ onClose }: { onClose: () => void }) {
             mode,
             dry_run: dry,
             create_missing: missing,
+            skip_problems: skip,
             site: site.trim() || undefined,
             room: room.trim() || undefined,
           },
         }),
       );
       setResult(out.result ?? null);
+      setLeftOut(out.left_out);
       setCheckedAt(dry && !!out.result && out.result.problems.length === 0 ? at : null);
       if (out.result?.applied) {
         toast(t("transfer.outcome.done"));
@@ -332,17 +384,27 @@ function SheetImport({ onClose }: { onClose: () => void }) {
         setStep(3);
       }
     } catch (e) {
-      setError(problem(e));
+      if (!signal?.aborted) setError(problem(e));
     } finally {
-      setBusy(false);
-      setStoring(false);
+      // Not when the next one is at work already, which this one was given up for.
+      if (mine === turn.current) {
+        setBusy(false);
+        setStoring(false);
+      }
     }
   };
+  useReview(step === 2, now, (signal) => run(true, signal));
 
   const names = [t("transfer.step.file"), t("transfer.step.columns"), t("transfer.step.check")];
   const cols = preview?.columns ?? [];
   // The first value under a column, to show what a choice would read.
   const sample = (c: number) => preview?.rows.find((r) => (r?.[c] ?? "") !== "")?.[c] ?? "";
+  // What the sheet has and no field takes does not come over: said under the columns and at the review,
+  // or whoever has it in the sheet looks for it in the records. A column with neither a name nor
+  // anything in it is none.
+  const used = new Set(Object.values(mapping));
+  const others = cols.map((c, i) => (used.has(i) || (!c && !sample(i)) ? "" : c || t("transfer.columns.unnamed", { n: i + 1 }))).filter(Boolean);
+  const unused = others.length > 0 && t("transfer.columns.unused", { names: others.join(", ") });
   const options = [{ value: -1, label: <span className="text-ink-3">{t("transfer.columns.none")}</span>, text: "" }, ...cols.map((c, i) => ({ value: i, label: c || t("transfer.columns.unnamed", { n: i + 1 }), text: c }))];
   const footer =
     step === 1 ? (
@@ -356,12 +418,15 @@ function SheetImport({ onClose }: { onClose: () => void }) {
       </>
     ) : step === 2 ? (
       <>
-        <button className="btn" onClick={() => setStep(1)}>
+        <button className="btn" disabled={storing} onClick={() => setStep(1)}>
           {t("action.back")}
         </button>
-        <button className="btn" disabled={busy} onClick={() => run(true)}>
-          {t(result ? "transfer.check_again" : "transfer.check")}
-        </button>
+        {/* The review runs by itself; one that got no answer is asked for again here. */}
+        {error && (
+          <button className="btn" disabled={busy} onClick={() => run(true)}>
+            {t("transfer.check_again")}
+          </button>
+        )}
         <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
           {t("transfer.import")}
         </button>
@@ -440,11 +505,13 @@ function SheetImport({ onClose }: { onClose: () => void }) {
             </tbody>
           </table>
           {mapping.name === undefined && <div className="error-text">{t("transfer.columns.need_name")}</div>}
+          {unused && <p className="break-words text-ink-2">{unused}</p>}
         </div>
       )}
       {step === 2 && (
         <div className="flex flex-col gap-5">
           <Options mode={mode} setMode={(m) => (setMode(m), setCheckedAt(null))} missing={missing} setMissing={(v) => (setMissing(v), setCheckedAt(null))} />
+          <Toggle checked={skip} onChange={(v) => (setSkip(v), setCheckedAt(null))} label={t("transfer.netbox.skip")} />
           {/* The room for rows that name a rack but no room: one of the rooms there are, or,
               with none yet, the names of the site and room to make. */}
           {roomList.length > 0 ? (
@@ -483,11 +550,32 @@ function SheetImport({ onClose }: { onClose: () => void }) {
               {error}
             </div>
           )}
-          {result ? <Outcome result={result} canMake={!missing} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+          <Checking busy={busy && !storing}>{result && <Outcome result={result} canMake={!missing} />}</Checking>
+          <LeftOut problems={leftOut} />
+          {unused && <p className="break-words text-ink-2">{unused}</p>}
         </div>
       )}
-      {step === 3 && result && <Outcome result={result} />}
+      {step === 3 && result && (
+        <div className="flex flex-col gap-5">
+          <Outcome result={result} />
+          <LeftOut problems={leftOut} />
+        </div>
+      )}
     </Sheet>
+  );
+}
+
+// LeftOut lists what an import goes on without, folded: it is known, and the counts come first.
+function LeftOut({ problems }: { problems: S["ImportProblem"][] }) {
+  const { t } = useT();
+  if (problems.length === 0) return null;
+  return (
+    <details>
+      <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.left_out", { n: problems.length })}</summary>
+      <div className="mt-2">
+        <Problems problems={problems} />
+      </div>
+    </details>
   );
 }
 
@@ -512,6 +600,9 @@ export function Options({ mode, setMode, missing, setMissing, update }: { mode: 
     </>
   );
 }
+
+// metres is the size of a room as its plan says it.
+const metres = (w: number, d: number) => ({ w: w / 1000, d: d / 1000 });
 
 // Outcome is what an import did or would do: a line of counts, then every problem.
 // canMake: the import may be told to make what is missing, and was not.
@@ -554,6 +645,11 @@ export function Outcome({ result, canMake }: { result: Result; canMake?: boolean
           </tbody>
         </table>
       )}
+      {(result.grown ?? []).map((g) => (
+        <p key={g.room} className="text-ink-2">
+          {t("transfer.grown", { room: g.room, was: t("plan.room.size", metres(g.was_width_mm, g.was_depth_mm)), now: t("plan.room.size", metres(g.width_mm, g.depth_mm)) })}
+        </p>
+      ))}
       {canMake && problems.some((p) => p.code === "not_found" && ["site", "room", "rack", "role"].includes(p.field ?? "")) && <p className="text-ink-2">{t("transfer.problem.make_missing")}</p>}
       {problems.length > 0 && <Problems problems={problems} />}
     </div>
@@ -570,6 +666,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
   // While an import is being stored the sheet stays: closed by a slipped key, nobody was told
   // whether it had gone in. A check stores nothing and may be left.
   const [storing, setStoring] = useState(false);
+  const turn = useRef(0);
   const toast = useToast();
   const [error, setError] = useState("");
   const [doc, setDoc] = useState<{ name: string; body: S["ImportDocument"] } | null>(null);
@@ -595,14 +692,15 @@ function FileImport({ onClose }: { onClose: () => void }) {
       setError(e instanceof SyntaxError ? t("transfer.file.not_json") : (e as Error).message);
     }
   };
-  const run = async (dry: boolean) => {
+  const run = async (dry: boolean, signal?: AbortSignal) => {
     if (!doc) return;
     const at = now;
+    const mine = ++turn.current;
     setBusy(true);
     setStoring(!dry);
     setError("");
     try {
-      const out = await call(api.POST("/import", { params: { query: { mode, dry_run: dry, create_missing: missing } }, body: doc.body }));
+      const out = await call(api.POST("/import", { signal, params: { query: { mode, dry_run: dry, create_missing: missing } }, body: doc.body }));
       setResult(out);
       setCheckedAt(dry && out.problems.length === 0 ? at : null);
       if (out.applied) {
@@ -611,12 +709,15 @@ function FileImport({ onClose }: { onClose: () => void }) {
         setStep(2);
       }
     } catch (e) {
-      setError(problem(e));
+      if (!signal?.aborted) setError(problem(e));
     } finally {
-      setBusy(false);
-      setStoring(false);
+      if (mine === turn.current) {
+        setBusy(false);
+        setStoring(false);
+      }
     }
   };
+  useReview(step === 1, now, (signal) => run(true, signal));
   // What the file holds, by kind, for the line under its name.
   const holds = doc
     ? (
@@ -637,12 +738,14 @@ function FileImport({ onClose }: { onClose: () => void }) {
   const footer =
     step === 1 ? (
       <>
-        <button className="btn" onClick={() => setStep(0)}>
+        <button className="btn" disabled={storing} onClick={() => setStep(0)}>
           {t("action.back")}
         </button>
-        <button className="btn" disabled={busy} onClick={() => run(true)}>
-          {t(result ? "transfer.check_again" : "transfer.check")}
-        </button>
+        {error && (
+          <button className="btn" disabled={busy} onClick={() => run(true)}>
+            {t("transfer.check_again")}
+          </button>
+        )}
         <button className="btn btn-primary" disabled={busy || !checked} onClick={() => run(false)}>
           {t("transfer.import")}
         </button>
@@ -667,7 +770,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
               {error}
             </div>
           )}
-          {result ? <Outcome result={result} canMake={!missing} /> : <p className="text-ink-2">{t("transfer.check.lead")}</p>}
+          <Checking busy={busy && !storing}>{result && <Outcome result={result} canMake={!missing} />}</Checking>
         </div>
       )}
     </Sheet>
@@ -810,14 +913,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
             </>
           )}
           {out.result && <Outcome result={out.result} />}
-          {out.left_out.length > 0 && (
-            <details className="flex flex-col gap-2">
-              <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.left_out", { n: out.left_out.length })}</summary>
-              <div className="mt-2">
-                <Problems problems={out.left_out} />
-              </div>
-            </details>
-          )}
+          <LeftOut problems={out.left_out} />
           {out.notes.length > 0 && (
             <details>
               <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.notes", { n: out.notes.length })}</summary>

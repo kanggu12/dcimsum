@@ -68,6 +68,11 @@ function useProblemWords() {
         const names = p.message.includes(": ") ? p.message.slice(p.message.indexOf(": ") + 2) : "";
         return { text: t("error.in_use"), detail: names || undefined };
       }
+      case "not_number":
+      case "not_units":
+      case "units_height":
+        // A cell of a sheet that could not be read, with what it was.
+        return { text: t(`transfer.problem.${p.code}`), value: p.value || undefined };
       case "invalid":
         // A name that is not there: a device's name has a word of its own, and a site or a rack
         // of a file was said to be a row with no device name.
