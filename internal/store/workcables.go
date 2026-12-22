@@ -164,8 +164,9 @@ func stepIDs(ctx context.Context, q querier, order int64) ([]int64, error) {
 }
 
 // beside turns the end of a power cable at a PDU of the rack a device leaves into one at the PDU
-// of the rack it goes to: the one on the same side of the power (A or B), or else the one that
-// stands in the same place among the PDUs of its rack, by their names. It takes the first outlet
+// of the rack it goes to: the one on the same side of the power (A or B), and of several on that side
+// the one in the same place among them, or else the one that stands in the same place among the PDUs
+// of its rack, by their names. It takes the first outlet
 // with no cable and none planned; used keeps those of the steps being made now. The end stays as
 // it is where the far device is no PDU of the old rack, or the new one has no such PDU or no free
 // outlet.
@@ -207,17 +208,26 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 	if at < 0 || len(there) == 0 {
 		return nil
 	}
-	pick := -1
-	if side := old[at].side; side != "" {
-		pick = slices.IndexFunc(there, func(p pdu) bool { return p.side == side })
+	// Two PDUs of one side stay two: with the first of the side for both, a server that had each of its
+	// cords in a PDU of its own came to hang on one.
+	was := old[at]
+	if side := was.side; side != "" {
+		of := func(all []pdu) (out []pdu) {
+			for _, p := range all {
+				if p.side == side {
+					out = append(out, p)
+				}
+			}
+			return out
+		}
+		if same := of(there); len(same) > 0 {
+			there, at = same, slices.Index(of(old), was)%len(same)
+		}
 	}
-	if pick < 0 && at < len(there) {
-		pick = at
-	}
-	if pick < 0 {
+	if at >= len(there) {
 		return nil
 	}
-	dest := there[pick]
+	dest := there[at]
 	// A PDU whose outlets nobody counted is taken for one of the most common size.
 	most := int64(24)
 	if dest.outlets.Valid {
@@ -240,7 +250,7 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 }
 
 // outletsTaken are the outlets of a PDU, as outletKey spells them, that hold a cable or that a
-// connect step still to be done, of any work order, is planned for.
+// connect step still to be done, of any work order that is not over, is planned for.
 func outletsTaken(ctx context.Context, q querier, pdu int64) (map[string]bool, error) {
 	out := map[string]bool{}
 	rows, err := q.QueryContext(ctx, "SELECT port FROM cable_ends WHERE device_id = ?", pdu)
@@ -258,7 +268,7 @@ func outletsTaken(ctx context.Context, q querier, pdu int64) (map[string]bool, e
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	steps, err := queryAll[model.WorkStep](ctx, q, selectFrom[model.WorkStep]("work_steps")+" WHERE kind = 'connect' AND done_at IS NULL")
+	steps, err := queryAll[model.WorkStep](ctx, q, selectFrom[model.WorkStep]("work_steps")+" WHERE kind = 'connect' AND done_at IS NULL AND work_order_id IN (SELECT id FROM work_orders WHERE state NOT IN "+closedStates+")")
 	if err != nil {
 		return nil, err
 	}
