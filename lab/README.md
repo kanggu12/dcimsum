@@ -21,7 +21,7 @@ names below resolve:
 ```sh
 git clone https://github.com/kanggu12/dcimsum && cd dcimsum
 scripts/lab.sh up
-docker run -d --name dcimsum-lab-server --network dcimsum-lab-mgmt -p 127.0.0.1:8740:8740 -v dcimsum-lab-data:/data ghcr.io/kanggu12/dcimsum:0.6.0
+docker run -d --name dcimsum-lab-server --network dcimsum-lab-mgmt -p 127.0.0.1:8740:8740 -v dcimsum-lab-data:/data ghcr.io/kanggu12/dcimsum:0.6.1
 docker logs dcimsum-lab-server
 ```
 

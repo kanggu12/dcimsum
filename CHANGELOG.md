@@ -5,6 +5,15 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.6.1] - 2026-12-23
+
+A fix for the form of a new spare part on a slow line.
+
+### Fixed
+
+- A new spare part had no room chosen when the form was opened before the rooms had come, though there was only one: the
+  button to create it stayed off until the room was picked by hand.
+
 ## [0.6.0] - 2026-12-23
 
 Passwords can stay in a Vault, alerts take conditions, graphs go back to any time, and the floor plan, the racks and the

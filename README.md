@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanggu12/dcimsum/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://github.com/kanggu12/dcimsum/releases"><img alt="Release v0.6.0" src="docs/assets/badges/release.svg"></a>
+  <a href="https://github.com/kanggu12/dcimsum/releases"><img alt="Release v0.6.1" src="docs/assets/badges/release.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="docs/assets/badges/license.svg"></a>
   <img alt="Runs on Linux" src="docs/assets/badges/runs-on.svg">
 </p>
@@ -41,7 +41,7 @@ is not what is written down. Nothing is installed on the machines.
 Linux on x64 or arm64:
 
 ```bash
-curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.6.0/dcimsum-0.6.0-linux-installer.sh | sh
+curl -fsSL https://github.com/kanggu12/dcimsum/releases/download/v0.6.1/dcimsum-0.6.1-linux-installer.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 dcimsum serve
 ```
@@ -49,14 +49,14 @@ dcimsum serve
 Docker:
 
 ```bash
-docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.6.0
+docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data ghcr.io/kanggu12/dcimsum:0.6.1
 docker logs dcimsum
 ```
 
 Kubernetes, with Helm:
 
 ```bash
-helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.6.0
+helm install dcimsum oci://ghcr.io/kanggu12/charts/dcimsum --version 0.6.1
 kubectl logs statefulset/dcimsum
 kubectl port-forward service/dcimsum 8740:8740
 ```
