@@ -25,12 +25,22 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const [params, setParams] = useSearchParams();
   const steps = q.data?.steps ?? [];
   // The step in view is in the address, so that a reload or a link stays on it; at first it is
-  // the first step still to do.
+  // the first step still to do. From then on it is held by its id: someone else marks it done or puts
+  // steps before it, and by its number the page showed another step under the thumb.
   const asked = Number(params.get("step")) || 0;
+  const [held, setHeld] = useState<number>();
   const first = steps.find((s) => !s.done_at) ?? steps[steps.length - 1];
-  const at = Math.max(0, steps.findIndex((s) => s.seq === (asked || first?.seq)));
+  const holding = steps.findIndex((s) => s.id === held);
+  const at = holding >= 0 ? holding : Math.max(0, steps.findIndex((s) => s.seq === (asked || first?.seq)));
   const step = steps[at];
-  const goTo = (i: number) => setParams(steps[i] ? { step: String(steps[i].seq) } : {}, { replace: true });
+  const goTo = (i: number) => setHeld(steps[i]?.id);
+  const goToStep = (s: { id: number }) => setHeld(s.id);
+  const [viewId, viewSeq] = [step?.id, step?.seq];
+  useEffect(() => {
+    if (!viewId) return;
+    setHeld(viewId);
+    if (viewSeq !== asked) setParams({ step: String(viewSeq) }, { replace: true });
+  }, [viewId, viewSeq, asked, setParams]);
   // The line that says every step is done, which has the keyboard after the last Done: the button
   // that had it is gone then, and the keyboard was left on nothing.
   const finished = useRef<HTMLParagraphElement>(null);
@@ -58,11 +68,11 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
       // On to the next step still to do after this one, or the first one before it.
       const rest = steps.filter((s) => !s.done_at && s.id !== done.id);
       const next = rest.find((s) => s.seq > done.seq) ?? rest[0];
-      if (next) setParams({ step: String(next.seq) }, { replace: true });
+      if (next) goToStep(next);
       else setToEnd(true);
     },
     // A step taken back is the one in view again, to be done when it is.
-    (back) => (setSettling(true), setParams({ step: String(back.seq) }, { replace: true })),
+    (back) => (setSettling(true), goToStep(back)),
     () => setRegain(true),
   );
   const off = doing.busy !== null || settling;
@@ -79,7 +89,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
     }
   }, [toEnd, allDone]);
   // Scrolled to the top for each step: on a phone the last one's end may be far down.
-  useEffect(() => window.scrollTo({ top: 0 }), [at]);
+  useEffect(() => window.scrollTo({ top: 0 }), [viewId]);
   const [showRack, setShowRack] = useState(false);
   // On a phone the buttons beside Done are their arrows alone, as icon buttons are elsewhere.
   const phone = useMatch("(max-width: 639.98px)");

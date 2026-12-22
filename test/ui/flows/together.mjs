@@ -134,6 +134,26 @@ export default async function (t) {
     await t.check("through: the person stays at the step they went to", /Step 4 of 4/.test(await page.locator("main").innerText()), page.url());
   });
 
+  await t.step("a step someone else marks, while it is in view", async () => {
+    const { w } = await moving("In view", 15);
+    const { page } = await t.open("admin", `/work/${w.id}/steps`, phone);
+    const main = () => page.locator("main").innerText();
+    await page.getByText("Step 1 of 4").waitFor();
+    await olive.req("POST", `/work-orders/${w.id}/steps/${w.steps[0].id}/done`, {}, { "If-Match": `"${w.steps[0].version}"` });
+    const undo = page.getByRole("button", { name: "Mark not done" });
+    const shown = await waitFor(() => undo.isVisible(), 6000);
+    await t.check("through: the step in view stays there, done, when someone else marks it", shown && /Step 1 of 4/.test(await main()) && (await main()).includes(devices[0].name), (await main()).slice(0, 200));
+    // A step put before the one in view gives it another number, and it stays in view.
+    await page.getByRole("button", { name: "Next step" }).click();
+    await page.getByText("Step 2 of 4").waitFor();
+    const now = await api.get(`/work-orders/${w.id}`);
+    const cable = await api.post("/cables", { kind: "copper", status: "connected", label: "", a: { device_id: devices[1].id, port: "eth9" } });
+    await api.req("POST", `/work-orders/${w.id}/steps/${now.steps[1].id}/cables`, {}, { "If-Match": `"${now.steps[1].version}"` });
+    const moved = await waitFor(async () => /Step 3 of 6/.test(await main()), 6000);
+    await t.check("through: and when steps are put before it", moved && (await main()).includes(devices[1].name) && page.url().includes("step=3"), `${page.url()} ${(await main()).slice(0, 200)}`);
+    await api.req("DELETE", `/cables/${cable.id}`, undefined, { "If-Match": `"${cable.version}"` });
+  });
+
   await t.step("a step done in error, on the phone", async () => {
     const { w } = await moving("Taken back", 21);
     const first = w.steps[0];
