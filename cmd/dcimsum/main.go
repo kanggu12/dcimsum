@@ -54,12 +54,15 @@ Usage:
                                         from one kind of database to another
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
+  dcimsum admin change-key [--data DIR] [--new-key-file FILE]
+                                        seal every stored secret with a new secret key, as when the
+                                        one in use was seen by someone; with the server stopped
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
                                         channels, the identity providers, the clusters, the
                                         NetBoxes and the openDCIMs), when the secret key they were
                                         sealed with is lost; with the server stopped
-                                        These four take --database-url-file and --secret-key-file
+                                        These five take --database-url-file and --secret-key-file
                                         when the server does
   dcimsum openapi                       print the API description (OpenAPI 3.1)
   dcimsum version                       print the version
@@ -616,6 +619,7 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum restore", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	h := homeFlags(fs)
+	backupKey := fs.String("backup-key-file", "", "the `file` with the secret key that the backup's secrets are sealed with, when that is not the one in use now")
 	toFile := fs.Bool("to-file", false, "into an SQLite file in the data folder, for a server that kept its data on a database server until now")
 	names, err := parseFlags(fs, args)
 	if err != nil {
@@ -682,9 +686,16 @@ func restoreCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if err != nil {
 		fmt.Fprintf(stderr, "Whether the secret key opens its credentials could not be told: %v\n", err)
+	} else if !opens && *backupKey != "" {
+		n, err := app.OpenWith(ctx, st, &h.c, *backupKey)
+		if err != nil {
+			return fmt.Errorf("the backup is put back, and its secrets are not sealed with this server's key: %w", err)
+		}
+		fmt.Fprintf(stdout, "%s sealed with this server's key.\n", count(n, "secret"))
 	} else if !opens {
 		fmt.Fprintf(stderr, "Its credentials were sealed with another secret key. Before you start the server, put the secret.key that was beside the\n"+
-			"database at %s (or give it with --secret-key-file or DCIMSUM_SECRET_KEY). If that key is lost, run dcimsum admin forget-secrets.\n", h.key())
+			"database at %s (or give it with --secret-key-file or DCIMSUM_SECRET_KEY), or restore again with it in --backup-key-file.\n"+
+			"If that key is lost, run dcimsum admin forget-secrets.\n", h.key())
 	}
 	return nil
 }
@@ -718,6 +729,39 @@ func count(n int64, one string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %ss", n, one)
+}
+
+// changeKey seals every stored secret with a new secret key.
+func changeKey(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum admin change-key", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	h := homeFlags(fs)
+	next := fs.String("new-key-file", "", "the `file` the new key goes into, or that has it already, for a key that is not the one in the data folder")
+	if err := parseOnlyFlags(fs, args); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	st, err := openStore(ctx, h)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	release, err := alone(ctx, h, st)
+	if err != nil {
+		return err
+	}
+	defer release()
+	done, err := app.ChangeKey(ctx, st, &h.c, *next, "command line ("+currentUser()+")")
+	if err != nil {
+		return fmt.Errorf("the key is as it was: %w", err)
+	}
+	fmt.Fprintf(stdout, "%s sealed with a new key, which is in %s.\n", count(done.Secrets, "secret"), done.Key)
+	if done.Old != "" {
+		fmt.Fprintf(stdout, "The one before is in %s: a backup made until now needs it (restore --backup-key-file).\n", done.Old)
+	} else {
+		fmt.Fprintln(stdout, "Give it to every server in place of the one before, which a backup made until now needs (restore --backup-key-file).")
+	}
+	return nil
 }
 
 // forgetSecrets empties every credential's stored secret and keeps a check for the key there is
@@ -805,6 +849,9 @@ func noWords(args []string, stderr io.Writer) error {
 const adminUsage = `Usage:
   dcimsum admin reset-password USER [--data DIR]
                                         set a user's password; it is read from the terminal or stdin
+  dcimsum admin change-key [--data DIR] [--new-key-file FILE]
+                                        seal every stored secret with a new secret key, as when the
+                                        one in use was seen by someone; with the server stopped
   dcimsum admin forget-secrets [--data DIR]
                                         empty every stored secret (of the credentials, the alert
                                         channels, the identity providers, the clusters, the
@@ -818,13 +865,16 @@ func adminCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if len(args) > 0 && args[0] == "forget-secrets" {
 		return forgetSecrets(args[1:], stdout, stderr)
 	}
+	if len(args) > 0 && args[0] == "change-key" {
+		return changeKey(args[1:], stdout, stderr)
+	}
 	// Help asked for is the help, as "dcimsum -h" is, not a mistake.
 	if len(args) > 0 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help" || args[0] == "help") {
 		fmt.Fprint(stdout, adminUsage)
 		return nil
 	}
 	if len(args) == 0 || args[0] != "reset-password" {
-		return errors.New("admin takes: reset-password USER, or forget-secrets (dcimsum admin -h says more)")
+		return errors.New("admin takes: reset-password USER, change-key or forget-secrets (dcimsum admin -h says more)")
 	}
 	fs := flag.NewFlagSet("dcimsum admin reset-password", flag.ContinueOnError)
 	fs.SetOutput(stderr)

@@ -118,6 +118,61 @@ func readOrMake(path string) ([]byte, error) {
 	return k, nil
 }
 
+// NewKey makes a new key in a file of its own, which must not be there yet.
+func NewKey(path string) error {
+	k := make([]byte, 32)
+	if _, err := rand.Read(k); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.WriteString(base64.StdEncoding.EncodeToString(k) + "\n")
+	if err := errors.Join(werr, f.Sync(), f.Close()); err != nil {
+		os.Remove(path)
+		return fmt.Errorf("writing a new secret key: %w", err)
+	}
+	return nil
+}
+
+// ReadKey is the key in a file, in base64. Unlike Load it makes none.
+func ReadKey(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	text := strings.TrimSpace(string(b))
+	if k, err := base64.StdEncoding.DecodeString(text); err != nil || len(k) != 32 {
+		return "", fmt.Errorf("%s is not a dcimsum secret key (32 bytes of base64)", path)
+	}
+	return text, nil
+}
+
+// Owner is what kind of thing a sealed secret belongs to.
+type Owner string
+
+// The kinds of things that have a secret.
+const (
+	OfCredential Owner = ""
+	OfChannel    Owner = "alert channel "
+	OfProvider   Owner = "identity provider "
+	OfCluster    Owner = "cluster "
+	OfNetBox     Owner = "netbox "
+	OfOpenDCIM   Owner = "opendcim "
+)
+
+func (o Owner) aad(id int64) []byte { return append([]byte(o), aad(id)...) }
+
+// Reseal opens what is sealed with this vault's key and seals it with another's.
+func (v *Vault) Reseal(to *Vault, of Owner, id int64, sealed []byte) ([]byte, error) {
+	plain, err := v.open(of.aad(id), sealed)
+	if err != nil {
+		return nil, err
+	}
+	return to.seal(of.aad(id), plain)
+}
+
 // aad binds a sealed secret to the credential it belongs to.
 func aad(id int64) []byte {
 	b := make([]byte, 8)
@@ -198,7 +253,7 @@ type ChannelSecret struct {
 
 // channelAAD binds a sealed secret to its alert channel. It is longer than a credential's, so
 // that what was sealed for credential 3 never opens as that of channel 3.
-func channelAAD(id int64) []byte { return append([]byte("alert channel "), aad(id)...) }
+func channelAAD(id int64) []byte { return OfChannel.aad(id) }
 
 // SealChannel seals an alert channel's address and secret for storing.
 func (v *Vault) SealChannel(id int64, s ChannelSecret) ([]byte, error) {
@@ -224,7 +279,7 @@ func (v *Vault) OpenChannel(id int64, sealed []byte) (ChannelSecret, error) {
 }
 
 // providerAAD binds a sealed secret to its identity provider.
-func providerAAD(id int64) []byte { return append([]byte("identity provider "), aad(id)...) }
+func providerAAD(id int64) []byte { return OfProvider.aad(id) }
 
 // SealProvider seals an identity provider's client secret or password for storing.
 func (v *Vault) SealProvider(id int64, secret string) ([]byte, error) {
@@ -241,7 +296,7 @@ func (v *Vault) OpenProvider(id int64, sealed []byte) (string, error) {
 }
 
 // clusterAAD binds a sealed secret to its cluster.
-func clusterAAD(id int64) []byte { return append([]byte("cluster "), aad(id)...) }
+func clusterAAD(id int64) []byte { return OfCluster.aad(id) }
 
 // SealCluster seals a cluster's token or password for storing.
 func (v *Vault) SealCluster(id int64, secret string) ([]byte, error) {
@@ -258,7 +313,7 @@ func (v *Vault) OpenCluster(id int64, sealed []byte) (string, error) {
 }
 
 // netboxAAD binds a sealed token to its NetBox.
-func netboxAAD(id int64) []byte { return append([]byte("netbox "), aad(id)...) }
+func netboxAAD(id int64) []byte { return OfNetBox.aad(id) }
 
 // SealNetBox seals a NetBox's token for storing.
 func (v *Vault) SealNetBox(id int64, token string) ([]byte, error) {
@@ -275,7 +330,7 @@ func (v *Vault) OpenNetBox(id int64, sealed []byte) (string, error) {
 }
 
 // opendcimAAD binds a sealed key or password to its openDCIM.
-func opendcimAAD(id int64) []byte { return append([]byte("opendcim "), aad(id)...) }
+func opendcimAAD(id int64) []byte { return OfOpenDCIM.aad(id) }
 
 // SealOpenDCIM seals an openDCIM's API key or password for storing.
 func (v *Vault) SealOpenDCIM(id int64, secret string) ([]byte, error) {

@@ -347,7 +347,27 @@ newer version made. The database that was there stays beside the new one as `dci
 backup when it is on a server; delete it when all is well. Everyone signs in again. Users, passwords, API tokens and
 calendar addresses are as they were when the copy was made, so a token revoked since works again until it is revoked
 again. On a new machine it makes the data folder, and says so when the `secret.key` there is not the one the credentials
-were sealed with: put the old one there before you start the server.
+were sealed with: put the old one there before you start the server, or restore with `--backup-key-file`.
+
+### Another secret key
+
+When someone may have seen `secret.key`, change it, with the server stopped:
+
+```sh
+sudo systemctl stop dcimsum
+sudo -u dcimsum /usr/local/bin/dcimsum admin change-key --data /var/lib/dcimsum
+sudo systemctl start dcimsum
+```
+
+It makes a new key, seals every stored secret with it, all of them or none, and keeps the key before as `secret.key.old`.
+A backup made until then is still sealed with that one: `restore FILE --backup-key-file secret.key.old` puts it back and
+seals its secrets with the key in use. Who has the old key and such a backup has the passwords in it, so change those on
+the devices too, and delete the old backups with the old key once they are not needed any more.
+
+A key that every server is given with `--secret-key-file` or `DCIMSUM_SECRET_KEY` changes the same way, with all servers
+stopped: `--new-key-file FILE` says where the new one goes, and each server is started with that.
+
+### A lost secret key
 
 A server refuses to start with a key that does not open the database's credentials. When the key is lost, stop the
 server and run `dcimsum admin forget-secrets --data FOLDER` as the user the server runs as, so that the new key is that

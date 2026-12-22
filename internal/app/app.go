@@ -121,6 +121,15 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	ctx, end := context.WithCancel(ctx)
 	defer end()
 	st, err := openDatabase(ctx, database, func(st *store.Store) error {
+		if key == "" {
+			// A change of the key may have been cut off between the database and the file.
+			if err := SettleKey(ctx, st, c.Data); err != nil {
+				return err
+			}
+			if v, err = vault.Load(keyPath, ""); err != nil {
+				return err
+			}
+		}
 		if fits, checked, err := keyFits(ctx, st, v); err != nil || fits || !checked {
 			return err
 		}

@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // AnySealedSecret is one credential's sealed secret, to try the secret key on when the database
@@ -67,4 +69,57 @@ func (s *Store) ForgetSecrets(ctx context.Context, tx *sql.Tx) (Forgotten, error
 		}
 	}
 	return out, nil
+}
+
+// sealedIn are the places that a sealed secret is stored in: the table, the column with the id of the
+// thing it is of, and the column with the secret.
+var sealedIn = []struct {
+	of                vault.Owner
+	table, id, sealed string
+}{
+	{vault.OfCredential, "credentials", "id", "secret"},
+	{vault.OfChannel, "alert_secrets", "channel_id", "sealed"},
+	{vault.OfProvider, "identity_secrets", "provider_id", "sealed"},
+	{vault.OfCluster, "cluster_secrets", "cluster_id", "sealed"},
+	{vault.OfNetBox, "netbox_secrets", "netbox_id", "sealed"},
+	{vault.OfOpenDCIM, "opendcim_secrets", "opendcim_id", "sealed"},
+}
+
+// ResealSecrets seals every secret anew, all of them or none, and gives how many there were. Nothing else
+// changes, also no version: for whoever edits one of these things it is as it was.
+func (s *Store) ResealSecrets(ctx context.Context, tx *sql.Tx, from, to *vault.Vault) (int64, error) {
+	var n int64
+	for _, in := range sealedIn {
+		rows, err := tx.QueryContext(ctx, "SELECT "+in.id+", "+in.sealed+" FROM "+in.table+" WHERE length("+in.sealed+") > 0 ORDER BY "+in.id)
+		if err != nil {
+			return 0, err
+		}
+		type one struct {
+			id     int64
+			sealed []byte
+		}
+		var all []one
+		for rows.Next() {
+			var o one
+			if err := rows.Scan(&o.id, &o.sealed); err != nil {
+				rows.Close()
+				return 0, err
+			}
+			all = append(all, o)
+		}
+		if err := closeRows(rows); err != nil {
+			return 0, err
+		}
+		for _, o := range all {
+			sealed, err := from.Reseal(to, in.of, o.id, o.sealed)
+			if err != nil {
+				return 0, fmt.Errorf("%s %d: %w", in.table, o.id, err)
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE "+in.table+" SET "+in.sealed+" = ? WHERE "+in.id+" = ?", sealed, o.id); err != nil {
+				return 0, err
+			}
+			n++
+		}
+	}
+	return n, nil
 }

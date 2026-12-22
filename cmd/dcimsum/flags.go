@@ -126,6 +126,7 @@ var synopsis = map[string]string{
 	"dcimsum backup":               "",
 	"dcimsum restore":              "FILE",
 	"dcimsum admin reset-password": "USER",
+	"dcimsum admin change-key":     "",
 	"dcimsum admin forget-secrets": "",
 }
 
@@ -137,6 +138,11 @@ that runs it with its data in /var/lib/dcimsum, and starts it. The flags are the
 the service. Run again, it takes over what is new: this program after an update, and the
 flags given now. The settings not named stay as they are, and one given empty, as in
 --public-url "", goes back to its default.`,
+	"dcimsum admin change-key": `Makes a new key and seals the secrets of the credentials, the alert channels, the identity
+providers, the clusters, the NetBoxes and the openDCIMs with it, all or none of them. The key in the
+data folder changes in its place, and the one before stays beside it as secret.key.old for the backups
+made until then. A key that is given with --secret-key-file or DCIMSUM_SECRET_KEY goes into the file
+that --new-key-file names, for every server to be started with.`,
 	"dcimsum service remove": `Stops the service and takes it out of systemd. The data, the user and the program stay.`,
 	"dcimsum power-chain add": `A panel is NAME, or ROOM/NAME where two rooms have one of that name; a circuit is added as
 PANEL/NAME. Each flag is for the parts it names:
