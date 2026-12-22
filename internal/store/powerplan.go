@@ -131,24 +131,44 @@ func twoWays(cords []*powerCord) bool { return len(cords) >= 2 && shared(cords) 
 // loadPowerPlan reads the chain, the power cords and what is known of the power, and works out
 // what each part carries now.
 func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
-	pl := &powerPlan{byKey: map[string]*powerPart{}, users: map[int64]*powerUser{}, through: map[*powerPart][]*powerUser{}}
+	pl, pdus, sources, err := loadPowerParts(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	if err := readPDUs(ctx, q, pdus); err != nil {
+		return nil, err
+	}
+	if err := readCords(ctx, q, pl, pdus, sources, 0); err != nil {
+		return nil, err
+	}
+	if err := readUsers(ctx, q, pl); err != nil {
+		return nil, err
+	}
+	pl.weigh()
+	return pl, nil
+}
+
+// loadPowerParts reads the parts of the chain as they hang together, without what they carry or
+// feed: the PDUs, and the sources that are a UPS on record, by their devices.
+func loadPowerParts(ctx context.Context, q querier) (pl *powerPlan, pdus, sources map[int64]*powerPart, err error) {
+	pl = &powerPlan{byKey: map[string]*powerPart{}, users: map[int64]*powerUser{}, through: map[*powerPart][]*powerUser{}}
 	add := func(p *powerPart) {
 		p.fed = map[int64]bool{}
 		pl.parts = append(pl.parts, p)
 		pl.byKey[p.key()] = p
 	}
 	// The sources, and the devices that are theirs.
-	sources := map[int64]*powerPart{}
+	sources = map[int64]*powerPart{}
 	rows, err := q.QueryContext(ctx, "SELECT s.id, s.name, s.side, s.rated_w, s.device_id, ifnull(d.status, '') FROM power_sources s LEFT JOIN devices d ON d.id = s.device_id ORDER BY s.name, s.id")
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	for rows.Next() {
 		p := &powerPart{level: "source"}
 		var rated, device sql.NullInt64
 		if err := rows.Scan(&p.id, &p.name, &p.side, &rated, &device, &p.status); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, nil, err
 		}
 		if rated.Valid {
 			w := float64(rated.Int64)
@@ -161,12 +181,12 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		add(p)
 	}
 	if err := closeRows(rows); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	// The panels, under their sources.
 	rows, err = q.QueryContext(ctx, "SELECT id, name, room_id, source_id, volts, amps, phases FROM power_panels ORDER BY name, id")
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	for rows.Next() {
 		p := &powerPart{level: "panel"}
@@ -175,7 +195,7 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		var phases int64
 		if err := rows.Scan(&p.id, &p.name, &room, &source, &volts, &amps, &phases); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, nil, err
 		}
 		p.roomID = &room
 		p.rated = ratedOf(nullInt(volts), nullInt(amps), phases)
@@ -185,19 +205,19 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		add(p)
 	}
 	if err := closeRows(rows); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	// The circuits, under their panels.
 	rows, err = q.QueryContext(ctx, "SELECT id, name, panel_id, volts, amps, phases FROM power_circuits ORDER BY name, id")
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	for rows.Next() {
 		p := &powerPart{level: "circuit"}
 		var panel, volts, amps, phases int64
 		if err := rows.Scan(&p.id, &p.name, &panel, &volts, &amps, &phases); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, nil, err
 		}
 		p.rated = ratedOf(&volts, &amps, phases)
 		p.parent = pl.byKey["panel:"+itoa(int(panel))]
@@ -205,7 +225,7 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		add(p)
 	}
 	if err := closeRows(rows); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	// The PDUs, and the UPSes of racks, under their circuits. One that is a source's own device is
 	// that source.
@@ -213,16 +233,16 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN pdu_circuits l ON l.device_id = d.id
 		WHERE d.kind IN ('`+strings.Join(pduKinds, "', '")+`') OR l.circuit_id IS NOT NULL ORDER BY d.name, d.id`)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	pdus := map[int64]*powerPart{}
+	pdus = map[int64]*powerPart{}
 	for rows.Next() {
 		p := &powerPart{level: "pdu"}
 		var rack, room, volts, amps, circuit sql.NullInt64
 		var phases int64
 		if err := rows.Scan(&p.id, &p.name, &p.status, &rack, &p.rackName, &room, &volts, &amps, &phases, &circuit); err != nil {
 			rows.Close()
-			return nil, err
+			return nil, nil, nil, err
 		}
 		if sources[p.id] != nil {
 			continue
@@ -236,21 +256,14 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		add(p)
 	}
 	if err := closeRows(rows); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	for _, p := range pl.parts {
 		if p.parent != nil {
 			p.parent.kids = append(p.parent.kids, p)
 		}
 	}
-	if err := readPDUs(ctx, q, pdus); err != nil {
-		return nil, err
-	}
-	if err := readCords(ctx, q, pl, pdus, sources); err != nil {
-		return nil, err
-	}
-	pl.weigh()
-	return pl, nil
+	return pl, pdus, sources, nil
 }
 
 // nullInt is an integer column as a pointer, nil for null.
@@ -264,57 +277,74 @@ func nullInt(v sql.NullInt64) *int64 {
 // readPDUs adds what each PDU measures over SNMP, while it answers, and of that what it said the
 // last time: the whole and each outlet.
 func readPDUs(ctx context.Context, q querier, pdus map[int64]*powerPart) error {
-	if len(pdus) == 0 {
-		return nil
+	ids := make([]any, 0, len(pdus))
+	for id := range pdus {
+		ids = append(ids, id)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT f.device_id, f.key, f.value FROM facts f JOIN device_now n ON n.device_id = f.device_id
-		WHERE f.key IN ('pdu.power_watts', 'pdu.outlets') AND n.snmp_ok = 1 AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`, seenSince())
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		var key, value string
-		if err := rows.Scan(&id, &key, &value); err != nil {
+	// By their ids: asked for the PDUs that answer, SQLite went through the facts of every machine.
+	for part := range slices.Chunk(ids, fillChunk) {
+		rows, err := q.QueryContext(ctx, `SELECT f.device_id, f.key, f.value FROM facts f JOIN device_now n ON n.device_id = f.device_id
+			WHERE f.device_id IN (`+marks(len(part))+`) AND f.key IN ('pdu.power_watts', 'pdu.outlets') AND n.snmp_ok = 1 AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`,
+			append(slices.Clone(part), seenSince())...)
+		if err != nil {
 			return err
 		}
-		p := pdus[id]
-		if p == nil {
-			continue
+		for rows.Next() {
+			var id int64
+			var key, value string
+			if err := rows.Scan(&id, &key, &value); err != nil {
+				rows.Close()
+				return err
+			}
+			pdus[id].measures(key, value)
 		}
-		switch key {
-		case "pdu.power_watts":
-			var w *float64
-			if json.Unmarshal([]byte(value), &w) == nil && w != nil {
-				p.now, p.measured = *w, true
-			}
-		case "pdu.outlets":
-			var outlets []struct {
-				Outlet string   `json:"outlet"`
-				Watts  *float64 `json:"power_watts"`
-			}
-			if json.Unmarshal([]byte(value), &outlets) != nil {
-				continue
-			}
-			p.outlets = map[string]float64{}
-			for _, o := range outlets {
-				if o.Watts != nil {
-					p.outlets[outletKey(o.Outlet)] = *o.Watts
-				}
+		if err := closeRows(rows); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// measures takes in one of the facts of a PDU: what it carries, or what each of its outlets does.
+func (p *powerPart) measures(key, value string) {
+	switch key {
+	case "pdu.power_watts":
+		var w *float64
+		if json.Unmarshal([]byte(value), &w) == nil && w != nil {
+			p.now, p.measured = *w, true
+		}
+	case "pdu.outlets":
+		var outlets []struct {
+			Outlet string   `json:"outlet"`
+			Watts  *float64 `json:"power_watts"`
+		}
+		if json.Unmarshal([]byte(value), &outlets) != nil {
+			return
+		}
+		p.outlets = map[string]float64{}
+		for _, o := range outlets {
+			if o.Watts != nil {
+				p.outlets[outletKey(o.Outlet)] = *o.Watts
 			}
 		}
 	}
-	return rows.Err()
 }
 
 // readCords reads every power cable that carries power (one only planned does not), as a cord of
 // the device at the end that is not a PDU or a source's UPS, plugged into the one that is. A cable
 // between two that both feed others, as one PDU plugged into another, is no cord of a device; a
-// cable with one end recorded is a cord that goes where nothing is known.
-func readCords(ctx context.Context, q querier, pl *powerPlan, pdus map[int64]*powerPart, sources map[int64]*powerPart) error {
-	rows, err := q.QueryContext(ctx, `SELECT c.id, e.device_id, e.port, o.device_id, ifnull(o.port, '') FROM cables c JOIN cable_ends e ON e.cable_id = c.id
-		LEFT JOIN cable_ends o ON o.cable_id = c.id AND o.side <> e.side WHERE c.kind = 'power' AND c.status <> 'planned' ORDER BY c.id, e.side`)
+// cable with one end recorded is a cord that goes where nothing is known. With only, the cables of
+// that device alone.
+func readCords(ctx context.Context, q querier, pl *powerPlan, pdus, sources map[int64]*powerPart, only int64) error {
+	where, args := "", []any{}
+	if only != 0 {
+		where, args = " AND c.id IN (SELECT cable_id FROM cable_ends WHERE device_id = ?)", []any{only}
+	}
+	// A row for each cable, with both its ends: a row for each end was twice as many to read. A
+	// cable with one end recorded has it on either side.
+	rows, err := q.QueryContext(ctx, `SELECT c.id, a.device_id, ifnull(a.port, ''), b.device_id, ifnull(b.port, '') FROM cables c
+		LEFT JOIN cable_ends a ON a.cable_id = c.id AND a.side = 'a' LEFT JOIN cable_ends b ON b.cable_id = c.id AND b.side = 'b'
+		WHERE c.kind = 'power' AND c.status <> 'planned'`+where+" ORDER BY c.id", args...)
 	if err != nil {
 		return err
 	}
@@ -324,78 +354,81 @@ func readCords(ctx context.Context, q querier, pl *powerPlan, pdus map[int64]*po
 		}
 		return sources[id]
 	}
-	var users []int64
+	type plug struct {
+		device sql.NullInt64
+		port   string
+	}
 	for rows.Next() {
-		var cable, device int64
-		var port, outlet string
-		var other sql.NullInt64
-		if err := rows.Scan(&cable, &device, &port, &other, &outlet); err != nil {
+		var cable int64
+		var a, b plug
+		if err := rows.Scan(&cable, &a.device, &a.port, &b.device, &b.port); err != nil {
 			rows.Close()
 			return err
 		}
-		if feeds(device) != nil {
-			// The end at the PDU, which is read from the other end.
-			continue
-		}
-		c := &powerCord{cable: cable, port: port, outlet: outlet}
-		if other.Valid {
-			if c.up = feeds(other.Int64); c.up == nil {
-				// Two devices that feed nothing known, such as a server and a wall socket recorded as a
-				// device: whose cord it is cannot be told.
+		for _, at := range [2][2]plug{{a, b}, {b, a}} {
+			here, there := at[0], at[1]
+			if !here.device.Valid || feeds(here.device.Int64) != nil {
+				// The end at the PDU, which is read from the other end.
 				continue
 			}
+			c := &powerCord{cable: cable, port: here.port, outlet: there.port}
+			if there.device.Valid {
+				if c.up = feeds(there.device.Int64); c.up == nil {
+					// Two devices that feed nothing known, such as a server and a wall socket recorded as a
+					// device: whose cord it is cannot be told.
+					continue
+				}
+			}
+			u := pl.users[here.device.Int64]
+			if u == nil {
+				u = &powerUser{id: here.device.Int64}
+				pl.users[u.id] = u
+				pl.order = append(pl.order, u)
+			}
+			u.cords = append(u.cords, c)
 		}
-		u := pl.users[device]
-		if u == nil {
-			u = &powerUser{id: device}
-			pl.users[device] = u
-			users = append(users, device)
+	}
+	return closeRows(rows)
+}
+
+// readUsers reads what is known of the devices with cords, and puts them in the order of their
+// names.
+func readUsers(ctx context.Context, q querier, pl *powerPlan) error {
+	if len(pl.order) == 0 {
+		return nil
+	}
+	// All the devices with a power cable in one reading, and not some hundred at a time. What a
+	// machine draws is in the one row it has of how it is now, while its BMC answers.
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, ifnull(r.name, ''), r.room_id, n.power_watts
+		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`, seenSince())
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var rack, room sql.NullInt64
+		var watts sql.NullFloat64
+		var u powerUser
+		if err := rows.Scan(&id, &u.name, &u.kind, &u.status, &rack, &u.rackName, &room, &watts); err != nil {
+			rows.Close()
+			return err
 		}
-		u.cords = append(u.cords, c)
+		at := pl.users[id]
+		if at == nil {
+			continue
+		}
+		at.name, at.kind, at.status, at.rackID, at.rackName, at.roomID = u.name, u.kind, u.status, nullInt(rack), u.rackName, nullInt(room)
+		if watts.Valid {
+			at.watts = &watts.Float64
+		}
 	}
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	if len(users) == 0 {
-		return nil
-	}
-	// What is known of each of those devices, in parts as a statement takes only so many values.
-	for part := range slices.Chunk(users, 500) {
-		args := []any{seenSince()}
-		for _, id := range part {
-			args = append(args, id)
-		}
-		rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, ifnull(r.name, ''), r.room_id,
-			(SELECT f.value FROM facts f WHERE f.device_id = d.id AND f.key = 'bmc.power_watts' AND d.id IN (`+powerKnown+`))
-			FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE d.id IN (`+marks(len(part))+`)`, args...)
-		if err != nil {
-			return err
-		}
-		for rows.Next() {
-			var id int64
-			var rack, room sql.NullInt64
-			var watts sql.NullString
-			var u powerUser
-			if err := rows.Scan(&id, &u.name, &u.kind, &u.status, &rack, &u.rackName, &room, &watts); err != nil {
-				rows.Close()
-				return err
-			}
-			at := pl.users[id]
-			at.name, at.kind, at.status, at.rackID, at.rackName, at.roomID = u.name, u.kind, u.status, nullInt(rack), u.rackName, nullInt(room)
-			if watts.Valid {
-				json.Unmarshal([]byte(watts.String), &at.watts)
-			}
-		}
-		if err := closeRows(rows); err != nil {
-			return err
-		}
-	}
-	for _, id := range users {
-		u := pl.users[id]
+	for _, u := range pl.order {
 		if u.watts == nil {
 			u.watts = measuredAtOutlets(u.cords)
 		}
-		pl.order = append(pl.order, u)
 	}
 	slices.SortStableFunc(pl.order, func(a, b *powerUser) int {
 		if model.NaturalLess(a.name, b.name) {
@@ -814,8 +847,13 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 		}
 		return nil, err
 	}
-	pl, err := loadPowerPlan(ctx, q)
+	// The cords of this device alone: what everything else draws says nothing of where its power
+	// comes from, and took 600 ms of every device's page with 20,000 devices.
+	pl, pdus, sources, err := loadPowerParts(ctx, q)
 	if err != nil {
+		return nil, err
+	}
+	if err := readCords(ctx, q, pl, pdus, sources, id); err != nil {
 		return nil, err
 	}
 	out := &model.DeviceFeeds{Cords: []model.PowerCord{}}

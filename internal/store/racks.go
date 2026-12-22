@@ -119,31 +119,30 @@ func (s *Store) RackStatsOf(ctx context.Context, q querier, only int64) (map[int
 		where, args = " AND d.rack_id = ?", []any{only}
 	}
 	now := append([]any{seenSince()}, args...)
-	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, f.key, f.value FROM devices d JOIN facts f ON f.device_id = d.id
-		WHERE d.rack_id IS NOT NULL AND f.key IN ('bmc.power_watts', 'bmc.inlet_temp_c') AND d.id IN (`+powerKnown+")"+where, now...)
+	// From the one row each device has of how it is now, and not from its facts: with 20,000 devices
+	// that took 200 ms of every look at the chain of power.
+	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, n.power_watts, n.inlet_temp FROM devices d JOIN device_now n ON n.device_id = d.id
+		WHERE d.rack_id IS NOT NULL AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`+where, now...)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var rack int64
-		var key, value string
-		if err := rows.Scan(&rack, &key, &value); err != nil {
+		var watts, inlet sql.NullFloat64
+		if err := rows.Scan(&rack, &watts, &inlet); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		var n *float64
-		if json.Unmarshal([]byte(value), &n) != nil || n == nil {
-			continue
-		}
 		st := at(rack)
-		if key == "bmc.power_watts" {
+		if watts.Valid {
 			if st.PowerW == nil {
 				st.PowerW = new(float64)
 			}
-			*st.PowerW += *n
+			*st.PowerW += watts.Float64
 			st.PowerRead++
-		} else if st.InletMaxC == nil || *n > *st.InletMaxC {
-			st.InletMaxC = n
+		}
+		if inlet.Valid && (st.InletMaxC == nil || inlet.Float64 > *st.InletMaxC) {
+			st.InletMaxC = &inlet.Float64
 		}
 	}
 	if err := closeRows(rows); err != nil {
@@ -302,31 +301,50 @@ func (s *Store) RackUplinks(ctx context.Context, q querier, rack int64) ([]model
 	// say nothing about which it was.
 	byID := map[int64]device{}
 	byName := map[string]int64{}
-	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.rack_id, ifnull(r.name, ''), d.recorded_hostname,
-		ifnull((SELECT json_extract(f.value, '$') FROM facts f WHERE f.device_id = d.id AND f.key = 'os.hostname'), '')
-		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id`)
+	goes := func(id int64, name string) {
+		k := drift.HostKey(name)
+		if k == "" {
+			return
+		}
+		if other, ok := byName[k]; ok && other != id {
+			byName[k] = 0
+		} else {
+			byName[k] = id
+		}
+	}
+	rows, err := q.QueryContext(ctx, "SELECT d.id, d.name, d.kind, d.rack_id, ifnull(r.name, ''), d.recorded_hostname FROM devices d LEFT JOIN racks r ON r.id = d.rack_id")
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var d device
-		var recorded, seen string
-		if err := rows.Scan(&d.id, &d.name, &d.kind, &d.rack, &d.rackName, &recorded, &seen); err != nil {
+		var recorded string
+		if err := rows.Scan(&d.id, &d.name, &d.kind, &d.rack, &d.rackName, &recorded); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		byID[d.id] = d
-		for _, n := range []string{d.name, recorded, seen} {
-			k := drift.HostKey(n)
-			if k == "" {
-				continue
-			}
-			if other, ok := byName[k]; ok && other != d.id {
-				byName[k] = 0
-			} else {
-				byName[k] = d.id
-			}
+		goes(d.id, d.name)
+		goes(d.id, recorded)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	// The names the systems give themselves, in one reading of an index (as newPeerFinder's) and not
+	// one for each device.
+	rows, err = q.QueryContext(ctx, `SELECT device_id, ifnull(json_extract(value, '$'), '') FROM facts
+		WHERE key IN ('os.hostname', 'os.fqdn', 'system.serial', 'bmc.system.serial', 'system.product') AND key = 'os.hostname'`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			rows.Close()
+			return nil, err
 		}
+		goes(id, name)
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
