@@ -73,6 +73,10 @@ type Overview struct {
 	NetBoxesFailing int64 `json:"netboxes_failing"`
 	// SparesLow counts the spare parts of which a room has fewer than the fewest to keep (life.go).
 	SparesLow int64 `json:"spares_low"`
+	// Example is whether something of the example installation is still there: /example says what,
+	// by working out what taking it out would do, which is too much to ask for with every look at
+	// the front page.
+	Example bool `json:"example" doc:"Whether something of the example installation is still there."`
 }
 
 // GetOverview counts.
@@ -87,6 +91,9 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	}
 	for _, k := range []string{"server", "switch", "storage", "pdu", "patch_panel", "ups", "cooling", "other"} {
 		o.ByKind[k] = 0
+	}
+	if err := q.QueryRowContext(ctx, "SELECT "+anyExample).Scan(&o.Example); err != nil {
+		return nil, err
 	}
 	if err := groupCount(ctx, q, "SELECT status, count(*) FROM devices GROUP BY status", o.ByStatus); err != nil {
 		return nil, err

@@ -70,14 +70,11 @@ export function Overview({ me }: { me: S["Me"] }) {
   // Every rack with what its devices come to, for the fullest, the heaviest and the warmest: the
   // list of the racks page.
   const racks = useQuery({ queryKey: ["racks", { stats: true }], queryFn: () => call(api.GET("/racks", { params: { query: { stats: true } } })) });
-  // What is left of the example data, which only an admin can see (and remove).
   const admin = can(me, "admin");
-  const example = useQuery({ queryKey: ["example"], queryFn: () => call(api.GET("/example")), enabled: admin, retry: false });
   // The page is drawn once all it shows has come (or failed), so it comes in one piece: drawn
-  // with the counts alone, the rooms filled in under them, and the line about the example data
-  // pushed the page down when it came.
+  // with the counts alone, the rooms filled in under them.
   const settled = (q: { data?: unknown; error: unknown }) => q.data !== undefined || !!q.error;
-  const ready = !!o.data && settled(rooms) && settled(racks) && !(admin && example.isPending);
+  const ready = !!o.data && settled(rooms) && settled(racks);
   // It fades in where its skeleton stood, when it had to wait.
   const arrive = useArrive(ready);
   if (o.error && !o.data)
@@ -136,8 +133,9 @@ export function Overview({ me }: { me: S["Me"] }) {
   // A few racks take half the width, and what needs a look stands beside them: across the whole
   // page they left half of it empty.
   const small = !roomsError && rackList.length <= FEW;
-  // The example data is removed from the import page; the head says it is there and leads to it.
-  const hasExample = Object.keys(example.data?.counts ?? {}).length > 0;
+  // The example data is removed from the import page, by an admin; the head says it is there and
+  // leads to it.
+  const hasExample = admin && d.example;
 
   return (
     <div className={arrive}>

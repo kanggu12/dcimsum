@@ -234,11 +234,15 @@ func TestRemoveExample(t *testing.T) {
 		t.Fatalf("%s", r.raw)
 	}
 	c.do("DELETE", fmt.Sprintf("/rack-checks/%v", check.body["id"]), nil, "If-Match", `"1"`).want(t, 204)
+	// The front page says that the example is there, without working out what it is.
+	if ov := e.do(c, "/overview"); ov["example"] != true {
+		t.Fatalf("%v", ov)
+	}
 	r = c.do("POST", "/example/remove", nil).want(t, 200)
 	if r.body["applied"] != true {
 		t.Fatalf("%s", r.raw)
 	}
-	if ov := e.do(c, "/overview"); ov["devices"].(float64) != 0 || ov["racks"].(float64) != 0 {
+	if ov := e.do(c, "/overview"); ov["devices"].(float64) != 0 || ov["racks"].(float64) != 0 || ov["example"] != false {
 		t.Fatalf("%v", ov)
 	}
 	if w := c.do("GET", "/work-orders", nil).want(t, 200); w.body["total"].(float64) != 0 {

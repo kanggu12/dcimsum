@@ -38,7 +38,10 @@ var removeOrder = []string{"work_order", "cluster", "power_circuit", "power_pane
 //
 // It works in tx like Apply, and returns an error only for a failure of the database.
 func Remove(ctx context.Context, env Env, tx *sql.Tx, items []Item) (*Result, error) {
-	r := &remover{ctx: ctx, env: env, st: env.Store, tx: tx, res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}}
+	// The devices left are looked at once at the end, as in Apply: a cable is deleted one at a time,
+	// and had both its ends looked at again each time.
+	gathering, recheck := env.Store.GatherRechecks(ctx)
+	r := &remover{ctx: gathering, env: env, st: env.Store, tx: tx, res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}}
 	byEntity := map[string][]Item{}
 	r.ours = map[string]map[int64]bool{}
 	for _, it := range items {
@@ -60,6 +63,11 @@ func Remove(ctx context.Context, env Env, tx *sql.Tx, items []Item) (*Result, er
 		}
 	}
 	r.res.Applied = len(r.res.Problems) == 0
+	if r.res.Applied {
+		if err := recheck(tx); err != nil {
+			return nil, err
+		}
+	}
 	return r.res, nil
 }
 

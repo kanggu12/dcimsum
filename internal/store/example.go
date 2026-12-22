@@ -3,6 +3,9 @@ package store
 import (
 	"context"
 	"database/sql"
+	"maps"
+	"slices"
+	"strings"
 )
 
 // The record of what the example installation created, so that it can be taken out again by
@@ -30,6 +33,16 @@ var exampleTables = map[string]string{
 	// The checks of racks it made up, which go with their racks.
 	"rack_check": "rack_checks",
 }
+
+// anyExample is the SQL that says whether anything the example created is still there: the record of
+// it stays when people delete its things one by one.
+var anyExample = func() string {
+	var any []string
+	for _, entity := range slices.Sorted(maps.Keys(exampleTables)) {
+		any = append(any, "EXISTS (SELECT 1 FROM example_items e JOIN "+exampleTables[entity]+" t ON t.id = e.id WHERE e.entity = '"+entity+"')")
+	}
+	return strings.Join(any, " OR ")
+}()
 
 // AddExampleItem records one thing the example created, in the write that created it.
 func (s *Store) AddExampleItem(ctx context.Context, tx *sql.Tx, entity string, id int64) error {

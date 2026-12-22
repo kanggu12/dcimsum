@@ -3657,6 +3657,7 @@
             "type": "string"
           },
           "room_id": {
+            "description": "The room of its rack, or of the plan it stands on where it is in no rack.",
             "format": "int64",
             "type": [
               "integer",
@@ -9655,6 +9656,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "example": {
+            "description": "Whether something of the example installation is still there.",
+            "type": "boolean"
+          },
           "failing": {
             "format": "int64",
             "type": "integer"
@@ -9783,7 +9788,8 @@
           "nodes",
           "nodes_unmatched",
           "netboxes_failing",
-          "spares_low"
+          "spares_low",
+          "example"
         ],
         "type": "object"
       },
