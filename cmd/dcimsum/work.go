@@ -191,7 +191,7 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		q := url.Values{"limit": {"1000"}}
+		q := url.Values{}
 		if *open {
 			q.Set("open", "true")
 		}
@@ -208,7 +208,7 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 			}
 			q.Set("rack", strconv.FormatInt(r.ID, 10))
 		}
-		list, raw, err := listOf[workOrder](c, "/work-orders?"+q.Encode())
+		list, raw, err := everyOf[workOrder](c, "/work-orders", q, 1000)
 		if err != nil {
 			return err
 		}

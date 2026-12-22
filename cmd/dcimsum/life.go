@@ -73,7 +73,9 @@ func lifeFilterFlags(fs *flag.FlagSet) func(q url.Values) {
 	ended := fs.Bool("warranty-ended", false, "only devices whose warranty has ended")
 	support := fs.Bool("support-ended", false, "only devices whose model its maker no longer supports")
 	return func(q url.Values) {
-		if *within > 0 {
+		// One below 0 too: the server refuses it, naming the flag's field, and left out here it gave
+		// every device there is.
+		if *within != 0 {
 			q.Set("warranty_within", strconv.Itoa(*within))
 		}
 		if *month != "" {

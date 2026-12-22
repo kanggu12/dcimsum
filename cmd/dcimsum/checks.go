@@ -187,7 +187,7 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
-		q := url.Values{"limit": {"500"}}
+		q := url.Values{}
 		if *rack != "" {
 			r, err := c.rackNamed(*rack, *room)
 			if err != nil {
@@ -211,7 +211,7 @@ func checksCmd(args []string, stdout, stderr io.Writer) error {
 		if *unsettled {
 			q.Set("unsettled", "true")
 		}
-		list, raw, err := listOf[rackCheck](c, "/rack-checks?"+q.Encode())
+		list, raw, err := everyOf[rackCheck](c, "/rack-checks", q, 500)
 		if err != nil {
 			return err
 		}

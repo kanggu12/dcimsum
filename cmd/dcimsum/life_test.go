@@ -34,6 +34,8 @@ func TestLifeCommands(t *testing.T) {
 	if out := ok("warranty", "--warranty-within", "90"); !strings.Contains(out, "st01") || !strings.Contains(out, "Example Storage parts and labour") || strings.Contains(out, "cn001") {
 		t.Errorf("%s", out)
 	}
+	// Days below 0 are no filter, and did not say so: the answer was every device.
+	wantError(t, []string{"warranty", "--warranty-within", "-5"}, "warranty_within")
 	if out := ok("warranty", "--support-ended"); !strings.Contains(out, "bastion") || strings.Contains(out, "st01") {
 		t.Errorf("%s", out)
 	}

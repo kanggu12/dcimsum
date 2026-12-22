@@ -83,6 +83,26 @@ func listOf[T any](c *apiClient, path string) ([]T, []json.RawMessage, error) {
 	return out, page.Items, nil
 }
 
+// everyOf reads a list that comes in pages to its end, size of it at a time: the most its endpoint
+// gives. One page of it said "500 checks" where there were 523, and --json gave those 500.
+func everyOf[T any](c *apiClient, path string, q url.Values, size int) ([]T, []json.RawMessage, error) {
+	var all []T
+	var raw []json.RawMessage
+	q.Set("limit", strconv.Itoa(size))
+	for {
+		q.Set("offset", strconv.Itoa(len(raw)))
+		some, items, err := listOf[T](c, path+"?"+q.Encode())
+		if err != nil {
+			return nil, nil, err
+		}
+		all, raw = append(all, some...), append(raw, items...)
+		// A page that is not full is the last one.
+		if len(items) < size {
+			return all, raw, nil
+		}
+	}
+}
+
 // printItems writes a list as one JSON array.
 func printItems(w io.Writer, items []json.RawMessage) error {
 	if items == nil {
