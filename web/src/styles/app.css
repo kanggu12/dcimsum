@@ -1026,21 +1026,21 @@
     transform: rotate(-180deg);
     color: var(--ink);
   }
-  /* Eight rows and a half: the cut row says that there are more. */
+  /* Eight rows and a half: the cut row says that there are more. The rows run to the pane's
+     edges, at the top and the foot as at the sides: the tone of the row under the pointer stood
+     4 px in from the pane's top, an edge too near to another. */
   .drop-rows {
     min-height: 0;
     flex: 0 1 auto;
-    max-height: calc(var(--drop-row) * 8.6 + 4px);
+    max-height: calc(var(--drop-row) * 8.6);
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 4px 0;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
-    scroll-padding: 4px;
   }
-  /* The line under the first row takes 9 px of it. */
+  /* The line under the first row takes 1 px of it. */
   .drop-rows:has(> .drop-line) {
-    max-height: calc(var(--drop-row) * 8.6 + 13px);
+    max-height: calc(var(--drop-row) * 8.6 + 1px);
   }
   /* A menu is as long as it is. */
   .drop[role="menu"] .drop-rows {
@@ -1126,8 +1126,8 @@
   .drop-row[data-danger]:focus-visible {
     background: color-mix(in oklab, var(--bad) 14%, transparent);
   }
+  /* Between rows, touching them, for the same reason. */
   .drop-line {
-    margin: 4px 0;
     border-top: 1px solid var(--line);
   }
   .drop-none {
