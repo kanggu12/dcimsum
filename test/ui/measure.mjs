@@ -921,8 +921,17 @@ export function measure() {
       }
       return true;
     };
+    // What a list in the pane has scrolled out of sight stands where nobody sees it: the box of a row
+    // under the fold came near the foot of the pane, behind what is there.
+    const away = (at, from) => {
+      for (let e = from; e && e !== p; e = e.parentElement) {
+        const er = e.getBoundingClientRect();
+        if (/auto|scroll|hidden/.test(cs(e).overflowY) && (at.top >= er.bottom - 1 || at.bottom <= er.top + 1)) return true;
+      }
+      return false;
+    };
     for (const c of kids) {
-      if (kids.some((k) => k !== c && k.contains(c))) continue;
+      if (away(c.getBoundingClientRect(), c.parentElement) || kids.some((k) => k !== c && k.contains(c))) continue;
       const cr = c.getBoundingClientRect();
       grow("left", cr.left, c);
       if (setRight(c)) grow("right", cr.right, c, true);
@@ -948,7 +957,7 @@ export function measure() {
     }
     for (const l of lines) {
       if (!p.contains(l.host) || (band && band.contains(l.host)) || kids.some((k) => k.contains(l.host))) continue;
-      if (folded(l, p)) continue;
+      if (folded(l, p) || away(l.r, l.host)) continue;
       const k = ink(cs(l.host), "H");
       const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
       grow("left", l.r.left, l.host);
@@ -1155,7 +1164,11 @@ export function measure() {
   // Two fields or buttons beside each other, whatever holds them: their tops meet.
   // What a page has under a bar that stays, or under a sheet, passes by it.
   const stays = (e) => {
-    for (let p = e; p && p !== document.body; p = p.parentElement) if (["fixed", "sticky"].includes(cs(p).position)) return p;
+    for (let p = e; p && p !== document.body; p = p.parentElement) {
+      const s = cs(p);
+      // What scrolls in a box of its own passes by what stands beside that box.
+      if (["fixed", "sticky"].includes(s.position) || (/auto|scroll/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 1)) return p;
+    }
     return null;
   };
   const frames = live.filter((e) => e.matches(".field, .btn") && !e.matches("textarea") && !dimmed(e) && !drawing(e) && !e.parentElement.closest(".field, .btn")).map((e) => ({ e, r: e.getBoundingClientRect() }));

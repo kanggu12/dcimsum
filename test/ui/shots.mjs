@@ -88,7 +88,7 @@ async function selftest() {
   const html = readFileSync(new URL("./defects.html", import.meta.url), "utf8").replace("</head>", css + "\n</head>");
   const report = [];
   for (const theme of ["light", "dark"]) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 2000 }, colorScheme: theme });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 2200 }, colorScheme: theme });
     const page = await ctx.newPage();
     // Served from the app's own address, so that its stylesheet and fonts load as they do there.
     await page.route(base + "/selftest", (r) => r.fulfill({ contentType: "text/html", body: html }));

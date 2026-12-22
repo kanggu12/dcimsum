@@ -100,15 +100,15 @@ users, credentials, connections and settings. Power control and consoles are for
 setting says so.
 A token has its own role, never above the one of its user.
 
-A text console is a WebSocket on the same address. The server holds the connection to the device and the last of what
-it printed, so a page that comes back, a second window and a colleague see the same console, and one of them at a time
-has the keyboard. It ends when nobody has looked at it for 10 minutes, when nothing was typed or printed for an hour,
-when consoles are turned off in the settings, and when the server stops. Who signs out or loses the role sees nothing
-more of it from then on. The server says on the line every five seconds that it is there and how much of what was typed
-it has, so that a page notices a line that broke without a word, and says which keys were not sent. What was typed into
-such a line is not carried out later. A serial port is asked every ten seconds whose it is (IPMI's Get Payload Instance
-Info): one that somebody else took is left to them, and one whose BMC was away is opened again. A graphical console is a WebSocket too, and is its opener's alone, on one page: it ends when
-that page closes.
+A text console is a WebSocket on the same address. The server holds the connection to the device and the last of what it
+printed, so a page that comes back, a second window and a colleague see the same console, and one of them at a time has
+the keyboard. It ends when nobody has looked at it for 10 minutes, when nothing was typed or printed for an hour, when
+consoles are turned off in the settings, and when the server stops. Who signs out or loses the role sees nothing more of
+it from then on. The server says on the line every five seconds that it is there and how much of what was typed it has,
+so that a page notices a line that broke without a word, and says which keys were not sent. What was typed into such a
+line is not carried out later. A serial port is asked every ten seconds whose it is (IPMI's Get Payload Instance Info):
+one that somebody else took is left to them, and one whose BMC was away is opened again. A graphical console is a
+WebSocket too, and is its opener's alone, on one page: it ends when that page closes.
 
 ## What is kept, and where
 

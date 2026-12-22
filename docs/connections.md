@@ -44,9 +44,9 @@ told of every kind, and "What" shows them.
 - **Escalate**: an issue that nobody has acknowledged after so many minutes goes on to another channel, whatever that
   channel's own conditions are. A channel can be set to get nothing but that.
 - **Acknowledge** in a message opens the issues that it told of, with the question who knows of them. Opening it changes
-  nothing, so a messenger that looks at links acknowledges nothing, and it takes a sign-in as an operator. Who did it can
-  be told as well, and stops the repeats. The links begin with `--public-url`, or without one with the address at which
-  dcimsum was open when a channel was last saved.
+  nothing, so a messenger that looks at links acknowledges nothing, and it takes a sign-in as an operator. Who did it
+  can be told as well, and stops the repeats. The links begin with `--public-url`, or without one with the address at
+  which dcimsum was open when a channel was last saved.
 - **Heartbeat**: a sign that dcimsum works, every so many minutes or once a day at 09:00, for a service that raises an
   alarm when none comes. It comes in maintenance windows and outside of the channel's hours too.
 - **Wording**: a title and a line of an issue of one's own, with parts such as `{device}`, `{what}`, `{value}` and
@@ -54,9 +54,9 @@ told of every kind, and "What" shows them.
 
 A message that a receiver does not take for now is sent again with growing gaps for a day, also after a restart of the
 server; one that it refuses, as with 404, is given up. What a message that was given up told of counts as not told: the
-channel is tried once an hour, and gets what is wrong then in one message. It gets it at once when the channel is changed
-or a test arrives. A channel that does not work is under "Needs a look" on the overview, and an issue that the other
-channels are told of.
+channel is tried once an hour, and gets what is wrong then in one message. It gets it at once when the channel is
+changed or a test arrives. A channel that does not work is under "Needs a look" on the overview, and an issue that the
+other channels are told of.
 
 ### Maintenance windows
 
@@ -77,8 +77,8 @@ that the page was opened at. The key is left out of dcimsum's own log; a proxy i
 
 - Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages. The strip beside an
   issue is red for critical, yellow for a warning and green for what is resolved.
-- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received". The message
-  is an Adaptive Card of version 1.2 in the colour of the worst of it.
+- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received". The
+  message is an Adaptive Card of version 1.2 in the colour of the worst of it.
 - Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them. A mail has the message as text
   and as HTML, and one about issues that were told of before answers that mail.
 - Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`. `event` is `issues`, `test`, or
@@ -432,8 +432,8 @@ A device's graphical console is the KVM of its BMC. The dcimsum server connects 
 when it has one, signs in, and passes the screen on to the page; the browser never reaches the BMC. It speaks two ways:
 
 - VNC, on TCP port 5900 of the BMC address, or 5901 for an iDRAC, unless an admin gives another port. It signs in with
-  the password of the device's BMC credential, or with a VNC password typed when it is opened, which is used once and not
-  kept. VNC keeps the first eight characters of a password. An iDRAC has nothing at the port until its VNC server is
+  the password of the device's BMC credential, or with a VNC password typed when it is opened, which is used once and
+  not kept. VNC keeps the first eight characters of a password. An iDRAC has nothing at the port until its VNC server is
   turned on, under Configuration, Virtual Console, where it also gets a password of its own.
 - OpenBMC's KVM, a WebSocket at `/kvm/0` of the BMC's HTTPS server on the port of the BMC address, signed in to with
   the device's BMC credential. The certificate is checked as for Redfish. Another port is taken only where dcimsum

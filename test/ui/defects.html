@@ -176,6 +176,17 @@
         </div>
 
         <div class="sec">
+          <!-- A list that scrolls in its pane: what is under its fold is not at the foot of the pane. -->
+          <div class="panel" id="ok-fold" style="padding: 0 20px 17px">
+            <div style="height: 60px; overflow-y: auto">
+              <div style="display: flex; align-items: center; gap: 10px; height: 60px"><input type="checkbox" class="check" />One</div>
+              <div style="display: flex; align-items: center; gap: 10px; height: 60px"><input type="checkbox" class="check" />Two</div>
+            </div>
+            <div style="margin-top: 12px">Its foot</div>
+          </div>
+        </div>
+
+        <div class="sec">
           <!-- A text folded at two lines: the lines past the fold are not drawn. -->
           <div class="panel" id="ok-fold" style="padding: 15px 20px 14px; width: 240px">
             <div style="display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 20px">

@@ -171,10 +171,9 @@ export default async function (t) {
     await strip.waitFor();
     await strip.scrollIntoViewIfNeeded();
     const box = await strip.boundingBox();
-    const names = await pane.locator("li a").allInnerTexts();
-    const n = names.findIndex((x) => x.includes("A05"));
-    const row = (box.height - 22) / names.length;
-    await page.mouse.click(box.x + box.width / 2, box.y + row * (n + 0.5));
+    // At the height of the rack's name, which stands beside its row.
+    const name = await pane.locator("li a", { hasText: "A05" }).boundingBox();
+    await page.mouse.click(box.x + box.width / 2, name.y + name.height / 2);
     await page.waitForURL(/\/racks\/\d+\?from=\d+&to=\d+#trend/);
     const [from, to] = span(page);
     const noon = Date.now() - 12 * HOUR;

@@ -377,7 +377,8 @@ function Collection() {
               </dd>
               {shown.some((w) => hasWay(d, w)) && (
                 <>
-                  <dt className="text-ink-3">{t("knock.title")}</dt>
+                  {/* As tall as the button beside it, whose words it is on one line with. */}
+                  <dt className="flex h-[26px] items-center text-ink-3">{t("knock.title")}</dt>
                   <dd>
                     <Knock id={d.id} />
                   </dd>

@@ -223,10 +223,10 @@ unit's alarm are issues and alerts.
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
 credential that is a year old. They go to a webhook, Slack, Microsoft Teams or mail. Each channel picks or leaves out
 kinds, rooms, racks, roles, tags and names, has its hours, and shows while it is set up what it would have told in the
-last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that
-fail together, as when a rack loses its power, come as one message, a message that does not get through is tried again
-for a day, and a maintenance window, once or every week, keeps devices, racks or a room silent while someone works on them. Everyone can have
-the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
+last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that fail together, as when a
+rack loses its power, come as one message, a message that does not get through is tried again for a day, and a
+maintenance window, once or every week, keeps devices, racks or a room silent while someone works on them. Everyone can
+have the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
 health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the units and the
 limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over are listed by
 when they ended, for any time, under how many began in each hour of it.
@@ -270,8 +270,8 @@ They sign in with the credential and over the jump hosts that collection uses, o
 time, which is not kept. A console opened that way is its opener's alone. The serial port goes over IPMI (Serial over
 LAN), also for a BMC that is read over Redfish. A BMC behind a jump host is asked over SSH instead, which is known for
 iDRAC, iLO 5, XClarity and OpenBMC ([The serial port behind a jump
-host](connections.md#the-serial-port-behind-a-jump-host)). Admins have them; a setting gives them to operators too or turns them off. The audit log has who opened which, who
-watched and who took over, and not what was typed.
+host](connections.md#the-serial-port-behind-a-jump-host)). Admins have them; a setting gives them to operators too or
+turns them off. The audit log has who opened which, who watched and who took over, and not what was typed.
 
 <p>
   <img alt="A shell on a GPU server at the foot of its page: the uptime, the file systems and a line for each of its 8 GPUs." src="assets/screen-console-dark.png" width="100%">
@@ -312,10 +312,18 @@ gone the others go on, with a database that is itself kept on several machines t
 any other, so an installation can start with the file and move later. On [Kubernetes](kubernetes.md) the chart does all
 of it, with a PostgreSQL of the CloudNativePG operator if there is none yet.
 
+### Passwords and keys
+
+What dcimsum signs in with is sealed in its database with a key that is a file of its own and can be changed, or stays
+in a [HashiCorp Vault or an OpenBao](connections.md#secret-stores), from which it is read every minute. Rules give one
+credential to hundreds of devices. A new password is tried on one of them before it is saved, and the list says what
+uses each credential and which was not changed for a year.
+
 ### History and audit log
 
 Every change of a collected value is kept with its time for a year, and every edit by a person stays in the audit log
-for two years. The Settings page changes both.
+for two years. The Settings page changes each time, and shows [what the data takes](running.md#what-the-data-takes), how
+fast it grows and when the disk is full.
 
 ### The first setup
 

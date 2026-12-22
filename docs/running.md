@@ -460,8 +460,8 @@ docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless
 
 `/metrics` has the health, the open issues and the last readings of every device, what the PDUs, UPSes and cooling units
 say, the height, the units in use, the power, the power limit, the weight and the weight limit of every rack, the state
-of the clusters and their nodes, and the state of the server itself, in Prometheus' text format. It takes an API token with
-the role viewer, made on the Account page:
+of the clusters and their nodes, and the state of the server itself, in Prometheus' text format. It takes an API token
+with the role viewer, made on the Account page:
 
 ```yaml
 scrape_configs:
@@ -508,4 +508,5 @@ dcimsum_rack_units - dcimsum_rack_units_used
 ```
 
 [deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,
-the power and the space of each rack, the UPSes, PDUs and cooling units, temperatures, GPUs and collection. Import it under Dashboards, New, Import.
+the power and the space of each rack, the UPSes, PDUs and cooling units, temperatures, GPUs and collection. Import it
+under Dashboards, New, Import.
