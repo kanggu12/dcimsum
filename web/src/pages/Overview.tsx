@@ -496,10 +496,13 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
           {items.map((i, n) => (
             <li key={i.id} className="col-span-full -mx-5 grid grid-cols-subgrid border-b border-line-soft px-5 last:border-b-0">
               {/* The last row has the pane's foot in it, so that its tone under the pointer runs to
-                  the edge: 4 px short of it, it was a second line beside the pane's. */}
+                  the edge: 4 px short of it, it was a second line beside the pane's. Beside the other
+                  pane with fewer rows than it has room for, the list ends above the foot, and the
+                  last row is as high as the others: taller, its tone ended 4 px past the line of
+                  the other pane's row beside it. */}
               <Link
                 to={i.device_id ? issuePath(i.device_id, i) : `/racks/${i.rack_id}`}
-                className={`col-span-full -mx-5 grid grid-cols-subgrid items-center px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
+                className={`col-span-full -mx-5 grid grid-cols-subgrid items-center px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
               >
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
