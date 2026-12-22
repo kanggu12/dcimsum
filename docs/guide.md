@@ -4,8 +4,10 @@ From an empty installation to one you work with: first what to put in, in an ord
 then the jobs that come up every week. The names in **bold** are those on the pages. Most steps also have a command, for
 a script or for a list that is already in a terminal; `dcimsum login URL` signs a terminal in once.
 
-To look around first, let the setup fill in its example data center. It is taken out again under **Import and
-export**.
+The bar at the top has what is looked at every day. **Import and export**, **Access**, **Alerts**, **Users**, **Labels**
+and **Spare parts** are in its menu **Manage**.
+
+To look around first, let the setup fill in its example data center. It is taken out again under **Import and export**.
 
 **Put in**
 
@@ -29,9 +31,9 @@ export**.
 
 ## 1. The room
 
-The setup asks for the size of the room and how many racks stand in it, and draws them. On **Floor plan**, **Edit plan**
-puts the rest in: drag along the floor for a row of racks, and pick walls, doors, cooling units and UPSes from the bar.
-A picture of the building can lie under it to draw after. Nothing is stored until **Save**.
+The setup asks for the size of the room and how many racks stand in it, and draws them. Open the room on **Floor plan**,
+and **Edit plan** puts the rest in: drag along the floor for a row of racks, and pick walls, doors, cooling units and
+UPSes from the bar. A picture of the building can lie under it to draw after. Nothing is stored until **Save**.
 
 Rack names matter more than the drawing: a list, a label and a phone at the rack all go by them. Select a row in the
 editor to number it at once.
@@ -56,10 +58,10 @@ Three ways, and they mix:
 The least a list needs is a name. With these it is worth most:
 
 ```csv
-name,rack,position,height,model,serial,host ip,bmc ip
-cn001,A01,1,1,EX-2200,EX0001001,192.0.2.11,192.0.2.111
-cn002,A01,2,1,EX-2200,EX0001002,192.0.2.12,192.0.2.112
-leaf-a01,A01,42,1,EX-T48,,192.0.2.2,
+name,kind,rack,position,height,model,serial,host ip,bmc ip
+cn001,server,A01,1,1,EX-2200,EX0001001,192.0.2.11,192.0.2.111
+cn002,server,A01,2,1,EX-2200,EX0001002,192.0.2.12,192.0.2.112
+leaf-a01,switch,A01,42,1,EX-T48,,192.0.2.2,
 ```
 
 ```sh
@@ -128,9 +130,13 @@ only one way for their power.
 1. **Work orders**, **New work order**. Give it a title, a time and who does it.
 2. Add a step of the kind install. For ten servers, say how many: the names and units count on, and each becomes a step.
 3. Add steps that connect them. The servers this work puts in can be picked as an end, before they exist.
-4. **Labels** prints a label for each end of each cable, and for the servers.
-5. At the rack, open the work order on a phone and go through it a step at a time. **Done** puts the device on record in
-   that place, and collection finds it from then on. A step marked by mistake is taken back on the same page.
+4. At the rack, open the work order on a phone and go through it a step at a time. **Done** puts the device on record in
+   that place, and collection finds it from then on.
+5. Once the last step is done, **Make labels** on the same page has a label for each server and for each end of each
+   cable.
+
+A cable or a move that was marked done by mistake is taken back right there. For a server that was not put in after all,
+change its record.
 
 ```sh
 dcimsum work add "Install the new nodes" --kind install --at "2027-02-01 09:00"
@@ -145,7 +151,7 @@ A move made straight on the page leaves the cables where they were on record.
 
 ## Turn a server off for work on it
 
-1. On its page, **Maintenance window**, so that nobody is woken by it.
+1. On its page, **More**, **Maintenance window**, so that nobody is woken by it.
 2. **Power**, **Shut down**. The dialog says who is signed in and what Slurm and Kubernetes run there, and where a
    cluster allows it, dcimsum drains the node first and puts it back after.
 3. **Console**, the serial port or the screen, shows it start again.
@@ -179,16 +185,16 @@ dcimsum trace cn001 eth0
 
 ## Check a rack
 
-Print the rack's label with its QR code and put it on the door. Scanning it opens the rack on a phone, and **Check this
-rack** goes from the top unit down: each device matches, is different, or is missing, and one that is not on record is
-added. What was found waits under **Drift**, **Rack checks** until someone settles it. **Racks** sorts by when each was
-last checked.
+Print the rack's label with its QR code and put it on the door. Scanning it opens the rack on a phone. **More**,
+**Check this rack** goes from the top unit down: each device matches, is different, or is missing, and one that is not
+on record is added. What was found waits under **Drift**, **Rack checks** until someone settles it. **Racks** sorts by
+when each was last checked.
 
 ## Warranties and spare parts
 
 A device has the last day of its warranty and a model the end of its support, entered once for all devices of it.
-**Devices** shows the warranties that end in each month of the coming year. **Spare parts** keeps what each room has:
-take one out and say which device it went into, and the part and the device both remember it.
+**Devices**, **Other filters** draws how many warranties end in each month of the coming year. **Spare parts** keeps
+what each room has: take one out and say which device it went into, and the part and the device both remember it.
 
 ```sh
 dcimsum warranty --warranty-within 90
