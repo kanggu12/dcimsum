@@ -114,9 +114,16 @@ type NetBoxSource struct {
 
 // Note is something carried over with a change, said so that the change is not a surprise.
 type Note struct {
-	Key     string `json:"key" doc:"The NetBox object, as rack Bench rack (id 43)."`
+	Key string `json:"key" doc:"The NetBox object, as rack Bench rack (id 43)."`
+	// Code and Values say what the message does, for a page that has words of its own for it in each
+	// language: the sentences are what whoever moves over has to know before the import.
+	Code    string `json:"code,omitempty" doc:"What was done, in one word, such as units_from_top; the message says it in English."`
+	Values  Values `json:"values,omitempty" doc:"The numbers and names in the message, by what each is."`
 	Message string `json:"message"`
 }
+
+// Values are the numbers and names of a note, by what each is.
+type Values map[string]any
 
 // NetBoxRead is what one read of a NetBox gave.
 type NetBoxRead struct {
@@ -877,8 +884,8 @@ func (c *converter) problem(key, field, code, message string) {
 }
 
 // note notes a change made on the way.
-func (c *converter) note(key, message string) {
-	c.out.Notes = append(c.out.Notes, Note{Key: key, Message: message})
+func (c *converter) note(key, code string, values Values, message string) {
+	c.out.Notes = append(c.out.Notes, Note{Key: key, Code: code, Values: values, Message: message})
 }
 
 // convert turns what was read into a dcimsum file, with what cannot be carried over.
@@ -899,7 +906,7 @@ func (d *netboxData) convert() *NetBoxRead {
 	c.roles()
 	c.models()
 	if d.portsRefused {
-		c.note("front and rear ports", "the token may not read them, so patch panels come without pairs of ports and their cables in the ports as NetBox names them")
+		c.note("front and rear ports", "ports_refused", nil, "the token may not read them, so patch panels come without pairs of ports and their cables in the ports as NetBox names them")
 	}
 	c.panels()
 	c.devices()
@@ -1024,7 +1031,7 @@ func (c *converter) racks() {
 		if n == 1 {
 			what = "1 rack has no location, and the site has not exactly one location; it is"
 		}
-		c.note(fmt.Sprintf("site %s (id %d)", c.siteName[site], site), fmt.Sprintf("%s in a room called %s", what, mainRoom))
+		c.note(fmt.Sprintf("site %s (id %d)", c.siteName[site], site), "no_location", Values{"n": n, "room": mainRoom}, fmt.Sprintf("%s in a room called %s", what, mainRoom))
 	}
 	// Notes in the order of the sites, not of a map.
 	sort.SliceStable(c.out.Notes, func(i, j int) bool { return c.out.Notes[i].Key < c.out.Notes[j].Key })
@@ -1051,7 +1058,7 @@ func (c *converter) racks() {
 			// A status a later NetBox adds is left to dcimsum's default, and said.
 			status, ok := netboxRackStatus[k.Status.Value]
 			if !ok && k.Status.Value != "" {
-				c.note(key, fmt.Sprintf("NetBox's status %q has no match; the rack is active", k.Status.Value))
+				c.note(key, "rack_status", Values{"status": k.Status.Value}, fmt.Sprintf("NetBox's status %q has no match; the rack is active", k.Status.Value))
 			}
 			// No place and no size: NetBox knows neither, so a new rack goes in a row behind the
 			// room's racks at dcimsum's common size, and a rack there already stays where it is.
@@ -1062,9 +1069,9 @@ func (c *converter) racks() {
 			switch {
 			case k.DescUnits:
 				// dcimsum numbers a rack's units from the bottom, from 1.
-				c.note(key, fmt.Sprintf("NetBox numbers its units from %d at the top and dcimsum from 1 at the bottom: every device is at the same height in the rack, under another unit number", start))
+				c.note(key, "units_from_top", nil, fmt.Sprintf("NetBox numbers its units from %d at the top and dcimsum from 1 at the bottom: every device is at the same height in the rack, under another unit number", start))
 			case start != 1:
-				c.note(key, fmt.Sprintf("NetBox numbers its units from %d and dcimsum from 1: unit %d is unit 1, and every device is %d lower in the numbering", start, start, start-1))
+				c.note(key, "units_from", Values{"start": start, "lower": start - 1}, fmt.Sprintf("NetBox numbers its units from %d and dcimsum from 1: unit %d is unit 1, and every device is %d lower in the numbering", start, start, start-1))
 			}
 			c.rackAt[k.ID] = rackPlace{site: room.Site, room: room.Name, name: k.Name, start: start, height: k.UHeight, down: k.DescUnits}
 		}
@@ -1098,10 +1105,10 @@ func (c *converter) carries(key string, k nbRack) *float64 {
 	}
 	left := model.Kilos(*most - *own)
 	if left <= 0 {
-		c.note(key, fmt.Sprintf("NetBox's maximum weight of %s kg is no more than the rack itself weighs, %s kg; the rack has no limit here", num(*most), num(*own)))
+		c.note(key, "weight_none", Values{"most": num(*most), "own": num(*own)}, fmt.Sprintf("NetBox's maximum weight of %s kg is no more than the rack itself weighs, %s kg; the rack has no limit here", num(*most), num(*own)))
 		return nil
 	}
-	c.note(key, fmt.Sprintf("NetBox's maximum weight of %s kg includes the rack itself, %s kg; the limit here is for its devices, %s kg", num(*most), num(*own), num(left)))
+	c.note(key, "weight_own", Values{"most": num(*most), "own": num(*own), "left": num(left)}, fmt.Sprintf("NetBox's maximum weight of %s kg includes the rack itself, %s kg; the limit here is for its devices, %s kg", num(*most), num(*own), num(left)))
 	return &left
 }
 
@@ -1197,7 +1204,7 @@ func (c *converter) chassis() (map[int64]nodePlace, map[int64]int) {
 			numbers[i], taken[n] = n, true
 		}
 		if bays > maxBays {
-			c.note(deviceKey(p), fmt.Sprintf("it has %d device bays and dcimsum puts at most %d side by side; its devices come over without a unit", bays, maxBays))
+			c.note(deviceKey(p), "too_many_slots", Values{"slots": bays, "most": maxBays}, fmt.Sprintf("it has %d device bays and dcimsum puts at most %d side by side; its devices come over without a unit", bays, maxBays))
 			continue
 		}
 		count[id] = len(kids)
@@ -1268,7 +1275,7 @@ func (c *converter) devices() {
 			out.Status = s
 			out.Has["status"] = true
 		} else if v.Status.Value != "" {
-			c.note(key, fmt.Sprintf("NetBox's status %q has no match; the device is active", v.Status.Value))
+			c.note(key, "device_status", Values{"status": v.Status.Value}, fmt.Sprintf("NetBox's status %q has no match; the device is active", v.Status.Value))
 		}
 		// The device type has the height and depth; one missing from the list is a 1U full-depth
 		// device, dcimsum's default.
@@ -1302,7 +1309,7 @@ func (c *converter) devices() {
 				// Halves do not fit whole units; a rack numbered from another unit is noted once, on
 				// the rack.
 				if *v.Position != math.Trunc(*v.Position) || t.UHeight != math.Trunc(t.UHeight) {
-					c.note(key, fmt.Sprintf("NetBox has it at unit %s, %s units high; dcimsum counts whole units, and it takes %d from unit %d",
+					c.note(key, "half_units", Values{"unit": num(*v.Position), "height": num(t.UHeight), "units": n, "from": pos}, fmt.Sprintf("NetBox has it at unit %s, %s units high; dcimsum counts whole units, and it takes %d from unit %d",
 						num(*v.Position), num(t.UHeight), n, pos))
 				}
 			}
@@ -1336,7 +1343,7 @@ func (c *converter) devices() {
 			// Without units it is at none of them either, as the store keeps it.
 			zero := int64(0)
 			out.HeightU, out.PositionU = &zero, nil
-			c.note(key, fmt.Sprintf("it is a chassis with %d of its devices in bays: they take its units side by side, in the order of the bays, and the chassis is in the rack without units of its own", n))
+			c.note(key, "chassis", Values{"n": n}, fmt.Sprintf("it is a chassis with %d of its devices in bays: they take its units side by side, in the order of the bays, and the chassis is in the rack without units of its own", n))
 		}
 		// The addresses: the primary IPv4 one reaches the system, else the IPv6 one.
 		host := address(v.PrimaryIP4)
@@ -1629,7 +1636,7 @@ func (c *converter) reservations() {
 			if name, ok := c.devName[a.AssignedObject.Device.ID]; ok {
 				out.Device = name
 			} else {
-				c.note(key, fmt.Sprintf("its device (id %d) is not carried over, so the address is reserved for no device", a.AssignedObject.Device.ID))
+				c.note(key, "address_device", Values{"id": a.AssignedObject.Device.ID}, fmt.Sprintf("its device (id %d) is not carried over, so the address is reserved for no device", a.AssignedObject.Device.ID))
 			}
 		}
 		c.doc.Reservations = append(c.doc.Reservations, out)

@@ -17,7 +17,7 @@ import { base64 } from "../lib/file";
 import { base } from "../lib/base";
 import { NetBoxes } from "./transfer/NetBoxes";
 import { OpenDCIMImport } from "./transfer/OpenDCIM";
-import { Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
+import { Notes, Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
 import { Steps } from "./transfer/Steps";
 
 type Result = S["ImportResult"];
@@ -297,7 +297,6 @@ function Checking({ busy, children }: { busy: boolean; children?: ReactNode }) {
 function SheetImport({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
-  const nav = useNavigate();
   const problem = useProblemText();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -432,14 +431,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
         </button>
       </>
     ) : step === 3 ? (
-      <>
-        <button className="btn" onClick={() => nav("/devices")}>
-          {t("transfer.open_devices")}
-        </button>
-        <button className="btn btn-primary" onClick={onClose}>
-          {t("action.done")}
-        </button>
-      </>
+      <After result={result} onClose={onClose} />
     ) : undefined;
 
   return (
@@ -565,6 +557,31 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   );
 }
 
+// After are the buttons of an import that is in: to what came in, and the way out. One from another
+// DCIM ended at Done alone, with nothing on the page of what it brought.
+export function After({ result, onClose }: { result?: Result | null; onClose: () => void }) {
+  const { t } = useT();
+  const nav = useNavigate();
+  const came = (...kinds: string[]) => kinds.some((k) => result?.counts[k]);
+  return (
+    <>
+      {came("device") && (
+        <button className="btn" onClick={() => nav("/devices")}>
+          {t("transfer.open_devices")}
+        </button>
+      )}
+      {came("power_source", "power_panel", "power_circuit") && (
+        <button className="btn" onClick={() => nav("/power")}>
+          {t("transfer.open_power")}
+        </button>
+      )}
+      <button className="btn btn-primary" onClick={onClose}>
+        {t("action.done")}
+      </button>
+    </>
+  );
+}
+
 // LeftOut lists what an import goes on without, folded: it is known, and the counts come first.
 function LeftOut({ problems }: { problems: S["ImportProblem"][] }) {
   const { t } = useT();
@@ -580,7 +597,7 @@ function LeftOut({ problems }: { problems: S["ImportProblem"][] }) {
 }
 
 // update names the second choice by where the values come from: a file, unless said otherwise.
-export function Options({ mode, setMode, missing, setMissing, update }: { mode: Mode; setMode: (m: Mode) => void; missing: boolean; setMissing: (v: boolean) => void; update?: string }) {
+export function Options({ mode, setMode, missing, setMissing, update }: { mode: Mode; setMode: (m: Mode) => void; missing?: boolean; setMissing?: (v: boolean) => void; update?: string }) {
   const { t } = useT();
   return (
     <>
@@ -596,7 +613,7 @@ export function Options({ mode, setMode, missing, setMissing, update }: { mode: 
           />
         )}
       </Field>
-      <Toggle checked={missing} onChange={setMissing} label={t("transfer.missing")} />
+      {setMissing && <Toggle checked={!!missing} onChange={setMissing} label={t("transfer.missing")} />}
     </>
   );
 }
@@ -751,9 +768,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
         </button>
       </>
     ) : step === 2 ? (
-      <button className="btn btn-primary" onClick={onClose}>
-        {t("action.done")}
-      </button>
+      <After result={result} onClose={onClose} />
     ) : undefined;
   return (
     <Sheet title={t("transfer.file.title")} subtitle={doc?.name} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
@@ -870,9 +885,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
         </button>
       </>
     ) : (
-      <button className="btn btn-primary" onClick={onClose}>
-        {t("action.done")}
-      </button>
+      <After result={out?.result} onClose={onClose} />
     );
   return (
     <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
@@ -917,16 +930,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
           {out.notes.length > 0 && (
             <details>
               <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.notes", { n: out.notes.length })}</summary>
-              <table className="table mt-2">
-                <tbody>
-                  {out.notes.map((n, i) => (
-                    <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
-                      <td className="w-[34%] align-top">{netboxKey(n.key)}</td>
-                      <td className="mono align-top text-xs text-ink-2">{n.message}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Notes notes={out.notes} where={netboxKey} />
             </details>
           )}
         </div>

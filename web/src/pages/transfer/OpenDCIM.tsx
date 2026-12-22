@@ -11,8 +11,8 @@ import { Combo, Field, PasswordField, Segmented, Toggle } from "../../components
 import { SkField, SkText } from "../../components/Skeleton";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
-import { Options, Outcome } from "../Transfer";
-import { Problems, useOpenDCIMKey } from "./Problems";
+import { After, Options, Outcome } from "../Transfer";
+import { Notes, Problems, useOpenDCIMKey } from "./Problems";
 import { Steps } from "./Steps";
 
 type Auth = "basic" | "key";
@@ -64,7 +64,6 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
   const choose = (id: number) => {
     setPicked(id);
     setF(shape(stored.find((o) => o.id === id)));
-    setTried(null);
     setFields({});
     setSaid({});
   };
@@ -74,16 +73,18 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState("");
   const [fields, setFields] = useState<Record<string, string>>({});
   const [said, setSaid] = useState<Record<string, string>>({});
-  const [tried, setTried] = useState<number | null>(null);
+  // What the test of the connection found, and of which address and sign-in: changed after it, the
+  // form is of another door, and "signed in" says nothing of that one.
+  const door = JSON.stringify([pick, form.url.trim(), form.auth, form.user.trim(), form.secret, form.ca.trim(), form.insecure]);
+  const [tried, setTried] = useState<{ n: number; at: string } | null>(null);
   const [removing, setRemoving] = useState(false);
   const [mode, setMode] = useState<"create" | "update">("create");
-  const [missing, setMissing] = useState(false);
   const [skip, setSkip] = useState(false);
   const [out, setOut] = useState<S["OpenDCIMResult"] | null>(null);
   // Import is on only while the options are those checked: the openDCIM itself is read again by both.
   // Which openDCIM it is stays out: Load stores a new one and so changes it while it checks, and
   // another one is picked only on the first step, which Load leaves through a check again.
-  const now = JSON.stringify([mode, missing, skip]);
+  const now = JSON.stringify([mode, skip]);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const checked = checkedAt === now;
 
@@ -116,6 +117,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
       if (x.code === "invalid" && ["url", "auth", "secret"].includes(field)) raw[field] = x.message;
     }
     if (!Object.keys(at).length) return false;
+    setTried(null);
     setFields(at);
     setSaid(raw);
     setStep(0);
@@ -128,9 +130,10 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
     setFields({});
     setSaid({});
     setTried(null);
+    const at = door;
     try {
       const res = await call(api.POST("/opendcims/try", { body: { ...bodyOf(form), id: box?.id ?? 0 } }));
-      setTried(res.data_centers);
+      setTried({ n: res.data_centers, at });
     } catch (e) {
       if (!refused(e)) setError(problem(e));
     } finally {
@@ -166,7 +169,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
 
   const run = async (id: number, dry: boolean) => {
     const at = now;
-    const res = await call(api.POST("/opendcims/{id}/import", { params: { path: { id } }, body: { mode, dry_run: dry, create_missing: missing, skip_problems: skip } }));
+    const res = await call(api.POST("/opendcims/{id}/import", { params: { path: { id } }, body: { mode, dry_run: dry, skip_problems: skip } }));
     setOut(res);
     setCheckedAt(dry && (res.result?.problems.length ?? 0) === 0 ? at : null);
     setStep(res.result?.applied ? 2 : 1);
@@ -223,9 +226,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
         </button>
       </>
     ) : (
-      <button className="btn btn-primary" onClick={onClose}>
-        {t("action.done")}
-      </button>
+      <After result={out?.result} onClose={onClose} />
     );
 
   const secretLabel = t(form.auth === "key" ? "opendcim.secret.key" : "opendcim.secret.basic");
@@ -301,10 +302,10 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           </Field>
           {/* What the test of the connection found, where a refusal of the password is said: at the
               foot of the form it was out of sight on a phone. */}
-          {tried !== null && (
+          {tried?.at === door && (
             <p className="flex items-center gap-2" role="status">
               <span className="dot dot-ok" />
-              {t("opendcim.tried", { n: tried })}
+              {t("opendcim.tried", { n: tried.n })}
             </p>
           )}
           <Field label={t("opendcim.weights")} hint={t("opendcim.weights.hint")} error={fields.weights}>
@@ -339,7 +340,9 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           <p className="text-ink-2">{has(out.read)}</p>
           {step === 1 && (
             <>
-              <Options mode={mode} setMode={(m) => (setMode(m), again())} missing={missing} setMissing={(v) => (setMissing(v), again())} update={t("opendcim.mode.update")} />
+              {/* No switch to make missing racks and rooms, as for a sheet: what openDCIM's devices stand in
+                  comes with them, so it did nothing. */}
+              <Options mode={mode} setMode={(m) => (setMode(m), again())} update={t("opendcim.mode.update")} />
               <Toggle checked={skip} onChange={(v) => (setSkip(v), again())} label={t("transfer.netbox.skip")} />
             </>
           )}
@@ -355,16 +358,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           {out.notes.length > 0 && (
             <details>
               <summary className="cursor-pointer text-ink-2">{t("transfer.netbox.notes", { n: out.notes.length })}</summary>
-              <table className="table mt-2">
-                <tbody>
-                  {out.notes.map((n, i) => (
-                    <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
-                      <td className="w-[34%] align-top">{key(n.key)}</td>
-                      <td className="mono align-top text-xs text-ink-2">{n.message}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <Notes notes={out.notes} where={key} />
             </details>
           )}
         </div>

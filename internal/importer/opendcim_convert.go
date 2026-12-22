@@ -291,8 +291,8 @@ func (c *odConverter) problem(key, field, code, message string) {
 }
 
 // note notes a change made on the way.
-func (c *odConverter) note(key, message string) {
-	c.out.Notes = append(c.out.Notes, Note{Key: key, Message: message})
+func (c *odConverter) note(key, code string, values Values, message string) {
+	c.out.Notes = append(c.out.Notes, Note{Key: key, Code: code, Values: values, Message: message})
 }
 
 // convert turns what was read into a dcimsum file, with what cannot be carried over.
@@ -378,10 +378,10 @@ func (c *odConverter) rooms() {
 		switch {
 		case name == "":
 			name = fmt.Sprintf("Zone %d", id)
-			c.note(fmt.Sprintf("zone (id %d)", id), fmt.Sprintf("it has no description, which is a room's name here; the room is called %s", name))
+			c.note(fmt.Sprintf("zone (id %d)", id), "zone_unnamed", Values{"room": name}, fmt.Sprintf("it has no description, which is a room's name here; the room is called %s", name))
 		case count[fmt.Sprint(dc, "/", strings.ToLower(name))] > 1:
 			name = fmt.Sprintf("%s (zone %d)", name, id)
-			c.note(key, fmt.Sprintf("another zone of its data center has the same description; the room is called %s", name))
+			c.note(key, "zone_same_name", Values{"room": name}, fmt.Sprintf("another zone of its data center has the same description; the room is called %s", name))
 		}
 		c.zoneRoom[id], c.zoneDC[id] = name, dc
 	}
@@ -476,7 +476,7 @@ func (c *odConverter) racks() {
 		if n == 1 {
 			what = "1 cabinet is in no zone, and the data center has not exactly one zone; it is"
 		}
-		c.note(fmt.Sprintf("data center %s (id %d)", c.dcName[dc], dc), fmt.Sprintf("%s in a room called %s", what, mainRoom))
+		c.note(fmt.Sprintf("data center %s (id %d)", c.dcName[dc], dc), "no_zone", Values{"n": n, "room": mainRoom}, fmt.Sprintf("%s in a room called %s", what, mainRoom))
 	}
 	scale := c.scales()
 	zones := map[int64]odZone{}
@@ -549,7 +549,7 @@ func (c *odConverter) layout(room *Room, racks []odCabinet, scale float64, zone 
 		if !isZone {
 			key = fmt.Sprintf("data center %s, room %s", room.Site, room.Name)
 		}
-		c.note(key, fmt.Sprintf("%d of its %d cabinets are not on the drawing of the data center; its racks are put in rows at the common size", off, len(racks)))
+		c.note(key, "not_drawn", Values{"n": off, "of": len(racks)}, fmt.Sprintf("%d of its %d cabinets are not on the drawing of the data center; its racks are put in rows at the common size", off, len(racks)))
 		return nil
 	}
 	// The corner the places are counted from: the zone's when it is drawn around every cabinet,
@@ -578,15 +578,16 @@ func (c *odConverter) layout(room *Room, racks []odCabinet, scale float64, zone 
 		cy := (float64(k.MapY1+k.MapY2)/2-oy)*scale + margin
 		out[k.CabinetID.int()] = spot{x: roundTo(cx-float64(w)/2, 10), y: roundTo(cy-float64(d)/2, 10), w: w, d: d, rotation: rotation}
 	}
-	what := fmt.Sprintf("%s mm to a pixel, a rack drawn %s pixels wide being 600 mm", num(math.Round(scale*100)/100), num(math.Round(600/scale*10)/10))
+	mm, px := num(math.Round(scale*100)/100), num(math.Round(600/scale*10)/10)
+	what := fmt.Sprintf("%s mm to a pixel, a rack drawn %s pixels wide being 600 mm", mm, px)
 	key := fmt.Sprintf("zone %s (id %d)", zone.Description.s(), zone.ZoneID.int())
 	if !isZone {
 		key = fmt.Sprintf("data center %s, room %s", room.Site, room.Name)
 	}
 	if inside {
-		c.note(key, fmt.Sprintf("its racks stand where the drawing of the data center has them, in a room the size of the zone's area: %s", what))
+		c.note(key, "drawn_zone", Values{"mm": mm, "px": px}, fmt.Sprintf("its racks stand where the drawing of the data center has them, in a room the size of the zone's area: %s", what))
 	} else {
-		c.note(key, fmt.Sprintf("its racks stand where the drawing of the data center has them: %s", what))
+		c.note(key, "drawn", Values{"mm": mm, "px": px}, fmt.Sprintf("its racks stand where the drawing of the data center has them: %s", what))
 	}
 	return out
 }
@@ -617,7 +618,7 @@ func (c *odConverter) rack(room Room, k odCabinet, laid map[int64]spot, seen map
 	if height >= 1 && height <= 100 {
 		out.HeightU = height
 	} else if height != 0 {
-		c.note(key, fmt.Sprintf("openDCIM has it %d units high, and a rack here has 1 to 100; it is left at the common height", height))
+		c.note(key, "rack_height", Values{"units": height}, fmt.Sprintf("openDCIM has it %d units high, and a rack here has 1 to 100; it is left at the common height", height))
 		height = 42
 	} else {
 		height = 42
@@ -635,7 +636,7 @@ func (c *odConverter) rack(room Room, k odCabinet, laid map[int64]spot, seen map
 	}
 	top := strings.EqualFold(k.U1Position.s(), "top")
 	if top {
-		c.note(key, "openDCIM numbers its units from 1 at the top and dcimsum from 1 at the bottom: every device is at the same height in the rack, under another unit number")
+		c.note(key, "units_from_top", nil, "openDCIM numbers its units from 1 at the top and dcimsum from 1 at the bottom: every device is at the same height in the rack, under another unit number")
 	}
 	c.rackAt[id] = odPlace{site: room.Site, room: room.Name, name: name, height: height, top: top}
 	c.doc.Racks = append(c.doc.Racks, out)
@@ -708,7 +709,7 @@ func (c *odConverter) chassis() (map[int64]odNode, map[int64]int) {
 			}
 			bays := max(slots, int64(len(list)))
 			if bays > maxBays {
-				c.note(odDeviceKey(p), fmt.Sprintf("it has %d slots on a side and dcimsum puts at most %d side by side; its devices come over without a unit", bays, maxBays))
+				c.note(odDeviceKey(p), "too_many_slots", Values{"slots": bays, "most": maxBays}, fmt.Sprintf("it has %d slots on a side and dcimsum puts at most %d side by side; its devices come over without a unit", bays, maxBays))
 				return false
 			}
 			// The slots by number, when each device is in one of its own that the chassis has; in
@@ -743,7 +744,7 @@ func (c *odConverter) chassis() (map[int64]odNode, map[int64]int) {
 		front := place(s.front, slots(p.ChassisSlots, t.ChassisSlots), false)
 		rear := place(s.rear, slots(p.RearChassisSlots, t.RearChassisSlots), true)
 		if both && front && rear {
-			c.note(odDeviceKey(p), "it has devices in its front and its rear slots: they come over half deep, the rear ones facing the rear")
+			c.note(odDeviceKey(p), "both_sides", nil, "it has devices in its front and its rear slots: they come over half deep, the rear ones facing the rear")
 		}
 	}
 	return nodes, count
@@ -842,7 +843,7 @@ func (c *odConverter) devicesOver() {
 			// The units are its devices' now: kept on the chassis as well, every one would overlap it.
 			zero := int64(0)
 			out.HeightU, out.PositionU = &zero, nil
-			c.note(key, fmt.Sprintf("it is a chassis with %d devices in its slots: they take its units side by side, in the order of the slots, and the chassis is in the rack without units of its own", n))
+			c.note(key, "chassis", Values{"n": n}, fmt.Sprintf("it is a chassis with %d devices in its slots: they take its units side by side, in the order of the slots, and the chassis is in the rack without units of its own", n))
 		}
 		set := func(field string, dst *string, value string) {
 			if value != "" {
@@ -897,7 +898,7 @@ func (c *odConverter) devicesOver() {
 		if n == 1 {
 			what = "1 device has"
 		}
-		c.note("status "+s, fmt.Sprintf("%s openDCIM's status %s, which is active in dcimsum", what, s))
+		c.note("status "+s, "status_active", Values{"n": n, "status": s}, fmt.Sprintf("%s openDCIM's status %s, which is active in dcimsum", what, s))
 	}
 	for _, dc := range sortedKeys(stored) {
 		n, where := stored[dc], "the storage room"
@@ -908,13 +909,13 @@ func (c *odConverter) devicesOver() {
 		if n == 1 {
 			what = fmt.Sprintf("1 device is in %s; it comes over in no rack", where)
 		}
-		c.note(fmt.Sprintf("data center %s (id %d)", c.dcName[dc], dc), what)
+		c.note(fmt.Sprintf("data center %s (id %d)", c.dcName[dc], dc), "storage_room", Values{"n": n}, what)
 	}
 	// Once for all devices, by openDCIM's field: a note on each would bury the others.
 	for _, d := range []struct {
-		field, what string
-		n           int
-	}{{"MfgDate", "the day it was made", made}, {"InstallDate", "the day it was installed", installed}} {
+		field, code, what string
+		n                 int
+	}{{"MfgDate", "made_on", "the day it was made", made}, {"InstallDate", "installed_on", "the day it was installed", installed}} {
 		if d.n == 0 {
 			continue
 		}
@@ -922,7 +923,7 @@ func (c *odConverter) devicesOver() {
 		if d.n == 1 {
 			who = "1 device has"
 		}
-		c.note(d.field, fmt.Sprintf("%s %s in openDCIM; dcimsum keeps the day a device was bought, which openDCIM does not record, so it is left out", who, d.what))
+		c.note(d.field, d.code, Values{"n": d.n}, fmt.Sprintf("%s %s in openDCIM; dcimsum keeps the day a device was bought, which openDCIM does not record, so it is left out", who, d.what))
 	}
 }
 
@@ -961,7 +962,7 @@ func (c *odConverter) pairs(key string, v odDevice, out *Device) {
 		if labelled == 1 {
 			which = "1 of its ports has a label of its own"
 		}
-		c.note(key, fmt.Sprintf("%s; here its ports are F1 to F%d at the front and R1 to R%d at the rear, wired in pairs as in openDCIM, and the labels are left out", which, n, n))
+		c.note(key, "port_labels", Values{"n": labelled, "pairs": n}, fmt.Sprintf("%s; here its ports are F1 to F%d at the front and R1 to R%d at the rear, wired in pairs as in openDCIM, and the labels are left out", which, n, n))
 	}
 }
 
@@ -1028,13 +1029,13 @@ func (c *odConverter) pdu(key string, v odDevice, out *Device) {
 	panel, ok := c.panels[v.PanelID.int()]
 	volts := panel.PanelVoltage.int()
 	if !ok || volts < 1 {
-		c.note(key, "openDCIM has it on no power panel with a voltage, so its voltage is not known here and its rating has no watts")
+		c.note(key, "no_voltage", nil, "openDCIM has it on no power panel with a voltage, so its voltage is not known here and its rating has no watts")
 		return
 	}
 	// The breaker's voltage and phases, as its circuit has them (opendcim_power.go).
 	volts, phases, ok := breakerVolts(volts, v.BreakerSize.int())
 	if !ok {
-		c.note(key, fmt.Sprintf("openDCIM has it on a breaker of %d poles, which says nothing of its phases; its voltage is left out", v.BreakerSize.int()))
+		c.note(key, "breaker_poles", Values{"poles": v.BreakerSize.int()}, fmt.Sprintf("openDCIM has it on a breaker of %d poles, which says nothing of its phases; its voltage is left out", v.BreakerSize.int()))
 		return
 	}
 	if volts < 1 || volts > 1000 {
@@ -1079,7 +1080,7 @@ func (c *odConverter) portNames(device int64) map[int64]string {
 	}
 	for _, k := range sortedNames(byKey) {
 		if nums := byKey[k]; len(nums) > 1 {
-			c.note(fmt.Sprintf("device %s (id %d)", c.devName[device], device), fmt.Sprintf("%d of its ports are named %s; each has its number after the name", len(nums), names[nums[0]]))
+			c.note(fmt.Sprintf("device %s (id %d)", c.devName[device], device), "same_ports", Values{"n": len(nums), "name": names[nums[0]]}, fmt.Sprintf("%d of its ports are named %s; each has its number after the name", len(nums), names[nums[0]]))
 			for _, n := range nums {
 				names[n] = fmt.Sprintf("%s #%d", names[n], n)
 			}

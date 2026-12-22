@@ -11,7 +11,7 @@ import { Sheet } from "../../components/Layer";
 import { Sk, SkText } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { Since } from "../device/parts";
-import { Problems, useNetBoxHas, useNetboxKey } from "./Problems";
+import { Problems, useNetBoxHas, useNetboxKey, useNoteText } from "./Problems";
 import { useNetBoxWhy } from "./words";
 
 // The kinds of things in the order a run goes through them.
@@ -25,6 +25,7 @@ export function RunReport({ report: r, preview }: { report: S["NetBoxReport"]; p
   const { t } = useT();
   const has = useNetBoxHas();
   const netboxKey = useNetboxKey();
+  const noteText = useNoteText();
   const rows = kinds.filter((k) => r.counts[k]).map((k) => [k, r.counts[k]!] as const);
   return (
     // Several short tables: a head that stuck would lie over the end of its own rows.
@@ -146,7 +147,7 @@ export function RunReport({ report: r, preview }: { report: S["NetBoxReport"]; p
             {items.map((n, i) => (
               <tr key={i}>
                 <td>{netboxKey(n.key)}</td>
-                <td className="mono text-[12px] text-ink-2">{n.message}</td>
+                <td className="text-ink-2">{noteText(n)}</td>
               </tr>
             ))}
           </Table>

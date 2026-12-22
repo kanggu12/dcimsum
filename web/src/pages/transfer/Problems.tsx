@@ -139,6 +139,34 @@ export function useNetBoxHas() {
   };
 }
 
+// Notes are what comes over with a change, each with where it is: in the page's words by the note's
+// code, as a problem is, and in the server's for one that a newer or an older server has.
+export function Notes({ notes, where }: { notes: S["ImportNote"][]; where: (key: string) => string }) {
+  const text = useNoteText();
+  return (
+    <table className="table mt-2">
+      <tbody>
+        {notes.map((n, i) => (
+          <tr key={i} className="[&>td]:py-1.5 [&>td]:break-words [&>td]:whitespace-normal">
+            <td className="w-[34%] align-top">{where(n.key)}</td>
+            <td className="align-top text-ink-2">{text(n)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function useNoteText() {
+  const { t } = useT();
+  return (n: S["ImportNote"]) => {
+    const key = `import.note.${n.code}`;
+    // An id is a name and no amount: 1234 and not 1,234.
+    const values = Object.fromEntries(Object.entries(n.values ?? {}).map(([k, v]) => [k, typeof v === "number" && k !== "id" ? v : String(v)]));
+    return n.code && t(key) !== key ? t(key, values) : n.message;
+  };
+}
+
 // How many places of one problem are named before "and n more".
 const PLACES = 8;
 

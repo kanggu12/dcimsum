@@ -102,13 +102,13 @@ func (c *odConverter) powerSources(panels []odPanel, feeds map[int64]bool) map[i
 			continue
 		}
 		if other, ok := taken[strings.ToLower(name)]; ok {
-			c.note(panelKey(p), fmt.Sprintf("panel id %d heads another chain under the same label, and the names of sources are unique in dcimsum; the panels under this one are fed by no source here", other))
+			c.note(panelKey(p), "source_same_name", Values{"id": other}, fmt.Sprintf("panel id %d heads another chain under the same label, and the names of sources are unique in dcimsum; the panels under this one are fed by no source here", other))
 			continue
 		}
 		taken[strings.ToLower(name)] = id
 		names[id] = name
 		c.doc.PowerSources = append(c.doc.PowerSources, PowerSource{Name: name, Kind: "utility"})
-		c.note(panelKey(p), "openDCIM makes it the source of the panels under it and does not say whether it is a UPS or the utility's feed; it is a source here as well, the utility's feed")
+		c.note(panelKey(p), "top_panel", nil, "openDCIM makes it the source of the panels under it and does not say whether it is a UPS or the utility's feed; it is a source here as well, the utility's feed")
 	}
 	return names
 }
@@ -151,10 +151,10 @@ func (c *odConverter) powerPanels(panels []odPanel, feeds map[int64]bool, source
 			out.Source = sources[t.PanelID.int()]
 			parent := c.panels[p.ParentPanelID.int()]
 			if out.Source != "" && parent.PanelID.int() != t.PanelID.int() {
-				c.note(key, fmt.Sprintf("openDCIM has it under panel %s (id %d); dcimsum keeps what feeds a panel at the top of its chain, so it is fed by %s", parent.PanelLabel.s(), parent.PanelID.int(), out.Source))
+				c.note(key, "panel_chain", Values{"panel": parent.PanelLabel.s(), "source": out.Source}, fmt.Sprintf("openDCIM has it under panel %s (id %d); dcimsum keeps what feeds a panel at the top of its chain, so it is fed by %s", parent.PanelLabel.s(), parent.PanelID.int(), out.Source))
 			}
 			if b := p.ParentBreakerName.s(); b != "" {
-				c.note(key, fmt.Sprintf("openDCIM has it on breaker %s of panel %s; dcimsum keeps no breaker between panels", b, parent.PanelLabel.s()))
+				c.note(key, "panel_breaker", Values{"breaker": b, "panel": parent.PanelLabel.s()}, fmt.Sprintf("openDCIM has it on breaker %s of panel %s; dcimsum keeps no breaker between panels", b, parent.PanelLabel.s()))
 			}
 		}
 		c.doc.PowerPanels = append(c.doc.PowerPanels, out)
@@ -200,7 +200,7 @@ func (c *odConverter) panelRoom(p odPanel, pdus []odRoom, key string) (odRoom, b
 			return at[i].site+"/"+at[i].room < at[j].site+"/"+at[j].room
 		})
 		if len(at) > 1 {
-			c.note(key, fmt.Sprintf("the PDUs on it are in %d rooms; it is put in %s, where most of them are", len(at), at[0].room))
+			c.note(key, "panel_rooms", Values{"n": len(at), "room": at[0].room}, fmt.Sprintf("the PDUs on it are in %d rooms; it is put in %s, where most of them are", len(at), at[0].room))
 		}
 		return at[0], true
 	}
@@ -236,19 +236,19 @@ func (c *odConverter) powerCircuits(pdus []odDevice, placed map[int64]PowerPanel
 			if !ok {
 				// A panel openDCIM listed and that is not carried says why itself.
 				if _, listed := c.panels[f.panel]; !listed {
-					c.note(key, fmt.Sprintf("openDCIM has it on panel id %d, which it did not list; it is on no circuit here", f.panel))
+					c.note(key, "panel_unlisted", Values{"id": f.panel}, fmt.Sprintf("openDCIM has it on panel id %d, which it did not list; it is on no circuit here", f.panel))
 				}
 				continue
 			}
 			if f.pole == "" {
-				c.note(key, fmt.Sprintf("openDCIM has it on panel %s with no pole; it is on no circuit here", p.Name))
+				c.note(key, "panel_no_pole", Values{"panel": p.Name}, fmt.Sprintf("openDCIM has it on panel %s with no pole; it is on no circuit here", p.Name))
 				continue
 			}
 			panel := c.panels[f.panel]
 			volts, phases, ok := breakerVolts(panel.PanelVoltage.int(), v.BreakerSize.int())
 			amps := v.InputAmperage.int()
 			if !ok || volts < 1 || volts > 1000 || amps < 1 || amps > 1000 {
-				c.note(key, fmt.Sprintf("openDCIM has it on panel %s, pole %s, without the panel's voltage, the poles of the breaker or the PDU's input current, which a circuit needs; it is on no circuit here", p.Name, f.pole))
+				c.note(key, "circuit_unknown", Values{"panel": p.Name, "pole": f.pole}, fmt.Sprintf("openDCIM has it on panel %s, pole %s, without the panel's voltage, the poles of the breaker or the PDU's input current, which a circuit needs; it is on no circuit here", p.Name, f.pole))
 				continue
 			}
 			name, breaker := breakerPoles(f.pole, v.BreakerSize.int(), panel.NumberScheme.s())
@@ -260,10 +260,10 @@ func (c *odConverter) powerCircuits(pdus []odDevice, placed map[int64]PowerPanel
 				c.doc.PowerCircuits = append(c.doc.PowerCircuits, PowerCircuit{Site: p.Site, Room: p.Room, Panel: p.Name, Name: name, Breaker: breaker,
 					Volts: volts, Amps: amps, Phases: phases})
 			} else if was := c.doc.PowerCircuits[n]; was.Volts != volts || was.Amps != amps {
-				c.note(key, fmt.Sprintf("it shares breaker %s of panel %s with another PDU of another voltage or current; the circuit has the first one's, %d V and %d A", name, p.Name, was.Volts, was.Amps))
+				c.note(key, "breaker_shared", Values{"breaker": name, "panel": p.Name, "volts": was.Volts, "amps": was.Amps}, fmt.Sprintf("it shares breaker %s of panel %s with another PDU of another voltage or current; the circuit has the first one's, %d V and %d A", name, p.Name, was.Volts, was.Amps))
 			}
 			if second {
-				c.note(key, fmt.Sprintf("openDCIM has its second feed on breaker %s of panel %s; that circuit comes over without it, as dcimsum puts a PDU on one circuit", name, p.Name))
+				c.note(key, "second_feed", Values{"breaker": name, "panel": p.Name}, fmt.Sprintf("openDCIM has its second feed on breaker %s of panel %s; that circuit comes over without it, as dcimsum puts a PDU on one circuit", name, p.Name))
 				continue
 			}
 			c.doc.PowerCircuits[n].PDUs = append(c.doc.PowerCircuits[n].PDUs, c.devName[id])

@@ -6527,12 +6527,21 @@
       "ImportNote": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "description": "What was done, in one word, such as units_from_top; the message says it in English.",
+            "type": "string"
+          },
           "key": {
             "description": "The NetBox object, as rack Bench rack (id 43).",
             "type": "string"
           },
           "message": {
             "type": "string"
+          },
+          "values": {
+            "additionalProperties": {},
+            "description": "The numbers and names in the message, by what each is.",
+            "type": "object"
           }
         },
         "required": [

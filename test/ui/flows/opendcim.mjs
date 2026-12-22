@@ -37,6 +37,10 @@ export default async function (t) {
     await t.check("right: the test signs in and counts the data centers", await said(sheet, "Signed in. The user can see 2 data centers."));
     const stored = (await api.get("/opendcims")).total;
     await t.check("right: a test stores nothing", stored === 0, `${stored} stored`);
+    // What was found is of the address and the user it was asked with.
+    await sheet.getByLabel("User", { exact: true }).fill("someone-else");
+    await t.check("changed: \"signed in\" goes with the user it was of", !(await sheet.getByText("Signed in. The user can see").isVisible()));
+    await sheet.getByLabel("User", { exact: true }).fill(opendcimUser);
   });
 
   await t.step("check, leave out the problem, import", async () => {
@@ -45,6 +49,8 @@ export default async function (t) {
     const table = sheet.locator("table").filter({ has: page.locator("th", { hasText: "Location" }) });
     const where = await table.locator("tbody").innerText();
     await t.check("check: the second device of a label is named by its openDCIM id", where.includes("device NRTH-R660-01 (id 14)") && where.includes("Label"), where.replace(/\n/g, " | "));
+    // openDCIM's racks and rooms come with its devices, so there is no switch to make missing ones.
+    await t.check("check: only the options that do something are there", (await sheet.getByRole("switch").count()) === 1, `${await sheet.getByRole("switch").count()} switches`);
     const off = !(await sheet.getByRole("button", { name: "Import", exact: true }).isEnabled());
     await t.check("check: with a problem, Import is off", off);
     await sheet.getByText("Skip what cannot be imported, and import the rest").click();
@@ -57,8 +63,12 @@ export default async function (t) {
     await t.check("import: a switch is in its rack and unit", sw?.rack_name === "A01" && sw?.position_u === 42 && sw?.host_ip === "10.10.0.2", JSON.stringify(sw ?? {}).slice(0, 200));
     const kept = (await api.get("/opendcims")).items[0];
     await t.check("import: the openDCIM is kept, with when it was imported and without its password", !!kept?.imported_at && kept.has_secret && !JSON.stringify(kept).includes(opendcimPassword));
-    await sheet.getByRole("button", { name: "Done" }).click();
-    await sheet.waitFor({ state: "detached" });
+    // From there to what came in.
+    await t.check("import: its power chain is one press away", await sheet.getByRole("button", { name: "Open Power" }).isVisible());
+    await sheet.getByRole("button", { name: "Open the device list" }).click();
+    await page.waitForURL(/\/devices$/);
+    await t.check("import: and so are its devices", true);
+    await page.goto(`${t.base}/import`);
   });
 
   await t.step("the next import starts from the kept one", async () => {
@@ -87,6 +97,11 @@ export default async function (t) {
     const where = await table.locator("tbody").innerText();
     await t.check("ko: the openDCIM kind is said in Korean", where.includes("장비 NRTH-R660-01 (id 14)") && !where.includes("device NRTH"), where.replace(/\n/g, " | "));
     const has = await s.getByText(/^openDCIM: /).first().innerText();
+    // What comes over with a change is what one has to know before importing: it was in English.
+    await s.locator("summary", { hasText: "변환해서 가져오는 항목" }).click();
+    const notes = await s.locator("details", { hasText: "변환해서 가져오는 항목" }).locator("tbody tr").allInnerTexts();
+    const english = notes.map((n) => n.split("\t").pop()).filter((n) => !/[가-힣]{3}/.test(n) || /\b(the|its|which|here)\b/.test(n));
+    await t.check("ko: what is carried over with a change is said in Korean", notes.length > 4 && english.length === 0 && notes.some((n) => n.includes("유닛 번호를 위에서부터 매긴 랙입니다.")), (english[0] ?? notes.join(" / ")).replace(/\s+/g, " ").slice(0, 700));
     await t.check("ko: what openDCIM has", has.includes("데이터 센터 2곳") && has.includes("캐비닛 6개") && has.includes("장비 19대"), has);
     await p.keyboard.press("Escape");
     await s.waitFor({ state: "detached" });
