@@ -149,6 +149,8 @@ export function Checks({ me }: { me: S["Me"] }) {
                       <span className="text-xs leading-4 text-ink-3" title={formatTime(ctx, c.ended_at, "long")}>
                         {ago(ctx, c.ended_at)}, {c.ended_by}
                       </span>
+                      {/* Ended with devices not marked: partial, which it says, with how many. */}
+                      {c.unmarked > 0 && <span className="text-xs leading-4 text-warn">{t("check.partial", { n: c.unmarked })}</span>}
                     </span>
                   );
                   // The findings to show: in "to settle" those not settled, else all of them.
@@ -159,9 +161,10 @@ export function Checks({ me }: { me: S["Me"] }) {
                         <td className="py-2">{when}</td>
                         <td className="text-ink-3">-</td>
                         <td>
+                          {/* A partial check that found nothing is not clean: nobody looked at all of it. */}
                           <span className="inline-flex items-center gap-2">
-                            <span className="dot dot-ok" aria-hidden="true" />
-                            {t("check.clean")}
+                            <span className={`dot ${c.unmarked > 0 ? "" : "dot-ok"}`} aria-hidden="true" />
+                            {t(c.unmarked > 0 ? "check.nothing_found" : "check.clean")}
                           </span>
                         </td>
                         {operator && <td className="hidden sm:table-cell" />}

@@ -68,6 +68,13 @@ export async function seed() {
   await send("POST", `/rack-checks/${c.id}/found`, { position_u: freeAt(devices, rack.height_u, 1), height_u: 1, model: "Unlabeled 1U switch", serial: "", note: "Not cabled." });
   // The device in view is the fourth from the top, the next to mark.
   at.next = `d${order[3].id}`;
+  // Another rack, checked partly: one device marked and the check ended with the rest not marked.
+  const other = racks.find((x) => !["A01", "A06", "A08", rack.name].includes(x.name) && x.devices >= 4);
+  const p = await send("POST", "/rack-checks", { rack_id: other.id });
+  const top = [...p.to_check].sort((a, b) => (b.position_u ?? -1) + b.height_u - ((a.position_u ?? -1) + a.height_u))[0];
+  await send("PUT", `/rack-checks/${p.id}/marks/${top.id}`, { verdict: "as_recorded", serial: "", note: "" });
+  await send("POST", `/rack-checks/${p.id}/end`, { rest: "leave" });
+  at.partial = p.id;
 }
 
 export async function run({ page: other, width, theme, locale, ko, shot }) {
@@ -118,6 +125,9 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   // One that was ended, with what it found.
   await go(`/checks/${at.found}`, "main tbody tr");
   await take("checks-ended");
+  // One ended early, which says it is partial.
+  await go(`/checks/${at.partial}`, "main tbody tr");
+  await take("checks-partial");
 
   // With none yet.
   await page.route("**/api/v1/rack-checks?**", (r) => r.fulfill({ json: { items: [], total: 0 } }));

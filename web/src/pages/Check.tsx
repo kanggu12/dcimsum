@@ -10,7 +10,7 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { Field } from "../components/Fields";
 import { can } from "../components/Header";
-import { Confirm, Sheet, useToast } from "../components/Layer";
+import { Confirm, Dialog, Sheet, useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../components/Skeleton";
 import { useUnsaved } from "../components/Unsaved";
@@ -100,7 +100,8 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   const open = !c.ended_at;
   const operator = can(me, "operator") && open;
   const marked = (c.items ?? []).filter((i) => i.device_id != null || i.verdict !== "added").length;
-  const total = marked + (c.to_check ?? []).length;
+  // An ended check left the devices nobody marked as they were: they count, though not listed.
+  const total = marked + (open ? (c.to_check ?? []).length : c.unmarked);
   const refresh = () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
   // mark says what was found of a device; the second of two people is told what the first said.
@@ -144,6 +145,9 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   );
   const facts = open ? t("check.begun_by", { who: c.started_by, when: ago(ctx, c.created_at) }) : t("check.ended_by", { who: c.ended_by, when: formatTime(ctx, c.ended_at) });
   const found = c.missing + c.different + c.added;
+  // A check ended with devices not marked is partial, which it says beside who ended it: it does
+  // not count as the rack checked.
+  const partial = !open && c.unmarked > 0;
   return (
     <div className={`mx-auto flex max-w-[560px] flex-col gap-4 pt-4 ${operator ? "pb-[72px]" : ""}`}>
       {back}
@@ -151,13 +155,18 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
           row of its own on a phone. */}
       <PageHead
         title={t("check.title", { rack: c.rack_name })}
-        facts={<span>{facts}</span>}
+        facts={
+          <>
+            <span>{facts}</span>
+            {partial && <span className="tag tag-warn">{t("check.partial", { n: c.unmarked })}</span>}
+          </>
+        }
       />
       {/* How far: a bar across, the share of the rack's devices marked. */}
       <div>
         <div className="mb-1.5 flex items-baseline justify-between text-ink-2">
           <span className="tabular-nums">{t("check.marked", { done: marked, n: total })}</span>
-          {!open && <span>{found ? t("check.found.some", { n: found }) : t("check.clean")}</span>}
+          {!open && <span>{found ? t("check.found.some", { n: found }) : partial ? t("check.nothing_found") : t("check.clean")}</span>}
         </div>
         <span data-drawing className="track block h-1.5" aria-hidden="true">
           <span className="block h-full bg-[var(--data)]" style={{ width: `${total ? (100 * marked) / total : 100}%` }} />
@@ -334,16 +343,14 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       )}
       {adding && <Found check={c} onClose={() => setAdding(false)} onDone={refresh} />}
       {ending && (
-        <Confirm
-          title={t("check.end.title")}
-          body={firstOpen ? t("check.end.rest", { n: (c.to_check ?? []).length }) : undefined}
-          action={firstOpen ? t("check.end.action") : t("check.end")}
-          danger={false}
+        <EndCheck
+          left={firstOpen ? (c.to_check ?? []).length : 0}
           onClose={() => setEnding(false)}
-          onConfirm={async () => {
-            const out = await call(api.POST("/rack-checks/{id}/end", { params: { path: { id } }, body: { rest: "as_recorded" } }));
+          onEnd={async (rest) => {
+            const out = await call(api.POST("/rack-checks/{id}/end", { params: { path: { id } }, body: { rest } }));
             const n = out.missing + out.different + out.added;
-            toast(t("check.ended", { found: n ? t("check.found.some", { n }) : t("check.found.none") }));
+            const what = n ? t("check.found.some", { n }) : out.unmarked ? t("check.found.nothing") : t("check.found.none");
+            toast(out.unmarked ? t("check.ended.partial", { n: out.unmarked, found: what }) : t("check.ended", { found: what }));
             await refresh();
             setParams({}, { replace: true });
           }}
@@ -364,6 +371,85 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
         />
       )}
     </div>
+  );
+}
+
+// EndCheck ends the check. With devices not marked yet it asks what of them, as two choices that
+// say what each does: left not marked, first, which makes the check partial; or marked as there
+// as recorded, which says that someone looked at each. The button under them stays short: the
+// choices' own words in it pushed the dialog past a phone's edge.
+function EndCheck({ left, onClose, onEnd }: { left: number; onClose: () => void; onEnd: (rest: "leave" | "as_recorded") => Promise<void> }) {
+  const { t } = useT();
+  const toast = useToast();
+  const problem = useProblemText();
+  const [rest, setRest] = useState<"leave" | "as_recorded">("leave");
+  const [busy, setBusy] = useState(false);
+  const go = async () => {
+    setBusy(true);
+    try {
+      await onEnd(rest);
+      onClose();
+    } catch (e) {
+      // What went wrong is told; the dialog stays for another try.
+      toast(problem(e), "bad");
+      setBusy(false);
+    }
+  };
+  const ways = [
+    { value: "leave" as const, title: t("check.end.leave_go", { n: left }), body: t("check.end.leave_hint") },
+    { value: "as_recorded" as const, title: t("check.end.mark_go"), body: t("check.end.mark_hint") },
+  ];
+  // The arrows go from one choice to the other, as in any group of choices; Tab goes past both.
+  const move = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const by = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = (ways.findIndex((w) => w.value === rest) + by + ways.length) % ways.length;
+    setRest(ways[next]!.value);
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[next]?.focus();
+  };
+  return (
+    <Dialog
+      title={t("check.end.title")}
+      onClose={onClose}
+      hold={() => busy}
+      actions={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" onClick={() => void go()} disabled={busy} autoFocus={left === 0}>
+            {t("check.end")}
+          </button>
+        </>
+      }
+    >
+      {left > 0 && (
+        <div className="flex flex-col gap-3">
+          <p>{t("check.end.left", { n: left })}</p>
+          <div role="radiogroup" aria-label={t("check.end.title")} className="flex flex-col gap-2" onKeyDown={move}>
+            {ways.map((w) => {
+              const on = rest === w.value;
+              return (
+                <button
+                  key={w.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  tabIndex={on ? 0 : -1}
+                  autoFocus={on}
+                  onClick={() => setRest(w.value)}
+                  className={`rounded-[var(--r-md)] border px-3.5 py-2.5 text-left transition-colors duration-150 ${on ? "border-[var(--accent)] bg-[var(--accent-soft)]" : "border-line-2 hover:border-[var(--ink-3)]"}`}
+                >
+                  <span className="block font-semibold text-ink">{w.title}</span>
+                  <span className="mt-0.5 block text-ink-2">{w.body}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </Dialog>
   );
 }
 

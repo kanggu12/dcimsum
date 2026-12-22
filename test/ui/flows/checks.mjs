@@ -1,7 +1,7 @@
 // Checks of racks from end to end: what the example's checks found on the drift page and when each
 // rack was last checked, a rack checked on a phone from its page top to bottom with a device
-// missing, one different and one not on record, two people at one rack, the findings settled into
-// the records, and a check that is due as a warning of its rack.
+// missing, one different and one not on record, two people at one rack, a check ended early that is
+// partial, the findings settled into the records, and a check that is due as a warning of its rack.
 import { Api, password, user, waitFor } from "./lib.mjs";
 
 // The first run is made through the API here, with the example as the start.
@@ -35,7 +35,7 @@ export default async function (t) {
   const a08 = racks.find((x) => x.name === "A08");
   // Racks the example did not check, with a few devices each: one for the phone, one for two people.
   const others = racks.filter((x) => !["A01", "A06", "A08"].includes(x.name) && x.devices >= 4);
-  const [target, shared] = others;
+  const [target, shared, half] = others;
   const phone = { ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } };
 
   await t.step("what the example's checks found, for a viewer", async () => {
@@ -132,8 +132,10 @@ export default async function (t) {
 
     await page.getByRole("button", { name: "End the check" }).click();
     const ask = page.getByRole("alertdialog");
-    await t.check("end: it says the rest is marked as recorded", await said(ask, /devices? (is|are) not marked/));
-    await ask.getByRole("button", { name: "Mark them and end" }).click();
+    const leaveFirst = ask.getByRole("radio", { name: /End and leave \d+ not checked/ });
+    await t.check("end: it says how many are not marked, and leaves them not checked first", (await said(ask, /devices? (is|are) not marked yet/)) && (await leaveFirst.getAttribute("aria-checked")) === "true");
+    await ask.getByRole("radio", { name: /Mark them as recorded and end/ }).click();
+    await ask.getByRole("button", { name: "End the check" }).click();
     await t.check("end: it says what was found", await said(page, "Check ended: 3 findings"));
     const ended = await api.get(`/rack-checks/${checkID}`);
     await t.check(
@@ -170,6 +172,31 @@ export default async function (t) {
     await a.ctx.close();
   });
 
+  await t.step("a check ended early", async () => {
+    const { page, ctx } = await t.open("olive", `/racks/${half.id}`, phone);
+    await page.getByRole("button", { name: "Check this rack" }).click();
+    await page.waitForURL(/\/checks\/\d+$/);
+    const id = Number(/\/checks\/(\d+)$/.exec(page.url())[1]);
+    await page.getByRole("button", { name: "Matches" }).click();
+    await t.check("early: one device marked", await waitFor(async () => (await api.get(`/rack-checks/${id}`)).items.length === 1, 8000));
+
+    await page.getByRole("button", { name: "End the check" }).click();
+    const rest = half.devices - 1;
+    const ask = page.getByRole("alertdialog");
+    await ask.getByRole("radio", { name: new RegExp(`End and leave ${rest} not checked`) }).waitFor();
+    await ask.getByRole("button", { name: "End the check" }).click();
+    await t.check("early: it says the check ended with the rest not checked", await said(page, `Check ended, ${rest} not checked: nothing found`));
+    const c = await api.get(`/rack-checks/${id}`);
+    await t.check("early: the rest stay not marked, and the check keeps how many", !!c.ended_at && c.unmarked === rest && c.items.length === 1 && c.as_recorded === 1, JSON.stringify({ u: c.unmarked, n: c.items.length, r: c.as_recorded }));
+    await t.check("early: the page says it is partial", await said(page.locator("main"), `Partial, ${rest} not checked`));
+    const last = (await api.get(`/rack-checks/racks?rack=${half.id}`)).items[0];
+    await t.check("early: it does not count as the rack checked", last.ended_at == null && last.partial?.check_id === id && last.partial.unmarked === rest, JSON.stringify(last));
+    await page.goto(`${t.base}/racks/${half.id}`);
+    await t.check("early: the rack's page says it was partly checked", await said(page.locator("main"), `${rest} not checked`));
+    await t.check("early: no errors on the pages", page.errors.length === 0, page.errors.join(" | "));
+    await ctx.close();
+  });
+
   await t.step("settle the findings on the drift page", async () => {
     const { page, ctx } = await t.open("olive", "/drift/checks", { ctx: { viewport: { width: 1440, height: 900 } } });
     const check = await api.get(`/rack-checks/${checkID}`);
@@ -204,6 +231,7 @@ export default async function (t) {
     const a06 = racks.find((x) => x.name === "A06");
     await t.check("due: a rack last checked longer ago is a warning of the rack", due.some((i) => i.rack_id === a06.id && i.device_id === 0 && i.level === "warning"), JSON.stringify(due.slice(0, 3)));
     await t.check("due: one checked within the days is not", !due.some((i) => i.rack_id === a08.id || i.rack_id === target.id));
+    await t.check("due: one checked only partly is", due.some((i) => i.rack_id === half.id));
     const { page, ctx } = await t.open("olive", "/issues?code=check.overdue", { ctx: { viewport: { width: 1440, height: 900 } } });
     const line = page.locator("main tbody tr", { hasText: "Rack check due" }).filter({ hasText: "A06" }).first();
     await line.waitFor();

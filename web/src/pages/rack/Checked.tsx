@@ -103,17 +103,29 @@ export function CheckFact({ rack }: { rack: number }) {
         {t("check.under_way")}
       </Link>
     );
-  if (!c.ended_at && !c.overdue) return null;
+  // A check ended with devices not marked, later than the last whole one, is said beside it: it
+  // does not count as the rack checked, and is not hidden either.
+  const partial = c.partial && (
+    <Link to={`/checks/${c.partial.check_id}`} className="hover:text-ink hover:underline" title={formatTime(ctx, c.partial.ended_at, "long")}>
+      {t("check.fact.partial", { when: ago(ctx, c.partial.ended_at), n: c.partial.unmarked })}
+    </Link>
+  );
+  if (!c.ended_at && !c.overdue) return partial || null;
   const last = { when: ago(ctx, c.ended_at), who: c.ended_by };
   const words = c.ended_at ? t(c.overdue ? "check.fact.due" : "check.fact", last) : t("check.fact.due_never");
   // The warning's tone with the words that say it, never the tone alone.
   const tone = c.overdue ? "text-warn" : "";
-  return c.check_id ? (
-    <Link to={`/checks/${c.check_id}`} className={`hover:underline ${tone || "hover:text-ink"}`} title={formatTime(ctx, c.ended_at, "long")}>
-      {words}
-    </Link>
-  ) : (
-    <span className={tone}>{words}</span>
+  return (
+    <>
+      {c.check_id ? (
+        <Link to={`/checks/${c.check_id}`} className={`hover:underline ${tone || "hover:text-ink"}`} title={formatTime(ctx, c.ended_at, "long")}>
+          {words}
+        </Link>
+      ) : (
+        <span className={tone}>{words}</span>
+      )}
+      {partial}
+    </>
   );
 }
 

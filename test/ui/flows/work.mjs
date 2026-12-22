@@ -48,7 +48,7 @@ export default async function (t) {
     const rows = page.locator("main tbody tr", { has: page.locator("a") });
     await rows.first().waitFor();
     const todo = await rows.allTextContents();
-    await t.check("list: the example's planned work order is to do, the done one is not", todo.length === 1 && todo[0].includes("Put in gpu09 at A08") && todo[0].includes("0 of 3"), todo.join(" | "));
+    await t.check("list: the example's planned work order is to do, the done one is not", todo.length === 1 && todo[0].includes("Install gpu09 at A08") && todo[0].includes("0 of 3"), todo.join(" | "));
     await t.check("list: a viewer is offered no new work order", (await page.getByRole("button", { name: "New work order" }).count()) === 0);
     await page.getByRole("radio", { name: "Done" }).click();
     await t.check("list: the done ones on their own, in the address too", (await said(page.locator("main tbody"), "Rack gpu08 for burn-in")) && /show=done/.test(page.url()), page.url());
@@ -91,15 +91,15 @@ export default async function (t) {
     await s.getByLabel("Rack", { exact: true }).click();
     await page.getByRole("option", { name: /^A08/ }).first().click();
     // The rack is drawn beside the fields, and the first unit the device fits in is filled in.
-    const first = await waitFor(async () => Number(await s.getByLabel("Lowest unit").inputValue()) || 0, 8000);
+    const first = await waitFor(async () => Number(await s.getByLabel("Position (lowest unit)").inputValue()) || 0, 8000);
     await t.check("step: the first free unit of the rack picked is filled in, and the rack is drawn", first > 0 && (await s.locator(".cabinet").count()) > 0, `unit ${first}`);
     // A unit that is taken says what is there before Save.
     const taken = inA08.find((d) => d.position_u != null && d.height_u > 0 && d.name);
     if (taken) {
-      await s.getByLabel("Lowest unit").fill(String(taken.position_u));
+      await s.getByLabel("Position (lowest unit)").fill(String(taken.position_u));
       await t.check("step: a unit that is taken names what is in the way, before Save", await said(s, `Overlaps with: ${taken.name}`), taken.name);
     }
-    await s.getByLabel("Lowest unit").fill(String(to));
+    await s.getByLabel("Position (lowest unit)").fill(String(to));
     await s.getByRole("button", { name: "Add the step" }).click();
     await s.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add a step" }).click();
@@ -174,8 +174,8 @@ export default async function (t) {
     await a.page.getByRole("button", { name: "Done", exact: true }).click();
     // A put-in is not taken back, so it asks first, naming the device and where it goes.
     const ask = a.page.getByRole("alertdialog");
-    await t.check("phone: a put-in asks first, naming the device and the place", await said(ask, "Put in gpu09 at A08 U17?"));
-    await ask.getByRole("button", { name: "Put it in" }).click();
+    await t.check("phone: an install asks first, naming the device and the place", await said(ask, "Install gpu09 at A08 U17?"));
+    await ask.getByRole("button", { name: "Install" }).click();
     await t.check("phone: the install done, on to the last step", await said(a.page, "Step 3 of 3"));
     const g = await named("gpu09");
     await t.check("phone: the new device is in the records where the step put it", g?.rack_name === "A08" && g.position_u === 17, JSON.stringify(g));
@@ -189,20 +189,20 @@ export default async function (t) {
     await t.check("phone: no errors on the page", a.page.errors.length === 0, a.page.errors.join(" | "));
   });
 
-  await t.step("take out a device and delete its record", async () => {
-    // A take-out that deletes the device's record asks for its name, as deleting a device does.
+  await t.step("remove a device and delete its record", async () => {
+    // A removal that deletes the device's record asks for its name, as deleting a device does.
     const spare = await named("cn060");
-    const w = await api.post("/work-orders", { title: "Take out cn060", kind: "remove", state: "planned" });
+    const w = await api.post("/work-orders", { title: "Remove cn060", kind: "remove", state: "planned" });
     await api.post(`/work-orders/${w.id}/steps`, { kind: "remove", device_id: spare.id, delete_record: true });
     await page.goto(`${t.base}/work/${w.id}`);
     await page.getByRole("button", { name: "Mark step 1 done" }).click();
     const box = page.getByRole("alertdialog");
-    await t.check("take out: it asks, with the device's name to type", await said(box, "Take out cn060?"));
+    await t.check("remove: it asks, with the device's name to type", await said(box, "Remove cn060?"));
     const go = box.getByRole("button", { name: "Take it out" });
     await t.check("take out: not before the name is typed", await go.isDisabled());
     await box.getByRole("textbox").fill("cn060");
     await go.click();
-    await t.check("take out: the device's record is deleted", await waitFor(async () => !(await named("cn060")), 8000));
+    await t.check("remove: the device's record is deleted", await waitFor(async () => !(await named("cn060")), 8000));
   });
 
   await t.step("call off a work order", async () => {
