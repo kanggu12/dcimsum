@@ -488,6 +488,10 @@ func (s *Server) asPlanned(ctx context.Context, tx *sql.Tx, st *model.WorkStep) 
 func (s *Server) told(order int64, list []*edit) {
 	for _, e := range list {
 		s.events.Changed(e.Entity, e.ID)
+		if e.Action == "circuit" {
+			// The circuits list their PDUs, and the power page is built of them.
+			s.events.Changed("power_circuit", 0)
+		}
 	}
 	s.events.Changed("work_order", order)
 	s.audited()
@@ -572,6 +576,18 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 				return nil, err
 			}
 			out = append(out, &edit{Action: "delete", Entity: "cable", ID: c.ID, Summary: c.EndNames(":"), Before: c})
+		}
+		// A PDU is unplugged too: on the circuit still, it stood there beside the one put in its place.
+		circuit, err := s.store.PDUCircuit(ctx, tx, d.ID)
+		if err != nil {
+			return nil, err
+		}
+		if circuit != nil {
+			if err := s.store.SetPDUCircuit(ctx, tx, d.ID, nil); err != nil {
+				return nil, err
+			}
+			out = append(out, &edit{Action: "circuit", Entity: "device", ID: d.ID, Summary: d.Name,
+				Before: map[string]*int64{"circuit_id": circuit}, After: map[string]*int64{"circuit_id": nil}})
 		}
 		stored, err := s.store.GetStoredDevice(ctx, tx, d.ID)
 		if err != nil {

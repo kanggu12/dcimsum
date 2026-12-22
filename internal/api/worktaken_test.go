@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -51,6 +52,29 @@ func TestWorkOrderOfOneStepTakenBack(t *testing.T) {
 	undone(a, id, st, r.header.Get("ETag")).want(t, 200)
 	if s := a.do("GET", path, nil).body["state"]; s != "planned" {
 		t.Errorf("marked done by hand, with no step done any more, it is %v", s)
+	}
+}
+
+// A PDU taken out by a step comes off its circuit as its cables come out, with an entry of its own
+// in the audit log: it stood there still plugged in, beside the one put in its place.
+func TestWorkStepTakesAPDUOffItsCircuit(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	a.do("POST", "/power/sources", map[string]any{"name": "UPS-A", "side": "A"}).want(t, 201)
+	a.do("POST", "/power/panels", map[string]any{"room_id": 1, "source_id": 1, "name": "PP-A"}).want(t, 201)
+	a.do("POST", "/power/circuits", map[string]any{"panel_id": 1, "name": "A-1", "volts": 230, "amps": 16}).want(t, 201)
+	pdu := a.do("POST", "/devices", map[string]any{"name": "pdu-a", "kind": "pdu", "rack_id": 1, "height_u": 0}).want(t, 201).body["id"]
+	a.do("PUT", fmt.Sprintf("/devices/%v/circuit", pdu), map[string]any{"circuit_id": 1}).want(t, 204)
+	id := a.do("POST", "/work-orders", map[string]any{"title": "Take out pdu-a", "kind": "remove"}).want(t, 201).body["id"]
+	st, tag := planned(t, a, id, map[string]any{"kind": "remove", "device_id": pdu})
+	done(a, id, st, tag, nil).want(t, 200)
+	c := a.do("GET", "/power/circuits/1", nil).want(t, 200)
+	if n := len(c.body["pdus"].([]any)); n != 0 {
+		t.Errorf("the PDU taken out is still on the circuit: %v", c.body["pdus"])
+	}
+	log := string(a.do("GET", fmt.Sprintf("/audit?entity=device&entity_id=%v", pdu), nil).want(t, 200).raw)
+	if strings.Count(log, "device.circuit") < 2 {
+		t.Errorf("the log does not say it came off its circuit: %s", log)
 	}
 }
 
