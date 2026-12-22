@@ -100,7 +100,11 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
                   </Link>
                 </td>
                 <td className="text-ink-2">{d.rack_id ? <Link to={`/racks/${d.rack_id}`} className="mono hover:underline">{d.rack_name}</Link> : null}</td>
-                <td className="text-ink-2 tabular-nums">{dark ? (d.power_w != null ? `${kwText(locale, d.power_w)} kW` : <span className="text-ink-3">{t("chain.fail.unread")}</span>) : t("chain.fail.cords", { left: d.left, n: d.cords })}</td>
+                <td className="text-ink-2 tabular-nums">
+                  {dark ? (d.power_w != null ? `${kwText(locale, d.power_w)} kW` : <span className="text-ink-3">{t("chain.fail.unread")}</span>) : t("chain.fail.cords", { left: d.left, n: d.cords })}
+                  {/* Why a device with a cable elsewhere goes dark, or has fewer left than it has cables there. */}
+                  {d.supplies_out.length > 0 && <span className="block text-warn">{t("chain.supply_out", { name: d.supplies_out.join(", ") })}</span>}
+                </td>
               </tr>
             ))}
           </tbody>

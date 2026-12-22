@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/kanggu12/dcimsum/internal/health"
@@ -21,6 +23,10 @@ import (
 // what moves onto it in a failure is added to that; a part above carries what the parts below it
 // carry. Devices whose BMC does not say what they draw, and whose outlets do not measure it, are
 // counted as feeds and not as load: nothing is made up for them.
+//
+// A cord whose power supply has a fault and takes in no power gives the device none: the device runs
+// on its other cords, and goes dark with them. Counted as good, it hid just the devices that a
+// failure turns off.
 
 // powerPart is a source, a panel, a circuit, or a device that feeds others from its outlets (a PDU,
 // or a UPS of a rack).
@@ -79,6 +85,8 @@ type powerCord struct {
 	port   string
 	up     *powerPart
 	outlet string
+	// out is the power supply at the port, when it has a fault and takes in no power.
+	out string
 }
 
 // has tells whether the cord's power comes through p.
@@ -95,6 +103,45 @@ type powerUser struct {
 	roomID   *int64
 	watts    *float64
 	cords    []*powerCord
+}
+
+// live are the cords that give the device its power: those whose power supply works. A device that
+// draws power with a fault on every one of its supplies runs on one of them, and which is not known:
+// all of them count then.
+func (u *powerUser) live() []*powerCord {
+	if !slices.ContainsFunc(u.cords, func(c *powerCord) bool { return c.out != "" }) {
+		return u.cords
+	}
+	var live []*powerCord
+	for _, c := range u.cords {
+		if c.out == "" {
+			live = append(live, c)
+		}
+	}
+	if len(live) == 0 && u.watts != nil && *u.watts > 0 {
+		return u.cords
+	}
+	return live
+}
+
+// out are the power supplies of the device that take in no power, by the names its BMC gives them.
+func (u *powerUser) out() []string {
+	names := []string{}
+	for _, c := range u.cords {
+		if c.out != "" && !slices.Contains(names, c.out) {
+			names = append(names, c.out)
+		}
+	}
+	return names
+}
+
+// oneWay is the part that all the power of a device comes through though it has two cords or more,
+// or nil: what its fault of not being redundant names.
+func (u *powerUser) oneWay() *powerPart {
+	if !usesPower(u.status) || len(u.cords) < 2 {
+		return nil
+	}
+	return shared(u.live())
 }
 
 // usesPower is whether the device ought to have power, as the faults of a device take it.
@@ -142,6 +189,9 @@ func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
 		return nil, err
 	}
 	if err := readUsers(ctx, q, pl); err != nil {
+		return nil, err
+	}
+	if err := readSupplies(ctx, q, pl, 0); err != nil {
 		return nil, err
 	}
 	pl.weigh()
@@ -442,6 +492,85 @@ func readUsers(ctx context.Context, q querier, pl *powerPlan) error {
 	return nil
 }
 
+// takesPower is what a power supply takes in at least when it gives the device power, in watts: one
+// that is out but plugged in still says a few.
+const takesPower = 10
+
+// readSupplies finds the cords whose power supply has a fault and takes in no power, of one device
+// or, with only 0, of all. A supply with a fault that says it still takes in power gives it. Read
+// from the faults that are open, which are few: the supplies of every machine are many to read.
+func readSupplies(ctx context.Context, q querier, pl *powerPlan, only int64) error {
+	where, args := "", []any{health.PSU}
+	if only != 0 {
+		where, args = " AND i.device_id = ?", append(args, only)
+	}
+	rows, err := q.QueryContext(ctx, `SELECT i.device_id, i.subject, ifnull(f.value, '') FROM issues i
+		LEFT JOIN facts f ON f.device_id = i.device_id AND f.key = 'bmc.psus' WHERE i.closed_at IS NULL AND i.code = ?`+where, args...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var name, value string
+		if err := rows.Scan(&id, &name, &value); err != nil {
+			rows.Close()
+			return err
+		}
+		u := pl.users[id]
+		if u == nil {
+			continue
+		}
+		var supplies []struct {
+			Name  string   `json:"name"`
+			Input *float64 `json:"input_watts"`
+		}
+		_ = json.Unmarshal([]byte(value), &supplies)
+		fromZero := false
+		works := false
+		for _, p := range supplies {
+			fromZero = fromZero || supplyKey(p.Name) == "0"
+			works = works || p.Name == name && p.Input != nil && *p.Input >= takesPower
+		}
+		if works {
+			continue
+		}
+		key := supplyKey(name)
+		// A machine that counts its supplies from 0 has them behind sockets marked from 1.
+		if fromZero && !slices.ContainsFunc(u.cords, func(c *powerCord) bool { return supplyKey(c.port) == "0" }) {
+			if n, err := strconv.Atoi(key); err == nil {
+				key = strconv.Itoa(n + 1)
+			}
+		}
+		for _, c := range u.cords {
+			if key != "" && supplyKey(c.port) == key {
+				c.out = name
+			}
+		}
+	}
+	return closeRows(rows)
+}
+
+// supplyMark is the number, or the letter, that tells a power supply from the others in its name.
+var supplyMark = regexp.MustCompile(`(?i)(?:psu|ps|pwr|power|supply|bay|slot|unit|inlet|input)[^0-9a-z]*([0-9]+|[a-f]\b)`)
+
+// numbers are the numbers in a name.
+var numbers = regexp.MustCompile(`[0-9]+`)
+
+// supplyKey is what a power supply's name and the port a power cable is recorded in have in common:
+// "PSU2", "PS 2" and "Power Supply Bay 2" are all "2". Empty when the name tells none.
+func supplyKey(name string) string {
+	key := ""
+	if m := supplyMark.FindStringSubmatch(name); m != nil {
+		key = m[1]
+	} else if all := numbers.FindAllString(name, 2); len(all) == 1 {
+		key = all[0]
+	}
+	if n, err := strconv.Atoi(key); err == nil {
+		return strconv.Itoa(n)
+	}
+	return strings.ToLower(key)
+}
+
 // measuredAtOutlets is what a device draws by the outlets its cords are in, when every one of them
 // measures it: a switch has no BMC to say.
 func measuredAtOutlets(cords []*powerCord) *float64 {
@@ -462,9 +591,10 @@ func measuredAtOutlets(cords []*powerCord) *float64 {
 // weigh works out what each part carries now and which devices each feeds.
 func (pl *powerPlan) weigh() {
 	for _, u := range pl.order {
+		live := u.live()
 		var share float64
-		if u.watts != nil {
-			share = *u.watts / float64(len(u.cords))
+		if u.watts != nil && len(live) > 0 {
+			share = *u.watts / float64(len(live))
 		}
 		seen := map[*powerPart]bool{}
 		for _, c := range u.cords {
@@ -480,7 +610,7 @@ func (pl *powerPlan) weigh() {
 			}
 			// The share of a cord is the load of what it is plugged into, unless that measures
 			// itself; the parts above add up the parts below.
-			if c.up != nil && !c.up.measured {
+			if c.up != nil && !c.up.measured && slices.Contains(live, c) {
 				c.up.now += share
 			}
 		}
@@ -511,24 +641,29 @@ func (pl *powerPlan) fail(f *powerPart, lists bool) failure {
 	// The change at the parts the cords left are plugged into.
 	moved := map[*powerPart]float64{}
 	for _, u := range pl.through[f] {
+		live := u.live()
 		var left []*powerCord
-		for _, c := range u.cords {
+		for _, c := range live {
 			if !c.has(f) {
 				left = append(left, c)
 			}
+		}
+		if len(left) == len(live) {
+			// Only a cord that gives nothing already comes through it.
+			continue
 		}
 		if lists {
 			switch {
 			case len(left) == 0:
 				out.dark = append(out.dark, u)
-			case twoWays(u.cords) && !twoWays(left):
+			case twoWays(live) && !twoWays(left):
 				out.oneWay = append(out.oneWay, u)
 			}
 		}
 		if u.watts == nil || len(left) == 0 {
 			continue
 		}
-		was, now := *u.watts/float64(len(u.cords)), *u.watts/float64(len(left))
+		was, now := *u.watts/float64(len(live)), *u.watts/float64(len(left))
 		for _, c := range left {
 			if c.up != nil {
 				moved[c.up] += now - was
@@ -579,13 +714,16 @@ func (pl *powerPlan) issues() map[int64][]health.Issue {
 		out[device] = append(out[device], i)
 	}
 	for _, u := range pl.order {
-		if !usesPower(u.status) || len(u.cords) < 2 {
+		p := u.oneWay()
+		if p == nil {
 			continue
 		}
-		if p := shared(u.cords); p != nil {
-			n := float64(len(u.cords))
-			put(u.id, health.Issue{Code: health.PowerSingleSource, Subject: p.name, Level: health.Warning, Value: &n, Detail: p.level})
+		n, detail := float64(len(u.live())), p.level
+		// The supplies that are out come after the level: with them, the cords counted are those left.
+		if names := u.out(); len(names) > 0 && len(u.live()) < len(u.cords) {
+			detail += " " + strings.Join(names, ", ")
 		}
+		put(u.id, health.Issue{Code: health.PowerSingleSource, Subject: p.name, Level: health.Warning, Value: &n, Detail: detail})
 	}
 	pl.worst()
 	for _, p := range pl.parts {
@@ -694,7 +832,7 @@ func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64)
 		if !all && !(rackID != 0 && u.rackID != nil && *u.rackID == rackID || roomID != 0 && u.roomID != nil && *u.roomID == roomID) {
 			continue
 		}
-		if usesPower(u.status) && len(u.cords) >= 2 && shared(u.cords) != nil {
+		if u.oneWay() != nil {
 			out.OneSource++
 		}
 	}
@@ -788,7 +926,7 @@ func (s *Store) PowerFailure(ctx context.Context, q querier, level string, id in
 	hits := map[int64]*model.PowerRackHit{}
 	device := func(u *powerUser, dark bool) model.PowerDevice {
 		left := int64(0)
-		for _, c := range u.cords {
+		for _, c := range u.live() {
 			if !c.has(f) {
 				left++
 			}
@@ -808,7 +946,7 @@ func (s *Store) PowerFailure(ctx context.Context, q querier, level string, id in
 				h.OneWay++
 			}
 		}
-		return model.PowerDevice{ID: u.id, Name: u.name, Kind: u.kind, RackID: u.rackID, RackName: u.rackName, RoomID: u.roomID, PowerW: u.watts, Cords: int64(len(u.cords)), Left: left}
+		return model.PowerDevice{ID: u.id, Name: u.name, Kind: u.kind, RackID: u.rackID, RackName: u.rackName, RoomID: u.roomID, PowerW: u.watts, Cords: int64(len(u.cords)), Left: left, SuppliesOut: u.out()}
 	}
 	for _, u := range o.dark {
 		out.Dark = append(out.Dark, device(u, true))
@@ -856,13 +994,16 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 	if err := readCords(ctx, q, pl, pdus, sources, id); err != nil {
 		return nil, err
 	}
+	if err := readSupplies(ctx, q, pl, id); err != nil {
+		return nil, err
+	}
 	out := &model.DeviceFeeds{Cords: []model.PowerCord{}}
 	u := pl.users[id]
 	if u == nil {
 		return out, nil
 	}
 	for _, c := range u.cords {
-		pc := model.PowerCord{CableID: c.cable, Port: c.port}
+		pc := model.PowerCord{CableID: c.cable, Port: c.port, SupplyOut: c.out}
 		if c.up != nil {
 			pc.Side = sideOf(c.up)
 		}
@@ -889,7 +1030,7 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 		}
 		return 0
 	})
-	out.Shared = shared(u.cords).ref()
+	out.Shared = shared(u.live()).ref()
 	return out, nil
 }
 

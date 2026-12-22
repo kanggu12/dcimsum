@@ -93,10 +93,15 @@ func TestOneFaultInWords(t *testing.T) {
 	over.Subject, over.Value, over.Unit, over.Detail = "pdu-b", ptr(120.0), "percent", "UPS-A"
 	one := fault(7, "on-a", "B03", "power.single_source", "warning")
 	one.Subject, one.Value, one.Detail = "pdu-a", ptr(2.0), "pdu"
-	m = Message{Event: "issues", Site: "Lab", OpenedCount: 2, Opened: []Fault{over, one}}
+	// One left on one of its two ways by a dead power supply says which one is dead.
+	left := fault(8, "cn017", "B03", "power.single_source", "warning")
+	left.Subject, left.Value, left.Detail = "pdu-b", ptr(1.0), "pdu PSU 2"
+	m = Message{Event: "issues", Site: "Lab", OpenedCount: 3, Opened: []Fault{over, one, left}}
 	for lang, want := range map[string][]string{
-		"en": {"Over rating if a feed fails, pdu-b 120% when UPS-A fails", "Power not redundant, pdu-a all 2 power cables through it"},
-		"ko": {"한쪽 전원 장애 시 정격 초과, pdu-b UPS-A 장애 시 120%", "전원 이중화 안 됨, pdu-a 전원 케이블 2개 모두 이곳을 거침"},
+		"en": {"Over rating if a feed fails, pdu-b 120% when UPS-A fails", "Power not redundant, pdu-a all 2 power cables through it",
+			"Power not redundant, pdu-b PSU 2 gives no power, the other cable through it"},
+		"ko": {"한쪽 전원 장애 시 정격 초과, pdu-b UPS-A 장애 시 120%", "전원 이중화 안 됨, pdu-a 전원 케이블 2개 모두 이곳을 거침",
+			"전원 이중화 안 됨, pdu-b PSU 2 이상, 남은 전원 케이블 1개가 이곳을 거침"},
 	} {
 		words := m.words(lang, time.UTC)
 		got := words.plainText()

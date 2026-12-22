@@ -168,9 +168,12 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "life.end_of_support":
       text = say("life.end_of_support.ended", { day: i.detail });
       break;
-    case "power.single_source":
-      text = say("power.single_source.n", { n: i.value ?? 0 });
+    case "power.single_source": {
+      // The detail is the level of the part, and after it the power supplies that give nothing.
+      const at = i.detail.indexOf(" ");
+      text = at > 0 ? say("power.single_source.out", { n: i.value ?? 0, part: i.detail.slice(at + 1) }) : say("power.single_source.n", { n: i.value ?? 0 });
       break;
+    }
     case "power.failover_over":
       // The part whose failure would put it over, with how far over.
       text = say("power.failover_over.if", { value, part: i.detail });

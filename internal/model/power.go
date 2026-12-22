@@ -169,7 +169,10 @@ type PowerDevice struct {
 	RoomID   *int64   `json:"room_id"`
 	PowerW   *float64 `json:"power_w" doc:"What it draws; null when its BMC does not say."`
 	Cords    int64    `json:"cords" doc:"How many power cables it has."`
-	Left     int64    `json:"left" doc:"How many of them still have power."`
+	Left     int64    `json:"left" doc:"How many of them still give it power."`
+	// SuppliesOut are its power supplies that have a fault and take in no power: their cables count
+	// as giving none.
+	SuppliesOut []string `json:"supplies_out" nullable:"false" doc:"Its power supplies that have a fault and take in no power, by the names its BMC gives them. Their cables give it none."`
 }
 
 // PowerShift is a part whose load changes when another fails.
@@ -193,17 +196,19 @@ type PowerRackHit struct {
 type DeviceFeeds struct {
 	Cords []PowerCord `json:"cords" nullable:"false" doc:"Its power cables, in the order of its ports."`
 	// Shared is the part every cord comes through, when they have one.
-	Shared *PowerRef `json:"shared,omitempty" doc:"The part that all its cords come through, when there is one: what takes all of its power with it."`
+	Shared *PowerRef `json:"shared,omitempty" doc:"The part that all its cords that give it power come through, when there is one: what takes all of its power with it."`
 }
 
 // PowerCord is a power cord of a device and the way to its source.
 type PowerCord struct {
-	CableID int64     `json:"cable_id"`
-	Port    string    `json:"port" doc:"The device's port, such as PSU1."`
-	PDU     *PowerRef `json:"pdu" doc:"The PDU it is plugged into; null when the other end is no PDU."`
-	Outlet  string    `json:"outlet,omitempty"`
-	Circuit *PowerRef `json:"circuit"`
-	Panel   *PowerRef `json:"panel"`
-	Source  *PowerRef `json:"source"`
-	Side    string    `json:"side,omitempty"`
+	CableID int64  `json:"cable_id"`
+	Port    string `json:"port" doc:"The device's port, such as PSU1."`
+	// SupplyOut is the power supply at the port when it has a fault and takes in no power.
+	SupplyOut string    `json:"supply_out,omitempty" doc:"The power supply at the port, when it has a fault and takes in no power: the cable gives the device none."`
+	PDU       *PowerRef `json:"pdu" doc:"The PDU it is plugged into; null when the other end is no PDU."`
+	Outlet    string    `json:"outlet,omitempty"`
+	Circuit   *PowerRef `json:"circuit"`
+	Panel     *PowerRef `json:"panel"`
+	Source    *PowerRef `json:"source"`
+	Side      string    `json:"side,omitempty"`
 }

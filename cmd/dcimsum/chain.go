@@ -270,13 +270,13 @@ func chainFail(args []string, stdout, stderr io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "\n%s\n", head)
 		w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "DEVICE\tRACK\tWATTS\tCORDS LEFT")
+		fmt.Fprintln(w, "DEVICE\tRACK\tWATTS\tCORDS LEFT\tPOWER SUPPLY OUT")
 		for _, d := range devices {
 			watts := ""
 			if d.PowerW != nil {
 				watts = strconv.FormatFloat(*d.PowerW, 'f', 0, 64)
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\n", visible(d.Name), visible(d.RackName), watts, d.Left, d.Cords)
+			fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%s\n", visible(d.Name), visible(d.RackName), watts, d.Left, d.Cords, visible(strings.Join(d.SuppliesOut, ", ")))
 		}
 		w.Flush()
 	}
@@ -342,8 +342,15 @@ func chainFeeds(args []string, stdout, stderr io.Writer) error {
 	if err := w.Flush(); err != nil {
 		return err
 	}
+	all := "All of its power cables come"
+	for _, k := range v.Cords {
+		if k.SupplyOut != "" {
+			fmt.Fprintf(stdout, "\n%s: %s has a fault and gives no power.\n", visible(k.Port), visible(k.SupplyOut))
+			all = "The power it still gets all comes"
+		}
+	}
 	if v.Shared != nil {
-		fmt.Fprintf(stdout, "\nAll of its power cables come through the %s %s.\n", v.Shared.Level, visible(v.Shared.Name))
+		fmt.Fprintf(stdout, "\n%s through the %s %s.\n", all, v.Shared.Level, visible(v.Shared.Name))
 	}
 	return nil
 }

@@ -300,7 +300,8 @@ export function Feeds({ device }: { device: S["Device"] }) {
               )}
             </dl>
           )}
-          {q.data?.shared && <p className="flex items-center gap-2.5 px-5 pb-3 text-warn"><span className="dot dot-warn" />{t(`chain.feeds.shared.${q.data.shared.level}`, { name: q.data.shared.name })}</p>}
+          {/* With a dead power supply its other cables go elsewhere, and give nothing: the words say so. */}
+          {q.data?.shared && <p className="flex items-center gap-2.5 px-5 pb-3 text-warn"><span className="dot dot-warn" />{t(`chain.feeds.${cords.some((c) => c.supply_out) ? "left" : "shared"}.${q.data.shared.level}`, { name: q.data.shared.name })}</p>}
           {cords.length > 0 ? (
             <div className="overflow-x-auto border-t border-line">
               <table className="table">
@@ -315,7 +316,11 @@ export function Feeds({ device }: { device: S["Device"] }) {
                 <tbody>
                   {cords.map((c) => (
                     <tr key={c.cable_id}>
-                      <td className="mono">{c.port}</td>
+                      <td>
+                        <span className="mono">{c.port}</span>
+                        {/* The port of a dead power supply: its cable gives the device nothing. */}
+                        {c.supply_out && <span className="flex items-center gap-2 text-xs text-warn"><span className="dot dot-warn" />{t("chain.supply_out", { name: c.supply_out })}</span>}
+                      </td>
                       <td>
                         {c.pdu ? (
                           <span className="flex items-baseline gap-2">

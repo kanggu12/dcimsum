@@ -161,6 +161,10 @@ func whatIfPowerFails(ctx context.Context, c *call, in *whatIfInput) (any, error
 		out := make([]map[string]any, len(list))
 		for i, d := range list {
 			out[i] = map[string]any{"device": d.Name, "kind": d.Kind, "rack": d.RackName, "power_w": rounded(d.PowerW), "cords": d.Cords, "cords_left": d.Left}
+			// A power supply that gives nothing is why a device with a cable elsewhere goes dark.
+			if len(d.SuppliesOut) > 0 {
+				out[i]["power_supplies_out"] = d.SuppliesOut
+			}
 		}
 		return out
 	}
@@ -247,6 +251,9 @@ func getPowerFeeds(ctx context.Context, c *call, in *getPowerFeedsInput) (any, e
 	for i, k := range v.Cords {
 		cords[i] = map[string]any{"port": k.Port, "pdu": name(k.PDU), "outlet": k.Outlet, "circuit": name(k.Circuit), "panel": name(k.Panel),
 			"source": name(k.Source), "side": k.Side}
+		if k.SupplyOut != "" {
+			cords[i]["power_supply_out"] = k.SupplyOut
+		}
 	}
 	out := map[string]any{"device": d.Name, "cords": cords}
 	if v.Shared != nil {

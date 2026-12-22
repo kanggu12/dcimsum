@@ -3815,7 +3815,7 @@
           },
           "shared": {
             "$ref": "#/components/schemas/PowerRef",
-            "description": "The part that all its cords come through, when there is one: what takes all of its power with it."
+            "description": "The part that all its cords that give it power come through, when there is one: what takes all of its power with it."
           }
         },
         "required": [
@@ -12167,6 +12167,10 @@
           },
           "source": {
             "$ref": "#/components/schemas/PowerRef"
+          },
+          "supply_out": {
+            "description": "The power supply at the port, when it has a fault and takes in no power: the cable gives the device none.",
+            "type": "string"
           }
         },
         "required": [
@@ -12195,7 +12199,7 @@
             "type": "string"
           },
           "left": {
-            "description": "How many of them still have power.",
+            "description": "How many of them still give it power.",
             "format": "int64",
             "type": "integer"
           },
@@ -12226,6 +12230,13 @@
               "integer",
               "null"
             ]
+          },
+          "supplies_out": {
+            "description": "Its power supplies that have a fault and take in no power, by the names its BMC gives them. Their cables give it none.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -12236,7 +12247,8 @@
           "room_id",
           "power_w",
           "cords",
-          "left"
+          "left",
+          "supplies_out"
         ],
         "type": "object"
       },
