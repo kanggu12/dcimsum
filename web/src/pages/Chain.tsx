@@ -323,17 +323,18 @@ function Folded({ of: h }: { of: Hidden }) {
   const { t } = useT();
   const held = (["panel", "circuit", "pdu"] as const).filter((l) => h[l] > 0).map((l) => t(`chain.${l}s`, { n: h[l] }));
   return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+    // On a phone the words wrap: on one line they pushed the row's last button off the side.
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5 max-sm:whitespace-normal">
       <span className="text-ink-3">{held.join(", ")}</span>
       {h.over > 0 && (
-        <span className="inline-flex items-center gap-2 text-bad">
-          <span className="dot dot-bad" />
+        <span className="inline-flex items-baseline gap-2 text-bad">
+          <span className="dot dot-bad flex-none translate-y-[-1px]" />
           {t("chain.trouble.over", { n: h.over })}
         </span>
       )}
       {h.would > 0 && (
-        <span className="inline-flex items-center gap-2 text-warn">
-          <span className="dot dot-warn" />
+        <span className="inline-flex items-baseline gap-2 text-warn">
+          <span className="dot dot-warn flex-none translate-y-[-1px]" />
           {t("chain.trouble.would", { n: h.would })}
         </span>
       )}
@@ -391,9 +392,10 @@ function Line({
   const indent = (extra: number, extraSm = extra) => ({ "--in": `${depth * 20 + extra}px`, "--in-sm": `${depth * 12 + extraSm}px` }) as CSSProperties;
   // A load summed from only some of its devices says so in words, which a phone cannot hover for.
   const partly = !n.measured && n.read < n.devices ? t("chain.read.part", { read: n.read, n: n.devices }) : n.known || !n.devices ? "" : t("chain.racks.unread");
-  // Past the sign for folding (24 px), the dot's slot (16 px) and the level's word (64 px, 52 on a
-  // phone): where the name is.
-  const toName = indent((folds ? 24 : 0) + 80, (folds ? 24 : 0) + 68);
+  // Past the sign for folding (24 px), the dot's slot (16 px) and the level's word (64 px): where the
+  // name is. On a phone the word is narrower, and in a tree that folds the three stand closer, or its
+  // last button went past the side.
+  const toName = indent(folds ? 104 : 80, folds ? 80 : 68);
   // The row folds as its sign does, but for the links and buttons in it.
   const press = foldable ? (e: MouseEvent) => !(e.target as Element).closest("a, button") && onFold() : undefined;
   const where = n.level === "panel" ? roomName(n.room_id) : n.level === "pdu" && n.rack_id ? <Link to={`/racks/${n.rack_id}`} className="mono hover:underline">{n.rack_name}</Link> : null;
@@ -403,7 +405,7 @@ function Line({
       <td className={n.ups || hidden ? "py-1.5 max-md:py-2" : "max-md:py-2"}>
         {/* 20 px a level: as far as a level's word is wide in the narrowest language; 12 on a phone,
             where the deepest level left the table wider than the window. */}
-        <span className="flex min-w-0 items-baseline gap-2 pl-[var(--in)] max-sm:pl-[var(--in-sm)]" style={indent(0)}>
+        <span className={`flex min-w-0 items-baseline gap-2 pl-[var(--in)] max-sm:pl-[var(--in-sm)] ${folds ? "max-sm:gap-1" : ""}`} style={indent(0)}>
           {folds &&
             (foldable ? (
               <button className="-my-1 grid h-6 w-4 flex-none place-items-center self-center rounded-xs text-ink-3 hover:text-ink" onClick={onFold} aria-expanded={!hidden} aria-label={t("chain.fold_of", { name: n.name })}>
