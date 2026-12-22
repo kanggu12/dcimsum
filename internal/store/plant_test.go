@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"testing"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -218,5 +219,40 @@ func TestFloorUnitIsOfItsRoom(t *testing.T) {
 	}
 	if q, err := s.ListQuietTimes(ctx, s.Read(), QuietFilter{DeviceID: crah}); err != nil || len(q) != 1 {
 		t.Errorf("the quiet times that cover the unit: %+v %v", q, err)
+	}
+}
+
+// Drawing a device on a plan gives it no credential: a rule for the room is for what stands in its
+// racks. An operator draws, and nothing would have an admin look at where the secret then goes.
+func TestDrawnUnitGetsNoCredential(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	unit := plantUnit(t, s, "crah-1", "cooling")
+	write(t, s, func(tx *sql.Tx) error {
+		cred, err := s.CreateCredential(ctx, tx, &model.CredentialInput{Name: "Hall", Kind: "ssh_password", Username: "root", Sudo: "none"})
+		if err != nil {
+			return err
+		}
+		_, err = s.CreateCredentialRule(ctx, tx, &model.CredentialRuleInput{Purpose: "ssh", CredentialID: cred, Match: "room", Value: strconv.FormatInt(room, 10), Priority: 10})
+		return err
+	})
+	gets := func() int {
+		t.Helper()
+		m, err := s.ResolveCredentials(ctx, s.Read(), unit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(m)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := s.CreateRoomObject(WithWriter(ctx, Writer{Name: "olive"}), tx, &model.RoomObjectInput{RoomID: room, Kind: "cooling", Label: "CRAH 1", YMM: 1800, WMM: 900, DMM: 1800, TextSize: "normal", DeviceID: &unit})
+		return err
+	})
+	if d, err := s.GetDevice(ctx, s.Read(), unit); err != nil || d.RoomID == nil {
+		t.Fatalf("it is not of the room: %+v, %v", d, err)
+	}
+	if n := gets(); n != 0 {
+		t.Errorf("it gets %d credentials for being drawn", n)
 	}
 }

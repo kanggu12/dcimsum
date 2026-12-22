@@ -92,7 +92,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 	beat := map[int64]int64{}
 	// Only what a rule looks at is read: whole devices took a second for 20,000 of them, at every
 	// letter typed into the form.
-	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.role_id, r.room_id, d.tags, d.host_ip, d.bmc_address, d.snmp_address, d.snmp_enabled
+	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.role_id, d.rack_id, r.room_id, d.tags, d.host_ip, d.bmc_address, d.snmp_address, d.snmp_enabled
 		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id`)
 	if err != nil {
 		return nil, err
@@ -100,7 +100,7 @@ func (s *Store) PreviewRule(ctx context.Context, q querier, in RuleTry, limit in
 	defer rows.Close()
 	for rows.Next() {
 		var d model.Device
-		if err := rows.Scan(&d.ID, &d.Name, &d.RoleID, &d.RoomID, &d.Tags, &d.HostIP, &d.BMCAddress, &d.SNMPAddress, &d.SNMPEnabled); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.RoleID, &d.RackID, &d.RoomID, &d.Tags, &d.HostIP, &d.BMCAddress, &d.SNMPAddress, &d.SNMPEnabled); err != nil {
 			return nil, err
 		}
 		if !RuleMatches(rule, &d) {

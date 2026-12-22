@@ -331,7 +331,10 @@ func RuleMatches(r model.CredentialRuleInput, d *model.Device) bool {
 	case "role":
 		return d.RoleID != nil && strconv.FormatInt(*d.RoleID, 10) == r.Value
 	case "room":
-		return d.RoomID != nil && strconv.FormatInt(*d.RoomID, 10) == r.Value
+		// The room of its rack alone. That of a unit on the floor is the plan's it is drawn on, and
+		// whoever may draw could so have the room's credential sent to it, with no admin asked: only
+		// a write of the device or its rack is looked at for that (noteCredentials).
+		return d.RackID != nil && d.RoomID != nil && strconv.FormatInt(*d.RoomID, 10) == r.Value
 	case "tag":
 		for _, t := range d.Tags {
 			if strings.EqualFold(t, r.Value) {
