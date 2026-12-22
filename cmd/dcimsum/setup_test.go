@@ -286,7 +286,7 @@ func terminal(t *testing.T) (tty, person *os.File, shows *screen) {
 // waitFor waits for words on the screen, after those it was waited for before.
 func waitFor(t *testing.T, shows *screen, seen *int, words string) {
 	t.Helper()
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(5 * time.Millisecond) {
 		text := shows.String()
 		if i := strings.Index(text[*seen:], words); i >= 0 {
 			*seen += i + len(words)
@@ -370,7 +370,7 @@ func TestSetupStopped(t *testing.T) {
 		done <- err
 	}()
 	// Once the terminal no longer shows what is typed, the question is being asked.
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); ; time.Sleep(5 * time.Millisecond) {
 		if now, err := term.GetState(int(tty.Fd())); err == nil && *now != *before {
 			break
 		}

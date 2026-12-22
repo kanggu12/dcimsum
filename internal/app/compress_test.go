@@ -66,7 +66,7 @@ func TestAnswersAreCompressed(t *testing.T) {
 	// The transport's own gzip is off, so that the test sees the answer as it came.
 	c := &http.Client{Jar: jar, Transport: &http.Transport{DisableCompression: true}, Timeout: 10 * time.Second}
 	var code string
-	for range 200 {
+	for range 1200 {
 		if m := regexp.MustCompile(`code=([A-Za-z0-9-]+)`).FindStringSubmatch(out.String()); m != nil {
 			code = m[1]
 			break

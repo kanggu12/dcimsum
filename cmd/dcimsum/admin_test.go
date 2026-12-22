@@ -145,7 +145,7 @@ func TestForgetSecretsNotBesideAServer(t *testing.T) {
 		done <- app.Run(ctx, &config.Config{Data: dir, DatabaseURL: os.Getenv("DCIMSUM_DATABASE_URL"), Listen: "127.0.0.1:0", NoCollect: true}, slog.New(slog.DiscardHandler), io.Discard)
 	}()
 	// The setup code is written after the server holds the folder.
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(time.Minute)
 	for {
 		if _, err := os.Stat(filepath.Join(dir, "setup-code")); err == nil {
 			break

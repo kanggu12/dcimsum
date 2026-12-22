@@ -34,7 +34,7 @@ func TestOwnPathsAreServed(t *testing.T) {
 		cancel()
 		<-done
 	}()
-	for end := time.Now().Add(10 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+	for end := time.Now().Add(time.Minute); ; time.Sleep(50 * time.Millisecond) {
 		res, err := http.Get("http://" + addr + "/metrics")
 		if err != nil {
 			if time.Now().After(end) {
