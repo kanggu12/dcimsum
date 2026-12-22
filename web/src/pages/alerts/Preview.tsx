@@ -40,7 +40,7 @@ export function Preview({ f, id }: { f: Form; id?: number }) {
     <div className="flex flex-col gap-6" aria-live="polite">
       <section>
         <h2 className="mb-3">{t("alerts.would.title", { n: DAYS })}</h2>
-        <p className={`text-ink-2 ${q.isPlaceholderData ? "opacity-60" : ""}`}>{!isWhole(f) ? t("alerts.would.pick") : p ? (p.total ? t("alerts.would", { n: p.total, m: p.messages }) : t("alerts.would.none")) : q.isError ? t("alerts.would.failed") : t("loading")}</p>
+        <p className={`text-ink-2 ${q.isPlaceholderData ? "opacity-60" : ""}`}>{!isWhole(f) ? t("alerts.would.pick") : p ? (p.total ? t(p.messages === 1 ? "alerts.would.one" : "alerts.would", { n: p.total, m: p.messages }) : t("alerts.would.none")) : q.isError ? t("alerts.would.failed") : t("loading")}</p>
         {shown.length > 0 && (
           <ul className={`mt-3 border-t border-line-soft ${q.isPlaceholderData ? "opacity-60" : ""}`}>
             {shown.map((i) => (

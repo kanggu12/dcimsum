@@ -110,6 +110,9 @@ var detailWords = map[string]map[string]string{
 		"system.status":         "rejected by the server",
 		"system.recipient":      "recipient refused",
 		"system.secret":         "stored secret not readable",
+		// Of a store that answers: what is wrong is in it.
+		"secret_store.error.not_configured": "path or field missing",
+		"secret_store.error.permission":     "no permission to read a path",
 		"system.secret_store":   "secret store not readable",
 	},
 	"ko": {
@@ -148,6 +151,8 @@ var detailWords = map[string]map[string]string{
 		"system.status":         "서버가 요청을 거부함",
 		"system.recipient":      "받는 주소 거부",
 		"system.secret":         "저장된 비밀을 읽을 수 없음",
+		"secret_store.error.not_configured": "경로나 필드 없음",
+		"secret_store.error.permission":     "경로 읽기 권한 없음",
 		"system.secret_store":   "비밀 저장소 읽기 실패",
 	},
 }
@@ -337,6 +342,9 @@ func faultDetail(lang string, i *model.Issue) string {
 		return strings.Join(out, ", ")
 	}
 	if slices.Contains(systemKinds, i.Code) {
+		if v := of(i.Code + "." + i.Detail); v != "" {
+			return v
+		}
 		if v := of("system." + i.Detail); v != "" {
 			return v
 		}

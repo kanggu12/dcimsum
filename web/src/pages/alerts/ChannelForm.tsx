@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Send, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
-import { useProblemText } from "../../components/Bits";
+import { ServerWords, useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
@@ -26,7 +26,7 @@ const signs = [0, 1, 5, 15, 60, 1440];
 const withOwn = (list: number[], own: number) => [...new Set([...list, own])].sort((a, b) => a - b);
 
 // usePlaces is what the conditions choose from, and the names of what they name.
-function usePlaces() {
+export function usePlaces() {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items;
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }).data?.items;
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items;
@@ -81,6 +81,8 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
   const problem = useProblemText();
   const { names, places } = usePlaces();
   const channels = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")) }).data?.items ?? [];
+  // Those that pass on to this one, and to nobody once it is gone.
+  const passing = channel ? channels.filter((c) => c.pass_to === channel.id).map((c) => c.name) : [];
   const start = useMemo(() => shape(channel, locale), [channel, locale]);
   const [f, setF] = useState<Form>(start);
   const [deleting, setDeleting] = useState(false);
@@ -145,6 +147,15 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
         </>
       }
     >
+      {channel?.last_error && (
+        <div className="mb-5 flex items-start gap-2.5 border-b border-line pb-5">
+          <span className="dot dot-bad mt-1.5" />
+          <div className="min-w-0">
+            <p>{t("alerts.last_failed", { why: whyText(t, { error: channel.last_error }) })}</p>
+            {channel.last_detail && <ServerWords text={channel.last_detail} />}
+          </div>
+        </div>
+      )}
       {/* As high as the sheet, so that the line between the two does not end halfway down a tall window. */}
       <div className="grid gap-x-8 gap-y-5 min-[1000px]:min-h-full min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <div className="min-w-0">
@@ -281,7 +292,12 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
       {deleting && channel && (
         <Confirm
           title={t("alerts.delete.title", { name: channel.name })}
-          body={t("alerts.delete.body")}
+          body={
+            <>
+              {t("alerts.delete.body")}
+              {passing.length > 0 && <span className="mt-2 block text-ink">{t("alerts.delete.passing", { names: passing.join(", ") })}</span>}
+            </>
+          }
           action={t("action.delete")}
           name={channel.name}
           onClose={() => setDeleting(false)}

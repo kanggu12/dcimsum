@@ -266,7 +266,8 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 	}{
 		{health.ClusterUnreachable, "SELECT name, error FROM clusters WHERE enabled = 1 AND error <> '' AND ifnull(answered_at, created_at) < ?", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.NetBoxFailed, "SELECT name, CASE WHEN error = '' THEN outcome ELSE error END FROM netboxes WHERE outcome IN ('failed', 'refused')", nil},
-		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND ifnull(answered_at, updated_at) < ?", []any{now - model.Millis(silentFor.Milliseconds())}},
+		// One that answers and has not what is asked for will not have it in a moment either.
+		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND (answered_at >= asked_at OR ifnull(answered_at, updated_at) < ?)", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.AlertFailed, "SELECT c.name, " + lastSendError + " FROM alert_channels c WHERE " + channelFailing, []any{now - model.Millis(silentFor.Milliseconds())}},
 	} {
 		rows, err := q.QueryContext(ctx, c.query, c.args...)

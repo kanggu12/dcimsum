@@ -23,12 +23,13 @@ var credentialQuery = selectFrom[model.Credential]("credentials")
 
 // fillCredentials says for each credential whether it has a secret and how much names it.
 func fillCredentials(ctx context.Context, q querier, creds []model.Credential) error {
-	used, err := countBy(ctx, q, `SELECT credential_id, count(*) FROM (
-		SELECT credential_id FROM device_credentials UNION ALL
-		SELECT credential_id FROM credential_rules UNION ALL
-		SELECT credential_id FROM access_path_hops) used GROUP BY credential_id`)
-	if err != nil {
-		return err
+	// By the devices, the rules and the paths that name it.
+	var used [3]map[int64]int64
+	for i, table := range []string{"device_credentials", "credential_rules", "access_path_hops"} {
+		var err error
+		if used[i], err = countBy(ctx, q, "SELECT credential_id, count(*) FROM "+table+" WHERE credential_id IS NOT NULL GROUP BY credential_id"); err != nil {
+			return err
+		}
 	}
 	secret, err := countBy(ctx, q, "SELECT id, length(secret) FROM credentials")
 	if err != nil {
@@ -54,7 +55,9 @@ func fillCredentials(ctx context.Context, q querier, creds []model.Credential) e
 		}
 	}
 	for i := range creds {
-		creds[i].UsedBy = used[creds[i].ID]
+		id := creds[i].ID
+		creds[i].UsedByRules, creds[i].UsedByPaths = used[1][id], used[2][id]
+		creds[i].UsedBy = used[0][id] + used[1][id] + used[2][id]
 		creds[i].HasSecret = secret[creds[i].ID] > 0 || creds[i].StoreID != nil
 		if creds[i].StoreID != nil {
 			creds[i].StoreName = stores[*creds[i].StoreID]

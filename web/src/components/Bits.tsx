@@ -1,7 +1,7 @@
 // Small parts shared by the pages: status lights, the page head, the pager, error notes.
 import { Logo } from "./Logo";
 import { ChevronLeft, ChevronRight, Power } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
@@ -83,6 +83,16 @@ export function Pager({ offset, limit, total, onChange }: { offset: number; limi
       </div>
     </div>
   );
+}
+
+// useInSight is the ref of an answer that comes under what asked for it, which may be past the edge of what scrolls:
+// it is brought into sight once, when it comes.
+export function useInSight<T extends HTMLElement>(answer: unknown) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    if (answer) ref.current?.scrollIntoView({ block: "nearest" });
+  }, [answer]);
+  return ref;
 }
 
 // problemText is what to tell a person about an error: the page's own words for its code,

@@ -152,6 +152,7 @@ function Pick({ range, onPick, children }: { range: Range; onPick: (r: Range) =>
   const read = (s: string) => readTime(s, tz, new Date(0));
   const [start, end] = [read(a), read(b)];
   const good = !!start && !!end && start < end && start.getTime() < Date.now();
+  const error = good ? "" : !start || !end ? t("range.error.time") : start >= end ? t("range.error.order") : t("range.error.future");
   const field = (id: string, label: string, value: string, set: (v: string) => void, wrong: boolean) => (
     <label className="grid gap-1" htmlFor={id}>
       <span className="text-ink-3">{label}</span>
@@ -178,6 +179,11 @@ function Pick({ range, onPick, children }: { range: Range; onPick: (r: Range) =>
       >
         {field("range-from", t("range.from"), a, setA, !start || (!!end && start >= end))}
         {field("range-to", t("range.to"), b, setB, !end || (!!start && start >= end))}
+        {tried && error && (
+          <p className="text-bad" role="alert">
+            {error}
+          </p>
+        )}
         <button type="submit" className="btn btn-primary justify-center">
           {t("range.show")}
         </button>

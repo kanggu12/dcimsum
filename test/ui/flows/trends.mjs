@@ -109,10 +109,28 @@ export default async function (t) {
     await page.waitForURL(/from=/);
     const drawn = await waitFor(async () => (await page.locator("#trend-cpu svg path").count()) > 2, 5000);
     await t.check("trends: a day of ten days ago, by its two ends, has its graphs", drawn, page.url());
+    // The same time on the device beside it in the rack, and after a look at another tab.
+    const own = span(page);
+    await page.getByRole("link", { name: "Hardware", exact: true }).click();
+    await page.waitForURL(/\/hardware/);
+    await page.getByRole("link", { name: "Trends", exact: true }).click();
+    await page.waitForURL(/\/trends/);
+    const after = span(page);
+    await page.getByRole("link", { name: /^Device (above|below): / }).first().click();
+    await page.waitForURL((u) => !u.pathname.includes(`/${id("cn050")}/`));
+    const beside = span(page);
+    await t.check("trends: the time goes along to the device beside this one, and stays while another tab is looked at", after?.[0] === own[0] && beside?.[0] === own[0] && beside?.[1] === own[1], `${after} ${beside}`);
+    // One typed the wrong way says why it is none.
+    await page.getByRole("button", { name: / ~ / }).click();
+    await page.getByLabel("From", { exact: true }).fill(wall(Date.now() - 2 * HOUR));
+    await page.getByLabel("To", { exact: true }).fill(wall(Date.now() - 3 * HOUR));
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await t.check("trends: a time that ends before it starts says so", await waitFor(async () => (await page.getByRole("alert").filter({ hasText: "end after it starts" }).count()) === 1, 2000));
+    await page.keyboard.press("Escape");
     await page.getByRole("radio", { name: "24 h" }).click();
     await page.getByRole("radio", { name: "Week before" }).click();
     await page.waitForURL(/vs=week/);
-    const said = page.locator("#trend-cpu").getByText("Week before").first();
+    const said = page.locator("#trend-cpu").getByText("Week before, average").first();
     const held = await waitFor(async () => /\d%/.test(await said.locator("xpath=..").innerText().catch(() => "")), 5000);
     await t.check("trends: the week before stands behind a graph, with its number", held, await said.locator("xpath=..").innerText().catch(() => "none"));
     // Longer than a week it would be the same hours twice, and is not offered.

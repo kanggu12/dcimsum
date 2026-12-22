@@ -10,7 +10,7 @@ import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
-import { ChannelForm, ChannelView } from "./ChannelForm";
+import { ChannelForm, ChannelView, usePlaces } from "./ChannelForm";
 import { tellsText, whyText } from "./words";
 
 // useTest sends a test message and says how it went, as nobody should have to look for it.
@@ -36,6 +36,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
   const test = useTest();
   const arrive = useArrive(!!list.data);
   const items = list.data?.items ?? [];
+  const { names } = usePlaces();
   if (list.error && !list.data) return <ErrorNote error={list.error} retry={() => list.refetch()} />;
   return (
     <>
@@ -69,8 +70,8 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                   <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
                     {c.kind === "email" ? c.mail_to?.join(", ") : c.address_hint}
                   </td>
-                  <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell" title={tellsText(t, c)}>
-                    {tellsText(t, c)}
+                  <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell lg:max-w-[340px] 2xl:max-w-[560px]" title={tellsText(t, c, names, items)}>
+                    {tellsText(t, c, names, items)}
                   </td>
                   <td className="hidden sm:table-cell">
                     {c.last_error ? (

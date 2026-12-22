@@ -538,7 +538,9 @@ func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error
 			s.term, s.back = term, time.Now()
 			s.mu.Unlock()
 			old.Close()
-			s.print(fmt.Appendf(nil, "\r\n\x1b[0m[%s; open again after %s]\r\n", lost, time.Since(since).Round(time.Second)))
+			gone := time.Since(since).Round(time.Second)
+			s.print(fmt.Appendf(nil, "\r\n\x1b[0m[connection lost, open again after %s]\r\n", gone))
+			s.m.log.Info("a console is open again", "device", s.Info().Device, "after", gone, "error", lost)
 			return term, nil
 		}
 		s.m.log.Debug("a console waits for its device", "device", s.Info().Device, "error", err)

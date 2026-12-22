@@ -4,7 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
-import { ServerWords, useProblemText } from "../../components/Bits";
+import { ServerWords, useInSight, useProblemText } from "../../components/Bits";
 import { DevicePicker } from "../../components/DevicePicker";
 import { FormSection } from "../../components/EditSheet";
 import { Field } from "../../components/Fields";
@@ -70,6 +70,7 @@ export function TryOn({ id, body, ready, first }: { id?: number; body: S["Creden
   const key = JSON.stringify(body) + device.id;
   useEffect(() => forget(), [key, forget]);
   const r = run.data;
+  const said = useInSight<HTMLDivElement>(r ?? run.error);
   const refused = run.error instanceof ApiError ? run.error : null;
   return (
     <FormSection title={t("access.try.title")}>
@@ -83,7 +84,8 @@ export function TryOn({ id, body, ready, first }: { id?: number; body: S["Creden
           </div>
         )}
       </Field>
-      <div role="status" className={r || run.error ? "col-span-2" : "hidden"}>
+      {/* The answer comes under the button, where the foot of the sheet may stand. */}
+      <div role="status" className={r || run.error ? "col-span-2" : "hidden"} ref={said}>
         {r && (
           <Verdict
             ok={r.ok}

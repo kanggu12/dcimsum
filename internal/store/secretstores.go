@@ -66,7 +66,7 @@ func (s *Store) UpdateSecretStore(ctx context.Context, tx *sql.Tx, id, version i
 
 // DeleteSecretStore deletes a store that no credential is in.
 func (s *Store) DeleteSecretStore(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	blockers, err := refs(ctx, tx, "credential", "SELECT id, name FROM credentials WHERE store_id = ? ORDER BY name", id)
+	blockers, err := s.CredentialsIn(ctx, tx, id)
 	if err != nil {
 		return err
 	}
@@ -74,6 +74,11 @@ func (s *Store) DeleteSecretStore(ctx context.Context, tx *sql.Tx, id, version i
 		return &InUseError{Detail: "credentials still have their secret in this store", Blockers: blockers}
 	}
 	return deleteRow(ctx, tx, "secret_stores", id, version, func() (any, error) { return s.GetSecretStore(ctx, tx, id) })
+}
+
+// CredentialsIn are the credentials whose secret is in a store, as what keeps it from being deleted.
+func (s *Store) CredentialsIn(ctx context.Context, q querier, id int64) ([]Ref, error) {
+	return refs(ctx, q, "credential", "SELECT id, name FROM credentials WHERE store_id = ? ORDER BY name", id)
 }
 
 // SecretStoreSecret is what signs in to a store, sealed; nil when there is nothing.
@@ -105,9 +110,9 @@ func (s *Store) StoredElsewhere(ctx context.Context, q querier) ([]model.Credent
 	return queryAll[model.Credential](ctx, q, credentialQuery+" WHERE store_id IS NOT NULL ORDER BY store_id, id")
 }
 
-// NoteSecretStore notes how a reading of a store went; changed says whether that is another state than
-// before, which the pages are told.
-func (s *Store) NoteSecretStore(ctx context.Context, tx *sql.Tx, id int64, class, detail string) (changed bool, err error) {
+// NoteSecretStore notes how a reading of a store went; works is whether it answered, also when something of what
+// was asked for is not there. changed says whether that is another state than before, which the pages are told.
+func (s *Store) NoteSecretStore(ctx context.Context, tx *sql.Tx, id int64, class, detail string, works bool) (changed bool, err error) {
 	var was string
 	if err := tx.QueryRowContext(ctx, "SELECT error FROM secret_stores WHERE id = ?", id).Scan(&was); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -116,8 +121,8 @@ func (s *Store) NoteSecretStore(ctx context.Context, tx *sql.Tx, id int64, class
 		return false, err
 	}
 	now := model.Now()
-	if class == "" {
-		_, err = tx.ExecContext(ctx, "UPDATE secret_stores SET asked_at = ?, answered_at = ?, error = '', detail = '' WHERE id = ?", now, now, id)
+	if works {
+		_, err = tx.ExecContext(ctx, "UPDATE secret_stores SET asked_at = ?, answered_at = ?, error = ?, detail = ? WHERE id = ?", now, now, class, detail, id)
 	} else {
 		_, err = tx.ExecContext(ctx, "UPDATE secret_stores SET asked_at = ?, error = ?, detail = ? WHERE id = ?", now, class, detail, id)
 	}

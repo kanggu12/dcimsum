@@ -4,7 +4,7 @@
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, RefreshCw, Tag, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
@@ -28,6 +28,7 @@ import { comparePath } from "../lib/compare";
 import { tabOf } from "../lib/health";
 import { idOf, notThere } from "../lib/route";
 import { hasWay, isPassive, lastTry, ways } from "../lib/ways";
+import { timeIn } from "../lib/range";
 import { useGone, useSeen } from "../lib/recent";
 import { BmcTab, HardwareTab, SoftwareTab } from "./device/FactTabs";
 import { HistoryTab } from "./device/HistoryTab";
@@ -72,6 +73,9 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const [editing, setEditing] = useState(false);
   // A link to put something of its record right opens the form; once, as going back is not to.
   const [query, setQuery] = useSearchParams();
+  // The time chosen in the graphs goes along to the device beside this one, and is there again after another tab.
+  const chosen = useRef("");
+  if (tab === "trends") chosen.current = timeIn(query);
   const asked = operator && query.get("edit") === "1";
   useEffect(() => {
     if (!asked) return;
@@ -210,7 +214,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
             <span className="flex min-w-0 items-center gap-3">
               <HealthDot state={d.health} />
               <span className="truncate">{d.name}</span>
-              <Beside device={d} tab={tab} />
+              <Beside device={d} tab={tab} time={chosen.current} />
             </span>
           }
           facts={
@@ -337,7 +341,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
           .map((x) => (
             <NavLink
               key={x}
-              to={x === "overview" ? `/devices/${id}` : `/devices/${id}/${x}`}
+              to={x === "overview" ? `/devices/${id}` : `/devices/${id}/${x}${x === "trends" ? chosen.current : ""}`}
               end
               className={({ isActive }) =>
                 // On a phone a tab not shown draws the line of its row, at the foot of its own edge.
@@ -408,7 +412,7 @@ function PowerWord({ glance: o }: { glance: S["Glance"] }) {
 
 // Beside steps to the devices mounted over and under this one, keeping the tab: to look at the
 // same thing on each machine of a rack.
-function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
+function Beside({ device: d, tab, time }: { device: S["Device"]; tab: Tab; time: string }) {
   const { t } = useT();
   const mates = useMates(d);
   if (d.rack_id == null || d.position_u == null) return null;
@@ -417,7 +421,7 @@ function Beside({ device: d, tab }: { device: S["Device"]; tab: Tab }) {
     const Icon = way === "above" ? ChevronUp : ChevronDown;
     const words = to ? t(`detail.${way}`, { name: to.name }) : t(`detail.${way}.none`);
     return to ? (
-      <Link to={`/devices/${to.id}${tab === "overview" ? "" : `/${tab}`}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
+      <Link to={`/devices/${to.id}${tab === "overview" ? "" : `/${tab}`}${tab === "trends" ? time : ""}`} className="btn btn-sm btn-icon" aria-label={words} title={words}>
         <Icon size={14} />
       </Link>
     ) : (

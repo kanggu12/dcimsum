@@ -5,7 +5,7 @@ import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
-import { Empty, entityHref, ErrorNote, ServerWords, useProblemText } from "../../components/Bits";
+import { Empty, entityHref, ErrorNote, ServerWords, useInSight, useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -243,6 +243,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
     !!store?.has_secret && store.url === f.url.trim() && (store.ca ?? "").trim() === f.ca.trim() && (store.namespace ?? "") === f.namespace.trim() && store.auth === f.auth && (store.auth_mount ?? "") === f.auth_mount.trim() && (store.role_id ?? "") === f.role_id.trim();
   const ready = !!f.name.trim() && !!f.url.trim() && (f.secret !== "" || same) && (!role || !!f.role_id.trim());
   const r = test.data;
+  const said = useInSight<HTMLDivElement>(r ?? test.error);
   return (
     <EditSheet
       title={store ? store.name : t("access.add.stores")}
@@ -296,7 +297,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
         <Field label={t("device.description")} optional className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={2} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} />}
         </Field>
-        <div role="status" className={r || (test.error && !refused?.problem.fields?.length) ? "col-span-2 border-t border-line pt-4" : "hidden"} ref={(el) => void (r && el?.scrollIntoView({ block: "nearest" }))}>
+        <div role="status" className={r || (test.error && !refused?.problem.fields?.length) ? "col-span-2 border-t border-line pt-4" : "hidden"} ref={said}>
           {r?.ok && (
             <p className="flex items-start gap-2.5">
               <span className="dot dot-ok mt-1.5" />

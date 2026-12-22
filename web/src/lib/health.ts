@@ -242,9 +242,9 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       break;
     default:
       if (systemKinds.has(i.code)) {
-        const k = `issue.system.${i.detail}`;
-        const v = t(k);
-        text = v === k ? i.detail : v;
+        // By words of its own where it has some, then by those of any system.
+        const v = [`issue.${i.code}.${i.detail}`, `issue.system.${i.detail}`].map((k) => (t(k) === k ? "" : t(k))).find(Boolean);
+        text = v ?? i.detail;
         // A reading says its limit with it: 32.1 °C alone does not tell what was wrong with it.
       } else text = value && limit ? say("limit", { value, limit }) : value || i.detail;
   }

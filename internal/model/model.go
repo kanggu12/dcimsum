@@ -673,8 +673,11 @@ type Credential struct {
 	Old bool `db:"-" json:"old" doc:"Whether the secret was not changed for longer than the setting health.secret_days says."`
 	// HasSecret says whether a secret is stored; the secret itself is never sent.
 	HasSecret bool `db:"-" json:"has_secret" doc:"Whether there is a secret: one that is stored here, or a place in a store."`
-	// UsedBy counts the devices, rules and access paths that name it.
-	UsedBy int64 `db:"-" json:"used_by"`
+	// UsedBy counts the devices, rules and access paths that name it. The devices that get it by a rule are not
+	// in it.
+	UsedBy      int64 `db:"-" json:"used_by" doc:"How many devices, rules and access paths name it. Those that get it by a rule are not counted."`
+	UsedByRules int64 `db:"-" json:"used_by_rules" doc:"How many of these are rules."`
+	UsedByPaths int64 `db:"-" json:"used_by_paths" doc:"How many of them are access paths."`
 }
 
 // CredentialRuleInput gives a credential to every device it matches.

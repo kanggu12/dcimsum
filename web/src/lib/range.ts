@@ -43,6 +43,13 @@ export function writeRange(p: URLSearchParams, r: Range, usual: Preset | "" = "2
   return n;
 }
 
+// timeIn is the time in an address, to go on with in another one: "?from=…&to=…", empty where there is none.
+export function timeIn(p: URLSearchParams): string {
+  const n = new URLSearchParams();
+  for (const k of ["h", "from", "to", "vs"]) if (p.has(k)) n.set(k, p.get(k)!);
+  return n.size ? `?${n}` : "";
+}
+
 // ends are the two ends of a range.
 export const ends = (r: Range, now = Date.now()): [number, number] => (isOwn(r) ? [r.from, r.to] : [now - Number(r.hours) * HOUR, now]);
 

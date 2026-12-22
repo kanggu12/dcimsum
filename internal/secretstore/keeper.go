@@ -520,10 +520,10 @@ func (k *Keeper) refreshStore(ctx context.Context, st *model.SecretStore, creds 
 			}
 		}
 	}
-	class, detail := "", ""
+	class, detail, works := "", "", true
 	if first != nil {
 		class, detail = collect.ClassOf(first), detailOf(first)
-		if len(wrong) > 0 && !silent(first) && class != collect.AuthFailed {
+		if works = len(wrong) > 0 && !silent(first) && class != collect.AuthFailed; works {
 			// The store works, and these are what is wrong.
 			if n := len(wrong); n > 5 {
 				wrong = append(wrong[:5], fmt.Sprintf("and %d more", n-5))
@@ -533,7 +533,7 @@ func (k *Keeper) refreshStore(ctx context.Context, st *model.SecretStore, creds 
 	}
 	other := false
 	if err := k.Store.Write(ctx, func(tx *sql.Tx) (err error) {
-		if other, err = k.Store.NoteSecretStore(ctx, tx, st.ID, class, detail); err != nil {
+		if other, err = k.Store.NoteSecretStore(ctx, tx, st.ID, class, detail, works); err != nil {
 			return err
 		}
 		for id, at := range changed {

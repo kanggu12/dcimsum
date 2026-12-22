@@ -3,7 +3,7 @@ import type { S } from "../../api/client";
 import { daysText } from "../../lib/days";
 import type { Translate } from "../../lib/facts";
 import { faultName } from "../../lib/health";
-import type { Cond, Form, Hours } from "./form";
+import { shape, type Cond, type Form, type Hours } from "./form";
 
 // whyText is why a message did not arrive: in words, with the answer's number when there was one.
 export function whyText(t: Translate, s: { error: string; status?: number | null }): string {
@@ -57,24 +57,29 @@ export function hoursText(t: Translate, h: Hours): string {
 export const repeatText = (t: Translate, hours: number): string => (hours ? t("alerts.repeat.hours", { n: hours }) : t("alerts.repeat.never"));
 export const aliveText = (t: Translate, min: number): string => (!min ? t("alerts.alive.never") : min >= 1440 ? t("alerts.alive.day") : min >= 60 && min % 60 === 0 ? t("alerts.alive.hours", { n: min / 60 }) : t("alerts.alive.min", { n: min }));
 
-// tellsText is what a channel tells of, in one line of the list. Its rooms are counted where there are no names.
-export function tellsText(t: Translate, c: S["AlertChannel"]): string {
+// tellsText is what a channel tells of, in one line of the list. Its conditions are counted where there are no
+// names for them, and so is the channel it passes on to.
+export function tellsText(t: Translate, c: S["AlertChannel"], names?: Names, channels?: S["AlertChannel"][]): string {
   if (c.passed_only) return t("alerts.what.passed");
   const kinds = (c.codes?.length ?? 0) + (c.groups?.length ?? 0);
   const e = c.except ?? {};
   const o = c.only ?? {};
   const where = [o.rack_ids, o.role_ids, o.tags, o.kinds, o.names, e.room_ids, e.rack_ids, e.role_ids, e.tags, e.kinds, e.names].filter((l) => l?.length).length;
   const groups = (c.groups ?? []).map((g) => t(`issue.group.${g}`));
+  const to = c.pass_to && channels?.find((x) => x.id === c.pass_to)?.name;
   return [
     // "Every issue, 3 kinds" would contradict itself: the kinds say it.
     kinds && c.level !== "critical" ? "" : t(`alerts.rule.${c.level === "critical" ? "critical" : "warning"}`),
     groups.length && groups.length < 3 && !c.codes?.length ? groups.join(", ") : kinds ? t("alerts.rule.codes", { n: kinds }) : "",
     e.codes?.length || e.groups?.length ? t("alerts.rule.but", { n: (e.codes?.length ?? 0) + (e.groups?.length ?? 0) }) : "",
-    c.room_ids?.length ? t("alerts.rule.rooms", { n: c.room_ids.length }) : "",
-    where ? t("alerts.rule.where", { n: where }) : "",
+    names && (where || c.room_ids?.length) ? whereText(t, shape(c, "en").where, names) : "",
+    !names && c.room_ids?.length ? t("alerts.rule.rooms", { n: c.room_ids.length }) : "",
+    !names && where ? t("alerts.rule.where", { n: where }) : "",
     c.hours?.days?.length ? daysText(t, c.hours.days) + (c.hours.from === c.hours.to ? "" : ` ${c.hours.from}~${c.hours.to}`) : "",
     c.hours?.days?.length && c.hours.outside === "critical" ? t("alerts.outside.critical") : "",
     c.after_minutes ? t("alerts.rule.after", { time: afterText(t, c.after_minutes) }) : "",
+    c.repeat_hours ? repeatText(t, c.repeat_hours) : "",
+    to ? t("alerts.pass.to", { time: spanText(t, c.pass_after_minutes ?? 0), name: to }) : "",
   ]
     .filter(Boolean)
     .join(", ");

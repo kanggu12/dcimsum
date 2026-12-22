@@ -105,6 +105,8 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
   // Ctrl held for the next key.
   const [ctrl, setCtrl] = useState(false);
   const [again, setAgain] = useState<"" | "busy" | "failed">("");
+  // The device whose console this window had on, for the way back to it.
+  const [last, setLast] = useState<number | null>(null);
   const [fit, setFit] = useState(true);
   const box = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -143,6 +145,7 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
     const was = shownHere();
     if (was?.id === id) {
       showHere(null);
+      setLast(was.device);
       void reopen(was.device);
     }
   }, [mine.data, found, screen, again, id, reopen]);
@@ -316,8 +319,8 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
           mine.data && (
             <div className="panel p-5">
               <p>{t("screen.gone")}</p>
-              <a className="btn mt-4" href={at("/")}>
-                {t("console.window.home")}
+              <a className={`btn mt-4 ${last ? "btn-primary" : ""}`} href={at(last ? `/devices/${last}` : "/")}>
+                {t(last ? "screen.device" : "console.window.home")}
               </a>
             </div>
           )

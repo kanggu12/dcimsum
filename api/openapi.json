@@ -3788,6 +3788,17 @@
             "type": "string"
           },
           "used_by": {
+            "description": "How many devices, rules and access paths name it. Those that get it by a rule are not counted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used_by_paths": {
+            "description": "How many of them are access paths.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "used_by_rules": {
+            "description": "How many of these are rules.",
             "format": "int64",
             "type": "integer"
           },
@@ -3813,6 +3824,8 @@
           "old",
           "has_secret",
           "used_by",
+          "used_by_rules",
+          "used_by_paths",
           "id",
           "version",
           "created_at",

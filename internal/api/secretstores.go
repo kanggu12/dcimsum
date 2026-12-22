@@ -62,9 +62,13 @@ func (s *Server) registerSecretStores(api huma.API) {
 				return err
 			}
 			if len(v.Refs) > 0 {
-				blockers := make([]store.Ref, len(v.Refs))
-				for i, r := range v.Refs {
-					blockers[i] = store.Ref{Entity: r.Entity, ID: r.ID, Name: r.Name}
+				// The credentials first, as they are what most stores are for.
+				blockers, err := s.store.CredentialsIn(ctx, tx, id)
+				if err != nil {
+					return err
+				}
+				for _, r := range v.Refs {
+					blockers = append(blockers, store.Ref{Entity: r.Entity, ID: r.ID, Name: r.Name})
 				}
 				return &store.InUseError{Detail: "Others have their secret in it.", Blockers: blockers}
 			}

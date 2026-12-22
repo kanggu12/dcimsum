@@ -597,7 +597,7 @@ func TestWaitsForItsDevice(t *testing.T) {
 	close(back)
 	state(t, a, func(s State) bool { return !s.Waiting })
 	second.say.Write([]byte("n1 login: "))
-	if got := read(t, a, "login: "); !strings.Contains(got, "[the BMC stopped answering; open again after ") {
+	if got := read(t, a, "login: "); !strings.Contains(got, "[connection lost, open again after ") {
 		t.Errorf("no line between the two: %q", got)
 	}
 	if in, _ := a.Type([]byte("root\r")); !in || second.typed() != "root\r" || first.typed() != "" {

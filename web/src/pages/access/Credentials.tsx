@@ -42,6 +42,12 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
   const [editing, setEditing] = useState<S["Credential"] | null>(null);
   const admin = can(me, "admin");
   const items = list.data?.items ?? [];
+  // What names it, by kind: a rule may give it to hundreds of devices, which the sheet counts.
+  const usedBy = (c: S["Credential"]) =>
+    ([["rules", c.used_by_rules], ["devices", c.used_by - c.used_by_rules - c.used_by_paths], ["paths", c.used_by_paths]] as const)
+      .filter(([, n]) => n > 0)
+      .map(([k, n]) => t(`access.used.${k}`, { n }))
+      .join(", ");
   // Where each is kept is said only where one is kept elsewhere.
   const elsewhere = items.some((c) => c.store_id);
   // The credentials fade in where the skeleton stood, the first time they come.
@@ -59,13 +65,13 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                 <th className="hidden sm:table-cell">{t("access.col.username")}</th>
                 <th className="hidden lg:table-cell">{t("access.col.sudo")}</th>
                 {elsewhere && <th className="hidden xl:table-cell">{t("access.col.kept")}</th>}
-                <th className="num">{t("access.col.used_by")}</th>
+                <th>{t("access.col.used_by")}</th>
                 <th className="hidden md:table-cell">{t("access.col.last_used")}</th>
                 <th className="hidden md:table-cell">{t("access.col.changed")}</th>
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden lg:table-cell", "num", "hidden md:table-cell", "hidden md:table-cell"]} />}
+              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden lg:table-cell", "", "hidden md:table-cell", "hidden md:table-cell"]} />}
               {items.map((c) => (
                 <tr
                   key={c.id}
@@ -97,7 +103,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                       )}
                     </td>
                   )}
-                  <td className="num mono">{c.used_by || <span className="text-ink-3">0</span>}</td>
+                  <td className="text-ink-2">{usedBy(c) || <span className="text-ink-3">{t("access.used.none")}</span>}</td>
                   <td className="hidden text-ink-2 md:table-cell">{c.last_used_at ? ago(ctx, c.last_used_at) : <span className="text-ink-3">{t("access.never_used")}</span>}</td>
                   <td className={`hidden md:table-cell ${c.old ? "text-warn" : "text-ink-2"}`}>{c.secret_at ? ago(ctx, c.secret_at) : ""}</td>
                 </tr>
