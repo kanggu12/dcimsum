@@ -133,6 +133,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+// Plan is the step of a work order that a new device goes into.
+export type Plan = {
+  title: string;
+  subtitle?: string;
+  // version is that of the step being changed; without it the step is a new one.
+  version?: number;
+  save: (body: In, version: number) => Promise<void>;
+  // from is the device in the newer version of the step that came with a conflict: the server sends
+  // the step, whose device is one part of it.
+  from?: (current: unknown) => In | undefined;
+  // there is what the other steps bring to a rack, and what they take out of it: the place found is
+  // free of the first, and the second is not in the way.
+  there?: (rack: number) => { comes: (Mount & { name: string })[]; goes: Set<number> };
+};
+
 // initial fills in some fields of a new device, like the rack and unit picked on a rack's
 // elevation; it is not used when editing a device.
 export function DeviceForm({
@@ -153,7 +168,7 @@ export function DeviceForm({
   onSaved?: (id: number) => void;
   // plan takes the new device into a step of a work order, under its title, instead of adding
   // it now: the step adds it when it is marked done. Its refusal names the fields as this form does.
-  plan?: { title: string; subtitle?: string; save: (body: In) => Promise<void> };
+  plan?: Plan;
   // one is a device added for one thing, such as a device a check of its rack found: onSaved
   // takes it there, so no next one is offered after it.
   one?: boolean;
@@ -171,7 +186,7 @@ export function DeviceForm({
   const [conflict, setConflict] = useState(false);
   // The version the change is made from; "keep my changes" after a conflict moves it to the
   // newest one, so the next save replaces that.
-  const [base, setBase] = useState(device?.version ?? 0);
+  const [base, setBase] = useState(device?.version ?? plan?.version ?? 0);
   // What the person's changes are counted from: the start, and after "keep my changes" the
   // version they were put on. Only those changes go over a newer version (lib/merge.ts).
   const [origin, setOrigin] = useState<In>(start);
@@ -214,9 +229,12 @@ export function DeviceForm({
     queryFn: () => call(api.GET("/devices", { params: { query: { rack: f.rack_id!, limit: 5000, sort: "name" } } })),
     enabled: !!f.rack_id,
   });
-  const inRack = (there.data?.items ?? []).filter((d) => d.id !== device?.id);
+  const planned = f.rack_id ? plan?.there?.(f.rack_id) : undefined;
+  const inRack = (there.data?.items ?? []).filter((d) => d.id !== device?.id && !planned?.goes.has(d.id));
+  // With what the plan brings there, which is in the way as what stands there is.
+  const takes: (Mount & { name: string })[] = [...inRack, ...(planned?.comes ?? [])];
   const mount: Mount = { id: 0, position_u: f.position_u, height_u: f.height_u ?? 1, face: f.face, full_depth: f.full_depth, bays: f.bays, bay: f.bay };
-  const next = rack && there.data && !standing ? (freePlace(rack.height_u, inRack, mount, from) ?? freePlace(rack.height_u, inRack, mount)) : null;
+  const next = rack && there.data && !standing ? (freePlace(rack.height_u, takes, mount, from) ?? freePlace(rack.height_u, takes, mount)) : null;
   const seek = found && !standing && !!rack && !!there.data;
   // Until the rack is known the place is still to be found: saved before that, the device was in
   // the rack and in none of its units, and nothing said so.
@@ -228,7 +246,7 @@ export function DeviceForm({
     // Also when the form is made new for the next device: what fits is the same then, and the place
     // it was found before that is not in the new form.
   }, [seek, next?.position_u, next?.bay, f.position_u, f.bay]);
-  const way = rack && there.data && f.position_u ? inWay(inRack, mount) : [];
+  const way = rack && there.data && f.position_u ? inWay(takes, mount) : [];
   const tooHigh = !!rack && !!f.position_u && mount.height_u > 0 && f.position_u + mount.height_u - 1 > rack.height_u;
   // Where the device stands now may overlap another on purpose: nothing is said until it moves.
   const moved = !device || device.rack_id !== f.rack_id || device.position_u !== f.position_u || device.height_u !== f.height_u || device.face !== f.face || device.bay !== f.bay || device.bays !== f.bays || device.full_depth !== f.full_depth;
@@ -256,7 +274,7 @@ export function DeviceForm({
         id = device.id;
         toast(t("device.saved"));
       } else if (plan) {
-        await plan.save(body);
+        await plan.save(body, from);
         id = 0;
       } else {
         const d = await call(api.POST("/devices", { params: { query: { force } }, body }));
@@ -332,13 +350,13 @@ export function DeviceForm({
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          {!device && !plan && !one && (
+          {!device && !one && plan?.version === undefined && (
             <button className="btn" disabled={busy || seeking || !f.name.trim()} onClick={() => save(base, f, true)}>
               {t("device.save_another")}
             </button>
           )}
           <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim()} onClick={() => save()}>
-            {busy ? t("action.saving") : device ? t("action.save") : plan ? t("work.step.plan") : t("action.create")}
+            {busy ? t("action.saving") : device || plan?.version !== undefined ? t("action.save") : plan ? t("work.step.plan") : t("action.create")}
           </button>
         </>
       }
@@ -652,7 +670,10 @@ export function DeviceForm({
                   const cur = err?.problem.current as S["Device"] | undefined;
                   setConflict(false);
                   if (cur) {
-                    const theirs = inputOf(cur);
+                    // Of a step it is the device in it: read as a device itself, the step had none of
+                    // its fields, and every one of them came up empty. A step that is about something
+                    // else by now has none, and is made this one again.
+                    const theirs = plan ? (plan.from?.(cur) ?? origin) : inputOf(cur);
                     const merged = mergeMine(origin, f, theirs);
                     setF(merged);
                     setOrigin(theirs);

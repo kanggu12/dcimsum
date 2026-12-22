@@ -100,6 +100,11 @@ export default async function (t) {
       await t.check("step: a unit that is taken names what is in the way, before Save", await said(s, `Overlaps with: ${taken.name}`), taken.name);
     }
     await s.getByLabel("Position (lowest unit)").fill(String(to));
+    // It has cables where it is, which are named; the steps for them are left out here (workplan.mjs
+    // has them planned).
+    const cables = s.getByRole("switch", { name: "Add steps for its cables" });
+    await t.check("step: a move to another rack names the cables of the device, and plans steps for them unless told not to", (await waitFor(() => cables.isVisible(), 6000)) && (await cables.getAttribute("aria-checked")) === "true" && (await said(s, /cables? plugged in/)));
+    await cables.click();
     await s.getByRole("button", { name: "Add the step" }).click();
     await s.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add a step" }).click();

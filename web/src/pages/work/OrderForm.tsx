@@ -48,18 +48,25 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
   const quiet = useQuiet();
   // Tomorrow at 09:00, as what a time may look like.
   const example = `${wallOf(new Date(Date.now() + 86_400_000), tz).slice(0, 10)} 09:00`;
-  const now = new Date();
-  const from = f.when === "set" ? readTime(f.start, tz, now) : null;
-  const till = from && f.end.trim() ? readTime(f.end, tz, from) : null;
+  // timesOf reads the times typed: the end counts from the start.
+  const timesOf = (f: Form) => {
+    const from = f.when === "set" ? readTime(f.start, tz, new Date()) : null;
+    return { from, till: from && f.end.trim() ? readTime(f.end, tz, from) : null };
+  };
+  const { from, till } = timesOf(f);
   const order_ = !!from && !!till && till <= from;
   // A time is found wrong once it is left, not while it is typed.
   const [left, setLeft] = useState({ start: false, end: false });
   const wrong = (text: string, at: Date | null, done: boolean) => (done && text.trim() && !at ? t("work.error.time", { example }) : undefined);
   const timeOk = f.when !== "set" || (!!from && (!f.end.trim() || (!!till && !order_)));
 
-  const state = useSave<Order>({
+  const state = useSave<Order, Form>({
     version: order?.version ?? 0,
-    run: (version) => {
+    // What someone else changed meanwhile stays, but for what was changed here: sent whole, the form
+    // planned again what had been called off, and took its assignee and its time away.
+    form: { start, value: f, set: setF, from: (w: Order) => formOf(w, tz) },
+    run: (version, f) => {
+      const { from, till } = timesOf(f);
       const body: S["WorkOrderInput"] = {
         title: f.title.trim(),
         kind: f.kind as S["WorkOrderInput"]["kind"],

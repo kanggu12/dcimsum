@@ -126,7 +126,28 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.getByRole("radio", { name: L("Install", "설치"), exact: true }).click();
   await page.getByRole("dialog").getByLabel(L("Name", "별명")).first().waitFor();
   await take("work-step-install");
+  // Several at once, drawn in the rack they go to with what is there.
+  await sheet.getByRole("radio", { name: L("Several at once", "여러 대"), exact: true }).click();
+  await sheet.getByLabel(L("Rack", "랙"), { exact: true }).click();
+  await page.getByRole("option", { name: /^N04/ }).first().click();
+  await sheet.getByPlaceholder("cn001").fill("node-01");
+  await sheet.locator(".cabinet").first().waitFor();
+  await take("work-step-many", true);
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: L("Leave", "나가기"), exact: true }).click();
+
+  // A move to another rack, with the cables of the device where it is.
+  await go(`/work/${at.mine}`, "main tbody tr");
+  await page.getByRole("button", { name: L("Add a step", "단계 추가") }).click();
+  await sheet.getByLabel(L("Device", "장비"), { exact: true }).click();
+  await page.keyboard.type("cn004");
+  await page.getByRole("option", { name: /cn004/ }).first().click();
+  await sheet.getByLabel(L("Rack", "랙"), { exact: true }).click();
+  await page.getByRole("option", { name: /^A08/ }).first().click();
+  await sheet.getByRole("switch").waitFor();
+  await take("work-step-cables", true);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: L("Leave", "나가기"), exact: true }).click();
 
   // A move step changed: its rack drawn beside the fields, the device where it goes.
   await go(`/work/${at.mine}`, "main tbody tr");

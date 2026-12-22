@@ -371,14 +371,35 @@ const statuses = ["active", "planned", "staged", "offline", "decommissioning", "
 
 // The most added in one go, as the server takes them.
 const MOST = 500;
+// The ids of the places of a row, apart from those of what a plan brings, which are below 0 too:
+// two of one id were one device, and the one in the way of the other was not said to be.
+const AHEAD = -1_000_000;
 
 // ManySheet adds a row of devices: names that count on from the first, units that follow on from
 // the first, the nodes of a chassis side by side. All of them are added or none is.
-export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack: S["Rack"]; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void }) {
+// ManyPlan takes them into steps of a work order instead, one each: under its title, with what
+// stands over the form (the kind of step, and the rack, which is chosen there) and what the other
+// steps bring to the rack and take out of it.
+export type ManyPlan = {
+  title: string;
+  subtitle: string;
+  // head is given a way to leave the form that asks first when something was typed.
+  head: (leave: (go: () => void) => void) => ReactNode;
+  comes: Ghost[];
+  goes: Set<number>;
+  save: (items: S["DeviceInput"][]) => Promise<void>;
+};
+
+export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose, plan }: { rack: S["Rack"] | null; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void; plan?: ManyPlan }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
+  // Until a rack is chosen for a plan there is none to stand in: one of no units, in which nothing
+  // fits.
+  const rack = to ?? { id: 0, name: "", height_u: 0 };
+  const stays = useMemo(() => (plan ? there.filter((d) => !plan.goes.has(d.id)) : there), [there, plan]);
+  const inRack: Ghost[] = useMemo(() => (plan ? [...stays, ...plan.comes] : stays), [stays, plan]);
   const [name, setName] = useState("");
   const [count, setCount] = useState<number | null>(4);
   const [kind, setKind] = useState<(typeof kinds)[number]>("server");
@@ -409,7 +430,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   const like = { height_u: h, face, full_depth: deep, bays };
   const apart = Math.max(1, step ?? h);
   // Each place of the row from a unit up, as devices that are not there yet.
-  const from = (u: number) => rowPlaces({ name: name.trim(), count: n, position_u: u, step: apart, bay, ...like }).map((p, i) => ({ ...like, ...p, name: name.trim() && p.name, id: -1 - i }));
+  const from = (u: number) => rowPlaces({ name: name.trim(), count: n, position_u: u, step: apart, bay, ...like }).map((p, i) => ({ ...like, ...p, name: name.trim() && p.name, id: AHEAD - i }));
   const first = useMemo(() => {
     for (let u = 1; u <= rack.height_u; u++) {
       const row = from(u);
@@ -453,9 +474,12 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
     }));
     setSent(items);
     try {
-      await call(api.POST("/devices/batch", { body: { items, force } }));
-      for (const k of rackKeys) void qc.invalidateQueries({ queryKey: [k] });
-      toast(t("rack.many.done", { n: items.length }));
+      if (plan) await plan.save(items);
+      else {
+        await call(api.POST("/devices/batch", { body: { items, force } }));
+        for (const k of rackKeys) void qc.invalidateQueries({ queryKey: [k] });
+        toast(t("rack.many.done", { n: items.length }));
+      }
       onClose();
     } catch (e) {
       setErr(e instanceof ApiError ? e : new ApiError(0, { status: 0, title: "", detail: "", code: "internal" } as S["Problem"]));
@@ -480,7 +504,8 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
   );
   return (
     <Sheet
-      title={t("devices.add")}
+      title={plan?.title ?? t("devices.add")}
+      subtitle={plan?.subtitle}
       onClose={onClose}
       hold={hold}
       problem={err}
@@ -490,13 +515,13 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
           <button className="btn" onClick={close} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" onClick={add} disabled={busy || !name.trim() || n < 1 || !hosts || !bmcs || at == null || above || tight || (bad.length > 0 && !force)}>
-            {t("rack.many.go", { n })}
+          <button className="btn btn-primary" onClick={add} disabled={busy || !to || !name.trim() || n < 1 || !hosts || !bmcs || at == null || above || tight || (bad.length > 0 && !force)}>
+            {t(plan ? "work.step.plan_many" : "rack.many.go", { n })}
           </button>
         </>
       }
     >
-      <AddModes mode={mode} onMode={(m) => m !== mode && swap(() => onMode(m))} />
+      {plan ? plan.head(swap) : <AddModes mode={mode} onMode={(m) => m !== mode && swap(() => onMode(m))} />}
       <Sides
         fields={
           <>
@@ -549,7 +574,7 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                   </div>
                 )}
               </Field>
-              <RackLoad className="col-span-2" rack={rack} devices={[...inRack, ...Array.from({ length: n }, () => ({ weight_kg: weight || null }))]} />
+              {to && <RackLoad className="col-span-2" rack={to} devices={[...stays, ...Array.from({ length: n }, () => ({ weight_kg: weight || null }))]} />}
               {asks.host && address(host, setHost, hosts, t("rack.many.host"))}
               {asks.bmc && address(bmc, setBmc, bmcs, t("rack.many.bmc"))}
               {(kind === "pdu" || standing) && (
@@ -586,20 +611,22 @@ export function ManySheet({ rack, inRack, spot, mode, onMode, onClose }: { rack:
                 </>
               )}
             </div>
-            <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />
+            {to && <Why names={bad} above={above} none={at == null && start === undefined ? t("rack.place.none", { rack: rack.name }) : undefined} force={force} onForce={setForce} />}
           </>
         }
         drawing={
-          <PlaceDrawing
-            rack={rack}
-            inRack={inRack}
-            ghosts={standing ? [] : row}
-            face={face}
-            onStart={(s) => {
-              setStart(s.position_u);
-              if (s.bays > 1 && s.bays === bays) setBay(s.bay);
-            }}
-          />
+          to && (
+            <PlaceDrawing
+              rack={to}
+              inRack={stays}
+              ghosts={[...(plan?.comes ?? []), ...(standing ? [] : row)]}
+              face={face}
+              onStart={(s) => {
+                setStart(s.position_u);
+                if (s.bays > 1 && s.bays === bays) setBay(s.bay);
+              }}
+            />
+          )
         }
       />
       {question}

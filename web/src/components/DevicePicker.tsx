@@ -12,6 +12,13 @@ import { DropFilter, useDebounced } from "./Fields";
 import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
 
+// One list for every picker without any, so that it is not a new one each time it is drawn.
+const none: Extra[] = [];
+
+// Extra is a device that is not on record yet, such as one a step of a work order puts in: it is
+// offered over those that are, under an id of its own that no device has (below 0).
+export type Extra = { id: number; name: string; hint: string };
+
 export function DevicePicker({
   id,
   value,
@@ -22,6 +29,7 @@ export function DevicePicker({
   clearable,
   openNow,
   kinds,
+  extra = none,
   className = "",
 }: {
   id?: string;
@@ -36,6 +44,7 @@ export function DevicePicker({
   openNow?: boolean;
   // kinds keeps the list to devices of those kinds, where no other can be chosen (a UPS, a PDU).
   kinds?: S["Device"]["kind"][];
+  extra?: Extra[];
   className?: string;
 }) {
   const { t } = useT();
@@ -49,16 +58,21 @@ export function DevicePicker({
   const known = useQuery({
     queryKey: ["device", value],
     queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: value! } } })),
-    enabled: !!value && !name,
+    enabled: !!value && value > 0 && !name,
   });
-  const shownName = name || known.data?.name || "";
+  const shownName = name || extra.find((x) => x.id === value)?.name || known.data?.name || "";
   const found = useQuery({
     queryKey: ["devices", "pick", q, kinds],
     queryFn: () => call(api.GET("/devices", { params: { query: { q: q || undefined, limit: 20, sort: "name", kind: kinds } } })),
     enabled: open,
     placeholderData: keepPreviousData,
   });
-  const items = found.data?.items ?? [];
+  // Those not on record yet first, as the text typed has them.
+  const ahead = extra.filter((x) => x.name.toLowerCase().includes(text.trim().toLowerCase()));
+  const items: { id: number; name: string; device?: S["Device"]; hint: string }[] = [
+    ...ahead,
+    ...(found.data?.items ?? []).map((d) => ({ id: d.id, name: d.name, device: d, hint: (d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : d.host_ip) ?? "" })),
+  ];
   // As in the search: until the typing has settled and its answer is in, the list is of the text
   // before, and Enter waits for the list of the whole text to pick its first device.
   const settled = text.trim() === q && found.data !== undefined && !found.isPlaceholderData;
@@ -156,9 +170,9 @@ export function DevicePicker({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(i)}
             >
-              <StatusDot status={d.status} />
+              <StatusDot status={d.device?.status ?? "planned"} />
               <span className="min-w-0 flex-1 truncate">{d.name}</span>
-              <span className="drop-hint mono">{d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : d.host_ip}</span>
+              <span className={`drop-hint ${d.device ? "mono" : ""}`}>{d.hint}</span>
               <Check size={14} className="drop-check" />
             </div>
           ))}
