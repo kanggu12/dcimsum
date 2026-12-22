@@ -116,7 +116,8 @@ export function NetworkTab() {
           )
         }
       >
-        {list.length === 0 ? (
+        {/* A panel's pairs are there before its first cable, each the way to add it. */}
+        {list.length === 0 && !pairs ? (
           <p className="text-ink-2">{t("detail.net.none")}</p>
         ) : pairs > 0 ? (
           <>
