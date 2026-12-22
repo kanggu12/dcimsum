@@ -109,11 +109,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
         </p>
       )}
       {/* The thumb's bar: fixed at the foot, the main button in the middle taking what the two
-          beside it leave; on a phone those two are their arrows alone. */}
+          beside it leave; on a phone those two are their arrows alone, square as every such
+          button. */}
       <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0">
         <div className="mx-auto grid max-w-[560px] grid-cols-[auto_minmax(0,1fr)_auto] gap-2.5 px-4 py-3">
-          <button className="btn justify-center" disabled={at <= 0} onClick={() => goTo(at - 1)} aria-label={t("work.through.prev")}>
-            <ChevronLeft size={phone ? 16 : 14} /> {!phone && t("work.through.prev")}
+          <button className="btn btn-icon-phone justify-center" disabled={at <= 0} onClick={() => goTo(at - 1)} aria-label={t("work.through.prev")}>
+            <ChevronLeft size={14} /> {!phone && t("work.through.prev")}
           </button>
           {operator && step && !step.done_at ? (
             <button className="btn btn-primary justify-center" disabled={doing.busy !== null} onClick={() => doing.run(step)}>
@@ -122,8 +123,8 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
           ) : (
             <span className="flex items-center justify-center gap-2 text-ink-2">{step?.done_at && <><span className="dot dot-ok" />{t("work.state.done")}</>}</span>
           )}
-          <button className="btn justify-center" disabled={at >= steps.length - 1} onClick={() => goTo(at + 1)} aria-label={t("work.through.next")}>
-            {!phone && t("work.through.next")} <ChevronRight size={phone ? 16 : 14} />
+          <button className="btn btn-icon-phone justify-center" disabled={at >= steps.length - 1} onClick={() => goTo(at + 1)} aria-label={t("work.through.next")}>
+            {!phone && t("work.through.next")} <ChevronRight size={14} />
           </button>
         </div>
       </div>

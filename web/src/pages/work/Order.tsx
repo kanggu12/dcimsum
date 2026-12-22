@@ -91,7 +91,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
             )}
             {/* Calling off is an action of its own, which asks: as a value of the state alone it
                 was one pick in a list away from any other. */}
-            {operator && open && <MoreMenu label={t("action.more")} bare actions={[{ label: t("work.call_off"), icon: Ban, run: () => setCallingOff(true), danger: true }]} />}
+            {operator && open && <MoreMenu label={t("action.more")} bare className="btn-icon" actions={[{ label: t("work.call_off"), icon: Ban, run: () => setCallingOff(true), danger: true }]} />}
           </>
         }
       />

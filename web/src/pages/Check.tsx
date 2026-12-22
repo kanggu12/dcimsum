@@ -301,7 +301,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
           )}
           {/* Deleting the check, apart at the row's end: the one thing here that is not taken back. */}
           <span className="ml-auto">
-            <MoreMenu label={t("action.more")} bare actions={[{ label: t("check.delete"), icon: Trash2, run: () => setDropping(true), danger: true }]} />
+            <MoreMenu label={t("action.more")} bare className="btn-icon" actions={[{ label: t("check.delete"), icon: Trash2, run: () => setDropping(true), danger: true }]} />
           </span>
         </div>
       )}
