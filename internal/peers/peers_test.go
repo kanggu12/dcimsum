@@ -1,6 +1,7 @@
 package peers
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"slices"
 	"strings"
 	"sync"
@@ -470,6 +473,94 @@ func TestForwardWaits(t *testing.T) {
 		t.Errorf("%d %s", code, body)
 	}
 }
+
+// A leader that ends closes the connections that wait for a request, and one may be on its way in one of
+// them: what the leader had not begun goes to the next one, whole and once. What it had begun does not.
+func TestForwardToOneThatEnds(t *testing.T) {
+	next := leading(t, "")
+	for name, c := range map[string]struct {
+		says, body string
+		want       int
+	}{
+		"nothing of it was begun": {"", `{"b":2}`, 202},
+		"it was begun":            {"HTTP/1.1 102 Processing\r\n\r\n", `{"b":2}`, 503},
+		// Too long to be held for another try.
+		"a long one": {"", `{"b":"` + strings.Repeat("x", kept) + `"}`, 503},
+	} {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		h := &house{}
+		h.set(false, model.Server{ID: "a", Name: "one", Address: "http://" + l.Addr().String(), Alive: true, Leads: true})
+		go func() {
+			for {
+				conn, err := l.Accept()
+				if err != nil {
+					return
+				}
+				if r, err := http.ReadRequest(bufio.NewReader(conn)); err == nil {
+					io.Copy(io.Discard, r.Body)
+				}
+				io.WriteString(conn, c.says)
+				h.set(false, model.Server{ID: "c", Address: next, Alive: true, Leads: true})
+				conn.Close()
+			}
+		}()
+		code, body, header := ask(t, "POST", other(t, h)+"/power", c.body)
+		if code != c.want || c.want == 202 && !strings.Contains(body, `"{\"b\":2}"`) {
+			t.Errorf("%s: %d %.200s", name, code, body)
+		}
+		// What tells that it was begun is for the servers alone.
+		if header.Get("X-Request-ID") == "" && c.want == 202 {
+			t.Errorf("%s: %v", name, header)
+		}
+		l.Close()
+	}
+}
+
+// The leader says that it begins with what another server passed on, before anything else, also through what
+// stands over the answer, which must not take that for it.
+func TestBegins(t *testing.T) {
+	h := &house{}
+	h.set(true)
+	f := NewForwarder(h, key, quiet, refuse)
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f.Forward(over{w, t}, r, "192.0.2.1", 1, nil) {
+			t.Error("it was passed on")
+		}
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer s.Close()
+	for _, passed := range []bool{false, true} {
+		var before []int
+		r, _ := http.NewRequest("POST", s.URL+"/power", strings.NewReader("{}"))
+		if passed {
+			f.prove(r.Header, "POST", "/power", "192.0.2.1")
+		}
+		r = r.WithContext(httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{Got1xxResponse: func(code int, _ textproto.MIMEHeader) error {
+			before = append(before, code)
+			return nil
+		}}))
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != 202 || (len(before) == 1) != passed {
+			t.Errorf("passed on %v: %d after %v", passed, res.StatusCode, before)
+		}
+	}
+}
+
+// over is a writer that keeps the status of an answer, as the one for the log does.
+type over struct {
+	http.ResponseWriter
+	t *testing.T
+}
+
+func (o over) Unwrap() http.ResponseWriter { return o.ResponseWriter }
+func (o over) WriteHeader(code int)        { o.t.Errorf("%d was taken for the answer", code) }
 
 // A leader that is at work and cannot be reached from here is said to be so, and the wait for another
 // one is not for nothing: there will be none.

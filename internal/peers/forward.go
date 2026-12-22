@@ -1,6 +1,7 @@
 package peers
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -15,6 +16,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/http/httputil"
+	"net/textproto"
 	"net/url"
 	"strconv"
 	"strings"
@@ -149,9 +151,64 @@ func (f *Forwarder) find(ctx context.Context, again bool) (model.Server, bool) {
 	return f.leader, f.leader.ID != ""
 }
 
-// errNoAnswer is for a leader to which no connection could be made: nothing of the request has gone
-// out, and it can go to the next one.
+// errNoAnswer is for a leader that has begun nothing of the request, as when no connection to it could
+// be made: it can go to the next one.
 var errNoAnswer = errors.New("no connection")
+
+// begin tells the server that passed a request here that it is being answered. One that ends takes no
+// request any more and closes the connections that wait for one, and without this the other could not
+// tell such a connection from one that broke in the middle of an order.
+func begin(w http.ResponseWriter) {
+	for {
+		u, ok := w.(interface{ Unwrap() http.ResponseWriter })
+		if !ok {
+			break
+		}
+		// Those over it take what is written for the answer.
+		w = u.Unwrap()
+	}
+	w.WriteHeader(http.StatusProcessing)
+}
+
+// kept is how much of a request is held to send it once more.
+const kept = 1 << 20
+
+// again gives the body of a request anew each time, and whether it can: not when it is longer than kept.
+func again(body io.Reader) (from func() io.ReadCloser, can bool) {
+	head, err := io.ReadAll(io.LimitReader(body, kept+1))
+	if err != nil {
+		// Who sends it has gone, or it breaks off: whoever reads it is told the same.
+		body = failing{err}
+	}
+	return func() io.ReadCloser { return io.NopCloser(io.MultiReader(bytes.NewReader(head), body)) }, err == nil && len(head) <= kept
+}
+
+type failing struct{ err error }
+
+func (f failing) Read([]byte) (int, error) { return 0, f.err }
+
+// apart is a context without its values. The proxy asks to be told of what comes before an answer and
+// sends it to the browser, which begin is not for.
+type apart struct{ context.Context }
+
+func (apart) Value(any) any { return nil }
+
+// hearing sends a request and notes when the other server has begun it.
+type hearing struct {
+	http.RoundTripper
+	begun *atomic.Bool
+}
+
+func (t hearing) RoundTrip(r *http.Request) (*http.Response, error) {
+	outer := httptrace.ContextClientTrace(r.Context())
+	return t.RoundTripper.RoundTrip(r.WithContext(httptrace.WithClientTrace(apart{r.Context()}, &httptrace.ClientTrace{
+		GotConn: outer.GotConn,
+		Got1xxResponse: func(int, textproto.MIMEHeader) error {
+			t.begun.Store(true)
+			return nil
+		},
+	})))
+}
 
 // errSilent ends what waits for a server that is gone without a word.
 var errSilent = errors.New("the server is gone")
@@ -186,12 +243,19 @@ func (f *Forwarder) whileThere(ctx context.Context, s model.Server, end context.
 // as none, and is answered there when that is still so. A server that became the leader while the
 // request waited has something else in that one's place, which here gives once it is there.
 func (f *Forwarder) Forward(w http.ResponseWriter, r *http.Request, client string, term int64, here func(term int64) http.Handler) bool {
-	body := r.Body
+	var body func() io.ReadCloser
+	var twice bool
 	var tried model.Server
-	for end, again := time.Now().Add(leaderWait), false; ; again = true {
+	_, passed := f.Client(r)
+	for end, anew := time.Now().Add(leaderWait), false; ; anew = true {
 		if now, leads := f.m.Term(); leads {
-			r.Body = body
+			if body != nil {
+				r.Body = body()
+			}
 			if now == term {
+				if passed {
+					begin(w)
+				}
 				return false
 			}
 			if h := here(now); h != nil {
@@ -199,13 +263,13 @@ func (f *Forwarder) Forward(w http.ResponseWriter, r *http.Request, client strin
 				return true
 			}
 		}
-		to, ok := f.find(r.Context(), again)
+		to, ok := f.find(r.Context(), anew)
 		if ok && !to.Self {
-			if _, passed := f.Client(r); passed {
+			if passed {
 				// The server that passed it here knows more than this one, or less: who leads is asked
 				// anew for a moment, in which this one may find that it is itself.
-				if !again || time.Until(end) > leaderWait-passedWait {
-					if again && !sleep(r.Context(), 100*time.Millisecond) {
+				if !anew || time.Until(end) > leaderWait-passedWait {
+					if anew && !sleep(r.Context(), 100*time.Millisecond) {
 						return true
 					}
 					continue
@@ -215,9 +279,11 @@ func (f *Forwarder) Forward(w http.ResponseWriter, r *http.Request, client strin
 			}
 			own := f.own(r.Context(), to)
 			if !own {
-				// The transport closes a body that it had no use for.
-				r.Body = io.NopCloser(body)
-				err := f.pass(w, r, to, client, API)
+				if body == nil {
+					body, twice = again(r.Body)
+				}
+				r.Body = body()
+				err := f.pass(w, r, to, client, API, twice)
 				if !errors.Is(err, errNoAnswer) {
 					return true
 				}
@@ -266,7 +332,7 @@ func sleep(ctx context.Context, d time.Duration) bool {
 // one cannot be reached. root is what stands before the path of the request there, API for one of the
 // API.
 func (f *Forwarder) Pass(w http.ResponseWriter, r *http.Request, client string, to model.Server, root string) bool {
-	return !f.own(r.Context(), to) && !errors.Is(f.pass(w, r, to, client, root), errNoAnswer)
+	return !f.own(r.Context(), to) && !errors.Is(f.pass(w, r, to, client, root, false), errNoAnswer)
 }
 
 // API is what stands before the paths of the API.
@@ -310,8 +376,9 @@ func (f *Forwarder) prove(h http.Header, method, uri, client string) {
 	h.Set(proofHeader, hex.EncodeToString(f.sign(method, uri, client, at)))
 }
 
-// pass sends a request to a server and its answer back.
-func (f *Forwarder) pass(w http.ResponseWriter, r *http.Request, to model.Server, client, root string) (failed error) {
+// pass sends a request to a server and its answer back. With begins the other one tells when it has begun
+// the request, and one that it had not is as good as not sent.
+func (f *Forwarder) pass(w http.ResponseWriter, r *http.Request, to model.Server, client, root string, begins bool) (failed error) {
 	base, err := url.Parse(to.Address)
 	if err != nil {
 		return errNoAnswer
@@ -321,7 +388,7 @@ func (f *Forwarder) pass(w http.ResponseWriter, r *http.Request, to model.Server
 	go f.whileThere(ctx, to, end)
 	// Until there is a connection nothing of the request has gone out, however the wait for it ends: one
 	// to a machine that is off is neither made nor refused.
-	var connected atomic.Bool
+	var connected, begun atomic.Bool
 	mine := r.Context()
 	r = r.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(httptrace.GotConnInfo) { connected.Store(true) }}))
 	p := &httputil.ReverseProxy{
@@ -338,7 +405,7 @@ func (f *Forwarder) pass(w http.ResponseWriter, r *http.Request, to model.Server
 			// The path as the leader's API sees it.
 			f.prove(p.Out.Header, p.In.Method, p.In.URL.RequestURI(), client)
 		},
-		Transport: f.way(to),
+		Transport: hearing{f.way(to), &begun},
 		// What comes is passed on at once: a console prints a letter at a time.
 		FlushInterval: -1,
 		ErrorLog:      slog.NewLogLogger(f.log.Handler(), slog.LevelDebug),
@@ -354,7 +421,7 @@ func (f *Forwarder) pass(w http.ResponseWriter, r *http.Request, to model.Server
 			case mine.Err() != nil:
 				// Who asked has gone.
 				failed = err
-			case !connected.Load(),
+			case !connected.Load(), begins && !begun.Load() && ctx.Err() == nil,
 				// What only reads can be asked of the next one.
 				errors.Is(context.Cause(ctx), errSilent) && r.Method == http.MethodGet:
 				failed = errNoAnswer
