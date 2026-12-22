@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -140,6 +141,7 @@ func (s *Server) registerWork(api huma.API) {
 
 	type StepCreateInput struct {
 		ID      int64 `path:"id" minimum:"1"`
+		Cables  bool  `query:"cables" doc:"A move to another rack: plan the steps for the cables of its device too, as planMoveCables does."`
 		RawBody []byte
 		Body    model.WorkStepInput
 	}
@@ -154,6 +156,11 @@ func (s *Server) registerWork(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if in.Cables {
+				if _, err := s.store.PlanMoveCables(ctx, tx, in.ID, id); err != nil {
+					return nil, err
+				}
+			}
 			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
 				return nil, err
 			}
@@ -163,6 +170,81 @@ func (s *Server) registerWork(api huma.API) {
 			return nil, err
 		}
 		return &One[model.WorkStep]{ETag: etag(out.Version), Body: out}, nil
+	})
+
+	type StepsCreateInput struct {
+		ID      int64 `path:"id" minimum:"1"`
+		RawBody []byte
+		Body    struct {
+			Steps []model.WorkStepInput `json:"steps" minItems:"1" maxItems:"500" nullable:"false" doc:"The steps, in the order they are to be done."`
+		}
+	}
+	addSteps := op("addWorkSteps", http.MethodPost, "/work-orders/{id}/steps/batch", operator, "Plan several steps at the end of a work order, all of them or none", "Work")
+	addSteps.DefaultStatus = http.StatusCreated
+	addSteps.Description += " Each is planned as addWorkStep plans one: ten new servers are ten install steps."
+	huma.Register(api, addSteps, func(ctx context.Context, in *StepsCreateInput) (*List[model.WorkStep], error) {
+		// Of each step's device, the switches that are on unless said otherwise.
+		var raw struct {
+			Steps []json.RawMessage `json:"steps"`
+		}
+		if json.Unmarshal(in.RawBody, &raw) == nil && len(raw.Steps) == len(in.Body.Steps) {
+			for i := range raw.Steps {
+				stepSwitches(raw.Steps[i], &in.Body.Steps[i])
+			}
+		}
+		out := []model.WorkStep{}
+		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			out = out[:0]
+			ids, err := s.store.AddWorkSteps(ctx, tx, in.ID, in.Body.Steps)
+			if err != nil {
+				return nil, err
+			}
+			for _, id := range ids {
+				st, err := s.store.GetWorkStep(ctx, tx, in.ID, id)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, *st)
+			}
+			return s.stepsAdded(ctx, tx, in.ID, out)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &List[model.WorkStep]{Body: Page[model.WorkStep]{Items: out, Total: int64(len(out))}}, nil
+	})
+
+	cables := op("planMoveCables", http.MethodPost, "/work-orders/{id}/steps/{step}/cables", operator, "Plan the steps around a move for the cables its device has", "Work")
+	cables.Description += " For a move to another rack that is not done: each cable that no step disconnects yet is disconnected before the move and connected again after it, to the port it was in. A power cable goes to the PDU of the new rack that stands for the one it was in (on the same side of the power, or else the same in their order by name), into its first free outlet, where there is one. The steps are changed as any others where a cable goes elsewhere."
+	huma.Register(api, cables, func(ctx context.Context, in *WorkStepPath) (*One[model.WorkOrder], error) {
+		var out *model.WorkOrder
+		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+			was, err := s.store.WorkSteps(ctx, tx, in.ID)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := s.store.PlanMoveCables(ctx, tx, in.ID, in.Step); err != nil {
+				return nil, err
+			}
+			if out, err = s.workOrder(ctx, tx, in.ID); err != nil {
+				return nil, err
+			}
+			had := map[int64]bool{}
+			for _, st := range was {
+				had[st.ID] = true
+			}
+			var added []model.WorkStep
+			for _, st := range out.StepList {
+				if !had[st.ID] {
+					added = append(added, st)
+				}
+			}
+			return s.stepsAdded(ctx, tx, in.ID, added)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return &One[model.WorkOrder]{ETag: etag(out.Version), Body: out}, nil
 	})
 
 	type StepWriteInput struct {
@@ -281,6 +363,13 @@ func (s *Server) registerWork(api huma.API) {
 			st, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
 			if err != nil {
 				return err
+			}
+			// Not even anyway connects a cable to a device that is not in yet.
+			if st.DoneAt == nil && st.Version == version && len(st.WaitsFor) > 0 {
+				first := st.WaitsFor[0]
+				p := problem(http.StatusConflict, "step_first", fmt.Sprintf("Step %d puts in %s, and is done first. Nothing was done.", first.Seq, first.Name))
+				p.Current = st
+				return p
 			}
 			// One that someone else marked a moment ago is not looked at again: the claim says so.
 			if st.DoneAt == nil && st.Version == version && len(st.Changes) > 0 && !anyway {
@@ -415,6 +504,19 @@ func (s *Server) stepEdit(ctx context.Context, tx *sql.Tx, action string, st, be
 		e.After = after.WorkStepInput
 	}
 	return e, nil
+}
+
+// stepsAdded is the audit entry of several steps planned at once: one, that says each of them.
+func (s *Server) stepsAdded(ctx context.Context, tx *sql.Tx, order int64, added []model.WorkStep) (*edit, error) {
+	w, err := s.store.GetWorkOrder(ctx, tx, order)
+	if err != nil {
+		return nil, err
+	}
+	words := make([]string, len(added))
+	for i := range added {
+		words[i] = strconv.FormatInt(added[i].Seq, 10) + ". " + stepWords(&added[i])
+	}
+	return &edit{Action: "update", Entity: "work_order", ID: order, Summary: w.Title, After: map[string]any{"steps_added": words}}, nil
 }
 
 // stepWords is a step in a few words, for the audit log and the calendar.
@@ -608,8 +710,15 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if st.Cable == nil {
 			return nil, nil
 		}
-		in := *st.Cable
-		id, err := s.store.CreateCable(ctx, tx, &in)
+		// A device at one of its ends that is gone leaves nothing to connect: the step is done
+		// without the cable, as a disconnect of a cable that is gone is.
+		for _, e := range st.Cable.Ends() {
+			ok, err := s.store.DeviceThere(ctx, tx, e.DeviceID)
+			if err != nil || !ok {
+				return nil, err
+			}
+		}
+		id, err := s.store.CreateCable(ctx, tx, st.Cable.Plain())
 		if err != nil {
 			return nil, inStep("cable.", err)
 		}

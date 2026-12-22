@@ -11058,6 +11058,26 @@
         ],
         "type": "object"
       },
+      "PageWorkStep": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkStep"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PasswordInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -13142,7 +13162,8 @@
               "unmarked",
               "changed_since",
               "cannot_undo",
-              "not_done"
+              "not_done",
+              "step_first"
             ],
             "type": "string"
           },
@@ -16193,11 +16214,69 @@
         ],
         "type": "object"
       },
+      "StepCable": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/StepEnd"
+          },
+          "b": {
+            "$ref": "#/components/schemas/StepEnd",
+            "description": "The other end; left out when it is not on record."
+          },
+          "color": {
+            "maxLength": 30,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "kind": {
+            "default": "copper",
+            "enum": [
+              "copper",
+              "fiber",
+              "dac",
+              "aoc",
+              "infiniband",
+              "power",
+              "other"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "length_m": {
+            "exclusiveMinimum": 0,
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "status": {
+            "default": "connected",
+            "enum": [
+              "planned",
+              "connected",
+              "decommissioning"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "a"
+        ],
+        "type": "object"
+      },
       "StepChange": {
         "additionalProperties": false,
         "properties": {
           "code": {
-            "description": "What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken.",
+            "description": "What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken, the step that was to put in the device was deleted.",
             "enum": [
               "device_gone",
               "device_moved",
@@ -16206,7 +16285,8 @@
               "port_taken",
               "cable_gone",
               "cable_changed",
-              "name_taken"
+              "name_taken",
+              "step_gone"
             ],
             "type": "string"
           },
@@ -16247,6 +16327,36 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "StepEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "description": "The device the end is at; left out for step_id.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "device_name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "port": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "step_id": {
+            "description": "In place of device_id: the id of an install step of the same work order. The end is at the device it puts in, which device_id names once that step is done; until then this one waits for it (waits_for).",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "port"
+        ],
         "type": "object"
       },
       "StepOrderInputBody": {
@@ -16313,6 +16423,81 @@
           "full_depth",
           "bays",
           "bay"
+        ],
+        "type": "object"
+      },
+      "StepPlug": {
+        "additionalProperties": false,
+        "properties": {
+          "cable_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "port": {
+            "type": "string"
+          },
+          "step_id": {
+            "description": "The step of this work order, not done yet, that disconnects it; null when there is none.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "to": {
+            "description": "The device and port at the other end; empty when that is not on record.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cable_id",
+          "kind",
+          "port",
+          "to",
+          "step_id"
+        ],
+        "type": "object"
+      },
+      "StepRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "name"
+        ],
+        "type": "object"
+      },
+      "StepsCreateInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "steps": {
+            "description": "The steps, in the order they are to be done.",
+            "items": {
+              "$ref": "#/components/schemas/WorkStepInput"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "steps"
         ],
         "type": "object"
       },
@@ -17378,7 +17563,7 @@
         "additionalProperties": false,
         "properties": {
           "cable": {
-            "$ref": "#/components/schemas/CableInput",
+            "$ref": "#/components/schemas/StepCable",
             "description": "connect: the new cable."
           },
           "cable_id": {
@@ -17391,7 +17576,7 @@
             ]
           },
           "cables": {
-            "description": "remove: how many cables the device has, which are disconnected with it.",
+            "description": "remove, and a move to another rack: how many cables the device has. A take-out disconnects them with it; a move leaves them on record as they are, and plugged says what they are.",
             "format": "int64",
             "type": "integer"
           },
@@ -17459,6 +17644,13 @@
             ],
             "type": "string"
           },
+          "plugged": {
+            "description": "A move to another rack that is not done: the cables the device has now, each with where it goes and the step that disconnects it, when one is planned.",
+            "items": {
+              "$ref": "#/components/schemas/StepPlug"
+            },
+            "type": "array"
+          },
           "position_u": {
             "description": "move: the lowest unit it takes there.",
             "format": "int64",
@@ -17508,6 +17700,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "waits_for": {
+            "description": "connect: the install steps not done yet that put in the devices its cable goes to. They are done first.",
+            "items": {
+              "$ref": "#/components/schemas/StepRef"
+            },
+            "type": "array"
+          },
           "work_order_id": {
             "format": "int64",
             "type": "integer"
@@ -17522,6 +17721,8 @@
           "from",
           "to",
           "cables",
+          "plugged",
+          "waits_for",
           "changes",
           "undoable",
           "id",
@@ -17536,7 +17737,7 @@
         "additionalProperties": false,
         "properties": {
           "cable": {
-            "$ref": "#/components/schemas/CableInput",
+            "$ref": "#/components/schemas/StepCable",
             "description": "connect: the new cable."
           },
           "cable_id": {
@@ -37092,6 +37293,16 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "A move to another rack: plan the steps for the cables of its device too, as planMoveCables does.",
+            "explode": false,
+            "in": "query",
+            "name": "cables",
+            "schema": {
+              "description": "A move to another rack: plan the steps for the cables of its device too, as planMoveCables does.",
+              "type": "boolean"
+            }
           }
         ],
         "requestBody": {
@@ -37142,6 +37353,68 @@
           }
         ],
         "summary": "Plan a step at the end of a work order",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/batch": {
+      "post": {
+        "description": "Needs the operator role. Each is planned as addWorkStep plans one: ten new servers are ten install steps.",
+        "operationId": "addWorkSteps",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepsCreateInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageWorkStep"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Plan several steps at the end of a work order, all of them or none",
         "tags": [
           "Work"
         ]
@@ -37370,6 +37643,75 @@
           }
         ],
         "summary": "Plan a step again, against the records as they are now",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/steps/{step}/cables": {
+      "post": {
+        "description": "Needs the operator role. For a move to another rack that is not done: each cable that no step disconnects yet is disconnected before the move and connected again after it, to the port it was in. A power cable goes to the PDU of the new rack that stands for the one it was in (on the same side of the power, or else the same in their order by name), into its first free outlet, where there is one. The steps are changed as any others where a cable goes elsewhere.",
+        "operationId": "planMoveCables",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "step",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Plan the steps around a move for the cables its device has",
         "tags": [
           "Work"
         ]

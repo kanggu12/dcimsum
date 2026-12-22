@@ -29,17 +29,26 @@ const workUsage = `Usage:
   dcimsum work set ID [the flags of add, and --title TEXT]
                                         change one; --state done or called_off ends it
   dcimsum work delete ID                delete one with its steps; what its steps did stays done
-  dcimsum work step ID move DEVICE RACK UNIT [--rear] [--text TEXT]
-  dcimsum work step ID install NAME RACK UNIT [--height N] [--kind KIND] [--model TEXT]
-              [--serial TEXT] [--status STATUS] [--rear] [--text TEXT]
+  dcimsum work step ID move DEVICE RACK UNIT [--cables] [--rear] [--text TEXT]
+  dcimsum work step ID install NAME RACK UNIT [--count N] [--height N] [--kind KIND]
+              [--model TEXT] [--serial TEXT] [--status STATUS] [--rear] [--text TEXT]
   dcimsum work step ID remove DEVICE [--delete] [--text TEXT]
-  dcimsum work step ID connect DEVICE PORT [DEVICE PORT] [--cable-kind KIND] [--text TEXT]
+  dcimsum work step ID connect DEVICE PORT [DEVICE PORT] [--cable-kind KIND] [--label TEXT]
+              [--length METRES] [--text TEXT]
   dcimsum work step ID disconnect DEVICE PORT [--text TEXT]
   dcimsum work step ID note TEXT
                                         plan a step at the end; RACK takes --room when two rooms
                                         have a rack of that name. A device taken out stays on
                                         record, offline and in no rack, without its cables;
-                                        --delete deletes its record too
+                                        --delete deletes its record too. --count plans that many
+                                        install steps: the names count on from the first, each over
+                                        the one before it. A cable may go to a device that an
+                                        install step of the same work order puts in, by its name.
+                                        --cables also plans what the cables of a device that moves
+                                        to another rack need (dcimsum work cables)
+  dcimsum work cables ID N              plan the steps around step N, a move to another rack: each
+                                        cable of its device is disconnected before it and connected
+                                        again after it, a power cable to the PDU of the new rack
   dcimsum work done ID N [--anyway]     mark step N done, which makes its change in the records;
                                         --anyway when they changed since it was planned
   dcimsum work undo ID N                take back step N, which is done: a note is marked not done,
@@ -99,7 +108,17 @@ type workStep struct {
 	} `json:"to"`
 	DeleteRecord bool `json:"delete_record"`
 	Cables       int  `json:"cables"`
-	Changes      []struct {
+	// Plugged are the cables of a device that a move takes to another rack, and WaitsFor the steps
+	// that put in what a connect goes to.
+	Plugged []struct {
+		Port string `json:"port"`
+		To   string `json:"to"`
+	} `json:"plugged"`
+	WaitsFor []struct {
+		Seq  int64  `json:"seq"`
+		Name string `json:"name"`
+	} `json:"waits_for"`
+	Changes []struct {
 		Code   string `json:"code"`
 		Detail string `json:"detail"`
 	} `json:"changes"`
@@ -250,10 +269,26 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 			for _, ch := range s.Changes {
 				changed = append(changed, ch.Detail)
 			}
+			for _, w := range s.WaitsFor {
+				state = fmt.Sprintf("after step %d", w.Seq)
+			}
 			rows = append(rows, []string{strconv.FormatInt(s.Seq, 10), s.what(), state, strings.Join(changed, " ")})
 		}
 		fmt.Fprintln(stdout)
-		return l.table([]string{"N", "STEP", "DONE", "CHANGED SINCE PLANNED"}, rows)
+		if err := l.table([]string{"N", "STEP", "DONE", "CHANGED SINCE PLANNED"}, rows); err != nil {
+			return err
+		}
+		// What a move leaves plugged in where the device was.
+		for _, s := range w.Steps {
+			for _, p := range s.Plugged {
+				to := p.To
+				if to == "" {
+					to = "a device not on record"
+				}
+				fmt.Fprintf(stdout, "Step %d: %s %s goes to %s\n", s.Seq, visible(s.Subject), visible(p.Port), visible(to))
+			}
+		}
+		return nil
 	case "add", "set":
 		return workWrite(l, what, rest)
 	case "delete":
@@ -280,7 +315,7 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 		return nil
 	case "step":
 		return workStepAdd(l, rest)
-	case "done", "undo", "drop":
+	case "done", "undo", "drop", "cables":
 		anyway := l.Bool("anyway", false, "do it although the records changed since it was planned")
 		words, err := parseFlags(l.FlagSet, rest)
 		if err != nil {
@@ -312,6 +347,13 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 				return err
 			}
 			fmt.Fprintf(stdout, "Deleted step %d: %s\n", n, visible(s.what()))
+			return nil
+		case "cables":
+			var got workOrder
+			if _, err := c.do(http.MethodPost, path+"/cables", nil, &got); err != nil {
+				return err
+			}
+			fmt.Fprintf(stdout, "Planned %d steps for the cables of %s\n", len(got.Steps)-len(w.Steps), visible(s.Subject))
 			return nil
 		case "undo":
 			// Told plainly, where the server would only say the step is not done.
@@ -507,7 +549,11 @@ func workStepAdd(l *look, args []string) error {
 	serial := l.String("serial", "", "install: the new device's serial number")
 	status := l.String("status", "active", "install: the new device's status")
 	del := l.Bool("delete", false, "remove: delete the device's record too")
-	cableKind := l.String("cable-kind", "copper", "connect: the kind of cable")
+	count := l.Int("count", 1, "install: how many devices, their names counting on from the first")
+	cables := l.Bool("cables", false, "move: plan the steps for the cables of the device too")
+	cableKind := l.String("cable-kind", "", "connect: the kind of cable; copper when not given")
+	label := l.String("label", "", "connect: the label of the cable")
+	length := l.Float64("length", 0, "connect: how long the cable is, in metres")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
@@ -564,24 +610,50 @@ func workStepAdd(l *look, args []string) error {
 		}
 		body["rack_id"], body["position_u"], body["face"] = r, u, face
 	case "install":
+		if *count < 1 || *count > 500 {
+			return errors.New("--count is from 1 to 500")
+		}
+		if *count > 1 && *serial != "" {
+			return errors.New("--serial is of one device: leave it out with --count")
+		}
 		r, u, err := place(words[1], words[2])
 		if err != nil {
 			return err
 		}
-		body["device"] = map[string]any{"name": words[0], "kind": *kind, "status": *status, "rack_id": r, "position_u": u, "height_u": *height,
-			"face": face, "recorded_model": *model, "recorded_serial": *serial}
-	case "connect":
-		a, err := findDevice(c, words[0])
-		if err != nil {
-			return err
+		device := func(name string, unit int64) map[string]any {
+			return map[string]any{"name": name, "kind": *kind, "status": *status, "rack_id": r, "position_u": unit, "height_u": *height,
+				"face": face, "recorded_model": *model, "recorded_serial": *serial}
 		}
-		cable := map[string]any{"kind": *cableKind, "a": map[string]any{"device_id": a, "port": words[1]}}
-		if len(words) == 4 {
-			b, err := findDevice(c, words[2])
+		if *count > 1 {
+			steps := make([]map[string]any, *count)
+			for i, name := range namesFrom(strings.TrimSpace(words[0]), *count) {
+				steps[i] = map[string]any{"kind": step, "text": *text, "device": device(name, u+int64(i*max(1, *height)))}
+			}
+			var got struct {
+				Items []workStep `json:"items"`
+			}
+			if _, err := c.do(http.MethodPost, "/work-orders/"+url.PathEscape(id)+"/steps/batch", map[string]any{"steps": steps}, &got); err != nil {
+				return err
+			}
+			first, last := got.Items[0], got.Items[len(got.Items)-1]
+			fmt.Fprintf(l.stdout, "Planned steps %d to %d: %s; ...; %s\n", first.Seq, last.Seq, visible(first.what()), visible(last.what()))
+			return nil
+		}
+		body["device"] = device(words[0], u)
+	case "connect":
+		cable := map[string]any{"label": *label}
+		if *cableKind != "" {
+			cable["kind"] = *cableKind
+		}
+		if *length > 0 {
+			cable["length_m"] = *length
+		}
+		for i, side := range []string{"a", "b"}[:len(words)/2] {
+			end, err := c.endOf(id, words[2*i], words[2*i+1])
 			if err != nil {
 				return err
 			}
-			cable["b"] = map[string]any{"device_id": b, "port": words[3]}
+			cable[side] = end
 		}
 		body["cable"] = cable
 	case "disconnect":
@@ -596,11 +668,34 @@ func workStepAdd(l *look, args []string) error {
 		body["cable_id"] = cable
 	}
 	var got workStep
-	if _, err := c.do(http.MethodPost, "/work-orders/"+url.PathEscape(id)+"/steps", body, &got); err != nil {
+	path := "/work-orders/" + url.PathEscape(id) + "/steps"
+	if step == "move" && *cables {
+		path += "?cables=true"
+	}
+	if _, err := c.do(http.MethodPost, path, body, &got); err != nil {
 		return err
 	}
 	fmt.Fprintf(l.stdout, "Planned step %d: %s\n", got.Seq, visible(got.what()))
 	return nil
+}
+
+// endOf is an end of a new cable in a work order: a port of a device on record, or of the one of
+// that name that an install step of the work order puts in.
+func (c *apiClient) endOf(order, name, port string) (map[string]any, error) {
+	d, missing := findDevice(c, name)
+	if missing == nil {
+		return map[string]any{"device_id": d, "port": port}, nil
+	}
+	var w workOrder
+	if _, err := c.do(http.MethodGet, "/work-orders/"+url.PathEscape(order), nil, &w); err != nil {
+		return nil, err
+	}
+	for _, s := range w.Steps {
+		if s.Kind == "install" && s.DoneAt == nil && strings.EqualFold(s.Subject, strings.TrimSpace(name)) {
+			return map[string]any{"step_id": s.ID, "port": port}, nil
+		}
+	}
+	return nil, fmt.Errorf("%w, and no step of this work order puts one in", missing)
 }
 
 // cableAt is the id of the cable in a port of a device.

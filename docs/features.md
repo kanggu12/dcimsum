@@ -107,12 +107,15 @@ rack that was not checked in so many days a warning of the rack.
 ### Work at the racks
 
 A move, an install or a removal is planned as a work order in steps: move a device, put in a new one, take one out,
-connect or disconnect a cable, or a note. It has an assignee, a time and a link to the ticket, and the racks are drawn
-as it will leave them. A phone goes through the steps one at a time, and each step changes the record when it is marked
-done, after saying what changed since it was planned. A move or a connect marked done by mistake is taken back while
-the records are as it left them; an install or a disconnect asks first. A device that a step puts in with an address, or moves to where
-another credential fits it, waits for an admin to confirm how it is reached, whoever marks the step done. Work orders
-with a time are in the calendar feed.
+connect or disconnect a cable, or a note. Several new servers are planned at once, their names and units counting on,
+and a cable can be planned to one of them before it is on record. A move to another rack says which cables the device
+has plugged in, and plans the steps that disconnect them before it and connect them again after it. A work order has
+an assignee, a time and a link to the ticket, and the racks are drawn as it will leave them. A phone goes through the
+steps one at a time, and each step changes the record when it is marked done, after saying what changed since it was
+planned. A move or a connect marked done by mistake is taken back while the records are as it left them; an install or
+a disconnect asks first. A device that a step puts in with an address, or moves to where another credential fits it,
+waits for an admin to confirm how it is reached, whoever marks the step done. Work orders with a time are in the
+calendar feed.
 
 ### Comparing devices
 

@@ -65,7 +65,8 @@ var WorkStepKinds = []string{"move", "install", "remove", "connect", "disconnect
 //   - move: device_id, rack_id, position_u (not for a device of no height) and face;
 //   - install: device, the new device as the device form has it, rack and unit included;
 //   - remove: device_id, and delete_record to delete its record too;
-//   - connect: cable, the new cable;
+//   - connect: cable, the new cable, whose ends may be at a device that a step of the same work
+//     order puts in;
 //   - disconnect: cable_id;
 //   - note: text.
 type WorkStepInput struct {
@@ -78,7 +79,61 @@ type WorkStepInput struct {
 	CableID      *int64       `db:"cable_id" json:"cable_id" required:"false" minimum:"1" doc:"disconnect: the cable. Once a connect is done, the cable it made."`
 	DeleteRecord bool         `db:"delete_record" json:"delete_record,omitempty" doc:"remove: delete the device's record too. Without it the device stays on record, offline and in no rack."`
 	Device       *DeviceInput `db:"-" json:"device,omitempty" doc:"install: the new device."`
-	Cable        *CableInput  `db:"-" json:"cable,omitempty" doc:"connect: the new cable."`
+	Cable        *StepCable   `db:"-" json:"cable,omitempty" doc:"connect: the new cable."`
+}
+
+// StepCable is the new cable of a connect step: a cable as it is recorded, whose ends may also be
+// at a device that is not on record yet, as a step of the same work order puts it in.
+type StepCable struct {
+	CableInput
+	A StepEnd  `json:"a"`
+	B *StepEnd `json:"b,omitempty" doc:"The other end; left out when it is not on record."`
+}
+
+// StepEnd is one end of the new cable: a port of a device on record, or of the one an install step
+// puts in.
+type StepEnd struct {
+	DeviceID   int64  `json:"device_id,omitempty" minimum:"1" doc:"The device the end is at; left out for step_id."`
+	StepID     int64  `json:"step_id,omitempty" minimum:"1" doc:"In place of device_id: the id of an install step of the same work order. The end is at the device it puts in, which device_id names once that step is done; until then this one waits for it (waits_for)."`
+	Port       string `json:"port" minLength:"1" maxLength:"100"`
+	DeviceName string `json:"device_name,omitempty" readOnly:"true"`
+}
+
+// Ends are the ends of the cable that are on record, A first.
+func (c *StepCable) Ends() []*StepEnd {
+	if c.B == nil {
+		return []*StepEnd{&c.A}
+	}
+	return []*StepEnd{&c.A, c.B}
+}
+
+// EndNames is both ends in words, as a cable's own.
+func (c *StepCable) EndNames(sep string) string {
+	b := "?"
+	if c.B != nil {
+		b = c.B.DeviceName + sep + c.B.Port
+	}
+	return c.A.DeviceName + sep + c.A.Port + " - " + b
+}
+
+// Plain is the cable as it is recorded, once both its ends are at devices on record.
+func (c *StepCable) Plain() *CableInput {
+	out := c.CableInput
+	out.A = CableEnd{DeviceID: c.A.DeviceID, Port: c.A.Port}
+	out.B = nil
+	if c.B != nil {
+		out.B = &CableEnd{DeviceID: c.B.DeviceID, Port: c.B.Port}
+	}
+	return &out
+}
+
+// StepOf is a cable on record as a connect step has it.
+func StepOf(c *CableInput) *StepCable {
+	out := &StepCable{CableInput: *c, A: StepEnd{DeviceID: c.A.DeviceID, Port: c.A.Port}}
+	if c.B != nil {
+		out.B = &StepEnd{DeviceID: c.B.DeviceID, Port: c.B.Port}
+	}
+	return out
 }
 
 // WorkStep is a stored step.
@@ -97,11 +152,31 @@ type WorkStep struct {
 	Subject string     `db:"-" json:"subject" doc:"The device or cable it is about, by name; the name it had when it was planned when it is gone."`
 	From    *StepPlace `db:"-" json:"from" doc:"move and remove: where the device is now; null for one in no rack or gone."`
 	To      *StepPlace `db:"-" json:"to" doc:"move and install: where it goes."`
-	Cables  int64      `db:"-" json:"cables" doc:"remove: how many cables the device has, which are disconnected with it."`
+	Cables  int64      `db:"-" json:"cables" doc:"remove, and a move to another rack: how many cables the device has. A take-out disconnects them with it; a move leaves them on record as they are, and plugged says what they are."`
+	// Plugged are the cables of a device that a move still to be done takes to another rack.
+	Plugged []StepPlug `db:"-" json:"plugged" nullable:"false" doc:"A move to another rack that is not done: the cables the device has now, each with where it goes and the step that disconnects it, when one is planned."`
+	// WaitsFor are the install steps that put in the devices at the ends of a connect step's cable.
+	WaitsFor []StepRef `db:"-" json:"waits_for" nullable:"false" doc:"connect: the install steps not done yet that put in the devices its cable goes to. They are done first."`
 	// Changes are what is different in the records since the step was planned.
 	Changes []StepChange `db:"-" json:"changes" nullable:"false" doc:"What changed in the records since the step was planned, which marking it done says first. Empty once it is done."`
 	// Undoable is whether a done step can be taken back now, which undo does.
 	Undoable bool `db:"-" json:"undoable" doc:"Whether undo takes this done step back now: a note, or a move or a connect while the records are as it left them. Any other done step is changed back by hand. The steps of a work order called off stay as they are, whatever this says."`
+}
+
+// StepRef names another step of the same work order: its id, its number and what it is about.
+type StepRef struct {
+	ID   int64  `json:"id"`
+	Seq  int64  `json:"seq"`
+	Name string `json:"name"`
+}
+
+// StepPlug is a cable of a device that is to move: its port, and the device and port it goes to.
+type StepPlug struct {
+	CableID int64  `json:"cable_id"`
+	Kind    string `json:"kind"`
+	Port    string `json:"port"`
+	To      string `json:"to" doc:"The device and port at the other end; empty when that is not on record."`
+	StepID  *int64 `json:"step_id" doc:"The step of this work order, not done yet, that disconnects it; null when there is none."`
 }
 
 // StepPlace is where a device stands, or will, with what a drawing of the rack needs of it.
@@ -118,7 +193,7 @@ type StepPlace struct {
 
 // StepChange is one thing that is different in the records from when a step was planned.
 type StepChange struct {
-	Code   string   `json:"code" enum:"device_gone,device_moved,rack_gone,units_taken,port_taken,cable_gone,cable_changed,name_taken" doc:"What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken."`
+	Code   string   `json:"code" enum:"device_gone,device_moved,rack_gone,units_taken,port_taken,cable_gone,cable_changed,name_taken,step_gone" doc:"What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken, the step that was to put in the device was deleted."`
 	Detail string   `json:"detail" doc:"The change in a sentence."`
 	Was    string   `json:"was,omitempty" doc:"What it was, such as R03 U12."`
 	Now    string   `json:"now,omitempty" doc:"What it is now."`

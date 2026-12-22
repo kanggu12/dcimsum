@@ -68,3 +68,35 @@ func TestWorkCommands(t *testing.T) {
 	want(t, []string{"work", "delete", "3"}, "Deleted Move cn060")
 	want(t, []string{"device", "cn060"}, "N04")
 }
+
+// Ten servers planned in one line, each with a step of its own, and the cable of one of them before
+// it is on record; a move that says what its device has plugged in and plans the steps for it.
+func TestWorkStepsFromTheCommandLine(t *testing.T) {
+	signedIn(t)
+	want(t, []string{"work", "add", "New nodes", "--kind", "install", "--state", "planned"}, "Added work order 3")
+	want(t, []string{"work", "step", "3", "install", "new-01", "N04", "U1", "--count", "10", "--height", "2"},
+		"Planned steps 1 to 10: put in new-01 at N04 U1; ...; put in new-10 at N04 U19")
+	wantError(t, []string{"work", "step", "3", "install", "new-11", "N04", "U21", "--count", "2", "--serial", "X"}, "--serial is of one device")
+	want(t, []string{"work", "step", "3", "connect", "NEW-02", "eth0", "leaf-a08", "Ethernet6", "--label", "C-2", "--length", "2.5"},
+		"Planned step 11: connect new-02 eth0 - leaf-a08 Ethernet6")
+	wantError(t, []string{"work", "step", "3", "connect", "nowhere", "eth0"}, `there is no device "nowhere", and no step of this work order puts one in`)
+	want(t, []string{"work", "show", "3"}, "after step 2")
+	wantError(t, []string{"work", "done", "3", "11"}, "Step 2 puts in new-02, and is done first")
+	want(t, []string{"work", "done", "3", "2"}, "Done, step 2: put in new-02 at N04 U3")
+	// Put in, it is active: collected, and counted in the power of its rack.
+	want(t, []string{"devices", "new-02"}, "active")
+	want(t, []string{"work", "done", "3", "11"}, "Done, step 11")
+	want(t, []string{"cables", "C-2"}, "new-02", "2.5")
+
+	want(t, []string{"work", "add", "Move cn060", "--kind", "move"}, "Added work order 4")
+	want(t, []string{"work", "step", "4", "move", "cn060", "N04", "U40"}, "Planned step 1")
+	want(t, []string{"work", "show", "4"}, "Step 1: cn060 eth0 goes to leaf-a06 Ethernet10")
+	out := want(t, []string{"work", "cables", "4", "1"}, "steps for the cables of cn060")
+	if strings.Contains(out, "Planned 0 steps") {
+		t.Errorf("nothing planned: %s", out)
+	}
+	want(t, []string{"work", "show", "4"}, "disconnect cn060 eth0 - leaf-a06 Ethernet10", "connect cn060 eth0 - leaf-a06 Ethernet10")
+	want(t, []string{"work", "add", "Move cn059", "--kind", "move"}, "Added work order 5")
+	want(t, []string{"work", "step", "5", "move", "cn059", "N04", "U41", "--cables"}, "move cn059 to N04 U41")
+	want(t, []string{"work", "show", "5"}, "connect cn059 eth0")
+}

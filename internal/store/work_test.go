@@ -72,7 +72,7 @@ func TestUndoWorkStep(t *testing.T) {
 				}
 				return s.MoveDevices(ctx, tx, []Move{{ID: d.ID, Version: d.Version, RackID: st.RackID, PositionU: st.PositionU, Face: st.Face, Bays: d.Bays, Bay: d.Bay}}, false)
 			case "connect":
-				id, err := s.CreateCable(ctx, tx, st.Cable)
+				id, err := s.CreateCable(ctx, tx, st.Cable.Plain())
 				if err != nil {
 					return err
 				}
@@ -122,7 +122,7 @@ func TestUndoWorkStep(t *testing.T) {
 
 	order := plan("Move web1",
 		model.WorkStepInput{Kind: "move", DeviceID: &web, RackID: &a02, PositionU: ptr(int64(3)), Face: "front"},
-		model.WorkStepInput{Kind: "connect", Cable: &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: web, Port: "eno1"}, B: &model.CableEnd{DeviceID: sw, Port: "Ethernet1"}}},
+		model.WorkStepInput{Kind: "connect", Cable: model.StepOf(&model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: web, Port: "eno1"}, B: &model.CableEnd{DeviceID: sw, Port: "Ethernet1"}})},
 		model.WorkStepInput{Kind: "note", Text: "Label both ends."},
 	)
 

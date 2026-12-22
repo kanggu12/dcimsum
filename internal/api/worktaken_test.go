@@ -165,6 +165,32 @@ func TestWorkStepTakesAPDUOffItsCircuit(t *testing.T) {
 	}
 }
 
+// A connect whose device was deleted since: it says so by the name the device had, and marked done
+// all the same it is done with nothing to connect, as a move or a disconnect of what is gone.
+func TestWorkStepConnectsWhatIsGone(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	id := a.do("POST", "/work-orders", map[string]any{"title": "Connect"}).want(t, 201).body["id"]
+	st, tag := planned(t, a, id, map[string]any{"kind": "connect", "cable": map[string]any{"kind": "copper",
+		"a": map[string]any{"device_id": 1, "port": "eno5"}, "b": map[string]any{"device_id": 2, "port": "Ethernet5"}}})
+	a.do("DELETE", "/devices/2?with_cables=true", nil, "If-Match", a.do("GET", "/devices/2", nil).want(t, 200).header.Get("ETag")).want(t, 204)
+	s := steps(t, a, id)[0]
+	if s["subject"] != "web1 eno5 - sw1 Ethernet5" {
+		t.Errorf("the step is about %q", s["subject"])
+	}
+	r := done(a, id, st, tag, nil).want(t, 409, "records_changed")
+	if ch := r.body["current"].(map[string]any)["changes"].([]any)[0].(map[string]any); ch["code"] != "device_gone" || ch["was"] != "sw1" {
+		t.Errorf("what changed: %v", ch)
+	}
+	r = done(a, id, st, tag, map[string]any{"anyway": true}).want(t, 200)
+	if r.body["done_at"] == nil || r.body["cable_id"] != nil {
+		t.Errorf("done all the same: %s", r.raw)
+	}
+	if n := a.do("GET", "/cables", nil).want(t, 200).body["total"]; n != 0.0 {
+		t.Errorf("%v cables", n)
+	}
+}
+
 // A device that was in no rack goes back with the face it had: a move to the rear taken back left
 // it mounted from the rear.
 func TestWorkStepTakenBackKeepsTheFace(t *testing.T) {

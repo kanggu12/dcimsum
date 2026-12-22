@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/series"
 )
 
 // workTools plan work at the racks in steps and mark the steps done, which makes their changes in
@@ -24,7 +26,7 @@ func workTools() []*tool {
 			"Changes a work order's title, state, assignee, time, ticket or notes; what is not given stays. State done or called_off ends it.",
 			repeats, operator, updateWorkOrder),
 		define("add_work_step", "Add a step to a work order",
-			"Plans one more step at the end of a work order.",
+			"Plans one more step at the end of a work order, or with count that many install steps. A cable may go to a device that an install step of the work order puts in. A move to another rack says which cables the device has (plugged); cables plans the steps that disconnect them before it and connect them again after it.",
 			0, operator, addWorkStep),
 		define("do_work_step", "Mark a step done",
 			"Marks a step of a work order done, which makes its change in the records: moves or takes out the device, puts in the new one, connects or disconnects the cable. When the records changed since the step was planned, nothing is done and the answer says what changed; anyway does it all the same.",
@@ -79,7 +81,17 @@ type stepRow struct {
 	DoneAt       string `json:"done_at"`
 	DoneBy       string `json:"done_by"`
 	Undoable     bool   `json:"undoable"`
-	Changes      []struct {
+	Plugged      []struct {
+		Kind string `json:"kind"`
+		Port string `json:"port"`
+		To   string `json:"to"`
+	} `json:"plugged,omitempty"`
+	WaitsFor []struct {
+		ID   int64  `json:"-"`
+		Seq  int64  `json:"seq"`
+		Name string `json:"name"`
+	} `json:"waits_for,omitempty"`
+	Changes []struct {
 		Code   string `json:"code"`
 		Detail string `json:"detail"`
 	} `json:"changes"`
@@ -150,26 +162,70 @@ func getWorkOrder(ctx context.Context, c *call, in *getWorkOrderInput) (any, err
 
 // StepFields is a step as a tool takes it: things by their names.
 type StepFields struct {
-	Kind      string `json:"kind" enum:"move,install,remove,connect,disconnect,note"`
-	Text      string `json:"text,omitempty" maxLength:"4000" doc:"note: what is to be done. Any other: words that go with it."`
-	Device    string `json:"device,omitempty" doc:"move, remove, connect, disconnect: the device, by name or id."`
-	Rack      string `json:"rack,omitempty" doc:"move, install: the rack it goes to, by name, ROOM/RACK or id."`
-	PositionU int64  `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`
-	Rear      bool   `json:"rear,omitempty" doc:"move, install: mounted from the rear."`
-	Delete    bool   `json:"delete_record,omitempty" doc:"remove: delete its record too. Without it the device stays on record, offline and in no rack, without its cables."`
-	Name      string `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name."`
-	HeightU   int64  `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`
-	Is        string `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" doc:"install: what it is; a server when left out."`
-	Model     string `json:"model,omitempty" maxLength:"255" doc:"install: its model."`
-	Serial    string `json:"serial,omitempty" maxLength:"255" doc:"install: its serial number."`
-	Port      string `json:"port,omitempty" maxLength:"100" doc:"connect: the port of device. disconnect: the port the cable is in."`
-	ToDevice  string `json:"to_device,omitempty" doc:"connect: the device at the other end, by name or id; left out for a cable whose other end is not on record."`
-	ToPort    string `json:"to_port,omitempty" maxLength:"100" doc:"connect: its port."`
-	CableKind string `json:"cable_kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"connect: copper when left out."`
+	Kind      string  `json:"kind" enum:"move,install,remove,connect,disconnect,note"`
+	Text      string  `json:"text,omitempty" maxLength:"4000" doc:"note: what is to be done. Any other: words that go with it."`
+	Device    string  `json:"device,omitempty" doc:"move, remove, connect, disconnect: the device, by name or id. connect: also one that an install step of the same work order puts in, by its name."`
+	Rack      string  `json:"rack,omitempty" doc:"move, install: the rack it goes to, by name, ROOM/RACK or id."`
+	PositionU int64   `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`
+	Rear      bool    `json:"rear,omitempty" doc:"move, install: mounted from the rear."`
+	Delete    bool    `json:"delete_record,omitempty" doc:"remove: delete its record too. Without it the device stays on record, offline and in no rack, without its cables."`
+	Cables    bool    `json:"cables,omitempty" doc:"move to another rack: also plan steps that disconnect the cables of the device before it and connect them again after it, a power cable to the PDU of the new rack."`
+	Name      string  `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name; the first one's with count."`
+	Count     int64   `json:"count,omitempty" minimum:"1" maximum:"500" doc:"install: how many devices, a step each: their names count on from the first and each goes over the one before it. 1 when left out."`
+	HeightU   int64   `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`
+	Is        string  `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" doc:"install: what it is; a server when left out."`
+	Status    string  `json:"device_status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"install: the status it gets when it is put in; active when left out."`
+	Model     string  `json:"model,omitempty" maxLength:"255" doc:"install: its model."`
+	Serial    string  `json:"serial,omitempty" maxLength:"255" doc:"install: its serial number."`
+	Port      string  `json:"port,omitempty" maxLength:"100" doc:"connect: the port of device. disconnect: the port the cable is in."`
+	ToDevice  string  `json:"to_device,omitempty" doc:"connect: the device at the other end, as device; left out for a cable whose other end is not on record."`
+	ToPort    string  `json:"to_port,omitempty" maxLength:"100" doc:"connect: its port."`
+	CableKind string  `json:"cable_kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"connect: copper when left out."`
+	Label     string  `json:"label,omitempty" maxLength:"100" doc:"connect: the cable's label."`
+	LengthM   float64 `json:"length_m,omitempty" minimum:"0" doc:"connect: how long the cable is, in metres."`
+}
+
+// puts are the devices that install steps put in, by their names in lower case, with the id of the
+// step once it is planned: 0 for one that is about to be.
+type puts map[string]int64
+
+// add keeps the devices an install step as the API takes it puts in.
+func (p puts) add(body map[string]any, id int64) {
+	if d, ok := body["device"].(map[string]any); ok {
+		p[strings.ToLower(strings.TrimSpace(d["name"].(string)))] = id
+	}
+}
+
+// bodies are the steps as the API takes them: one, or with count that many install steps. in is
+// what the install steps of the work order put in, which the ends of a cable may be at; an end at
+// one that is not planned yet has the name of it under step, for whoever plans it to fill in.
+func (s *StepFields) bodies(ctx context.Context, c *call, field string, in puts) ([]map[string]any, error) {
+	body, err := s.body(ctx, c, field, in)
+	if err != nil {
+		return nil, err
+	}
+	d, _ := body["device"].(map[string]any)
+	if d == nil || s.Count <= 1 {
+		return []map[string]any{body}, nil
+	}
+	if s.Serial != "" {
+		return nil, wrong(field+"serial", "A serial number is of one device: leave it out with count.")
+	}
+	out := make([]map[string]any, s.Count)
+	for i, name := range series.Names(strings.TrimSpace(s.Name), int(s.Count)) {
+		one := map[string]any{}
+		for k, v := range d {
+			one[k] = v
+		}
+		one["name"] = name
+		one["position_u"] = s.PositionU + int64(i)*max(1, d["height_u"].(int64))
+		out[i] = map[string]any{"kind": body["kind"], "text": body["text"], "device": one}
+	}
+	return out, nil
 }
 
 // body is the step as the API takes it.
-func (s *StepFields) body(ctx context.Context, c *call, field string) (map[string]any, error) {
+func (s *StepFields) body(ctx context.Context, c *call, field string, in puts) (map[string]any, error) {
 	face := "front"
 	if s.Rear {
 		face = "rear"
@@ -232,23 +288,44 @@ func (s *StepFields) body(ctx context.Context, c *call, field string) (map[strin
 		if height == 0 {
 			height = 1
 		}
-		out["device"] = map[string]any{"name": s.Name, "kind": orElse(s.Is, "server"), "status": "active", "rack_id": rack, "position_u": s.PositionU,
+		out["device"] = map[string]any{"name": s.Name, "kind": orElse(s.Is, "server"), "status": orElse(s.Status, "active"), "rack_id": rack, "position_u": s.PositionU,
 			"height_u": height, "face": face, "recorded_model": s.Model, "recorded_serial": s.Serial}
 	case "connect":
-		a, err := deviceID()
-		if err != nil {
+		if err := need(s.Device, "device"); err != nil {
 			return nil, err
 		}
 		if err := need(s.Port, "port"); err != nil {
 			return nil, err
 		}
-		cable := map[string]any{"kind": orElse(s.CableKind, "copper"), "a": map[string]any{"device_id": a, "port": s.Port}}
-		if s.ToDevice != "" {
-			b, err := c.device(ctx, field+"to_device", s.ToDevice)
+		// end is a port of a device on record, or of one that an install step puts in.
+		end := func(name, device, port string) (map[string]any, error) {
+			if id, ok := in[strings.ToLower(strings.TrimSpace(device))]; ok {
+				if id == 0 {
+					return map[string]any{"step": strings.ToLower(strings.TrimSpace(device)), "port": port}, nil
+				}
+				return map[string]any{"step_id": id, "port": port}, nil
+			}
+			d, err := c.device(ctx, field+name, device)
 			if err != nil {
 				return nil, err
 			}
-			cable["b"] = map[string]any{"device_id": b.ID, "port": s.ToPort}
+			return map[string]any{"device_id": d.ID, "port": port}, nil
+		}
+		cable := map[string]any{"label": s.Label}
+		if s.CableKind != "" {
+			cable["kind"] = s.CableKind
+		}
+		if s.LengthM > 0 {
+			cable["length_m"] = s.LengthM
+		}
+		var err error
+		if cable["a"], err = end("device", s.Device, s.Port); err != nil {
+			return nil, err
+		}
+		if s.ToDevice != "" {
+			if cable["b"], err = end("to_device", s.ToDevice, s.ToPort); err != nil {
+				return nil, err
+			}
 		}
 		out["cable"] = cable
 	case "disconnect":
@@ -397,12 +474,17 @@ func addWorkOrder(ctx context.Context, c *call, in *addWorkOrderInput) (any, err
 	if err := in.WorkFields.apply(ctx, c, givenOf(in.WorkFields), body); err != nil {
 		return nil, err
 	}
-	// Each step is checked before anything is added: a name that is not there stops it all.
-	steps := make([]map[string]any, len(in.Steps))
+	// Each step is checked before anything is added: a name that is not there stops it all. What the
+	// steps before one put in is there for its cable.
+	made := puts{}
+	steps := make([][]map[string]any, len(in.Steps))
 	for i := range in.Steps {
 		var err error
-		if steps[i], err = in.Steps[i].body(ctx, c, "steps["+num(int64(i))+"]."); err != nil {
+		if steps[i], err = in.Steps[i].bodies(ctx, c, "steps["+num(int64(i))+"].", made); err != nil {
 			return nil, err
+		}
+		for _, b := range steps[i] {
+			made.add(b, 0)
 		}
 	}
 	var w workRow
@@ -411,12 +493,47 @@ func addWorkOrder(ctx context.Context, c *call, in *addWorkOrderInput) (any, err
 	}
 	var done []string
 	for i, s := range steps {
-		if err := c.post(ctx, byID("/work-orders", w.ID, "/steps"), s, nil); err != nil {
+		if _, err := in.Steps[i].plan(ctx, c, w.ID, s, made); err != nil {
 			return nil, partly(err, "step "+num(int64(i+1)), "work order "+num(w.ID)+" was added with its steps before this one", done)
 		}
 		done = append(done, num(int64(i+1)))
 	}
 	return getWorkOrder(ctx, c, &getWorkOrderInput{WorkOrder: w.ID})
+}
+
+// plan plans the steps of one entry, one or several, and keeps the ids of those that put devices in
+// for the cables after them.
+func (s *StepFields) plan(ctx context.Context, c *call, order int64, bodies []map[string]any, made puts) ([]stepRow, error) {
+	path := byID("/work-orders", order, "/steps")
+	var out []stepRow
+	if len(bodies) == 1 {
+		if cable, ok := bodies[0]["cable"].(map[string]any); ok {
+			for _, side := range []string{"a", "b"} {
+				if e, ok := cable[side].(map[string]any); ok && e["step"] != nil {
+					e["step_id"] = made[e["step"].(string)]
+					delete(e, "step")
+				}
+			}
+		}
+		if s.Kind == "move" && s.Cables {
+			path += "?cables=true"
+		}
+		var one stepRow
+		if err := c.post(ctx, path, bodies[0], &one); err != nil {
+			return nil, err
+		}
+		out = append(out, one)
+	} else {
+		var page paged[stepRow]
+		if err := c.post(ctx, path+"/batch", map[string]any{"steps": bodies}, &page); err != nil {
+			return nil, err
+		}
+		out = page.Items
+	}
+	for i := range out {
+		made.add(bodies[i], out[i].ID)
+	}
+	return out, nil
 }
 
 type updateWorkOrderInput struct {
@@ -451,15 +568,31 @@ type addWorkStepInput struct {
 }
 
 func addWorkStep(ctx context.Context, c *call, in *addWorkStepInput) (any, error) {
-	body, err := in.StepFields.body(ctx, c, "")
+	made := puts{}
+	if in.Kind == "connect" {
+		// The devices its install steps are still to put in, which the cable may go to.
+		var w workRow
+		if err := c.get(ctx, byID("/work-orders", in.WorkOrder), nil, &w); err != nil {
+			return nil, err
+		}
+		for _, s := range w.Steps {
+			if s.Kind == "install" && s.DoneAt == "" {
+				made[strings.ToLower(s.Subject)] = s.ID
+			}
+		}
+	}
+	bodies, err := in.StepFields.bodies(ctx, c, "", made)
 	if err != nil {
 		return nil, err
 	}
-	var s stepRow
-	if err := c.post(ctx, byID("/work-orders", in.WorkOrder, "/steps"), body, &s); err != nil {
+	added, err := in.StepFields.plan(ctx, c, in.WorkOrder, bodies, made)
+	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"added": s}, nil
+	if len(added) == 1 {
+		return map[string]any{"added": added[0]}, nil
+	}
+	return map[string]any{"added": added}, nil
 }
 
 type doWorkStepInput struct {

@@ -80,6 +80,7 @@ export default {
     "work.change.cable_gone": "The cable is no longer on record.",
     "work.change.cable_changed": "The cable goes elsewhere now: {now}",
     "work.change.name_taken": "Another device has the name {name} now.",
+    "work.change.step_gone": "The step that was to install {name} was deleted.",
     "work.changed.title": "The records changed since this step was planned",
     "work.changed.body": "Look at what changed, then do the step as planned or leave it for now.",
     "work.changed.anyway": "Do it as planned",
@@ -163,6 +164,7 @@ export default {
     "error.changed_since": "The records changed after this step was done, so it is not taken back.",
     "error.cannot_undo": "This step is not taken back here: change the records back by hand.",
     "error.not_done": "This step is not done.",
+    "error.step_first": "The step that installs the device at the end of this cable is done first.",
   },
   ko: {
     "nav.work": "현장 작업",
@@ -241,6 +243,7 @@ export default {
     "work.change.cable_gone": "케이블이 더 이상 등록되어 있지 않습니다.",
     "work.change.cable_changed": "케이블이 현재 다른 곳에 있습니다: {now}",
     "work.change.name_taken": "다른 장비가 이미 이 별명을 씁니다: {name}",
+    "work.change.step_gone": "{name} 장비를 설치하는 단계가 삭제되었습니다.",
     "work.changed.title": "계획한 뒤 등록 정보가 바뀌었습니다",
     "work.changed.body": "바뀐 점을 보고, 계획대로 진행할지 다음으로 미룰지 정하세요.",
     "work.changed.anyway": "계획대로 진행",
@@ -324,5 +327,6 @@ export default {
     "error.changed_since": "이 단계를 완료한 뒤 등록값이 바뀌어 되돌릴 수 없습니다.",
     "error.cannot_undo": "이 단계는 여기서 되돌릴 수 없습니다. 등록값을 직접 고치세요.",
     "error.not_done": "완료하지 않은 단계입니다.",
+    "error.step_first": "이 케이블을 꽂을 장비의 설치 단계를 먼저 완료하세요.",
   },
 };

@@ -311,8 +311,10 @@ type stepWas struct {
 	// InWay are the devices that stood in the units a device goes to. They are known to the plan:
 	// a step before may move them away.
 	InWay []int64 `json:"in_way,omitempty"`
-	// Ports are the cables in the ports of a new cable, A then B, 0 for none.
-	Ports []int64 `json:"ports,omitempty"`
+	// Ports are the cables in the ports of a new cable, A then B, 0 for none, and At the names of
+	// the devices those are of, for when one is gone.
+	Ports []int64  `json:"ports,omitempty"`
+	At    []string `json:"at,omitempty"`
 	// Ends are the ends of a cable to disconnect, in words and as device and port.
 	Ends    string           `json:"ends,omitempty"`
 	EndList []model.CableEnd `json:"end_list,omitempty"`
@@ -476,8 +478,9 @@ func tidyStep(in *model.WorkStepInput) {
 	}
 }
 
-// planStep checks a step against the records as they are and says what it was planned against.
-func planStep(ctx context.Context, tx *sql.Tx, in *model.WorkStepInput) (plan, was string, err error) {
+// planStep checks a step of a work order against the records as they are and says what it was
+// planned against.
+func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepInput) (plan, was string, err error) {
 	tidyStep(in)
 	var w stepWas
 	var body any
@@ -560,37 +563,59 @@ func planStep(ctx context.Context, tx *sql.Tx, in *model.WorkStepInput) (plan, w
 			return "", "", &FieldError{Code: "required", Field: "cable", Detail: "the step needs the new cable"}
 		}
 		c := in.Cable
-		ends := []*model.CableEnd{&c.A}
-		if c.B != nil {
-			ends = append(ends, c.B)
-		}
-		for i, e := range ends {
+		for i, e := range c.Ends() {
 			side := []string{"a", "b"}[i]
-			e.Port = strings.TrimSpace(e.Port)
+			e.Port, e.DeviceName = strings.TrimSpace(e.Port), ""
 			if e.Port == "" {
 				return "", "", &FieldError{Code: "required", Field: "cable." + side + ".port", Detail: "the end needs its port"}
 			}
-			if err := mustExist(ctx, tx, "devices", &e.DeviceID, "cable."+side+".device_id"); err != nil {
-				return "", "", err
-			}
 			// A patch panel with paired ports takes them in one form, F3 and R3, as a cable does
 			// (cables.go): a port it does not have is said when the step is planned, not when it is done.
-			pairs, err := pairsOf(ctx, tx, e.DeviceID)
-			if err != nil {
-				return "", "", err
+			var pairs int64
+			var name string
+			if e.StepID != 0 {
+				put, err := installOf(ctx, tx, order, e.StepID)
+				if err != nil {
+					return "", "", err
+				}
+				if put == nil {
+					return "", "", &FieldError{Code: "not_found", Field: "cable." + side + ".step_id", Detail: fmt.Sprintf("no step with id %d of this work order puts a device in", e.StepID)}
+				}
+				e.DeviceID, name = 0, put.device.Name
+				if put.made != nil {
+					// Done already: the end is at the device it made, as at any other.
+					e.DeviceID, e.StepID = *put.made, 0
+				} else if put.device.Kind == "patch_panel" && put.device.PanelPorts != nil {
+					pairs = *put.device.PanelPorts
+				}
+			} else if e.DeviceID == 0 {
+				return "", "", &FieldError{Code: "required", Field: "cable." + side + ".device_id", Detail: "the end needs its device"}
+			}
+			if e.DeviceID != 0 {
+				if err := mustExist(ctx, tx, "devices", &e.DeviceID, "cable."+side+".device_id"); err != nil {
+					return "", "", err
+				}
+				if pairs, err = pairsOf(ctx, tx, e.DeviceID); err != nil {
+					return "", "", err
+				}
+				if err := tx.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", e.DeviceID).Scan(&name); err != nil {
+					return "", "", err
+				}
 			}
 			if pairs > 0 {
 				if e.Port, err = cleanPanelPort(e.Port, pairs); err != nil {
 					return "", "", &FieldError{Code: "invalid", Field: "cable." + side + ".port", Detail: err.Error()}
 				}
 			}
-			at, err := plugged(ctx, tx, e.DeviceID, e.Port)
-			if err != nil {
-				return "", "", err
+			var at int64
+			if e.DeviceID != 0 {
+				if at, err = plugged(ctx, tx, e.DeviceID, e.Port); err != nil {
+					return "", "", err
+				}
 			}
-			w.Ports = append(w.Ports, at)
+			w.Ports, w.At = append(w.Ports, at), append(w.At, name)
 		}
-		if c.B != nil && c.A.DeviceID == c.B.DeviceID && portKey("", c.A.Port) == portKey("", c.B.Port) {
+		if c.B != nil && c.A.DeviceID == c.B.DeviceID && c.A.StepID == c.B.StepID && portKey("", c.A.Port) == portKey("", c.B.Port) {
 			return "", "", &FieldError{Code: "invalid", Field: "cable.b.port", Detail: "both ends are the same port"}
 		}
 		body = c
@@ -616,6 +641,36 @@ func planStep(ctx context.Context, tx *sql.Tx, in *model.WorkStepInput) (plan, w
 	}
 	b, err := json.Marshal(w)
 	return plan, string(b), err
+}
+
+// putIn is a device that an install step puts in: the device as it is planned, and the one on
+// record once the step is done.
+type putIn struct {
+	seq    int64
+	device model.DeviceInput
+	done   bool
+	made   *int64
+}
+
+// installOf is the device an install step of a work order puts in; nil when there is no such step,
+// or it is one of another kind. seq is the number the step has in the list.
+func installOf(ctx context.Context, q querier, order, id int64) (*putIn, error) {
+	var out putIn
+	var plan string
+	var at *model.Millis
+	err := q.QueryRowContext(ctx, `SELECT s.plan, s.done_at, s.device_id, (SELECT count(*) FROM work_steps b WHERE b.work_order_id = s.work_order_id AND (b.seq < s.seq OR b.seq = s.seq AND b.id <= s.id))
+		FROM work_steps s WHERE s.id = ? AND s.work_order_id = ? AND s.kind = 'install'`, id, order).Scan(&plan, &at, &out.made, &out.seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out.done = at != nil
+	if err := json.Unmarshal([]byte(plan), &out.device); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // under names a field error's field as one inside another, such as device.name for the name of a
@@ -685,6 +740,15 @@ func (s *Store) GetWorkStep(ctx context.Context, q querier, order, id int64) (*m
 	return st, fillStep(ctx, q, st)
 }
 
+// cableOf reads the cable a connect step plans.
+func cableOf(st *model.WorkStep) (*model.StepCable, error) {
+	var c model.StepCable
+	if err := json.Unmarshal([]byte(st.Plan), &c); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
 // wasOf reads what a step was planned against.
 func wasOf(st *model.WorkStep) stepWas {
 	var w stepWas
@@ -698,7 +762,7 @@ func wasOf(st *model.WorkStep) stepWas {
 // fillStep adds to a step what it is about as the records have it now, and what changed since it
 // was planned.
 func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
-	st.Changes = []model.StepChange{}
+	st.Changes, st.Plugged, st.WaitsFor = []model.StepChange{}, []model.StepPlug{}, []model.StepRef{}
 	switch st.Kind {
 	case "install":
 		st.Device = &model.DeviceInput{}
@@ -706,10 +770,8 @@ func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
 			st.Device = nil
 		}
 	case "connect":
-		st.Cable = &model.CableInput{}
-		if json.Unmarshal([]byte(st.Plan), st.Cable) != nil {
-			st.Cable = nil
-		}
+		// A plan that cannot be read is a step with no cable to show.
+		st.Cable, _ = cableOf(st)
 	}
 	w := wasOf(st)
 	d, err := deviceOfStep(ctx, q, st.DeviceID)
@@ -725,6 +787,12 @@ func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
 		if d != nil {
 			st.Subject = d.Name
 			st.From = d.place()
+			if leaves(st, d) {
+				if st.Plugged, err = pluggedIn(ctx, q, st.WorkOrderID, d.ID); err != nil {
+					return err
+				}
+				st.Cables = int64(len(st.Plugged))
+			}
 			if d.RackID != nil && st.Kind == "remove" {
 				n, err := q.QueryContext(ctx, "SELECT count(DISTINCT cable_id) FROM cable_ends WHERE device_id = ?", d.ID)
 				if err != nil {
@@ -743,11 +811,10 @@ func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
 		}
 	case "connect":
 		if st.Cable != nil {
-			c := *st.Cable
-			if err := nameEnds(ctx, q, &c); err != nil {
+			if err := nameEnds(ctx, q, st, w); err != nil {
 				return err
 			}
-			st.Cable, st.Subject = &c, c.EndNames(" ")
+			st.Subject = st.Cable.EndNames(" ")
 		}
 	case "disconnect":
 		st.Subject = w.Ends
@@ -800,21 +867,45 @@ func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
 	return nil
 }
 
-// nameEnds fills in the names of the devices at a cable's ends.
-func nameEnds(ctx context.Context, q querier, c *model.CableInput) error {
-	ends := []*model.CableEnd{&c.A}
-	if c.B != nil {
-		b := *c.B
-		c.B = &b
-		ends = append(ends, c.B)
-	}
-	for _, e := range ends {
+// nameEnds fills in the names of the devices at the ends of a connect step's cable. An end at a
+// device that another step puts in is at the one it made once it is done; until then this step
+// waits for it. One that is gone has the name it had when the step was planned.
+func nameEnds(ctx context.Context, q querier, st *model.WorkStep, w stepWas) error {
+	for i, e := range st.Cable.Ends() {
+		// Of a step planned before the names were kept, nothing says what is gone.
+		e.DeviceName = "?"
+		if i < len(w.At) {
+			e.DeviceName = w.At[i]
+		}
+		if e.StepID != 0 {
+			put, err := installOf(ctx, q, st.WorkOrderID, e.StepID)
+			if err != nil {
+				return err
+			}
+			switch {
+			case put == nil:
+				// Deleted since: stepChanges says so.
+				continue
+			case !put.done:
+				e.DeviceName = put.device.Name
+				if st.DoneAt == nil {
+					st.WaitsFor = append(st.WaitsFor, model.StepRef{ID: e.StepID, Seq: put.seq, Name: put.device.Name})
+				}
+				continue
+			}
+			// The end is at a device now, on record or deleted since.
+			e.StepID = 0
+			if put.made != nil {
+				e.DeviceID = *put.made
+			}
+		}
 		var name string
-		err := q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", e.DeviceID).Scan(&name)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		switch err := q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", e.DeviceID).Scan(&name); {
+		case err == nil:
+			e.DeviceName = name
+		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		e.DeviceName = name
 	}
 	return nil
 }
@@ -881,17 +972,20 @@ func stepChanges(ctx context.Context, q querier, st *model.WorkStep, w stepWas, 
 		if st.Cable == nil {
 			break
 		}
-		ends := []model.CableEnd{st.Cable.A}
-		if st.Cable.B != nil {
-			ends = append(ends, *st.Cable.B)
-		}
-		for i, e := range ends {
+		for i, e := range st.Cable.Ends() {
+			if e.StepID != 0 {
+				// Not done yet, it is waited for; deleted, there is nothing to connect.
+				if !slices.ContainsFunc(st.WaitsFor, func(r model.StepRef) bool { return r.ID == e.StepID }) {
+					add(model.StepChange{Code: "step_gone", Detail: fmt.Sprintf("The step that was to put in %s was deleted.", e.DeviceName), Was: e.DeviceName})
+				}
+				continue
+			}
 			ok, err := exists(ctx, q, "devices", e.DeviceID)
 			if err != nil {
 				return nil, err
 			}
 			if !ok {
-				add(model.StepChange{Code: "device_gone", Detail: "A device at an end of the cable was deleted after the step was planned.", Was: e.DeviceName})
+				add(model.StepChange{Code: "device_gone", Detail: fmt.Sprintf("%s, at an end of the cable, was deleted after the step was planned.", e.DeviceName), Was: e.DeviceName})
 				continue
 			}
 			at, err := plugged(ctx, q, e.DeviceID, e.Port)
@@ -960,7 +1054,7 @@ func (s *Store) AddWorkStep(ctx context.Context, tx *sql.Tx, order int64, in *mo
 	if n >= maxSteps {
 		return 0, &FieldError{Code: "too_many", Field: "kind", Detail: "the work order has " + itoa(maxSteps) + " steps, which is as many as it can have"}
 	}
-	plan, was, err := planStep(ctx, tx, in)
+	plan, was, err := planStep(ctx, tx, order, in)
 	if err != nil {
 		return 0, err
 	}
@@ -984,7 +1078,7 @@ func (s *Store) UpdateWorkStep(ctx context.Context, tx *sql.Tx, order, id, versi
 	if cur.DoneAt != nil {
 		return &ClosedError{Detail: "the step is done; what it did stays as it was done"}
 	}
-	plan, was, err := planStep(ctx, tx, in)
+	plan, was, err := planStep(ctx, tx, order, in)
 	if err != nil {
 		return err
 	}

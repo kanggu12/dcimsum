@@ -185,6 +185,19 @@ func TestTools(t *testing.T) {
 	do("undo_work_step", obj{"work_order": work, "step": 2}, `"taken_back"`, `"undoable":false`)
 	do("do_work_step", obj{"work_order": work, "step": 2}, `"done"`, `"undoable":true`)
 
+	// Three servers in one step, one with its cable before it is on record, and a move with its cables.
+	text = do("add_work_order", obj{"title": "Three nodes", "steps": []obj{{"kind": "install", "name": "node-01", "rack": "N04", "position_u": 1, "count": 3},
+		{"kind": "connect", "device": "node-02", "port": "eth0", "to_device": "leaf-a08", "to_port": "Ethernet7", "label": "C-9", "length_m": 2}}},
+		`"step_count":4`, `"subject":"node-03"`, `"subject":"node-02 eth0 - leaf-a08 Ethernet7"`, `"waits_for":[{"seq":2,"name":"node-02"}]`)
+	nodes := in(t, text, "id")
+	do("add_work_step", obj{"work_order": nodes, "kind": "connect", "device": "node-03", "port": "eth0", "to_device": "leaf-a08", "to_port": "Ethernet8"}, `"waits_for":[{"seq":3,"name":"node-03"}]`)
+	do("add_work_step", obj{"work_order": nodes, "kind": "install", "name": "node-04", "rack": "N04", "position_u": 4, "device_status": "staged"}, `"node-04"`)
+	l.fails(operator, "do_work_step", obj{"work_order": nodes, "step": 4}, "Step 2 puts in node-02")
+	do("do_work_step", obj{"work_order": nodes, "step": 2}, `"done"`)
+	do("do_work_step", obj{"work_order": nodes, "step": 4}, `"done"`)
+	do("add_work_step", obj{"work_order": nodes, "kind": "move", "device": "cn060", "rack": "N04", "position_u": 40, "cables": true}, `"plugged":[{"kind":`)
+	do("get_work_order", obj{"work_order": nodes}, `"kind":"disconnect"`, `"subject":"cn060 eth0 - leaf-a06 Ethernet10"`)
+
 	// Checks of racks: the example's three, the one with a finding settled, and one done here.
 	do("list_rack_checks", obj{"unsettled": true}, `"total":1`, `"serial":"7HX2K93"`, `"verdict":"different"`)
 	do("racks_checked", nil, `"rack_name":"A08"`, `"found":1`)

@@ -164,7 +164,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `accept_drift` | operator | takes what was seen into the record |
 | `list_maintenance` | viewer | the maintenance windows |
 | `add_maintenance` | operator | adds one, in which nothing is told of faults |
-| `end_maintenance` | operator | ends one |
+| `end_maintenance` | operator | ends one; the work orders in one that has not started keep its time |
 | `list_alerts` | admin | the alert channels and the messages sent |
 | `test_alert_channel` | admin | sends a test message |
 | **Work orders** | | |
@@ -172,7 +172,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_work_order` | viewer | one with its steps, and what changed in the records since each was planned |
 | `add_work_order` | operator | adds one, with its steps |
 | `update_work_order` | operator | changes its title, state, assignee, time, ticket or notes |
-| `add_work_step` | operator | plans one more step |
+| `add_work_step` | operator | plans one more step, or an install step for each of several new devices; a cable may go to a device that a step puts in, and a move can plan the steps for its cables |
 | `do_work_step` | operator | marks a step done, which makes its change in the records |
 | `undo_work_step` | operator | takes a done step back: a note, or a move or a connect while the records are as it left them |
 | **Rack checks** | | |

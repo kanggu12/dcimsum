@@ -77,13 +77,23 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		RecordedManufacturer: sibling.RecordedManufacturer, RecordedModel: sibling.RecordedModel, Tags: model.Tags{},
 		// What the API fills in for a device form left as it opens: the example is planned past it.
 		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, PDUPhases: 1}
-	if _, err := add(model.WorkOrderInput{Title: "Install gpu09 at A08", Kind: "install", State: "planned", AssigneeID: who,
+	plan, err := add(model.WorkOrderInput{Title: "Install gpu09 at A08", Kind: "install", State: "planned", AssigneeID: who,
 		StartsAt: at(from), EndsAt: at(from.Add(2 * time.Hour)), TicketURL: "https://tickets.example.net/browse/OPS-1042",
 		Notes: "gpu08 is through its burn-in. gpu09 goes in under it and stays staged until its own is done."}, []model.WorkStepInput{
 		{Kind: "note", Text: "Take the rails and a 2 m DAC cable from the store room."},
 		{Kind: "install", Device: &gpu},
-		{Kind: "note", Text: "Plug gpu09 eth0 into leaf-a08 Ethernet5 and add the cable to its record."},
-	}); err != nil {
+	})
+	if err != nil {
+		return err
+	}
+	// Its cable goes to the device the step before it puts in, which is on record once that is done.
+	steps, err := s.store.WorkSteps(ctx, tx, plan)
+	if err != nil {
+		return err
+	}
+	if _, err := s.store.AddWorkStep(ctx, tx, plan, &model.WorkStepInput{Kind: "connect", Cable: &model.StepCable{
+		CableInput: model.CableInput{Kind: "dac", Status: "connected", LengthM: ptrOf(2.0)},
+		A:          model.StepEnd{StepID: steps[1].ID, Port: "eth0"}, B: &model.StepEnd{DeviceID: leaf, Port: "Ethernet5"}}}); err != nil {
 		return err
 	}
 
@@ -92,8 +102,8 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		TicketURL: "https://tickets.example.net/browse/OPS-1017"}, []model.WorkStepInput{
 		{Kind: "note", Text: "Check the rails of A08 before the server goes in."},
 		{Kind: "move", DeviceID: &staged, RackID: a08, PositionU: have.PositionU, Face: have.Face},
-		{Kind: "connect", Cable: &model.CableInput{Kind: "dac", Status: "connected", LengthM: ptrOf(2.0),
-			A: model.CableEnd{DeviceID: staged, Port: "eth0"}, B: &model.CableEnd{DeviceID: leaf, Port: "Ethernet4"}}},
+		{Kind: "connect", Cable: model.StepOf(&model.CableInput{Kind: "dac", Status: "connected", LengthM: ptrOf(2.0),
+			A: model.CableEnd{DeviceID: staged, Port: "eth0"}, B: &model.CableEnd{DeviceID: leaf, Port: "Ethernet4"}})},
 	})
 	if err != nil {
 		return err

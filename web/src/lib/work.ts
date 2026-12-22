@@ -41,8 +41,10 @@ export function changeText(t: T, c: S["StepChange"], s: Step, noRack: string): s
   switch (c.code) {
     case "device_moved":
       return t("work.change.device_moved", { name, was: c.was || noRack, now: c.now || noRack });
+    // Named by what is gone: of a cable's two ends the step's own words are both.
     case "device_gone":
-      return t("work.change.device_gone", { name });
+    case "step_gone":
+      return t(`work.change.${c.code}`, { name: c.was || name });
     case "units_taken":
     case "port_taken":
       return t(`work.change.${c.code}`, { names });
