@@ -612,3 +612,30 @@ func TestMailFailures(t *testing.T) {
 		t.Errorf("%s %v", field, err)
 	}
 }
+
+// What people and machines name themselves is words in a mail, never a part of its page.
+func TestMailPageKeepsNamesAsWords(t *testing.T) {
+	evil := `<img src=x onerror="a()">&'`
+	safe := "&lt;img src=x onerror=&#34;a()&#34;&gt;&amp;&#39;"
+	m := &MessageText{Site: evil, Title: evil, Body: evil, Link: "https://dc.example.com/issues?a=1&b=2", LinkText: evil, Ack: "javascript:a()", AckText: "Acknowledge",
+		Parts: []MessagePart{{Head: evil, Rest: evil, Lines: []MessageLine{
+			{Tone: "critical", Level: evil, What: evil, Where: evil, URL: `https://dc.example.com/"onclick="a()`},
+			{Tone: "good", What: "cn002", URL: "data:text/html,x"},
+			{Tone: "plain", What: "cn003"},
+		}}}}
+	page := m.html()
+	if strings.Contains(page, "<img") || strings.Contains(page, `"onclick`) || strings.Contains(page, "javascript:") || strings.Contains(page, "data:") {
+		t.Errorf("a name became a part of the page: %s", page)
+	}
+	if n := strings.Count(page, safe); n != 9 {
+		t.Errorf("%d of 9 names are there as they are written: %s", n, page)
+	}
+	for _, want := range []string{`href="https://dc.example.com/issues?a=1&amp;b=2"`, `solid #d64545"><b style="color:#d64545">`, `solid #3d9a5f">cn002</td>`, `">cn003</td>`, "Acknowledge&nbsp;"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("no %s in %s", want, page)
+		}
+	}
+	if strings.Count(page, "<tr>") != strings.Count(page, "</tr>") || strings.Count(page, "<a ") != strings.Count(page, "</a>") || !strings.HasSuffix(page, "</table></body></html>\n") {
+		t.Errorf("the page is not closed: %s", page)
+	}
+}

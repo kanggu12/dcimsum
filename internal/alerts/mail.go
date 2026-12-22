@@ -6,12 +6,13 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"html/template"
+	"html"
 	"mime"
 	"net"
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -272,26 +273,76 @@ func letter(d *Delivery, from *mail.Address) []byte {
 // mailTones are the colours of the strip beside a line in a mail, dark enough on white and light enough on black.
 var mailTones = map[string]string{"critical": "#d64545", "warning": "#c98a1b", "good": "#3d9a5f", "plain": "#8a8f98"}
 
-// mailPage is a message in HTML as mail programs read it: tables, and every style with its element. It loads nothing.
-var mailPage = template.Must(template.New("mail").Funcs(template.FuncMap{"tone": func(t string) template.CSS { return template.CSS(mailTones[t]) }}).Parse(`<!DOCTYPE html>
+// The start and the end of a message in HTML as mail programs read it: tables, and every style with its element.
+// It loads nothing.
+const (
+	mailStart = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"></head>
 <body style="margin:0;padding:16px;font-family:-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;font-size:14px;line-height:20px">
 <table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:680px;border-collapse:collapse">
-<tr><td style="padding:0 0 4px;color:#8a8f98">{{.Site}}</td></tr>
-<tr><td style="padding:0 0 12px;font-size:18px;line-height:26px;font-weight:600">{{.Title}}</td></tr>
-{{if .Body}}<tr><td style="padding:0 0 12px">{{.Body}}</td></tr>
-{{end}}{{range .Parts}}{{if .Head}}<tr><td style="padding:12px 0 6px;font-weight:600">{{.Head}}</td></tr>
-{{end}}{{range .Lines}}<tr><td style="padding:0 0 8px"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"><tr><td style="padding:2px 0 2px 12px;border-left:4px solid {{tone .Tone}}">{{if .Level}}<b style="color:{{tone .Tone}}">{{.Level}}</b> {{end}}{{if .URL}}<a href="{{.URL}}" style="color:inherit;text-decoration:underline">{{.What}}</a>{{else}}{{.What}}{{end}}{{if .Where}}<br><span style="color:#8a8f98">{{.Where}}</span>{{end}}</td></tr></table></td></tr>
-{{end}}{{if .Rest}}<tr><td style="padding:0 0 8px;color:#8a8f98">{{.Rest}}</td></tr>
-{{end}}{{end}}{{if .Link}}<tr><td style="padding:8px 0 0">{{if .Ack}}<a href="{{.Ack}}" style="display:inline-block;padding:7px 14px;border:1px solid #8a8f98;border-radius:2px;color:inherit;text-decoration:none;font-weight:600">{{.AckText}}</a>&nbsp;&nbsp;{{end}}<a href="{{.Link}}" style="display:inline-block;padding:7px 0;color:inherit">{{.LinkText}}</a></td></tr>
-{{end}}</table></body></html>
-`))
+`
+	mailEnd = `</table></body></html>
+`
+)
 
+// html is the message as a page. It is put together here and not by html/template: that one calls methods by their
+// names, for which the linker keeps every method of every type, and the binary was 12 MB larger with it.
 func (t *MessageText) html() string {
 	var b strings.Builder
-	if err := mailPage.Execute(&b, t); err != nil {
-		// The text beside it says the same.
-		return ""
+	row := func(style, inner string) {
+		b.WriteString(`<tr><td style="` + style + `">` + inner + "</td></tr>\n")
 	}
+	b.WriteString(mailStart)
+	row("padding:0 0 4px;color:#8a8f98", html.EscapeString(t.Site))
+	row("padding:0 0 12px;font-size:18px;line-height:26px;font-weight:600", html.EscapeString(t.Title))
+	if t.Body != "" {
+		row("padding:0 0 12px", html.EscapeString(t.Body))
+	}
+	for _, p := range t.Parts {
+		if p.Head != "" {
+			row("padding:12px 0 6px;font-weight:600", html.EscapeString(p.Head))
+		}
+		for _, l := range p.Lines {
+			row("padding:0 0 8px", l.html())
+		}
+		if p.Rest != "" {
+			row("padding:0 0 8px;color:#8a8f98", html.EscapeString(p.Rest))
+		}
+	}
+	if t.Link != "" {
+		var links string
+		if t.Ack != "" {
+			links = anchor(t.Ack, "display:inline-block;padding:7px 14px;border:1px solid #8a8f98;border-radius:2px;color:inherit;text-decoration:none;font-weight:600", t.AckText) + "&nbsp;&nbsp;"
+		}
+		row("padding:8px 0 0", links+anchor(t.Link, "display:inline-block;padding:7px 0;color:inherit", t.LinkText))
+	}
+	b.WriteString(mailEnd)
 	return b.String()
+}
+
+// html is a line with the strip of its tone beside it.
+func (l *MessageLine) html() string {
+	tone := mailTones[l.Tone]
+	s := `<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"><tr><td style="padding:2px 0 2px 12px;border-left:4px solid ` + tone + `">`
+	if l.Level != "" {
+		s += `<b style="color:` + tone + `">` + html.EscapeString(l.Level) + "</b> "
+	}
+	if l.URL != "" {
+		s += anchor(l.URL, "color:inherit;text-decoration:underline", l.What)
+	} else {
+		s += html.EscapeString(l.What)
+	}
+	if l.Where != "" {
+		s += `<br><span style="color:#8a8f98">` + html.EscapeString(l.Where) + "</span>"
+	}
+	return s + "</td></tr></table>"
+}
+
+// anchor is a link, or its words alone where the address is not one of a page.
+func anchor(to, style, words string) string {
+	u, err := url.Parse(to)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return html.EscapeString(words)
+	}
+	return `<a href="` + html.EscapeString(u.String()) + `" style="` + style + `">` + html.EscapeString(words) + "</a>"
 }
