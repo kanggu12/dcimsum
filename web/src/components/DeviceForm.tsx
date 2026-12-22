@@ -10,7 +10,7 @@ import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
 import { BayField } from "./BayField";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
-import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
+import { Combo, DateField, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
 import { useUnsaved } from "./Unsaved";
@@ -611,14 +611,14 @@ export function DeviceForm({
         </Field>
       </Section>
 
-      {/* When it was bought and how long it is looked after: the days are the browser's own day
-          fields, which write 2027-03-31 whatever the language. */}
+      {/* When it was bought and how long it is looked after: the days are written 2027-03-31
+          whatever the browser's language, as the pages write them (DateField). */}
       <Section title={t("life.section")}>
         <Field label={t("life.bought")} optional error={fe("bought_on")}>
-          {(id) => <input id={id} type="date" className="field mono" value={f.bought_on ?? ""} onChange={nullable("bought_on")} aria-invalid={!!fe("bought_on")} />}
+          {(id) => <DateField id={id} value={f.bought_on ?? ""} onChange={(v) => set("bought_on", v.trim() || null)} invalid={!!fe("bought_on")} />}
         </Field>
         <Field label={t("life.warranty")} optional error={fe("warranty_ends")}>
-          {(id) => <input id={id} type="date" className="field mono" value={f.warranty_ends ?? ""} onChange={nullable("warranty_ends")} aria-invalid={!!fe("warranty_ends")} />}
+          {(id) => <DateField id={id} value={f.warranty_ends ?? ""} onChange={(v) => set("warranty_ends", v.trim() || null)} invalid={!!fe("warranty_ends")} />}
         </Field>
         <Field label={t("life.contract")} optional error={fe("support_contract")}>
           {(id) => <input id={id} className="field" value={f.support_contract ?? ""} onChange={text("support_contract")} aria-invalid={!!fe("support_contract")} />}

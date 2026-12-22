@@ -194,6 +194,7 @@ export default {
     "field.min": "Enter {min} or more.",
     "field.tags": "Use {n} tags or fewer.",
     "field.ip": "Enter an IP address such as 192.0.2.10.",
+    "field.pick_day": "Choose a day",
   },
   ko: {
     "nav.overview": "개요",
@@ -388,5 +389,6 @@ export default {
     "field.min": "{min} 이상의 숫자를 입력하세요.",
     "field.tags": "태그는 최대 {n}개까지 추가할 수 있습니다.",
     "field.ip": "192.0.2.10 형식의 IP 주소를 입력하세요.",
+    "field.pick_day": "날짜 선택",
   },
 };

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { ErrorNote } from "./Bits";
-import { Field } from "./Fields";
+import { DateField, Field } from "./Fields";
 import { Dialog, useToast } from "./Layer";
 
 // What a page that shows a model's days reads again once they change.
@@ -73,10 +73,10 @@ export function ModelDays({ maker, model, onClose }: { maker: string; model: str
       <p className="mb-4">{t("life.model.all", { n: kept?.devices ?? 0 })}</p>
       <div className="grid grid-cols-2 gap-x-4 gap-y-4">
         <Field label={t("life.end_of_sale")} optional>
-          {(id) => <input id={id} type="date" className="field mono" value={saleNow} onChange={(e) => setSale(e.target.value)} disabled={!models.data} />}
+          {(id) => <DateField id={id} value={saleNow} onChange={(v) => setSale(v.trim())} disabled={!models.data} />}
         </Field>
         <Field label={t("life.end_of_support")} optional hint={t("life.end_of_support.hint")}>
-          {(id) => <input id={id} type="date" className="field mono" value={supportNow} onChange={(e) => setSupport(e.target.value)} disabled={!models.data} />}
+          {(id) => <DateField id={id} value={supportNow} onChange={(v) => setSupport(v.trim())} disabled={!models.data} />}
         </Field>
       </div>
     </Dialog>

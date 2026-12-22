@@ -50,6 +50,11 @@ export default async function (t) {
     await t.check("life: the device says its model is no longer supported", await waitFor(() => about.getByText("no longer supported").isVisible()));
     const other = (await api.get("/devices?q=gpu02")).items[0];
     await t.check("life: the other device of the model has the issue too", await waitFor(async () => (await api.get(`/devices/${other.id}`)).issues.some((i) => i.code === "life.end_of_support")));
+    // Opened again, the day reads as the page writes days, whatever the browser's language.
+    await about.getByRole("button", { name: /^Edit when .+ is sold and supported$/ }).click();
+    const again = page.getByRole("alertdialog").getByLabel("Supported until");
+    await t.check("life: the dialog writes the day as 2027-03-31", await waitFor(async () => (await again.inputValue()) === after(today, -1)), await again.inputValue());
+    await page.keyboard.press("Escape");
   });
 
   await t.step("the devices whose warranty ends soon", async () => {
