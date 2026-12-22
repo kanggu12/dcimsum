@@ -52,7 +52,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	}
 	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(s.name, ''), ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
 		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, n.cpu_temp, n.gpu_busy, n.gpu_memory, n.gpu_temp, n.power_watts, n.inlet_temp
-		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id
+		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = `+roomOf+`
 		LEFT JOIN sites s ON s.id = m.site_id ORDER BY d.name`)
 	if err != nil {
 		return nil, err

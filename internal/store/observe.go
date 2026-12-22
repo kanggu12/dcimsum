@@ -641,7 +641,7 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 		conds, args = append(conds, "x.kind = ?"), append(args, f.Kind)
 	}
 	if f.RoomID != 0 {
-		conds, args = append(conds, "d.rack_id IN (SELECT id FROM racks WHERE room_id = ?)"), append(args, f.RoomID)
+		conds, args = append(conds, roomOf+" = ?"), append(args, f.RoomID)
 	}
 	where := ""
 	if len(conds) > 0 {
@@ -656,7 +656,7 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 		key string
 	}
 	var devs []dev
-	rows, err := q.QueryContext(ctx, "SELECT DISTINCT x.device_id, d.name FROM drift_items x JOIN devices d ON d.id = x.device_id"+where, args...)
+	rows, err := q.QueryContext(ctx, "SELECT DISTINCT x.device_id, d.name FROM drift_items x JOIN devices d ON d.id = x.device_id LEFT JOIN racks r ON r.id = d.rack_id"+where, args...)
 	if err != nil {
 		return nil, 0, err
 	}

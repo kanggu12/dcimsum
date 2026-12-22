@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -74,6 +75,8 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	if err != nil {
 		return nil, err
 	}
+	// The devices the objects stand for, which come into the file of one room with it.
+	var tied []int64
 	for _, b := range objects {
 		p := roomOf[b.RoomID]
 		// The device a cooling unit or a UPS stands for, by its name.
@@ -82,6 +85,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			if err := q.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", *b.DeviceID).Scan(&device); err != nil {
 				return nil, err
 			}
+			tied = append(tied, *b.DeviceID)
 		}
 		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: b.Kind, Label: b.Label,
 			XMM: b.XMM, YMM: b.YMM, WMM: b.WMM, DMM: b.DMM, Rotation: b.Rotation, Locked: b.Locked, TextSize: b.TextSize, Device: device})
@@ -170,6 +174,19 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	devices, _, err := st.ListDevices(ctx, q, store.DeviceFilter{RoomID: o.RoomID})
 	if err != nil {
 		return nil, err
+	}
+	// One that is drawn on the plans of two rooms, as a UPS that feeds both, is of the first of them,
+	// and in the file of either: the objects and the power sources in it name it.
+	if o.RoomID != 0 && len(tied) > 0 {
+		more, _, err := st.ListDevices(ctx, q, store.DeviceFilter{IDs: tied})
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range more {
+			if v.RackID == nil && !slices.ContainsFunc(devices, func(d model.Device) bool { return d.ID == v.ID }) {
+				devices = append(devices, v)
+			}
+		}
 	}
 	own, err := st.DeviceCredentialNames(ctx, q)
 	if err != nil {

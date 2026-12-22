@@ -211,6 +211,22 @@ func TestFloorUnitIsOfItsRoom(t *testing.T) {
 		t.Errorf("the units of the room: %+v %v", devs, err)
 	}
 	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO drift_items (device_id, kind, field, recorded, observed, since) VALUES (?, 'identity', 'serial', 'S1', 'S2', 1)", crah)
+		return err
+	})
+	if items, n, err := s.ListDriftPage(ctx, s.Read(), DriftFilter{RoomID: room, Limit: 50}); err != nil || n != 1 || len(items) != 1 {
+		t.Errorf("what differs in the room: %+v %d %v", items, n, err)
+	}
+	all, err := s.AllDeviceMetrics(ctx, s.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range all {
+		if d.ID == crah && (d.Room == "" || d.Site == "" || d.Rack != "") {
+			t.Errorf("its place in the metrics: %+v", d)
+		}
+	}
+	write(t, s, func(tx *sql.Tx) error {
 		_, err := s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{RoomID: &room, EndsAt: model.Now() + 3600_000}, "someone")
 		return err
 	})
