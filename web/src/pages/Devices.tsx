@@ -335,9 +335,10 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "show",
       label: t("devices.filter.show"),
-      // Enough for the warranty's choices, the longest, at 1280 px: "Warranty ends in February
-      // 2027" was cut to "Warranty ends in Fe…", which left out the month the list is of.
-      width: "xl:flex-[1_1_220px]",
+      // As wide as the others while nothing is chosen, and wider once a choice is: the longest,
+      // "Warranty ends in Feb 2027", was cut to "Warranty ends in Fe…", which left out the month
+      // the list is of, and a wide field with nothing in it stood out of the row.
+      width: show ? "xl:flex-[2_1_240px]" : "xl:flex-[1_1_140px]",
       combo: (id) => (
         <Combo
           id={id}
@@ -356,7 +357,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             // The days of the devices' lives, apart from the troubles of collection.
             { value: "warranty_within" as typeof show, label: t("devices.only_warranty_within", { n: show === "warranty_within" ? within : days }), rule: true },
             // A month comes only with a link, from a column of the chart.
-            ...(show === "warranty_month" ? [{ value: "warranty_month" as typeof show, label: t("devices.only_warranty_month", { month: monthYear(month, locale) }) }] : []),
+            ...(show === "warranty_month" ? [{ value: "warranty_month" as typeof show, label: t("devices.only_warranty_month", { month: monthYear(month, locale, true) }) }] : []),
             ...(["warranty_ended", "support_ended"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
           ]}
         />
@@ -440,9 +441,11 @@ export function Devices({ me }: { me: S["Me"] }) {
             <X size={14} /> {t("devices.clear_filters")}
           </button>
         )}
-        <div className="hidden basis-full gap-2 sm:grid sm:grid-cols-3 lg:auto-cols-fr lg:grid-flow-col lg:grid-cols-none xl:contents">
+        {/* One row from 1024 px, in shares of it: a chosen "other filter" takes a larger share, so
+            that "Warranty ends in Feb 2027" is read whole and the others are not cut. */}
+        <div className="hidden basis-full gap-2 sm:grid sm:grid-cols-3 lg:flex xl:contents">
           {filterBy.map((f) => (
-            <div key={f.key} className={`min-w-0 ${f.width}`}>
+            <div key={f.key} className={`min-w-0 ${f.key === "show" && show ? "lg:flex-[1.5_1_0%]" : "lg:flex-[1_1_0%]"} ${f.width}`}>
               {f.combo()}
             </div>
           ))}

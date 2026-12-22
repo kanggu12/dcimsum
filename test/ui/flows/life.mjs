@@ -73,7 +73,9 @@ export default async function (t) {
     const { page } = await t.open("vera", "/devices?sort=warranty");
     const chart = page.getByRole("list", { name: "Warranties ending by month" });
     const month = soon.slice(0, 7);
-    const named = new Intl.DateTimeFormat("en", { year: "numeric", month: "long" }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1));
+    const name = (form) => new Intl.DateTimeFormat("en", { year: "numeric", month: form }).format(new Date(Number(month.slice(0, 4)), Number(month.slice(5)) - 1, 1));
+    // The column says the month whole; the filter, which shares a row, in short.
+    const named = name("long");
     // Two months have a device, and only those two lead anywhere.
     await t.check("life: a month with devices is a link, a month of none is not", await waitFor(async () => (await chart.getByRole("link").count()) === 2), String(await chart.getByRole("link").count()));
     const column = chart.getByRole("link", { name: new RegExp(`^Warranty ends in ${named}: 1 device`) });
@@ -81,7 +83,7 @@ export default async function (t) {
     await t.check("life: the column leads to the list of its month", await waitFor(() => page.url().includes(`warranty_month=${month}`)), page.url());
     const rows = page.locator("table tbody tr");
     await t.check("life: the list holds only that month's device", await waitFor(async () => (await rows.count()) === 1 && (await rows.first().innerText()).includes("gpu01")), (await rows.allInnerTexts()).join("|"));
-    await t.check("life: the filter names the month", await waitFor(() => page.getByText(`Warranty ends in ${named}`, { exact: true }).first().isVisible()));
+    await t.check("life: the filter names the month", await waitFor(() => page.getByText(`Warranty ends in ${name("short")}`, { exact: true }).first().isVisible()));
   });
 
   await t.step("spare parts, taken out and counted", async () => {

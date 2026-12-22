@@ -14,4 +14,7 @@ test("a month is named with its year in the page's language", () => {
   // The first and the last month stay in their year whatever the zone.
   expect(monthYear("2027-01", "en")).toBe("January 2027");
   expect(monthYear("2026-12", "ko")).toBe("2026년 12월");
+  // Short, for the filter that shares its row.
+  expect(monthYear("2027-02", "en", true)).toBe("Feb 2027");
+  expect(monthYear("2027-02", "ko", true)).toBe("2027년 2월");
 });

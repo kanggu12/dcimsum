@@ -13,10 +13,11 @@ const TALL = 72;
 // refuses it, and an old link then opened as an error.
 export const warrantyMonth = (text: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(text) ? text : "");
 
-// monthYear names a month with its year, as the page's language writes them: March 2027, 2027년 3월.
-export function monthYear(month: string, locale: string) {
+// monthYear names a month with its year, as the page's language writes them: March 2027, 2027년 3월;
+// short, Mar 2027, for a field that has a row to share.
+export function monthYear(month: string, locale: string, short = false) {
   const [y, n] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { year: "numeric", month: "long" }).format(new Date(y!, n! - 1, 1));
+  return new Intl.DateTimeFormat(locale, { year: "numeric", month: short ? "short" : "long" }).format(new Date(y!, n! - 1, 1));
 }
 
 export function WarrantyMonths({ data }: { data: S["Warranties"] }) {
