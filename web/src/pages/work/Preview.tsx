@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { ErrorNote } from "../../components/Bits";
 import { Elevation } from "../../components/Elevation";
 import { Segmented } from "../../components/Fields";
 import { SkeletonElevation } from "../../components/Skeleton";
@@ -12,17 +13,20 @@ import { useT } from "../../i18n";
 import { blockers, fitRack, type Face } from "../../lib/rackfit";
 import { plannedAt, racksOf, type Step } from "../../lib/work";
 
-// The legend's three marks, drawn as the drawing draws them.
+// The legend's three marks, drawn as the drawing draws them: in the cabinet's tones, which give the
+// plate its grey (outside a cabinet there is none, and the marks showed nearly empty).
 function Key({ kind, label }: { kind: "comes" | "goes" | "way"; label: string }) {
   const look =
     kind === "comes"
       ? "border-[1.5px] border-[var(--accent)] bg-[color-mix(in_oklab,var(--accent)_22%,var(--face))]"
       : kind === "goes"
-        ? "border border-line-2 bg-[var(--face)] opacity-40"
+        ? // Faded over the bay's black, as the drawing fades it: on the page's own ground a faded
+          // plate read as light grey in the light theme.
+          "border border-[color-mix(in_oklab,var(--line-2)_40%,var(--bay))] bg-[color-mix(in_oklab,var(--face)_40%,var(--bay))]"
         : "border-[1.5px] border-[var(--bad-dot)] bg-[color-mix(in_oklab,var(--bad-dot)_34%,var(--face))]";
   return (
     <span className="inline-flex items-center gap-1.5">
-      <span className={`inline-block h-3 w-5 rounded-[1px] ${look}`} aria-hidden="true" />
+      <span className={`cabinet inline-block h-3 w-5 rounded-[1px] ${look}`} aria-hidden="true" />
       {label}
     </span>
   );
@@ -66,6 +70,10 @@ function RackPlan({ id, name, steps, face, compact }: { id: number; name: string
   const byId = useMemo(() => new Map<number, S["Device"]>(devices.map((d) => [d.id, d])), [devices]);
   // What stays, under what comes: those are in the way.
   const bad = useMemo(() => new Set(blockers(devices.filter((d) => !planned.goes.has(d.id)), planned.comes).map((d) => d.id)), [devices, planned]);
+  // A rack or its devices that could not be read say so, with the way to try again: the drawing's
+  // skeleton stood there for good.
+  const failed = rack.error ?? there.error;
+  if (failed && (!rack.data || !there.data)) return <ErrorNote error={failed} retry={() => void Promise.all([rack.refetch(), there.refetch()])} />;
   if (!rack.data || !there.data) return <SkeletonElevation height={rack.data?.height_u ?? 42} />;
   return (
     <>

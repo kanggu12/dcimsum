@@ -2,7 +2,7 @@
 // app's pickers, the device is moved by someone else before the step
 // is done and the page says so first, a move done and taken back from its note, two people at the
 // same step at once, the example's install walked through on a phone with one hand (a put-in asks
-// first), a take-out that deletes its device typed for, and a work order deleted.
+// first), a take-out that deletes its device typed for, a work order called off, and one deleted.
 import { Api, password, user, waitFor } from "./lib.mjs";
 
 // The first run is made through the API here, with the example as the start.
@@ -194,6 +194,17 @@ export default async function (t) {
     await box.getByRole("textbox").fill("cn060");
     await go.click();
     await t.check("take out: the device's record is deleted", await waitFor(async () => !(await named("cn060")), 8000));
+  });
+
+  await t.step("call off a work order", async () => {
+    await page.goto(`${t.base}/work/${order.id}`);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Call off" }).click();
+    const box = page.getByRole("alertdialog");
+    await t.check("call off: it asks first, naming the work order", await said(box, "Call off Move cn002 to A08?"));
+    await box.getByRole("button", { name: "Call off" }).click();
+    await t.check("call off: the work order is called off", await waitFor(async () => (await api.get(`/work-orders/${order.id}`)).state === "called_off", 8000));
+    await t.check("call off: its steps are offered nothing more", await waitFor(async () => (await page.getByRole("button", { name: /Mark step/ }).count()) === 0, 6000));
   });
 
   await t.step("delete a work order", async () => {

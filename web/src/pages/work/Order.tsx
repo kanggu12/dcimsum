@@ -2,7 +2,7 @@
 // in the records since it was planned, and beside them the racks as the plan will leave them. The
 // steps are planned and marked done here; at the rack the step-through does the same on a phone.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowRight, ArrowUp, Check, ExternalLink, Footprints, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Ban, Check, ExternalLink, Footprints, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
@@ -48,6 +48,9 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   const q = useOrder(id);
   const [editing, setEditing] = useState(false);
   const [stepping, setStepping] = useState<Step | "new" | null>(null);
+  const [callingOff, setCallingOff] = useState(false);
+  const qc = useQueryClient();
+  const toast = useToast();
   if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton />;
   const w = q.data;
@@ -55,6 +58,8 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   const open = !over(w);
   const when = whenOf(w, (a, b) => spanOf(a, b, tz), (a) => shortTime(a, tz));
   const left = steps.some((s) => !s.done_at);
+  // The racks the steps still to do change, drawn beside them; with none the steps take the width.
+  const drawn = racksOf(steps).length > 0;
   return (
     <>
       <PageHead
@@ -84,10 +89,13 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
                 <Footprints size={14} /> {t("work.go")}
               </Link>
             )}
+            {/* Calling off is an action of its own, which asks: as a value of the state alone it
+                was one pick in a list away from any other. */}
+            {operator && open && <MoreMenu label={t("action.more")} bare actions={[{ label: t("work.call_off"), icon: Ban, run: () => setCallingOff(true), danger: true }]} />}
           </>
         }
       />
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className={`grid gap-4 ${drawn ? "lg:grid-cols-[minmax(0,1fr)_400px]" : ""}`}>
         <div className="flex min-w-0 flex-col gap-4">
           {w.notes && (
             <section className="panel">
@@ -103,7 +111,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
           </p>
         </div>
         {/* On the page's ground, as the rack page draws its racks: a drawing is not put in a box. */}
-        {racksOf(steps).length > 0 && (
+        {drawn && (
           <section className="min-w-0 self-start" aria-labelledby="work-plan">
             <h2 id="work-plan" className="mb-3">
               {t("work.preview.title")}
@@ -114,6 +122,31 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
       </div>
       {editing && <OrderForm order={w} onClose={() => setEditing(false)} onDeleted={() => void go("/work")} />}
       {stepping && <StepForm order={w} step={stepping === "new" ? undefined : stepping} onClose={() => setStepping(null)} />}
+      {callingOff && (
+        <Confirm
+          title={t("work.call_off.title", { name: w.title })}
+          body={t("work.call_off.body")}
+          action={t("work.call_off")}
+          onClose={() => setCallingOff(false)}
+          onConfirm={async () => {
+            // The work order as it is, with only its state changed.
+            const body: S["WorkOrderInput"] = {
+              title: w.title,
+              kind: w.kind,
+              state: "called_off",
+              assignee_id: w.assignee_id,
+              quiet_time_id: w.quiet_time_id,
+              starts_at: w.quiet_time_id ? undefined : (w.starts_at ?? undefined),
+              ends_at: w.quiet_time_id ? undefined : (w.ends_at ?? undefined),
+              ticket_url: w.ticket_url,
+              notes: w.notes,
+            };
+            await call(api.PUT("/work-orders/{id}", { params: { path: { id: w.id } }, body, headers: ifMatch(w.version) }));
+            toast(t("work.called_off"));
+            await Promise.all(["work-orders", "work-order", "calendar"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+          }}
+        />
+      )}
     </>
   );
 }
@@ -149,7 +182,8 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
   // the step, and the keyboard was left on nothing.
   const heading = useRef<HTMLHeadingElement>(null);
   const refresh = () => Promise.all(["work-order", "work-orders", "calendar"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
-  // Moving a step names every step in its new order, at the version of the work order.
+  // Moving a step names every step in its new order, at the version of the work order. Until the
+  // order is read again the steps' menus wait: a second move sent the version before the first.
   const order = useMutation({
     mutationFn: (ids: number[]) => call(api.POST("/work-orders/{id}/steps/order", { params: { path: { id: w.id } }, body: { steps: ids }, headers: ifMatch(w.version) })),
     onError: (e) => toast(problem(e), "bad"),
@@ -194,25 +228,32 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
             // A done step is taken back while the server can, also once the work order is done;
             // the steps of one called off stay as they are.
             if (may && s.done_at && s.undoable && w.state !== "called_off") actions.push({ label: t("work.step.undo"), icon: Undo2, run: () => void doing.undo(s) });
+            const mark = operator && !s.done_at;
+            const buttons = mark || actions.length > 0;
             return (
               <tr key={s.id}>
                 {/* The number, the step and its buttons all start at the top: a step may take
                     several lines, and its number stands beside its first. */}
                 <td className={`mono w-12 py-2.5 !pl-5 align-top ${s.done_at ? "text-ink-3" : ""}`}>{s.seq}</td>
-                <td className="py-2.5 align-top !whitespace-normal">
+                {/* A step with no buttons takes their cell too: on a phone its words wrapped early
+                    beside an empty column. A long name or place breaks rather than push the table
+                    past the pane's edge. */}
+                <td colSpan={buttons ? 1 : 2} className={`py-2.5 align-top !whitespace-normal [overflow-wrap:anywhere] ${buttons ? "" : "!pr-5"}`}>
                   <StepBody step={s} noRack={noRack} />
                 </td>
-                <td className="w-[1%] py-1.5 !pr-5 align-top">
-                  {/* At least 10 px between the two buttons' edges, as between any two lines side by side. */}
-                  <span className="flex items-center justify-end gap-2.5">
-                    {operator && !s.done_at && (
-                      <button className="btn btn-sm" disabled={doing.busy !== null} onClick={() => doing.run(s)} aria-label={t("work.step.mark_what", { n: s.seq })}>
-                        <Check size={14} /> {t("work.step.mark")}
-                      </button>
-                    )}
-                    {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare className="btn-sm btn-icon" />}
-                  </span>
-                </td>
+                {buttons && (
+                  <td className="w-[1%] py-1.5 !pr-5 align-top">
+                    {/* At least 10 px between the two buttons' edges, as between any two lines side by side. */}
+                    <span className="flex items-center justify-end gap-2.5">
+                      {mark && (
+                        <button className="btn btn-sm" disabled={doing.busy !== null} onClick={() => doing.run(s)} aria-label={t("work.step.mark_what", { n: s.seq })}>
+                          <Check size={14} /> {t("work.step.mark")}
+                        </button>
+                      )}
+                      {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare className="btn-sm btn-icon" disabled={order.isPending || doing.busy !== null} />}
+                    </span>
+                  </td>
+                )}
               </tr>
             );
           })}
@@ -250,7 +291,7 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
   const extra = extraOf(t, s);
   return (
     <div className={`min-w-0 ${s.done_at ? "text-ink-2" : ""}`}>
-      <div className={`flex flex-wrap items-baseline gap-x-2 ${large ? "text-[15px]" : ""}`}>
+      <div className={`flex flex-wrap items-baseline gap-x-2 ${large ? "text-md" : ""}`}>
         <span className="text-ink-3">{t(`work.step.short.${s.kind}`)}</span>
         {s.kind === "note" ? (
           <span className="whitespace-pre-wrap">{s.text}</span>
@@ -264,7 +305,7 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
         {extra && <span className="text-ink-2">{extra}</span>}
       </div>
       {(s.kind === "move" || s.kind === "remove" || s.kind === "install") && (from || to || s.kind === "remove") && (
-        <div className={`mono mt-0.5 flex flex-wrap items-center gap-x-2 ${large ? "text-[15px]" : "text-ink-2"}`}>
+        <div className={`mono mt-0.5 flex flex-wrap items-center gap-x-2 ${large ? "text-md" : "text-ink-2"}`}>
           {s.kind !== "install" && <span>{from || <span className="font-sans text-ink-3">{noRack}</span>}</span>}
           {s.kind !== "remove" && to && (
             <>
@@ -278,7 +319,8 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
       {s.kind !== "note" && s.text && <p className="mt-1 whitespace-pre-wrap text-ink-2">{s.text}</p>}
       {!s.done_at && s.changes.length > 0 && (
         <div className="mt-1.5">
-          <span className="tag tag-warn">{t("work.step.changed")}</span>
+          {/* Its words wrap in a narrow cell rather than push the table past its pane. */}
+          <span className="tag tag-warn !h-auto max-w-full !whitespace-normal">{t("work.step.changed")}</span>
           <ul className="mt-1 flex flex-col gap-0.5 text-ink-2">
             {s.changes.map((c, i) => (
               <li key={i}>{changeText(t, c, s, noRack)}</li>

@@ -131,8 +131,10 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
         <Field label={t("work.field.kind")}>
           {(id) => <Combo id={id} value={f.kind} onChange={(v) => set({ kind: v })} options={orderKinds.map((k) => ({ value: k as string, label: t(`work.kind.${k}`) }))} />}
         </Field>
+        {/* Called off is the page's own action, which asks first; here only when it is the state
+            already, to be put back. */}
         <Field label={t("work.field.state")}>
-          {(id) => <Combo id={id} value={f.state} onChange={(v) => set({ state: v })} options={orderStates.map((s) => ({ value: s as string, label: t(`work.state.${s}`) }))} />}
+          {(id) => <Combo id={id} value={f.state} onChange={(v) => set({ state: v })} options={orderStates.filter((s) => s !== "called_off" || start.state === "called_off").map((s) => ({ value: s as string, label: t(`work.state.${s}`) }))} />}
         </Field>
         <Field label={t("work.field.assignee")} className="col-span-2" error={state.fe("assignee_id")}>
           {(id) => <Combo id={id} value={f.assignee} onChange={(v) => set({ assignee: v })} options={persons} />}
