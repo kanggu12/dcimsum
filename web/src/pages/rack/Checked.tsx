@@ -64,7 +64,7 @@ export function useRacksChecked(rack?: number) {
 // CheckFinding is what the last check of its rack found of a device that is not as recorded and is
 // not settled yet, on the device's own page: missing, or different and how. It leads to where it is
 // settled. Nothing when no check found anything of it.
-export function CheckFinding({ device }: { device: number }) {
+export function CheckFinding({ device, alone }: { device: number; alone?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
   const query = { device, unsettled: true, state: "done" as const, limit: 1 };
@@ -74,7 +74,8 @@ export function CheckFinding({ device }: { device: number }) {
   if (!c || !i) return null;
   const how = [i.serial && `${t("drift.checks.read")} ${i.serial}`, i.note].filter(Boolean).join(", ");
   return (
-    <div className="flex items-start gap-2.5 border-t border-line bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)] px-4 py-2.5 sm:px-5">
+    // A line of a panel, or a panel of its own where there is none to be a line of.
+    <div className={`flex items-start gap-2.5 bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)] px-4 py-2.5 sm:px-5 ${alone ? "panel order-first" : "border-t border-line"}`}>
       <span className={`dot mt-1.5 ${i.verdict === "missing" ? "dot-bad" : "dot-warn"}`} />
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         {t(`check.device.${i.verdict}`, { rack: c.rack_name })}

@@ -147,7 +147,9 @@ export function OverviewTab() {
         {d.kind === "pdu" && <Outlets />}
         {/* And what a patch panel is for. */}
         {d.kind === "patch_panel" && <PanelPairs />}
-        {/* Nothing is ever seen of a panel: what is recorded of it stands with what people wrote. */}
+        {/* Nothing is ever seen of a panel: what is recorded of it stands with what people wrote, and
+            what a check at the rack found of it here. */}
+        {passive && <CheckFinding device={d.id} alone />}
         {!passive && (
           <section className={`panel ${drift.length || d.rack_id != null ? "" : "flex-1"}`}>
             {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
