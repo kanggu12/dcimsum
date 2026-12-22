@@ -60,6 +60,7 @@ export default {
     "labels.empty": "Select cables, racks or devices from the lists, and their labels are drawn here to print.",
     "labels.error.size": "A label is 10 to 300 mm wide and tall.",
     "labels.make": "Make a label",
+    "trace.follow_of": "Follow the way of {name}",
   },
   ko: {
     "nav.labels": "라벨",
@@ -118,5 +119,6 @@ export default {
     "labels.empty": "목록에서 케이블, 랙, 장비를 선택하면 인쇄할 라벨이 여기에 그려집니다.",
     "labels.error.size": "라벨은 가로세로 10~300 mm입니다.",
     "labels.make": "라벨 만들기",
+    "trace.follow_of": "{name} 경로 따라가기",
   },
 };

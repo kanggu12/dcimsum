@@ -467,13 +467,14 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, followed, 
               {list.map((c) => {
                 const flip = !!c.b && !left.has(c.a.device_id) && left.has(c.b.device_id);
                 return (
-                  <tr key={c.id} className={`${operator ? "cursor-default" : ""} ${c.id === followed ? "row-marked" : ""}`} onClick={operator ? () => setEditing(c.id) : undefined} tabIndex={operator ? 0 : undefined} onKeyDown={operator ? (e) => e.key === "Enter" && setEditing(c.id) : undefined}>
+                  <tr key={c.id} className={`${operator ? "cursor-default" : ""} ${c.id === followed ? "row-marked" : ""}`} onClick={operator ? () => setEditing(c.id) : undefined} tabIndex={operator ? 0 : undefined} onKeyDown={operator ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c.id) : undefined}>
                     <td className="!pl-4 lg:!pl-6">{end(flip ? c.b : c.a)}</td>
                     <td>{end(flip ? c.a : c.b)}</td>
                     <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
                     <td className="max-sm:py-2 max-sm:whitespace-normal">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
                     <td className="w-[1%] !py-0 !pr-3 text-right lg:!pr-5">
-                      <FollowButton onClick={() => onFollow(c.id)} />
+                      {/* The row's Enter is its own alone (onKeyDown): this button's opened the cable's form under its way. */}
+                      <FollowButton onClick={() => onFollow(c.id)} of={`${names.get((flip ? c.b : c.a)!.device_id) ?? ""} ${(flip ? c.b : c.a)!.port}`} />
                     </td>
                   </tr>
                 );

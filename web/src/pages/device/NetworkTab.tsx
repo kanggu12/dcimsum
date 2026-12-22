@@ -205,7 +205,7 @@ function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S[
                 <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">{side(r.front)}</td>
                 <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">{side(r.rear)}</td>
                 {/* As high as the words of the row's first line. */}
-                <td className="align-top !h-auto py-1 text-right">{(r.front?.cable || r.rear?.cable) && <FollowButton onClick={() => onFollow(r.front?.cable ? `F${r.n}` : `R${r.n}`)} />}</td>
+                <td className="align-top !h-auto py-1 text-right">{(r.front?.cable || r.rear?.cable) && <FollowButton onClick={() => onFollow(r.front?.cable ? `F${r.n}` : `R${r.n}`)} of={`${t("patch.pair")} ${r.n}`} />}</td>
               </tr>
             ))}
           </tbody>
@@ -274,7 +274,7 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
               )}
               {c.status !== "connected" && <span className="tag">{t(`detail.cable.status.${c.status}`)}</span>}
               {/* Its 26 px stand in the 20 px of the line, as the button of the last column does. */}
-              {onFollow && <FollowButton onClick={onFollow} className="-my-[3px]" />}
+              {onFollow && <FollowButton onClick={onFollow} of={p.port} className="-my-[3px]" />}
             </span>
             {/* Where the way comes out beyond the patch panels the cable goes into. */}
             {p.far && (

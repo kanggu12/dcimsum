@@ -190,7 +190,9 @@ function CableList({ me }: { me: S["Me"] }) {
                     className={operator ? "cursor-default" : ""}
                     onClick={operator ? () => setEditing(c) : undefined}
                     tabIndex={operator ? 0 : undefined}
-                    onKeyDown={operator ? (e) => e.key === "Enter" && setEditing(c) : undefined}
+                    // Only the row's own Enter: one on a button in it (the way's) bubbled here and
+                    // opened the cable's form under the sheet of its way.
+                    onKeyDown={operator ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c) : undefined}
                   >
                     <td>
                       <End end={c.a} differs={differs.get(`${c.a.device_id}|${c.a.port}`)} />
@@ -211,7 +213,7 @@ function CableList({ me }: { me: S["Me"] }) {
                     </td>
                     {/* Its way through the patch panels, for a viewer as well. */}
                     <td className="!py-0 text-right">
-                      <FollowButton onClick={() => setFollow(c.id)} />
+                      <FollowButton onClick={() => setFollow(c.id)} of={c.label || `${c.a.device_name} ${c.a.port}`} />
                     </td>
                   </tr>
                 ))}

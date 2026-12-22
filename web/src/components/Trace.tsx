@@ -169,8 +169,9 @@ function Waiting() {
 }
 
 // FollowButton opens the way of a cable, or of the cable in a port, in its sheet: the sign alone
-// where the row has no room for words.
-export function FollowButton({ onClick, words = false, className = "" }: { onClick: () => void; words?: boolean; className?: string }) {
+// where the row has no room for words. of names the cable or the port for a screen reader, which
+// heard the same name on every row of a list.
+export function FollowButton({ onClick, words = false, className = "", of }: { onClick: () => void; words?: boolean; className?: string; of?: string }) {
   const { t } = useT();
   return (
     <button
@@ -179,7 +180,7 @@ export function FollowButton({ onClick, words = false, className = "" }: { onCli
         e.stopPropagation();
         onClick();
       }}
-      aria-label={t("trace.follow")}
+      aria-label={of ? t("trace.follow_of", { name: of }) : t("trace.follow")}
       title={t("trace.follow")}
     >
       <Route size={14} />
