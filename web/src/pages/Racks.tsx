@@ -309,7 +309,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block lg:w-28" aria-hidden="true">
+                          {/* Shorter at 1280 to 1535 px, where the column of the last check needs the room. */}
+                          <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block lg:w-28 xl:w-20 2xl:w-28" aria-hidden="true">
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
                           </span>
                           <span className="whitespace-nowrap tabular-nums">
@@ -322,7 +323,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                        <span className="flex items-center justify-end gap-2.5">
                         {/* What it draws of what it is allowed; with no limit there is no share to draw. */}
                         {watts != null && !!r.power_budget_w && (
-                          <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left lg:block" aria-hidden="true">
+                          <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left lg:block xl:w-20 2xl:w-28" aria-hidden="true">
                             <span className="block h-full" style={{ width: `${Math.min(100, (100 * watts) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                           </span>
                         )}

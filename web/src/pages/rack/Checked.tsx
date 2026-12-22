@@ -1,7 +1,7 @@
 // The small parts the pages of checks at the racks share: where a device is in a rack, what was
 // found of it, and when each rack was last checked.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
@@ -130,30 +130,37 @@ export function CheckFact({ rack }: { rack: number }) {
 }
 
 // LastChecked is a rack's last check in a few words: being checked now, how long ago and by whom,
-// or never. One whose check is due says so with the warning's light and its word.
+// or never. One whose check is due says so with the warning's light and its word. A check there is
+// is a link to it, whose page says who did it and when: a hover was the only way to read that, which
+// a phone has not.
 export function LastChecked({ c }: { c?: S["RackChecked"] }) {
   const ctx = useT();
   const { t } = ctx;
   if (!c) return <span className="text-ink-3">-</span>;
+  // In a row that opens the rack, the link opens the check alone.
+  const link = (id: number, body: ReactNode, title?: string) => (
+    <Link to={`/checks/${id}`} className="inline-flex items-center gap-2 whitespace-nowrap hover:underline" title={title} onClick={(e) => e.stopPropagation()}>
+      {body}
+    </Link>
+  );
   if (c.checking)
-    return (
-      <span className="inline-flex items-center gap-2 whitespace-nowrap">
+    return link(
+      c.checking,
+      <>
         <span className="dot dot-info dot-wait" aria-hidden="true" />
         {t("check.under_way")}
-      </span>
+      </>,
     );
   const when = c.ended_at ? ago(ctx, c.ended_at) : t("check.never");
   const title = c.ended_at ? `${formatTime(ctx, c.ended_at, "long")}, ${c.ended_by}` : undefined;
-  if (c.overdue)
-    return (
-      <span className="inline-flex items-center gap-2 whitespace-nowrap" title={title}>
-        <span className="dot dot-warn" role="img" aria-label={t("check.overdue")} title={t("check.overdue")} />
-        {when}
-      </span>
-    );
-  return (
-    <span className={`whitespace-nowrap ${c.ended_at ? "" : "text-ink-3"}`} title={title}>
+  const body = c.overdue ? (
+    <>
+      <span className="dot dot-warn" role="img" aria-label={t("check.overdue")} title={t("check.overdue")} />
       {when}
-    </span>
+    </>
+  ) : (
+    when
   );
+  if (c.check_id) return link(c.check_id, body, title);
+  return <span className={`inline-flex items-center gap-2 whitespace-nowrap ${c.ended_at || c.overdue ? "" : "text-ink-3"}`}>{body}</span>;
 }
