@@ -38,6 +38,8 @@ export default {
 
     "audit.action.kvm_open": "Opened a graphical console",
     "audit.action.kvm_close": "Graphical console ended",
+    "screen.release": "Release the keyboard: Ctrl+Alt",
+    "screen.keyboard": "Keyboard",
   },
   ko: {
     "screen.menu": "그래픽 콘솔",
@@ -77,5 +79,7 @@ export default {
 
     "audit.action.kvm_open": "그래픽 콘솔 열기",
     "audit.action.kvm_close": "그래픽 콘솔 종료",
+    "screen.release": "키보드 해제: Ctrl+Alt",
+    "screen.keyboard": "키보드",
   },
 };

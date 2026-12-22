@@ -49,7 +49,7 @@ export default function ConsoleWindow({ me }: { me: S["Me"] }) {
     <main className="dock fixed inset-0 flex flex-col">
       <div className="flex h-10 flex-none items-center gap-2 border-b border-line pr-2 pl-3">
         <Icon size={16} className="flex-none text-ink-2" />
-        <h1 className="min-w-0 truncate text-[14px]">{tab.name}</h1>
+        <h1 className="min-w-0 truncate text-md">{tab.name}</h1>
         <span className="min-w-0 flex-1 truncate text-ink-2">{[t(`console.kind.${tab.kind}`), tab.account].filter(Boolean).join(", ")}</span>
         <Tools
           tab={tab}

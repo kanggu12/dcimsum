@@ -54,6 +54,18 @@ export default async function (t) {
     await t.check("page: and black where no letters are", near(await pixel(page, 790, 590), [0, 0, 0]), JSON.stringify(await pixel(page, 790, 590)));
     await t.check("page: it is named", (await page.locator("main h1").textContent()) === "cn001");
     await t.check("page: Ctrl+Alt+Del can be sent", await page.getByRole("button", { name: "Send Ctrl+Alt+Del" }).isEnabled());
+    // The screen takes every key, Tab too: Ctrl+Alt alone gives the keyboard back to the bar.
+    await t.check("keys: the screen has the keyboard once it is on", await waitFor(() => page.evaluate(() => document.activeElement?.tagName === "CANVAS")));
+    await t.check("keys: and says how to take it back", await page.getByText("Release the keyboard: Ctrl+Alt").isVisible());
+    await page.keyboard.press("Tab");
+    await t.check("keys: Tab stays with the screen", await page.evaluate(() => document.activeElement?.tagName === "CANVAS"));
+    await page.keyboard.down("Control");
+    await page.keyboard.down("Alt");
+    await page.keyboard.up("Alt");
+    await page.keyboard.up("Control");
+    await t.check("keys: Ctrl+Alt hands the keyboard to the bar, at Fit", await waitFor(() => page.evaluate(() => document.activeElement?.getAttribute("role") === "switch")), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+    await page.keyboard.press("Tab");
+    await t.check("keys: from where Tab reaches Ctrl+Alt+Del", await page.evaluate(() => document.activeElement?.getAttribute("aria-label") === "Send Ctrl+Alt+Del"), await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
     const open = await audit();
     await t.check("audit: the opening", open.some((s) => s.startsWith("device.kvm_open cn001 admin")), open.slice(0, 4).join(" | "));
     await page.getByRole("button", { name: "End", exact: true }).click();

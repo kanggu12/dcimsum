@@ -9,7 +9,11 @@ declare module "@novnc/novnc" {
     focusOnClick: boolean;
     background: string;
     sendCtrlAltDel(): void;
+    // A key by its keysym; code null when the key has no place on a keyboard. Without down, it is
+    // pressed and let go.
+    sendKey(keysym: number, code: string | null, down?: boolean): void;
     disconnect(): void;
     focus(): void;
+    blur(): void;
   }
 }
