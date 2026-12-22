@@ -106,7 +106,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
           <input className="field pl-8" placeholder={t("spares.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("spares.search")} />
         </div>
         {(manyRooms || room > 0) && rooms.data && (
-          <div className="min-w-0 flex-[1_1_160px] sm:flex-[1_1_180px]">
+          <div className="min-w-0 flex-[1_1_160px] sm:flex-[0_1_180px]">
             <Combo
               value={room}
               onChange={(v) => update({ room: v })}
