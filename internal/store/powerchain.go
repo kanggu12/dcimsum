@@ -292,7 +292,7 @@ var phaseVolts = map[int64]int64{380: 220, 400: 230, 415: 240}
 
 // AddCircuits adds circuits to a panel, all of them or none: a name each, and a breaker each when
 // breakers is given. What the shape leaves out is as the panel's last circuit has it, and the voltage
-// of the first ones that of the panel. A name that is taken is said with its place in the list.
+// of the first ones, and of those of other phases than the last, that of the panel. A name that is taken is said with its place in the list.
 func (s *Store) AddCircuits(ctx context.Context, tx *sql.Tx, panelID int64, names, breakers []string, shape CircuitShape) ([]int64, error) {
 	panel, err := s.GetPowerPanel(ctx, tx, panelID)
 	if err != nil {
@@ -305,6 +305,10 @@ func (s *Store) AddCircuits(ctx context.Context, tx *sql.Tx, panelID int64, name
 	err = tx.QueryRowContext(ctx, "SELECT volts, amps, phases FROM power_circuits WHERE panel_id = ? ORDER BY id DESC LIMIT 1", panelID).Scan(&last.Volts, &last.Amps, &last.Phases)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
+	}
+	if shape.Phases != 0 && shape.Phases != last.Phases {
+		// The voltage of one phase is not that of three.
+		last.Volts = 0
 	}
 	in := model.PowerCircuitInput{PanelID: panelID, Volts: cmp.Or(shape.Volts, last.Volts), Amps: cmp.Or(shape.Amps, last.Amps), Phases: cmp.Or(shape.Phases, last.Phases, 1), Description: shape.Description}
 	if in.Volts == 0 && panel.Volts != nil {

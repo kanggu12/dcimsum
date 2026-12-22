@@ -375,3 +375,38 @@ func TestPowerChainIssues(t *testing.T) {
 		t.Fatalf("%+v %v", open(), err)
 	}
 }
+
+// Circuits of other phases than the panel's last one have the voltage of the panel for them.
+func TestCircuitsOfOtherPhases(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	var panel int64
+	add := func(name string, shape CircuitShape) *model.PowerCircuit {
+		t.Helper()
+		var ids []int64
+		write(t, s, func(tx *sql.Tx) (err error) {
+			ids, err = s.AddCircuits(ctx, tx, panel, []string{name}, nil, shape)
+			return err
+		})
+		c, err := s.GetPowerCircuit(ctx, s.Read(), ids[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	write(t, s, func(tx *sql.Tx) (err error) {
+		volts := int64(400)
+		panel, err = s.CreatePowerPanel(ctx, tx, &model.PowerPanelInput{RoomID: room, Name: "PP", Volts: &volts, Phases: 3})
+		return err
+	})
+	for _, c := range []struct {
+		name  string
+		shape CircuitShape
+		volts int64
+	}{{"1", CircuitShape{Amps: 32}, 230}, {"2", CircuitShape{Phases: 3}, 400}, {"3", CircuitShape{}, 400}, {"4", CircuitShape{Phases: 1}, 230}, {"5", CircuitShape{Phases: 3, Volts: 208}, 208}} {
+		if got := add(c.name, c.shape); got.Volts != c.volts || got.Amps != 32 {
+			t.Errorf("circuit %s: %d V, %d A, want %d V", c.name, got.Volts, got.Amps, c.volts)
+		}
+	}
+}
