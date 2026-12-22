@@ -217,8 +217,9 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
         <button className="btn" disabled={!!busy} onClick={() => runHere(true)}>
           {t(out ? "transfer.check_again" : "transfer.check")}
         </button>
+        {/* Says it is at work while it imports, which takes minutes: the button only went grey. */}
         <button className="btn btn-primary" disabled={!!busy || !checked} onClick={() => runHere(false)}>
-          {t("transfer.import")}
+          {t(busy === "store" ? "opendcim.importing.short" : "transfer.import")}
         </button>
       </>
     ) : (
@@ -320,7 +321,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
             )}
           </Field>
           <Field label={t("netbox.form.ca")} hint={t("opendcim.ca.hint")} error={fields.ca} optional>
-            {(id) => <textarea id={id} className="field mono text-[12px]" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={form.ca} onChange={(e) => set({ ca: e.target.value })} />}
+            {(id) => <textarea id={id} className="field mono text-xs" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={form.ca} onChange={(e) => set({ ca: e.target.value })} />}
           </Field>
           <Toggle checked={form.insecure} onChange={(v) => set({ insecure: v })} label={t("opendcim.insecure")} />
           {box && (
@@ -369,6 +370,12 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {busy === "read" && <p className="mt-4 text-ink-2">{t("opendcim.reading")}</p>}
+      {busy === "store" && (
+        <p className="mt-4 inline-flex items-center gap-2.5 text-ink-2" role="status">
+          <span className="dot dot-info dot-wait" />
+          {t("opendcim.importing")}
+        </p>
+      )}
       {error && (
         <div className="error-text mt-4" role="alert">
           {error}

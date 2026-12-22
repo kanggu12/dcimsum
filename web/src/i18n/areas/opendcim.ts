@@ -69,6 +69,8 @@ export default {
     "opendcim.key.connection": "connection of device {device}, port {port} (id {id}, port {n})",
     "opendcim.key.power_connection": "power connection of device {device}, port {port} (id {id}, port {n})",
     "opendcim.key.room": "{site}, room {room}",
+    "opendcim.importing": "Importing from openDCIM. This takes a few minutes if there are many devices.",
+    "opendcim.importing.short": "Importing",
   },
   ko: {
     "opendcim.tile.title": "다른 DCIM",
@@ -132,5 +134,7 @@ export default {
     "opendcim.key.connection": "장비 {device}의 포트 {port} 연결 (id {id}, 포트 {n})",
     "opendcim.key.power_connection": "장비 {device}의 포트 {port} 전원 연결 (id {id}, 포트 {n})",
     "opendcim.key.room": "{site}, 서버룸 {room}",
+    "opendcim.importing": "openDCIM에서 가져오는 중입니다. 장비가 많으면 몇 분 걸립니다.",
+    "opendcim.importing.short": "가져오는 중",
   },
 };
