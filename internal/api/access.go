@@ -537,6 +537,6 @@ func (s *Server) sealSecret(ctx context.Context, tx *sql.Tx, id int64, in *model
 
 // aged says of a credential whether its secret was not changed for longer than the setting has it.
 func (s *Server) aged(c *model.Credential) {
-	days := s.settings.Int("access.secret_days", 365)
+	days := s.settings.Int("health.secret_days", 365)
 	c.Old = days > 0 && c.SecretAt != nil && time.Since(time.UnixMilli(int64(*c.SecretAt))) > time.Duration(days)*24*time.Hour
 }

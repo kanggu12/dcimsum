@@ -57,21 +57,19 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                 <th>{t("access.col.name")}</th>
                 <th className="hidden sm:table-cell">{t("access.col.address")}</th>
                 <th>{t("access.col.state")}</th>
-                <th className="num">{t("stores.col.credentials")}</th>
-                <th className="w-0">
-                  <span className="sr-only">{t("stores.read")}</span>
-                </th>
+                <th className="num hidden sm:table-cell">{t("stores.col.credentials")}</th>
+                <th className="w-0" aria-label={t("stores.read")} />
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={2} cols={["", "hidden sm:table-cell", "", "num", ""]} />}
+              {!list.data && <SkeletonRows rows={2} cols={["", "hidden sm:table-cell", "", "num hidden sm:table-cell", ""]} />}
               {items.map((s) => (
                 <tr key={s.id} onClick={admin ? () => setEditing(s) : undefined} tabIndex={admin ? 0 : undefined} onKeyDown={admin ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(s) : undefined}>
                   <td className="font-medium" title={s.description || undefined}>
                     {s.name}
                   </td>
                   <td className="mono hidden sm:table-cell">{s.url}</td>
-                  <td>
+                  <td className="max-sm:whitespace-normal">
                     {s.error ? (
                       <span className="flex items-start gap-2 text-bad" title={s.detail || undefined}>
                         <span className="dot dot-bad mt-1.5" />
@@ -87,7 +85,7 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                       </span>
                     )}
                   </td>
-                  <td className="num mono">{s.used_by || <span className="text-ink-3">0</span>}</td>
+                  <td className="num mono hidden sm:table-cell">{s.used_by || <span className="text-ink-3">0</span>}</td>
                   <td>
                     <button
                       className="btn btn-sm btn-icon"

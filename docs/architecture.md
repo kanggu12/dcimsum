@@ -133,17 +133,19 @@ Each of these times is a setting.
 
 - **Passwords and keys of devices** are sealed with AES-256-GCM, each bound to its own row. They go in through the API
   and never come out: not in an answer, an export, the audit log or the server's log. A backup without `secret.key` does
-  not open them.
+  not open them. They can also stay in a [Vault or an OpenBao](connections.md#secret-stores); what is read from there is
+  kept in memory alone.
 - **Passwords of people** are hashed with argon2id. Session and token values are stored as hashes, and so
   is the key of a calendar address.
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
-- **The secrets of clusters, NetBoxes and openDCIMs** are sealed in the same way, and go only to the address,
-  certificate authority and check of the certificate they were given for: with another one they have to be given again.
-- **Addresses people type in** (a webhook, an identity provider, a cluster, a NetBox, an openDCIM) cannot be link-local
-  ones, such as a cloud's metadata service, nor this machine itself unless the server is started with
-  `--allow-this-host`.
+- **The secrets of clusters, secret stores, NetBoxes and openDCIMs** are sealed in the same way, and go only to the
+  address, certificate authority and check of the certificate they were given for: with another one they have to be
+  given again.
+- **Addresses people type in** (a webhook, an identity provider, a secret store, a cluster, a NetBox, an openDCIM)
+  cannot be link-local ones, such as a cloud's metadata service, nor this machine itself unless the server is started
+  with `--allow-this-host`.
 - **The first admin** is made with a setup code that only the server's own output and data folder have.
 
 [Security](../.github/SECURITY.md) says what counts as a vulnerability and how to report one.

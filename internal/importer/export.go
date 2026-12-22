@@ -125,6 +125,14 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			PowerBudgetW: budget, MaxWeightKG: most, Description: k.Description, Tags: k.Tags, Locked: &k.Locked})
 	}
 
+	stores, err := st.ListSecretStores(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range stores {
+		d.SecretStores = append(d.SecretStores, v.SecretStoreFields)
+	}
+
 	creds, err := st.ListCredentials(ctx, q)
 	if err != nil {
 		return nil, err
@@ -133,7 +141,8 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 	for _, c := range creds {
 		credName[c.ID] = c.Name
 		// Never the secret: an export is a file that gets mailed and committed.
-		d.Credentials = append(d.Credentials, Credential{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: c.Sudo, AuthProtocol: c.AuthProtocol, PrivProtocol: c.PrivProtocol, Description: c.Description})
+		d.Credentials = append(d.Credentials, Credential{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: c.Sudo, AuthProtocol: c.AuthProtocol, PrivProtocol: c.PrivProtocol, Description: c.Description,
+			Store: c.StoreName, StorePath: c.Path, StoreField: c.Field, PassphraseField: c.PassphraseField})
 	}
 
 	paths, err := st.ListAccessPaths(ctx, q)
@@ -309,7 +318,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 // devices are reached (credentials and the paths to them), the networks, and the roles none of
 // its devices has. The file is for another installation, or for someone to look at.
 func (d *Document) roomAlone() {
-	d.Credentials, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil
+	d.SecretStores, d.Credentials, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil, nil
 	used := map[string]bool{}
 	inFile := map[string]bool{}
 	for i := range d.Devices {

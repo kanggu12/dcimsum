@@ -648,8 +648,8 @@ type Credential struct {
 	SecretPlace
 	// StoreName is the store's, when the secret is in one.
 	StoreName string `db:"-" json:"store_name"`
-	// Old is whether that is longer ago than the setting access.secret_days.
-	Old bool `db:"-" json:"old" doc:"Whether the secret was not changed for longer than the setting access.secret_days says."`
+	// Old is whether that is longer ago than the setting health.secret_days.
+	Old bool `db:"-" json:"old" doc:"Whether the secret was not changed for longer than the setting health.secret_days says."`
 	// HasSecret says whether a secret is stored; the secret itself is never sent.
 	HasSecret bool `db:"-" json:"has_secret" doc:"Whether there is a secret: one that is stored here, or a place in a store."`
 	// UsedBy counts the devices, rules and access paths that name it.

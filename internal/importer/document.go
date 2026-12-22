@@ -33,6 +33,7 @@ type Document struct {
 	RoomObjects     []RoomObject     `json:"room_objects,omitempty" nullable:"false"`
 	Roles           []Role           `json:"roles,omitempty" nullable:"false"`
 	Racks           []Rack           `json:"racks,omitempty" nullable:"false"`
+	SecretStores    []SecretStore    `json:"secret_stores,omitempty" nullable:"false"`
 	Credentials     []Credential     `json:"credentials,omitempty" nullable:"false"`
 	AccessPaths     []AccessPath     `json:"access_paths,omitempty" nullable:"false"`
 	CredentialRules []CredentialRule `json:"credential_rules,omitempty" nullable:"false"`
@@ -140,7 +141,16 @@ type Credential struct {
 	Description  string `json:"description,omitempty"`
 	Secret       string `json:"secret,omitempty" writeOnly:"true"`
 	Passphrase   string `json:"passphrase,omitempty" writeOnly:"true"`
+	// Store is the secret store that has it, by name, and the rest is where in it.
+	Store           string `json:"store,omitempty" doc:"The name of the secret store that has the secret. Left out, a credential that is there already keeps the place it has, unless the file has a secret for it."`
+	StorePath       string `json:"store_path,omitempty"`
+	StoreField      string `json:"store_field,omitempty"`
+	PassphraseField string `json:"store_passphrase_field,omitempty"`
 }
+
+// SecretStore is a Vault or an OpenBao that credentials have their secrets in. What signs in to it is never
+// written, and has to be given in the installation that the file is read into.
+type SecretStore = model.SecretStoreFields
 
 // AccessPath is a chain of hosts to go through.
 type AccessPath struct {
@@ -336,7 +346,10 @@ func (d *Document) tidyNames() {
 		trim(&d.Racks[i].Site, &d.Racks[i].Room, &d.Racks[i].Name)
 	}
 	for i := range d.Credentials {
-		trim(&d.Credentials[i].Name)
+		trim(&d.Credentials[i].Name, &d.Credentials[i].Store)
+	}
+	for i := range d.SecretStores {
+		trim(&d.SecretStores[i].Name)
 	}
 	for i := range d.AccessPaths {
 		trim(&d.AccessPaths[i].Name)

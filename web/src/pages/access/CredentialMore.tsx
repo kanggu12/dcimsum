@@ -9,7 +9,7 @@ import { DevicePicker } from "../../components/DevicePicker";
 import { FormSection } from "../../components/EditSheet";
 import { Field } from "../../components/Fields";
 import { SkText } from "../../components/Skeleton";
-import { formatTime, useT } from "../../i18n";
+import { ago, useT } from "../../i18n";
 import { useErrorText } from "../device/parts";
 import { useStoreWhy } from "./Stores";
 
@@ -51,7 +51,7 @@ export function PlaceCheck({ store, path, field, passphrase, ready }: { store?: 
         {t("access.place.check")}
       </button>
       <div role="status" className="min-w-0 pt-1">
-        {r && <Verdict ok={r.ok} text={r.ok ? (r.changed_at ? t("access.place.ok_at", { at: formatTime(ctx, r.changed_at) }) : t("access.place.ok")) : why(r.error ?? "")} detail={r.ok ? undefined : r.detail} />}
+        {r && <Verdict ok={r.ok} text={r.ok ? (r.changed_at ? t("access.place.ok_at", { at: ago(ctx, r.changed_at) }) : t("access.place.ok")) : why(r.error ?? "")} detail={r.ok ? undefined : r.detail} />}
         {check.error && <Verdict ok={false} text={problem(check.error)} />}
       </div>
     </div>

@@ -5,6 +5,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,7 +35,18 @@ type pausedOn struct {
 }
 
 // credentialsCmd lists the credentials, or where they are paused, or releases one.
-func credentialsCmd(args []string, stdout, stderr io.Writer) error {
+func credentialsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	if len(args) > 0 {
+		what := args[0]
+		switch what {
+		case "uses":
+			return credentialUses(newLook("credentials uses", stdout, stderr), args[1:])
+		case "try", "replace":
+			fs := flag.NewFlagSet("dcimsum credentials "+what, flag.ContinueOnError)
+			fs.SetOutput(stderr)
+			return credentialSecret(fs, what == "replace", args[1:], stdin, stdout)
+		}
+	}
 	l := newLook("credentials", stdout, stderr)
 	onlyPaused := l.Bool("paused", false, "list where the schedule stopped using a credential after refused sign-ins")
 	release := l.String("release", "", "let the schedule use this credential again wherever it is paused")
@@ -53,15 +65,7 @@ func credentialsCmd(args []string, stdout, stderr io.Writer) error {
 	if _, err := c.do(http.MethodGet, "/credentials", nil, &all); err != nil {
 		return err
 	}
-	list, err := readAs[struct {
-		ID        int64  `json:"id"`
-		Name      string `json:"name"`
-		Kind      string `json:"kind"`
-		Username  string `json:"username"`
-		HasSecret bool   `json:"has_secret"`
-		UsedBy    int64  `json:"used_by"`
-		LastUsed  string `json:"last_used_at"`
-	}](all.Items)
+	list, err := readAs[credential](all.Items)
 	if err != nil {
 		return err
 	}
@@ -124,12 +128,18 @@ func credentialsCmd(args []string, stdout, stderr io.Writer) error {
 		if !x.HasSecret {
 			notes = append(notes, "no secret")
 		}
+		if x.StoreID != nil {
+			notes = append(notes, "in "+x.StoreName+" at "+x.Path)
+		}
+		if x.Old {
+			notes = append(notes, "old")
+		}
 		if n := on[x.ID]; n > 0 {
 			notes = append(notes, "paused on "+count(n, "device"))
 		}
-		rows = append(rows, []string{x.Name, x.Kind, x.Username, strconv.FormatInt(x.UsedBy, 10), when(x.LastUsed), strings.Join(notes, ", ")})
+		rows = append(rows, []string{x.Name, x.Kind, x.Username, strconv.FormatInt(x.UsedBy, 10), when(x.LastUsed), when(x.SecretAt), strings.Join(notes, ", ")})
 	}
-	if err := l.table([]string{"NAME", "KIND", "USER", "USED BY", "LAST USED", "NOTES"}, rows); err != nil {
+	if err := l.table([]string{"NAME", "KIND", "USER", "USED BY", "LAST USED", "CHANGED", "NOTES"}, rows); err != nil {
 		return err
 	}
 	l.counted(len(rows), "credential", "credentials")

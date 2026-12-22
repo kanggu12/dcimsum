@@ -1,0 +1,81 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A secret store from the command line, and what is done with one credential: its uses, a try on a device,
+// and another secret, which is stored only when the device takes it.
+func TestStoresAndCredentials(t *testing.T) {
+	vault := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Header.Get("X-Vault-Token") != "s.good":
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"errors":["permission denied","invalid token"]}`))
+		case r.URL.Path == "/v1/auth/token/lookup-self":
+			w.Write([]byte(`{"data":{"ttl":0,"renewable":false}}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			w.Write([]byte(`{"errors":[]}`))
+		}
+	}))
+	t.Cleanup(vault.Close)
+	col := &fakeCollector{}
+	ownConfig(t)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", serverWith(t, col)); code != 0 {
+		t.Fatalf("sign in: %d %s", code, errs)
+	}
+	c, err := loadClient()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.do("POST", "/credentials", map[string]any{"name": "wide", "kind": "ssh_password", "username": "root", "secret": "made-up-password"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	says := func(want string, args ...string) {
+		t.Helper()
+		if out, errs, code := cli(t, "", args...); code != 0 || !strings.Contains(out+errs, want) {
+			t.Errorf("%q: %d %s %s, want %q", args, code, out, errs, want)
+		}
+	}
+	fails := func(want string, args ...string) {
+		t.Helper()
+		if out, errs, code := cli(t, "", args...); code != 1 || !strings.Contains(errs, want) {
+			t.Errorf("%q: %d %s %s, want %q", args, code, out, errs, want)
+		}
+	}
+	file := func(text string) string {
+		p := filepath.Join(t.TempDir(), "secret")
+		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	good, wrong := file("s.good\n"), file("s.wrong\n")
+	add := []string{"stores", "add", "Vault", "--address", vault.URL, "--secret-file"}
+	fails("auth", append(add, wrong, "--dry-run")...)
+	says("Signed in. Nothing was stored.", append(add, good, "--dry-run")...)
+	fails("there is no secret store", "stores", "read", "Vault")
+	says("Vault gave the secrets of 0 credentials.", append(add, good)...)
+	says(vault.URL, "stores", "list")
+	fails("again", "stores", "set", "vault", "--address", vault.URL+"/other", "--name", "Moved")
+	says("Changed Main.", "stores", "set", "vault", "--name", "Main")
+	fails("nobody answered", "stores", "remove", "main")
+	says("Deleted Main.", "stores", "remove", "main", "--yes")
+
+	says("Signed in to cn001.", "credentials", "try", "wide", "--device", "cn001")
+	fails("--device NAME", "credentials", "try", "wide")
+	fails("--secret-file FILE", "credentials", "replace", "wide")
+	says("wide has the new secret.", "credentials", "replace", "wide", "--secret-file", good, "--device", "cn001")
+	col.refuse = true
+	fails("Nothing was stored.", "credentials", "replace", "wide", "--secret-file", wrong, "--device", "cn001")
+	says("WHAT", "credentials", "uses", "wide")
+	fails("there is no credential", "credentials", "uses", "nobody's")
+}

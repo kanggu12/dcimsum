@@ -28,6 +28,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/netboxes"
+	"github.com/kanggu12/dcimsum/internal/secretstore"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -48,6 +49,8 @@ type fakeCollector struct {
 	mu      sync.Mutex
 	ids     []int64
 	sources []string
+	// refuse has a device take no credential.
+	refuse bool
 }
 
 func (f *fakeCollector) CollectNow(_ context.Context, ids []int64, sources []string, _ *int64, _ string) (int64, error) {
@@ -66,6 +69,9 @@ func (f *fakeCollector) Knock(context.Context, int64) ([]collect.ConnCheck, erro
 
 // Power, TryCredential and BMCNow are for tests with a manager of their own.
 func (f *fakeCollector) TryCredential(context.Context, int64, *model.Credential, vault.Secret) (*collect.Tried, error) {
+	if f.refuse {
+		return &collect.Tried{Source: "ssh", Error: collect.AuthFailed, Detail: "refused", TookMS: 40}, nil
+	}
 	return &collect.Tried{OK: true, Source: "ssh", TookMS: 40}, nil
 }
 
@@ -140,8 +146,9 @@ func serverFor(t *testing.T, living bool, collector func(*store.Store, *vault.Va
 		world.Know(st)
 		reader.Standin = world
 	}
+	stores := secretstore.New(secretstore.Options{Store: st, Vault: v, Events: ev, Log: log, ThisHost: true})
 	_, h := api.New(api.Config{AllowThisHost: true, Version: "test", SetupCode: setupCode, Example: examples.Example, Machines: world},
-		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter, Clusters: clusters.New(reader),
+		api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Collector: collector(st, v, jm, ev, world), Alerts: alerter, Clusters: clusters.New(reader), Stores: stores,
 			NetBoxes: netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: true}),
 			Scans:    discover.New(st, jm, ev, access, bmcs, log)})
 	mux := http.NewServeMux()

@@ -43,6 +43,7 @@ so. This is where they are.
 | `internal/sso` | Sign-in with a directory (LDAP) or an OpenID Connect provider. `ssotest` has made-up ones for the tests. |
 | `internal/outbound`, `internal/bound` | What is asked of addresses that people type in: which are refused, and how much of an answer is read. |
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
+| `internal/secretstore` | Reads the secrets that credentials have in a HashiCorp Vault or an OpenBao, and keeps them in memory. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
 | `internal/snmp` | Reading switches, PDUs, UPSes and cooling units over SNMP, and switching PDU outlets. |
@@ -98,6 +99,7 @@ scripts/dbtest.sh postgres:18-alpine        # the Go tests with the data in Post
 scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/ssotest.sh                          # sign-in against a real Keycloak, OpenLDAP and Samba domain
+scripts/vaulttest.sh                        # secrets read from a real HashiCorp Vault and a real OpenBao
 scripts/clustertest.sh                      # the cluster readers against a real Slurm, Prometheus and Kubernetes (kind)
 scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser

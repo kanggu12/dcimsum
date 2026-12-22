@@ -226,10 +226,10 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 
 ## The rest of the API
 
-The last three tools reach everything else dcimsum can do: drawing rooms, sites and roles, credentials and their rules,
-imports, exports and more. A client searches for an operation, reads what it takes and calls it. A change of a record
-is made from a version of it, and refused when someone else changed the record since; `api_call` takes the version it
-is given, or reads the present one.
+The last three tools reach everything else dcimsum can do: drawing rooms, sites and roles, credentials, their rules and
+secret stores, imports, exports and more. A client searches for an operation, reads what it takes and calls it. A change
+of a record is made from a version of it, and refused when someone else changed the record since; `api_call` takes the
+version it is given, or reads the present one.
 
 `api_call` leaves out signing in and out, the first run, passwords, adding users, making API tokens and calendar
 addresses and setting up identity providers, as the secrets in them do not belong in a conversation, the stream of

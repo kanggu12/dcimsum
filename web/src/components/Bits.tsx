@@ -183,6 +183,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/cables?cable=${id}`;
     case "credential":
       return "/access/credentials";
+    case "secret_store":
+      return "/access/stores";
     case "credential_rule":
       return "/access/rules";
     case "access_path":

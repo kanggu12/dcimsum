@@ -78,6 +78,11 @@ func (s *Store) CredentialIDByName(ctx context.Context, q querier, name string) 
 	return idBy(ctx, q, "SELECT id FROM credentials WHERE name = ?", name)
 }
 
+// SecretStoreIDByName finds a secret store.
+func (s *Store) SecretStoreIDByName(ctx context.Context, q querier, name string) (int64, error) {
+	return idBy(ctx, q, "SELECT id FROM secret_stores WHERE name = ?", name)
+}
+
 // AccessPathIDByName finds an access path.
 func (s *Store) AccessPathIDByName(ctx context.Context, q querier, name string) (int64, error) {
 	return idBy(ctx, q, "SELECT id FROM access_paths WHERE name = ?", name)

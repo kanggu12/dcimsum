@@ -30,6 +30,7 @@ const entities = [
   "prefix",
   "reservation",
   "credential",
+  "secret_store",
   "credential_rule",
   "access_path",
   "host_key",

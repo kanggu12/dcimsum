@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -93,5 +94,69 @@ func TestExportOneRoom(t *testing.T) {
 	}
 	if _, err := Export(context.Background(), s, s.Read(), time.Unix(0, 0), ExportOptions{RoomID: 99}); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("a room that is not there: %v", err)
+	}
+}
+
+// The secret stores go with a file, and the place of each credential's secret; what signs in to a store
+// does not. A store that the file gives another address loses its token: it was for the one before.
+func TestExportSecretStores(t *testing.T) {
+	ctx := context.Background()
+	st := openStore(t)
+	doc := func(url string) *Document {
+		return &Document{Format: Format, Version: Version,
+			SecretStores: []SecretStore{{Name: "Vault", URL: url, Auth: "token"}},
+			Credentials:  []Credential{{Name: "bmc", Kind: "bmc", Username: "admin", Store: "Vault", StorePath: "secret/dc/bmc", StoreField: "password"}, {Name: "own", Kind: "bmc", Username: "admin", Secret: "x"}}}
+	}
+	take := func(d *Document) *Result {
+		t.Helper()
+		r := run(t, st, d, Options{Mode: "update"})
+		if len(r.Problems) > 0 {
+			t.Fatalf("%+v", r.Problems)
+		}
+		return r
+	}
+	take(doc("https://vault.example"))
+	stores, err := st.ListSecretStores(ctx, st.Read())
+	if err != nil || len(stores) != 1 {
+		t.Fatal(stores, err)
+	}
+	if err := st.Write(ctx, func(tx *sql.Tx) error { return st.SetSecretStoreSecret(ctx, tx, stores[0].ID, []byte("sealed")) }); err != nil {
+		t.Fatal(err)
+	}
+	out := export(t, st)
+	if b, _ := json.Marshal(out); strings.Contains(string(b), "sealed") || len(out.SecretStores) != 1 || out.Credentials[0].Store != "Vault" || out.Credentials[0].StorePath != "secret/dc/bmc" || out.Credentials[1].Store != "" {
+		t.Errorf("%s", b)
+	}
+	// Read back, it changes nothing. Nor does a file from before there were stores move a secret.
+	if r := take(out); r.Counts["credential"].Unchanged != 2 || r.Counts["secret_store"].Unchanged != 1 {
+		t.Errorf("%+v", r.Counts)
+	}
+	take(&Document{Format: Format, Version: Version, Credentials: []Credential{{Name: "bmc", Kind: "bmc", Username: "ops"}}})
+	has := func() (string, bool) {
+		t.Helper()
+		creds, err := st.ListCredentials(ctx, st.Read())
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := st.GetSecretStore(ctx, st.Read(), stores[0].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return creds[0].Username + " " + creds[0].StoreName + " " + creds[0].Path, v.HasSecret
+	}
+	if where, token := has(); where != "ops Vault secret/dc/bmc" || !token {
+		t.Errorf("%s, %v", where, token)
+	}
+	take(doc("https://another.example"))
+	if where, token := has(); where != "admin Vault secret/dc/bmc" || token {
+		t.Errorf("%s, %v", where, token)
+	}
+	// A store that is nowhere, and a secret beside a place, are told.
+	r := run(t, st, &Document{Format: Format, Version: Version, Credentials: []Credential{
+		{Name: "a", Kind: "bmc", Username: "x", Store: "Nowhere", StorePath: "secret/a", StoreField: "p"},
+		{Name: "b", Kind: "bmc", Username: "x", Store: "Vault", StorePath: "secret/a", StoreField: "p", Secret: "y"},
+		{Name: "c", Kind: "bmc", Username: "x", Store: "Vault", StorePath: "a", StoreField: "p"}}}, Options{Mode: "update"})
+	if len(r.Problems) != 3 {
+		t.Errorf("%+v", r)
 	}
 }

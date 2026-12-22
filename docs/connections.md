@@ -1,10 +1,12 @@
 # Connecting dcimsum to other systems
 
-Where alerts go, which clusters are asked about their nodes, the NetBox or openDCIM the record comes from, and what BMC
-screens and switched PDU outlets need. How servers, BMCs and switches are read is in
-[Reading your machines](collection.md), and people who sign in with an account they have in [Sign-in](sign-in.md).
+Where alerts go, the store that passwords can stay in, which clusters are asked about their nodes, the NetBox or
+openDCIM the record comes from, and what BMC screens and switched PDU outlets need. How servers, BMCs and switches are
+read is in [Reading your machines](collection.md), and people who sign in with an account they have in
+[Sign-in](sign-in.md).
 
 - [Alerts](#alerts)
+- [Secret stores](#secret-stores)
 - [Clusters](#clusters)
 - [Following a NetBox](#following-a-netbox)
 - [Importing from openDCIM](#importing-from-opendcim)
@@ -52,6 +54,37 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
     want = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return hmac.compare_digest(want, headers["X-Dcimsum-Signature"])
 ```
+
+## Secret stores
+
+The passwords and keys that dcimsum signs in to devices with are sealed in its own database, or stay in a HashiCorp
+Vault or an OpenBao. An admin adds the store under Access, Stores, or with `dcimsum stores add`, and a credential then
+names a place in it: the path with its mount in front, as `vault kv get` takes it, and the field. Both versions of the
+KV engine are read.
+
+- The secrets are read every minute. A password that is changed in the store is used here a minute later, and nothing
+  of it is written into dcimsum's database, its backups or its log.
+- While the store does not answer, what was read last is used for an hour. After that the devices with these credentials
+  are not collected from, which the store's line on the page says; it is not told as an issue of each device.
+- The token has to be able to read the secrets and nothing more. One that can be renewed is renewed. With an AppRole
+  dcimsum signs in anew whenever its token ends, so the secret id has to be good for any number of uses.
+- The token is sealed like the other secrets and goes only to the address, certificate authority, namespace and way of
+  signing in it was given for.
+
+```sh
+vault policy write dcimsum - <<'END'
+path "secret/data/dc/*" { capabilities = ["read"] }
+END
+vault token create -policy=dcimsum -period=24h -orphan -field=token > token
+dcimsum stores add Vault --address https://vault.example.com:8200 --secret-file token
+```
+
+What dcimsum reads was tried on HashiCorp Vault 1.21 and OpenBao 2.4 (`scripts/vaulttest.sh`).
+
+Whichever place a credential has its secret in, its form can sign in to one device with what is typed, before it is
+saved for all of them, and lists the devices, rules and access paths that use it. The list says when each secret was
+last changed; one that was not changed for longer than the setting `health.secret_days`, a year without another, stands
+out. On the command line that is `dcimsum credentials try`, `uses` and `replace`.
 
 ## Clusters
 

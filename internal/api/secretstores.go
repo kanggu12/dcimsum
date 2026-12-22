@@ -183,14 +183,11 @@ func (s *Server) checkSecretStore(in *model.SecretStoreFields) error {
 	return nil
 }
 
-// sameStore is whether a store's token opens it with other settings too: like a cluster's secret (see
-// sameDoor) it goes only where it was meant for.
-func sameStore(a, b *model.SecretStoreFields) bool {
-	return a.URL == b.URL && strings.TrimSpace(a.CA) == strings.TrimSpace(b.CA) && a.Namespace == b.Namespace && a.Auth == b.Auth && a.AuthMount == b.AuthMount && a.RoleID == b.RoleID
-}
-
 // needsToken is the answer to settings whose stored token does not go with them.
-func needsToken(in *model.SecretStoreFields) error {
+func needsToken(in *model.SecretStoreFields, again bool) error {
+	if again {
+		return fieldProblem("secret", "required", "The token or secret id has to be given again for another address, certificate, namespace or way to sign in.")
+	}
 	if in.Auth == "approle" {
 		return fieldProblem("secret", "required", "The secret id has to be given.")
 	}
@@ -200,10 +197,10 @@ func needsToken(in *model.SecretStoreFields) error {
 // sealSecretStore stores the token sent for a store. before is the store as it was, nil for a new one.
 func (s *Server) sealSecretStore(ctx context.Context, tx *sql.Tx, id int64, in *model.SecretStoreInput, before *model.SecretStore) error {
 	if in.Secret == nil || strings.TrimSpace(*in.Secret) == "" {
-		if before != nil && in.Secret == nil && sameStore(&before.SecretStoreFields, &in.SecretStoreFields) {
+		if before != nil && in.Secret == nil && before.SameDoor(&in.SecretStoreFields) {
 			return nil
 		}
-		return needsToken(&in.SecretStoreFields)
+		return needsToken(&in.SecretStoreFields, before != nil && before.HasSecret && in.Secret == nil)
 	}
 	sealed, err := s.vault.SealStore(id, strings.TrimSpace(*in.Secret))
 	if err != nil {
@@ -222,21 +219,21 @@ func (s *Server) trySecretStore(ctx context.Context, in *model.SecretStoreInput,
 		secret = strings.TrimSpace(*in.Secret)
 	} else {
 		if id == 0 {
-			return nil, needsToken(&in.SecretStoreFields)
+			return nil, needsToken(&in.SecretStoreFields, false)
 		}
 		before, err := s.store.GetSecretStore(ctx, s.store.Read(), id)
 		if err != nil {
 			return nil, err
 		}
-		if !before.HasSecret || !sameStore(&before.SecretStoreFields, &in.SecretStoreFields) {
-			return nil, needsToken(&in.SecretStoreFields)
+		if !before.HasSecret || !before.SameDoor(&in.SecretStoreFields) {
+			return nil, needsToken(&in.SecretStoreFields, before.HasSecret)
 		}
 		sealed, err := s.store.SecretStoreSecret(ctx, s.store.Read(), id)
 		if err != nil {
 			return nil, err
 		}
 		if secret, err = s.vault.OpenStore(id, sealed); err != nil {
-			return nil, needsToken(&in.SecretStoreFields)
+			return nil, needsToken(&in.SecretStoreFields, before.HasSecret)
 		}
 	}
 	if p.Path != "" && p.Field == "" {

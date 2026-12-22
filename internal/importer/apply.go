@@ -117,7 +117,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		a.f = newFollower(opts.Follow)
 	}
 	d.tidyNames()
-	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.credentials, a.accessPaths,
+	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.secretStores, a.credentials, a.accessPaths,
 		a.credentialRules, a.models, a.devices, a.cables, a.prefixes, a.reservations, a.spares, a.powerSources, a.powerPanels, a.powerCircuits, a.objectDevices}
 	for _, step := range steps {
 		if err := step(d); err != nil {
@@ -866,10 +866,81 @@ func (a *applier) roomObjects(d *Document) error {
 	return nil
 }
 
+// secretStores takes in the stores that credentials name. A token goes only where it was given for: one
+// whose address or way to sign in is another in the file loses its token, and has it given anew.
+func (a *applier) secretStores(d *Document) error {
+	for _, v := range d.SecretStores {
+		other := false
+		id, did, err := a.put("secret_store", v.Name, source{},
+			func() (int64, error) { return a.st.SecretStoreIDByName(a.ctx, a.tx, v.Name) },
+			func() (int64, error) { return a.st.CreateSecretStore(a.ctx, a.tx, &v) },
+			func(id int64) (int64, any, error) {
+				had, err := a.st.GetSecretStore(a.ctx, a.tx, id)
+				if err != nil {
+					return 0, nil, err
+				}
+				other = !had.SameDoor(&v)
+				return had.Version, had.SecretStoreFields, nil
+			},
+			func(id, version int64) error { return a.st.UpdateSecretStore(a.ctx, a.tx, id, version, &v) }, v)
+		if err != nil {
+			return err
+		}
+		if did == updated && other {
+			if err := a.st.SetSecretStoreSecret(a.ctx, a.tx, id, nil); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// placeOf is where a file's credential has its secret, when it is not in the file.
+func (a *applier) placeOf(c *Credential) (model.SecretPlace, bool, error) {
+	if c.Store == "" {
+		if c.Secret != "" {
+			return model.SecretPlace{}, true, nil
+		}
+		// A file that says nothing of it, as one from before there were stores, changes nothing.
+		id, err := a.st.CredentialIDByName(a.ctx, a.tx, c.Name)
+		if errors.Is(err, store.ErrNotFound) {
+			return model.SecretPlace{}, true, nil
+		} else if err != nil {
+			return model.SecretPlace{}, false, err
+		}
+		v, err := a.st.GetCredential(a.ctx, a.tx, id)
+		if err != nil {
+			return model.SecretPlace{}, false, err
+		}
+		return v.SecretPlace, true, nil
+	}
+	if c.Secret != "" {
+		a.problem("credential", c.Name, "secret", "invalid", "the secret is in the store "+c.Store+"; the file cannot have one beside it")
+		return model.SecretPlace{}, false, nil
+	}
+	if !strings.Contains(c.StorePath, "/") {
+		a.problem("credential", c.Name, "store_path", "invalid", "give the secret with its mount in front, as secret/dc/bmc")
+		return model.SecretPlace{}, false, nil
+	}
+	id, err := a.st.SecretStoreIDByName(a.ctx, a.tx, c.Store)
+	if err != nil {
+		a.unknown("credential", c.Name, "store", "secret store", c.Store, err)
+		return model.SecretPlace{}, false, nil
+	}
+	return model.SecretPlace{StoreID: &id, Path: c.StorePath, Field: c.StoreField, PassphraseField: c.PassphraseField}, true, nil
+}
+
 func (a *applier) credentials(d *Document) error {
 	for _, c := range d.Credentials {
+		place, ok, err := a.placeOf(&c)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
 		in := model.CredentialInput{Name: c.Name, Kind: c.Kind, Username: c.Username, Sudo: orStr(c.Sudo, "none"), Description: c.Description,
-			AuthProtocol: c.AuthProtocol, PrivProtocol: c.PrivProtocol, Secret: c.Secret, Passphrase: c.Passphrase}
+			AuthProtocol: c.AuthProtocol, PrivProtocol: c.PrivProtocol, Secret: c.Secret, Passphrase: c.Passphrase, SecretPlace: place}
 		if c.Secret != "" {
 			if err := a.env.CheckSecret(c.Kind, c.Secret, c.Passphrase); err != nil {
 				a.problem("credential", c.Name, "secret", "invalid", err.Error())
@@ -887,7 +958,7 @@ func (a *applier) credentials(d *Document) error {
 				if err != nil {
 					return 0, nil, err
 				}
-				cur := model.CredentialInput{Name: v.Name, Kind: v.Kind, Username: v.Username, Sudo: v.Sudo, AuthProtocol: v.AuthProtocol, PrivProtocol: v.PrivProtocol, Description: v.Description}
+				cur := model.CredentialInput{Name: v.Name, Kind: v.Kind, Username: v.Username, Sudo: v.Sudo, AuthProtocol: v.AuthProtocol, PrivProtocol: v.PrivProtocol, Description: v.Description, SecretPlace: v.SecretPlace}
 				// A secret in the file is always a change: the stored one cannot be compared.
 				if c.Secret != "" {
 					cur.Secret = "\x00"
@@ -897,6 +968,11 @@ func (a *applier) credentials(d *Document) error {
 			func(id, version int64) error { return a.st.UpdateCredential(a.ctx, a.tx, id, version, &in) }, &logged)
 		if err != nil {
 			return err
+		}
+		if place.StoreID != nil && did == updated {
+			if err := a.st.ForgetCredentialSecret(a.ctx, a.tx, id); err != nil {
+				return err
+			}
 		}
 		// The secret is sealed with the credential's id bound in, so it goes in after the row.
 		if c.Secret != "" && (did == created || did == updated) {

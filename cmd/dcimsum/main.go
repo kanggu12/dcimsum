@@ -252,6 +252,15 @@ Access and changes:
   dcimsum credentials [--paused] [--release NAME [--device D]] [--json]
                                         list the credentials; --paused where the schedule stopped
                                         using one after refused sign-ins, --release uses it again
+  dcimsum credentials uses NAME         the devices, rules and access paths that use one
+  dcimsum credentials try NAME --device D [--secret-file FILE]
+                                        sign in to one device with it, or with another secret for it
+  dcimsum credentials replace NAME --secret-file FILE [--device D]
+                                        give it another secret; with --device only when that one
+                                        takes it
+  dcimsum stores list | add | set | read | remove
+                                        the HashiCorp Vaults and OpenBaos that credentials have their
+                                        secrets in (dcimsum stores -h for the flags)
   dcimsum rules [RULE] [--json]         list the rules that give devices their credential, or the
                                         devices one matches and what each gets
   dcimsum audit [TEXT] [--user NAME] [--entity KIND] [--action WHAT] [--since 7d] [--limit N] [--json]
@@ -364,7 +373,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "drift":
 		err = driftCmd(args[1:], stdout, stderr)
 	case "credentials":
-		err = credentialsCmd(args[1:], stdout, stderr)
+		err = credentialsCmd(args[1:], stdin, stdout, stderr)
+	case "stores":
+		err = storesCmd(args[1:], stdin, stdout, stderr)
 	case "rules":
 		err = rulesCmd(args[1:], stdout, stderr)
 	case "audit":

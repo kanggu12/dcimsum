@@ -1,5 +1,7 @@
 package model
 
+import "strings"
+
 // SecretStoreFields is what a secret store is besides what signs in to it.
 type SecretStoreFields struct {
 	Name string `db:"name" json:"name" minLength:"1" maxLength:"100"`
@@ -12,6 +14,12 @@ type SecretStoreFields struct {
 	RoleID    string `db:"role_id" json:"role_id,omitempty" maxLength:"500" doc:"For approle: the role's id. Its secret id is the secret."`
 
 	Description string `db:"description" json:"description,omitempty" maxLength:"2000"`
+}
+
+// SameDoor is whether what signs in to a store does so with other settings too. It goes only where it was
+// meant for, as an admin who was never told it could otherwise have it sent to a server of their own.
+func (a *SecretStoreFields) SameDoor(b *SecretStoreFields) bool {
+	return a.URL == b.URL && strings.TrimSpace(a.CA) == strings.TrimSpace(b.CA) && a.Namespace == b.Namespace && a.Auth == b.Auth && a.AuthMount == b.AuthMount && a.RoleID == b.RoleID
 }
 
 // SecretStoreInput is a store as it is sent in.

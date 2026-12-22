@@ -3138,7 +3138,7 @@
             "type": "string"
           },
           "old": {
-            "description": "Whether the secret was not changed for longer than the setting access.secret_days says.",
+            "description": "Whether the secret was not changed for longer than the setting health.secret_days says.",
             "type": "boolean"
           },
           "priv_protocol": {
@@ -6182,6 +6182,19 @@
             "type": "string",
             "writeOnly": true
           },
+          "store": {
+            "description": "The name of the secret store that has the secret. Left out, a credential that is there already keeps the place it has, unless the file has a secret for it.",
+            "type": "string"
+          },
+          "store_field": {
+            "type": "string"
+          },
+          "store_passphrase_field": {
+            "type": "string"
+          },
+          "store_path": {
+            "type": "string"
+          },
           "sudo": {
             "type": "string"
           },
@@ -6486,6 +6499,12 @@
           "rooms": {
             "items": {
               "$ref": "#/components/schemas/ImportRoom"
+            },
+            "type": "array"
+          },
+          "secret_stores": {
+            "items": {
+              "$ref": "#/components/schemas/SecretStoreFields"
             },
             "type": "array"
           },
@@ -16199,6 +16218,60 @@
           "version",
           "created_at",
           "updated_at",
+          "name",
+          "url",
+          "auth"
+        ],
+        "type": "object"
+      },
+      "SecretStoreFields": {
+        "additionalProperties": false,
+        "properties": {
+          "auth": {
+            "description": "How dcimsum signs in: with a token, which it renews where that is allowed, or with an AppRole.",
+            "enum": [
+              "token",
+              "approle"
+            ],
+            "type": "string"
+          },
+          "auth_mount": {
+            "description": "For approle: where the method is mounted; empty is approle.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "ca": {
+            "description": "The certificate of the authority that signed the address's certificate, in PEM. Empty trusts the authorities this server's machine does.",
+            "maxLength": 200000,
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "namespace": {
+            "description": "The namespace that everything is in; empty for the root.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "role_id": {
+            "description": "For approle: the role's id. Its secret id is the secret.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "url": {
+            "description": "The address of a HashiCorp Vault or an OpenBao, such as https://vault.example.com:8200.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
           "name",
           "url",
           "auth"

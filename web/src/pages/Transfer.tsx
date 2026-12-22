@@ -26,7 +26,7 @@ type Mode = "create" | "update";
 
 // The kinds of things in the order an import goes through them, for listing counts.
 // The power chain comes last, as a circuit's PDUs are devices made before it.
-const entities = ["site", "room", "room_object", "room_picture", "photo", "role", "rack", "credential", "access_path", "credential_rule", "device", "cluster", "cable", "prefix", "reservation", "power_source", "power_panel", "power_circuit", "pdu_circuit"];
+const entities = ["site", "room", "room_object", "room_picture", "photo", "role", "rack", "secret_store", "credential", "access_path", "credential_rule", "device", "cluster", "cable", "prefix", "reservation", "power_source", "power_panel", "power_circuit", "pdu_circuit"];
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
