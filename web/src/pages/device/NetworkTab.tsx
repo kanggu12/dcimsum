@@ -367,7 +367,7 @@ function Seen({ n, differs }: { n: S["SeenPeer"]; differs: boolean }) {
   const name = n.device_name || n.system_name;
   const notes = [n.mgmt_address, n.by === "peer" && t("detail.net.by_peer"), n.by === "mac" && t("detail.net.by_mac"), n.stale && t("detail.net.stale")].filter(Boolean) as string[];
   return (
-    <span className={`flex flex-col ${n.stale ? "opacity-70" : ""}`}>
+    <span className={`flex flex-col ${n.stale ? "text-ink-2" : ""}`}>
       <span className="flex items-center gap-x-1.5 max-sm:flex-wrap">
         {n.device_id ? (
           <Link to={`/devices/${n.device_id}`} className={`hover:underline ${differs ? "text-warn" : ""}`}>

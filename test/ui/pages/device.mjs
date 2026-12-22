@@ -71,8 +71,14 @@ export async function seed({ api }) {
   at.runningJob = runningJob;
 
   // runAt records a finished run and returns its id.
-  const runAt = (device, source, start, ms, outcome, job = null, cls = "", detail = "", sudo = 1) =>
-    id(run.run(device, source, job, start, start + ms, outcome, cls, detail, source === "ssh" ? sudo : 0, ms));
+  // With it the row a device has of how it is now, which says whether what was seen is of a run that
+  // worked.
+  const nowOf = Object.fromEntries(["ssh", "bmc", "snmp"].map((w) => [w, q(`INSERT INTO device_now (device_id, ${w}_ok, ${w}_seen_at) VALUES (?, ?, ?) ON CONFLICT (device_id) DO UPDATE SET ${w}_ok = excluded.${w}_ok, ${w}_seen_at = coalesce(excluded.${w}_seen_at, ${w}_seen_at)`)]));
+  const runAt = (device, source, start, ms, outcome, job = null, cls = "", detail = "", sudo = 1) => {
+    const ok = outcome === "ok" || outcome === "partial";
+    nowOf[source === "ssh" || source === "snmp" ? source : "bmc"].run(device, ok ? 1 : 0, ok ? start + ms : null);
+    return id(run.run(device, source, job, start, start + ms, outcome, cls, detail, source === "ssh" ? sudo : 0, ms));
+  };
 
   // gpu002: a GPU server collected for two weeks, with a memory upgrade, a firmware update and a
   // power supply that started warning; one of its cables is on the wrong switch port.
