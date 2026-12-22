@@ -193,7 +193,7 @@ a panel are added many at a time, on the page or with `dcimsum power-chain add c
 large chain opens with its panels folded, each with its load and what is over its rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 96 percent for circuit A1-04, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 85 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP (UPS-MIB and APC InRow), and leak detectors are read over Redfish.
