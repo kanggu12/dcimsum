@@ -131,7 +131,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("checks-partial", true);
   // A device's page with what the check found of it.
   await go(`/devices/${at.device}`, "main table");
-  await take("checks-device");
+  await take("checks-device", true);
 
   // With none yet.
   await page.route("**/api/v1/rack-checks?**", (r) => r.fulfill({ json: { items: [], total: 0 } }));

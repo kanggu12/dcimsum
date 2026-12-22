@@ -66,8 +66,8 @@ func TestPartialCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// web2 stays not marked: no mark is made for it.
-	if c.EndedAt == nil || c.Unmarked != 1 || len(c.Items) != 1 || c.Missing != 1 || c.AsRecorded != 0 || len(c.ToCheck) != 0 {
+	// web2 stays not marked: no mark is made for it, and the check says which it was.
+	if c.EndedAt == nil || c.Unmarked != 1 || len(c.Items) != 1 || c.Missing != 1 || c.AsRecorded != 0 || len(c.ToCheck) != 1 || c.ToCheck[0].ID != web2 {
 		t.Fatalf("partial check: %+v", c)
 	}
 	if list, _, err := s.ListChecks(ctx, s.Read(), CheckFilter{RackID: rack, State: "done"}); err != nil || len(list) != 1 || list[0].Unmarked != 1 {

@@ -105,12 +105,12 @@ export default async function (t) {
     const cables = s.getByRole("switch", { name: "Add steps for its cables" });
     await t.check("step: a move to another rack names the cables of the device, and plans steps for them unless told not to", (await waitFor(() => cables.isVisible(), 6000)) && (await cables.getAttribute("aria-checked")) === "true" && (await said(s, /cables? plugged in/)));
     await cables.click();
-    await s.getByRole("button", { name: "Add the step" }).click();
+    await s.getByRole("button", { name: "Add", exact: true }).click();
     await s.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add a step" }).click();
     await sheet(page).getByRole("radio", { name: "Note" }).click();
     await sheet(page).getByLabel("What is to be done").fill("Label the new place.");
-    await sheet(page).getByRole("button", { name: "Add the step" }).click();
+    await sheet(page).getByRole("button", { name: "Add", exact: true }).click();
     await sheet(page).waitFor({ state: "detached" });
     order = await api.get(`/work-orders/${order.id}`);
     const [move, note] = order.steps;

@@ -64,7 +64,7 @@ export default async function (t) {
     await s.getByRole("button", { name: "Save and add another" }).click();
     await t.check("one: the next name follows", await waitFor(async () => (await s.getByLabel("Name", { exact: true }).inputValue()) === "store-2", 6000), await s.getByLabel("Name", { exact: true }).inputValue());
     await t.check("one: with the same model and the next free unit", (await s.getByLabel("Model", { exact: true }).inputValue()) === "ST-9" && (await waitFor(async () => (await s.getByLabel("Position (lowest unit)").inputValue()) === "12", 6000)), await s.getByLabel("Position (lowest unit)").inputValue());
-    await s.getByRole("button", { name: "Add the step" }).click();
+    await s.getByRole("button", { name: "Add", exact: true }).click();
     await s.waitFor({ state: "detached" });
     const list = await steps();
     await t.check("one: two more steps", list.length === 12 && list[11].device.name === "store-2" && list[11].position_u === 12, JSON.stringify(list.slice(10).map((x) => [x.device.name, x.position_u])));
@@ -94,7 +94,7 @@ export default async function (t) {
     await s.getByLabel("Port", { exact: true }).first().fill("PSU1");
     await s.getByLabel("Port", { exact: true }).last().fill("1");
     await page.keyboard.press("Tab");
-    await s.getByRole("button", { name: "Add the step" }).click();
+    await s.getByRole("button", { name: "Add", exact: true }).click();
     await s.waitFor({ state: "detached" });
     const [a, b] = (await steps()).slice(12);
     await t.check("cable: each waits for the step that puts its device in", a.subject === "node-01 eth0 - leaf-1 Ethernet11" && a.waits_for[0]?.seq === 1 && b.cable.kind === "power" && b.waits_for[0]?.seq === 2, JSON.stringify([a.subject, a.waits_for, b.subject, b.cable.kind, b.waits_for]));
@@ -127,7 +127,7 @@ export default async function (t) {
     await page.getByRole("option", { name: /^RK2/ }).click();
     await t.check("move: the cables it has are named", await waitFor(async () => /2 cables plugged in/.test(await s.innerText()) && /leaf-1 Ethernet1/.test(await s.innerText()), 6000));
     await s.getByLabel("Position (lowest unit)").fill("30");
-    await s.getByRole("button", { name: "Add the step" }).click();
+    await s.getByRole("button", { name: "Add", exact: true }).click();
     await s.waitFor({ state: "detached" });
     const list = await steps(m.id);
     // Outlet 1 of it is planned for node-02 already.

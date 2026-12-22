@@ -217,23 +217,23 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 	if pick < 0 {
 		return nil
 	}
-	new := there[pick]
+	dest := there[pick]
 	// A PDU whose outlets nobody counted is taken for one of the most common size.
 	most := int64(24)
-	if new.outlets.Valid {
-		most = new.outlets.Int64
+	if dest.outlets.Valid {
+		most = dest.outlets.Int64
 	}
-	taken, err := outletsTaken(ctx, tx, new.id)
+	taken, err := outletsTaken(ctx, tx, dest.id)
 	if err != nil {
 		return err
 	}
 	for n := int64(1); n <= most; n++ {
-		key := itoa(int(new.id)) + "/" + itoa(int(n))
+		key := itoa(int(dest.id)) + "/" + itoa(int(n))
 		if taken[itoa(int(n))] || used[key] {
 			continue
 		}
 		used[key] = true
-		e.DeviceID, e.Port = new.id, itoa(int(n))
+		e.DeviceID, e.Port = dest.id, itoa(int(n))
 		return nil
 	}
 	return nil

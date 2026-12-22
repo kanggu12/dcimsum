@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 )
 
 // checkPlace is workPlace with a third device in A01, at U20 with a serial on record: rack 1
@@ -131,6 +132,46 @@ func TestRackCheck(t *testing.T) {
 	}
 	if actions["rack_check.start"] != 1 || actions["rack_check.mark"] != 2 || actions["rack_check.found"] != 1 || actions["rack_check.end"] != 1 || actions["rack_check.settle"] != 2 || actions["device.update"] != 1 {
 		t.Fatalf("audit: %v", actions)
+	}
+}
+
+// The checks that found something of a device are found from it, and a check ended early says which
+// devices of the rack it left, not one put on record since.
+func TestRackCheckOfADevice(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	checkPlace(t, a)
+	id := a.do("POST", "/rack-checks", map[string]any{"rack_id": 1}).want(t, 201).body["id"]
+	path := fmt.Sprintf("/rack-checks/%v", id)
+	mark(a, id, 1, "", map[string]any{"verdict": "missing"}).want(t, 200)
+	mark(a, id, 2, "", map[string]any{"verdict": "as_recorded"}).want(t, 200)
+	end := a.do("POST", path+"/end", map[string]any{"rest": "leave"}).want(t, 200)
+	left := func(b map[string]any) string {
+		var names []string
+		for _, d := range b["to_check"].([]any) {
+			names = append(names, d.(map[string]any)["name"].(string))
+		}
+		return fmt.Sprint(names)
+	}
+	if end.body["unmarked"] != 1.0 || left(end.body) != "[db1]" {
+		t.Fatalf("left: %v, %v not marked", left(end.body), end.body["unmarked"])
+	}
+	// Later than the end by more than the clock's step.
+	time.Sleep(5 * time.Millisecond)
+	a.do("POST", "/devices", map[string]any{"name": "later", "kind": "server", "status": "active", "rack_id": 1, "position_u": 30}).want(t, 201)
+	if got := left(a.do("GET", path, nil).want(t, 200).body); got != "[db1]" {
+		t.Fatalf("left, with a device put in since: %v", got)
+	}
+
+	of := func(query string) any { return a.do("GET", "/rack-checks?"+query, nil).want(t, 200).body["total"] }
+	// Nothing was found of the one as recorded, nor of the one nobody looked at.
+	if of("device=1") != 1.0 || of("device=2") != 0.0 || of("device=3") != 0.0 {
+		t.Fatalf("checks of web1 %v, sw1 %v, db1 %v", of("device=1"), of("device=2"), of("device=3"))
+	}
+	f := end.body["findings"].([]any)[0].(map[string]any)
+	a.do("POST", fmt.Sprintf("%s/items/%v/settle", path, f["id"]), map[string]any{"how": "left"}, "If-Match", etag(int64(f["version"].(float64)))).want(t, 200)
+	if of("device=1&unsettled=true") != 0.0 || of("device=1") != 1.0 {
+		t.Fatalf("settled: %v to settle of %v", of("device=1&unsettled=true"), of("device=1"))
 	}
 }
 
