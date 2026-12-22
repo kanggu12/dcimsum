@@ -31,11 +31,10 @@ export default async function (t) {
     await page.keyboard.press("Control+s");
     await question(page).getByText(/Someone else changed/).waitFor();
     await page.keyboard.press("Escape");
-    await sleep(300);
+    await question(page).waitFor({ state: "detached" });
     // The move is still there to be saved: leaving editing asks about it.
     await page.keyboard.press("e");
-    await sleep(300);
-    const kept = await question(page).getByText(/Save 1 change/).isVisible().catch(() => false);
+    const kept = await waitFor(() => question(page).getByText(/Save 1 change/).isVisible(), 4000);
     await t.check("plan: Escape at the conflict question keeps the move", kept);
   });
 
