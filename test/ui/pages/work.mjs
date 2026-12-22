@@ -128,6 +128,14 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("work-step-install");
   await page.keyboard.press("Escape");
 
+  // A move step changed: its rack drawn beside the fields, the device where it goes.
+  await go(`/work/${at.mine}`, "main tbody tr");
+  await page.getByRole("button", { name: L("More for step 2", "2단계 더 보기") }).click();
+  await page.getByRole("menuitem", { name: L("Edit", "편집") }).click();
+  await sheet.locator(".cabinet").first().waitFor();
+  await take("work-step-move");
+  await page.keyboard.press("Escape");
+
   // A put-in asks before it is done, naming the device and where it goes.
   await go(`/work/${at.planned}`, "main tbody tr");
   await page.getByRole("button", { name: L("Mark step 2 done", "2단계 완료") }).click();

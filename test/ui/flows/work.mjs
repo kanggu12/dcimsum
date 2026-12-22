@@ -1,5 +1,5 @@
 // Work orders from end to end: the example's two are there, a move is planned on the page with the
-// app's pickers, the device is moved by someone else before the step
+// app's pickers and the rack drawn beside them, the device is moved by someone else before the step
 // is done and the page says so first, a move done and taken back from its note, two people at the
 // same step at once, the example's install walked through on a phone with one hand (a put-in asks
 // first), a take-out that deletes its device typed for, a work order called off, and one deleted.
@@ -90,7 +90,16 @@ export default async function (t) {
     await page.getByRole("option", { name: /cn002/ }).first().click();
     await s.getByLabel("Rack", { exact: true }).click();
     await page.getByRole("option", { name: /^A08/ }).first().click();
-    await s.getByLabel("Position (lowest unit)").fill(String(to));
+    // The rack is drawn beside the fields, and the first unit the device fits in is filled in.
+    const first = await waitFor(async () => Number(await s.getByLabel("Lowest unit").inputValue()) || 0, 8000);
+    await t.check("step: the first free unit of the rack picked is filled in, and the rack is drawn", first > 0 && (await s.locator(".cabinet").count()) > 0, `unit ${first}`);
+    // A unit that is taken says what is there before Save.
+    const taken = inA08.find((d) => d.position_u != null && d.height_u > 0 && d.name);
+    if (taken) {
+      await s.getByLabel("Lowest unit").fill(String(taken.position_u));
+      await t.check("step: a unit that is taken names what is in the way, before Save", await said(s, `Overlaps with: ${taken.name}`), taken.name);
+    }
+    await s.getByLabel("Lowest unit").fill(String(to));
     await s.getByRole("button", { name: "Add the step" }).click();
     await s.waitFor({ state: "detached" });
     await page.getByRole("button", { name: "Add a step" }).click();

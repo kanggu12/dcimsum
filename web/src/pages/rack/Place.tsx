@@ -32,8 +32,8 @@ export const rackDevices = (id: number | null) => ({
 export const useRackDevices = (id: number | null) => useQuery({ ...rackDevices(id), enabled: !!id });
 
 // PlaceDrawing is the rack with the devices drawn where they would stand. A free unit pressed is
-// where they start.
-function PlaceDrawing({ rack, inRack, ghosts, face, onStart }: { rack: S["Rack"]; inRack: Device[]; ghosts: Ghost[]; face: Face; onStart: (s: Spot) => void }) {
+// where they start. A move step of a work order draws its device with it too.
+export function PlaceDrawing({ rack, inRack, ghosts, face, onStart }: { rack: S["Rack"]; inRack: Device[]; ghosts: Ghost[]; face: Face; onStart: (s: Spot) => void }) {
   const { t } = useT();
   const fit = useMemo(() => fitRack(rack.height_u, inRack), [rack.height_u, inRack]);
   const byId = useMemo(() => new Map(inRack.map((d) => [d.id, d])), [inRack]);
@@ -71,7 +71,7 @@ function Why({ names, above, none, force, onForce }: { names: string[]; above: b
 const faces = (t: (k: string) => string) => (["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }));
 
 // Two columns, the fields and the rack; on a phone the rack under the fields.
-function Sides({ fields, drawing }: { fields: ReactNode; drawing: ReactNode }) {
+export function Sides({ fields, drawing }: { fields: ReactNode; drawing: ReactNode }) {
   return (
     <div className="grid gap-x-6 gap-y-5 sm:grid-cols-[minmax(0,1fr)_300px]">
       <div className="flex min-w-0 flex-col gap-4">{fields}</div>

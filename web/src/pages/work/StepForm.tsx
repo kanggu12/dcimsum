@@ -1,9 +1,11 @@
 // A step of a work order in a side sheet, planned with the app's own pickers: the device, the rack
-// and its unit, the ports. A new device to put in is filled in on the device form itself, which
-// takes it into the step instead of adding it. Nothing changes in the records until the step is
-// marked done.
+// and its unit, the ports. A move draws the rack beside the fields, as moving a device from the
+// rack page does: where it would stand, and what is in the way, before anything is saved. A new
+// device to put in is filled in on the device form itself, which takes it into the step instead of
+// adding it; the sheet keeps its width and title then. Nothing changes in the records until the
+// step is marked done.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { DeviceForm } from "../../components/DeviceForm";
 import { DevicePicker } from "../../components/DevicePicker";
@@ -12,7 +14,9 @@ import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { PortField } from "../../components/PortField";
 import { useT } from "../../i18n";
-import { stepKinds, type Order, type Step } from "../../lib/work";
+import { blockers, roomFor, type Face } from "../../lib/rackfit";
+import { plannedAt, stepKinds, type Order, type Step } from "../../lib/work";
+import { PlaceDrawing, Sides, useRackDevices } from "../rack/Place";
 
 type Kind = (typeof stepKinds)[number];
 const cableKinds = ["copper", "fiber", "dac", "aoc", "infiniband", "power", "other"] as const;
@@ -56,6 +60,10 @@ function formOf(s: Step | undefined, kind: Kind): Form {
 
 // What a planned step changes on the pages: the work order, and the list's racks and counts.
 const touched = ["work-order", "work-orders", "calendar"];
+
+// The sheet's width whatever the kind: a put-in is the device form, as wide, and a move has the
+// rack beside its fields.
+const WIDTH = 720;
 
 export function StepForm({ order, step, onClose }: { order: Order; step?: Step; onClose: () => void }) {
   const { t } = useT();
@@ -115,6 +123,34 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
     done,
   });
 
+  // A move: the device as it is, the rack it goes to, and what stays there. What other steps still
+  // to do take out of that rack is not in the way.
+  const moved = useQuery({
+    queryKey: ["device", f.device],
+    queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: f.device! } } })),
+    enabled: f.kind === "move" && !!f.device,
+  });
+  const there = useRackDevices(f.kind === "move" ? f.rack : null);
+  const rack = racks.data?.items.find((r) => r.id === f.rack);
+  const leaving = useMemo(() => (f.rack ? plannedAt((order.steps ?? []).filter((x) => x.id !== step?.id), f.rack).goes : new Set<number>()), [order.steps, step?.id, f.rack]);
+  const stays = useMemo(() => (there.data?.items ?? []).filter((d) => d.id !== f.device && !leaving.has(d.id)), [there.data, f.device, leaving]);
+  const unit = f.unit.trim() ? Number(f.unit) : null;
+  const ghost = useMemo(
+    () => (moved.data && unit ? [{ id: moved.data.id, name: moved.data.name, position_u: unit, height_u: moved.data.height_u, face: f.face as Face, full_depth: moved.data.full_depth, bays: moved.data.bays, bay: moved.data.bay }] : []),
+    [moved.data, unit, f.face],
+  );
+  const inWayOf = useMemo(() => blockers(stays, ghost).map((d) => d.name), [stays, ghost]);
+  const above = !!rack && ghost.some((g) => g.height_u > 0 && g.position_u + g.height_u - 1 > rack.height_u);
+  // A rack picked with no unit yet gets the first one the device fits in, once both are known.
+  const [seek, setSeek] = useState(!start.unit);
+  useEffect(() => {
+    if (!seek || f.kind !== "move" || f.unit.trim() || !rack || !there.data || !moved.data || moved.data.height_u <= 0) return;
+    const first = roomFor(rack.height_u, stays, [{ ...moved.data, face: f.face as Face }], true);
+    setSeek(false);
+    if (first) set({ unit: String(first) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seek, f.kind, f.unit, f.face, rack, there.data, moved.data, stays]);
+
   const kindPick = (onPick: (k: Kind) => void) => (
     <div className="mb-5">
       <div className="label">{t("work.step.field.kind")}</div>
@@ -131,7 +167,8 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
         head={(leave) => kindPick((k) => leave(() => set({ kind: k })))}
         onClose={onClose}
         plan={{
-          title: step ? t("work.step.edit_title", { n: step.seq }) : t("work.step.new_device"),
+          title: step ? t("work.step.edit_title", { n: step.seq }) : t("work.step.add_title"),
+          subtitle: order.title,
           save: async (device) => {
             try {
               done(await send(step?.version ?? 0, { kind: "install", text: f.text.trim(), face: "front", device }));
@@ -159,6 +196,33 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
           : f.kind === "connect"
             ? !!f.device && !!f.port.trim() && (!f.other || !!f.otherPort.trim())
             : !!cable;
+  const deviceField = (
+    <Field label={t("work.step.field.device")} className="col-span-2" error={fe("device_id") ?? fe("cable.a.device_id")}>
+      {(id) => (
+        <DevicePicker
+          id={id}
+          value={f.device}
+          name={f.deviceName}
+          onChange={(d, name) => set({ device: d, deviceName: name, port: f.kind === "disconnect" ? "" : f.port })}
+          placeholder={t("work.step.pick.device")}
+          invalid={!!(fe("device_id") ?? fe("cable.a.device_id"))}
+        />
+      )}
+    </Field>
+  );
+  const textField = (
+    <Field label={t("work.step.field.text")} optional className="col-span-2" error={fe("text")}>
+      {(id) => <textarea id={id} className="field" rows={2} maxLength={4000} value={f.text} onChange={(e) => set({ text: e.target.value })} />}
+    </Field>
+  );
+  // What is in the way where the device is drawn, said before Save: the server takes the plan,
+  // and the step says so again when it is done.
+  const clash: ReactNode = (inWayOf.length > 0 || above) && (
+    <p className="flex items-start gap-2.5" role="status">
+      <span className="dot dot-bad mt-1.5" aria-hidden="true" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">{above ? t("rack.place.above") : t("rack.place.blocked", { names: inWayOf.join(", ") })}</span>
+    </p>
+  );
   return (
     <EditSheet
       title={step ? t("work.step.edit_title", { n: step.seq }) : t("work.step.add_title")}
@@ -168,74 +232,73 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
       state={state}
       canSave={ready}
       saveLabel={step ? undefined : t("work.step.plan")}
+      width={WIDTH}
     >
       {kindPick((k) => set({ kind: k }))}
-      <FormSection>
-        {f.kind === "note" && (
-          <Field label={t("work.step.field.note")} className="col-span-2" error={fe("text")}>
-            {(id) => <textarea id={id} className="field" rows={4} maxLength={4000} autoFocus value={f.text} onChange={(e) => set({ text: e.target.value })} aria-invalid={!!fe("text")} />}
-          </Field>
-        )}
-        {(f.kind === "move" || f.kind === "remove" || f.kind === "connect" || f.kind === "disconnect") && (
-          <Field label={t("work.step.field.device")} className="col-span-2" error={fe("device_id") ?? fe("cable.a.device_id")}>
-            {(id) => (
-              <DevicePicker
-                id={id}
-                value={f.device}
-                name={f.deviceName}
-                onChange={(d, name) => set({ device: d, deviceName: name, port: f.kind === "disconnect" ? "" : f.port })}
-                placeholder={t("work.step.pick.device")}
-                invalid={!!(fe("device_id") ?? fe("cable.a.device_id"))}
-              />
-            )}
-          </Field>
-        )}
-        {f.kind === "move" && (
-          <>
-            <Field label={t("work.step.field.rack")} error={fe("rack_id")}>
-              {(id) => <Combo id={id} value={f.rack} onChange={(v) => set({ rack: v })} placeholder={t("work.step.pick.rack")} options={rackOptions} invalid={!!fe("rack_id")} />}
+      {f.kind === "move" ? (
+        <Sides
+          fields={
+            <>
+              {deviceField}
+              <div className="grid grid-cols-2 gap-4">
+                <Field label={t("work.step.field.rack")} error={fe("rack_id")}>
+                  {(id) => <Combo id={id} value={f.rack} onChange={(v) => (set({ rack: v, unit: "" }), setSeek(true))} placeholder={t("work.step.pick.rack")} options={rackOptions} invalid={!!fe("rack_id")} />}
+                </Field>
+                <Field label={t("work.step.field.unit")} error={fe("position_u")}>
+                  {(id) => <input id={id} className="field mono" type="number" min={1} max={rack?.height_u ?? 100} inputMode="numeric" value={f.unit} onChange={(e) => set({ unit: e.target.value })} aria-invalid={!!fe("position_u")} />}
+                </Field>
+              </div>
+              <div>
+                <div className="label">{t("work.step.field.face")}</div>
+                <Segmented<Form["face"]> label={t("work.step.field.face")} value={f.face} onChange={(v) => set({ face: v })} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }))} />
+              </div>
+              {clash}
+              {textField}
+            </>
+          }
+          drawing={
+            rack && there.data ? (
+              <PlaceDrawing rack={rack} inRack={stays} ghosts={ghost} face={f.face as Face} onStart={(spot) => set({ unit: String(spot.position_u) })} />
+            ) : null
+          }
+        />
+      ) : (
+        <FormSection>
+          {f.kind === "note" && (
+            <Field label={t("work.step.field.note")} className="col-span-2" error={fe("text")}>
+              {(id) => <textarea id={id} className="field" rows={4} maxLength={4000} autoFocus value={f.text} onChange={(e) => set({ text: e.target.value })} aria-invalid={!!fe("text")} />}
             </Field>
-            <Field label={t("work.step.field.unit")} error={fe("position_u")}>
-              {(id) => <input id={id} className="field mono" type="number" min={1} max={100} inputMode="numeric" value={f.unit} onChange={(e) => set({ unit: e.target.value })} aria-invalid={!!fe("position_u")} />}
-            </Field>
+          )}
+          {(f.kind === "remove" || f.kind === "connect" || f.kind === "disconnect") && deviceField}
+          {f.kind === "remove" && (
             <div className="col-span-2">
-              <div className="label">{t("work.step.field.face")}</div>
-              <Segmented<Form["face"]> label={t("work.step.field.face")} value={f.face} onChange={(v) => set({ face: v })} options={(["front", "rear"] as const).map((v) => ({ value: v, label: t(`rack.${v}`) }))} />
+              <Toggle checked={f.del} onChange={(v) => set({ del: v })} label={t("work.step.field.delete")} />
+              <div className="hint">{t("work.step.delete_hint")}</div>
             </div>
-          </>
-        )}
-        {f.kind === "remove" && (
-          <div className="col-span-2">
-            <Toggle checked={f.del} onChange={(v) => set({ del: v })} label={t("work.step.field.delete")} />
-            <div className="hint">{t("work.step.delete_hint")}</div>
-          </div>
-        )}
-        {(f.kind === "connect" || f.kind === "disconnect") && (
-          <Field label={t(f.kind === "connect" ? "work.step.field.port" : "work.step.field.cable_port")} className="col-span-2" error={fe("cable.a.port") ?? fe("cable_id") ?? (f.kind === "disconnect" && f.port.trim() && ports.data && !cable ? t("work.step.no_cable") : undefined)}>
-            {(id) => <PortField id={id} device={f.device ?? 0} value={f.port} onChange={(p) => set({ port: p })} invalid={!!(fe("cable.a.port") ?? fe("cable_id"))} />}
-          </Field>
-        )}
-        {f.kind === "connect" && (
-          <>
-            <Field label={t("work.step.field.other")} optional className="col-span-2" hint={t("work.step.other_hint")} error={fe("cable.b.device_id")}>
-              {(id) => <DevicePicker id={id} value={f.other} name={f.otherName} clearable onChange={(d, name) => set({ other: d, otherName: name })} placeholder={t("work.step.pick.device")} invalid={!!fe("cable.b.device_id")} />}
+          )}
+          {(f.kind === "connect" || f.kind === "disconnect") && (
+            <Field label={t(f.kind === "connect" ? "work.step.field.port" : "work.step.field.cable_port")} className="col-span-2" error={fe("cable.a.port") ?? fe("cable_id") ?? (f.kind === "disconnect" && f.port.trim() && ports.data && !cable ? t("work.step.no_cable") : undefined)}>
+              {(id) => <PortField id={id} device={f.device ?? 0} value={f.port} onChange={(p) => set({ port: p })} invalid={!!(fe("cable.a.port") ?? fe("cable_id"))} />}
             </Field>
-            {f.other && (
-              <Field label={t("work.step.field.port")} error={fe("cable.b.port")}>
-                {(id) => <PortField id={id} device={f.other!} value={f.otherPort} onChange={(p) => set({ otherPort: p })} invalid={!!fe("cable.b.port")} />}
+          )}
+          {f.kind === "connect" && (
+            <>
+              <Field label={t("work.step.field.other")} optional className="col-span-2" hint={t("work.step.other_hint")} error={fe("cable.b.device_id")}>
+                {(id) => <DevicePicker id={id} value={f.other} name={f.otherName} clearable onChange={(d, name) => set({ other: d, otherName: name })} placeholder={t("work.step.pick.device")} invalid={!!fe("cable.b.device_id")} />}
               </Field>
-            )}
-            <Field label={t("work.step.field.cable_kind")}>
-              {(id) => <Combo id={id} value={f.cableKind} onChange={(v) => set({ cableKind: v })} options={cableKinds.map((k) => ({ value: k as string, label: t(`cables.kind.${k}`) }))} />}
-            </Field>
-          </>
-        )}
-        {f.kind !== "note" && (
-          <Field label={t("work.step.field.text")} optional className="col-span-2" error={fe("text")}>
-            {(id) => <textarea id={id} className="field" rows={2} maxLength={4000} value={f.text} onChange={(e) => set({ text: e.target.value })} />}
-          </Field>
-        )}
-      </FormSection>
+              {f.other && (
+                <Field label={t("work.step.field.port")} error={fe("cable.b.port")}>
+                  {(id) => <PortField id={id} device={f.other!} value={f.otherPort} onChange={(p) => set({ otherPort: p })} invalid={!!fe("cable.b.port")} />}
+                </Field>
+              )}
+              <Field label={t("work.step.field.cable_kind")}>
+                {(id) => <Combo id={id} value={f.cableKind} onChange={(v) => set({ cableKind: v })} options={cableKinds.map((k) => ({ value: k as string, label: t(`cables.kind.${k}`) }))} />}
+              </Field>
+            </>
+          )}
+          {f.kind !== "note" && textField}
+        </FormSection>
+      )}
     </EditSheet>
   );
 }

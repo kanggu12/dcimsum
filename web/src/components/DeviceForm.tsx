@@ -153,7 +153,7 @@ export function DeviceForm({
   onSaved?: (id: number) => void;
   // plan takes the new device into a step of a work order, under its title, instead of adding
   // it now: the step adds it when it is marked done. Its refusal names the fields as this form does.
-  plan?: { title: string; save: (body: In) => Promise<void> };
+  plan?: { title: string; subtitle?: string; save: (body: In) => Promise<void> };
   // one is a device added for one thing, such as a device a check of its rack found: onSaved
   // takes it there, so no next one is offered after it.
   one?: boolean;
@@ -319,6 +319,7 @@ export function DeviceForm({
   return (
     <Sheet
       title={device ? device.name : (plan?.title ?? t("devices.add"))}
+      subtitle={plan?.subtitle}
       onClose={onClose}
       hold={hold}
       problem={err}
