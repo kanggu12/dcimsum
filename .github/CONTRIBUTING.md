@@ -106,6 +106,7 @@ scripts/chart.sh                            # the Helm chart, with several versi
 test/helm.sh dcimsum:ci                     # the chart on a kind cluster of yours that has this image loaded
 test/operators.sh dcimsum:ci                # the same with CloudNativePG and the Gateway API
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
+scripts/ha.sh postgres                      # three servers on three database servers, some of which end while changes are stored
 scripts/scale.sh                            # how long every read takes with 20,000 servers in 800 racks
 ```
 

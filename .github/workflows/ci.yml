@@ -62,7 +62,25 @@ jobs:
           persist-credentials: false
       # Every Go test, each with a database of its own on a server in a container.
       - name: scripts/dbtest.sh
+        env:
+          # As a server for Group Replication is often set, which stores nothing in a table without a key.
+          FLAGS: ${{ matrix.image == 'mysql:26.10' && '--sql-generate-invisible-primary-key=ON' || '' }}
         run: sh scripts/dbtest.sh ${{ matrix.image }}
+
+  servers:
+    name: three servers on three of ${{ matrix.kind }}, some of which end
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [postgres, mysql, mariadb, percona]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: scripts/ha.sh
+        run: bash scripts/ha.sh ${{ matrix.kind }}
 
   ssh:
     name: SSH against real OpenSSH servers

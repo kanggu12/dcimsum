@@ -28,6 +28,9 @@ const ALLOW = [
   // The head of a table is 10 px wider on each side than its words, which stand on the panel's 20. Over
   // the column of buttons it has no word, and is taken for the thing that is nearest to the edge.
   { check: "pad", shot: /^patch-pairs/, what: /right 10 \(right set by th\)/ },
+  // The tile of the servers has no button: its heading stands on the line of the headings beside it,
+  // which are in the middle of theirs.
+  { check: "pad", shot: /^settings-servers/, what: /section\.panel.*padding top 27/ },
 ];
 
 const browser = await chromium.launch();

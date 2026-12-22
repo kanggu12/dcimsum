@@ -393,6 +393,29 @@ export async function run({ page, base, width, ko, shot }) {
   await page.goto(base + "/settings");
   await h1();
   await shot("settings");
+  // Several servers on one database, one of them gone: the one server of the pictures has a file.
+  const now = Date.now();
+  const server = (name, more) => ({ id: name, name, address: `http://192.0.2.${name.slice(-1)}1:8740`, version: "0.5.0", started_at: new Date(now - 6e8).toISOString(), seen_at: new Date(now).toISOString(), alive: true, leads: false, self: false, ...more });
+  await page.route("**/api/v1/servers", (r) => r.fulfill({ json: { total: 3, items: [server("dcimsum-0", { self: true }), server("dcimsum-1", { leads: true }), server("dcimsum-2", { alive: false, version: "0.4.0", seen_at: new Date(now - 12e5).toISOString() })] } }));
+  await page.goto(base + "/settings");
+  await page.getByText("dcimsum-1").waitFor();
+  await shot("settings-servers", true);
+  await page.unroute("**/api/v1/servers");
+  // One that the server which answers cannot connect to.
+  await page.route("**/api/v1/servers", (r) => r.fulfill({ json: { total: 2, items: [server("dcimsum-0", { self: true }), server("dcimsum-1", { leads: true, unreachable: true })] } }));
+  await page.goto(base + "/settings");
+  await page.getByText("dcimsum-1").waitFor();
+  await shot("settings-servers-away", true);
+  await page.unroute("**/api/v1/servers");
+  // Their backups in one list, without those of one that does not answer.
+  await page.route("**/api/v1/backups", async (r) => {
+    const json = await (await r.fetch()).json();
+    r.fulfill({ json: { ...json, away: ["dcimsum-2"], items: [0, 1, 2].map((n) => ({ name: `dcimsum-auto-2026120${3 - n}-030000.db`, at: new Date(now - n * 864e5).toISOString(), bytes: 4300800, automatic: true, server: `dcimsum-${n % 2}` })) } });
+  });
+  await page.goto(base + "/settings/backup");
+  await page.getByText("dcimsum-1").first().waitFor();
+  await shot("settings-backup-servers");
+  await page.unroute("**/api/v1/backups");
   await page.goto(base + "/settings/backup");
   await sheet.waitFor();
   await sheet.getByRole("listitem").first().waitFor();
