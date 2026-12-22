@@ -99,7 +99,7 @@ export default async function (t) {
     // Tracing a cable only reads, and is a viewer's too; its name has "cable" in it, so it is left
     // out of both counts.
     const table = page.locator("main table").first();
-    const trace = (where) => where.getByRole("button", { name: "Trace the cable", exact: true }).count();
+    const trace = (where) => where.getByRole("button", { name: /^Trace the cable( of .+)?$/ }).count();
     const n = (await table.getByRole("button").count()) - (await trace(table)) + (await page.getByRole("button", { name: /cable|device links?/i }).count()) - (await trace(page));
     await t.check("device: a viewer sees the ports without buttons", n === 0, `${n} buttons`);
   });

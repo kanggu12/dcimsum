@@ -198,8 +198,8 @@ export default async function (t) {
     await page.getByRole("button", { name: "Mark step 1 done" }).click();
     const box = page.getByRole("alertdialog");
     await t.check("remove: it asks, with the device's name to type", await said(box, "Remove cn060?"));
-    const go = box.getByRole("button", { name: "Take it out" });
-    await t.check("take out: not before the name is typed", await go.isDisabled());
+    const go = box.getByRole("button", { name: "Remove", exact: true });
+    await t.check("remove: not before the name is typed", await go.isDisabled());
     await box.getByRole("textbox").fill("cn060");
     await go.click();
     await t.check("remove: the device's record is deleted", await waitFor(async () => !(await named("cn060")), 8000));

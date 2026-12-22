@@ -60,7 +60,7 @@ export default {
     "labels.empty": "Select cables, racks or devices from the lists, and their labels are drawn here to print.",
     "labels.error.size": "A label is 10 to 300 mm wide and tall.",
     "labels.make": "Make a label",
-    "trace.follow_of": "Follow the way of {name}",
+    "trace.follow_of": "Trace the cable of {name}",
   },
   ko: {
     "nav.labels": "라벨",
