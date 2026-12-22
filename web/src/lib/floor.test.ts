@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atCorner, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, clearAlong } from "./floor";
+import { atCorner, byPad, fit, footprint, freeSpot, frontEdge, leftOut, nextRack, rowSpot, snapGroup, toFloor, turnGroup, wheelZoom, zoomAt, tileName, clearAlong } from "./floor";
 
 const rack = { w: 600, d: 1200 };
 
@@ -73,6 +73,52 @@ describe("floor", () => {
     expect(b.x >= 0 && b.y >= 0 && b.x + b.w <= 3000 && b.y + b.d <= 3000).toBe(true);
     expect(b.x + b.w <= 1200 || b.x >= 1800 || b.y + b.d <= 900 || b.y >= 2100).toBe(true);
     expect(freeSpot(rack, 100, 100, { x: 0, y: 0, w: 500, d: 500 }, [], 300)).toBeNull();
+  });
+});
+
+describe("where the next thing goes", () => {
+  const room = { x: 0, y: 0, w: 14_700, d: 10_200 };
+
+  it("is the free place nearest to the one asked for", () => {
+    // Free on the right two steps away, and at the corner of the square of one step round it.
+    const at = { x: 6000, y: 4500, w: 600, d: 1200 };
+    const p = freeSpot(rack, 6300, 5100, room, [at], 300)!;
+    expect([p.x - at.x, p.y - at.y].map(Math.abs).sort((a, b) => a - b)).toEqual([0, 600]);
+    // As near on either side, it is the one that is read next.
+    expect(p.x).toBe(6600);
+  });
+
+  it("is in line with the row before, behind it where there is no room in front", () => {
+    const row = { w: 12_000, d: 1200 };
+    const aisled = (y: number) => ({ x: 1500, y: y - 1200, w: 12_000, d: 3600 });
+    // After rows at 4500 and 6900 the next one in front would stand past the wall.
+    const taken = [aisled(4500), aisled(6900)];
+    expect(rowSpot(row, 1500, 9300, true, room, taken, 300)).toEqual({ x: 1500, y: 2100, rotation: 0 });
+    // Not in a column of its own at the left wall, as the nearest free floor would have it.
+    expect(rowSpot(row, 1500, 9300, true, room, [...taken, aisled(2100)], 300)).toBeNull();
+    // A row that runs down the plan keeps its place down it.
+    expect(rowSpot({ w: 1200, d: 6000 }, 3600, 600, false, room, [{ x: 1200, y: 0, w: 3600, d: 9000 }], 300)).toEqual({ x: 4800, y: 600, rotation: 0 });
+  });
+});
+
+describe("a trackpad and a wheel", () => {
+  const e = (deltaX: number, deltaY: number, wheelDeltaY: number, shiftKey = false) => ({ deltaX, deltaY, wheelDeltaY, shiftKey });
+  it("are told apart by what only fingers do", () => {
+    // The notch of a wheel, in the pixels of two systems.
+    expect(byPad(e(0, 100, -120), true)).toBe(false);
+    expect(byPad(e(0, 53, -120), true)).toBe(false);
+    expect(byPad(e(0, 8, -120), true)).toBe(true);
+    // Fingers on a Mac, and one that goes sideways anywhere.
+    expect(byPad(e(0, 7, -21), false)).toBe(true);
+    expect(byPad(e(3, 11, -13), false)).toBe(true);
+    // Forty pixels and 120 may be either.
+    expect(byPad(e(0, 40, -120), true)).toBe(true);
+    expect(byPad(e(0, 40, -120), false)).toBe(false);
+    // Straight down they look like a fine wheel: what it was before counts.
+    expect(byPad(e(0, 11, -13), true)).toBe(true);
+    expect(byPad(e(0, 11, -13), false)).toBe(false);
+    // The wheel of a mouse with Shift, which some systems turn sideways.
+    expect(byPad(e(100, 0, 0, true), false)).toBe(false);
   });
 });
 

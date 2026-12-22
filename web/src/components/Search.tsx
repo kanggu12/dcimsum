@@ -2,8 +2,9 @@
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
 // name, address, serial or MAC, racks and rooms by name, what else is written on something (a cable's
 // label, a circuit or a panel, a work order, a spare part), and pages by their names; Enter opens the
-// first.
-import { useQuery } from "@tanstack/react-query";
+// first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
+// Ctrl+Enter to their own page.
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -24,7 +25,12 @@ type Hit = S["Hit"];
 type Found = { rack: S["Rack"]; device?: undefined } | { device: S["Device"]; rack?: undefined };
 
 // One row of the list: something found, something seen before, or a place to go.
-type Entry = { to: string; group?: string } & ({ found: Found } | { hit: Hit } | { seen: Seen } | { page: string; icon: LucideIcon; of?: string });
+// plan is where on the floor plan it is, while one is open.
+type Entry = { to: string; plan?: string; group?: string } & ({ found: Found } | { hit: Hit } | { seen: Seen } | { page: string; icon: LucideIcon; of?: string });
+
+// planPath is a rack on its room's plan, and with a device that one marked in it.
+export const planPath = (room: number, rack: number, device?: number) => `/plan/${room}?rack=${rack}${device ? `&device=${device}` : ""}`;
+const planOf = (f: Found) => (f.rack ? planPath(f.rack.room_id, f.rack.id) : f.device.room_id && f.device.rack_id ? planPath(f.device.room_id, f.device.rack_id, f.device.id) : undefined);
 
 const pathOf = (f: Found) => (f.rack ? `/racks/${f.rack.id}` : `/devices/${f.device.id}`);
 const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "devices" }[s.kind]}/${s.id}`;
@@ -144,7 +150,7 @@ export function whyOf(q: string, d: S["Device"]): { key?: string; value: string 
   return hit && { key: hit[0], value: hit[1]! };
 }
 
-export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: () => void; onPick: (path: string) => void }) {
+export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: () => void; onPick: (path: string, onPlan: boolean) => void }) {
   const { t } = useT();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
@@ -175,6 +181,8 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   // What was seen last, as it was when the search opened.
   const [last] = useState(recent);
   const here = `${useLocation().pathname}/`;
+  const qc = useQueryClient();
+  const room = Number(/^\/plan\/(\d+)\//.exec(here)?.[1] ?? 0);
   const places = useMemo(() => {
     const go = (list: typeof main) => list.filter((i) => !i.role || can(me, i.role)).map((i) => ({ to: i.to, page: t(i.key), icon: icons[i.to]! }));
     const add = can(me, "operator") ? adds.map((a) => ({ to: a.to, page: t(a.key), icon: Plus })) : [];
@@ -190,10 +198,17 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     return (saved.data?.items ?? []).filter((v) => open.has(`/${v.page}`)).map((v) => ({ to: viewPath(v), page: v.name, icon: Bookmark, of: open.get(`/${v.page}`) }));
   }, [saved.data, places]);
   const items = useMemo((): Entry[] => {
+    // What was looked at before is known by its number alone: it is on the plan where the plan has it.
+    const seenOn = (seen: Seen) => {
+      if (!room || seen.kind === "room") return undefined;
+      if (seen.kind === "rack") return qc.getQueryData<{ items: S["Rack"][] }>(["racks", { room }])?.items.some((r) => r.id === seen.id) ? planPath(room, seen.id) : undefined;
+      const d = qc.getQueryData<{ items: S["Device"][] }>(["devices", { room, all: true }])?.items.find((x) => x.id === seen.id);
+      return d?.rack_id ? planPath(room, d.rack_id, d.id) : undefined;
+    };
     if (!dq)
       return [
         // Not the page one is on: that is no place to go.
-        ...last.filter((seen) => !here.startsWith(`${seenPath(seen)}/`)).slice(0, 6).map((seen) => ({ to: seenPath(seen), seen, group: t("nav.search.recent") })),
+        ...last.filter((seen) => !here.startsWith(`${seenPath(seen)}/`)).slice(0, 6).map((seen) => ({ to: seenPath(seen), plan: seenOn(seen), seen, group: t("nav.search.recent") })),
         ...views.slice(0, 5).map((v) => ({ ...v, group: t("views.title") })),
         ...places.add.map((p) => ({ ...p, group: t("nav.search.do") })),
         ...places.go.map((p) => ({ ...p, group: t("nav.search.go") })),
@@ -205,24 +220,27 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     return [
       ...exact,
       ...hits.exact.map(hitOf),
-      ...foundOf(dq, rackRes.data?.items ?? [], devices).map((found) => ({ to: pathOf(found), found })),
+      ...foundOf(dq, rackRes.data?.items ?? [], devices).map((found) => ({ to: pathOf(found), plan: room ? planOf(found) : undefined, found })),
       ...hits.rest.map(hitOf),
       ...rest,
       ...(hitRes.data?.more ?? []).flatMap((k) => (listOf[k] ? [{ to: listOf[k](dq), page: t("nav.search.more_of", { kind: t(`nav.search.kind.${k}`), q: dq }), icon: Search }] : [])),
       // More than are shown here: the list has them all, with its filters.
       ...((res.data?.total ?? 0) > devices.length ? [{ to: `/devices?q=${encodeURIComponent(dq)}`, page: t("nav.search.all", { q: dq, n: res.data!.total }), icon: Search }] : []),
     ];
-  }, [dq, rackRes.data, res.data, hitRes.data, last, here, places, views, t]);
+  }, [dq, rackRes.data, res.data, hitRes.data, last, here, places, views, t, room, qc]);
+  // open goes to a row: on the plan where one is open and it is on it, or with page to its page.
+  const open = (e: Entry, page = false) => (e.plan && !page ? onPick(e.plan, true) : onPick(e.to, false));
   useEffect(() => setActive(0), [dq]);
   // The list is of what is typed now only once the typing has settled and its answer is in; until
   // then it still shows what the text before found. Enter pressed before that waits for it, and
   // then opens the first device the whole text finds: "web-0" then "2" and Enter opened web-01.
   const settled = q.trim() === dq && (!dq || [res, rackRes, hitRes].every((r) => r.isError || (r.data !== undefined && !r.isPlaceholderData)));
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<"plan" | "page" | null>(null);
   useEffect(() => {
     if (!waiting || !settled) return;
-    setWaiting(false);
-    if (items[0]) onPick(items[0].to);
+    setWaiting(null);
+    if (items[0]) open(items[0], waiting === "page");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- open is made of onPick alone
   }, [waiting, settled, items, onPick]);
   // The row the arrows went to is brought into sight; the pointer's is already.
   const box = useRef<HTMLUListElement>(null);
@@ -241,8 +259,8 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     if (composing(e)) return;
     if (e.key === "ArrowDown") go(active + 1);
     else if (e.key === "ArrowUp") go(active - 1);
-    else if (e.key === "Enter" && !settled) setWaiting(true);
-    else if (e.key === "Enter" && items[active]) onPick(items[active].to);
+    else if (e.key === "Enter" && !settled) setWaiting(e.ctrlKey || e.metaKey ? "page" : "plan");
+    else if (e.key === "Enter" && items[active]) open(items[active], e.ctrlKey || e.metaKey);
     // The field is the one stop of the search, so Tab stays on it: it went on to the page under
     // the shade, where the next keys typed went.
     else if (e.key !== "Tab") return;
@@ -290,13 +308,25 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                   // address and the rack: beside them it was cut to its first letter.
                   className={`flex min-h-9 cursor-pointer flex-wrap items-center gap-x-3 px-4 py-1.5 max-sm:last:pb-2.5 sm:flex-nowrap sm:py-0 ${i === active ? "bg-[var(--hover)]" : ""}`}
                   onMouseMove={pointed(i)}
-                  onClick={() => onPick(e.to)}
+                  onClick={(p) => open(e, p.ctrlKey || p.metaKey)}
                 >
                   {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "hit" in e ? <HitRow hit={e.hit} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} of={e.of} />}
                 </li>
               </Fragment>
             ))}
           </ul>
+        )}
+        {items.some((e) => e.plan) && (
+          // Two ways to one thing: which key goes where. A finger goes to the plan, whose panel opens
+          // the page.
+          <div className="flex h-9 items-center gap-5 border-t border-line px-4 text-xs text-ink-2 max-sm:hidden" data-ways="">
+            <span className="flex items-center gap-1.5">
+              <kbd>Enter</kbd> {t("nav.search.on_plan")}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <kbd>Ctrl+Enter</kbd> {t("nav.search.its_page")}
+            </span>
+          </div>
         )}
         {dq && settled && items.length === 0 && <div className="border-t border-line px-4 py-6 text-center text-ink-3">{t("nav.search.none")}</div>}
       </div>

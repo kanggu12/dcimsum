@@ -28,10 +28,14 @@ export function atCorner(p: Pos, s: Size, x: number, y: number): Pos {
   return { x: p.x + (x - f.x), y: p.y + (y - f.y), rotation: p.rotation };
 }
 
-// snap rounds v to the nearest step.
-export function snap(v: number, step: number): number {
-  return Math.round(v / step) * step;
+// snap rounds v to the nearest step, counted from where the grid begins.
+export function snap(v: number, step: number, from = 0): number {
+  return from + Math.round((v - from) / step) * step;
 }
+
+// Ground is a room as a box, with where the grid of its floor begins when that is not its corner: on
+// a plan that is looked at turned (lib/frame.ts).
+export type Ground = Box & { gx?: number; gy?: number };
 
 // overlaps is whether two boxes share some floor; boxes that only touch do not.
 export function overlaps(a: Box, b: Box): boolean {
@@ -128,31 +132,54 @@ export function clamp(v: number, lo: number, hi: number): number {
 }
 
 // freeSpot finds where a new item of the given size can stand: the grid point nearest to
-// (x, y) whose footprint is inside the room and clear of everything in the way, searched in
-// growing rings. Null when the room is full.
-export function freeSpot(size: Size, x: number, y: number, room: Box, taken: Box[], step: number): Pos | null {
-  const ox = snap(x - size.w / 2, step);
-  const oy = snap(y - size.d / 2, step);
+// (x, y) whose footprint is inside the room and clear of everything in the way. Of two as near,
+// the one below or to the right, as one reads on. Null when the room is full.
+export function freeSpot(size: Size, x: number, y: number, room: Ground, taken: Box[], step: number): Pos | null {
+  const ox = snap(x - size.w / 2, step, room.gx);
+  const oy = snap(y - size.d / 2, step, room.gy);
   const fits = (px: number, py: number) => {
     const b = { x: px, y: py, w: size.w, d: size.d };
     return within(b, room) && !taken.some((t) => overlaps(b, t));
   };
   const rings = Math.ceil(Math.max(room.w, room.d) / step) + 1;
-  for (let r = 0; r <= rings; r++) {
-    for (let i = -r; i <= r; i++) {
+  let best: Pos | null = null;
+  let least = Infinity;
+  // In growing squares. The corner of one is farther than the middle of a side of the next, so it
+  // goes on until a whole square is farther than what was found.
+  for (let r = 0; r <= rings && r < least; r++) {
+    for (let n = 0; n <= 2 * r; n++) {
+      // From the middles of the sides outwards.
+      const i = n % 2 ? (n + 1) / 2 : -n / 2;
       for (const [dx, dy] of [
-        [i, -r],
         [i, r],
-        [-r, i],
         [r, i],
+        [i, -r],
+        [-r, i],
       ] as const) {
-        const px = ox + dx * step;
-        const py = oy + dy * step;
-        if (fits(px, py)) return { x: px, y: py, rotation: 0 };
+        const far = Math.hypot(dx, dy);
+        if (far >= least || !fits(ox + dx * step, oy + dy * step)) continue;
+        least = far;
+        best = { x: ox + dx * step, y: oy + dy * step, rotation: 0 };
       }
     }
   }
-  return null;
+  return best;
+}
+
+// rowSpot finds where the next row of racks can stand, its corner wanted at (x, y): in line with the
+// one before it, so that the racks of the rows stand in columns, as near as there is room in front
+// of it or behind it; and only where a whole line has none, the nearest free floor. along is
+// whether the row runs along x.
+export function rowSpot(size: Size, x: number, y: number, along: boolean, room: Ground, taken: Box[], step: number): Pos | null {
+  const free = (b: Box) => within(b, room) && !taken.some((t) => overlaps(b, t));
+  const far = (along ? room.d : room.w) + (along ? size.d : size.w);
+  for (let off = 0; off <= far; off += step) {
+    for (const by of off ? [off, -off] : [0]) {
+      const b = { x: along ? x : x + by, y: along ? y + by : y, w: size.w, d: size.d };
+      if (free(b)) return { x: b.x, y: b.y, rotation: 0 };
+    }
+  }
+  return freeSpot(size, x + size.w / 2, y + size.d / 2, room, taken, step);
 }
 
 // nextRack is the rack the arrows go to from one: the nearest in that direction, one more or less
@@ -209,6 +236,22 @@ export function gridLines(length: number, step: number): number[] {
 export function wheelZoom(e: { deltaX: number; deltaY: number; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): number {
   const by = e.deltaY || (e.shiftKey ? e.deltaX : 0);
   return Math.exp(-by * (e.ctrlKey ? 0.01 : 0.0015) * (e.shiftKey ? 3 : e.altKey ? 0.25 : 1));
+}
+
+// byPad is whether a turn of the wheel is two fingers on a trackpad, which move the plan as they
+// move anything else, and not the wheel of a mouse, which zooms it. The browser does not say. What
+// only fingers do is to go sideways, and what they did once is kept in was: straight up or down
+// they look like a wheel. A notch of a wheel is a whole 120 in the count browsers had before
+// pixels, and a few lines high; on a Mac the fingers' is three times their pixels, which are whole.
+export function byPad(e: { deltaX: number; deltaY: number; wheelDeltaY?: number; shiftKey: boolean }, was: boolean): boolean {
+  const count = e.wheelDeltaY ?? 0;
+  const fingers = e.deltaY !== 0 && Number.isInteger(e.deltaY) && count === -3 * e.deltaY;
+  const notch = e.deltaX === 0 && count !== 0 && count % 120 === 0 && Math.abs(e.deltaY) >= 40;
+  // 40 pixels and 120 are both.
+  if (fingers !== notch) return fingers;
+  // With Shift some systems turn the wheel of a mouse sideways.
+  if (e.deltaX !== 0 && !e.shiftKey) return true;
+  return was;
 }
 
 // tileName is a column of floor tiles named as a raised floor marks it: A to Z, then AA, AB and

@@ -1,7 +1,8 @@
-// The row a rack stands in, its racks drawn beside each other on one floor, so that a unit is at
-// the same height in all of them: to see what the neighbors have free, to compare two of them, and
-// to carry a device from one to another. The strip scrolls sideways in itself; the scale of the
-// units stays beside it.
+// The row a rack stands in, or racks of any rows that were picked, drawn beside each other on one
+// floor, so that a unit is at the same height in all of them: to see what the neighbors have free, to
+// compare two of them, and to carry a device from one to another. The strip takes the whole width of
+// the window, not only the page's, and scrolls sideways in itself; the scale of the units stays
+// beside it.
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
@@ -15,15 +16,26 @@ import { fitRack, type Face } from "../../lib/rackfit";
 import { said, sumUp, type Said, type View } from "../../lib/rackview";
 import { rowOf } from "../../lib/row";
 import { tooHeavy, weightText } from "../../lib/weight";
+import { useAllRacks } from "./Beside";
 import { rackDevices } from "./Place";
 import type { Drawn, Over, Stand } from "./move";
 
 type Device = S["Device"];
 const none: Device[] = [];
 
-// The least a rack of the row is wide, in pixels: a device's name beside its light and its unit.
+// The least a rack of the row is wide, in pixels: a device's name beside its light and its unit; and
+// a slim one its name alone, so that a whole row of a hall is in sight at once.
 const LEAST = 224;
+const SLIM = 110;
 const GAP = 12;
+// The widest one is drawn: two of them beside each other were each as wide as half a wall, and a slim
+// one was not slim.
+const MOST = 560;
+const SLIM_MOST = 132;
+// How wide a rack is where nothing is short: a row that has as much for each in the page's column
+// does not reach over it. SCALE is the width of the units beside it.
+const EASY = 300;
+const SCALE = 28;
 
 // useRoomRacks is the racks of a rack's room, as the steps to the racks beside it ask for them.
 export const useRoomRacks = (room: number | undefined) =>
@@ -35,10 +47,17 @@ export type Beside = { rack: S["Rack"]; devices: Device[] | null | undefined };
 
 // useRow is the racks of a rack's row with their devices. Those of a rack are asked for when it
 // first comes near the part of the row that is seen, or all of them when something is looked for.
-export function useRow(rack: S["Rack"] | undefined, on: boolean, all: boolean) {
+// With others it is those racks beside this one instead, of whatever row and room.
+export function useRow(rack: S["Rack"] | undefined, on: boolean, all: boolean, others: number[]) {
   const qc = useQueryClient();
-  const racks = useRoomRacks(rack?.room_id);
-  const row = useMemo(() => (racks && rack ? rowOf(racks, rack.id) : rack ? [rack] : []), [racks, rack]);
+  const mates = useRoomRacks(rack?.room_id);
+  const chosen = others.join();
+  const every = useAllRacks(on && !!chosen).data?.items;
+  const racks = chosen ? every : mates;
+  const row = useMemo(() => {
+    if (!racks || !rack) return rack ? [rack] : [];
+    return chosen ? [rack, ...chosen.split(",").flatMap((id) => racks.find((r) => r.id === Number(id)) ?? [])] : rowOf(racks, rack.id);
+  }, [racks, rack, chosen]);
   const [near, setNear] = useState<ReadonlySet<number>>(new Set());
   const see = useCallback((id: number) => setNear((s) => (s.has(id) ? s : new Set(s).add(id))), []);
   const lists = useQueries({
@@ -47,7 +66,7 @@ export function useRow(rack: S["Rack"] | undefined, on: boolean, all: boolean) {
   });
   const beside = useMemo<Beside[]>(() => row.map((r, i) => ({ rack: r, devices: lists[i] })), [row, lists]);
   const again = useCallback((id: number) => void qc.refetchQueries({ queryKey: rackDevices(id).queryKey }), [qc]);
-  return { beside, known: !!racks, see, again };
+  return { beside, known: !!racks, alone: !!mates && !!rack && rowOf(mates, rack.id).length < 2, see, again };
 }
 
 // standsOf is the row as a move sees it. A rack whose devices are still to come takes a device all
@@ -79,8 +98,34 @@ function into(strip: HTMLElement, rack: number, middle: boolean) {
   else strip.scrollLeft = Math.min(left, Math.max(strip.scrollLeft, right - strip.clientWidth));
 }
 
+// useBleed is how far a box in the page's column has to reach over it on either side to be so many
+// pixels wide, or as wide as the window with the page's own margins left. One that has room in the
+// column stays in it, under the page's name.
+function useBleed(box: React.RefObject<HTMLElement | null>, wide: number) {
+  const [by, setBy] = useState({ left: 0, right: 0 });
+  useLayoutEffect(() => {
+    const column = box.current?.parentElement;
+    if (!column) return;
+    const measure = () => {
+      const b = column.getBoundingClientRect();
+      const side = Math.min(24, b.left);
+      const over = Math.max(0, (wide - b.width) / 2);
+      const left = Math.round(Math.min(over, b.left - side));
+      const right = Math.round(Math.min(over, document.documentElement.clientWidth - b.right - side));
+      setBy((was) => (was.left === left && was.right === right ? was : { left: Math.max(0, left), right: Math.max(0, right) }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.documentElement);
+    return () => ro.disconnect();
+  }, [box, wide]);
+  return by;
+}
+
 export function RackRow({
   beside,
+  label,
+  slim,
   current,
   face,
   view,
@@ -99,6 +144,10 @@ export function RackRow({
   onAdd,
 }: {
   beside: Beside[];
+  // label is what they are together: a row, or racks that were picked.
+  label: string;
+  // slim draws them as narrow as their devices' names let them be.
+  slim: boolean;
   current: number;
   face: Face;
   view: View;
@@ -119,7 +168,6 @@ export function RackRow({
   onToggle?: (d: Device) => void;
   onAdd?: (rack: number, spot: Spot) => void;
 }) {
-  const { t } = useT();
   const height = Math.max(...beside.map((b) => b.rack.height_u));
   // The row opens with the rack the page is about in its middle, and goes to it again when the
   // page goes to another rack; not when the row itself changes.
@@ -160,8 +208,11 @@ export function RackRow({
     plate.focus({ preventScroll: true });
   });
 
+  const all = useRef<HTMLDivElement>(null);
+  const least = slim ? SLIM : LEAST;
+  const bleed = useBleed(all, SCALE + beside.length * ((slim ? SLIM_MOST : EASY) + GAP) - GAP);
   return (
-    <div className="flex" role="group" aria-label={t("rack.row.label")}>
+    <div ref={all} className="flex" style={{ marginLeft: -bleed.left, marginRight: -bleed.right }} role="group" aria-label={label}>
       {/* The units, beside the strip and not in it: they stay while it scrolls. One pixel up for
           the frame each rack stands in, and the room of its scroll bar is under the floor. */}
       <div className="relative w-7 flex-none select-none" aria-hidden="true">
@@ -175,7 +226,7 @@ export function RackRow({
       </div>
       <div ref={ref} data-strip="" className="relative min-w-0 flex-1 overflow-x-auto overflow-y-hidden pb-3">
         {/* The floor they all stand on. */}
-        <div className="grid grid-flow-col border-b-2 border-line-2" style={{ gridAutoColumns: `minmax(${LEAST}px, 1fr)`, columnGap: GAP, minWidth: beside.length * (LEAST + GAP) - GAP }}>
+        <div className="grid grid-flow-col border-b-2 border-line-2" style={{ gridAutoColumns: `minmax(${least}px, ${slim ? SLIM_MOST : MOST}px)`, columnGap: GAP, minWidth: beside.length * (least + GAP) - GAP }}>
           {beside.map(({ rack, devices }) => {
             const { moving, ghosts } = drawn(rack.id);
             return (
@@ -183,6 +234,7 @@ export function RackRow({
                 key={rack.id}
                 rack={rack}
                 devices={devices}
+                slim={slim}
                 current={rack.id === current}
                 face={face}
                 view={view}
@@ -216,6 +268,7 @@ const HEADROOM = 52;
 const RackInRow = memo(function RackInRow({
   rack,
   devices,
+  slim,
   current,
   face,
   view,
@@ -235,6 +288,7 @@ const RackInRow = memo(function RackInRow({
 }: {
   rack: S["Rack"];
   devices: Device[] | null | undefined;
+  slim: boolean;
   current: boolean;
   face: Face;
   view: View;
@@ -301,8 +355,9 @@ const RackInRow = memo(function RackInRow({
           </Link>
         </h2>
         <div className="flex items-baseline justify-between gap-2 text-xs whitespace-nowrap text-ink-2 tabular-nums">
-          <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>
-          {figure && devices && <span className={`truncate ${figure.bad ? "text-bad" : ""}`}>{figure.text}</span>}
+          {/* A slim one has room for one of the two: what the view is about. */}
+          {!(slim && figure && devices && (view === "power" || view === "temp" || view === "weight")) && <span>{t("rack.units", { used: rack.used_u, total: rack.height_u })}</span>}
+          {figure && devices && (!slim || view === "power" || view === "temp" || view === "weight") && <span className={`truncate ${figure.bad ? "text-bad" : ""}`}>{figure.text}</span>}
         </div>
       </div>
       {/* A lower rack stands on the same floor. */}
@@ -314,6 +369,7 @@ const RackInRow = memo(function RackInRow({
           devices={byId}
           face={face}
           uh={uh}
+          compact={slim}
           scale="none"
           say={say}
           strip={strips}

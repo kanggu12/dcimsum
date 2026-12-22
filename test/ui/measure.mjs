@@ -407,6 +407,8 @@ export function measure() {
     if (rgba(cs(host).color)[3] < 0.05) continue;
     const text = n.textContent;
     if (KEY.test(text.trim()) && !/\.(csv|json|xlsx)$/.test(text.trim())) add("word", path(host), `"${text.trim()}" is the name of a text`, 0, 0);
+    // Words for a screen reader alone, kept in a box of one pixel, are not looked at.
+    if (host.offsetWidth === 1 && host.offsetHeight === 1) continue;
     const rg = document.createRange();
     rg.setStart(n, text.length - text.trimStart().length);
     rg.setEnd(n, text.trimEnd().length);

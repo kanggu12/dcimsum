@@ -296,7 +296,7 @@ function Shell({ me }: { me: S["Me"] }) {
         </div>
       </main>
       {keys && <Shortcuts me={me} onClose={() => setKeys(false)} />}
-      {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path) => (setSearch(false), nav(path))} />}
+      {search && <SearchPalette me={me} onClose={() => setSearch(false)} onPick={(path, onPlan) => (setSearch(false), nav(path, onPlan ? { state: { show: true } } : undefined))} />}
      </ConsolesProvider>
     </JobWatch>
   );

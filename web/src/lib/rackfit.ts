@@ -5,6 +5,8 @@
 // devices that take the same space share it side by side, outlined as overlapping, instead of
 // hiding.
 
+import { inOrder } from "./text";
+
 export type Face = "front" | "rear";
 
 // Mount is what a device says about its place in the rack.
@@ -138,6 +140,28 @@ export function fitRack(height: number, devices: Mount[]): RackFit {
     share(plates);
   }
   return { front: faces.front, rear: faces.rear, unitless, free, openings };
+}
+
+// Stand is a device that stands along the rack beside its units, a vertical power strip mostly: on
+// which side of the rack's rear as one faces it, and which part of that side's height it has,
+// counted from the top.
+export type Stand = { id: number; side: "left" | "right"; part: number; of: number };
+
+// standing gives the devices of no height their places along the rack. Nothing is recorded of the
+// side but what the names say: one that ends in "-l" or "-right" is on that side, and the others go
+// by the order of their names to the side with fewer, the first (feed A) to the left. They are at the
+// rear whatever face is on record, as that is asked only of what is mounted in units. The drawing for
+// paper goes by the same rule (internal/elevation), and both by standing.cases.json.
+export function standing(devices: { id: number; name: string; height_u: number }[]): Stand[] {
+  const all = devices.filter((d) => d.height_u <= 0).sort((a, b) => inOrder(a.name, b.name));
+  const says = (name: string) => (/(^|[^a-z])(l|left)$|좌$/i.test(name) ? "left" : /(^|[^a-z])(r|right)$|우$/i.test(name) ? "right" : null);
+  const sides: Record<Stand["side"], number[]> = { left: [], right: [] };
+  for (const d of all) {
+    const side = says(d.name);
+    if (side) sides[side].push(d.id);
+  }
+  for (const d of all) if (!says(d.name)) sides[sides.right.length < sides.left.length ? "right" : "left"].push(d.id);
+  return (["left", "right"] as const).flatMap((side) => sides[side].map((id, part) => ({ id, side, part, of: sides[side].length })));
 }
 
 // openBays are the bays beside devices that take a part of the width, with nothing in them: as

@@ -196,6 +196,7 @@ function NavBlock({ pathname }: { pathname: string }) {
     <span
       ref={pill}
       aria-hidden="true"
+      data-toast-hide=""
       className="pointer-events-none absolute top-[10px] h-7 rounded-xs bg-[var(--primary)]"
       style={box ? { left: box.left, width: box.width, transition: box.moved ? "left 420ms var(--glide), width 420ms var(--glide)" : "none" } : { display: "none" }}
     />
@@ -248,7 +249,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
   // is opened. Below 1440 px its sides are 2 px narrower: the ten words in English took the room of
   // the installation's name, which was cut.
   const link = ({ isActive }: { isActive: boolean }) =>
-    `relative flex h-7 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-colors duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
+    `relative flex h-7 items-center rounded-xs px-1.5 text-[14px] min-[1440px]:px-2 font-medium whitespace-nowrap transition-[color,background-color,opacity] duration-200 ${isActive ? "text-[var(--on-primary)]" : "hover:bg-[var(--hover)]"}`;
   const barButton = (open: boolean) => `flex h-7 flex-none items-center rounded-xs transition-colors duration-150 hover:bg-[var(--hover)] pointer-coarse:h-10 ${open ? "bg-[var(--hover)]" : ""}`;
   const fetching = useIsFetching() > 0;
   const pages = (list: Item[], close: () => void) =>
@@ -264,23 +265,23 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
       {/* 12 px between the parts below a wide screen: at 20 a phone cut the installation's
           name to a few letters with room to spare at the right. */}
       <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 min-[1440px]:gap-5">
-        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="full">
+        <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="">
           <Logo size={24} busy={busy} />
           {/* Capped only beside the full menu: below it the name takes what the bar has. */}
           <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
         </NavLink>
         {/* 10 px between the pages: a page under the pointer beside the current one were two
             blocks 2 px apart. */}
-        <nav className="relative hidden h-12 flex-none items-center gap-2.5 xl:flex" data-toast-hide="full">
+        <nav className="relative hidden h-12 flex-none items-center gap-2.5 xl:flex">
           <NavBlock pathname={pathname} />
           {main.map((i) => (
-            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined}>
+            <NavLink key={i.to} to={i.to} end={i.to === "/"} className={link({ isActive: isCurrent(i) })} data-current={isCurrent(i) || undefined} data-toast-hide="">
               {t(i.key)}
             </NavLink>
           ))}
           {/* One page alone, as a viewer has it, needs no menu to be found in. */}
           {items.length === 1 && (
-            <NavLink to={items[0]!.to} className={link({ isActive: isCurrent(items[0]!) })} data-current={isCurrent(items[0]!) || undefined}>
+            <NavLink to={items[0]!.to} className={link({ isActive: isCurrent(items[0]!) })} data-current={isCurrent(items[0]!) || undefined} data-toast-hide="">
               {t(items[0]!.key)}
             </NavLink>
           )}
@@ -293,6 +294,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
                 <button
                   className={`${link({ isActive: items.some(isCurrent) })} gap-1 ${open ? "bg-[var(--hover)]" : ""}`}
                   data-current={items.some(isCurrent) || undefined}
+                  data-toast-hide=""
                   onClick={toggle}
                   aria-expanded={open}
                 >
@@ -309,7 +311,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
 
         {/* Below a wide screen the menu folds into one button, at the right beside the search:
             after the name it stood alone in the middle of the bar. */}
-        <div className="xl:hidden" data-toast-hide="beside">
+        <div className="xl:hidden" data-toast-hide="">
           <MenuSheet
             label={t("nav.menu")}
             button={(open, toggle) => (
@@ -329,7 +331,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         </div>
 
         {!online && (
-          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="beside">
+          <span className="flex items-center gap-1.5 text-warn" title={t("toast.offline")} data-toast-hide="">
             <WifiOff size={14} />
           </span>
         )}
@@ -339,7 +341,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           className="field !hidden !h-7 !w-[200px] flex-none xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
           onClick={onSearch}
           aria-label={t("nav.search")}
-          data-toast-hide="beside"
+          data-toast-hide=""
         >
           <Search size={14} />
           <span className="flex-1 truncate xl:max-[1440px]:hidden">{t("nav.search")}</span>
@@ -349,7 +351,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
             /
           </span>
         </button>
-        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="beside">
+        <button className={`${barButton(false)} w-10 justify-center md:hidden`} onClick={onSearch} aria-label={t("nav.search")} data-toast-hide="">
           <Search size={16} />
         </button>
 

@@ -1,9 +1,9 @@
 // The tools the plan is drawn with, in a rail at the left of the drawing, and what each can be
 // set to, in the side panel. On a phone the rail is a strip under the toolbar that scrolls.
 import { AirVent, ArrowRight, BatteryCharging, Box as BoxIcon, BrickWall, Columns3, DoorOpen, Fan, Grip, Image as ImageIcon, MousePointer2, PanelsTopLeft, Pilcrow, Radar, RulerDimensionLine, SquareDashed, SquareX, TrainTrack, TrendingUp } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { Status } from "../../components/Bits";
-import { Combo, Field } from "../../components/Fields";
+import { Combo, Field, Toggle } from "../../components/Fields";
 import { useT } from "../../i18n";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
@@ -36,7 +36,7 @@ export const icons: Record<ToolId, typeof BoxIcon> = {
 
 // high is the room the tools have: in a low window their lines stand closer, and in one lower yet
 // the tools are signs two by two, as the last of them were cut off with nothing to say so.
-export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; onTool: (t: ToolId) => void; strip: boolean; high?: number }) {
+export const Rail = memo(function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; onTool: (t: ToolId) => void; strip: boolean; high?: number }) {
   const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
   // In the strip the tool in hand is kept in sight, whichever way it was taken up.
@@ -78,7 +78,7 @@ export function Rail({ tool, onTool, strip, high = Infinity }: { tool: ToolId; o
       })}
     </div>
   );
-}
+});
 
 // ToolPanel is what the tool in hand is set to: how to use it in a line, its sizes, the name the
 // next thing gets, and a button that puts one down without a drag.
@@ -128,6 +128,7 @@ export function ToolPanel({
           </Field>
         </div>
         <Facing label={t("plan.face")} value={c.rotation} onSet={(rotation) => onRack({ rotation })} />
+        <Toggle checked={c.pair} onChange={(pair) => onRack({ pair })} label={t("plan.rack.pair")} />
       </div>
     );
   }

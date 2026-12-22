@@ -35,6 +35,12 @@ export type Lens = {
   poly: (corners: Point3[]) => number[] | null;
   // The same for a line.
   line: (a: Point3, b: Point3) => number[] | null;
+  // Where one point is drawn, and how much larger things are drawn there than before the
+  // perspective; null behind the eye.
+  spot: (p: Point3) => { x: number; y: number; by: number } | null;
+  // The other way: what point at a height over the floor is drawn at a point of the frame, or null
+  // where the view goes over the horizon.
+  under: (x: number, y: number, z: number) => Point3 | null;
 };
 
 export function lens(v: ViewOf): Lens {
@@ -95,6 +101,22 @@ export function lens(v: ViewOf): Lens {
       put(out, p);
       put(out, q);
       return out;
+    },
+    spot(p) {
+      const q = turn(p);
+      if (q[2] > near) return null;
+      const by = v.eye / (v.eye - q[2]);
+      return { x: v.ox + q[0] * by, y: v.oy + q[1] * by, by };
+    },
+    under(x, y, z) {
+      // Along the line from the eye through that point of the frame, to where it is as high as z:
+      // t is how far along, 0 at the eye and 1 in the frame.
+      const [sx, sy] = [x - v.ox, y - v.oy];
+      const t = (v.eye * cb + dy * sb - z * v.k) / (sy * sb + v.eye * cb);
+      if (!(t > 0) || !Number.isFinite(t)) return null;
+      const [px, py, pz] = [sx * t - dx, sy * t - dy, v.eye * (1 - t)];
+      const along = py * cb + pz * sb;
+      return [(px * ca + along * sa) / v.k + v.W / 2, (along * ca - px * sa) / v.k + v.D / 2, z];
     },
   };
 }

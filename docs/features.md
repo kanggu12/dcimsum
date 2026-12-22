@@ -19,7 +19,8 @@ the example data center it offers fills every page.
 
 Sites, rooms drawn to scale on a tile grid, racks in rows, and devices in their units, front or rear, as wide as the
 rack or side by side in bays, as the nodes of a chassis are. The plan is seen from above, with the devices drawn in
-each rack, or in 3D, and colored by health, power, inlet temperature or space.
+each rack, or in 3D, and colored by health, power, inlet temperature or space. A search from an open plan goes to the
+rack on it, with the device marked. A deep room is turned to lie across a wide window, and is drawn on as it lies.
 
 <p>
   <img alt="A room of the example in 3D, with light and shadow: the racks with their devices in front, colored by health, the planned ones in outline." src="assets/screen-plan3d-dark.png" width="100%">
@@ -27,7 +28,8 @@ each rack, or in 3D, and colored by health, power, inlet temperature or space.
 
 ### Drawing the plan
 
-One drag lays a row of racks, named and numbered, or several rows that face each other over their aisles. Walls,
+One drag lays a row of racks, named and numbered, or several rows that face each other over their aisles, and the next
+row put down or copied faces the one before it. Walls,
 zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to what stands near them. Rows
 are copied, lined up, spaced and numbered at once, distances are read off the drawing, and all of it can be undone
 until it is saved in one step. A rack put where something stands is marked on the floor and named beside it. A drawing
@@ -49,7 +51,9 @@ PDU with the device in each outlet and its load against its rating. A rack is pr
 its page.
 
 The racks of a row stand side by side as they do on the plan, from the front or from the rear, and a device is dragged
-from one to a free unit of another.
+from one to a free unit of another. They take the whole width of the window, or are drawn narrow for a row of twenty.
+Racks of different rows and rooms are picked on the plan or in the list of racks and shown the same way. Vertical PDUs
+are drawn along the rear.
 
 <p>
   <img alt="Racks A03 to A07 of row A side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">

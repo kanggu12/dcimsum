@@ -3,13 +3,14 @@
 // one more device, or the one that runs hot, is found without opening each. The search, the
 // room and the order are in the address bar, as the device list's are.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Images, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns3, Images, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
 import { HealthDot, RackDot } from "../components/Health";
 import { Combo, useDebounced, withGone } from "../components/Fields";
+import { FootBar } from "../components/FootBar";
 import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
@@ -17,6 +18,7 @@ import { can } from "../components/Header";
 import { ViewActions, ViewRow } from "../components/Views";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
+import { besidePath, MOST } from "./rack/Beside";
 import { LastChecked, useRacksChecked } from "./rack/Checked";
 import { useT } from "../i18n";
 import { kwText } from "../lib/facts";
@@ -142,6 +144,16 @@ export default function Racks({ me }: { me: S["Me"] }) {
     setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
   };
 
+  // The racks picked to be shown side by side. One that is out of the list by now is not among them.
+  const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
+  const chosen = rows.filter((r) => picked.has(r.id));
+  const pick = (id: number) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+
   // What the racks shown hold together.
   const used = rows.reduce((n, r) => n + r.used_u, 0);
   const units = rows.reduce((n, r) => n + r.height_u, 0);
@@ -231,6 +243,19 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <table className="table">
               <thead>
                 <tr>
+                  {/* Beside each other they need a window wider than a phone's. */}
+                  <th className="w-[36px] !pr-0 max-sm:hidden">
+                    <input
+                      type="checkbox"
+                      className="check"
+                      ref={(el) => {
+                        if (el) el.indeterminate = chosen.length > 0 && chosen.length < rows.length;
+                      }}
+                      checked={rows.length > 0 && chosen.length === rows.length}
+                      onChange={() => setPicked(chosen.length ? new Set() : new Set(rows.map((r) => r.id)))}
+                      aria-label={t("rack.beside.select_all")}
+                    />
+                  </th>
                   <Th col="name">{t("racks.col.name")}</Th>
                   <Th col="room" className="hidden sm:table-cell">
                     {t("racks.col.room")}
@@ -259,7 +284,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell", "hidden xl:table-cell"]} />
+                  <SkeletonRows rows={12} cols={["!pr-0 max-sm:hidden", "", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell", "hidden xl:table-cell"]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -268,7 +293,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   const tone = s?.inlet_max_c != null ? toneOf(s.inlet_max_c, heat) : undefined;
                   const trouble = rackTrouble(r);
                   return (
-                    <tr key={r.id} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
+                    <tr key={r.id} aria-selected={picked.has(r.id)} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
+                      <td className="!pr-0 max-sm:hidden" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => pick(r.id)} aria-label={t("rack.beside.select", { name: r.name })} />
+                      </td>
                       <td className="max-sm:py-2">
                         <span className="flex items-center gap-2.5">
                           <RackDot trouble={trouble} rack={r} />
@@ -379,6 +407,20 @@ export default function Racks({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
         </div>
+      )}
+      {chosen.length > 0 && (
+        <FootBar>
+          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-4 lg:px-6">
+            <span className="mr-2 font-medium whitespace-nowrap">{t("rack.beside.selected", { n: chosen.length })}</span>
+            <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
+              <Columns3 size={14} /> {t("rack.beside.these")}
+            </button>
+            {chosen.length > MOST && <span className="truncate text-ink-3">{t("rack.beside.most", { n: MOST })}</span>}
+            <button className="btn btn-quiet btn-icon ml-auto" onClick={() => setPicked(new Set())} aria-label={t("action.clear")} title={t("action.clear")}>
+              <X size={16} />
+            </button>
+          </div>
+        </FootBar>
       )}
       {adding && all && roomList && <AddRacks racks={all} rooms={roomList} room={room} onClose={() => setAdding(false)} />}
     </>

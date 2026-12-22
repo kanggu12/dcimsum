@@ -18,6 +18,7 @@ import { RackLoad } from "../../components/RackLoad";
 import { useT } from "../../i18n";
 import { addressesFrom } from "../../lib/ip";
 import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
+import { useSheetUnit } from "../../lib/unit";
 import { useUnsaved } from "../../components/Unsaved";
 import { rackKeys, type Move, type Place } from "./move";
 
@@ -40,7 +41,7 @@ export function PlaceDrawing({ rack, inRack, ghosts, face, onStart }: { rack: S[
   const bad = useMemo(() => new Set(blockers(inRack, ghosts).map((d) => d.id)), [inRack, ghosts]);
   const moving = useMemo(() => ({ at: new Map<number, Mount>(), bad }), [bad]);
   // The whole rack beside the fields without scrolling, and units no higher than they need.
-  const uh = Math.max(10, Math.min(18, Math.floor(588 / rack.height_u)));
+  const uh = useSheetUnit(rack.height_u);
   return (
     <div>
       <div className="mb-1.5 flex items-baseline gap-2 pl-7">

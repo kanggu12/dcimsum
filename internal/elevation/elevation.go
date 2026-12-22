@@ -6,6 +6,7 @@ package elevation
 import (
 	"fmt"
 	"html"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +37,7 @@ const (
 	titleH  = 22.0 // "Front" over a face
 	lineH   = 18.0 // a line of the list under the faces
 	between = 32.0
+	standW  = 18.0 // what stands along the rack beside its units, with the space to them
 )
 
 // words are the drawing's own words.
@@ -170,6 +172,59 @@ func layout(height int64, devices []model.Device, face string) []plate {
 	return out
 }
 
+// stand is a device that stands along the rack beside its units, a vertical power strip mostly: on
+// which side of the rack's rear as one faces it, and which part of that side's height it has,
+// counted from the top.
+type stand struct {
+	d        *model.Device
+	right    bool
+	part, of int
+}
+
+var (
+	leftName  = regexp.MustCompile(`(?i)(^|[^a-z])(l|left)$|좌$`)
+	rightName = regexp.MustCompile(`(?i)(^|[^a-z])(r|right)$|우$`)
+)
+
+// standing gives the devices of no height their places along the rack, as the page does
+// (web/src/lib/rackfit.ts): on the side a name says, and the others by the order of their names to
+// the side with fewer, the first to the left. Both go by standing.cases.json.
+func standing(devices []model.Device) []stand {
+	var all []*model.Device
+	for i := range devices {
+		if devices[i].HeightU <= 0 {
+			all = append(all, &devices[i])
+		}
+	}
+	sort.SliceStable(all, func(i, j int) bool { return model.NaturalLess(all[i].Name, all[j].Name) })
+	var left, right, rest []*model.Device
+	for _, d := range all {
+		switch {
+		case leftName.MatchString(d.Name):
+			left = append(left, d)
+		case rightName.MatchString(d.Name):
+			right = append(right, d)
+		default:
+			rest = append(rest, d)
+		}
+	}
+	for _, d := range rest {
+		if len(right) < len(left) {
+			right = append(right, d)
+		} else {
+			left = append(left, d)
+		}
+	}
+	var out []stand
+	for i, d := range left {
+		out = append(out, stand{d: d, part: i, of: len(left)})
+	}
+	for i, d := range right {
+		out = append(out, stand{d: d, right: true, part: i, of: len(right)})
+	}
+	return out
+}
+
 // SVG draws the rack.
 func SVG(r *model.Rack, devices []model.Device, o Options) []byte {
 	tr := words[o.Lang]
@@ -236,6 +291,40 @@ func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face, t
 	text(b, x+scaleW, y+14, 12, "#16181b", "600", "", title)
 	x0, y0 := x+scaleW, y+titleH
 	h := float64(r.HeightU) * unitH
+	// From behind, what stands along the rack is beside its units, which give it the room.
+	faceW := faceW
+	numbers := x0 - 6
+	if face == "rear" {
+		stands := standing(devices)
+		from, wide := x0, faceW
+		for _, s := range stands {
+			if !s.right {
+				x0, faceW = from+standW, wide-standW
+			}
+		}
+		for _, s := range stands {
+			if s.right {
+				faceW = from + wide - standW - x0
+				break
+			}
+		}
+		for i, s := range stands {
+			sx := from + 1
+			if s.right {
+				sx = from + wide - standW + 4
+			}
+			sh := h / float64(s.of)
+			sy := y0 + sh*float64(s.part) + 1
+			// Its name is written up it, in its middle, and cut to it.
+			clip := fmt.Sprintf("s-%d", i)
+			fmt.Fprintf(b, `<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath>`, clip, n(sx), n(sy), n(standW-5), n(sh-2))
+			fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="#ffffff" stroke="#7b818a" stroke-width="1.5"/>`, n(sx), n(sy), n(standW-5), n(sh-2))
+			cx, cy := sx+(standW-5)/2, sy+(sh-2)/2
+			fmt.Fprintf(b, `<g clip-path="url(#%s)"><g transform="rotate(-90 %s %s)">`, clip, n(cx), n(cy))
+			text(b, cx, cy+3.5, 10, "#16181b", "600", "middle", cut(s.d.Name, 10, sh-16))
+			b.WriteString("</g></g>")
+		}
+	}
 	// The bay, with a hairline between units, inside the frame.
 	fmt.Fprintf(b, `<rect x="%s" y="%s" width="%s" height="%s" fill="#f3f4f6" stroke="#30343a" stroke-width="2"/>`, n(x0), n(y0), n(faceW), n(h))
 	for u := int64(1); u <= r.HeightU; u++ {
@@ -243,7 +332,7 @@ func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face, t
 		if u < r.HeightU {
 			fmt.Fprintf(b, `<path d="M%s %sh%s" stroke="#d9dce1" stroke-width="1"/>`, n(x0+1), n(uy), n(faceW-2))
 		}
-		text(b, x0-6, uy+unitH/2+3.5, 10, "#5b6068", "400", "end", strconv.FormatInt(u, 10))
+		text(b, numbers, uy+unitH/2+3.5, 10, "#5b6068", "400", "end", strconv.FormatInt(u, 10))
 	}
 	for i, p := range layout(r.HeightU, devices, face) {
 		px, pw := x0+p.x*faceW+1, p.w*faceW-2

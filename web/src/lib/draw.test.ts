@@ -89,6 +89,11 @@ describe("rows of racks", () => {
     expect([0, 1, 2].map((r) => p.find((x) => x.row === r)!.box.y)).toEqual([1200, 3600, 6000]);
   });
 
+  it("faces them all one way when they are not to face each other", () => {
+    const p = layRows({ x: 1500, y: 1800 }, { x: 2700, y: 6600 }, { ...opts, pair: false }, room);
+    expect(new Set(p.map((r) => r.row)).size).toBe(3);
+    expect(p.every((r) => r.rotation === 0)).toBe(true);
+  });
   it("does not start a second row on a hand that wavers", () => {
     expect(new Set(layRows({ x: 1500, y: 1800 }, { x: 5100, y: 2600 }, opts, room).map((r) => r.row))).toEqual(new Set([0]));
   });
@@ -117,6 +122,12 @@ describe("snapping", () => {
     expect(g).toContainEqual({ axis: "x", at: 1200, from: 1200, to: 6000 });
     expect(g.filter((l) => l.axis === "y")).toEqual([]);
   });
+});
+
+it("snaps to the grid from where it begins", () => {
+  // The floor of a plan that is seen turned: its first column of tiles is a part of one.
+  const seen = { ...room, gx: 150, gy: 0 };
+  expect(snapBox(at(1000, 1000), [], seen, 300, 50)).toMatchObject({ dx: 50, dy: -100 });
 });
 
 describe("the room's walls", () => {

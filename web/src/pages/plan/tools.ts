@@ -4,7 +4,7 @@
 import type { S } from "../../api/client";
 import { coverOf, guidesOf, holdIn, inWall, keptIn, layRows, nameRun, nextRow, posOfBox, rowLabel, snapAt, snapBox, spanBox, wallBox, type Guide, type Point, type Rotation } from "../../lib/draw";
 import type { Added } from "../../lib/draft";
-import { clamp, overlaps, type Box, type Size } from "../../lib/floor";
+import { clamp, overlaps, type Box, type Ground, type Size } from "../../lib/floor";
 import { inOrder } from "../../lib/text";
 
 export const objectKinds = ["cooling", "ups", "door", "column", "wall", "zone", "label", "other", "tile", "tray", "panel", "fan", "sensor", "ramp", "arrow"] as const;
@@ -81,6 +81,8 @@ export type RackChoice = {
   rotation: Rotation;
   gap: number;
   aisle: number;
+  // pair is whether a row put down after another is turned to face it.
+  pair: boolean;
   count: number;
   status: S["RackInput"]["status"];
   power: number | null;
@@ -92,23 +94,31 @@ export type Choices = { rack: RackChoice; things: Record<ObjectKind, ThingChoice
 
 // choicesFor is what the tools start with in a room: racks like the last one there, or the
 // commonest size in an empty room.
-export function choicesFor(racks: S["Rack"][]): Choices {
+// turn is how the plan is looked at, in degrees: the fronts stay on the side of the room they are on.
+export function choicesFor(racks: S["Rack"][], pair = true, turn: Rotation = 0): Choices {
   const like = [...racks].sort((a, b) => inOrder(a.name, b.name)).at(-1);
   return {
     rack: {
       name: "",
       size: { w: like?.width_mm ?? 600, d: like?.depth_mm ?? 1200 },
       height: like?.height_u ?? 42,
-      rotation: 0,
+      rotation: turn,
       gap: 0,
       aisle: 1200,
+      pair,
       count: 10,
       status: "active",
       power: like?.power_budget_w ?? null,
       maxWeight: like?.max_weight_kg ?? null,
     },
-    things: Object.fromEntries(objectKinds.map((k) => [k, { label: null, size: objectSizes[k], rotation: 0 }])) as Choices["things"],
+    things: Object.fromEntries(objectKinds.map((k) => [k, { label: null, size: objectSizes[k], rotation: turn }])) as Choices["things"],
   };
+}
+
+// turnChoices is what the tools are set to with the plan turned a quarter more, clockwise.
+export function turnChoices(c: Choices): Choices {
+  const on = <T extends { rotation: Rotation }>(x: T): T => ({ ...x, rotation: ((x.rotation + 90) % 360) as Rotation });
+  return { rack: on(c.rack), things: Object.fromEntries(objectKinds.map((k) => [k, on(c.things[k])])) as Choices["things"] };
 }
 
 // firstName is the name the next rack drawn starts from: the one typed, or else what follows on.
@@ -142,7 +152,7 @@ export function thingLabel(typed: string | null, labels: string[], start: string
 
 // Floor is what a tool draws on: the room, its grid, what stands there and what is in the way,
 // and how near an edge pulls; free turns snapping off.
-export type Floor = { room: Box; grid: number; edges: Box[]; walls: Box[]; solids: Box[]; reach: number; free: boolean };
+export type Floor = { room: Ground; grid: number; edges: Box[]; walls: Box[]; solids: Box[]; reach: number; free: boolean };
 
 // Ghost is what would be drawn if the pointer were let go now.
 export type Ghost = {
@@ -156,7 +166,7 @@ export type Ghost = {
 // drawRacks is the racks from one point to another: as many as the drag is long, off what stands
 // in the way, each with its name. A press without a drag is one rack.
 export function drawRacks(c: RackChoice, from: Point, to: Point, f: Floor, first: string, names: string[]): Ghost {
-  const o = { size: c.size, rotation: c.rotation, gap: c.gap, aisle: c.aisle };
+  const o = { size: c.size, rotation: c.rotation, gap: c.gap, aisle: c.aisle, pair: c.pair };
   const raw = layRows(from, to, o, { x: -1e9, y: -1e9, w: 2e9, d: 2e9 });
   // The first rack finds its place, and the rest stand where they do beside it. Pressed near a
   // wall, the first one stands against it: past it, it was not drawn, and with it the whole row.

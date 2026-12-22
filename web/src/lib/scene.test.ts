@@ -45,6 +45,22 @@ describe("lens", () => {
     expect(y1).toBeCloseTo(y0!, 6);
   });
 
+  it("finds what point of the room is under a point of the frame", () => {
+    const l = lens({ ...view, yaw: -33, pitch: 57, cx: 560, cy: 470 });
+    for (const p of [[2300, 6100, 0], [8000, 1200, 2000]] as const) {
+      const at = l.spot(p)!;
+      const back = l.under(at.x, at.y, p[2])!;
+      p.forEach((v, i) => expect(back[i]).toBeCloseTo(v, 4));
+    }
+    // Moved by so many pixels, a point is drawn as many times by farther on.
+    const at = l.spot([2300, 6100, 900])!;
+    const moved = lens({ ...view, yaw: -33, pitch: 57, cx: 570, cy: 465 }).spot([2300, 6100, 900])!;
+    expect(moved.x - at.x).toBeCloseTo(10 * at.by);
+    expect(moved.y - at.y).toBeCloseTo(-5 * at.by);
+    // Over the horizon there is no floor.
+    expect(lens({ ...view, pitch: 72 }).under(500, -5000, 0)).toBeNull();
+  });
+
   it("cuts off what is behind the eye", () => {
     // Zoomed far in and looking low, the floor's near half is behind the eye.
     const l = lens({ ...view, k: 2, pitch: 72 });

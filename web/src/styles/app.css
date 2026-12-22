@@ -381,7 +381,13 @@
   --steel-hi: oklch(0.88 0.01 230);
   --cold: oklch(0.48 0.09 240);
   --mild: oklch(0.93 0.015 100);
-  color: var(--ink);
+}
+/* Its ink is what words in it have unless they say otherwise. Outside every layer it won over what
+   they said: the name of the rack picked in 3D was white on white. */
+@layer base {
+  .cabinet {
+    color: var(--ink);
+  }
 }
 
 /* A photo over the whole window: near black in either theme, so that nothing round it is lighter
@@ -1665,12 +1671,11 @@
   .toast-band {
     box-shadow: var(--shadow);
   }
-  /* What of the bar a toast covers fades while it shows (Layer.tsx sets data-toast). */
+  /* What of the bar a toast covers fades while it shows (Layer.tsx marks it). */
   [data-toast-hide] {
     transition: opacity 150ms;
   }
-  header[data-toast="beside"] [data-toast-hide="beside"],
-  header[data-toast="full"] [data-toast-hide] {
+  [data-toast-hide][data-under] {
     opacity: 0;
     pointer-events: none;
   }

@@ -1,0 +1,7 @@
+[
+  { "what": "by the order of the names, feed A at the left", "devices": [{ "id": 2, "name": "pdu-a01-b", "height_u": 0 }, { "id": 1, "name": "pdu-a01-a", "height_u": 0 }, { "id": 3, "name": "cn01", "height_u": 1 }], "want": ["1 left 1/1", "2 right 1/1"] },
+  { "what": "four share the two sides, and a number counts as one", "devices": [{ "id": 10, "name": "pdu-10", "height_u": 0 }, { "id": 1, "name": "pdu-1", "height_u": 0 }, { "id": 2, "name": "pdu-2", "height_u": 0 }, { "id": 3, "name": "pdu-3", "height_u": 0 }], "want": ["1 left 1/2", "3 left 2/2", "2 right 1/2", "10 right 2/2"] },
+  { "what": "by the side a name says, and the others where there are fewer", "devices": [{ "id": 1, "name": "pdu-a02-r", "height_u": 0 }, { "id": 2, "name": "pdu-a02-spare", "height_u": 0 }, { "id": 3, "name": "PDU_A02_Left", "height_u": 0 }], "want": ["3 left 1/2", "2 left 2/2", "1 right 1/1"] },
+  { "what": "a name that only ends in such a letter says nothing", "devices": [{ "id": 1, "name": "tower", "height_u": 0 }, { "id": 2, "name": "rail", "height_u": 0 }], "want": ["2 left 1/1", "1 right 1/1"] },
+  { "what": "in Korean", "devices": [{ "id": 1, "name": "PDU-우", "height_u": 0 }, { "id": 2, "name": "PDU-좌", "height_u": 0 }], "want": ["2 left 1/1", "1 right 1/1"] }
+]

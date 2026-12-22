@@ -1,7 +1,7 @@
 // The arithmetic of drawing a plan: rows of racks from one drag, names that follow on, snapping
 // to what already stands there, distances, resizing, lining up. Pure functions in millimetres, on
 // boxes (the floor a thing covers once turned), so that each can be tested without a browser.
-import { bounds, clamp, overlaps, snap, turned, within, type Box, type Pos, type Size } from "./floor";
+import { bounds, clamp, overlaps, snap, turned, within, type Box, type Ground, type Pos, type Size } from "./floor";
 
 export type Point = { x: number; y: number };
 // Rotation is a quarter turn; the front of a rack faces down the plan at 0, left at 90, up at
@@ -118,13 +118,14 @@ export function copyNames(names: string[], taken: ReadonlySet<string>): string[]
 
 // Row is how racks are laid out by one drag: their size, the way their fronts face, the space
 // between two in a row and the aisle between two rows.
-export type RowOptions = { size: Size; rotation: Rotation; gap: number; aisle: number };
+// pair is whether every second row is turned to face the one before it.
+export type RowOptions = { size: Size; rotation: Rotation; gap: number; aisle: number; pair?: boolean };
 export type Placed = { box: Box; rotation: Rotation; row: number; n: number };
 
 // layRows is the racks a drag from one point to another draws. Dragged along, they stand side by
 // side from where the drag began, as many as it is long. Dragged across as well, they make rows
 // with an aisle between, every second one turned to face the one before it, as cold aisles are
-// set out. The way of the drag decides which way a single row runs; the fronts stay on the side
+// set out, unless the options say otherwise. The way of the drag decides which way a single row runs; the fronts stay on the side
 // the options say, as far as that row allows.
 export function layRows(from: Point, to: Point, o: RowOptions, room: Box): Placed[] {
   const dx = to.x - from.x;
@@ -157,7 +158,7 @@ export function layRows(from: Point, to: Point, o: RowOptions, room: Box): Place
       const box = { ...first, x: first.x + (across ? a : b), y: first.y + (across ? b : a) };
       // What would stand outside the room is not drawn: a row ends at the wall.
       if (!within(shrink(box), room)) continue;
-      out.push({ box, rotation: r % 2 ? (((rotation + 180) % 360) as Rotation) : rotation, row: r, n: i });
+      out.push({ box, rotation: r % 2 && o.pair !== false ? (((rotation + 180) % 360) as Rotation) : rotation, row: r, n: i });
     }
   }
   return out;
@@ -175,7 +176,7 @@ export type Snapped = { dx: number; dy: number; guides: Guide[] };
 
 // snapBox moves a box to the nearest edge of something near, or else to the grid. An edge counts
 // within the reach given; both flush (its left to the other's right) and in line (left to left).
-export function snapBox(b: Box, others: Box[], room: Box, grid: number, reach: number): Snapped {
+export function snapBox(b: Box, others: Box[], room: Ground, grid: number, reach: number): Snapped {
   const near = [...others, room];
   const pull = (axis: "x" | "y") => {
     const lo = axis === "x" ? b.x : b.y;
@@ -190,7 +191,7 @@ export function snapBox(b: Box, others: Box[], room: Box, grid: number, reach: n
         }
       }
     }
-    return best ?? { d: snap(lo, grid) - lo, at: null };
+    return best ?? { d: snap(lo, grid, axis === "x" ? room.gx : room.gy) - lo, at: null };
   };
   const px = pull("x");
   const py = pull("y");
@@ -199,14 +200,14 @@ export function snapBox(b: Box, others: Box[], room: Box, grid: number, reach: n
 }
 
 // snapAt moves a single coordinate to the nearest edge on its axis within reach, or to the grid.
-export function snapAt(v: number, axis: "x" | "y", others: Box[], room: Box, grid: number, reach: number): number {
+export function snapAt(v: number, axis: "x" | "y", others: Box[], room: Ground, grid: number, reach: number): number {
   let best = Infinity;
   for (const o of [...others, room]) {
     for (const at of axis === "x" ? [o.x, o.x + o.w] : [o.y, o.y + o.d]) {
       if (Math.abs(at - v) <= reach && Math.abs(at - v) < Math.abs(best)) best = at - v;
     }
   }
-  return Number.isFinite(best) ? v + best : snap(v, grid);
+  return Number.isFinite(best) ? v + best : snap(v, grid, axis === "x" ? room.gx : room.gy);
 }
 
 // guidesOf is the lines on which a box's edges are in line with those of others: one for each
@@ -337,7 +338,7 @@ export function besideGaps(wall: Box, gaps: Box[]): Box[] {
 
 // wallSpot is the free place in a wall for a door nearest a point: along each wall both ways from
 // where the point is, a step at a time.
-export function wallSpot(s: Size, near: Point, room: Box, taken: Box[], step: number): Box | null {
+export function wallSpot(s: Size, near: Point, room: Ground, taken: Box[], step: number): Box | null {
   const free = (b: Box) => !taken.some((o) => overlaps(b, o));
   let best: { box: Box; far: number } | null = null;
   for (const turn of [0, 90, 180, 270] as const) {
@@ -345,7 +346,7 @@ export function wallSpot(s: Size, near: Point, room: Box, taken: Box[], step: nu
     const along = turned(turn);
     for (let i = 0; i * step <= (along ? room.d : room.w); i++) {
       const spots = [i * step, -i * step].map((by) =>
-        keptIn({ x: turn === 90 ? room.x : turn === 270 ? room.x + room.w - cover.w : snap(near.x - cover.w / 2, step) + by, y: turn === 180 ? room.y : turn === 0 ? room.y + room.d - cover.d : snap(near.y - cover.d / 2, step) + by, w: cover.w, d: cover.d }, room),
+        keptIn({ x: turn === 90 ? room.x : turn === 270 ? room.x + room.w - cover.w : snap(near.x - cover.w / 2, step, room.gx) + by, y: turn === 180 ? room.y : turn === 0 ? room.y + room.d - cover.d : snap(near.y - cover.d / 2, step, room.gy) + by, w: cover.w, d: cover.d }, room),
       );
       const box = spots.find(free);
       if (!box) continue;

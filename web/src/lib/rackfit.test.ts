@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { blockers, fitRack, freePlace, inWay, keepIn, namesFrom, overlaps, placeAll, plateRect, roomFor, rowPlaces, shifted, type Mount, type Plate } from "./rackfit";
+import { blockers, fitRack, freePlace, inWay, keepIn, namesFrom, overlaps, placeAll, plateRect, roomFor, rowPlaces, shifted, standing, type Mount, type Plate } from "./rackfit";
+import standingCases from "./standing.cases.json";
 
 const dev = (id: number, position_u: number | null, height_u: number, more: Partial<Mount> = {}): Mount => ({
   id,
@@ -230,4 +231,11 @@ describe("moving devices", () => {
     expect(roomFor(12, all, [dev(8, null, 3)], true)).toBe(1);
     expect(roomFor(12, all, [dev(8, null, 5)], true)).toBeNull();
   });
+});
+
+describe("what stands along the rack", () => {
+  // The same are in internal/elevation, which draws a rack for paper.
+  for (const c of standingCases) {
+    it(`goes ${c.what}`, () => expect(standing(c.devices).map((s) => `${s.id} ${s.side} ${s.part + 1}/${s.of}`)).toEqual(c.want));
+  }
 });

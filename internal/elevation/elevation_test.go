@@ -1,9 +1,13 @@
 package elevation
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -62,6 +66,50 @@ func TestLayoutCoversNothing(t *testing.T) {
 	}
 	if !find("front", "n4").overlap || !find("front", "n4b").overlap || find("front", "n3").overlap {
 		t.Error("the overlap is not marked on the two that share a place")
+	}
+}
+
+// What stands along the rack is where the page has it: both go by the same cases.
+func TestStandingIsAsOnThePage(t *testing.T) {
+	b, err := os.ReadFile("../../web/src/lib/standing.cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		What    string
+		Devices []struct {
+			ID      int64
+			Name    string
+			HeightU int64 `json:"height_u"`
+		}
+		Want []string
+	}
+	if err := json.Unmarshal(b, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("%d cases, %v", len(cases), err)
+	}
+	for _, c := range cases {
+		var devices []model.Device
+		for _, d := range c.Devices {
+			devices = append(devices, at(d.ID, d.Name, 1, d.HeightU, "front", true, 1, 1))
+		}
+		var got []string
+		for _, s := range standing(devices) {
+			got = append(got, fmt.Sprintf("%d %s %d/%d", s.d.ID, map[bool]string{false: "left", true: "right"}[s.right], s.part+1, s.of))
+		}
+		if !slices.Equal(got, c.Want) {
+			t.Errorf("%s: %v, want %v", c.What, got, c.Want)
+		}
+	}
+	// They are drawn on the rear, up their length, and the units are narrower for them there alone.
+	r := &model.Rack{RackInput: model.RackInput{Name: "A01", HeightU: 42}}
+	pdu := at(1, "pdu-a", 1, 0, "front", true, 1, 1)
+	pdu.PositionU = nil
+	rear, front := string(SVG(r, []model.Device{pdu}, Options{Face: "rear"})), string(SVG(r, []model.Device{pdu}, Options{Face: "front"}))
+	if !strings.Contains(rear, "rotate(-90") || !strings.Contains(rear, `width="302" height="840" fill="#f3f4f6"`) {
+		t.Errorf("the rear: %s", rear)
+	}
+	if strings.Contains(front, "rotate(-90") || !strings.Contains(front, `width="320" height="840" fill="#f3f4f6"`) {
+		t.Errorf("the front: %s", front)
 	}
 }
 

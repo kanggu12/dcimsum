@@ -339,7 +339,7 @@ export default async function (t) {
     const rows = page.locator("main tbody tr");
     await t.check("racks: reached from the menu", await waitFor(async () => (await rows.count()) === 5), `${await rows.count()} rows`);
     await page.getByRole("button", { name: "Space", exact: true }).click();
-    await t.check("racks: the fullest first", await waitFor(async () => (await rows.first().innerText()).startsWith("RK4")), await rows.first().innerText());
+    await t.check("racks: the fullest first", await waitFor(async () => (await rows.first().innerText()).trim().startsWith("RK4")), await rows.first().innerText());
     await page.getByLabel("Find a rack by name, room or tag").fill("rk2");
     await t.check("racks: found by name", await waitFor(async () => (await rows.count()) === 1));
     await rows.first().click();

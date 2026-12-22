@@ -133,6 +133,16 @@ export function frontOf(kind: string, u: number, w: number, h: number, o: { gpu?
   return { cut: vents(0, m, w, ih), rim: "" };
 }
 
+// standOf is the face of a strip that stands along a rack: its outlets one over the other, as many
+// as it is said to have.
+export function standOf(outlets: number | null | undefined, w: number, h: number): string {
+  const n = Math.max(2, Math.min(48, outlets || 24, Math.floor(h / 5)));
+  const s = Math.max(2, Math.min(w, h / n - 3));
+  let d = "";
+  for (let i = 0; i < n; i++) d += box((w - s) / 2, (i * (h - s)) / (n - 1), s, s);
+  return d;
+}
+
 // backOf draws what is seen of a device from behind: its power supplies and its fans; of one with
 // ports on the back or no works of its own, nothing.
 export function backOf(kind: string, u: number, w: number, h: number): Art {

@@ -1,8 +1,8 @@
 // The plan in three dimensions, to look at: the floor with its tiles, the racks standing on it
 // as graphite cabinets as tall as their units, lit as the plan lights them, and the room's
 // walls, columns and units around them. Each face is one flat colour. Dragging turns it,
-// Shift-dragging moves it, the wheel or two fingers zoom; a rack is picked by clicking it, as on
-// the drawing. Nothing is edited here.
+// Shift-dragging or two fingers move it, the wheel or fingers drawn apart zoom at where they are; a
+// rack is picked by clicking it, as on the drawing. Nothing is edited here.
 //
 // With a graphics card it is lit (hall.ts): light from one side, shadows, the racks' frames and
 // machines as solid things. Without one it is drawn here on a canvas, the geometry in lib/scene.ts,
@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
 import { besideGaps, gapsIn } from "../../lib/draw";
-import { footprint, wheelZoom, type Pos } from "../../lib/floor";
+import { byPad, clamp, footprint, wheelZoom, type Pos } from "../../lib/floor";
 import { backToFront, inside, lens, type Block, type Lens, type Point3 } from "../../lib/scene";
 import { textWidth } from "../../lib/text";
 import type { Item } from "../../lib/draft";
@@ -144,6 +144,7 @@ export function Plan3D({
   onMenu,
   onNotes,
   plant,
+  sought,
 }: {
   room: S["Room"];
   items: Item[];
@@ -167,7 +168,9 @@ export function Plan3D({
   maxZoom: number;
   cam: Cam;
   setCam: (f: (c: Cam) => Cam) => void;
-  onPick: (key: string | null) => void;
+  // onPick is a press on a thing, or on nothing; with more it is one with Shift or Ctrl, that picks it
+  // along with the others.
+  onPick: (key: string | null, more: boolean) => void;
   // onHover says what the pointer is on now.
   onHover: (key: string | null) => void;
   // onOpen is a second press on the same thing.
@@ -179,6 +182,9 @@ export function Plan3D({
   // plant is the UPSes and cooling units that room objects stand for, by the objects' ids: what
   // each says stands beside its name.
   plant?: ReadonlyMap<number, Unit>;
+  // sought is a rack that was asked for by name, n counting up each time: the view goes there, near
+  // enough to read the names round it.
+  sought?: { key: string; n: number } | null;
 }) {
   const { t, locale } = useT();
   const frame = useRef<HTMLDivElement>(null);
@@ -197,9 +203,10 @@ export function Plan3D({
   // The thing of the press before, as the first of two opens the panel and the room glides aside:
   // the second one is of the same thing, whatever lies under the pointer by then.
   const twice = useRef<{ key: string | null; t: number; x: number; y: number }>({ key: null, t: 0, x: 0, y: 0 });
-  // Fingers on the view: two of them pinch to zoom.
+  // Fingers on the view: two of them hold the point of the room that was between them, move it with
+  // them and zoom by how far they are apart.
   const touches = useRef(new Map<number, { x: number; y: number }>());
-  const pinch = useRef<number | null>(null);
+  const pinch = useRef<{ far: number; zoom: number; on: Point3 | null } | null>(null);
 
   const solids = useMemo<Solid[]>(() => {
     const out: Solid[] = [];
@@ -225,9 +232,10 @@ export function Plan3D({
   // drawnAt is what is drawn at a point of the frame: the last drawn of what covers it.
   const drawnAt = (x: number, y: number): string | null => {
     // The lit hall does not need them to be drawn, so they are worked out when they are asked for.
-    const all = (shapes.current ??= backToFront(solids, lensNow().to.at).flatMap((n) => {
+    const to = shapes.current ? null : lensNow().to;
+    const all = (shapes.current ??= backToFront(solids, to!.at).flatMap((n) => {
       const s = solids[n]!;
-      return seeThrough(s.item) ? [] : [{ key: s.item.key, polys: sidesOf(s, lensNow().to) }];
+      return seeThrough(s.item) ? [] : [{ key: s.item.key, polys: sidesOf(s, to!) }];
     }));
     for (let n = all.length - 1; n >= 0; n--) {
       const s = all[n]!;
@@ -239,9 +247,8 @@ export function Plan3D({
   // lensNow is the lens for the view as it is now. The room's diagonal fills most of the view
   // whichever way it is turned; its middle is a little below the frame's, as the racks rise above
   // the floor.
-  const lensNow = () => {
+  const lensNow = (cam_ = cam, w = wide.current) => {
     const tall = Math.max(120, height - top - bottom);
-    const w = wide.current;
     const [W, D] = [room.width_mm, room.depth_mm];
     const eye = Math.max(w, height) * 2.4;
     // How big the room is drawn, and where: as it fills what is free when it is first seen. The
@@ -255,21 +262,35 @@ export function Plan3D({
     let k1 = 100 / Math.hypot(W, D);
     for (let n = 0; n < 2; n++) k1 *= fill(home(k1));
     const b = home(k1);
-    const k = k1 * cam.zoom;
+    const k = k1 * cam_.zoom;
     const of = {
       W,
       D,
       k,
-      yaw: cam.yaw,
-      pitch: cam.pitch,
-      cx: left + (w - left) / 2 + cam.panX - ((b.x0 + b.x1) / 2) * cam.zoom,
-      cy: top + tall / 2 + cam.panY - ((b.y0 + b.y1) / 2) * cam.zoom,
+      yaw: cam_.yaw,
+      pitch: cam_.pitch,
+      cx: left + (w - left) / 2 + cam_.panX - ((b.x0 + b.x1) / 2) * cam_.zoom,
+      cy: top + tall / 2 + cam_.panY - ((b.y0 + b.y1) / 2) * cam_.zoom,
       ox: w / 2,
       oy: height / 2,
       eye,
     };
     return { k, of, to: lens(of) };
   };
+
+  // onto is the view moved so that a point of the room is drawn at a point of the frame. Moving it
+  // changes nothing about how much larger what is there is drawn, so once is enough.
+  const onto = (c: Cam, on: Point3, x: number, y: number, w = wide.current): Cam => {
+    const at = lensNow(c, w).to.spot(on);
+    return at ? { ...c, panX: c.panX + (x - at.x) / at.by, panY: c.panY + (y - at.y) / at.by } : c;
+  };
+  // pointAt is the point of the room that is drawn at a point of the frame: on the top of what
+  // stands there, or on the floor.
+  const pointAt = (x: number, y: number): Point3 | null => {
+    const key = drawnAt(x, y);
+    return lensNow().to.under(x, y, (key && solids.find((s) => s.item.key === key)?.h) || 0);
+  };
+  const zoomed = (c: Cam, by: number): Cam => ({ ...c, zoom: clamp(c.zoom * by, 0.3, maxZoom) });
 
   // rgba is a colour as four numbers, which the graphics card is given: the browser is asked for
   // it, as the app's colours are written in more ways than one would want to read here.
@@ -384,7 +405,8 @@ export function Plan3D({
       const key = s.item.key;
       const [picked, over, clash] = [selected.has(key), hover.current === key, clashes.has(key)];
       if (!picked && !over && !clash) continue;
-      c.strokeStyle = palette.get(clash ? "var(--bad-dot)" : "var(--page-accent)", clash);
+      // On a rack, dark in either theme, the ice is the light one.
+      c.strokeStyle = clash ? palette.get("var(--bad-dot)", true) : s.item.rack ? palette.get("var(--accent)", true) : palette.get("var(--page-accent)");
       c.lineWidth = picked ? 2.5 : 1.5;
       c.beginPath();
       for (const p of sidesOf(s, to)) {
@@ -634,7 +656,7 @@ export function Plan3D({
         if (lit && roof) fill(roof, col("var(--hover)"));
         stroke(roof, col(ghost ? mix(30) : "var(--line-2)"));
       }
-      if (picked) stroke(roof, col("var(--page-accent)"), 2);
+      if (picked) stroke(roof, i.rack ? col("var(--accent)", true) : col("var(--page-accent)"), 2);
       if (!seeThrough(i)) found.push({ key: i.key, polys: all });
     }
     c.globalAlpha = 1;
@@ -741,17 +763,96 @@ export function Plan3D({
     };
   }, [forget]);
 
-  // The wheel zooms the view, not the page: a listener that may prevent the page's scroll.
+  // The wheel zooms the view, not the page: a listener that may prevent the page's scroll. What is
+  // under the pointer stays there, for as long as the pointer does. Two fingers on a trackpad move
+  // the view, as they move the drawing.
+  const pad = useRef(false);
+  const aim = useRef<{ x: number; y: number; on: Point3 | null; t: number } | null>(null);
+  const wheel = useRef((_: WheelEvent) => {});
+  wheel.current = (e) => {
+    e.preventDefault();
+    land();
+    pad.current = byPad(e as WheelEvent & { wheelDeltaY?: number }, pad.current);
+    if (pad.current && !e.ctrlKey) return setCam((c) => ({ ...c, panX: c.panX - e.deltaX, panY: c.panY - e.deltaY }));
+    const r = frame.current!.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const was = aim.current;
+    const on = was && was.x === x && was.y === y && e.timeStamp - was.t < 400 ? was.on : pointAt(x, y);
+    aim.current = { x, y, on, t: e.timeStamp };
+    const by = wheelZoom(e);
+    setCam((c) => (on ? onto(zoomed(c, by), on, x, y) : zoomed(c, by)));
+  };
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
-    const wheel = (e: WheelEvent) => {
-      e.preventDefault();
-      setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * wheelZoom(e))) }));
+    const on = (e: WheelEvent) => wheel.current(e);
+    el.addEventListener("wheel", on, { passive: false });
+    return () => el.removeEventListener("wheel", on);
+  }, []);
+
+  // The view goes by itself to a rack that was asked for, and to one that is picked where it is not
+  // to be seen: out of the frame, or where the side panel comes up over it.
+  const camNow = useRef(cam);
+  camNow.current = cam;
+  const flight = useRef(0);
+  const goal = useRef<Cam | null>(null);
+  // land ends such a flight where it is: a hand on the view has the last word.
+  const land = () => {
+    cancelAnimationFrame(flight.current);
+    goal.current = null;
+  };
+  useEffect(() => () => cancelAnimationFrame(flight.current), []);
+  const fly = (to: Cam) => {
+    cancelAnimationFrame(flight.current);
+    if (calm()) return setCam(() => to);
+    goal.current = to;
+    const from = camNow.current;
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - t0) / 420));
+      const e = 1 - (1 - p) ** 4;
+      const at = (k: keyof Cam) => from[k] + (to[k] - from[k]) * e;
+      setCam(() => (p < 1 ? { yaw: at("yaw"), pitch: at("pitch"), zoom: at("zoom"), panX: at("panX"), panY: at("panY") } : to));
+      if (p < 1) flight.current = requestAnimationFrame(step);
+      else goal.current = null;
     };
-    el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, [setCam, maxZoom]);
+    flight.current = requestAnimationFrame(step);
+  };
+  // sight is the view that shows a rack, or null where it is seen as it is. near also brings it close
+  // enough to read the names round it.
+  const sight = (key: string, near: boolean): Cam | null => {
+    const s = solids.find((x) => x.item.key === key);
+    if (!s) return null;
+    const c = goal.current ?? camNow.current;
+    const { k, to } = lensNow(c, width);
+    const p = to.poly(strip(s, s.front, Infinity));
+    const b = p && bounds(p);
+    const foot = height - bottom;
+    const small = near && (!b || b.x1 - b.x0 < 34);
+    if (!small && b && b.x0 > left + 8 && b.x1 < width - 8 && b.y0 > top + 8 && b.y1 < foot - 8) return null;
+    // As near as the drawing is when it is opened at a rack: some nine metres across.
+    const close = Math.min((width - left) / 9000, (foot - top) / 7000) / (k / c.zoom);
+    const zoom = small ? Math.min(maxZoom, Math.max(c.zoom, close)) : c.zoom;
+    return onto({ ...c, zoom, panX: 0, panY: 0 }, [(s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.h], (left + width) / 2, (top + foot) / 2, width);
+  };
+  const one = selected.size === 1 ? [...selected][0]! : null;
+  // What was asked for before the view opened has been gone to. Opened on a rack that is picked, the
+  // view goes there too, unless it stands where a hand has left it.
+  const reached = useRef(sought?.n ?? 0);
+  const opening = useRef(cam === camHome);
+  const nearing = useRef(false);
+  useEffect(() => {
+    const opened = opening.current;
+    opening.current = false;
+    if (!one) return;
+    // And until it is there also while the panel opens beside it.
+    const near = opened || (!!sought && sought.key === one && sought.n !== reached.current) || (nearing.current && goal.current !== null);
+    if (sought?.key === one) reached.current = sought.n;
+    nearing.current = near;
+    const to = sight(one, near);
+    if (to) fly(to);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what is picked and the room there is for it, not by where the view is moved
+  }, [one, sought, width, height, top, bottom, left]);
 
   // The racks' names: laid flat on a top, the perspective squeezed them to 5 or 6 px, so they
   // stand upright over the view instead, each at the middle of its rack's top as drawn. Which
@@ -839,9 +940,16 @@ export function Plan3D({
                 [b.x + b.w / 2, b.y - 350, h],
                 [b.x + b.w / 2, b.y + b.d + 350, h],
               ];
-        const on = ends.map((e) => to.line(e, [e[0] + 1, e[1], e[2]])).filter((l): l is number[] => !!l);
-        on.sort((a, b) => b[1]! - a[1]!);
-        if (on[0]) put({ key: `row:${row.name}`, x: on[0][0]!, y: on[0][1]!, name: row.name, picked: false, rack: false, row: true });
+        const [near, far] = ends.sort((a, b) => (to.spot(b)?.y ?? Infinity) - (to.spot(a)?.y ?? Infinity)) as [Point3, Point3];
+        // Zoomed in, that end is out of the frame and nothing on it had a name: it stands then at the
+        // end of what is seen of the row.
+        const steps = Math.max(1, Math.round(Math.hypot(far[0] - near[0], far[1] - near[1]) / 300));
+        for (let n = 0; n <= steps; n++) {
+          const at = to.spot([near[0] + ((far[0] - near[0]) * n) / steps, near[1] + ((far[1] - near[1]) * n) / steps, h]);
+          const g: Tag = { key: `row:${row.name}`, x: at?.x ?? 0, y: at?.y ?? 0, name: row.name, picked: false, rack: false, row: true };
+          const { w, h: tall } = sizeOf(g);
+          if (at && g.x - w / 2 >= left + 4 && g.x + w / 2 <= width - 4 && g.y - tall / 2 >= top && g.y + tall / 2 <= height - bottom && put(g)) break;
+        }
       }
     }
     units.sort((a, b) => b.y - a.y).forEach(put);
@@ -888,6 +996,13 @@ export function Plan3D({
     latest.current();
   };
 
+  // between is the middle of the two fingers in the frame, and how far they are apart.
+  const between = () => {
+    const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    const r = frame.current!.getBoundingClientRect();
+    return { far: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+  };
+
   const end = (e: React.PointerEvent) => {
     const g = drag.current;
     drag.current = null;
@@ -898,8 +1013,9 @@ export function Plan3D({
     const was = twice.current;
     const again = was.key && e.timeStamp - was.t < 500 && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 6;
     twice.current = { key: again ? null : g.key, t: e.timeStamp, x: e.clientX, y: e.clientY };
-    if (again) return onOpen(was.key!);
-    onPick(g.key);
+    const more = e.shiftKey || e.ctrlKey || e.metaKey;
+    if (again && !more) return onOpen(was.key!);
+    onPick(g.key, more);
   };
 
   return (
@@ -912,11 +1028,12 @@ export function Plan3D({
       style={{ cursor: "grab" }}
       onPointerDown={(e) => {
         if (e.button !== 0 && e.button !== 2) return;
+        land();
         touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touches.current.size === 2) {
-          // A second finger: the turn stops and the pinch begins.
-          const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
-          pinch.current = Math.hypot(a.x - b.x, a.y - b.y);
+          // A second finger: the turn stops, and the two take hold of the room.
+          const { far, x, y } = between();
+          pinch.current = { far, zoom: cam.zoom, on: pointAt(x, y) };
           drag.current = null;
           return;
         }
@@ -925,12 +1042,11 @@ export function Plan3D({
       }}
       onPointerMove={(e) => {
         if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (pinch.current && touches.current.size === 2) {
-          const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
-          const dist = Math.hypot(a.x - b.x, a.y - b.y);
-          const f = dist / pinch.current;
-          pinch.current = dist;
-          setCam((c) => ({ ...c, zoom: Math.min(maxZoom, Math.max(0.3, c.zoom * f)) }));
+        const held = pinch.current;
+        if (held && touches.current.size === 2) {
+          const { far, x, y } = between();
+          const zoom = clamp((held.zoom * far) / Math.max(1, held.far), 0.3, maxZoom);
+          setCam((c) => (held.on ? onto({ ...c, zoom }, held.on, x, y) : { ...c, zoom }));
           return;
         }
         const g = drag.current;
@@ -969,10 +1085,13 @@ export function Plan3D({
               key={g.key}
               data-key={g.key}
               // A rack's is the plate it has on the drawing: filled with its trouble, or dark.
+              // The one picked is the lightest of them in either theme, as they all stand on black.
+              // The others hide what is under them as well: on a wash of the page's grey the name of a
+              // row was dark on the black of its racks in light.
               className={`absolute flex -translate-x-1/2 -translate-y-1/2 items-baseline gap-1 rounded-xs leading-4 ${
                 g.rack ? "cabinet px-1" : "px-1.5 py-px"
-              } ${g.picked ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "bg-[var(--bay)] text-ink" : `bg-[var(--panel-2)] ${g.row ? "font-semibold text-ink" : "text-ink-2"}`}`}
-              style={{ left: g.x, top: g.y, ...(g.plate && !g.picked ? { background: g.plate, color: "#0b0b0c" } : {}) }}
+              } ${g.picked && !g.rack ? "bg-[var(--primary)] text-[var(--on-primary)]" : g.rack ? "bg-[var(--bay)] text-ink" : `bg-[var(--block)] ${g.row ? "font-semibold text-ink" : "text-ink-2"}`}`}
+              style={{ left: g.x, top: g.y, ...(g.rack && (g.picked || g.plate) ? { background: g.picked ? "#f2f2f2" : g.plate, color: "#0b0b0c" } : {}) }}
             >
               {/* A rack's name is an identifier, in mono; a unit's is words. */}
               <span className={`whitespace-nowrap ${g.rack ? "mono text-[11px] font-medium" : "text-[11px]"}`}>{g.name}</span>

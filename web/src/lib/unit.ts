@@ -11,8 +11,23 @@ const [LEAST, MOST, FINGER] = [16, 26, 22];
 export const unitFor = (window: { w: number; h: number }, units: number): number =>
   window.w < 1024 ? FINGER : Math.max(LEAST, Math.min(MOST, Math.floor((window.h - REST) / Math.max(1, units))));
 
-export function useUnit(units: number): number {
-  const now = () => unitFor({ w: window.innerWidth, h: window.innerHeight }, units);
+// What stands over the drawing in a sheet that gives devices a place, and under it: the header bar,
+// the sheet's title, the ways of adding, the rack's name, and the foot with the buttons.
+const SHEET = 304;
+
+// sheetUnitFor is how high a unit is there: the lowest units are where new devices go first, and
+// under the fold of a small laptop's window they were not seen. On a phone, where the rack comes
+// after the fields and is scrolled to, as high as the window of a desk would have it.
+export const sheetUnitFor = (window: { w: number; h: number }, units: number): number => {
+  const room = window.w < 640 ? 588 : Math.min(588, window.h - SHEET);
+  return Math.max(8, Math.min(18, Math.floor(room / Math.max(1, units))));
+};
+
+export const useUnit = (units: number): number => useWindow(unitFor, units);
+export const useSheetUnit = (units: number): number => useWindow(sheetUnitFor, units);
+
+function useWindow(of: (window: { w: number; h: number }, units: number) => number, units: number): number {
+  const now = () => of({ w: window.innerWidth, h: window.innerHeight }, units);
   const [, again] = useState(0);
   useEffect(() => {
     const see = () => again((n) => n + 1);

@@ -10,8 +10,9 @@ import { ChevronsUpDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { S } from "../api/client";
 import { useT } from "../i18n";
-import { plateOf, plateRect, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
+import { plateOf, plateRect, standing, type Face, type Mount, type Opening, type Plate, type RackFit } from "../lib/rackfit";
 import { condition, type Said } from "../lib/rackview";
+import { standOf } from "../lib/front";
 import { PowerMark } from "./Bits";
 import { Front, Meter } from "./Front";
 import { KindIcon } from "./KindIcon";
@@ -82,7 +83,12 @@ export const bayAt = (box: DOMRect, x: number, bays: number, face: Face) => {
 const END = 68;
 const SAID = 70;
 const NAME = 180;
+// How far a name keeps from the front beside it.
+const APART = 8;
 const RAIL = 12;
+// How wide a strip that stands along the rack is, beside the rail: wide enough for its name, written
+// up it, but in the small drawing.
+const STAND = { full: 18, compact: 10 };
 
 export function Elevation({
   height,
@@ -405,6 +411,10 @@ export function Elevation({
     rails.current?.querySelector<HTMLElement>(`[data-place="${to.key}"]`)?.focus();
   };
   const words = addWords ?? t("rack.add_here");
+  // What stands along the rack, seen from behind, outside the rails.
+  const stands = useMemo(() => (face === "rear" ? standing(fit.unitless.flatMap((id) => devices.get(id) ?? [])) : []), [face, fit, devices]);
+  const standW = compact ? STAND.compact : STAND.full;
+  const [beyondL, beyondR] = [stands.some((s) => s.side === "left") ? standW : 0, stands.some((s) => s.side === "right") ? standW : 0];
 
   // A plate at where it stands, or where it is on its way to.
   const drawn = plates.map((p) => {
@@ -430,13 +440,42 @@ export function Elevation({
             ? {
                 backgroundImage: holes(uh),
                 backgroundSize: `3px ${uh}px, 3px ${uh}px`,
-                backgroundPosition: "4px 0, calc(100% - 4px) 0",
+                backgroundPosition: `${beyondL + 4}px 0, calc(100% - ${beyondR + 4}px) 0`,
                 backgroundRepeat: "repeat-y",
               }
             : {}),
         }}
         onPointerLeave={() => setHover(null)}
       >
+        {stands.map((s) => {
+          const d = devices.get(s.id)!;
+          const value = say?.(d);
+          const high = h / s.of - 2;
+          const [w, name] = [standW - 2, !compact && high >= 90];
+          const marked = picked?.has(d.id) || hot === d.id;
+          return (
+            <button
+              key={`stand-${d.id}`}
+              type="button"
+              data-stand={s.side}
+              data-plate={d.id}
+              disabled={!live}
+              title={d.name}
+              aria-label={d.name}
+              aria-pressed={live && picked?.size ? picked.has(d.id) : undefined}
+              className={`face absolute flex flex-col items-center gap-1.5 overflow-hidden rounded-[1px] border border-line-2 py-1 text-ink ${live ? "hover:border-[color-mix(in_oklab,var(--line-2),var(--ink)_30%)] focus-visible:outline-2" : ""} ${marked ? "z-[3] outline-2 outline-[var(--accent)]" : ""} ${dim?.(d) ? "opacity-25" : ""}`}
+              style={{ [s.side]: 1, width: w, top: (h / s.of) * s.part + 1, height: high }}
+              onClick={(e) => (onToggle && (e.ctrlKey || e.metaKey || e.shiftKey) ? onToggle(d) : onPick?.(d))}
+            >
+              {/* A measure fills it from the foot up. */}
+              {value?.measure && value.share != null && <Wash share={value.share} colour={value.colour} up />}
+              <span className={`dot ${condition(d).light} relative flex-none ${compact ? "!h-[6px] !w-[6px]" : ""}`} />
+              {/* Its name reads up it, as the label on a cable does. */}
+              {name && <span className="mono relative max-h-[60%] flex-none truncate text-[11px] leading-[14px] [writing-mode:vertical-rl] rotate-180">{d.name}</span>}
+              {d.kind === "pdu" && <Outlets n={d.pdu_outlets} w={compact ? 4 : 7} still={d.status !== "active"} />}
+            </button>
+          );
+        })}
         {/* The rails: a strip each side, as on a real frame; between them the units. */}
         <div
           ref={rails}
@@ -444,7 +483,8 @@ export function Elevation({
           className="relative border-x border-black/50"
           style={{
             height: h,
-            marginInline: uh >= 10 ? RAIL : 6,
+            marginLeft: (uh >= 10 ? RAIL : 6) + beyondL,
+            marginRight: (uh >= 10 ? RAIL : 6) + beyondR,
             // Free units: the dark of the bay and a hairline between units.
             backgroundColor: "var(--bay)",
             backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${uh - 1}px, rgb(255 255 255 / 0.07) ${uh - 1}px ${uh}px)`,
@@ -517,6 +557,10 @@ export function Elevation({
             const tall = r.h >= uh * 2;
             // Two units of a low rack hold both lines only when they stand close.
             const low = tall && r.h < 36;
+            // A single unit of a low window has 13 pixels inside its edges: letters of 11 fit in them
+            // whole, and those of 13 lost their feet.
+            const snug = !compact && !tall && r.h < 18;
+            const line = snug ? "leading-[13px]" : "leading-4";
             const named = !compact || r.h >= 11;
             const behind = !from.mounted;
             const can = !!grip && !behind && d.position_u != null;
@@ -543,7 +587,7 @@ export function Elevation({
             // The device's front at the right of its plate, every one from the same line, where the
             // name has its room first. A measure has a column beside it, and its meter in its place.
             const end = compact ? 5 : behind ? 10 : (p.w > 0.9 ? END : END - 32) + (value?.measure ? SAID : 0);
-            const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 : behind ? NAME - 60 : NAME)));
+            const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 + APART : behind ? NAME - 60 : NAME)));
             const front = field >= 48 && r.h >= 13 ? field : 0;
             const metered = !!value?.measure && value.share != null && !bad;
             // The words beside the name of a device of one unit, where they are to be read whole: of a
@@ -602,45 +646,45 @@ export function Elevation({
                   </span>
                 )}
                 {metered && (front > 0 ? (
-                  <span className="absolute top-[5px]" style={{ right: end, width: front }}>
+                  // On the line of the name, which is in the middle of a plate of one unit.
+                  <span className="absolute" style={{ right: end, width: front, top: tall ? 5 : Math.round((r.h - 13) / 2) }}>
                     <Meter share={value.share!} colour={value.colour ?? "var(--data)"} />
                   </span>
                 ) : (
-                  // Without the room for it, along the foot of the plate.
-                  <span className="absolute inset-x-0 bottom-0 h-[3px]" aria-hidden="true">
-                    <span className="block h-full" style={{ width: `${value.share! * 100}%`, background: value.colour ?? "var(--data)" }} />
-                  </span>
+                  // Without the room for it, the plate itself is filled as far: along its foot the
+                  // meter struck through the words of a device of one unit.
+                  <Wash share={value.share!} colour={value.colour} />
                 ))}
                 {colour && !behind && <span className={`absolute inset-y-0 left-0 ${compact ? "w-[2px]" : "w-[3px]"}`} style={{ background: colour }} aria-hidden="true" />}
                 {named && (
                   <div className={`relative flex min-w-0 flex-1 flex-col ${slim ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? (low ? "" : "pt-[3px]") : "justify-center"}`}>
                     <div className={`flex min-w-0 items-center ${slim && thin ? "gap-1" : compact || !thin ? "gap-2" : "gap-1.5"}`}>
                       {!behind && !slim && !slip && (
-                        <span className="flex h-4 flex-none items-center gap-2">
+                        <span className={`flex flex-none items-center gap-2 ${snug ? "h-[13px]" : "h-4"}`}>
                           <Light d={d} />
-                          {wide && !alone && <KindIcon kind={d.kind} className="text-ink-3" />}
+                          {wide && !alone && <KindIcon kind={d.kind} size={snug ? 12 : 14} className="text-ink-3" />}
                         </span>
                       )}
                       {slim && !behind && <span className={`dot ${condition(d).light} !h-[6px] !w-[6px]`} />}
                       {/* Seen from behind there is no light, but the name keeps the light's place: it
                           stood against the dashed edge, 14 px left of the names on the front. */}
                       {slim && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
-                      <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : 0) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${slim ? "text-[11px] leading-[14px]" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
+                      <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : APART) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${slim ? "text-[11px] leading-[14px]" : snug ? "text-[11px] leading-[13px] font-medium" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
                         {/* Less the plate's edges, its light and the gap after it. */}
                         <Name of={d.name} room={slip ? px - 14 : slim && thin ? px - 20 : undefined} letter={slip ? 8 : undefined} />
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
-                        {beside && <span className="min-w-0 flex-[0_100_auto] truncate text-xs font-normal text-ink-3">{value!.text}</span>}
+                        {beside && <span className={`min-w-0 flex-[0_100_auto] truncate font-normal text-ink-3 ${snug ? "" : "text-xs"}`}>{value!.text}</span>}
                       </div>
                       {!behind && !compact && !thin && (
                         // With a front beside it, as wide on every plate, so that the fronts line up.
-                        <span className="flex h-4 flex-none items-center justify-end gap-2" style={{ width: front ? end - 18 : undefined }}>
+                        <span className={`flex flex-none items-center justify-end gap-2 ${snug ? "h-[13px]" : "h-4"}`} style={{ width: front ? end - 18 : undefined }}>
                           {/* A measure stands at the right, so that a rack reads as a column of them. */}
-                          {aside && <span className={`text-right text-xs whitespace-nowrap tabular-nums ${roomy && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value)}`}>{value!.text}</span>}
+                          {aside && <span className={`text-right ${snug ? "text-[11px]" : "text-xs"} ${line} whitespace-nowrap tabular-nums ${roomy && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value, metered && !front)}`}>{value!.text}</span>}
                           {!alone && (
                             <>
                               <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
                               {/* Side by side the name needs the room, and the units stand on the rail. */}
-                              {p.w > 0.9 && <span className={`mono text-right text-[11px] text-ink-3 ${wide ? "w-6" : ""}`}>U{(onMove && moving?.at.get(p.id)?.position_u) || d.position_u}</span>}
+                              {p.w > 0.9 && <span className={`mono text-right text-[11px] text-ink-3 ${line} ${wide ? "w-6" : ""}`}>U{(onMove && moving?.at.get(p.id)?.position_u) || d.position_u}</span>}
                             </>
                           )}
                         </span>
@@ -655,7 +699,7 @@ export function Elevation({
                             <Light d={d} />
                           </span>
                         ) : (
-                          <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value)}`}>{value?.text}</span>
+                          <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value, metered && !front)}`}>{value?.text}</span>
                         )}
                         {thin && !(slip && value?.measure) && <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />}
                       </div>
@@ -741,7 +785,8 @@ const holes = (uh: number) => {
 
 const openKey = (o: Opening) => `b${o.bottom}-${o.bays}-${o.bay}`;
 
-const toneOf = (s?: Said) => (s?.tone === "bad" ? "text-bad" : s?.tone === "warn" ? "text-warn" : s?.measure ? "text-ink-2" : "text-ink-3");
+// On a plate that is filled with its measure (washed) the words are in the full ink.
+const toneOf = (s: Said | undefined, washed: boolean) => (s?.tone === "bad" ? "text-bad" : s?.tone === "warn" ? "text-warn" : washed ? "text-ink" : s?.measure ? "text-ink-2" : "text-ink-3");
 
 // Light is the light of a device on its plate and in the list beside the drawing, with the words
 // for it: how the device is doing, as lib/rackview.ts decides.
@@ -749,4 +794,34 @@ export function Light({ d }: { d: S["Device"] }) {
   const { t } = useT();
   const c = condition(d);
   return <span className={`dot ${c.light}`} title={t(c.word)} role="img" aria-label={t(c.word)} />;
+}
+
+// Wash fills a plate as far as its measure goes, in the measure's colour and faint enough for the
+// words on it; with up from the foot, for one that stands.
+function Wash({ share, colour, up }: { share: number; colour?: string; up?: boolean }) {
+  const far = `${Math.min(1, share) * 100}%`;
+  return <span aria-hidden="true" data-wash="" className={`absolute bottom-0 left-0 ${up ? "right-0" : "top-0"}`} style={{ [up ? "height" : "width"]: far, background: `color-mix(in oklab, ${colour ?? "var(--data)"} 20%, transparent)` }} />;
+}
+
+// Outlets are those of a power strip that stands along the rack, down what its name leaves of it.
+function Outlets({ n, w, still }: { n?: number | null; w: number; still: boolean }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const [high, setHigh] = useState(0);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const see = new ResizeObserver(() => setHigh(el.clientHeight));
+    setHigh(el.clientHeight);
+    see.observe(el);
+    return () => see.disconnect();
+  }, []);
+  return (
+    <span ref={box} className="relative min-h-0 w-full flex-1 overflow-hidden" aria-hidden="true">
+      {high >= 20 && (
+        <svg data-drawing width={w} height={high} className="absolute inset-x-0 mx-auto block" opacity={still ? 0.45 : 1}>
+          <path d={standOf(n, w, high)} style={{ fill: "var(--cut)" }} />
+        </svg>
+      )}
+    </span>
+  );
 }

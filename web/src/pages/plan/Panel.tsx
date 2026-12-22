@@ -10,6 +10,8 @@ import {
   AlignEndVertical,
   AlignStartHorizontal,
   AlignStartVertical,
+  ChevronUp,
+  Columns3,
   Copy,
   Lock,
   LockOpen,
@@ -18,7 +20,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import type { S } from "../../api/client";
 import { Status } from "../../components/Bits";
@@ -33,6 +35,7 @@ import { footprint, type Pos } from "../../lib/floor";
 import { fitRack, type Face } from "../../lib/rackfit";
 import { condition, said, sumUp } from "../../lib/rackview";
 import { inOrder } from "../../lib/text";
+import { besidePath, MOST } from "../rack/Beside";
 import { RackVitals } from "../rack/Vitals";
 import { Facing, NumField, WordField } from "./Choice";
 import { statuses } from "./forms";
@@ -84,11 +87,14 @@ const aligns: Record<Align, typeof AlignStartVertical> = {
 export function SidePanel({
   me,
   narrow,
+  low,
+  onRaise,
   width,
   editing,
   picked,
   stats,
   devices,
+  sought,
   links,
   units,
   items,
@@ -115,11 +121,17 @@ export function SidePanel({
 }: {
   me: S["Me"];
   narrow: boolean;
+  // low is the panel of a phone while something is dragged on the drawing: one line at the foot, with
+  // the save, that onRaise brings up.
+  low: boolean;
+  onRaise: () => void;
   width: number;
   editing: boolean;
   picked: Item[];
   stats: Map<number, RackStats>;
   devices: S["Device"][];
+  // sought is the device the plan was opened for, marked in its rack.
+  sought: number | null;
   // links is what the rack picked is cabled to; null until that is known.
   links: Links | null;
   // units are the UPSes and cooling units that room objects stand for, by the objects' ids.
@@ -181,7 +193,7 @@ export function SidePanel({
         {/* A rack not saved yet has nothing in it to show. */}
         {!isNew(one) && (
           <div className={editing ? "mt-5 border-t border-line pt-5" : undefined}>
-            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} links={links} editing={editing} onPick={onPick} />
+            <RackBody rack={one.rack} stats={stats.get(one.rack.id)} devices={devices} sought={sought} links={links} editing={editing} onPick={onPick} />
           </div>
         )}
       </>
@@ -248,6 +260,14 @@ export function SidePanel({
         </ul>
       </>
     );
+    // Racks that are stored have pages, on which these stand beside each other.
+    const stored = picked.filter((i) => i.rack && !isNew(i)).map((i) => i.id);
+    if (stored.length > 1 && stored.length <= MOST)
+      foot = (
+        <Link to={besidePath(stored)} className={`btn ${editing ? "" : "btn-primary"}`}>
+          <Columns3 size={14} /> {t("rack.beside.these")}
+        </Link>
+      );
   } else if (count === 0) {
     // Editing with nothing picked: the panel lists what is on the floor, to be picked from here
     // too. On a bare floor it says how one begins.
@@ -275,18 +295,13 @@ export function SidePanel({
     );
   }
 
-  return (
-    <aside
-      className={`glass-side z-20 flex flex-col [animation:sheet-in_160ms_ease-out] ${
-        narrow ? "fixed inset-x-0 bottom-[var(--dock)] max-h-[52dvh] border-t border-line" : "relative h-full flex-none border-l border-line"
-      }`}
-      style={{ width: narrow ? undefined : width, boxShadow: narrow ? "var(--shadow)" : undefined }}
-      aria-label={t("plan.panel")}
-    >
-      {editing && count > 0 && (
-        // The save of the plan, at the head of the panel.
-        <div className="border-b border-line bg-[var(--panel-2)] px-5 py-2.5">
-          <div className="flex items-center gap-2">
+  // The save of the plan, at the head of the panel. On a phone, over the drawing, it is all there is
+  // of the panel until it is asked for.
+  const save = (
+    <div className={low ? "px-5 py-2.5" : "border-b border-line bg-[var(--panel-2)] px-5 py-2.5"}>
+      <div className="flex items-center gap-2">
+        {count > 0 ? (
+          <>
             <span className="dot dot-info" />
             <span className="min-w-0 flex-1 truncate">{t("plan.unsaved", { n: count })}</span>
             <button className="btn btn-sm" onClick={onDiscard} disabled={saving}>
@@ -295,14 +310,38 @@ export function SidePanel({
             <button className="btn btn-sm btn-primary" onClick={() => onSave()} disabled={saving || same.length > 0}>
               {saving ? t("action.saving") : t("action.save")}
             </button>
-          </div>
-          {same.length > 0 && (
-            <div className="mt-2 pb-0.5" role="alert">
-              <Trouble says={t("plan.same_name")} items={same} onPick={onPick} />
-            </div>
-          )}
+          </>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{one ? nameOf(one, t) : t("plan.picked", { n: picked.length })}</span>
+        )}
+        {low && (
+          <button className="btn btn-sm btn-icon" onClick={onRaise} aria-label={t("plan.panel.open")} title={t("plan.panel.open")}>
+            <ChevronUp size={14} />
+          </button>
+        )}
+      </div>
+      {same.length > 0 && count > 0 && (
+        <div className="mt-2 pb-0.5" role="alert">
+          <Trouble says={t("plan.same_name")} items={same} onPick={onPick} />
         </div>
       )}
+    </div>
+  );
+  if (low)
+    return (
+      <aside className="glass-side fixed inset-x-0 bottom-[var(--dock)] z-20 border-t border-line" style={{ boxShadow: "var(--shadow)" }} aria-label={t("plan.panel")}>
+        {save}
+      </aside>
+    );
+  return (
+    <aside
+      className={`glass-side z-20 flex flex-col [animation:sheet-in_160ms_ease-out] ${
+        narrow ? "fixed inset-x-0 bottom-[var(--dock)] max-h-[52dvh] border-t border-line" : "relative h-full flex-none border-l border-line"
+      }`}
+      style={{ width: narrow ? undefined : width, boxShadow: narrow ? "var(--shadow)" : undefined }}
+      aria-label={t("plan.panel")}
+    >
+      {editing && count > 0 && save}
       {/* 19 px over the name: its baseline then stands on the line of the room's name in the
           bar over the plan beside it (top 12, padding 10, a 20 px line). */}
       <header className="flex items-start gap-3 px-5 pt-[19px] pb-3">
@@ -311,7 +350,7 @@ export function SidePanel({
           <h2 className="truncate text-[17px] leading-6">{title}</h2>
           {under && <p className="mt-0.5 text-ink-2">{under}</p>}
         </div>
-        {(picked.length > 0 || tool) && (
+        {(picked.length > 0 || tool || narrow) && (
           <button className="btn btn-quiet btn-icon -mt-1 -mr-2" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
           </button>
@@ -670,10 +709,21 @@ export function rackFacts(r: S["Rack"], t: ReturnType<typeof useT>["t"]): string
 // RackBody is a rack at a glance, what is asked first at the top: how full it is, its power and
 // its air, what is wrong in it, then its face with every machine by name, and the racks it is
 // cabled to. While the plan is drawn only its numbers and its cables.
-function RackBody({ rack, stats, devices, links, editing, onPick }: { rack: S["Rack"]; stats?: RackStats; devices: S["Device"][]; links: Links | null; editing: boolean; onPick: (key: string) => void }) {
+function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { rack: S["Rack"]; stats?: RackStats; devices: S["Device"][]; sought: number | null; links: Links | null; editing: boolean; onPick: (key: string) => void }) {
   const { t } = useT();
   const go = useNavigate();
   const [face, setFace] = useState<Face>("front");
+  // The device that was looked for is marked where it stands, on the face it is mounted on, and
+  // brought into sight where the panel is too low for the whole rack.
+  const inside = useRef<HTMLElement>(null);
+  const found = sought === null ? undefined : devices.find((d) => d.id === sought && d.rack_id === rack.id);
+  const [foundId, foundFace] = [found?.id, found?.face];
+  useEffect(() => {
+    if (foundFace) setFace(foundFace);
+  }, [foundId, foundFace]);
+  useEffect(() => {
+    if (foundId) inside.current?.querySelector(`[data-plate="${foundId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [foundId, face]);
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
   const fit = useMemo(() => fitRack(rack.height_u, mine), [rack.height_u, mine]);
   const byId = useMemo(() => new Map(mine.map((d) => [d.id, d])), [mine]);
@@ -690,13 +740,13 @@ function RackBody({ rack, stats, devices, links, editing, onPick }: { rack: S["R
         </p>
       )}
       {!editing && mine.length > 0 && (
-        <section className="mt-5">
+        <section ref={inside} className="mt-5">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="font-normal text-ink-3">{t("plan.rack.inside")}</h3>
             <Segmented label={t("plan.rack.inside")} value={face} onChange={setFace} options={(["front", "rear"] as const).map((f) => ({ value: f, label: t(`rack.${f}`) }))} />
           </div>
           {/* High enough for the names; a machine opens its page. */}
-          <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={15} compact fold onPick={(d) => void go(`/devices/${d.id}`)} />
+          <Elevation height={rack.height_u} fit={fit} devices={byId} face={face} uh={15} compact fold hot={foundId} onPick={(d) => void go(`/devices/${d.id}`)} />
         </section>
       )}
       {links && <LinkedRacks links={links} room={rack.room_id} onPick={onPick} />}
