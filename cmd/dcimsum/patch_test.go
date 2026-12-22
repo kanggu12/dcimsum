@@ -62,7 +62,8 @@ func TestTraceAndLabelCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := string(page); strings.Count(got, "<svg xmlns") != 6 || !strings.Contains(got, "size: A4") || !strings.Contains(got, "<path") || !strings.Contains(got, "to A01 U41  patch-a01 F1") {
+	// The far end's line is wrapped on the label, at the space between its two parts.
+	if got := string(page); strings.Count(got, "<svg xmlns") != 6 || !strings.Contains(got, "size: A4") || !strings.Contains(got, "<path") || !strings.Contains(got, ">to A01 U41</text>") || !strings.Contains(got, ">patch-a01 F1</text>") {
 		t.Errorf("the page:\n%s", got)
 	}
 	refused("give the cables, racks or devices to label", "labels", "--out", file)
