@@ -128,9 +128,19 @@ export default async function (t) {
 
   await t.step("spare parts, taken out and counted", async () => {
     const { page } = await t.open("admin", "/spares");
+    // On a slow line the rooms come after the form was opened: it has the only one there is then too.
+    const held = [];
+    const asked = new Promise((said) => {
+      void page.route(/\/api\/v1\/rooms$/, (r) => (held.push(r), said()));
+    });
+    await page.reload();
+    await asked;
     await page.getByRole("button", { name: "Add spare part" }).first().click();
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Name", { exact: true }).fill("Power supply 1600 W");
+    for (const r of held) await r.continue();
+    await page.unroute(/\/api\/v1\/rooms$/);
+    await t.check("life: a room that comes after the form was opened is in it", await waitFor(async () => (await sheet.getByLabel("Room").innerText()).includes(room.name)), await sheet.innerText());
     await sheet.getByLabel("Kept", { exact: true }).fill("3");
     await sheet.getByLabel("Minimum").fill("2");
     await sheet.getByLabel("Where").fill("Cabinet 1");

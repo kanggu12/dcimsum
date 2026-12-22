@@ -267,6 +267,11 @@ function SpareForm({ spare, room, rooms, onClose }: { spare?: Spare; room: numbe
   // A new part goes into the room the list shows, or the only one there is.
   const start = useMemo(() => shapeOf(spare, room || (rooms.length === 1 ? rooms[0]!.id : 0)), [spare, room, rooms]);
   const [f, setF] = useState<In>(start);
+  // The rooms may come after the form was opened: the only one there is was left out then, and the
+  // part could not be created without a look at a field that seemed to have no other answer.
+  useEffect(() => {
+    if (!spare && start.room_id) setF((x) => (x.room_id ? x : { ...x, room_id: start.room_id }));
+  }, [spare, start]);
   const [deleting, setDeleting] = useState(false);
   const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
   const state = useSave({

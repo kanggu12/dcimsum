@@ -8,7 +8,8 @@
 // what it throws into a failed check of that name. A failed check leaves a picture of the page
 // it was on in /w/out.
 //
-// Run by scripts/flows.sh; FLOWS=forms,layers runs only the files whose names contain those.
+// Run by scripts/flows.sh; FLOWS=forms,layers runs only the files whose names contain those, and
+// PART=1/2 every second one of what is left, from the first.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { Server, setup, password } from "./lib.mjs";
@@ -16,10 +17,13 @@ import { Server, setup, password } from "./lib.mjs";
 const out = "/w/out";
 mkdirSync(out, { recursive: true });
 const only = (process.env.FLOWS || "").split(",").filter(Boolean);
+const [part, parts] = (process.env.PART || "1/1").split("/").map(Number);
+if (!(part >= 1 && part <= parts)) throw new Error(`PART=${process.env.PART} is not one such as 1/2`);
 const files = readdirSync(new URL(".", import.meta.url))
   .filter((f) => f.endsWith(".mjs") && f !== "lib.mjs" && f !== "run.mjs")
   .filter((f) => !only.length || only.some((o) => f.includes(o)))
-  .sort();
+  .sort()
+  .filter((_, i) => i % parts === part - 1);
 
 const browser = await chromium.launch();
 const results = [];

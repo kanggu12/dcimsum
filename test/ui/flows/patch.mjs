@@ -144,7 +144,7 @@ export default async function (t) {
     const gone = await api.post("/devices", device("gone01", {}));
     await api.del(`/devices/${gone.id}`, 1);
     await page.goto(`${t.base}/labels?tab=device&device=${srv.id},${gone.id}`);
-    await t.check("patch: what is gone is left out of the labels, and said", await waitFor(async () => (await page.locator("[data-label]").count()) === 1 && (await page.getByText("1 selected item no longer exists and was taken out of the selection.").isVisible()) && !page.url().includes(String(gone.id))), `${page.url()} ${(await page.locator("main").innerText()).slice(-200)}`);
+    await t.check("patch: what is gone is left out of the labels, and said", await waitFor(async () => (await page.locator("[data-label]").count()) === 1 && (await page.getByText("1 selected item no longer exists and was taken out of the selection.").isVisible()) && new URL(page.url()).searchParams.get("device") === String(srv.id)), `${page.url()} ${(await page.locator("main").innerText()).slice(-200)}`);
     // More than one request takes: said to be "not valid", with no word of a limit.
     const doc = { format: "dcimsum", version: 1, devices: Array.from({ length: 520 }, (_, i) => ({ name: `many-${String(i + 1).padStart(3, "0")}` })) };
     await api.post("/import", doc);

@@ -125,11 +125,15 @@ jobs:
           sh test/service.sh "$RUNNER_TEMP/dcimsum"
 
   flows:
-    name: flows in a real browser
+    name: flows in a real browser, ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # About ten minutes of checks on a runner's two to four processors, and before them the pulls of
-    # the Node, Go and Playwright images and two builds.
+    # About a quarter of an hour of checks each on a runner's two to four processors, and before them
+    # the pulls of the Node, Go and Playwright images and two builds.
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,7 +143,14 @@ jobs:
       - name: scripts/web.sh build
         run: sh scripts/web.sh build
       - name: scripts/flows.sh
-        run: sh scripts/flows.sh "$RUNNER_TEMP/flows"
+        run: PART=${{ matrix.part }} sh scripts/flows.sh "$RUNNER_TEMP/flows"
+      # What the page looked like when a check failed: the log alone has seldom said why.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: flows-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/flows
+          retention-days: 7
 
   docs:
     name: third-party notices
