@@ -21,6 +21,7 @@ export default async function (t) {
   const now = Date.now();
   for (const [i, d] of cn.entries()) {
     db.prepare("INSERT INTO runs (device_id, source, started_at, finished_at, outcome, duration_ms) VALUES (?, 'ssh', ?, ?, 'ok', 100)").run(d.id, now, now + 100);
+    db.prepare("INSERT INTO device_now (device_id, ssh_ok, ssh_seen_at) VALUES (?, 1, ?) ON CONFLICT (device_id) DO UPDATE SET ssh_ok = 1, ssh_seen_at = excluded.ssh_seen_at").run(d.id, now + 100);
     // The switch calls itself by its full name, as switches do.
     db.prepare("INSERT INTO observed_neighbors (device_id, local_port, chassis_id, system_name, port_id, port_descr, mgmt_address, source) VALUES (?, 'eth0', '', 'leaf-01.example.net', ?, '', '', 'ssh')").run(d.id, `Ethernet${i + 1}`);
   }
