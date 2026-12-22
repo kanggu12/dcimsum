@@ -487,7 +487,7 @@ export default {
     "detail.history.took": "소요 시간",
     "detail.history.root": "root",
     "detail.history.error": "실패 원인",
-    "detail.history.job": "작업",
+    "detail.history.job": "실행 기록",
     "detail.history.edits": "편집 이력",
     "detail.history.no_edits": "편집 이력이 없습니다.",
     "detail.history.who": "사용자",

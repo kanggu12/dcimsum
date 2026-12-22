@@ -100,8 +100,9 @@ async function flow(t, api, server) {
     await page.getByRole("option", { name: "Sign in with bmc password" }).click();
     await page.getByRole("button", { name: "Scan", exact: true }).click();
     // Left while it works, and come back to.
-    await page.getByRole("link", { name: "Jobs", exact: true }).click();
-    await page.locator("main h1", { hasText: "Jobs" }).waitFor();
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Job history", exact: true }).click();
+    await page.locator("main h1", { hasText: "Job history" }).waitFor();
     const told = page.getByText("Network scan finished: 4 devices found.");
     await told.waitFor({ timeout: 30000 });
     await t.check("its end is told on another page", true);

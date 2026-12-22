@@ -1,7 +1,7 @@
 // Sheets, dialogs and the search over the page: where the keyboard is when one opens, that Tab
 // stays in it, where the keyboard goes after it closes, and which one Escape closes. Lists of a
 // combo close when the keyboard leaves them, also the ones put at the end of <body>.
-import { device, focusInfo, sleep, waitFor } from "./lib.mjs";
+import { device, focusInfo, password, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -157,6 +157,34 @@ export default async function (t) {
     await t.check("the search keeps the keyboard when a menu is gone", (await field.inputValue().catch(() => "")) === "web", await focusInfo(page));
     await page.keyboard.press("Escape");
     await sleep(400);
+  });
+
+  // The bar holds its pages, the search and the account in one line where it is narrowest with all of
+  // them, in both languages, and leaves room for a toast between; one breakpoint lower they fold away.
+  await t.step("the bar at 1280 and under", async () => {
+    for (const [name, locale] of [["bar-en", "en"], ["bar-ko", "ko"]]) {
+      await api.post("/users", { username: name, display_name: "Administrator", password, role: "admin", locale });
+      for (const width of [1280, 1024]) {
+        const { page: p } = await t.open(name, "/work", { ctx: { viewport: { width, height: 800 } } });
+        await p.locator("main h1").waitFor();
+        const bar = await p.evaluate(() => {
+          const header = document.querySelector("header");
+          const inside = [...header.firstElementChild.nextElementSibling.children].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+          const nav = header.querySelector("nav");
+          const last = nav?.lastElementChild?.getBoundingClientRect();
+          return {
+            over: header.scrollWidth - header.clientWidth,
+            // The least room between two neighbours; under 0 one lies over the other.
+            gap: Math.round(Math.min(...inside.slice(1).map((r, i) => r.left - inside[i].right))),
+            spill: last && last.width ? Math.round(last.right - nav.getBoundingClientRect().right) : 0,
+            here: nav?.querySelector('[aria-current="page"]')?.textContent,
+          };
+        });
+        const want = width < 1280 ? undefined : { en: "Work orders", ko: "현장 작업" }[locale];
+        await t.check(`the bar holds its words at ${width} in ${locale}`, bar.over <= 0 && bar.gap >= 0 && bar.spill <= 0 && (width < 1280 || bar.here === want), JSON.stringify(bar));
+        await p.close();
+      }
+    }
   });
 
   // A sheet glides in for some 400 ms. A list opened in that time, by a quick hand, ends under its

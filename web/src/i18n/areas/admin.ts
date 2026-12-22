@@ -1091,7 +1091,7 @@ export default {
     "audit.entity.token": "API 토큰",
     "audit.entity.settings": "설정",
     "audit.entity.backup": "백업",
-    "audit.entity.job": "작업",
+    "audit.entity.job": "실행 기록",
 
     "users.title": "사용자",
     "users.count": "사용자 {n}명",

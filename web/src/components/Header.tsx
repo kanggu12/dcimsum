@@ -27,14 +27,16 @@ export const main: Item[] = [
   { to: "/cables", key: "nav.cables" },
   { to: "/ip", key: "nav.ip" },
   { to: "/drift", key: "nav.drift" },
-  { to: "/jobs", key: "nav.jobs" },
+  { to: "/work", key: "nav.work" },
 ];
 export const more: Item[] = [
-  { to: "/work", key: "nav.work" },
   { to: "/spares", key: "nav.spares" },
   { to: "/labels", key: "nav.labels" },
   { to: "/clusters", key: "nav.clusters" },
   { to: "/access", key: "nav.access", role: "operator" },
+  // What the server did (collections, power orders, scans), beside what people changed. In the bar as
+  // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
+  { to: "/jobs", key: "nav.jobs" },
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
   { to: "/alerts", key: "nav.alerts", role: "admin" },
