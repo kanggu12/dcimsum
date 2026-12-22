@@ -771,22 +771,34 @@ type portAt struct {
 // cabledPorts are the ports with a cable on record: the id of the cable when its other end is not
 // on record, 0 when it is.
 //
-// numbers leads the number of an InfiniBand switch's port to the name a cable is on record at.
-func cabledPorts(ctx context.Context, q querier) (cabled map[portAt]int64, numbers map[portAt]string, err error) {
-	rows, err := q.QueryContext(ctx, `SELECT e.device_id, e.port, CASE WHEN EXISTS (SELECT 1 FROM cable_ends o WHERE o.cable_id = e.cable_id AND o.side <> e.side) THEN 0 ELSE e.cable_id END FROM cable_ends e`)
+// numbers leads the number of an InfiniBand switch's port to the name a cable is on record at, where
+// fabric says that there is InfiniBand at all.
+func cabledPorts(ctx context.Context, q querier, fabric bool) (cabled map[portAt]int64, numbers map[portAt]string, err error) {
+	rows, err := q.QueryContext(ctx, "SELECT cable_id, device_id, port FROM cable_ends ORDER BY cable_id, side")
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
 	cabled, numbers = map[portAt]int64{}, map[portAt]string{}
+	// The two ends of a cable come one after the other: the second one says that the first has one.
+	var last int64
+	var first portAt
 	for rows.Next() {
-		var d, open int64
+		var cable, d int64
 		var port string
-		if err := rows.Scan(&d, &port, &open); err != nil {
+		if err := rows.Scan(&cable, &d, &port); err != nil {
 			return nil, nil, err
 		}
-		cabled[portAt{d, drift.PortKey(port)}] = open
-		numbers[portAt{d, drift.IBPortKey(port)}] = port
+		at := portAt{d, drift.PortKey(port)}
+		if cable == last {
+			cabled[first], cabled[at] = 0, 0
+		} else {
+			cabled[at] = cable
+		}
+		last, first = cable, at
+		if fabric {
+			numbers[portAt{d, drift.IBPortKey(port)}] = port
+		}
 	}
 	return cabled, numbers, rows.Err()
 }
@@ -804,7 +816,8 @@ func (s *Store) CableLinks(ctx context.Context, q querier, deviceID int64) ([]Ca
 	if err != nil {
 		return nil, err
 	}
-	cabled, numbers, err := cabledPorts(ctx, q)
+	fabric := slices.ContainsFunc(all, func(n seenAt) bool { return n.Medium == model.InfiniBand })
+	cabled, numbers, err := cabledPorts(ctx, q, fabric)
 	if err != nil {
 		return nil, err
 	}
