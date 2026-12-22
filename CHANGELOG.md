@@ -5,6 +5,55 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.5.0] - 2026-12-23
+
+Several servers work on one database at once: each answers and stores, and the others go on when one is gone. The
+database behind them can be kept on several machines too, with all of them in its address.
+
+### Added
+
+- Every server on a PostgreSQL, a MySQL or a MariaDB answers its pages and stores what they send. One of them leads: it
+  also collects, sends the alerts, makes the backups and holds the consoles, and any other passes on to it what only it
+  can do. Before, one worked and the others answered nothing until it was gone ([Several
+  servers](https://github.com/kanggu12/dcimsum/blob/v0.5.0/docs/running.md#several-servers)).
+- A page open at one server shows within a second what was changed at another.
+- An address with several database servers in it, as `postgres://dcimsum:…@db1,db2,db3/dcimsum`, also for MySQL and
+  MariaDB. dcimsum works with the one that takes writes, and finds the next one when that changes. MariaDB and Percona
+  XtraDB Cluster work with Galera, where each node takes writes.
+- The backups of all servers in one list, which says where each one is.
+- The servers with who leads and who cannot be reached, on the Settings page, with `dcimsum servers`, `GET /servers`,
+  MCP's `list_servers`, and as `dcimsum_servers` and `dcimsum_leader` for Prometheus. The chart's rules alert when one
+  is missing.
+- `--peer-url`, for a server that the others do not reach at the address it finds for itself.
+- `/metrics?each=1`, for a Prometheus that reads each of several servers by itself: the leader alone tells of the
+  devices.
+- `scripts/ha.sh` runs three servers on three database servers, ends some of them while changes are stored, and says for
+  how long anything was in the way and whether anything was lost. What it measured is in
+  [Availability](https://github.com/kanggu12/dcimsum/blob/v0.5.0/docs/architecture.md#availability): a leader that is
+  killed is followed after about 10 seconds, the others mostly go on storing meanwhile, and no change that was confirmed
+  was lost.
+
+### Changed
+
+- With the chart, the Service leads to every pod, and `replicas: 3` is three servers at work. The label
+  `dcimsum-at-work` and the role for it are gone. A PostgreSQL of three instances or more that the chart has made keeps
+  every change on two of them before it is confirmed. The pages are away for some seconds while 0.4.0 is replaced.
+- `/api/v1/health` answers 200 at every server that works, and 503 while a command such as `restore` is at work on the
+  database. `?standby=ok` at `/api/v1/info` has no meaning any more.
+- A page that hears nothing from the server for a minute connects again, as when a server stands still or a notebook was
+  asleep. `GET /events` says `ping` every 25 seconds for it.
+- A server ends when a newer version has brought its database up to date, and says so. The database is brought up to
+  date by the first server of the new version, also while older ones are at work.
+- `restore` and the other commands that no server may work beside say which servers are at work, and wait for one that
+  ended without a word.
+
+### Fixed
+
+- On a MySQL with Group Replication nothing that was read by SSH was stored, as one table had no key.
+- A server that was gone in the middle of a write held up the next one for up to a minute.
+- A write that had to wait for longer than half a minute for another one was refused.
+- The log said for every request that the database does not answer.
+
 ## [0.4.0] - 2026-12-22
 
 Quicker with large installations, new servers planned many at a time, a search that finds cables and circuits, a guide
