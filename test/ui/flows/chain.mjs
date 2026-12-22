@@ -63,7 +63,9 @@ export default async function (t) {
     await row(page, "A-1").getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Plug a PDU into A-1" }).click();
     const d = page.getByRole("alertdialog");
-    // The list of devices opens with the dialog, with its own field to find one by.
+    // The dialog stands with its buttons in sight, a new PDU among them, and the list opens from its field.
+    await t.check("chain: a new PDU is offered beside those on record", (await d.getByRole("button", { name: "New PDU" }).isVisible()) && (await page.getByPlaceholder("Find a device").count()) === 0);
+    await d.getByLabel("PDU").click();
     await page.getByPlaceholder("Find a device").fill("pdu-a");
     await page.getByRole("option", { name: /pdu-a/ }).first().click();
     await d.getByRole("button", { name: "Plug in a PDU" }).click();
@@ -73,6 +75,7 @@ export default async function (t) {
     // one all the same, with the words for it.
     await row(page, "A-1").getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Plug a PDU into A-1" }).click();
+    await d.getByLabel("PDU").click();
     await page.getByPlaceholder("Find a device").fill("both");
     await t.check("chain: the list of what a circuit feeds has no server", await waitFor(() => page.getByText("No devices match.").isVisible()));
     await page.keyboard.press("Escape");

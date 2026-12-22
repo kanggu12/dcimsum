@@ -226,8 +226,13 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
   const sources = useQuery({ queryKey: ["power-sources"], queryFn: () => call(api.GET("/power/sources")) });
   // With one room it is the one, and the field says so without being asked.
   const only = rooms.data?.items.length === 1 ? rooms.data.items[0]!.id : undefined;
-  const start = useMemo(() => panelShape(panel, source, room || only), [panel, source, room, only]);
+  // So is the one source there is, for a new panel, until another or none is picked: left empty
+  // without a look, the panel and its circuits were fed by nothing.
+  const [fed, setFed] = useState(!!panel || source !== undefined);
+  const lone = !fed && sources.data?.items.length === 1 ? sources.data.items[0]!.id : undefined;
+  const start = useMemo(() => panelShape(panel, source ?? lone, room || only), [panel, source, lone, room, only]);
   const [f, setF] = useState(start);
+  const sourceId = f.source_id ?? lone ?? null;
   const [deleting, setDeleting] = useState(false);
   const set = (v: Partial<PanelForm>) => setF((x) => ({ ...x, ...v }));
   const roomId = f.room_id ?? only ?? null;
@@ -235,7 +240,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
     version: panel?.version,
     form: { start, value: f, set: setF, from: (p: S["PowerPanel"]) => panelShape(p) },
     run: (version, f) => {
-      const body: S["PowerPanelInput"] = { room_id: f.room_id ?? only ?? 0, source_id: f.source_id, name: f.name.trim(), volts: volts(f.volts).value, amps: mainAmps(f.amps).value, phases: f.phases as 1 | 3, description: f.description.trim() };
+      const body: S["PowerPanelInput"] = { room_id: f.room_id ?? only ?? 0, source_id: sourceId, name: f.name.trim(), volts: volts(f.volts).value, amps: mainAmps(f.amps).value, phases: f.phases as 1 | 3, description: f.description.trim() };
       return panel ? call(api.PUT("/power/panels/{id}", { params: { path: { id: panel.id } }, body, headers: ifMatch(version) })) : call(api.POST("/power/panels", { body }));
     },
     done: (p) => {
@@ -254,8 +259,8 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
       subtitle={panel ? panel.room_name : undefined}
       onClose={onClose}
       still={still}
-      // The one room is filled in when the rooms come, and is no change of the person's.
-      dirty={JSON.stringify({ ...f, room_id: roomId }) !== JSON.stringify(start)}
+      // The one room and the one source are filled in when they come, and are no change of the person's.
+      dirty={JSON.stringify({ ...f, room_id: roomId, source_id: sourceId }) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.name.trim() && roomId != null && !volts(f.volts).wrong && !mainAmps(f.amps).wrong}
       creating={!panel}
@@ -269,7 +274,7 @@ function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerP
           {(id) => <Combo id={id} value={roomId} onChange={(room_id) => set({ room_id })} options={roomOptions} invalid={!!state.fe("room_id")} />}
         </Field>
         <Field label={t("chain.form.source")} error={state.fe("source_id")}>
-          {(id) => <Combo id={id} value={f.source_id} onChange={(source_id) => set({ source_id })} options={sourceOptions} invalid={!!state.fe("source_id")} />}
+          {(id) => <Combo id={id} value={sourceId} onChange={(source_id) => (setFed(true), set({ source_id }))} options={sourceOptions} invalid={!!state.fe("source_id")} />}
         </Field>
         <NumberField label={t("chain.form.volts")} value={f.volts} onChange={(volts) => set({ volts })} max={1000} optional placeholder="400" error={state.fe("volts")} />
         <NumberField label={t("chain.form.amps")} value={f.amps} onChange={(amps) => set({ amps })} max={10000} optional placeholder="160" error={state.fe("amps")} />
@@ -553,7 +558,7 @@ export function PlugDialog({ circuit, onAdd, onClose }: { circuit: { id: number;
         <p>{t("chain.plug.none")}</p>
       ) : (
         <Field label={t("chain.form.pdu")} error={refused ? t("chain.error.device") : undefined}>
-          {(id) => (any.data ? <DevicePicker id={id} value={pdu.id} name={pdu.name} openNow kinds={pduKinds} onChange={(id, name) => (plug.reset(), setPDU({ id, name }))} invalid={!!refused} /> : <SkField w="100%" />)}
+          {(id) => (any.data ? <DevicePicker id={id} value={pdu.id} name={pdu.name} kinds={pduKinds} onChange={(id, name) => (plug.reset(), setPDU({ id, name }))} invalid={!!refused} /> : <SkField w="100%" />)}
         </Field>
       )}
       {plug.error && !refused && (
