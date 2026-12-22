@@ -6,8 +6,11 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByText(ko ? "공간 사용률이 높은 랙" : "Fullest racks").waitFor();
   await shot("overview", true);
   // With the example data in, the head says so and leads to where it is removed.
-  const example = "**/api/v1/example";
-  await page.route(example, (r) => r.fulfill({ json: { applied: false, counts: { device: { created: 0, deleted: 40, skipped: 0, updated: 0 } }, problems: [] } }));
+  const example = "**/api/v1/overview";
+  await page.route(example, async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, json: { ...(await res.json()), example: true } });
+  });
   await page.goto(base + "/");
   await page.getByText(ko ? "예시 데이터를 사용 중입니다." : "You are viewing the example data.").waitFor();
   await shot("overview-example");
