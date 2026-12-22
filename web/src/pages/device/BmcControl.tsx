@@ -162,8 +162,10 @@ function Control({ live }: { live: boolean }) {
             </>
           ))}
         <Row label={t("bmcctl.bmc")}>
+          {/* The signs of the links keep their size (shrink-0): where the words wrapped on a phone,
+              they were pressed to 13 px. */}
           <a href={webPage(d)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-            {t("bmcctl.web")} <ExternalLink size={14} className="text-ink-3" />
+            {t("bmcctl.web")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
           </a>
           {can("bmc_restart") && (
             <button className="btn btn-sm" disabled={!!open} onClick={() => setRestarting(true)}>
@@ -175,7 +177,7 @@ function Control({ live }: { live: boolean }) {
           <Row label={t("bmcctl.screen")}>
             {graphical && (
               <a href={consolePage(d, fact("bmc.vendor"))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
-                {t("bmcctl.screen.bmc")} <ExternalLink size={14} className="text-ink-3" />
+                {t("bmcctl.screen.bmc")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
               </a>
             )}
             {mayScreen && (
