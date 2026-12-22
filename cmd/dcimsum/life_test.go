@@ -94,6 +94,11 @@ func TestLifeCommands(t *testing.T) {
 	if out := ok("spares", "moves", "--device", "cn002"); !strings.Contains(out, "1 out") || !strings.Contains(out, "PSU 1 failed") || strings.Contains(out, "2 in") {
 		t.Errorf("what went into cn002:\n%s", out)
 	}
+	// A room alone narrows them too, and one that there is not is said.
+	if out := ok("spares", "moves", "--room", "Hall B"); strings.Contains(out, "PSU 1 failed") {
+		t.Errorf("the moves of another room: %s", out)
+	}
+	wantError(t, []string{"spares", "moves", "--room", "nope"}, "nope")
 	if out := ok("spares", "moves", "Power supply 1600 W", "--room", "Hall A"); !strings.Contains(out, "2 in") || !strings.Contains(out, "cn002") {
 		t.Errorf("the moves of the part:\n%s", out)
 	}

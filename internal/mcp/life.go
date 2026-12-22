@@ -204,6 +204,12 @@ func spareMoves(ctx context.Context, c *call, in *listSparesInput) (any, error) 
 			return nil, err
 		}
 		q.Set("spare", num(p.ID))
+	} else if in.Room != "" {
+		r, err := c.room(ctx, "room", in.Room)
+		if err != nil {
+			return nil, err
+		}
+		q.Set("room", num(r.ID))
 	}
 	if in.Device != "" {
 		d, err := c.device(ctx, "device", in.Device)

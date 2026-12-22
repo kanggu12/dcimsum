@@ -554,10 +554,12 @@ func (s *Store) MoveSpare(ctx context.Context, tx *sql.Tx, id, by int64, deviceI
 	return &FieldError{Code: "invalid", Field: "count", Detail: fmt.Sprintf("a room keeps at most %d of one part", maxSpares)}
 }
 
-// SpareMovesFilter narrows the moves of spare parts to those of one part, or into and out of one
-// device.
+// SpareMovesFilter narrows the moves of spare parts to those of one part, of the parts of one room, or
+// into and out of one device.
 type SpareMovesFilter struct {
 	SpareID, DeviceID int64
+	// RoomID is only those of the parts that are kept in this room.
+	RoomID int64
 	// Before is only those with an id below it, for the next page.
 	Before int64
 	Limit  int
@@ -573,6 +575,9 @@ func (s *Store) ListSpareMoves(ctx context.Context, q querier, f SpareMovesFilte
 	var args []any
 	if f.SpareID != 0 {
 		query, args = query+" AND a.entity_id = ?", append(args, f.SpareID)
+	}
+	if f.RoomID != 0 {
+		query, args = query+" AND p.room_id = ?", append(args, f.RoomID)
 	}
 	if f.DeviceID != 0 {
 		// The entry is JSON of this program's own writing: the key, its number and the comma after it.

@@ -100,6 +100,7 @@ func (s *Server) registerLife(api huma.API) {
 
 	type SpareMovesInput struct {
 		Spare  int64 `query:"spare" minimum:"0" doc:"Only of this part."`
+		Room   int64 `query:"room" minimum:"0" doc:"Only of the parts that are kept in this room."`
 		Device int64 `query:"device" minimum:"0" doc:"Only into or out of this device."`
 		Before int64 `query:"before" minimum:"0" doc:"Only those with an id below this, for the next page."`
 		Limit  int   `query:"limit" minimum:"1" maximum:"500" default:"50"`
@@ -109,7 +110,7 @@ func (s *Server) registerLife(api huma.API) {
 	// the log itself, with everything everyone changed, is an operator's.
 	sm.Description += " They are read from the audit log, and go back as far as it is kept."
 	huma.Register(api, sm, func(ctx context.Context, in *SpareMovesInput) (*List[model.SpareMoved], error) {
-		v, err := s.store.ListSpareMoves(ctx, s.store.Read(), store.SpareMovesFilter{SpareID: in.Spare, DeviceID: in.Device, Before: in.Before, Limit: in.Limit})
+		v, err := s.store.ListSpareMoves(ctx, s.store.Read(), store.SpareMovesFilter{SpareID: in.Spare, RoomID: in.Room, DeviceID: in.Device, Before: in.Before, Limit: in.Limit})
 		return listOf(s, ctx, v, err)
 	})
 

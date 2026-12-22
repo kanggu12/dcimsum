@@ -36080,6 +36080,18 @@
             }
           },
           {
+            "description": "Only of the parts that are kept in this room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only of the parts that are kept in this room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "description": "Only into or out of this device.",
             "explode": false,
             "in": "query",

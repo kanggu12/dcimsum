@@ -574,6 +574,12 @@ func spareMoves(stdout, stderr io.Writer, names []string, roomName, device strin
 			return err
 		}
 		q.Set("spare", strconv.FormatInt(p.ID, 10))
+	} else if roomName != "" {
+		r, err := findRoom(c, roomName)
+		if err != nil {
+			return err
+		}
+		q.Set("room", strconv.FormatInt(r.ID, 10))
 	}
 	if device != "" {
 		devs, err := c.devicesNamed([]string{device})
