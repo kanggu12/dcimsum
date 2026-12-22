@@ -94,20 +94,19 @@ done
 # All of them make the same of it, but for the empty lines between the parts.
 for helm in $helms; do diff -rB "$work/${helms%% *}" "$work/$helm"; done
 
-# The server is one unless more are asked for, and then the Service goes to the one at work. The
+# The server is one unless more are asked for, and none of them gets a token for Kubernetes. The
 # probes do not ask the address that fails on a nearly full volume, and the one that has the pod
 # started again does not ask for a database elsewhere.
 for f in "$work/${helms%% *}"/*.yaml; do
-  replicas=1 info='path: /api/v1/info$' asked=3 labels=0
+  replicas=1 asked=3
   case $(basename "$f") in
-    standby.yaml) replicas=3 ;;
-    operators.yaml) replicas=2 ;;
+    several.yaml) replicas=3 asked=2 ;;
+    operators.yaml) replicas=2 asked=2 ;;
     elsewhere.yaml) asked=2 ;;
   esac
-  if [ "$replicas" != 1 ]; then info='path: /api/v1/info?standby=ok$' asked=2 labels=1; fi
   [ "$(grep -c "^  replicas: $replicas\$" "$f")" = 1 ]
-  [ "$(grep -c "$info" "$f")" = "$asked" ]
-  [ "$(grep -c 'dcimsum-at-work: "true"' "$f")" = "$labels" ]
+  [ "$(grep -c 'path: /api/v1/info$' "$f")" = "$asked" ]
+  [ "$(grep -c 'automountServiceAccountToken: true' "$f")" = 0 ]
   if grep -q 'path: /api/v1/health' "$f"; then echo "chart: a probe asks /api/v1/health in $f" >&2; exit 1; fi
 done
 

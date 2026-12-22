@@ -12,10 +12,6 @@ spec:
   type: {{ .Values.service.type }}
   selector:
     {{- include "dcimsum.selectorLabels" . | nindent 4 }}
-    {{- if include "dcimsum.several" . }}
-    # All of them are ready, and one is at work.
-    dcimsum-at-work: "true"
-    {{- end }}
   ports:
     - name: http
       port: {{ .Values.service.port }}

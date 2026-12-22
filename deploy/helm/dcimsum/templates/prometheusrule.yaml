@@ -28,6 +28,17 @@ spec:
             description: >-
               Prometheus has had nothing from dcimsum in {{ .Release.Namespace }} for 10 minutes. It does not run, or
               its token for /metrics was revoked or has expired. While it does not run it sends no alerts.
+        {{- if include "dcimsum.several" . }}
+        - alert: DcimsumServerMissing
+          expr: max(dcimsum_servers{ {{- $of -}} }) < {{ int .Values.replicas }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ "{{ $value }}" }} of {{ int .Values.replicas }} servers of dcimsum are at work."
+            description: >-
+              The others have said nothing for 10 minutes. dcimsum goes on, and one more that is gone may be one too many.
+        {{- end }}
         - alert: DcimsumNotCollecting
           {{- /* A server that was never told of a device has read nothing and is left out, as there
                  is no time of a last read then. */}}

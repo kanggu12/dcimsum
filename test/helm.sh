@@ -2,7 +2,7 @@
 # Run the Helm chart on a cluster the way docs/kubernetes.md says to, with the image given: install it,
 # set dcimsum up with the link in the log, replace its pod, upgrade it, put a backup back, and remove
 # it, and look each time that the data is there. Then its data goes into a database with two servers,
-# of which the one at work is ended. It makes, changes and deletes things, so it takes only a cluster made by
+# of which the one that leads is ended. It makes, changes and deletes things, so it takes only a cluster made by
 # kind, which CI makes for it with the image already loaded.
 #
 #   test/helm.sh dcimsum:ci
@@ -205,43 +205,54 @@ two="--set replicas=2 --set database.existingSecret=dcimsum-database"
 # shellcheck disable=SC2086 # several words
 h upgrade dcimsum "$chart" --values "$work/values.yaml" $two
 up
-# at_work is the pod whose server works, once there is one, other than the one given.
-at_work() {
+# leader is the pod whose server leads, once there is one, other than the one given.
+leader() {
   n=0
   while :; do
-    pod=$(k get pods -l dcimsum-at-work=true -o jsonpath='{.items[*].metadata.name}')
+    pod=$(get /servers | jq -r '[.items[] | select(.leads)][0].name // empty')
     case $pod in dcimsum-[01]) if [ "$pod" != "${1-}" ]; then echo "$pod"; return; fi ;; esac
     n=$((n + 1))
     [ "$n" -lt 60 ] || return 1
     sleep 1
   done
 }
-first=$(at_work) || fail "no pod says that it is at work"
-k logs "$first" | grep -q '/setup?code=' || fail "on an empty database the log has no setup link"
+# On an empty database each of them prints the same link, whichever the Service leads to.
+one=$(k logs dcimsum-0 | sed -n 's|.*/setup?code=||p') two_=$(k logs dcimsum-1 | sed -n 's|.*/setup?code=||p')
+if [ -z "$one" ] || [ "$one" != "$two_" ]; then fail "the setup codes are '$one' and '$two_'"; fi
 manifests
 k scale statefulset/dcimsum --replicas=0
 gone
 restore
 k scale statefulset/dcimsum --replicas=2
 up
-first=$(at_work) || fail "no pod says that it is at work after the restore"
 login
+first=$(leader) || fail "no pod leads after the restore"
+[ "$(get /servers | jq '[.items[] | select(.alive)] | length')" = 2 ] || fail "the servers do not know each other: $(get /servers)"
 [ "$(name)" = Kind ] || fail "the installation lost its name on the way to the database"
 [ "$(sites)" = Before ] || fail "in the database the sites are $(sites)"
 
-step "the one at work is gone, and the other takes over"
+step "what one of them stores the other has, and what only the leader does goes through both"
+# Straight to each pod, past the Service.
+each() { kubectl get --raw "/api/v1/namespaces/$ns/pods/$1:8740/proxy/api/v1$2"; }
+send -d '{"name":"Together"}' "$url/api/v1/sites" >/dev/null || fail "making a site"
+for pod in dcimsum-0 dcimsum-1; do each "$pod" /health | jq -e '.status == "ok"' >/dev/null || fail "$pod is not at work"; done
+for _ in 1 2 3 4 5 6; do get /backups | jq -e '.items | length > 0' >/dev/null || fail "the backups of the leader"; done
+get /sites | jq -r '.items[] | select(.name == "Together") | .id' >"$work/site"
+
+step "the one that leads is gone, and the other goes on"
 # Without the StatefulSet, which would have the pod back within a second: as when its node is gone.
 k delete statefulset dcimsum --cascade=orphan
 k delete pod "$first" --grace-period=0 --force
-second=$(at_work "$first") || fail "nobody took over from $first"
-[ "$second" != "$first" ] || fail "$first still says that it is at work"
+send --retry 30 --retry-delay 1 --retry-all-errors -d '{"name":"Alone"}' "$url/api/v1/sites" >/dev/null || fail "nothing can be stored with $first gone"
+second=$(leader "$first") || fail "nobody leads after $first"
+[ "$second" != "$first" ] || fail "$first still leads"
 [ "$(name)" = Kind ] || fail "the installation lost its name"
-[ "$(sites)" = Before ] || fail "after the takeover the sites are $(sites)"
+[ "$(sites)" = Alone,Before,Together ] || fail "after that the sites are $(sites)"
 
 step "an upgrade of both"
 # shellcheck disable=SC2086
 h upgrade dcimsum "$chart" --values "$work/values.yaml" $two --set podAnnotations.example=second
 up
-at_work >/dev/null || fail "after the upgrade no pod is at work"
-[ "$(sites)" = Before ] || fail "after the upgrade the sites are $(sites)"
+leader >/dev/null || fail "after the upgrade no pod leads"
+[ "$(sites)" = Alone,Before,Together ] || fail "after the upgrade the sites are $(sites)"
 echo "helm: all steps passed"

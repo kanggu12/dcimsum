@@ -18,6 +18,11 @@ spec:
   endpoints:
     - port: http
       path: /metrics
+      {{- if include "dcimsum.several" . }}
+      # Every server is read by itself, and the one that leads tells of the devices.
+      params:
+        each: ["1"]
+      {{- end }}
       interval: {{ .Values.serviceMonitor.interval }}
       {{- with .Values.serviceMonitor.scrapeTimeout }}
       scrapeTimeout: {{ . }}

@@ -1,0 +1,14 @@
+{{- if include "dcimsum.several" . }}
+# No more than one of several servers is ended at a time when nodes are emptied.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "dcimsum.fullname" . }}
+  labels:
+    {{- include "dcimsum.labels" . | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- include "dcimsum.selectorLabels" . | nindent 6 }}
+{{- end }}

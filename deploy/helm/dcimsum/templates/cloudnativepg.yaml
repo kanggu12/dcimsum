@@ -14,6 +14,11 @@
 {{- $_ := set $begin $how (dict "database" "dcimsum" "owner" "dcimsum") }}
 {{- end }}
 {{- $own := dict "instances" .instances "storage" $storage "bootstrap" $begin }}
+{{- if ge (int .instances) 3 }}
+{{- /* A change is on two of them before it is confirmed, so none is lost with the one that is gone. With
+       two there would be no change at all while one is away. */ -}}
+{{- $_ := set $own "postgresql" (dict "synchronous" (dict "method" "any" "number" 1)) }}
+{{- end }}
 apiVersion: postgresql.cnpg.io/v1
 kind: Cluster
 metadata:

@@ -5,3 +5,12 @@ database:
 secretKey:
   # A key of the checks: 32 bytes of nought.
   value: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+# With all that watches them.
+serviceMonitor:
+  enabled: true
+  tokenSecret:
+    name: dcimsum-metrics
+prometheusRule:
+  enabled: true
+grafanaDashboard:
+  enabled: true

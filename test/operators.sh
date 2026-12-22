@@ -87,6 +87,8 @@ persistence:
 database:
   cloudnativepg:
     enabled: true
+    # A change is on two of them before it is confirmed.
+    instances: 3
     storage:
       size: 1Gi
 httpRoute:
@@ -112,7 +114,7 @@ up
 
 step "setup through the Gateway"
 get /info | jq . || fail "nothing answers through the Gateway"
-link=$(k logs -l dcimsum-at-work=true --tail=-1 | grep -o "$url/setup?code=[^ ]*" | tail -1)
+link=$(k logs dcimsum-0 | grep -o "$url/setup?code=[^ ]*" | tail -1)
 [ -n "$link" ] || fail "the log has no setup link at $url"
 csrf=
 send -d "{\"code\":\"${link##*=}\",\"username\":\"admin\",\"password\":\"correct horse battery\"}" "$url/api/v1/setup/admin" >/dev/null || fail "making the first admin"

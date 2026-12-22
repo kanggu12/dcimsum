@@ -21,7 +21,7 @@
       }
     },
     "imagePullSecrets": { "$ref": "#/definitions/objects" },
-    "replicas": { "type": "integer", "minimum": 1, "maximum": 9, "description": "One is at work and the others stand by. More than one needs a database on a server." },
+    "replicas": { "type": "integer", "minimum": 1, "maximum": 9, "description": "All of them work, and one leads. More than one needs a database on a server." },
     "nameOverride": { "type": "string" },
     "fullnameOverride": { "type": "string" },
     "publicUrl": { "type": "string", "pattern": "^(https?://[^/?#]+(/[A-Za-z0-9_~.-]+)*/?)?$", "description": "An address, with a path when dcimsum shares the name with others." },

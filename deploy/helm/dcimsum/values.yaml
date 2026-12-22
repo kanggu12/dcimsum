@@ -1,8 +1,9 @@
 # The values of the chart, with what each is when nothing is set. Every setting of dcimsum itself is
 # in https://github.com/kanggu12/dcimsum/blob/main/docs/running.md#settings.
 
-# One server is at work at a time. With a database of its own below there can be more, which stand by
-# and take over within seconds when the one at work is gone. All of them need the same secretKey.
+# With a database on a server, below, there can be several: each answers its pages and stores what they
+# send, one of them also collects, sends alerts and makes backups, and another does so within seconds when
+# that one is gone. All of them need the same secretKey.
 replicas: 1
 
 image:
@@ -57,7 +58,8 @@ database:
   # the values of the release.
   value: ""
   # A PostgreSQL made for dcimsum by the CloudNativePG operator, which has to be in the cluster: as
-  # many instances as named here, of which one takes over when the first is gone.
+  # many instances as named here, of which another takes over when the first is gone. With three, every
+  # change is on two of them before it is confirmed.
   cloudnativepg:
     enabled: false
     instances: 2

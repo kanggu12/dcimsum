@@ -88,7 +88,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- if .Values.database.cloudnativepg.enabled }}uri{{ else }}{{ .Values.database.key }}{{ end -}}
 {{- end -}}
 
-{{/* Whether servers stand by. */}}
+{{/* Whether there are several servers. */}}
 {{- define "dcimsum.several" -}}
 {{- if gt (int .Values.replicas) 1 }}true{{ end -}}
 {{- end -}}
@@ -141,19 +141,6 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
     secretKeyRef:
       name: {{ . }}
       key: {{ include "dcimsum.databaseKey" $ }}
-{{- end }}
-{{- if include "dcimsum.several" . }}
-- name: POD_NAMESPACE
-  valueFrom:
-    fieldRef:
-      fieldPath: metadata.namespace
-- name: POD_NAME
-  valueFrom:
-    fieldRef:
-      fieldPath: metadata.name
-# The server says on this pod whether it is the one at work, and the Service goes by that.
-- name: DCIMSUM_POD
-  value: $(POD_NAMESPACE)/$(POD_NAME)
 {{- end }}
 {{- with .Values.extraEnv }}
 {{ toYaml . }}

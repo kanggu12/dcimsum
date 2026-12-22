@@ -19,22 +19,23 @@ Ingress or the Gateway, the key for the stored passwords, Prometheus, updates, b
 By default the chart runs one server, with its data in SQLite, a file on one volume that one server has open. When the
 pod ends, Kubernetes starts it again on the same volume, and dcimsum does not answer until it has.
 
-With the data in PostgreSQL, MySQL or MariaDB there can be more. One server is at work and the others stand by, and one
-of them takes over within seconds when it is gone:
+With the data in PostgreSQL, MySQL or MariaDB there can be more. All of them work at once, and the others go on when one
+is gone:
 
 ```yaml
-replicas: 2
+replicas: 3
 database:
   existingSecret: dcimsum-database
 secretKey:
   existingSecret: dcimsum-key
 ```
 
-[The guide](https://github.com/kanggu12/dcimsum/blob/main/docs/kubernetes.md#one-server-or-several) makes the two Secrets.
-With the [CloudNativePG](https://cloudnative-pg.io) operator the chart has the database made too, and needs no address:
+[The guide](https://github.com/kanggu12/dcimsum/blob/main/docs/kubernetes.md#one-server-or-several) makes the two
+Secrets. With the [CloudNativePG](https://cloudnative-pg.io) operator the chart has the database made too, and needs no
+address:
 
 ```yaml
-replicas: 2
+replicas: 3
 database:
   cloudnativepg:
     enabled: true
@@ -106,7 +107,7 @@ secretKey:
 | `grafanaDashboard.enabled` | `false` | Make a ConfigMap with the Grafana dashboard. |
 | `grafanaDashboard.labels` | `grafana_dashboard: "1"` | The label that Grafana's sidecar looks for. |
 | `grafanaDashboard.annotations` | `{}` | Such as `grafana_folder`. |
-| `serviceAccount.create` | `true` | Make a service account. It gets a token only with several replicas, whose pods say by a label which one is at work. |
+| `serviceAccount.create` | `true` | Make a service account. It gets no token: dcimsum asks Kubernetes for nothing about itself. |
 | `serviceAccount.name` | | Its name. |
 | `serviceAccount.annotations` | `{}` | Annotations of it. |
 | `resources` | 50m and 128Mi requested | The processor and memory of the pod. |

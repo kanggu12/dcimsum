@@ -1,7 +1,6 @@
 {{- include "dcimsum.check" . -}}
 {{- $several := include "dcimsum.several" . -}}
 {{- $database := include "dcimsum.databaseName" . -}}
-{{- $info := ternary "/api/v1/info?standby=ok" "/api/v1/info" (not (empty $several)) -}}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -9,8 +8,7 @@ metadata:
   labels:
     {{- include "dcimsum.labels" . | nindent 4 }}
 spec:
-  # One has the database and works. With a database on a server the others stand by; a file in a
-  # volume is for one alone.
+  # With a database on a server all of them work, and one leads; a file in a volume is for one alone.
   # A StatefulSet and not a Deployment, as it never starts a pod before the one it replaces is gone.
   replicas: {{ .Values.replicas }}
   # There is no order to keep. The other policy waits for a pod to be ready before it
@@ -25,10 +23,6 @@ spec:
     metadata:
       labels:
         {{- include "dcimsum.labels" . | nindent 8 }}
-        {{- if $several }}
-        # The server itself says "true" here when it is the one at work.
-        dcimsum-at-work: "false"
-        {{- end }}
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -53,9 +47,8 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "dcimsum.serviceAccountName" . }}
-      # dcimsum talks to Kubernetes only to say on its pod which of several servers is at work, so
-      # one alone gets no token for it.
-      automountServiceAccountToken: {{ not (empty $several) }}
+      # dcimsum asks nothing of Kubernetes itself. A cluster it reads is named on its pages.
+      automountServiceAccountToken: false
       # Kubernetes would describe every Service of the namespace in variables, those of one named
       # dcimsum as DCIMSUM_PORT and DCIMSUM_SERVICE_HOST. The server takes a DCIMSUM_ variable it
       # does not know for a mistyped setting and does not start.
@@ -86,10 +79,10 @@ spec:
           # /api/v1/info reads the database, so a server that hangs or cannot read fails them. They do
           # not ask /api/v1/health, which is for a monitor: it also says 503 when the volume
           # is nearly full. A restart frees no space, so the probes would only hide the pages from the
-          # admin who can delete old backups. With standby=ok a server that stands by passes too.
+          # admin who can delete old backups.
           startupProbe:
             httpGet:
-              path: {{ $info }}
+              path: /api/v1/info
               port: http
             periodSeconds: 5
             timeoutSeconds: 5
@@ -104,7 +97,7 @@ spec:
               port: http
             {{- else }}
             httpGet:
-              path: {{ $info }}
+              path: /api/v1/info
               port: http
             {{- end }}
             periodSeconds: 30
@@ -112,7 +105,7 @@ spec:
             failureThreshold: 4
           readinessProbe:
             httpGet:
-              path: {{ $info }}
+              path: /api/v1/info
               port: http
             periodSeconds: 10
             timeoutSeconds: 10

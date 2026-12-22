@@ -16,7 +16,7 @@ dcimsum {{ .Values.image.tag | default .Chart.AppVersion }} is installed as {{ $
    The first start prints a link that sets it up, at http://localhost:8740. Open it as it is:
 {{- end }}
 
-     kubectl logs -n {{ .Release.Namespace }} {{ if include "dcimsum.several" . }}-l dcimsum-at-work=true,app.kubernetes.io/instance={{ .Release.Name }} --tail=-1{{ else }}statefulset/{{ $name }}{{ end }}
+     kubectl logs -n {{ .Release.Namespace }} statefulset/{{ $name }}
 
    Once the first admin is made there is no link, and the page asks for a name and a password.
 {{- if .Values.database.cloudnativepg.enabled }}
