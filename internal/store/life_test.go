@@ -206,18 +206,23 @@ func TestLifeFilters(t *testing.T) {
 	}
 }
 
-// The warranties by month count from today to the end of the eleventh month on, with what ends
-// soon, what has ended and what has no end on record beside them.
+// The warranties by month count whole months, this one and the eleven after it, with what ends
+// soon, what has ended and what has no end on record beside them. Each month's count is the total
+// of the list of devices filtered to that month, which its column leads to.
 func TestWarranties(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
 	today, _ := s.Today(ctx)
+	first := today[:8] + "01"
 	ends := func(day string) func(in *model.DeviceInput) {
 		return func(in *model.DeviceInput) { in.WarrantyEnds = ptr(day) }
 	}
 	add(t, s, "today", "server", ends(today))
+	// The first of this month: ended before today, unless today is the first.
+	add(t, s, "first", "server", ends(first))
 	add(t, s, "in-a-month", "server", ends(dayAfter(today, 31)))
-	add(t, s, "over", "server", ends(dayAfter(today, -1)))
+	// The last day of last month: ended, and in no month's column.
+	add(t, s, "over", "server", ends(dayAfter(first, -1)))
 	add(t, s, "far", "server", ends(dayAfter(today, 400)))
 	add(t, s, "none", "server", nil)
 	w, err := s.Warranties(ctx, s.Read())
@@ -232,12 +237,59 @@ func TestWarranties(t *testing.T) {
 	for _, m := range w.Months {
 		n += m.Devices
 		at[m.Month] = m.Devices
+		_, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{WarrantyMonth: m.Month})
+		if err != nil || total != m.Devices {
+			t.Errorf("%s: the chart counts %d, the list of the month holds %d (%v)", m.Month, m.Devices, total, err)
+		}
 	}
-	if n != 2 || at[today[:7]] < 1 || at[dayAfter(today, 31)[:7]] < 1 {
+	if n != 3 || at[today[:7]] < 2 || at[dayAfter(today, 31)[:7]] < 1 {
 		t.Errorf("by month: %+v", w.Months)
 	}
-	if w.Soon != 2 || w.Ended != 1 || w.None != 1 {
+	soon, ended := int64(2), int64(2)
+	if first == today {
+		soon, ended = 3, 1
+	}
+	if w.Soon != soon || w.Ended != ended || w.None != 1 {
 		t.Errorf("soon %d, ended %d, none %d", w.Soon, w.Ended, w.None)
+	}
+}
+
+// A month's devices are those whose warranty ends from its first day to its last, the 29th of a
+// leap February too; a month that is none matches none.
+func TestWarrantyMonth(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	for name, day := range map[string]string{"jan-last": "2031-01-31", "feb-first": "2031-02-01", "feb-last": "2031-02-28", "mar-first": "2031-03-01", "leap": "2032-02-29", "dec-last": "2031-12-31"} {
+		add(t, s, name, "server", func(in *model.DeviceInput) { in.WarrantyEnds = ptr(day) })
+	}
+	add(t, s, "none", "server", nil)
+	for _, c := range []struct {
+		month string
+		want  []string
+	}{
+		{"2031-02", []string{"feb-first", "feb-last"}},
+		{"2031-01", []string{"jan-last"}},
+		{"2031-12", []string{"dec-last"}},
+		{"2032-02", []string{"leap"}},
+		{"2031-04", nil},
+		{"2031-13", nil},
+		{"2031-2", nil},
+	} {
+		list, total, err := s.ListDevices(ctx, s.Read(), DeviceFilter{WarrantyMonth: c.month, Sort: "name"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, d := range list {
+			got = append(got, d.Name)
+		}
+		if !slices.Equal(got, c.want) || total != int64(len(c.want)) {
+			t.Errorf("%s: %v (%d)", c.month, got, total)
+		}
+	}
+	// With the other filters, as the list's chips add them.
+	if list, _, err := s.ListDevices(ctx, s.Read(), DeviceFilter{WarrantyMonth: "2031-02", Q: "last"}); err != nil || len(list) != 1 || list[0].Name != "feb-last" {
+		t.Errorf("with a search: %v %v", list, err)
 	}
 }
 

@@ -60,9 +60,10 @@ func (f *LifeFields) put(record map[string]any, bulk bool) {
 
 // LifeFilter narrows list_devices by the days of the devices' lives.
 type LifeFilter struct {
-	WarrantyWithin int  `json:"warranty_within,omitempty" minimum:"0" maximum:"3650" doc:"Only devices whose warranty ends from today to this many days on."`
-	WarrantyEnded  bool `json:"warranty_ended,omitempty" doc:"Only devices whose warranty has ended."`
-	SupportEnded   bool `json:"support_ended,omitempty" doc:"Only devices whose model its maker no longer supports."`
+	WarrantyWithin int    `json:"warranty_within,omitempty" minimum:"0" maximum:"3650" doc:"Only devices whose warranty ends from today to this many days on."`
+	WarrantyMonth  string `json:"warranty_month,omitempty" pattern:"^[0-9]{4}-(0[1-9]|1[0-2])$" doc:"Only devices whose warranty ends in this month, as 2027-03."`
+	WarrantyEnded  bool   `json:"warranty_ended,omitempty" doc:"Only devices whose warranty has ended."`
+	SupportEnded   bool   `json:"support_ended,omitempty" doc:"Only devices whose model its maker no longer supports."`
 }
 
 // modelDays is a model as the API lists it, with the days kept for it.

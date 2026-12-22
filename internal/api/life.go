@@ -17,9 +17,11 @@ import (
 
 // LifeFilters narrow a list of devices by the days of their lives.
 type LifeFilters struct {
-	WarrantyWithin int  `query:"warranty_within" minimum:"0" maximum:"3650" doc:"Only devices whose warranty ends from today to this many days on; 0 for any."`
-	WarrantyEnded  bool `query:"warranty_ended" doc:"Only devices whose warranty has ended."`
-	SupportEnded   bool `query:"support_ended" doc:"Only devices whose model is no longer supported by its maker."`
+	WarrantyWithin int `query:"warranty_within" minimum:"0" maximum:"3650" doc:"Only devices whose warranty ends from today to this many days on; 0 for any."`
+	// A month of the chart of warranties (/warranties): its column leads to its devices.
+	WarrantyMonth string `query:"warranty_month" pattern:"^[0-9]{4}-(0[1-9]|1[0-2])$" doc:"Only devices whose warranty ends in this month, as 2027-03: from its first day to its last."`
+	WarrantyEnded bool   `query:"warranty_ended" doc:"Only devices whose warranty has ended."`
+	SupportEnded  bool   `query:"support_ended" doc:"Only devices whose model is no longer supported by its maker."`
 }
 
 // BulkLife sets the days of many devices' lives at once: the devices bought together have one

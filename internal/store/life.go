@@ -334,6 +334,18 @@ func (f DeviceFilter) lifeWhere() ([]string, []any) {
 	if f.WarrantyWithin > 0 {
 		conds, args = append(conds, "d.warranty_ends >= ? AND d.warranty_ends <= ?"), append(args, day, dayAfter(day, f.WarrantyWithin))
 	}
+	if f.WarrantyMonth != "" {
+		// From the month's first day to its last: the days are kept as text in every database,
+		// 2027-03-31, so they compare as days do. A range, not LIKE '2027-03%', is the same SQL
+		// on every database, and stays right should the column ever be a date.
+		if first, err := time.Parse("2006-01", f.WarrantyMonth); err == nil {
+			conds, args = append(conds, "d.warranty_ends >= ? AND d.warranty_ends <= ?"), append(args, first.Format(time.DateOnly), first.AddDate(0, 1, -1).Format(time.DateOnly))
+		} else {
+			// A month that is none matches no device, not every device: the API refuses one, and
+			// a list of all would read as the month's.
+			conds = append(conds, "1 = 0")
+		}
+	}
 	if f.WarrantyEnded {
 		conds, args = append(conds, "d.warranty_ends < ?"), append(args, day)
 	}
@@ -444,9 +456,12 @@ func (s *Store) Warranties(ctx context.Context, q querier) (*model.Warranties, e
 		at[m] = i
 		out.Months = append(out.Months, model.WarrantyMonth{Month: m})
 	}
-	// The days compare as text, and the first seven letters of one are its month.
+	// The days compare as text, and the first seven letters of one are its month. Whole months, this
+	// one from its first day: a month's column leads to the list of its devices (DeviceFilter's
+	// WarrantyMonth), and from today on the column said 3 where the list held 5. What ended before
+	// today is in the ended count as well.
 	rows, err := q.QueryContext(ctx, `SELECT substr(warranty_ends, 1, 7), count(*) FROM devices
-		WHERE warranty_ends >= ? AND warranty_ends < ? GROUP BY substr(warranty_ends, 1, 7)`, day, first.AddDate(0, 12, 0).Format(time.DateOnly))
+		WHERE warranty_ends >= ? AND warranty_ends < ? GROUP BY substr(warranty_ends, 1, 7)`, first.Format(time.DateOnly), first.AddDate(0, 12, 0).Format(time.DateOnly))
 	if err != nil {
 		return nil, err
 	}

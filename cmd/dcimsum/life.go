@@ -64,11 +64,17 @@ func day(d *string) string {
 // lifeFilterFlags adds the flags that narrow a list of devices by the days of their lives.
 func lifeFilterFlags(fs *flag.FlagSet) func(q url.Values) {
 	within := fs.Int("warranty-within", 0, "only devices whose warranty ends from today to this many days on")
+	// A month of warranty --by-month; the server refuses one that is not YYYY-MM, naming the flag's
+	// field.
+	month := fs.String("warranty-month", "", "only devices whose warranty ends in this month, as 2027-03")
 	ended := fs.Bool("warranty-ended", false, "only devices whose warranty has ended")
 	support := fs.Bool("support-ended", false, "only devices whose model its maker no longer supports")
 	return func(q url.Values) {
 		if *within > 0 {
 			q.Set("warranty_within", strconv.Itoa(*within))
+		}
+		if *month != "" {
+			q.Set("warranty_month", strings.TrimSpace(*month))
 		}
 		if *ended {
 			q.Set("warranty_ended", "true")

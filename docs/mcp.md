@@ -119,7 +119,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_overview` | viewer | counts of the whole installation, its sites and rooms |
 | `search` | viewer | a text in devices, racks, rooms, networks and reserved addresses |
 | **Devices** | | |
-| `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue, power or cluster, sorted |
+| `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
 | `compare_devices` | viewer | two to eight devices beside each other, with what is not alike |
 | `get_metrics` | viewer | readings over time of a device, a rack, a room or everything |

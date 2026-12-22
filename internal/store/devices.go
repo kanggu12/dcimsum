@@ -48,10 +48,13 @@ type DeviceFilter struct {
 	// those whose warranty is over, and SupportEnded those whose model's support is over. Today
 	// is the installation's day, read from the settings when it is left empty (life.go).
 	WarrantyWithin int
-	WarrantyEnded  bool
-	SupportEnded   bool
-	Today          string
-	IDs            []int64
+	// WarrantyMonth is devices whose warranty ends in a month, as 2027-03: a column of the chart
+	// of warranties by month (life.go).
+	WarrantyMonth string
+	WarrantyEnded bool
+	SupportEnded  bool
+	Today         string
+	IDs           []int64
 	// Sort is a column name, with "-" in front for the other way.
 	Sort   string
 	Limit  int

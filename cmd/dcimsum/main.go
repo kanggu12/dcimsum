@@ -70,8 +70,8 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
 
 Devices and how they are doing:
   dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
-                  [--cluster C] [--node STATE] [--warranty-within DAYS] [--warranty-ended]
-                  [--support-ended] [--view NAME] [--json]
+                  [--cluster C] [--node STATE] [--warranty-within DAYS] [--warranty-month YYYY-MM]
+                  [--warranty-ended] [--support-ended] [--view NAME] [--json]
                                         list devices, all of them, those that match TEXT, or those
                                         of a saved view; issues, racks and audit take --view too
   dcimsum views list | save NAME ADDRESS | set NAME | delete NAME
@@ -174,7 +174,8 @@ Rooms and racks:
   dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off] [--snmp on|off]
                     [--bought DAY] [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
                                         change many devices at once
-  dcimsum warranty [TEXT] [--warranty-within DAYS] [--warranty-ended] [--support-ended] [--json]
+  dcimsum warranty [TEXT] [--warranty-within DAYS] [--warranty-month YYYY-MM] [--warranty-ended]
+                   [--support-ended] [--json]
                                         devices with the day they were bought, the end of their
                                         warranty, their support contract and their model's support
   dcimsum warranty --by-month [--json]  how many warranties end in each month of the year to come

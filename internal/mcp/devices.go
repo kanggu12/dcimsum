@@ -70,7 +70,7 @@ func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error
 	q := query("q", in.Query, "status", strings.Join(in.Status, ","), "kind", strings.Join(in.Kind, ","), "tag", in.Tag, "health", in.Health,
 		"issue", in.Issue, "node", in.Node, "power", in.Power, "drift", yes(in.Drift), "failing", yes(in.Failing), "never", yes(in.Never),
 		"unconfirmed", yes(in.Unconfirmed), "unplaced", yes(in.Unplaced), "sort", in.Sort, "limit", num(in.size()), "offset", num(in.Offset),
-		"warranty_within", num(int64(in.WarrantyWithin)), "warranty_ended", yes(in.WarrantyEnded), "support_ended", yes(in.SupportEnded))
+		"warranty_within", num(int64(in.WarrantyWithin)), "warranty_month", in.WarrantyMonth, "warranty_ended", yes(in.WarrantyEnded), "support_ended", yes(in.SupportEnded))
 	if in.Role != "" {
 		r, err := c.role(ctx, "role", in.Role)
 		if err != nil {

@@ -76,7 +76,8 @@ millimeters, one to a page or on A4 sheets, with a QR code of the page if wanted
 A device has its purchase day, the last day of its warranty and its support contract, and a model the end of its sale
 and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of support
 are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month of the
-coming year. Spare parts are kept by room, put in and taken out, and those below their minimum are marked.
+coming year, each month a link to its devices (`warranty_month=2027-03` in the API, `--warranty-month` on the command
+line). Spare parts are kept by room, put in and taken out, and those below their minimum are marked.
 
 ### Photos
 

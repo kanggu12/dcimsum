@@ -49,7 +49,7 @@ type DeviceFilters struct {
 func (in *DeviceFilters) filter() store.DeviceFilter {
 	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
 		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
-		WarrantyWithin: in.WarrantyWithin, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}
+		WarrantyWithin: in.WarrantyWithin, WarrantyMonth: in.WarrantyMonth, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}
 }
 
 // DevicesInput filters and sorts the device list.

@@ -17030,7 +17030,7 @@
             "type": "integer"
           },
           "months": {
-            "description": "This month and the eleven after it, with how many warranties end in each from today on.",
+            "description": "This month and the eleven after it, with how many warranties end in each: the whole month, as the list of devices with warranty_month has them, so this month's count holds those that ended before today too.",
             "items": {
               "$ref": "#/components/schemas/WarrantyMonth"
             },
@@ -22139,6 +22139,17 @@
             }
           },
           {
+            "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_month",
+            "schema": {
+              "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
             "description": "Only devices whose warranty has ended.",
             "explode": false,
             "in": "query",
@@ -22787,6 +22798,17 @@
               "maximum": 3650,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_month",
+            "schema": {
+              "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
             }
           },
           {
@@ -25193,6 +25215,17 @@
             }
           },
           {
+            "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_month",
+            "schema": {
+              "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
+            }
+          },
+          {
             "description": "Only devices whose warranty has ended.",
             "explode": false,
             "in": "query",
@@ -25550,6 +25583,17 @@
               "maximum": 3650,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+            "explode": false,
+            "in": "query",
+            "name": "warranty_month",
+            "schema": {
+              "description": "Only devices whose warranty ends in this month, as 2027-03: from its first day to its last.",
+              "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+              "type": "string"
             }
           },
           {

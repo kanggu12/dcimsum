@@ -284,6 +284,11 @@ func TestTools(t *testing.T) {
 	do("list_devices", obj{"warranty_within": 90, "sort": "warranty"}, `"st01"`)
 	do("update_devices", obj{"devices": []string{"gpu-new"}, "warranty_ends": "2027-01-15", "support_number": "ESC-9"}, `"gpu-new"`)
 	do("get_device", obj{"device": "gpu-new"}, `"2027-01-15"`)
+	// The devices of a month, as a column of the chart of warranties leads to them.
+	if text := do("list_devices", obj{"warranty_month": "2027-01"}, `"gpu-new"`); strings.Contains(do("list_devices", obj{"warranty_month": "2027-02"}), `"gpu-new"`) {
+		t.Errorf("gpu-new is listed in another month: %s", text)
+	}
+	l.fails(viewer, "list_devices", obj{"warranty_month": "2027-13"}, "warranty_month")
 	do("list_models", obj{"query": "ex-1100"}, `"EX-1100"`, `"end_of_support":`)
 	do("update_model", obj{"model": "EX-1100", "end_of_support": ""}, `"EX-1100"`)
 	do("list_devices", obj{"support_ended": true}, `"total":0`)

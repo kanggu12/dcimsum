@@ -74,6 +74,28 @@ func TestDeviceLife(t *testing.T) {
 	if within.body["total"] != float64(2) || strings.Count(string(within.raw), "Parts and labour") != 2 {
 		t.Errorf("after the bulk change: %s", within.raw)
 	}
+	// The devices of a month of the chart, as its column leads to them, and the file made of them:
+	// both end today, so this month has both and the next none.
+	month, next := today[:7], day.AddDate(0, 0, 1-day.Day()).AddDate(0, 1, 0).Format("2006-01")
+	if n := v.do("GET", "/devices?warranty_month="+month, nil).want(t, 200).body["total"]; n != float64(2) {
+		t.Errorf("this month's devices: %v", n)
+	}
+	if n := v.do("GET", "/devices?warranty_month="+next, nil).want(t, 200).body["total"]; n != float64(0) {
+		t.Errorf("next month's devices: %v", n)
+	}
+	if m := v.do("GET", "/warranties", nil).want(t, 200).body["months"].([]any)[0].(map[string]any); m["month"] != month || m["devices"] != float64(2) {
+		t.Errorf("the chart's month: %v", m)
+	}
+	if s := string(v.do("GET", "/devices/export?warranty_month="+month, nil).want(t, 200).raw); !strings.Contains(s, "gpu01") || !strings.Contains(s, "gpu03") {
+		t.Errorf("the file of this month: %s", s)
+	}
+	if s := string(v.do("GET", "/devices/export?warranty_month="+next, nil).want(t, 200).raw); strings.Contains(s, "gpu01") {
+		t.Errorf("the file of next month: %s", s)
+	}
+	// A month that is none is refused, not read as every device.
+	for _, bad := range []string{"2027-13", "2027-3", "2027-03-01", "march"} {
+		v.do("GET", "/devices?warranty_month="+bad, nil).want(t, 422)
+	}
 	items = items[:0]
 	for _, d := range within.body["items"].([]any) {
 		d := d.(map[string]any)

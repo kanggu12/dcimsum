@@ -74,7 +74,7 @@ type Warranties struct {
 	Today string `json:"today" doc:"The installation's day, in the time zone of its settings."`
 	Days  int64  `json:"days" doc:"From how many days before its end a warranty is an issue (setting health.warranty_days)."`
 	// Months are this month and the eleven after it: a year of renewals.
-	Months []WarrantyMonth `json:"months" nullable:"false" doc:"This month and the eleven after it, with how many warranties end in each from today on."`
+	Months []WarrantyMonth `json:"months" nullable:"false" doc:"This month and the eleven after it, with how many warranties end in each: the whole month, as the list of devices with warranty_month has them, so this month's count holds those that ended before today too."`
 	Soon   int64           `json:"soon" doc:"Warranties that end within the days."`
 	Ended  int64           `json:"ended" doc:"Devices whose warranty has ended."`
 	None   int64           `json:"none" doc:"Devices with no end of warranty on record."`

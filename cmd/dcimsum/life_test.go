@@ -67,6 +67,18 @@ func TestLifeCommands(t *testing.T) {
 		t.Errorf("%s", out)
 	}
 
+	// The devices of one month, from its first day to its last, as warranty --by-month counts
+	// them; a month that is none is refused, naming the field.
+	ok("set", "cn001", "--warranty", "2031-05-31")
+	ok("set", "cn002", "--warranty", "2031-06-01")
+	if out := ok("warranty", "--warranty-month", "2031-05"); !strings.Contains(out, "cn001") || strings.Contains(out, "cn002") {
+		t.Errorf("%s", out)
+	}
+	if out := ok("devices", "--warranty-month", "2031-06"); !strings.Contains(out, "cn002") || strings.Contains(out, "cn001") {
+		t.Errorf("%s", out)
+	}
+	refused("warranty_month", "warranty", "--warranty-month", "2031-13")
+
 	// Spare parts: the one the example keeps too few of, one taken out into a device, the count
 	// after counting the shelf.
 	if out := ok("spares", "--low"); !strings.Contains(out, "NVMe drive 3.84 TB") || strings.Contains(out, "Fan module") {
