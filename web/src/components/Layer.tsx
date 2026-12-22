@@ -31,6 +31,15 @@ export function useEscape(fn: () => void, active = true) {
   }, [active]);
 }
 
+// openers is what had the keyboard before each open layer, by the layer's element.
+const openers = new WeakMap<Element, HTMLElement | null>();
+
+// openerBehind is what opened the layer that el is in, for a layer that takes that one's place.
+function openerBehind(el: Element | null): HTMLElement | null {
+  for (let e = el; e; e = e.parentElement) if (openers.has(e)) return openers.get(e) ?? null;
+  return null;
+}
+
 // useFocusLayer keeps the keyboard in an open layer: it starts inside (on a field the layer
 // focuses itself, or on the layer), Tab and Shift+Tab go round inside it, and when the layer
 // closes the keyboard goes back to what had it before, often the row or button that opened it.
@@ -41,26 +50,32 @@ export function useFocusLayer(panel: React.RefObject<HTMLElement | null>, leavin
   // What had the keyboard is read while rendering: by the time an effect runs, a field of the
   // layer with autoFocus has taken it already.
   const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
+  // A sheet that takes the place of one that waited for its data has the keyboard from there, and that
+  // sheet is gone by the time this one closes: the keyboard goes back to what opened the first one.
+  const [behind] = useState(() => openerBehind(opener));
   // Given back once only: what opened during the way out (the search) has the keyboard by the time
   // the layer is gone, and keeps it.
   const given = useRef(false);
   useEffect(() => {
     if (!leaving || given.current) return;
     given.current = true;
-    if (opener?.isConnected) opener.focus({ preventScroll: true });
+    const to = opener?.isConnected ? opener : behind;
+    if (to?.isConnected) to.focus({ preventScroll: true });
     // With no opener left on the page the field in the layer still lets go of it.
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-  }, [leaving, opener]);
+  }, [leaving, opener, behind]);
   useEffect(() => {
     // Only when nothing inside has it: taking it always moved it off the field a form had just
     // focused, so the first keys typed went nowhere.
-    if (panel.current && !panel.current.contains(document.activeElement)) panel.current.focus({ preventScroll: true });
+    const box = panel.current;
+    if (box) openers.set(box, opener?.isConnected ? opener : behind);
+    if (box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
     return () => {
-      // Back to the opener if it is still on the page; a sheet that replaced another one has an
-      // opener that is gone, and the browser's own choice is as good as any then.
-      if (!given.current && opener?.isConnected) opener.focus({ preventScroll: true });
+      // Back to the opener if it is still on the page, or else to what opened the layer it was in.
+      const to = opener?.isConnected ? opener : behind;
+      if (!given.current && to?.isConnected) to.focus({ preventScroll: true });
     };
-  }, [panel, opener]);
+  }, [panel, opener, behind]);
   // onKeyDown goes on the layer's element: Tab from its last stop goes to its first, Shift+Tab
   // from its first (or from the layer itself) to its last.
   return (e: React.KeyboardEvent) => {
@@ -325,6 +340,7 @@ export function Confirm({
 }) {
   const { t } = useT();
   const [typed, setTyped] = useState("");
+  const nameId = useId();
   const [busy, setBusy] = useState(false);
   // A refusal (still in use, the last admin) is shown in the dialog, with what is in the way,
   // so the person reads why before choosing what to do next.
@@ -378,8 +394,10 @@ export function Confirm({
       )}
       {name && (
         <div className="mt-3">
-          <label className="label">{nameLabel ?? t("confirm.type", { name })}</label>
-          <input className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
+          <label className="label" htmlFor={nameId}>
+            {nameLabel ?? t("confirm.type", { name })}
+          </label>
+          <input id={nameId} className="field mono" value={typed} onChange={(e) => setTyped(e.target.value)} autoFocus />
         </div>
       )}
     </Dialog>
