@@ -69,7 +69,8 @@ followed from a device's port through the panels to the port at its far end, on 
 page and the cable map, and a way that stops at a panel or comes back on itself says where. LLDP is held against the
 device at the far end, so a cable through a panel is not drift. Labels for cables, one for each end with both ends'
 rack, unit, device and port, and for racks and devices are printed from a list, in the usual sizes or any size in
-millimeters, one to a page or on A4 sheets, with a QR code of the page if wanted.
+millimeters, one to a page or on A4 sheets, with a QR code of the page if wanted. A work order prints those of the
+devices it puts in.
 
 ### Warranties and spare parts
 
@@ -77,7 +78,8 @@ A device has its purchase day, the last day of its warranty and its support cont
 and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of support
 are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month of the
 coming year, each month a link to its devices (`warranty_month=2027-03` in the API, `--warranty-month` on the command
-line). Spare parts are kept by room, put in and taken out, and those below their minimum are marked.
+line). Spare parts are kept by room, and those below their minimum are marked. One that is taken out says which device
+it went into, and is listed there and with the part.
 
 ### Photos
 
@@ -248,9 +250,10 @@ watched and who took over, and not what was typed.
 
 ### Search
 
-`/` or Ctrl+K opens a search from any page: racks and devices by name, serial or address, what was looked at last,
-every page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are
-copied with a press. The filters of a list are saved under a name, for yourself or for everyone, and are found here too.
+`/` or Ctrl+K opens a search from any page: racks and devices by name, serial or address, cables by their label, power
+circuits and panels, work orders, spare parts, what was looked at last, every page, and what can be added. Serials,
+addresses and the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list are
+saved under a name, for yourself or for everyone, and are found here too.
 
 ### Import and export
 
