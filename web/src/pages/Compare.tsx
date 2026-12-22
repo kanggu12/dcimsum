@@ -86,7 +86,7 @@ export default function Compare() {
         </div>
       ) : (
         <>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="mb-3 flex min-h-[30px] flex-wrap items-center justify-between gap-3">
             <Toggle checked={only} onChange={(on) => set(ids, on ? "differing" : "all")} label={t("compare.only")} />
             {add("w-full sm:w-[240px]")}
           </div>

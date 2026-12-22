@@ -210,10 +210,12 @@ function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boo
   const [editing, setEditing] = useState<S["IPReservation"] | null>(null);
   const [freeing, setFreeing] = useState<S["IPReservation"] | null>(null);
   return (
-    <section className="mt-6">
-      <h2 className="mb-3">{t("ip.outside", { n: items.length })}</h2>
-      <div className="panel overflow-hidden">
-        <div className="max-h-[360px] overflow-auto">
+    <>
+      <section className="panel mt-4 overflow-hidden">
+        <div className="pane-head">
+          <h2>{t("ip.outside", { n: items.length })}</h2>
+        </div>
+        <div className="max-h-[360px] overflow-auto border-t border-line">
           <table className="table">
             <AddressHead operator={operator} />
             <tbody>
@@ -231,10 +233,10 @@ function Loose({ items, operator }: { items: S["IPReservation"][]; operator: boo
             </tbody>
           </table>
         </div>
-      </div>
+      </section>
       {editing && <ReserveForm key={editing.id} reservation={editing} onClose={() => setEditing(null)} />}
       {freeing && <Freeing reservation={freeing} onClose={() => setFreeing(null)} />}
-    </section>
+    </>
   );
 }
 
@@ -428,7 +430,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
         />
       )}
       {!empty && (
-        <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2.5">
           <SearchField label={t("ip.search")} text={text} setText={setText} />
           {(d.conflicts > 0 || onlyClashes) && (
             <button className="btn" aria-pressed={onlyClashes} onClick={() => update({ conflicts: onlyClashes ? null : 1 })}>
@@ -485,7 +487,7 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           )}
         </ListBox>
         {d.total > PAGE && (
-          <div className="flex justify-end border-t border-line px-3 py-2">
+          <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
             <Pager offset={offset} limit={PAGE} total={d.total} onChange={(o) => update({ offset: o }, true)} />
           </div>
         )}
@@ -509,7 +511,7 @@ function Wiring({ prefix: p }: { prefix: S["Prefix"] }) {
   if (!rows.length) return null;
   return (
     // On a phone the names are a column and the values another; from sm up they run in one line.
-    <dl className="panel mb-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 py-3 sm:flex sm:flex-wrap sm:gap-x-10">
+    <dl className="panel mb-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 px-4 py-4 sm:flex sm:flex-wrap sm:gap-x-10 sm:px-5">
       {rows.map(([name, value]) => (
         <div key={name} className="contents sm:flex sm:items-baseline sm:gap-3">
           <dt className="whitespace-nowrap text-ink-3">{name}</dt>

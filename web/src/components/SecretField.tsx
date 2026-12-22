@@ -56,7 +56,7 @@ export function SecretField({
   return (
     <>
       {placed ? (
-        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2">
+        <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-2.5">
           <Combo<string> className="col-span-2" id={id} label={t("stores.field.store")} value={p.store} onChange={(store) => place({ store })} disabled={rest.disabled} options={stores.map((s) => ({ value: s.name, label: s.name }))} />
           <input className="field mono" autoComplete="off" spellCheck={false} placeholder="secret/dc/token" aria-label={t("access.place.path")} aria-invalid={rest["aria-invalid"]} disabled={rest.disabled} value={p.path} onChange={(e) => place({ path: e.target.value })} />
           <input className="field mono" autoComplete="off" spellCheck={false} placeholder="token" aria-label={t("stores.field.field")} aria-invalid={rest["aria-invalid"]} disabled={rest.disabled} value={p.field} onChange={(e) => place({ field: e.target.value })} />

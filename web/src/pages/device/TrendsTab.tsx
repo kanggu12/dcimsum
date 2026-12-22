@@ -319,18 +319,18 @@ export function TrendsTab() {
       </div>
       <div className={`panel ${q.isPlaceholderData ? "opacity-70 transition-opacity" : ""}`}>
         {timeline.data && timeline.data.ways.length > 0 && !asTable && (
-          <section id="trend-state" className="scroll-mt-16 px-5 pt-[13px] pb-5">
+          <section id="trend-state" className="scroll-mt-16 px-4 pt-[13px] pb-5 sm:px-5">
             <StateStrip timeline={timeline.data} at={at} onAt={setAt} onSpan={ranged.onSpan} onBack={ranged.onBack} names={heatNames} />
           </section>
         )}
-        {!any && <p className="px-5 py-10 text-center text-ink-2">{t("trends.none")}</p>}
+        {!any && <p className="px-4 py-10 text-center sm:px-5 text-ink-2">{t("trends.none")}</p>}
         {sections
           .filter(([, list]) => list.length > 0)
           .map(([key, list]) => (
             <section key={key} id={`trend-${key}`} className="scroll-mt-16 border-t border-line first:border-t-0">
               {/* As high with the choice of a GPU in it as without: the names of the sections stand as far
                   under their lines in all of them. */}
-              <div className="flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2 px-5 pt-[13px]">
+              <div className="flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2 px-4 pt-[13px] sm:px-5">
                 <h2>{t(`trends.section.${key}`)}</h2>
                 {key === "gpu" && gpus.length > 1 && !asTable && <GpuPicker gpus={gpus} value={oneGpu} name={gpuName} onPick={setGpu} faults={d.issues} />}
                 {/* The shaded time is in the graphs of both sections of a UPS: named once over each. */}
@@ -344,7 +344,7 @@ export function TrendsTab() {
               {/* A graph alone in its row takes the whole of it: there is no hole beside it. A
                   graph and its head are two rows of this grid, so that beside a head of two lines
                   the plots still stand at one height. */}
-              <div className="grid gap-x-10 px-5 pb-5 lg:grid-cols-2">
+              <div className="grid gap-x-10 px-4 pb-5 sm:px-5 lg:grid-cols-2">
                 {paired(list as Shown[]).map(({ node, full, beside }, i) => (
                   <div key={i} className={`row-span-2 mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-2 ${full ? "lg:col-span-2" : ""}`}>
                     <Beside value={!!beside}>{node}</Beside>

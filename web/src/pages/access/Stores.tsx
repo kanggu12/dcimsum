@@ -39,7 +39,7 @@ function In({ store }: { store: Store }) {
   if (items.length === 0) return null;
   return (
     <FormSection title={t("access.uses.title")}>
-      <ul className="col-span-2 flex flex-col gap-1.5">
+      <ul className="col-span-2 flex flex-col gap-2.5">
         {items.map((i) => (
           <li key={i.key} className="flex items-baseline gap-3">
             <span className="w-24 flex-none truncate text-ink-3">{i.kind}</span>
@@ -100,7 +100,7 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                     {s.name}
                   </td>
                   <td className="mono hidden sm:table-cell">{s.url}</td>
-                  <td className="max-sm:py-3 max-sm:whitespace-normal">
+                  <td className={s.error ? "py-2 max-sm:py-3 max-sm:whitespace-normal" : ""}>
                     {s.error ? (
                       <span className="flex items-start gap-2 whitespace-normal text-bad">
                         <span className="dot dot-bad mt-1.5" />
@@ -255,7 +255,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
       footerStart={
         <>
           {store && (
-            <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
+            <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
               <Trash2 size={14} /> <span className="max-sm:hidden">{t("action.delete")}</span>
             </button>
           )}
@@ -284,11 +284,11 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
           {(id) => <PasswordField id={id} autoComplete="new-password" placeholder={same ? t("access.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value.trim() })} aria-invalid={!!fe("secret")} />}
         </Field>
         {role && (
-          <Field label={t("stores.auth_mount")} optional>
+          <Field label={t("stores.auth_mount")} optional className="max-sm:col-span-2">
             {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="approle" value={f.auth_mount} onChange={(e) => set({ auth_mount: e.target.value })} />}
           </Field>
         )}
-        <Field label={t("stores.namespace")} optional className={role ? "" : "col-span-2"}>
+        <Field label={t("stores.namespace")} optional className={role ? "max-sm:col-span-2" : "col-span-2"}>
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.namespace} onChange={(e) => set({ namespace: e.target.value })} />}
         </Field>
         <Field label={t("clusters.form.ca")} hint={t("clusters.form.ca.hint")} error={fe("ca")} optional className="col-span-2">

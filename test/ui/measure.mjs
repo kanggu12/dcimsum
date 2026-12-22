@@ -52,6 +52,8 @@
 //             middles both miss each other, a sign off the middle of the words beside it, or two
 //             fields or buttons beside each other whose tops do
 //   gap       panes over one another, or beside one another, with gaps of different sizes between them
+//   start     a row of words with no faces (a page's tabs, a choice of a few, a quiet button at the start
+//             of a sheet's foot) whose first word or sign begins off the edge of what is over it
 // It also returns facts compared across pictures afterwards: the height and side padding of
 // each kind of button and the size of the sign in it (sizes), and the boxes that scroll sideways (scrolls).
 //
@@ -1011,7 +1013,9 @@ export function measure() {
     if (real.length < 2) continue;
     const vals = real.map(([, v]) => v);
     const tight = real.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
-    if (Math.max(...vals) - Math.min(...vals) > 3) add("pad", path(p), `padding ${real.map(([k, v]) => k + " " + Math.round(v)).join(", ")} (${tight} set by ${short(by[tight] || p)})`, r.left, r.top);
+    // On a phone the sides of a pane are 16 px, for the room, and its top and foot the 20 they are elsewhere.
+    const phone = W < 640 ? real.map(([k, v]) => (k === "left" || k === "right" ? v + 4 : v)) : vals;
+    if (Math.max(...vals) - Math.min(...vals) > 3 && Math.max(...phone) - Math.min(...phone) > 3) add("pad", path(p), `padding ${real.map(([k, v]) => k + " " + Math.round(v)).join(", ")} (${tight} set by ${short(by[tight] || p)})`, r.left, r.top);
   }
   for (const parent of live) {
     if (dimmed(parent) || drawing(parent)) continue;
@@ -1182,6 +1186,29 @@ export function measure() {
     if (!next || Math.abs(a.r.height - next.r.height) > 6) continue;
     const off = Math.abs((a.r.top + a.r.bottom) / 2 - (next.r.top + next.r.bottom) / 2);
     if (off > 1 && off < 24 && Math.abs(a.r.top - next.r.top) > 1) add("level", path(a.e), `"${said(a.e) || a.e.getAttribute("aria-label") || short(a.e)}" and "${said(next.e) || next.e.getAttribute("aria-label") || short(next.e)}" stand ${off.toFixed(1)} px off one line`, next.r.left, next.r.top);
+  }
+
+  // ---- start: the first word or sign of a row that has no faces stands on the row's edge, as a button
+  // or a field with a frame has its frame there.
+  for (const row of live) {
+    const foot = row.matches("[data-foot]");
+    if (!(foot || row.matches("[role=radiogroup], main nav > div")) || dimmed(row) || !/flex/.test(cs(row).display)) continue;
+    const first = [...row.children].find((c) => shown(c));
+    if (!first || (foot && !first.matches(".btn-quiet"))) continue;
+    // Beside its name it has no edge to stand on: what is before it on the line has that.
+    const lead = row.previousElementSibling;
+    if (!foot && lead && shown(lead) && lead.getBoundingClientRect().bottom > row.getBoundingClientRect().top + 4) continue;
+    // One with a face, or a line at its side, is a box: its edge is what the eye takes.
+    const side = drawnSides(first).left;
+    if (side.face || side.line) continue;
+    // A choice of a few and a tab have a line under them only, which begins with their words.
+    if (!foot && !/^(a|button)$/i.test(first.tagName)) continue;
+    const edge = row.getBoundingClientRect().left + px(cs(row).paddingLeft);
+    const at = [...first.querySelectorAll("svg.lucide")].filter(shown).map((g) => g.getBoundingClientRect().left);
+    for (const l of lines) if (first.contains(l.host)) at.push(l.r.left);
+    if (!at.length) continue;
+    const off = Math.min(...at) - edge;
+    if (Math.abs(off) > 1) add("start", path(row), `"${said(first) || short(first)}" begins ${off.toFixed(1)} px ${off > 0 ? "in from" : "past"} the edge of its row`, Math.min(...at), row.getBoundingClientRect().top);
   }
 
   // ---- gap: the gaps between panes in one stack or one row

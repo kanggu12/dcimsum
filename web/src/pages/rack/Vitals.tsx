@@ -26,7 +26,8 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
       <Row label={t("rack.vital.units")} value={t("rack.units", { used: rack.used_u, total: rack.height_u })}>
         <Parts
           fill
-          height={16}
+          // As high as the bars under it.
+          height={10}
           parts={[
             { key: "used", value: rack.used_u, label: t("rack.vital.used"), colour: "var(--room)" },
             { key: "free", value: free, label: t("rack.vital.free"), colour: "var(--track)" },
@@ -58,7 +59,7 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
       )}
       {sum.inlet != null && (
         <Row label={t("place.inlet")} tone={inkOf(toneOf(sum.inlet, heat))} value={`${numberText(locale, sum.inlet, 1)} °C`}>
-          <div className={plain ? "-mt-1 -mb-3" : "-mt-1 -mb-1"}>
+          <div className="-mt-1 -mb-1">
             <Warm value={sum.inlet} warmth={{ low: 15, ...heat }} text={(v) => `${v}°`} />
           </div>
         </Row>

@@ -595,12 +595,12 @@
     padding: 0 20px;
   }
   /* On a phone its parts may take two lines: the first is then as far from the edge as the words
-     are from the sides. */
+     are from the sides, which are 16 px there, as they are under it. */
   @media (max-width: 639px) {
     .pane-head {
       flex-wrap: wrap;
       row-gap: 4px;
-      padding-block: 15px 14px;
+      padding: 15px 16px 14px;
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -798,9 +798,21 @@
   .btn-sm.btn-icon {
     width: 26px;
   }
-  /* A quiet button whose word lines up with the words of the column it stands under. */
+  /* A quiet button whose word lines up with the words of the column it stands under: neither its
+     padding nor its line, which nobody sees, holds the word off. */
   .btn-flush {
     padding-inline: 0;
+    border-inline-width: 0;
+  }
+  /* The same for one that begins a row and keeps its face under the pointer: its padding and its line
+     reach past the edge, and its word or sign stands on it. So does the one a sheet's foot begins
+     with (Delete), which stood 13 px in from the fields over it. */
+  .btn-lead,
+  [data-foot] > .btn-quiet:first-child {
+    margin-left: -13px;
+  }
+  .btn-sm.btn-lead {
+    margin-left: -9px;
   }
   /* A button that shows only its icon on a phone: square there, as one that always does. */
   @media (max-width: 639px) {
@@ -846,6 +858,11 @@
     transition:
       border-color 160ms,
       box-shadow 220ms var(--glide);
+  }
+  /* The browser sets what is typed half a pixel lower than the words of a list or a button of the same
+     height, which came out as a whole one beside them in every row of filters. */
+  input.field {
+    padding-bottom: 1px;
   }
   /* A field with its unit inside it at the right ("m", "mm", "U"), so that a field with a unit
      is as wide as the field above it: written after the box, the unit made it 17 to 32 px short. */
@@ -1510,6 +1527,25 @@
     border-bottom: 1px solid var(--line-soft);
     white-space: nowrap;
   }
+  /* A table that is the pane, or a part of it from side to side, has its words as far from the
+     pane's edges as every other pane has its own. One beside a title in a section is let out by the
+     10 px of its cells instead (-mx-2.5), so that its words stand under the section's. */
+  .panel > .table,
+  .panel > * > .table,
+  .panel > section > * > .table {
+    --edge: 20px;
+  }
+  .table :is(th, td):first-child {
+    padding-left: var(--edge, 10px);
+  }
+  .table :is(th, td):last-child {
+    padding-right: var(--edge, 10px);
+  }
+  /* Numbers end where the words of the next column begin: with the room of two columns alone the two
+     read as one, beside gaps five times as wide. What stands in the middle of its column has it already. */
+  .table :is(th, td).num + :is(th, td):not(.num, .text-center) {
+    padding-left: 24px;
+  }
   .table tbody tr {
     transition: background 160ms;
   }
@@ -1522,11 +1558,27 @@
   /* On a phone the columns stand closer, so that a row's button is in sight without a swipe. The
      first and the last keep their distance from the edges, which the headings line up with. */
   @media (max-width: 639px) {
+    .panel > .table,
+    .panel > * > .table,
+    .panel > section > * > .table {
+      --edge: 16px;
+    }
     .table :is(th, td):not(:first-child) {
       padding-left: 5px;
     }
+    .table :is(th, td).num + :is(th, td):not(.num, .text-center) {
+      padding-left: 12px;
+    }
     .table :is(th, td):not(:last-child) {
       padding-right: 5px;
+    }
+    /* The first and the last are those of the columns that are there: one that a phone has no room for
+       left the column beside it 5 px from the edge of the pane. */
+    .table :is(th, td):nth-child(1 of :not(.hidden, .max-sm\:hidden)) {
+      padding-left: var(--edge, 10px);
+    }
+    .table :is(th, td):nth-last-child(1 of :not(.hidden, .max-sm\:hidden)) {
+      padding-right: var(--edge, 10px);
     }
   }
   /* A table that scrolls sideways fades at the side where there is more, and stops fading at the
@@ -1541,6 +1593,29 @@
       animation-timeline: scroll(self inline);
     }
   }
+  /* A table under the head of its pane, or under other words in it: it starts and ends where they do. */
+  .table-in {
+    --edge: 20px;
+  }
+  .table-in :is(th, td):first-child {
+    padding-left: var(--edge);
+  }
+  .table-in :is(th, td):last-child {
+    padding-right: var(--edge);
+  }
+  /* On a phone the first and the last are those of the columns that are there: one that a phone has no
+     room for left the column beside it 5 px from the edge of the pane. */
+  @media (max-width: 639px) {
+    .table-in {
+      --edge: 16px;
+    }
+    .table :is(th, td):nth-child(1 of :not(.hidden, .max-sm\:hidden)) {
+      padding-left: var(--edge, 10px);
+    }
+    .table :is(th, td):nth-last-child(1 of :not(.hidden, .max-sm\:hidden)) {
+      padding-right: var(--edge, 10px);
+    }
+  }
   /* The row an issue led to. */
   .table tbody tr.row-marked {
     background: var(--accent-soft);
@@ -1549,6 +1624,38 @@
   .table td.num,
   .table th.num {
     text-align: right;
+  }
+
+  /* A light and a word, or a tag, stand on the line of the words of the other cells: by the foot of
+     what comes first in them, a word after a line of a cable's color stood 1 px under the rest. */
+  .table td > .inline-flex {
+    vertical-align: top;
+  }
+  .table td .tag {
+    margin-block: -1px;
+  }
+  /* A row that ends in a button without an edge ends in its word, where the rows with one end in that
+     edge: its padding and its line, which nobody sees, reach past. Not on a phone, where its face
+     under a finger would come within 10 px of the edge of the pane. */
+  @media (min-width: 640px) {
+    .table td:last-child > .btn-quiet.btn-sm:last-child,
+    .table td:last-child > span > .btn-quiet.btn-sm:last-child {
+      margin-right: -9px;
+    }
+    .table td:last-child > .btn-quiet.btn-sm.btn-icon:last-child {
+      margin-right: -6px;
+    }
+  }
+
+  /* Names and their values: what stands in a line of them, a tag or a small button, is taller than
+     the line and does not push the lines apart. */
+  dl .tag {
+    margin-block: -1px;
+  }
+  @media not (pointer: coarse) {
+    dl .btn-sm {
+      margin-block: -3px;
+    }
   }
 
   /* Devices beside each other: their names stay at the top, what a line is about at the left, and
@@ -1598,7 +1705,10 @@
   /* The name of a group, and under it that of a table of parts. */
   .compare :is(.compare-group, .compare-table) span {
     position: sticky;
-    left: 10px;
+    left: 20px;
+  }
+  .compare tbody th {
+    padding-left: 20px;
   }
   .compare .compare-group th {
     padding-top: 15px;
@@ -1608,6 +1718,9 @@
   .compare .compare-table th {
     color: var(--ink);
     font-weight: 500;
+  }
+  .compare .tag {
+    margin-block: -1px;
   }
   /* On a phone the name of a line stands over its values: beside them it left room for one device,
      and two are what is compared there. */
@@ -1640,9 +1753,16 @@
       color: var(--ink-3);
       font-size: 12px;
     }
-    .compare tbody th > span {
+    .compare tbody th {
+      padding-left: 16px;
+    }
+    .compare tbody th > span,
+    .compare :is(.compare-group, .compare-table) span {
       position: sticky;
-      left: 10px;
+      left: 16px;
+    }
+    .compare :is(thead th, td) {
+      padding-inline: 16px 4px;
     }
     .compare td {
       padding-top: 0;

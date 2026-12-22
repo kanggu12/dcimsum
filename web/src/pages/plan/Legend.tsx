@@ -109,7 +109,8 @@ export function Legend({
             )}
           </>
         )}
-        <div className="-mx-2 -mb-1.5">{layers}</div>
+        {/* Its sign and its words under the swatches and their words. */}
+        <div className="-mb-1.5 -ml-3">{layers}</div>
       </div>
     );
   return (
@@ -139,7 +140,8 @@ export function Legend({
             ))}
         </>
       )}
-      {layers}
+      {/* A button without edges: its words end where the legend does, or begin where its lines do. */}
+      <div className="-mx-3">{layers}</div>
     </div>
   );
 }

@@ -30,11 +30,13 @@ export function PhotoRows({ children, className = "", tall = false }: { children
 const shape = (wide: number): React.CSSProperties => ({ flexGrow: wide, flexBasis: `calc(var(--row) * ${wide.toFixed(3)})` });
 const shapeOf = (p: S["Photo"]) => Math.min(2, Math.max(0.7, p.w_px / p.h_px));
 
-// place is where it was taken as far as the page does not say so itself. What is known of a photo
-// moves up to the first line: without a caption that is its place, or the day.
+// place is where it was taken as far as the page does not say so itself. A photo without a caption is
+// called by what it is of, so that when it was taken stands on the second line of every one: moved up
+// to the first, it was a line higher than in the photos beside it.
 export function PhotoTile({ photo: p, place, onOpen }: { photo: S["Photo"]; place: string; onOpen: () => void }) {
   const ctx = useT();
-  const [first, ...rest] = [p.caption, place, ago(ctx, p.created_at)].filter(Boolean);
+  const first = p.caption || place || titleOf(p);
+  const rest = [p.caption && place, ago(ctx, p.created_at)].filter(Boolean);
   return (
     <li className="min-w-0 max-w-full" style={shape(shapeOf(p))}>
       <button type="button" className="group block w-full rounded-xs text-left" onClick={onOpen} title={p.caption || undefined} aria-label={ctx.t("photos.open", { name: titleOf(p) })} data-photo={p.id}>

@@ -109,7 +109,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
               <div className="pane-head">
                 <h2>{t("work.notes")}</h2>
               </div>
-              <p className="px-5 pb-4 whitespace-pre-wrap text-ink-2">{w.notes}</p>
+              <p className="px-4 pb-4 max-sm:pb-[15px] whitespace-pre-wrap text-ink-2 sm:px-5">{w.notes}</p>
             </section>
           )}
           <Steps order={w} operator={operator} onEdit={(s) => setStepping(s)} onAdd={() => setStepping("new")} />
@@ -120,7 +120,8 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
         {/* On the page's ground, as the rack page draws its racks: a drawing is not put in a box. */}
         {drawn && (
           <section className="min-w-0 self-start" aria-labelledby="work-plan">
-            <h2 id="work-plan" className="mb-3">
+            {/* Its name on the line of the name of the pane beside it. */}
+            <h2 id="work-plan" className="mb-3 lg:pt-4">
               {t("work.preview.title")}
             </h2>
             <Preview steps={steps} />
@@ -234,7 +235,7 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
         )}
       </div>
       {steps.length === 0 ? (
-        <p className="px-5 pb-5 text-ink-2">{t("work.through.empty")}</p>
+        <p className="px-4 pb-4 text-ink-2 sm:px-5">{t("work.through.empty")}</p>
       ) : (
         // A table, as the lists are: its rows run to the pane's edges, each with its line under it.
         <table className="table border-t border-line-soft">
@@ -257,15 +258,15 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
               <tr key={s.id}>
                 {/* The number, the step and its buttons all start at the top: a step may take
                     several lines, and its number stands beside its first. */}
-                <td className={`mono w-12 py-2.5 !pl-5 align-top ${s.done_at ? "text-ink-3" : ""}`}>{s.seq}</td>
+                <td className={`mono w-12 py-2.5 align-top ${s.done_at ? "text-ink-3" : ""}`}>{s.seq}</td>
                 {/* A step with no buttons takes their cell too: on a phone its words wrapped early
                     beside an empty column. A long name or place breaks rather than push the table
                     past the pane's edge. */}
-                <td colSpan={buttons ? 1 : 2} className={`py-2.5 align-top !whitespace-normal [overflow-wrap:anywhere] ${buttons ? "" : "!pr-5"}`}>
+                <td colSpan={buttons ? 1 : 2} className={`py-2.5 align-top !whitespace-normal [overflow-wrap:anywhere]`}>
                   <StepBody step={s} noRack={noRack} />
                 </td>
                 {buttons && (
-                  <td className="w-[1%] py-1.5 !pr-5 align-top">
+                  <td className="w-[1%] pt-[7px] pb-1.5 align-top">
                     {/* At least 10 px between the two buttons' edges, as between any two lines side by side. */}
                     <span className="flex items-center justify-end gap-2.5">
                       {mark && (

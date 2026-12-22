@@ -120,7 +120,7 @@ export function ScanForm({ scan, ready, running, primary, prefill }: { scan: S["
   };
   const left = err ? stray() : [];
   return (
-    <form onSubmit={submit} className="border-b border-line px-4 pt-3 pb-4">
+    <form onSubmit={submit} className="border-b border-line px-4 pt-4 pb-4 sm:px-5">
       <div
         // On a phone the port stands beside the servers it is the port of, and the others take a
         // row each; on a tablet the addresses have a row of their own.
@@ -162,7 +162,7 @@ export function ScanForm({ scan, ready, running, primary, prefill }: { scan: S["
         {/* The networks on record, beside the field they fill: under it where it has a row of its
             own, and under the whole row where it does not. */}
         {near.length > 0 && !running && (
-          <div className="col-span-full flex flex-wrap items-center gap-2 xl:order-last">
+          <div className="col-span-full flex flex-wrap items-center gap-2.5 xl:order-last">
             <span className="mr-1 text-ink-3 max-sm:w-full">{t("find.networks")}</span>
             {near.map((p) => (
               <button key={p.id} type="button" className="btn btn-sm" aria-pressed={f.targets.trim() === p.cidr} onClick={() => set("targets", p.cidr)}>

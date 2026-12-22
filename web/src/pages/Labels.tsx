@@ -332,7 +332,7 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
           <table className="table">
             <thead>
               <tr>
-                <th className="w-[36px] !pr-0">
+                <th className="w-[1%] !pr-2.5">
                   <input
                     type="checkbox"
                     className="check"
@@ -358,10 +358,10 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
               </tr>
             </thead>
             <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-              {!rows && <SkeletonRows rows={8} cols={tab === "cable" ? ["!pr-0", "", "", "hidden sm:table-cell"] : ["!pr-0", "", ""]} />}
+              {!rows && <SkeletonRows rows={8} cols={tab === "cable" ? ["!pr-2.5", "", "", "hidden sm:table-cell"] : ["!pr-2.5", "", ""]} />}
               {rows?.map((r) => (
                 <tr key={r.id} aria-selected={picked.has(r.id)} onClick={() => flip(r.id)} className="cursor-default">
-                  <td className="!pr-0" onClick={(e) => e.stopPropagation()}>
+                  <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
                     <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => flip(r.id)} aria-label={r.name} />
                   </td>
                   <td className={tab === "rack" ? "mono font-medium" : tab === "cable" ? "mono" : "font-medium"}>{r.name}</td>

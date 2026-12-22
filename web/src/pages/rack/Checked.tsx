@@ -163,10 +163,19 @@ export function CheckFact({ rack }: { rack: number }) {
 // or never. One whose check is due says so with the warning's light and its word. A check there is
 // is a link to it, whose page says who did it and when: a hover was the only way to read that, which
 // a phone has not.
-export function LastChecked({ c }: { c?: S["RackChecked"] }) {
+// slot keeps the place of the light where there is none, in a list some of whose racks have one, so
+// that the words of all stand in one column.
+export function LastChecked({ c, slot }: { c?: S["RackChecked"]; slot?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
-  if (!c) return <span className="text-ink-3">-</span>;
+  // As high as the light too: the line of words takes its height from the first thing in it.
+  const place = slot ? <span className="h-2 w-2 flex-none" aria-hidden="true" /> : null;
+  if (!c)
+    return (
+      <span className="inline-flex items-center gap-2 text-ink-3">
+        {place}-
+      </span>
+    );
   // In a row that opens the rack, the link opens the check alone.
   const link = (id: number, body: ReactNode, title?: string) => (
     <Link to={`/checks/${id}`} className="inline-flex items-center gap-2 whitespace-nowrap hover:underline" title={title} onClick={(e) => e.stopPropagation()}>
@@ -189,7 +198,10 @@ export function LastChecked({ c }: { c?: S["RackChecked"] }) {
       {when}
     </>
   ) : (
-    when
+    <>
+      {place}
+      {when}
+    </>
   );
   if (c.check_id) return link(c.check_id, body, title);
   return <span className={`inline-flex items-center gap-2 whitespace-nowrap ${c.ended_at || c.overdue ? "" : "text-ink-3"}`}>{body}</span>;

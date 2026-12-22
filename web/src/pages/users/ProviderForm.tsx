@@ -115,10 +115,11 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
             <Field label={t("idp.field.issuer")} error={fe("issuer")} className="col-span-2">
               {mono("issuer", "https://sso.example.com/realms/main")}
             </Field>
-            <Field label={t("idp.field.client_id")} error={fe("client_id")}>
+            {/* Each on a row of its own on a phone: a label on two lines pushed its field down beside the other. */}
+            <Field label={t("idp.field.client_id")} error={fe("client_id")} className="max-sm:col-span-2">
               {mono("client_id", "dcimsum")}
             </Field>
-            <Field label={t("idp.field.client_secret")} error={fe("secret")} optional={!provider}>
+            <Field label={t("idp.field.client_secret")} error={fe("secret")} optional={!provider} className="max-sm:col-span-2">
               {(id) => (
                 <SecretField
                   id={id}
@@ -148,10 +149,10 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
                 />
               )}
             </Field>
-            <Field label={t("idp.field.bind_dn")} error={fe("bind_dn")} optional={!ad}>
+            <Field label={t("idp.field.bind_dn")} error={fe("bind_dn")} optional={!ad} className="col-span-2">
               {mono("bind_dn", ad ? "dcimsum@ad.example.com" : "cn=dcimsum,dc=example,dc=com")}
             </Field>
-            <Field label={t("idp.field.password")} error={fe("secret")}>
+            <Field label={t("idp.field.password")} error={fe("secret")} className="col-span-2">
               {(id) => (
                 <SecretField
                   id={id}
@@ -333,7 +334,7 @@ function LookUp({ provider, dirty }: { provider: S["IdentityProvider"]; dirty: b
             </p>
           )}
           {r?.found && (
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5" aria-live="polite">
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5" aria-live="polite">
               <dt className="text-ink-3">{t("idp.found.name")}</dt>
               <dd>
                 {r.found.display_name} <span className="mono text-ink-3">{r.found.username}</span>

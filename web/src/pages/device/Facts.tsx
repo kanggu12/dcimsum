@@ -268,6 +268,8 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
   const same = (k: string) => k !== fact.identity && !!fact.identity && given.length > 1 && given.every((r) => r[k] === r[fact.identity!]);
   const filled = columns.filter((c) => c.key !== look.unfold && !same(c.key) && given.some((r) => r[c.key] !== null && r[c.key] !== undefined && r[c.key] !== ""));
   const shown: Shown[] = [];
+  // Where some rows have a light before their word, the words of the others keep its place.
+  const lit = new Set(filled.filter((c) => given.some((r) => toneOf(c.key, r[c.key]))).map((c) => c.key));
   const mounted: Extra = {
     key: "mounted", after: "size_bytes", label: (t) => t("factcol.mount"),
     cell: (r) => {
@@ -371,7 +373,7 @@ export function FactTable({ fact, value, volumes, missing, first, bare }: { fact
                           {t("look.none")}
                         </td>
                       ) : c.col ? (
-                        <Cell key={c.key} row={r} col={c.col} rowUnit={rowUnit} numeric={c.numeric} />
+                        <Cell key={c.key} row={r} col={c.col} rowUnit={rowUnit} numeric={c.numeric} lit={lit.has(c.key)} />
                       ) : (
                         <td key={c.key} className={c.numeric ? "num" : ""}>{c.extra!.cell(r) ?? <span className="text-ink-3">-</span>}</td>
                       ),
@@ -469,17 +471,18 @@ function VolumeRow({ v, shown }: { v: Volume; shown: Shown[] }) {
   );
 }
 
-function Cell({ row, col, rowUnit, numeric }: { row: Row; col: S["CatalogColumn"]; rowUnit: boolean; numeric: boolean }) {
+function Cell({ row, col, rowUnit, numeric, lit }: { row: Row; col: S["CatalogColumn"]; rowUnit: boolean; numeric: boolean; lit?: boolean }) {
   const ctx = useT();
   const { t, locale } = ctx;
   const v = row[col.key];
   const text = isTime(v) ? formatTime(ctx, v, "long") : cellText(row, col, rowUnit, locale, t);
   // Long text (a message, a command line) wraps instead of making the table a mile wide.
   const long = typeof v === "string" && v.length > 60;
+  const tone = toneOf(col.key, v);
   return (
     <td className={`${numeric ? "num tabular-nums" : ""} ${long ? "min-w-[280px] !whitespace-normal py-1.5" : ""}`}>
-      <Toned tone={toneOf(col.key, v)}>
-        <span className={isData(v) || (Array.isArray(v) && v.every(isData)) ? "mono" : ""}>{text || <span className="text-ink-3">-</span>}</span>
+      <Toned tone={tone}>
+        <span className={`${isData(v) || (Array.isArray(v) && v.every(isData)) ? "mono" : ""} ${lit && !tone ? "pl-3.5" : ""}`}>{text || <span className="text-ink-3">-</span>}</span>
       </Toned>
     </td>
   );

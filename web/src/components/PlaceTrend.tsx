@@ -227,7 +227,7 @@ export function TrendPanel({ rack, budget, className = "" }: { rack: number; bud
   const rows = heat?.devices.length ?? 0;
   return (
     <section ref={box} id="trend" className={`panel scroll-mt-16 ${className}`}>
-      <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:pt-[13px] sm:pb-2.5">
+      <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:py-3">
         <span className="flex flex-wrap items-baseline gap-x-5">
           <h2>{t("place.title")}</h2>
           {top > 0 && <span className="text-ink-3">{t("place.top", { kw: kwText(locale, top) })}</span>}
@@ -236,7 +236,7 @@ export function TrendPanel({ rack, budget, className = "" }: { rack: number; bud
           <TimeBar ranged={ranged} compare />
         </div>
       </div>
-      <div className="px-5 pt-1 pb-5">
+      <div className="px-4 pt-1 pb-5 sm:px-5">
         <PlaceTrend place={{ rack }} ranged={ranged} budget={budget} height={rows > 1 ? besideOf(rows) : undefined} beside={heat && rows > 1 ? (p) => <DevicesHeat rack={rack} ranged={ranged} heat={heat} {...p} /> : undefined} />
       </div>
     </section>

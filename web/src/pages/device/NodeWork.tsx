@@ -95,7 +95,8 @@ export function NodeWork() {
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span>{t("ops.taken_out", { nodes: ours.map((n) => `${n.cluster} ${n.node}`).join(", ") })}</span>
             {can && (
-              <button className="btn btn-sm" disabled={busy} onClick={putBack}>
+              // On the line of the words, and not under the title's by what it is taller than they are.
+              <button className="btn btn-sm not-pointer-coarse:-my-[3px]" disabled={busy} onClick={putBack}>
                 {t("ops.put_back.button")}
               </button>
             )}

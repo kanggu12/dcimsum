@@ -40,7 +40,7 @@ export function Outlets() {
           </button>
         )}
       </div>
-      <div className="border-t border-line px-4 py-3 sm:px-5">
+      <div className="border-t border-line px-4 py-4 sm:px-5">
         {q.error && !load ? (
           <ErrorNote error={q.error} retry={() => q.refetch()} />
         ) : !load ? (
@@ -53,7 +53,7 @@ export function Outlets() {
         )}
       </div>
       {load && load.outlets.length > 0 && <Plugged load={load} />}
-      {load && load.outlets.length === 0 && <p className="border-t border-line px-4 py-3 text-ink-3 sm:px-5">{t("pdu.none")}</p>}
+      {load && load.outlets.length === 0 && <p className="border-t border-line px-4 py-4 text-ink-3 sm:px-5">{t("pdu.none")}</p>}
       {/* From the outlet to the device's power supply, as the hand goes: the device is what is picked. */}
       {cable && <CableForm from={{ b: { device_id: d.id, device_name: d.name, port: cable.port }, kind: "power" }} onClose={() => setCable(null)} />}
       {move && <MoveDialog pdu={{ id: d.id, name: d.name, circuit: move.circuit }} onClose={() => setMove(null)} />}
@@ -91,7 +91,7 @@ function Load({ load, onAdd, onMove }: { load: S["PDULoad"]; onAdd?: (port: stri
   };
   return (
     <>
-      <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+      <dl className="grid grid-cols-[136px_minmax(0,1fr)] items-baseline gap-x-4 gap-y-2.5">
         <dt className="text-ink-3">{t("pdu.rated")}</dt>
         <dd>
           {load.rated_w ? (
@@ -145,9 +145,10 @@ function Strip({ load, count, onAdd }: { load: S["PDULoad"]; count: number; onAd
   const most = Math.min(200, Math.max(count, ...at.keys()));
   return (
     <>
-    {/* Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows. The cells
-        share their lines: each draws its right and foot, the list its left and top. */}
-    <ul className="mt-4 grid max-w-[620px] grid-cols-8 border-t border-l border-line-2 sm:grid-cols-12" aria-label={t("pdu.title")}>
+    {/* Eight or twelve to a row: PDUs have 8, 16, 24 or 48, which then fill their rows from side to
+        side of the pane. The cells share their lines: each draws its right and foot, the list its
+        left and top. */}
+    <ul className={`mt-4 mb-1 grid grid-cols-8 border-t border-l border-line-2 ${most % 8 === 0 && most % 12 ? "" : "sm:grid-cols-12"}`} aria-label={t("pdu.title")}>
       {Array.from({ length: most }, (_, i) => {
         const o = at.get(i + 1);
         const off = o?.state === "off";
@@ -197,8 +198,7 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
   const switches = load.switchable && me.can_power;
   return (
     <div className="max-h-[450px] overflow-auto border-t border-line">
-      {/* Its ends stand where the rest of the panel does. */}
-      <table className="table [&_tr>:first-child]:pl-4! [&_tr>:last-child]:pr-4! sm:[&_tr>:first-child]:pl-5! sm:[&_tr>:last-child]:pr-5!">
+      <table className="table">
         <thead>
           <tr>
             {/* The switches lead, as a choice in a list does: the table is wider than its pane on

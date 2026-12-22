@@ -49,12 +49,12 @@ export function ViewRow({ page, me }: { page: ViewPage; me: S["Me"] }) {
   const all = !filters;
   // Two of one name are told apart by who shares them.
   const twice = (v: View) => views!.some((x) => x !== v && x.name.toLowerCase() === v.name.toLowerCase());
-  const mark = (on: boolean) => `relative flex h-9 min-w-0 items-center gap-1.5 px-0.5 whitespace-nowrap transition-colors duration-150 ${on ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"}`;
+  const mark = (on: boolean) => `relative flex h-9 min-w-0 items-center gap-1.5 whitespace-nowrap transition-colors duration-150 ${on ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"}`;
   return (
     // It breaks where the names do not fit: there is no telling how many there will be, and one that
     // is out of sight is not used.
-    <nav aria-label={t("views.title")} className="mb-3">
-      <div className="flex min-h-[37px] flex-wrap items-center gap-x-3 border-b border-line sm:gap-x-5">
+    <nav aria-label={t("views.title")} className="mb-4">
+      <div className="flex min-h-[37px] flex-wrap items-center gap-x-4 border-b border-line sm:gap-x-6">
         {views && (
           <Link to={`/${page}`} aria-current={all ? "true" : undefined} className={mark(all)}>
             {t("views.all")}

@@ -424,10 +424,10 @@ export function Devices({ me }: { me: S["Me"] }) {
           combos the filters were 170 px of the first screen, over the list. Wider, the search
           has a row and the filters the next, in columns of one width, and a wide window has
           all in one row: left to break where they would, one filter had a row to itself. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         {/* With a cluster there are seven filters: they and the search are 1210 px together, a line
             at 1280 with a scroll bar, and the search is as wide as what it says it searches. */}
-        <div className="relative min-w-0 flex-1 xl:flex-[2_1_232px]">
+        <div className="relative min-w-0 flex-1 xl:flex-[2_1_216px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           {/* The placeholder names what is searched; the icon says it is a search. With the
               verb it did not fit beside the filters button on a phone. */}
@@ -446,7 +446,7 @@ export function Devices({ me }: { me: S["Me"] }) {
         )}
         {/* One row from 1024 px, in shares of it: a chosen "other filter" takes a larger share, so
             that "Warranty ends in Feb 2027" is read whole and the others are not cut. */}
-        <div className="hidden basis-full gap-2 sm:grid sm:grid-cols-3 lg:flex xl:contents">
+        <div className="hidden basis-full gap-2.5 sm:grid sm:grid-cols-3 lg:flex xl:contents">
           {filterBy.map((f) => (
             <div key={f.key} className={`min-w-0 ${f.key === "show" && show ? "lg:flex-[1.5_1_0%]" : "lg:flex-[1_1_0%]"} ${f.width}`}>
               {f.combo()}
@@ -494,7 +494,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th className="w-[36px] !pr-0">
+                  <th className="w-[1%] !pr-2.5">
                     <input
                       type="checkbox"
                       className="check"
@@ -567,14 +567,14 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-0", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden lg:table-cell"] : []), "hidden 2xl:table-cell", "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden lg:table-cell"] : []), "hidden 2xl:table-cell", "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
                   const seen = lastSeen(d);
                   return (
                     <tr key={d.id} aria-selected={selected.has(d.id)} onClick={() => setPeek(d)} className="cursor-default">
-                      <td className="!pr-0" onClick={(e) => e.stopPropagation()}>
+                      <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={selected.has(d.id)} onChange={() => toggle(d.id)} aria-label={t("devices.select", { name: d.name })} />
                       </td>
                       <td className="max-md:py-2">
@@ -605,7 +605,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       <td className="hidden md:table-cell">
-                        <Wrong d={d} first={issue} className="max-w-[180px] 2xl:max-w-[260px]" />
+                        <Wrong d={d} first={issue} className="max-w-[150px] min-[1440px]:max-w-[180px] 2xl:max-w-[200px]" />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
@@ -652,7 +652,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed
                             to draw. */}
                         {(d.observed.power_state === "on" || d.observed.power_state === "off") && !d.observed.power_stale ? (
-                          <PowerMark state={d.observed.power_state} />
+                          <span className="flex h-5 items-center justify-center">
+                            <PowerMark state={d.observed.power_state} />
+                          </span>
                         ) : (
                           <span className="text-ink-3" title={t("power.unknown")}>
                             -
@@ -669,7 +671,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         ) : seen.failed ? (
                           // The reason in words beside it, smaller: a list of failures that
                           // all say "Failed" sends someone into each to learn which is which.
-                          <span className="text-bad">
+                          <span className="block max-w-[110px] truncate text-bad" title={seen.error ? `${t("devices.failed")}: ${errorText(seen.error)}` : undefined}>
                             {t("devices.failed")}
                             {seen.error && <span className="text-[12px]">: {errorText(seen.error)}</span>}
                           </span>
@@ -712,7 +714,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
             </div>
           )}
@@ -726,9 +728,9 @@ export function Devices({ me }: { me: S["Me"] }) {
           two columns, a last one alone taking both. */}
       {selected.size > 0 && (
         <FootBar>
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2.5 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: selected.size })}</span>
-            <div className="order-2 grid w-full grid-cols-2 gap-2 sm:flex sm:items-center lg:order-1 lg:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
+            <div className="order-2 grid w-full grid-cols-2 gap-2.5 sm:flex sm:items-center lg:order-1 lg:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
               {operator && (
                 <>
                   <button className="btn" disabled={collect.isPending} onClick={() => collect.mutate([...selected])}>
@@ -824,9 +826,11 @@ function Share({ v, at, title, className, hue = "load" }: { v: number | null | u
       {v == null ? (
         <span className="text-ink-3">-</span>
       ) : (
-        <span className="inline-flex w-[52px] flex-col items-stretch gap-[3px] align-middle">
-          <span className={`leading-4 ${loud(at)}`}>{Math.round(v)}%</span>
-          <span data-drawing aria-hidden="true" className="track block h-[3px]">
+        // The number on the line of the rest of the row, and the bar between it and the row's foot:
+        // the two set in the middle together, the number stood 3 px over all others.
+        <span className="relative inline-block w-[52px]">
+          <span className={loud(at)}>{Math.round(v)}%</span>
+          <span data-drawing aria-hidden="true" className="track absolute inset-x-0 top-[21px] block h-[3px]">
             <span className="block h-full" style={{ width: `${Math.max(0, Math.min(100, v))}%`, background: colour }} />
           </span>
         </span>

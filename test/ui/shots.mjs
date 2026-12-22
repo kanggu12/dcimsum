@@ -31,10 +31,16 @@ const ALLOW = [
   // The tile of the servers has no button: its heading stands on the line of the headings beside it,
   // which are in the middle of theirs.
   { check: "pad", shot: /^settings-servers/, what: /section\.panel.*padding top 27/ },
+  // The button of the photos is in the middle of the pane's head, as in every head, and the head has a
+  // line under it: the photos stand as far from that line as from the foot.
+  { check: "pad", shot: /^(photos|rack)-/, what: /section\.panel\.mt-4.*padding top 13, bottom 20.*\(top set by button/ },
   // The dock of the consoles stands over the foot of the window, and the page scrolls on above it: what
   // is cut by its edge is read by scrolling, as at the foot of any window.
   { check: "layer", shot: /^console-/, what: /section\.dock/ },
   { check: "covered", shot: /^console-/, what: /section\.dock|dock-tab/ },
+  // On a phone the button to change a cable stands under the port that is seen, a line lower than the
+  // sign beside it, which stands on the line of the port on record. Neither has an edge.
+  { check: "level", shot: /-360-/, what: /btn-quiet\.btn-icon.*(Edit cable|케이블 편집)/ },
   // The tabs of the consoles go on to the side when there are more than fit, as a browser's do.
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
   // The tab that is on is open to its console: the line between the two is not drawn under it.
@@ -96,10 +102,12 @@ async function selftest() {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     await page.evaluate(() => document.fonts.ready);
     // The theme is set after the page loaded, so buttons and fields ease into its colours (150
-    // ms): measured at once, they still had the other theme's.
+    // ms): measured at once, they still had the other theme's. On a busy machine that takes longer than
+    // it should, so the end of it is waited for.
     await page.waitForTimeout(400);
+    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-dl": "level", "d-level-figures": "level", "d-level-fields": "level", "d-gap": "gap" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-dl": "level", "d-level-figures": "level", "d-level-fields": "level", "d-gap": "gap", "d-start": "start" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];

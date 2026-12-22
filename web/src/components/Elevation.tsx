@@ -469,7 +469,7 @@ export function Elevation({
             >
               {/* A measure fills it from the foot up. */}
               {value?.measure && value.share != null && <Wash share={value.share} colour={value.colour} up />}
-              <span className={`dot ${condition(d).light} relative flex-none ${compact ? "!h-[6px] !w-[6px]" : ""}`} />
+              <span className={`dot ${condition(d).light} relative flex-none ${compact ? "!m-0 !h-[6px] !w-[6px]" : ""}`} />
               {/* Its name reads up it, as the label on a cable does. */}
               {name && <span className="mono relative max-h-[60%] flex-none truncate text-[11px] leading-[14px] [writing-mode:vertical-rl] rotate-180">{d.name}</span>}
               {d.kind === "pdu" && <Outlets n={d.pdu_outlets} w={compact ? 4 : 7} still={d.status !== "active"} />}
@@ -590,6 +590,8 @@ export function Elevation({
             const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 + APART : behind ? NAME - 60 : NAME)));
             const front = field >= 48 && r.h >= 13 ? field : 0;
             const metered = !!value?.measure && value.share != null && !bad;
+            // Of a machine that is off the view of the power says what the mark of its power says beside it.
+            const twice = !!value?.measure && d.observed.power_state === "off" && !d.observed.power_stale && value.text === t("power.off");
             // The words stand in the middle of the plate, however many units it has: at the top of a tall one
             // they hung over an empty half, and beside its front nothing was on one line.
             const two = tall && !compact && !behind && (thin || (!!value?.text && !aside));
@@ -652,7 +654,7 @@ export function Elevation({
                 )}
                 {metered && (front > 0 ? (
                   // On the line of the name, which is in the middle of a plate of one unit.
-                  <span className="absolute" style={{ right: end, width: front, top: tall ? Math.round(nameTop + 1.5) : Math.round((r.h - 13) / 2) }}>
+                  <span className="absolute" style={{ right: end, width: front, top: tall ? Math.round(nameTop + 3) : Math.round((r.h - 13) / 2) }}>
                     <Meter share={value.share!} colour={value.colour ?? "var(--data)"} />
                   </span>
                 ) : (
@@ -670,7 +672,7 @@ export function Elevation({
                           {wide && !alone && <KindIcon kind={d.kind} size={snug ? 12 : 14} className="text-ink-3" />}
                         </span>
                       )}
-                      {slim && !behind && <span className={`dot ${condition(d).light} !h-[6px] !w-[6px]`} />}
+                      {slim && !behind && <span className={`dot ${condition(d).light} !m-0 !h-[6px] !w-[6px]`} />}
                       {/* Seen from behind there is no light, but the name keeps the light's place: it
                           stood against the dashed edge, 14 px left of the names on the front. */}
                       {slim && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
@@ -684,7 +686,7 @@ export function Elevation({
                         // With a front beside it, as wide on every plate, so that the fronts line up.
                         <span className={`flex flex-none items-center justify-end gap-2 ${snug ? "h-[13px]" : "h-4"}`} style={{ width: front ? end - 18 : undefined }}>
                           {/* A measure stands at the right, so that a rack reads as a column of them. */}
-                          {aside && <span className={`text-right ${snug ? "text-[11px]" : "text-xs"} ${line} whitespace-nowrap tabular-nums ${roomy && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value, metered && !front)}`}>{value!.text}</span>}
+                          {aside && <span className={`text-right ${snug ? "text-[11px]" : "text-xs"} ${line} whitespace-nowrap tabular-nums ${roomy && p.w > 0.9 ? "w-[62px]" : ""} ${toneOf(value, metered && !front)}`}>{twice && !alone ? "" : value!.text}</span>}
                           {!alone && (
                             <>
                               <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />
@@ -704,7 +706,7 @@ export function Elevation({
                             <Light d={d} />
                           </span>
                         ) : (
-                          <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value, metered && !front)}`}>{value?.text}</span>
+                          <span className={`min-w-0 flex-1 truncate ${low ? "text-[11px] leading-[13px]" : "text-xs leading-4"} ${toneOf(value, metered && !front)}`}>{twice && !slip ? "" : value?.text}</span>
                         )}
                         {thin && !(slip && value?.measure) && <PowerMark state={d.observed.power_state} stale={d.observed.power_stale} />}
                       </div>

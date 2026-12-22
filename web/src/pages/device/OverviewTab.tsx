@@ -131,9 +131,15 @@ export function OverviewTab() {
   const passive = isPassive(d);
   const seenOnly = d.kind === "pdu" || bare ? all.filter(([, v]) => v) : all;
 
-  // A few differences go into the column on the right, which is the shorter one by about as much.
+  // What it is and how it is collected, beside where it stands: the two are about as long as each
+  // other, and what is left over goes into the rows and the drawing of the rack. The rest goes from
+  // side to side under them, in as many columns as there is room for. Set into the two columns, it
+  // left one of them ending in 100 to 350 px of an empty pane. A PDU has its outlets first, as many
+  // as they are, and a patch panel its ports: theirs are columns of what there is.
   const two = useMatch("(min-width: 1024px)");
-  const beside = two && d.rack_id != null && d.kind !== "pdu" && drift.length > 0 && drift.length <= 3;
+  const columns = d.kind === "pdu" || passive;
+  const racked = d.rack_id != null;
+  const differences = !passive && drift.length > 0;
 
   return (
     <>
@@ -148,10 +154,10 @@ export function OverviewTab() {
             what a check at the rack found of it here. */}
         {passive && <CheckFinding device={d.id} alone />}
         {!passive && (
-          <section className={`panel ${drift.length || d.rack_id != null ? "" : "flex-1"}`}>
-            {/* Headings here sit 12 px down: their capitals then stand as far from the top as the
-                last row's words from the foot. */}
-            <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.compare")}</h2>
+          <section className={`panel flex flex-col ${columns ? "" : "grow"}`}>
+            <div className="pane-head">
+              <h2>{t("detail.compare")}</h2>
+            </div>
             {facts.error && !facts.data && (
               <div className="px-4 pb-3 sm:px-5">
                 <ErrorNote error={facts.error} retry={() => facts.refetch()} />
@@ -160,105 +166,107 @@ export function OverviewTab() {
             <CheckFinding device={d.id} />
             {/* Why the seen side is empty, and what to do about it. */}
             {emptyWhy(d) && (
-              <div className="border-t border-line px-4 py-3 sm:px-5">
+              <div className="border-t border-line px-4 py-4 sm:px-5">
                 <CollectState source="any" runs={runs.data?.items} compact />
               </div>
             )}
             {/* On a phone each name goes on a line of its own above its two values, so that the
-                values keep the width an address needs. */}
-            <table className="w-full table-fixed border-t border-line">
-              <thead>
-                <tr className="text-left text-ink-2">
-                  <th className="hidden w-[24%] py-2 pr-3 pl-5 font-[550] sm:table-cell" />
-                  <th className="py-2 pr-3 pl-4 font-[550] sm:pl-0">{t("detail.recorded")}</th>
-                  <th className="py-2 pr-4 font-[550] sm:pr-5">{t("detail.seen")}</th>
+                values keep the width an address needs. Each row is a grid: the words of its cells
+                stand on one line however many lines one of them has, and in the middle of a row
+                that grew to end where the column beside it does. */}
+            <table role="table" className="flex grow flex-col">
+              <thead role="rowgroup">
+                <tr role="row" className={`${recordRow} text-left text-ink-2`}>
+                  <th role="columnheader" className="max-sm:hidden" />
+                  <th role="columnheader" className="font-[550]">{t("detail.recorded")}</th>
+                  <th role="columnheader" className="font-[550]">{t("detail.seen")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup" className="flex grow flex-col">
                 {[
                   ...(bare ? rows.filter((r) => r.rec || r.seen || ["manufacturer", "model", "serial"].includes(r.key)) : rows),
                   ...seenOnly.map(([label, v]) => ({ key: label, label, rec: null, seen: v || null, drift: undefined, mono: false })),
-                ].map((r) => {
-                  const bg = r.drift ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : "";
-                  return (
-                    <Fragment key={r.key}>
-                      <tr className={`border-t border-line sm:hidden ${bg}`}>
-                        <td colSpan={2} className="px-4 pt-2 text-ink-3">
-                          {r.label}
-                        </td>
-                      </tr>
-                      <tr className={`align-top sm:border-t sm:border-line ${bg}`}>
-                        <td className="hidden py-2 pr-3 pl-5 text-ink-3 sm:table-cell">{r.label}</td>
-                        <td className={`pt-0.5 pr-3 pb-2 pl-4 break-words sm:pt-2 sm:pl-0 ${r.mono && r.rec ? "mono" : ""}`}>{r.rec || <Dash />}</td>
-                        <td className="pt-0.5 pr-4 pb-2 break-words sm:pt-2 sm:pr-5">
-                          {r.drift ? (
-                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                              <Copyable className={`text-warn ${r.mono || isData(r.drift.observed) ? "mono" : ""}`} text={r.drift.observed} />
-                              <span className="tag tag-warn">{t("detail.differs")}</span>
-                            </span>
-                          ) : r.seen ? (
-                            <span className={r.mono ? "mono" : ""}>{r.seen}</span>
-                          ) : (
-                            <Dash />
-                          )}
-                        </td>
-                      </tr>
-                    </Fragment>
-                  );
-                })}
+                ].map((r) => (
+                  <tr key={r.key} role="row" className={`${recordRow} ${r.drift ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}`}>
+                    <td role="cell" className="text-ink-3 max-sm:col-span-2 max-sm:!pb-0.5">
+                      {r.label}
+                    </td>
+                    <td role="cell" className={`min-w-0 break-words max-sm:!pt-1 ${r.mono && r.rec ? "mono" : ""}`}>
+                      {r.rec || <Dash />}
+                    </td>
+                    <td role="cell" className="min-w-0 break-words max-sm:!pt-1">
+                      {r.drift ? (
+                        <Copyable className={`flex-wrap text-warn ${r.mono || isData(r.drift.observed) ? "mono" : ""}`} text={r.drift.observed} extra={<span className="tag tag-warn ml-1 font-sans">{t("detail.differs")}</span>} />
+                      ) : r.seen ? (
+                        <span className={r.mono ? "mono" : ""}>{r.seen}</span>
+                      ) : (
+                        <Dash />
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </section>
         )}
-        {drift.length > 0 && !beside && <Differences items={drift} />}
-        {d.rack_id != null && d.kind !== "pdu" && !passive && <About wide />}
+        {differences && (columns || !two) && <Differences items={drift} />}
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        {/* In a rack: where it stands first, and the notes under the record, so that the two
-            columns come out about as long as each other. */}
-        <Seat />
-        {beside && <Differences items={drift} />}
-        {!passive && <Collection />}
-        {/* A PDU's outlets already make the left column the long one, and so do a panel's pairs. */}
-        {(d.rack_id == null || d.kind === "pdu" || passive) && <About />}
+        <Seat grows={!columns} />
+        {(columns || racked) && !passive && <Collection />}
+        {(columns || !racked) && <About />}
       </div>
     </div>
+    {differences && !columns && two && <Differences items={drift} wide />}
+    {!columns && (racked ? <About wide /> : <Collection wide />)}
     <PhotoPane album={album} className="mt-4" />
     </>
   );
 }
 
+// A row of the record beside what was seen: the names, and the two values in columns of one width.
+const recordRow = "grid grow content-center items-baseline gap-x-3 border-t border-line px-4 [&>*]:py-2 grid-cols-2 sm:grid-cols-[minmax(0,9fr)_minmax(0,16fr)_minmax(0,16fr)] sm:px-5";
+
+// Names and values of a panel: in one column, or in as many as fit where it goes from side to side.
+const pairs = (wide?: boolean) => `grid items-baseline grid-cols-[136px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 ${wide ? "md:grid-cols-[repeat(2,136px_minmax(0,1fr))] xl:grid-cols-[repeat(3,136px_minmax(0,1fr))]" : ""}`;
+
 // Differences lists every disagreement of the device, each with where to look at it.
-function Differences({ items }: { items: S["DriftItem"][] }) {
+// wide has the two values in columns of their own, as in the record over it.
+function Differences({ items, wide = false }: { items: S["DriftItem"][]; wide?: boolean }) {
   const { t } = useT();
   const { device: d } = useDevice();
+  // Links that are on no record have no first value: a column of none would hold the second far off.
+  const both = items.some((x) => x.recorded);
+  const columns = both ? "grid-cols-[minmax(0,9fr)_minmax(0,14fr)_minmax(0,14fr)_96px]" : "grid-cols-[minmax(0,9fr)_minmax(0,28fr)_96px]";
   return (
-    <section className={`panel ${d.rack_id == null ? "flex-1" : ""}`}>
-      <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
+    <section className={`panel ${wide ? "mt-4" : ""}`}>
+      <div className="pane-head gap-2.5">
         <span className="dot dot-warn" />
-        <h2 className="flex-1">{t("detail.differences", { n: items.length })}</h2>
+        <h2 className="min-w-0 flex-1">{t("detail.differences", { n: items.length })}</h2>
       </div>
       <ul>
         {items.map((x) => {
           const tab = x.kind === "identity" || x.kind === "hostname" ? "hardware" : "network";
           return (
             <li key={`${x.kind}-${x.field}`} className="border-t border-line">
-              <Link to={`/devices/${d.id}/${tab}`} className="grid gap-x-4 gap-y-0.5 px-4 py-2.5 hover:bg-[var(--hover)] sm:grid-cols-[minmax(0,1fr)_auto] sm:px-5">
-                <span className="min-w-0">
-                  <span className="font-medium">{driftWhat(t, x)}</span>
-                  {/* Each with its word, also where the two do not fit on one line. */}
-                  <span className="mt-0.5 flex flex-wrap gap-x-4 text-ink-2">
-                    {x.recorded && (
-                      <span className="min-w-0 break-words">
-                        {t("detail.recorded")} <span className="mono text-ink">{x.recorded}</span>
-                      </span>
-                    )}
-                    <span className="min-w-0 break-words">
-                      {t("detail.seen")} <span className="mono text-warn">{x.observed}</span>
+              <Link to={`/devices/${d.id}/${tab}`} className={`grid items-baseline gap-x-4 gap-y-0.5 px-4 py-3 hover:bg-[var(--hover)] sm:px-5 ${wide ? columns : "sm:grid-cols-[minmax(0,1fr)_auto]"}`}>
+                <span className="min-w-0 font-medium">{driftWhat(t, x)}</span>
+                {/* Each with its word, also where the two do not fit on one line. */}
+                <span className={wide ? "contents" : "flex min-w-0 flex-wrap gap-x-4 text-ink-2 sm:order-last sm:col-span-2"}>
+                  {(x.recorded || (wide && both)) && (
+                    <span className="min-w-0 break-words text-ink-2">
+                      {x.recorded && (
+                        <>
+                          {t("detail.recorded")} <span className="mono text-ink">{x.recorded}</span>
+                        </>
+                      )}
                     </span>
+                  )}
+                  <span className="min-w-0 break-words text-ink-2">
+                    {t("detail.seen")} <span className="mono text-warn">{x.observed}</span>
                   </span>
                 </span>
-                <Since at={x.since} className="text-ink-3" />
+                <Since at={x.since} className={`text-ink-3 ${wide ? "text-right" : ""}`} />
               </Link>
             </li>
           );
@@ -270,7 +278,8 @@ function Differences({ items }: { items: S["DriftItem"][] }) {
 
 // Collection is how collecting from the device goes: the last try of each way, how often, by
 // which path and credential, and the button to collect now.
-function Collection() {
+// wide lays it out in columns, under the record of a device that is in no rack.
+function Collection({ wide = false }: { wide?: boolean }) {
   const { t, locale } = useT();
   const { device: d, operator, collectOff, enableCollect } = useDevice();
   const errorText = useErrorText();
@@ -323,16 +332,16 @@ function Collection() {
   };
 
   return (
-    // The last of its column where the notes are in the other one: it ends with that.
-    <section className={`panel ${d.rack_id != null && d.kind !== "pdu" ? "flex-1" : ""}`}>
-      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.collection")}</h2>
+    // The last of its column beside a record that is longer: it ends with that.
+    <section className={`panel ${wide ? "mt-4" : d.rack_id != null && d.kind !== "pdu" ? "grow" : ""}`}>
+      <div className="pane-head">
+        <h2>{t("detail.collection")}</h2>
+      </div>
       {noWay(d) ? (
-        <p className="border-t border-line px-4 pt-3 pb-3 text-ink-2 sm:px-5">{t("detail.state.no_address_any")}</p>
+        <p className="border-t border-line px-4 py-4 text-ink-2 sm:px-5">{t("detail.state.no_address_any")}</p>
       ) : !d.collect_enabled ? (
-        // The button under the words, so that it is always what ends the pane: 16 px under it
-        // match the heading's capitals over the words. Without it the words end the pane, 12 px
-        // under them as over the heading.
-        <div className={`flex flex-wrap items-center gap-3 border-t border-line px-4 pt-3 sm:px-5 ${operator ? "pb-4" : "pb-3"}`}>
+        // The button under the words, so that it is always what ends the pane.
+        <div className={`flex flex-wrap items-center gap-3 border-t border-line px-4 pt-4 sm:px-5 ${operator ? "pb-5" : "pb-4"}`}>
           <span className="basis-full text-ink-2">{t("detail.state.off")}</span>
           {operator && (
             <button className="btn btn-sm" onClick={enableCollect}>
@@ -341,7 +350,7 @@ function Collection() {
           )}
         </div>
       ) : (
-        <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+        <dl className={pairs(wide)}>
           {shown.map((w) => (
             <Fragment key={w}>
               <dt className="text-ink-3">{t(`collect.source.${w}`)}</dt>
@@ -377,8 +386,7 @@ function Collection() {
               </dd>
               {shown.some((w) => hasWay(d, w)) && (
                 <>
-                  {/* As tall as the button beside it, whose words it is on one line with. */}
-                  <dt className="flex h-[26px] items-center text-ink-3">{t("knock.title")}</dt>
+                  <dt className="text-ink-3">{t("knock.title")}</dt>
                   <dd>
                     <Knock id={d.id} />
                   </dd>
@@ -392,13 +400,13 @@ function Collection() {
           wrong password does not lock the account; collecting now tries it again. */}
       {d.collect_enabled &&
         creds.data?.paused.map((p) => (
-          <p key={p.credential_id} className="flex items-start gap-2.5 border-t border-line px-4 py-2.5 sm:px-5">
+          <p key={p.credential_id} className="flex items-start gap-2.5 border-t border-line px-4 py-4 sm:px-5">
             <span className="dot dot-bad mt-1.5" />
             <span>{t("detail.paused", { name: p.name, n: p.failures })}</span>
           </p>
         ))}
       {/* Said once: beside the table when that says why the seen side is empty, else here. */}
-      {collectOff && !emptyWhy(d) && <p className="border-t border-line px-4 py-2.5 text-ink-2 sm:px-5">{t("detail.state.server_off")}</p>}
+      {collectOff && !emptyWhy(d) && <p className="border-t border-line px-4 py-4 text-ink-2 sm:px-5">{t("detail.state.server_off")}</p>}
     </section>
   );
 }
@@ -445,13 +453,13 @@ function LifeRows() {
       {d.recorded_model && (
         <>
           <dt className="text-ink-3">{t("life.model_support")}</dt>
-          <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <dd className="flex flex-wrap content-start items-center gap-x-2 gap-y-1">
             {d.end_of_support ? <span className="mono">{d.end_of_support}</span> : <Dash />}
             {unsupported && <span className="tag tag-warn">{t("life.unsupported")}</span>}
             {d.end_of_sale && <span className="text-ink-3">{t("life.sold_until", { day: d.end_of_sale })}</span>}
             {operator && (
               // Named for what it edits: the device's own Edit is on the same page.
-              <button className="btn btn-quiet btn-sm -my-1" onClick={() => setEditing(true)} aria-label={t("life.model.edit", { model: d.recorded_model })}>
+              <button className="btn btn-quiet btn-sm" onClick={() => setEditing(true)} aria-label={t("life.model.edit", { model: d.recorded_model })}>
                 {t("action.edit")}
               </button>
             )}
@@ -471,7 +479,7 @@ const today = () => {
 };
 
 // About is what people wrote about the device beyond what it is: role, tags, asset tag, notes.
-// wide lays it out in two columns, where it has the room.
+// wide lays it out in columns, where it goes from side to side.
 function About({ wide = false }: { wide?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
@@ -479,9 +487,11 @@ function About({ wide = false }: { wide?: boolean }) {
   const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     // An issue of its warranty or its model's support leads here.
-    <section id="life" className={`panel ${d.kind === "pdu" || d.kind === "patch_panel" ? "" : "flex-1"}`}>
-      <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.about")}</h2>
-      <dl className={`grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5 ${wide ? "md:grid-cols-[104px_minmax(0,1fr)_104px_minmax(0,1fr)]" : ""}`}>
+    <section id="life" className={`panel ${wide ? "mt-4" : d.kind === "pdu" || d.kind === "patch_panel" ? "" : "grow"}`}>
+      <div className="pane-head">
+        <h2>{t("detail.about")}</h2>
+      </div>
+      <dl className={pairs(wide)}>
         <dt className="text-ink-3">{t("device.kind")}</dt>
         <dd>{t(`kind.${d.kind}`)}</dd>
         <dt className="text-ink-3">{t("device.role")}</dt>
@@ -497,7 +507,7 @@ function About({ wide = false }: { wide?: boolean }) {
           </>
         )}
         <dt className="text-ink-3">{t("device.tags")}</dt>
-        <dd className="flex flex-wrap gap-1.5">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag max-w-full" title={x}><span className="truncate">{x}</span></span>) : <Dash />}</dd>
+        <dd className="flex flex-wrap gap-x-1.5 gap-y-2">{d.tags?.length ? d.tags.map((x) => <span key={x} className="tag max-w-full" title={x}><span className="truncate">{x}</span></span>) : <Dash />}</dd>
         <dt className="text-ink-3">{t("device.asset_tag")}</dt>
         <dd className={d.asset_tag ? "mono" : ""}>{d.asset_tag || <Dash />}</dd>
         {d.rack_id && (
@@ -519,7 +529,7 @@ function About({ wide = false }: { wide?: boolean }) {
         </dd>
         {/* On a line of its own: after an odd number of facts its text came under its name. */}
         <dt className={`text-ink-3 ${wide ? "md:col-start-1" : ""}`}>{t("device.description")}</dt>
-        <dd className={`break-words whitespace-pre-wrap ${wide ? "md:col-span-3" : ""}`}>{d.description || <Dash />}</dd>
+        <dd className={`break-words whitespace-pre-wrap ${wide ? "md:col-span-3 xl:col-span-5" : ""}`}>{d.description || <Dash />}</dd>
       </dl>
     </section>
   );

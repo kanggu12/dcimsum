@@ -130,7 +130,7 @@ export default function Find({ me }: { me: S["Me"] }) {
           {admin && <ScanForm scan={scan} ready={!!res.data} running={running} primary={chosen.length === 0} prefill={params.get("targets") ?? ""} />}
           {scan && <Progress scan={scan} found={machines.length} waiting={res.data?.waiting ?? 0} />}
           {machines.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line px-4 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line px-4 py-2 sm:px-5">
               <Segmented<Show>
                 label={t("find.show")}
                 value={show}
@@ -178,7 +178,7 @@ export default function Find({ me }: { me: S["Me"] }) {
             </ListBox>
           ) : admin || scan ? (
             // Under the form a line says it: the pane is the form's, with room for what is found.
-            <p className="px-4 py-[11px] text-ink-2">{none}</p>
+            <p className="px-4 py-4 text-ink-2 sm:px-5">{none}</p>
           ) : (
             <Empty title={none} />
           )}
@@ -189,9 +189,9 @@ export default function Find({ me }: { me: S["Me"] }) {
           devices. */}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2.5 px-4 py-3 sm:h-14 sm:flex-nowrap sm:py-0 lg:px-6">
             <span className="mr-2 font-medium whitespace-nowrap">{t("devices.selected", { n: chosen.length })}</span>
-            <div className="order-2 grid w-full grid-cols-2 gap-2 sm:order-1 sm:flex sm:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
+            <div className="order-2 grid w-full grid-cols-2 gap-2.5 sm:order-1 sm:flex sm:w-auto [&>:last-child:nth-child(odd)]:col-span-2">
               {fresh.length > 0 && (
                 <button className="btn btn-primary" onClick={() => setAdding(fresh)}>
                   <Plus size={14} /> {t("find.add", { n: fresh.length })}
@@ -239,7 +239,7 @@ function Progress({ scan, found, waiting }: { scan: S["Scan"]; found: number; wa
   if (scan.unresolved.length > 0) lines.push({ dot: "dot-warn", text: t("find.unresolved", { names: scan.unresolved.join(", ") }) });
   if (!working(scan) && lines.length === 0) return null;
   return (
-    <div className="flex flex-col gap-1.5 border-b border-line px-4 py-3" role="status">
+    <div className="flex flex-col gap-1.5 border-b border-line px-4 py-3 sm:px-5" role="status">
       {working(scan) && (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <span data-drawing className="h-2 flex-[1_1_200px] overflow-hidden rounded-xs bg-[var(--hover)]" role="progressbar" aria-valuemin={0} aria-valuemax={scan.addresses} aria-valuenow={scan.done}>

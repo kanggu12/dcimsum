@@ -76,7 +76,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
       <PageHead title={t("photos.title")} facts={list.data ? <span>{t("photos.count", { n: total })}</span> : !list.error && <SkText w={80} />} />
       {/* With no photo at all there is nothing to look through. */}
       {!(nothing && !filtered) && (
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2.5">
           <SearchField label={t("photos.find")} text={text} setText={setText} className="w-full" />
           {many && (
             <div className="w-full sm:w-[200px]">
@@ -127,7 +127,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
             </div>
           )}
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o }, true)} />
             </div>
           )}

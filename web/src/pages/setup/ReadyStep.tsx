@@ -33,7 +33,7 @@ export function ReadyStep({ begun, open, back }: { begun: Begun; open: (to: stri
   const ways = begun === "file" ? [take, find, draw] : [find, take, draw];
   return (
     <div className="flex flex-col gap-5">
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-2.5">
         {lines.map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="text-ink-3">{k}</dt>
@@ -59,7 +59,7 @@ export function ReadyStep({ begun, open, back }: { begun: Begun; open: (to: stri
         </ul>
       </div>
       <div className="flex items-center">
-        <button type="button" className="btn btn-quiet -ml-3" onClick={back}>
+        <button type="button" className="btn btn-quiet btn-lead" onClick={back}>
           {t("setup.back")}
         </button>
         <button type="button" className="btn btn-primary ml-auto" onClick={() => open("/")}>

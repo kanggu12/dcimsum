@@ -335,7 +335,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
 
       {/* On a phone the tabs are two rows of four, each row on its own line: in one row they do
           not fit, and a row that scrolls hides tabs without saying so. */}
-      <nav className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-5" aria-label={t("detail.tabs")}>
+      <nav className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-6" aria-label={t("detail.tabs")}>
         {tabs
           .filter((x) => (x !== "raw" || operator) && !(passive && collected.has(x)))
           .map((x) => (
@@ -345,7 +345,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
               end
               className={({ isActive }) =>
                 // On a phone a tab not shown draws the line of its row, at the foot of its own edge.
-                `relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 px-0.5 transition-colors duration-150 sm:flex-none sm:justify-start ${
+                `relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 transition-colors duration-150 sm:flex-none sm:justify-start ${
                   isActive
                     ? "border-[var(--accent)] text-ink"
                     : "border-transparent text-ink-2 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-line hover:text-ink sm:after:hidden"

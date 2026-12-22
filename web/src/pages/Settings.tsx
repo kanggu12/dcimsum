@@ -9,7 +9,7 @@ import { api, call, ifMatch, type S } from "../api/client";
 import { Backups, BackupState } from "../components/Backups";
 import { Storage, StorageState } from "../components/Storage";
 import { ErrorNote, PageHead } from "../components/Bits";
-import { SkText, SkeletonTiles, useArrive } from "../components/Skeleton";
+import { SkText, SkeletonTiles, TileColumns, useArrive } from "../components/Skeleton";
 import { EditSheet, useSave } from "../components/EditSheet";
 import { Combo, Field, Toggle } from "../components/Fields";
 import { LimitsSheet, useLimits, type LimitsOf } from "../components/Limits";
@@ -114,13 +114,38 @@ function Tiles() {
     return (
       <>
         <PageHead title={t("settings.title")} facts={<SkText w={260} />} />
-        <SkeletonTiles n={order.length + 1} />
+        <SkeletonTiles />
       </>
     );
   }
   const changed = d.items.filter((s) => !s.is_default);
   const last = changed.reduce<string | undefined>((a, s) => (s.updated_at && (!a || s.updated_at > a) ? s.updated_at : a), undefined);
   const open = groups.find(([g]) => g === group);
+  // The tiles with how many lines each has, which its height follows from.
+  const tiles: { key: string; lines: number; tile: ReactNode }[] = groups.map(([g, items]) => ({
+    key: g,
+    lines: items.length + (g === "backup" || g === "retention" ? 1 : 0),
+    tile: (
+      <Link to={`/settings/${g}`} className="panel group flex flex-1 flex-col px-4 pt-5 pb-[15px] sm:px-5 transition-colors duration-150 hover:border-[var(--line-2)]">
+        <div className="mb-3 flex items-center gap-3">
+          <h2 className="flex-1">{word(`settings.group.${g}`, g)}</h2>
+          <span className="btn btn-sm">{t("action.edit")}</span>
+        </div>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5">
+          {items.map((s) => (
+            <div key={s.key} className="contents">
+              {/* A phone has nothing to show a cut name whole with: it takes a second line there. */}
+              <dt className="min-w-0 text-ink-2 sm:truncate">{word(`settings.key.${s.key}`, s.key)}</dt>
+              <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
+            </div>
+          ))}
+          {g === "backup" && <BackupState />}
+          {g === "retention" && <StorageState />}
+        </dl>
+      </Link>
+    ),
+  }));
+  if (several) tiles.push({ key: "servers", lines: servers.length, tile: <Servers list={servers} /> });
 
   return (
     <>
@@ -133,36 +158,10 @@ function Tiles() {
           </>
         }
       />
-      {/* The last tile spans what is left of its row, so that no row has a hole. Tiles have
-          20 px all round: the Edit button at the top, the last line's baseline at the foot. */}
-      <div className={`grid gap-4 md:grid-cols-2 xl:grid-cols-3 ${arrive}`}>
-        {groups.map(([g, items]) => (
-          <Link
-            key={g}
-            to={`/settings/${g}`}
-            className="panel group flex flex-col px-5 pt-5 pb-[15px] transition-colors duration-150 hover:border-[var(--line-2)]"
-          >
-            <div className="mb-3 flex items-center gap-3">
-              <h2 className="flex-1">{word(`settings.group.${g}`, g)}</h2>
-              <span className="btn btn-sm">{t("action.edit")}</span>
-            </div>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
-              {items.map((s) => (
-                <div key={s.key} className="contents">
-                  <dt className="min-w-0 truncate text-ink-2">{word(`settings.key.${s.key}`, s.key)}</dt>
-                  <dd className={`text-right whitespace-nowrap ${s.is_default ? "text-ink-2" : "font-medium"}`}>{show(s)}</dd>
-                </div>
-              ))}
-              {g === "backup" && <BackupState />}
-              {g === "retention" && <StorageState />}
-            </dl>
-          </Link>
-        ))}
-        {several && <Servers list={servers} />}
-        <Link
-          to="/import"
-          className={`panel flex flex-col px-5 pt-5 pb-[15px] transition-colors duration-150 hover:border-[var(--line-2)] ${spanLast(groups.length + (several ? 2 : 1))}`}
-        >
+      {/* Tiles have 20 px all round: the Edit button at the top, the last line's baseline at the foot. */}
+      <div className={arrive}>
+        <TileColumns tiles={tiles} />
+        <Link to="/import" className="panel mt-4 flex flex-col px-4 pt-5 pb-[15px] sm:px-5 transition-colors duration-150 hover:border-[var(--line-2)]">
           <div className="mb-3 flex items-center gap-3">
             <h2 className="flex-1">{t("settings.group.import")}</h2>
             <span className="btn btn-sm">{t("settings.import.open")}</span>
@@ -183,14 +182,14 @@ function Servers({ list }: { list: S["Server"][] }) {
   // Another version is worth a word, as in the middle of an upgrade; the same one is not.
   const mixed = new Set(list.map((s) => s.version)).size > 1;
   return (
-    <section className="panel flex flex-col px-5 pt-5 pb-[15px]">
+    <section className="panel flex flex-1 flex-col px-4 pt-5 pb-[15px] sm:px-5">
       {/* As tall as the heads of the other tiles, which have a button, so that the headings of a row
           stand on one line. */}
       <div className="mb-3 flex h-[26px] items-center gap-3">
         <h2 className="flex-1">{t("settings.servers")}</h2>
         <span className="text-ink-2">{t("settings.servers.count", { alive: list.filter((s) => s.alive).length, n: list.length })}</span>
       </div>
-      <ul className="flex flex-col gap-1.5">
+      <ul className="flex flex-col gap-2.5">
         {list.map((s) => (
           <li key={s.id} className="grid grid-cols-[1fr_auto] items-baseline gap-x-4" title={`${s.address}, ${t("settings.servers.version", { v: s.version })}`}>
             <span className="flex min-w-0 items-baseline gap-2.5">
@@ -208,14 +207,6 @@ function Servers({ list }: { list: S["Server"][] }) {
       </ul>
     </section>
   );
-}
-
-// spanLast is the width of the last of n tiles: what is left of its row, in two columns and in
-// three, so that the grid ends without a hole.
-function spanLast(n: number) {
-  const md = n % 2 === 1 ? "md:col-span-2" : "";
-  const xl = n % 3 === 1 ? "xl:col-span-3" : n % 3 === 2 ? "xl:col-span-2" : "xl:col-span-1";
-  return `${md} ${xl}`;
 }
 
 const zones = () => {
@@ -333,7 +324,7 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
       state={state}
       canSave={ready}
     >
-      <div className="flex flex-col gap-5">{items.map(field)}</div>
+      <div className="flex flex-col gap-4">{items.map(field)}</div>
       {group === "backup" && <Backups />}
       {group === "retention" && <Storage />}
       {group === "health" && <OwnLimits held={Object.keys(changes).length > 0} onOpen={onLimits} />}
@@ -349,7 +340,7 @@ function OwnLimits({ held, onOpen }: { held: boolean; onOpen: (of: LimitsOf) => 
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items ?? [];
   const rest = rooms.filter((r) => !own.some((l) => l.scope === "room" && l.id === r.id));
   return (
-    <section className="mt-5 border-t border-line pt-5">
+    <section className="mt-5 border-t border-line pt-4">
       <h2 className="mb-1">{t("limits.places")}</h2>
       <p className="mb-3 text-ink-2">{t("limits.places.hint")}</p>
       {own.length > 0 && (
@@ -368,7 +359,7 @@ function OwnLimits({ held, onOpen }: { held: boolean; onOpen: (of: LimitsOf) => 
         </ul>
       )}
       {rest.length > 0 && (
-        <div className="max-w-[280px]">
+        <div className="sm:max-w-[280px]">
           <Combo<number | null> label={t("limits.add_room")} value={null} placeholder={t("limits.add_room")} disabled={held} onChange={(v) => v && onOpen({ scope: "rooms", id: v, name: rest.find((r) => r.id === v)?.name ?? "" })} options={rest.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />
         </div>
       )}

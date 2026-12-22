@@ -70,7 +70,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                   <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
                     {c.kind === "email" ? c.mail_to?.join(", ") : c.address_hint}
                   </td>
-                  <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell lg:max-w-[340px] 2xl:max-w-[560px]" title={tellsText(t, c, names, items)}>
+                  <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell min-[1440px]:max-w-[340px] min-[1680px]:max-w-[520px]" title={tellsText(t, c, names, items)}>
                     {tellsText(t, c, names, items)}
                   </td>
                   <td className="hidden sm:table-cell">

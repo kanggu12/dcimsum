@@ -40,12 +40,13 @@ export function BmcControl() {
   );
 }
 
-// Row is one thing that can be set: its name, how it is now, and what can be done with it.
+// Row is one thing that can be set: its name, how it is now, and what can be done with it. Its value
+// stands under the values of the lists round it, which are in two columns, or three (Pairs).
 function Row({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[minmax(96px,min(32%,180px))_minmax(0,1fr)] items-baseline gap-3">
+    <div className="grid grid-cols-[minmax(110px,min(32%,180px))_minmax(0,1fr)] items-baseline gap-3 md:grid-cols-[minmax(110px,min((50%-16px)*0.32,180px))_minmax(0,1fr)] 2xl:grid-cols-[minmax(110px,min((100%-64px)/3*0.32,180px))_minmax(0,1fr)]">
       <dt className="text-ink-3">{label}</dt>
-      <dd className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">{children}</dd>
+      <dd className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-4">{children}</dd>
     </div>
   );
 }
@@ -88,7 +89,8 @@ function Control({ live }: { live: boolean }) {
   const offers = (action: string) => !s || s.actions.includes(action);
   return (
     <Section title={t("bmcctl.title")} extra={open ? t("power.going", { what: what(open) }) : undefined}>
-      <dl className="grid gap-y-2.5">
+      {/* A button in nearly every row: 10 px between those over each other, as between any two edges. */}
+      <dl className="grid gap-y-4 pb-1">
         {live &&
           (now.data?.error_class || now.error ? (
             <Row label={t("bmcctl.failed")}>

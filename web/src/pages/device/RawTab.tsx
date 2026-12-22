@@ -135,7 +135,7 @@ export function RawTab() {
 
   return (
     <div className="panel">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 sm:px-5">
+      <div className="pane-head flex-wrap gap-x-4 gap-y-2 border-b border-line py-2.5">
         {sources.length > 1 ? (
           <Segmented value={source!} onChange={(v) => setPicked(v)} options={sources.map((s) => ({ value: s, label: sourceNames[s] }))} />
         ) : (
@@ -160,14 +160,14 @@ export function RawTab() {
         {raw.data && (
           <>
             <button
-              className="btn btn-sm"
+              className="btn"
               onClick={() =>
                 void copyText(raw.data!.text).then((ok) => (ok ? toast(t("action.copied")) : toast(t("detail.raw.copy_failed"), "bad")))
               }
             >
               <Copy size={14} /> {t("action.copy")}
             </button>
-            <button className="btn btn-sm" onClick={download}>
+            <button className="btn" onClick={download}>
               <Download size={14} /> {t("detail.raw.download")}
             </button>
           </>

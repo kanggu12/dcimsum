@@ -110,8 +110,8 @@ function NewRoom({ next }: { next: () => void }) {
       setBusy(false);
     }
   };
-  const number = (label: string, value: string | number, set: (v: string) => void, o: { min: number; max: number; step?: number; unit?: string; word?: boolean; invalid?: boolean; disabled?: boolean }) => (
-    <Field label={label}>
+  const number = (label: string, value: string | number, set: (v: string) => void, o: { min: number; max: number; step?: number; unit?: string; word?: boolean; invalid?: boolean; disabled?: boolean }, half?: boolean) => (
+    <Field label={label} className={half ? "max-sm:col-span-3" : "max-sm:col-span-2"}>
       {(id) => (
         <div className={o.unit ? "with-unit" : undefined}>
           <input id={id} className="field" type="number" min={o.min} max={o.max} step={o.step ?? 1} value={value} disabled={o.disabled} aria-invalid={o.invalid} onChange={(e) => set(e.target.value)} />
@@ -123,7 +123,7 @@ function NewRoom({ next }: { next: () => void }) {
   return (
     <form onSubmit={save} className="flex flex-col gap-4">
       <Picture room={drawn} racks={racks.map((r, i) => ({ ...r, id: i + 1, used_u: 0, status: "active" }) as unknown as S["Rack"])} />
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+      <div className="grid grid-cols-2 gap-4">
         <Field label={t("plan.site.name")}>
           {(id) => <input id={id} className="field" maxLength={100} value={site} disabled={!!made.site} onChange={(e) => setSite(e.target.value)} />}
         </Field>
@@ -131,10 +131,11 @@ function NewRoom({ next }: { next: () => void }) {
           {(id) => <input id={id} className="field" maxLength={100} autoFocus value={name} disabled={!!made.room} onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} />}
         </Field>
       </div>
-      {/* On one foot: a label of two lines on a phone does not push its field down. */}
-      <div className="grid grid-cols-3 items-end gap-x-4 gap-y-3 sm:grid-cols-5">
-        {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v)), { min: 0, max: MOST_ROWS, invalid: !fit || (rows ?? 0) > MOST_ROWS })}
-        {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v)), { min: 0, max: MOST_EACH, invalid: !fit || (each ?? 0) > MOST_EACH })}
+      {/* On a phone the racks two in a row and the sizes three: in threes the last row was one short, and
+          the longest label took two lines. */}
+      <div className="grid grid-cols-6 items-end gap-4 sm:grid-cols-5">
+        {number(t("setup.room.rows"), rows ?? "", (v) => setRows(whole(v)), { min: 0, max: MOST_ROWS, invalid: !fit || (rows ?? 0) > MOST_ROWS }, true)}
+        {number(t("setup.room.each"), each ?? "", (v) => setEach(whole(v)), { min: 0, max: MOST_EACH, invalid: !fit || (each ?? 0) > MOST_EACH }, true)}
         {number(t("plan.rack.height"), height ?? "", (v) => setHeight(whole(v)), { min: 1, max: 100, unit: "U", invalid: high })}
         {number(t("plan.room.width"), own.w ?? metres(offered.w), (v) => setOwn({ ...own, w: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}
         {number(t("plan.room.depth"), own.d ?? metres(offered.d), (v) => setOwn({ ...own, d: v }), { min: 1, max: 1000, step: 0.1, unit: "m", disabled: !!made.room, invalid: !fit })}

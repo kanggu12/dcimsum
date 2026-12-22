@@ -91,7 +91,7 @@ function Along({ rack, look }: { rack: S["Rack"]; look: string }) {
     );
   };
   return (
-    <span className="ml-1 flex flex-none gap-2 text-[13px]">
+    <span className="ml-1 flex flex-none gap-2.5 text-[13px]">
       {step(row[i - 1], "prev")}
       {step(row[i + 1], "next")}
     </span>
@@ -441,7 +441,7 @@ function RackView({ me }: { me: S["Me"] }) {
           <Segmented many label={t("rack.view")} value={view} onChange={setView} options={views.map((v) => ({ value: v, label: t(`rack.view.${v}`) }))} />
           {/* Plates that say nothing look as if the view did not work, so why is said; not of the
               models, which is how the page opens. */}
-          {blank && view !== "model" && <span className="pb-0.5 text-ink-3">{t(`rack.view.none.${view}`)}</span>}
+          {blank && view !== "model" && <span className="text-ink-3">{t(`rack.view.none.${view}`)}</span>}
         </div>
         {/* This rack alone from both sides, or its row from one: two words, the chosen one on a
             lighter face, as 2D and 3D on the plan. */}
@@ -534,7 +534,7 @@ function RackView({ me }: { me: S["Me"] }) {
           grip={operator ? mover.grip : undefined}
         />
       ) : (
-        <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
           {(["front", "rear"] as const).map((face) => (
             <section key={face} className="min-w-0" aria-label={t(`rack.${face}`)}>
               <div className="mb-2 flex items-baseline gap-3 pl-7">
@@ -638,8 +638,8 @@ function RackView({ me }: { me: S["Me"] }) {
       )}
 
       {/* Of this rack alone, so not under its row. */}
-      {!row && <PhotoPane album={album} className="mt-8" />}
-      {!row && <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-8" />}
+      {!row && <PhotoPane album={album} className="mt-4" />}
+      {!row && <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-4" />}
       {!row && <Uplinks rack={id} />}
       {/* The note over the foot of the window must not hide the page's last rows; the bar of what is
           picked has room of its own. */}
@@ -654,15 +654,18 @@ function RackView({ me }: { me: S["Me"] }) {
         // drawings it was out of sight for a device put down low in a tall rack.
         <div role="alert" className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-[31] border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
           <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-x-3 gap-y-2.5 px-4 py-3 sm:min-h-14 lg:px-6">
-            <span className="dot dot-bad" />
-            <span className="min-w-0 flex-[1_1_240px] [overflow-wrap:anywhere]">
-              {!taken || !refused.names.length
-                ? problem(refused.error)
-                : refused.to.length === 1
-                  ? t(refused.rack.id === refused.devices[0]!.rack_id ? "rack.taken" : "rack.taken.in", { name: refused.devices[0]!.name, rack: refused.rack.name, u: refused.to[0]!.position_u ?? "", names: refused.names.join(", ") })
-                  : t("rack.taken.n", { n: refused.to.length, names: refused.names.join(", ") })}
+            {/* The light on the first line of the words, where they take two on a phone. */}
+            <span className="flex min-w-0 flex-[1_1_240px] items-start gap-3">
+              <span className="dot dot-bad mt-1.5" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {!taken || !refused.names.length
+                  ? problem(refused.error)
+                  : refused.to.length === 1
+                    ? t(refused.rack.id === refused.devices[0]!.rack_id ? "rack.taken" : "rack.taken.in", { name: refused.devices[0]!.name, rack: refused.rack.name, u: refused.to[0]!.position_u ?? "", names: refused.names.join(", ") })
+                    : t("rack.taken.n", { n: refused.to.length, names: refused.names.join(", ") })}
+              </span>
             </span>
-            <span className="flex gap-2">
+            <span className="flex gap-3">
               <button className="btn" onClick={mover.drop}>
                 {t("action.close")}
               </button>

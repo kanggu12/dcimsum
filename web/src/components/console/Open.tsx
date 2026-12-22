@@ -84,6 +84,7 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
         <MoreMenu
           label={t("console.menu")}
           icon={ChevronDown}
+          iconClass="size-3.5"
           bare
           className="w-7 justify-center rounded-l-none border-l-0 px-0"
           disabled={kinds.length === 0}

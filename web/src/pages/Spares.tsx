@@ -117,7 +117,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
           )
         }
       />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("spares.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("spares.search")} />

@@ -116,7 +116,7 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
           }}
           options={(["ssh_password", "ssh_key"] as const).map((k) => ({ value: k, label: t(`setup.collect.${k}`) }))}
         />
-        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("access.col.username")} hint={missing("ssh", "username")} error={ofSsh.fe("username")}>
             {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" spellCheck={false} value={ssh.username} onChange={(e) => setSsh({ ...ssh, username: e.target.value })} aria-invalid={!!ofSsh.fe("username")} />}
           </Field>
@@ -162,7 +162,7 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
         </div>
       </Account>
       <Account title={t("setup.collect.bmc")} kept={kept.bmc}>
-        <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("access.col.username")} hint={missing("bmc", "username")} error={ofBmc.fe("username")}>
             {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={bmc.username} onChange={(e) => setBmc({ ...bmc, username: e.target.value })} aria-invalid={!!ofBmc.fe("username")} />}
           </Field>

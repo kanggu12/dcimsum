@@ -72,9 +72,11 @@ export function Shortcuts({ me, onClose }: { me: S["Me"]; onClose: () => void })
         </button>
       }
     >
-      <div className="mt-3 grid gap-x-12 md:grid-cols-2">
+      {/* On a phone, where the two stand one under the other, they share one grid, so that what the keys
+          do starts on one line all the way down. */}
+      <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 md:grid-cols-2 md:gap-x-12">
         {columns.map((column, c) => (
-          <div key={c} className="grid grid-cols-[auto_minmax(0,1fr)] content-start items-center gap-x-5 gap-y-2.5 text-ink">
+          <div key={c} className="col-span-2 grid grid-cols-subgrid content-start items-center gap-y-2.5 text-ink md:col-span-1 md:grid-cols-[auto_minmax(0,1fr)] md:gap-x-5">
             {column.map(([title, rows], g) => (
               <Fragment key={title}>
                 {/* A line between groups; between the columns on a phone, too, where they stand one under the other. */}

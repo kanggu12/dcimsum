@@ -149,7 +149,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
         }
       />
       <ViewRow page="issues" me={me} />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("issues.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("issues.search")} />
@@ -218,7 +218,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
               <thead>
                 <tr>
                   {operator && (
-                    <th className="w-[36px] !pr-0">
+                    <th className="w-[1%] !pr-2.5">
                       <input type="checkbox" className="check" disabled={open.length === 0} checked={all} onChange={() => setPicked(all ? new Set() : new Set(open.map((i) => i.id)))} aria-label={t("issues.select_all")} />
                     </th>
                   )}
@@ -226,7 +226,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   <th>{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
-                  <th className="hidden w-[24%] xl:table-cell">
+                  <th className="hidden w-[17%] xl:table-cell 2xl:w-[24%]">
                     <span className="flex justify-between font-normal text-ink-3">
                       <span>{t("issues.axis.ago", { span: duration(locale, axis / 1000) })}</span>
                       <span>{t("issues.axis.now")}</span>
@@ -235,18 +235,18 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   {ended && <th className="hidden sm:table-cell">{t("issues.col.ended")}</th>}
                   {/* Both as wide as their longest words: an issue acknowledged changed the words in
                       them, and every column moved. */}
-                  <th className="hidden w-[240px] lg:table-cell">{t("issues.col.ack")}</th>
+                  <th className="hidden w-[190px] lg:table-cell 2xl:w-[240px]">{t("issues.col.ack")}</th>
                   {operator && <th className="sm:w-[136px]" />}
                 </tr>
               </thead>
               <tbody className={`${arrive} ${list.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-0"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
+                {!list.data && <SkeletonRows rows={10} cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "hidden md:table-cell", "hidden sm:table-cell", "hidden xl:table-cell", "hidden lg:table-cell", ...(operator ? [""] : [])]} />}
                 {items.map((i) => {
                   const can = !i.closed_at && !i.acked_at;
                   return (
                     <tr key={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
-                        <td className="!pr-0">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
+                        <td className="!pr-2.5">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
                       <td className="hidden sm:table-cell">
                         {/* A fault of a rack, such as a check due, has the rack where a device stands, and one of the
@@ -256,7 +256,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                         </Link>
                       </td>
                       <td className="!whitespace-normal">
-                        <Link to={issueLink(i)} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
+                        <Link to={issueLink(i)} className={`flex min-w-[150px] items-center gap-2.5 py-[7px] hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
@@ -297,7 +297,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           {i.closed_at ? ago(ctx, i.closed_at) : "-"}
                         </td>
                       )}
-                      <td className="hidden max-w-[240px] truncate lg:table-cell">
+                      <td className="hidden max-w-[190px] truncate lg:table-cell 2xl:max-w-[240px]">
                         <AckedBy issue={i} />
                       </td>
                       {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}
@@ -322,7 +322,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o || null })} />
             </div>
           )}
@@ -377,7 +377,7 @@ function Began({ range, timed, filter, onRange }: { range: Range; timed: boolean
   const all = [...g.critical, ...g.warning].reduce((a, b) => a + b, 0);
   if (!all) return null;
   return (
-    <section className="panel mb-3 px-5 pt-[15px] pb-5">
+    <section className="panel mb-4 px-4 pt-[15px] pb-5 sm:px-5">
       <div className="mb-2 flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1">
         {/* On one line of writing, as they are of two sizes. */}
         <span className="flex items-baseline gap-x-4">

@@ -200,7 +200,7 @@ function JobList({ me }: { me: S["Me"] }) {
             </div>
           )}
           {jobs.hasNextPage && (
-            <div className="flex justify-center border-t border-line px-3 py-2">
+            <div className="flex justify-center border-t border-line px-4 py-2 sm:px-5">
               <button className="btn" disabled={jobs.isFetchingNextPage} onClick={() => jobs.fetchNextPage()}>
                 {jobs.isFetchingNextPage ? t("loading") : t("jobs.older")}
               </button>
@@ -319,7 +319,9 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <JobsCrumb />
             <span>{title(j)}</span>
-            <span className="mono text-[17px] font-normal text-ink-3">#{j.id}</span>
+            {/* No taller than its figures: with a line of the title's height it made the head 3 px taller
+                than any other page's. */}
+            <span className="mono text-[17px] leading-none font-normal text-ink-3">#{j.id}</span>
           </span>
         }
         facts={
@@ -353,18 +355,19 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
       <div className={`panel ${arrive}`}>
         <Section title={t("job.progress.title")}>
           <JobProgress job={j} wide />
-          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-1">
-            <div className="flex gap-2">
+          {/* Side by side, or one under the other on a phone, their values in one column. */}
+          <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2.5 max-sm:grid max-sm:grid-cols-[110px_minmax(0,1fr)] max-sm:gap-x-3">
+            <div className="flex gap-2 max-sm:contents">
               <dt className="text-ink-3">{t("jobs.col.started")}</dt>
               <dd className="tabular-nums">{formatTime(ctx, j.started_at, "long") || "-"}</dd>
             </div>
             {j.finished_at && (
               <>
-                <div className="flex gap-2">
+                <div className="flex gap-2 max-sm:contents">
                   <dt className="text-ink-3">{t("jobs.col.ended")}</dt>
                   <dd className="tabular-nums">{formatTime(ctx, j.finished_at, "long")}</dd>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 max-sm:contents">
                   <dt className="text-ink-3">{t("jobs.col.took")}</dt>
                   <dd className="tabular-nums">{took(locale, j)}</dd>
                 </div>
@@ -421,7 +424,8 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
             title={t("job.results")}
             extra={runs.data ? t("job.results.count", { n: runs.data.total }) : undefined}
           >
-            <div className="mb-3 flex flex-wrap items-center gap-3">
+            {/* Beside the title on a wide window, and on its line. */}
+            <div className="mb-3 flex flex-wrap items-center gap-3 lg:-mt-1 lg:h-[22px]">
               <Toggle
                 checked={failedOnly}
                 onChange={(v) => {

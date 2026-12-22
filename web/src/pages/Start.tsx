@@ -144,7 +144,7 @@ export function Login({ midway }: { midway?: boolean }) {
         </button>
       </form>
       {ways.length > 0 && (
-        <div className="mt-5 flex flex-col gap-2 border-t border-line pt-5">
+        <div className="mt-5 flex flex-col gap-3 border-t border-line pt-5">
           {ways.map((w) => (
             // A way out of the app and back: a plain link, not one of the app's own.
             <a key={w.id} className="btn justify-center" href={`${base}/api/v1/auth/oidc/${w.id}/start?next=${encodeURIComponent(location.pathname + location.search)}`}>
@@ -473,7 +473,7 @@ function StartStep({ example, choice, onChoice, back, onDone }: { example: boole
   };
   return (
     <div className="flex flex-col gap-4">
-      <div role="radiogroup" aria-label={t("setup.title.start")} className="flex flex-col gap-2" onKeyDown={move}>
+      <div role="radiogroup" aria-label={t("setup.title.start")} className="flex flex-col gap-3" onKeyDown={move}>
         {ways.map((w) => {
           const on = choice === w.value;
           return (

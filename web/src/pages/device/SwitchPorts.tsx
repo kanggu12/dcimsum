@@ -60,7 +60,7 @@ export function SwitchPorts({ facts }: { facts: S["DeviceFacts"] }) {
         </>
       }
     >
-      <div className="mb-2 flex flex-wrap items-center gap-2.5">
+      <div data-filters className="mb-3 flex flex-wrap items-center gap-2.5">
         <SearchField label={t("detail.net.states.search")} text={typed} setText={setTyped} className="max-sm:basis-full" />
         <Segmented value={which} onChange={setWhich} label={t("detail.net.states")} options={(["all", "up", "down"] as const).map((v) => ({ value: v, label: t(v === "all" ? "detail.net.states.all" : `factval.${v}`) }))} />
       </div>
@@ -227,7 +227,7 @@ export function Learned() {
   if (list.data && list.data.total === 0 && !q) return null;
   return (
     <Section title={t("detail.net.macs")} extra={list.data && t("detail.net.macs.n", { n: list.data.total })}>
-      <div className="mb-2 flex flex-wrap items-center gap-2.5">
+      <div data-filters className="mb-3 flex flex-wrap items-center gap-2.5">
         <SearchField
           label={t("detail.net.macs.search")}
           text={typed}

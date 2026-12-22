@@ -74,7 +74,8 @@ export function TimeBar({ ranged, compare, options = presets }: { ranged: Ranged
       {/* The first sign, and not the edge of its button, stands under the words over it, and the last
           one as far from what comes after as the first from what is before. */}
       <span className="-mr-1 -ml-[9px] flex items-center gap-0.5">
-        <button type="button" className="btn btn-quiet btn-icon btn-sm" onClick={() => set(moved(range, -1))} aria-label={t("range.back")} title={t("range.back")}>
+        {/* On a phone its tone would be 7 px from the edge of the pane, a line beside a line. */}
+        <button type="button" className="btn btn-quiet btn-icon btn-sm max-sm:!bg-transparent" onClick={() => set(moved(range, -1))} aria-label={t("range.back")} title={t("range.back")}>
           <ChevronLeft size={16} />
         </button>
         <Drop

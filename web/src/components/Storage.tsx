@@ -75,9 +75,9 @@ export function Storage() {
     : [];
   const most = Math.max(1, ...(d?.kinds ?? []).map((k) => k.bytes));
   return (
-    <section className="mt-7 border-t border-line pt-5">
+    <section className="mt-5 border-t border-line pt-5">
       <div className="mb-3 flex items-center gap-3">
-        <h3 className="flex-1">{t("storage.title")}</h3>
+        <h2 className="flex-1">{t("storage.title")}</h2>
         {d?.can_compact && (busy || d.unused > much) && (
           <button type="button" className="btn" onClick={() => compact.mutate()} disabled={busy}>
             {busy ? t("storage.compacting") : t("storage.compact", { size: bytes(d.unused) })}
@@ -130,7 +130,8 @@ export function Storage() {
                   <th className="py-2 pl-4 text-right font-normal max-sm:hidden">{t("storage.col.kept")}</th>
                 </tr>
               </thead>
-              <tbody>
+              {/* The last bar stands off the rule under it as the words do on the other side. */}
+              <tbody className="[&>tr:last-child>td]:pb-3">
                 {d.kinds.map((k) => (
                   <tr key={k.kind}>
                     <td className="w-1/2 py-1 pr-4" title={t("storage.rows", { n: k.rows })}>

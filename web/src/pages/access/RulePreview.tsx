@@ -45,7 +45,7 @@ export function RulePreview({ id, rule }: { id?: number; rule: S["CredentialRule
           <p className="text-warn">{t("access.preview.none")}</p>
         ) : (
           <div aria-busy={old} className={`transition-opacity duration-150 ${old ? "opacity-50" : ""}`}>
-            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
+            <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5">
               {line(t("access.preview.matched"), p.matched)}
               {line(t("access.preview.used"), p.used, true)}
               {p.own > 0 && line(t("access.preview.own"), p.own)}

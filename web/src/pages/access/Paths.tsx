@@ -185,12 +185,12 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
           {(id) => <input id={id} className="field" autoFocus={!path} placeholder={t("access.path.placeholder")} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} aria-invalid={!!fe("name")} />}
         </Field>
       </FormSection>
-      <section className="border-b border-line py-5">
+      <section className="border-b border-line pt-4 pb-5">
         <h2>{t("access.col.hops")}</h2>
         <p className="hint mb-3">{t("access.hops.hint")}</p>
         <ol className="flex flex-col">
           {f.hops.map((h, i) => (
-            <li key={i} className="border-t border-line py-3 first:border-t-0 first:pt-0">
+            <li key={i} className="border-t border-line pt-4 pb-5 first:border-t-0 first:pt-0 last:pb-0">
               <div className="mb-2 flex items-center gap-1">
                 <span className="flex-1 font-medium">{t("access.hop", { n: i + 1 })}</span>
                 <button type="button" className="btn btn-quiet btn-sm btn-icon" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t("access.hop.up")} title={t("access.hop.up")}>
@@ -217,7 +217,7 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
                   <X size={14} />
                 </button>
               </div>
-              <div className="grid grid-cols-[1fr_88px] gap-x-3 gap-y-3">
+              <div className="grid grid-cols-[1fr_88px] gap-4">
                 <Field label={t("access.field.host")} error={fe(`hops[${i}].host`)}>
                   {(id) => <input id={id} className="field mono" spellCheck={false} placeholder="jump.example.net" value={h.host} onChange={(e) => setHop(i, { host: e.target.value })} />}
                 </Field>
@@ -231,11 +231,11 @@ function PathForm({ path, creds, onClose }: { path?: Path; creds: S["Credential"
             </li>
           ))}
         </ol>
-        <button type="button" className="btn mt-3" disabled={f.hops.length >= MAX_HOPS} onClick={() => setF((x) => ({ ...x, hops: [...x.hops, { host: "", port: 22, credential_id: 0 }] }))}>
+        <button type="button" className="btn mt-4" disabled={f.hops.length >= MAX_HOPS} onClick={() => setF((x) => ({ ...x, hops: [...x.hops, { host: "", port: 22, credential_id: 0 }] }))}>
           <Plus size={14} /> {t("access.hop.add")}
         </button>
       </section>
-      <section className="pt-5">
+      <section className="pt-4">
         <Field label={t("device.description")} optional>
           {(id) => <textarea id={id} className="field" rows={2} value={f.description ?? ""} onChange={(e) => setF({ ...f, description: e.target.value })} />}
         </Field>

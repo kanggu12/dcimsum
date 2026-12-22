@@ -1,0 +1,134 @@
+// What stands beside each other on the pages of the devices stands on one line: the figures of the
+// cells of a device's state, the heads of its panes, the feet of its two columns, the words of a list
+// with the words of the panes, and the numbers of a row with the rest of it. The layout checks of the
+// pictures (measure.mjs) see words and boxes that nearly meet; these are far apart.
+import { Api, password } from "./lib.mjs";
+
+export const fresh = true;
+
+export default async function (t) {
+  const r = await fetch(t.base + "/api/v1/setup/admin", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code: t.server.setupCode(), username: "admin", display_name: "", password, locale: "en" }),
+  });
+  if (!r.ok) throw new Error(`setup admin: ${r.status}`);
+  const api = new Api(t.base, r.headers.getSetCookie()[0].split(";")[0], (await r.json()).csrf);
+  await api.put("/setup/install", { name: "Test", timezone: "UTC" });
+  await api.post("/setup/finish", { start: "example" });
+  const devices = (await api.get("/devices?limit=500")).items;
+  const id = (name) => devices.find((d) => d.name === name).id;
+  const spread = (v) => (v.length ? Math.max(...v) - Math.min(...v) : Infinity);
+  // open goes to a page and waits until it has stopped moving: the charts draw themselves in.
+  const open = async (path, ready, ctx) => {
+    const { page } = await t.open("admin", path, { ctx });
+    await page.locator(ready).first().waitFor();
+    await page.waitForTimeout(1200);
+    return page;
+  };
+  // Where the first line of words in a box stands: its top, its left and its right.
+  const words = `(e) => {
+    const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.data.trim() || n.parentElement.closest(".sr-only")) continue;
+      const g = document.createRange();
+      g.selectNodeContents(n);
+      const b = g.getClientRects()[0];
+      if (b && b.width) return { top: b.top, mid: (b.top + b.bottom) / 2, left: b.left, right: b.right };
+    }
+    return null;
+  }`;
+
+  // A GPU server with every cell, a switch, and a machine that is off, which says so in a word.
+  for (const name of ["gpu05", "leaf-a07", "cn007"]) await t.step(`the state of ${name}`, async () => {
+    const page = await open(`/devices/${id(name)}`, "main svg[data-drawing]");
+    // The foot of the digits: a word of no width with its foot on the line of the figure.
+    const feet = await page.evaluate(() =>
+      [...document.querySelectorAll("main section li a")].map((cell) => {
+        const f = cell.querySelector(".readout");
+        const label = cell.firstElementChild.textContent;
+        if (!f || label.startsWith("CPU")) return null;
+        const mark = document.createElement("span");
+        mark.style.cssText = "display:inline-block;width:0;height:0";
+        f.append(mark);
+        const at = mark.getBoundingClientRect().bottom - cell.getBoundingClientRect().top;
+        mark.remove();
+        return { label, at: Math.round(at * 10) / 10 };
+      }).filter(Boolean),
+    );
+    await t.check(`device ${name}: the figures of the cells stand on one line`, feet.length >= 2 && spread(feet.map((f) => f.at)) <= 1, JSON.stringify(feet));
+
+    const heads = await page.evaluate(() => [...document.querySelectorAll("main section.panel")].map((s) => [s.querySelector("h2")?.textContent, Math.round(s.querySelector("h2").getBoundingClientRect().top - s.getBoundingClientRect().top)]));
+    await t.check(`device ${name}: the names of its panes stand as far from their tops`, heads.length >= 5 && spread(heads.map((h) => h[1])) <= 1, JSON.stringify(heads));
+  });
+
+  // The two columns end together, for devices with much and with little to say of themselves.
+  for (const name of ["gpu05", "cn007", "leaf-a07"]) {
+    await t.step(`the columns of ${name}`, async () => {
+      const page = await open(`/devices/${id(name)}`, "main section.panel table");
+      const at = await page.evaluate(() => {
+        const cols = [...document.querySelector("main section.panel table").closest("section").parentElement.parentElement.children];
+        return cols.map((c) => {
+          const pane = c.lastElementChild;
+          const last = [...pane.querySelectorAll("td, dd, dt, button")].filter((e) => e.offsetHeight).map((e) => e.getBoundingClientRect().bottom);
+          return { foot: Math.round(pane.getBoundingClientRect().bottom), empty: Math.round(pane.getBoundingClientRect().bottom - Math.max(...last)) };
+        });
+      });
+      await t.check(`device ${name}: its two columns end on one line, and neither in an empty pane`, at.length === 2 && Math.abs(at[0].foot - at[1].foot) <= 1 && at.every((c) => c.empty <= 40), JSON.stringify(at));
+    });
+  }
+
+  await t.step("the names and values of a pane", async () => {
+    const page = await open(`/devices/${id("leaf-a07")}`, "main #life");
+    const off = await page.evaluate((words) => {
+      const at = eval(words);
+      return [...document.querySelectorAll("main #life dt, main dl dt")].map((dt) => {
+        const a = at(dt);
+        const b = at(dt.nextElementSibling);
+        return a && b ? [dt.textContent, Math.round(b.mid - a.mid)] : null;
+      }).filter((x) => x && Math.abs(x[1]) > 1.5);
+    }, words);
+    await t.check("device: each name stands on the first line of its value", off.length === 0, JSON.stringify(off));
+  });
+
+  await t.step("the lists", async () => {
+    for (const [path, width, edge] of [["/devices", 1280, 20], ["/issues", 1280, 20], ["/cables", 1280, 20], ["/drift", 1280, 20], ["/devices", 360, 16], ["/cables", 360, 16]]) {
+      const page = await open(path, "main table.table tbody tr", { viewport: { width, height: 800 } });
+      const got = await page.evaluate(() => {
+        const table = document.querySelector("main table.table");
+        const pane = table.closest(".panel").getBoundingClientRect();
+        const first = [...table.tHead.rows[0].cells].find((c) => c.offsetWidth);
+        const g = document.createRange();
+        g.selectNodeContents(first);
+        const box = first.querySelector("input")?.getBoundingClientRect();
+        return Math.round((box?.left ?? g.getBoundingClientRect().left) - pane.left - 1);
+      });
+      await t.check(`${path} at ${width}: its first column stands where the words of a pane do`, got === edge, `${got} px`);
+    }
+  });
+
+  await t.step("the ends of rows", async () => {
+    // A row ends in a word or in the edge of a button: both 20 px from the edge of the pane.
+    const page = await open("/drift", "main table.table tbody .btn-quiet:visible");
+    const ends = await page.evaluate(() => {
+      const table = document.querySelector("main table.table");
+      const edge = table.closest(".panel").getBoundingClientRect().right - 1;
+      return [...table.querySelectorAll("tbody td:last-child .btn-quiet")].filter((b) => b.offsetWidth).map((b) => {
+        const g = document.createRange();
+        g.selectNodeContents(b);
+        return Math.round(edge - g.getBoundingClientRect().right);
+      });
+    });
+    await t.check("drift: its rows end where the words of a pane do", ends.length >= 5 && ends.every((e) => Math.abs(e - 20) <= 1), `${ends.length} rows, ${[...new Set(ends)].join(", ")} px`);
+  });
+
+  await t.step("a row of the devices", async () => {
+    const page = await open("/devices?q=cn00", "main table.table tbody tr");
+    const rows = await page.evaluate((words) => {
+      const at = eval(words);
+      return [...document.querySelectorAll("main table.table tbody tr")].map((tr) => [...tr.cells].filter((c) => c.offsetWidth).map(at).filter(Boolean).map((w) => Math.round(w.mid * 2) / 2));
+    }, words);
+    const worst = Math.max(...rows.map(spread));
+    await t.check("devices: the numbers of a row stand on the line of its words", rows.length >= 5 && worst <= 1.5, `${rows.length} rows, ${worst} px apart at most`);
+  });
+}

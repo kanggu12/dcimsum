@@ -153,7 +153,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
   };
 
   const back = (
-    <Link to={`/racks/${c.rack_id}`} className="btn btn-quiet -ml-2.5 self-start">
+    <Link to={`/racks/${c.rack_id}`} className="btn btn-quiet -ml-[13px] self-start">
       <ArrowLeft size={14} /> {c.rack_name}
     </Link>
   );
@@ -168,15 +168,19 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       {back}
       {/* Its actions are the buttons at the foot of the list: a menu here repeated them, and took a
           row of its own on a phone. */}
-      <PageHead
-        title={t("check.title", { rack: c.rack_name })}
-        facts={
-          <>
-            <span>{facts}</span>
-            {partial && <span className="tag tag-warn">{t("check.partial", { n: c.unmarked })}</span>}
-          </>
-        }
-      />
+      <div className="-mt-[29px] -mb-4">
+        {/* The head has room over and under it for a page that begins with it: here it stands 8 px under
+            the way back and, as the panes do, 16 px over what comes next. */}
+        <PageHead
+          title={t("check.title", { rack: c.rack_name })}
+          facts={
+            <>
+              <span>{facts}</span>
+              {partial && <span className="tag tag-warn">{t("check.partial", { n: c.unmarked })}</span>}
+            </>
+          }
+        />
+      </div>
       {/* How far: a bar across, the share of the rack's devices marked. */}
       <div>
         <div className="mb-1.5 flex items-baseline justify-between text-ink-2">
@@ -189,12 +193,12 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       </div>
 
       {open && row && (
-        <section className="panel px-5 py-4" aria-live="polite">
+        <section className="panel px-4 pt-4 pb-3.5 sm:px-5 sm:pb-4" aria-live="polite">
           <div className="text-ink-2">
             <Where pos={row.pos} height={row.height} />
           </div>
           <div className="mt-1 text-lg font-semibold [overflow-wrap:anywhere]">{row.name || t("check.verdict.added")}</div>
-          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+          <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5">
             {(row.recorded?.model || row.item?.model) && (
               <>
                 {/* A device not on record has the model read off it, the others the one recorded. */}
@@ -234,7 +238,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
         </section>
       )}
       {open && !firstOpen && (
-        <section className="panel flex flex-col gap-3 px-5 py-4">
+        <section className="panel flex flex-col gap-3 px-4 py-4 sm:px-5">
           <p className="flex items-center gap-2.5">
             <span className="dot dot-ok" aria-hidden="true" />
             {t("check.all_marked")}
@@ -265,12 +269,13 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
             </tr>
           </thead>
           <tbody>
+            {/* What was found of a device can take several lines: its unit and its name stand on the first. */}
             {rows.map((r) => (
               <tr key={r.key} className={open ? "cursor-pointer" : ""} aria-current={open && r.key === row?.key ? "true" : undefined} onClick={open ? () => goTo(r) : undefined}>
-                <td className="text-ink-2">
+                <td className="pt-2 pb-[7px] align-top text-ink-2">
                   <Where pos={r.pos} height={r.height} />
                 </td>
-                <td className="!whitespace-normal [overflow-wrap:anywhere]">
+                <td className="pt-2 pb-[7px] align-top !whitespace-normal [overflow-wrap:anywhere]">
                   {open ? (
                     <button className={`text-left hover:underline ${r.key === row?.key ? "font-semibold" : ""}`} onClick={(e) => (e.stopPropagation(), goTo(r))}>
                       {r.name || r.item?.model || t("check.verdict.added")}
@@ -285,7 +290,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
                 </td>
                 {/* What was read off a device and said of it, under the mark, so that an ended
                     check keeps it in sight. */}
-                <td className={r.item?.serial || r.item?.note ? "py-2 !whitespace-normal" : ""}>
+                <td className="pt-2 pb-[7px] align-top !whitespace-normal">
                   <span className="flex flex-col gap-0.5">
                     <VerdictWord verdict={r.item?.verdict} />
                     {r.item?.serial && <span className="text-xs leading-4 text-ink-2"><ReadSerial serial={r.item.serial} /></span>}
@@ -324,7 +329,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       {/* The thumb's bar: fixed at the foot, what was found of the device in view. */}
       {operator && row?.device && (
         <div className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0">
-          <div className="mx-auto grid max-w-[560px] grid-cols-3 gap-2.5 px-4 py-3">
+          <div className="mx-auto grid max-w-[592px] grid-cols-3 gap-2.5 px-4 py-3">
             <button className="btn justify-center" disabled={busy} onClick={tap("missing")}>
               <X size={14} /> {t("check.verdict.missing")}
             </button>

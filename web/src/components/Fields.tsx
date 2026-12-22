@@ -231,12 +231,14 @@ export function DropFilter({ label, value, onChange, onKeyDown }: { label: strin
   );
 }
 
-// Toggle is an on/off switch.
+// Toggle is an on/off switch, on the first line of its words where they take two. It is laid at the top
+// of its line: on the baseline the line kept room for a descent under it, and what stood below was 6 px
+// further off than below a field.
 export function Toggle({ checked, onChange, label, id }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; id?: string }) {
   return (
-    <label className="inline-flex cursor-pointer items-center gap-2 select-none">
+    <label className="inline-flex cursor-pointer items-start gap-2 align-top select-none">
       <button id={id} type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className="switch" />
-      {label && <span>{label}</span>}
+      {label && <span className="py-px">{label}</span>}
     </label>
   );
 }
@@ -272,7 +274,7 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
       ))}
       <input
         id={id}
-        className="min-w-[80px] flex-1 bg-transparent outline-none placeholder:text-ink-3"
+        className="min-w-[60px] flex-1 bg-transparent outline-none placeholder:text-ink-3"
         value={text}
         placeholder={value.length ? "" : placeholder}
         onChange={(e) => setText(e.target.value)}
@@ -289,12 +291,13 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
   );
 }
 
-// Segmented picks one of a few, all visible: the chosen one has the underline. Over the words there is
+// Segmented picks one of a few, all visible: the chosen one has the underline, as wide as its words, so
+// that the first choice starts where its label over it does. Over the words there is
 // as much as the line under them takes, or they stood a pixel over the words and signs beside them.
 // With many choices they stand in rows of four on a phone, where one row is too narrow for them.
 export function Segmented<V extends string>({ value, options, onChange, label, many }: { value: V; options: Option<V>[]; onChange: (v: V) => void; label?: string; many?: boolean }) {
   return (
-    <div className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-3" : "inline-flex flex-wrap items-center gap-x-2 sm:gap-x-3"} role="radiogroup" aria-label={label}>
+    <div className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-4" : "inline-flex flex-wrap items-center gap-x-3 align-top sm:gap-x-4"} role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -302,7 +305,7 @@ export function Segmented<V extends string>({ value, options, onChange, label, m
           role="radio"
           aria-checked={o.value === value}
           onClick={() => onChange(o.value)}
-          className={`h-7 border-y-2 border-t-transparent px-0.5 transition-colors duration-150 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
+          className={`h-7 border-y-2 border-t-transparent transition-colors duration-150 ${o.value === value ? "border-b-[var(--accent)] text-ink" : "border-b-transparent text-ink-3 hover:text-ink-2"}`}
         >
           {o.label}
         </button>

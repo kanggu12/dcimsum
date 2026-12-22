@@ -126,7 +126,7 @@ function useLeave(onClose: () => void, ms: number): [boolean, () => void] {
 // What Tab stops on: what a person can press or type in, and nothing turned off or taken out.
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Sheet is a card at the right edge of the window, under the header bar, for a form or a
+// Sheet is a card at the right edge of the window, 12 px from it and from the header bar over it, for a form or a
 // summary next to the list it came from; on a phone it comes up from the foot. It is read, so it
 // is opaque. It glides in, and out again when closed.
 // enterGoes lets Enter in a field of a layer do what its main button does, as in any form, and in
@@ -211,29 +211,34 @@ export function Sheet({
         aria-modal="true"
         aria-labelledby={titleId}
         onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
-        className={`fixed inset-x-0 top-14 bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:top-14 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(var(--w),calc(100vw-16px))] sm:rounded-[var(--r-xl)] ${
+        className={`fixed inset-x-0 top-[60px] bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:right-3 sm:bottom-3 sm:left-auto sm:w-[min(var(--w),calc(100vw-24px))] sm:rounded-[var(--r-xl)] ${
           leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : still ? "" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
         style={{ "--w": `${width}px` } as React.CSSProperties}
       >
-        <header className="flex items-start gap-3 px-5 pt-4 pb-3">
+        {/* The words of its last line stand as far from the rule as the title's capitals from the top: a
+            second line has less under it than the button beside the title leaves under one. */}
+        <header className={`flex items-start gap-3 px-5 pt-4 ${subtitle ? "pb-4" : "pb-3"}`}>
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="truncate">
               {title}
             </h2>
             {subtitle && <div className="mt-0.5 text-ink-3">{subtitle}</div>}
           </div>
-          {/* 4 px up, so the 30 px button's middle meets the title's first line (22 px). */}
-          <button className="btn btn-quiet btn-icon -mt-1 -mr-2" onClick={leave} aria-label={t("action.close")} title={t("action.close")}>
+          {/* 4 px up, so the 30 px button's middle meets the title's first line (22 px); 9 on a touch screen,
+              where it is 40. Its sign ends where the fields under it do. */}
+          <button className="btn btn-quiet btn-icon -mt-1 -mr-2 pointer-coarse:-mt-[9px] pointer-coarse:-mr-3" onClick={leave} aria-label={t("action.close")} title={t("action.close")}>
             <X size={16} />
           </button>
         </header>
         {/* What is brought into sight keeps the padding under it: a test's result came to lie on
-            the foot of the sheet. */}
-        <div ref={body} className="min-h-0 flex-1 scroll-py-4 overflow-y-auto border-t border-line px-5 py-4">
+            the foot of the sheet. Words begin 16 px down, as their line has 5 px over the capitals;
+            what stands last is a field as a rule, and its edge is 20 px from the foot. */}
+        <div ref={body} className="min-h-0 flex-1 scroll-pt-4 scroll-pb-5 overflow-y-auto border-t border-line px-5 pt-4 pb-5">
           {children}
         </div>
-        {footer && <footer data-foot="" className="flex items-center justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer>}
+        {/* Buttons 12 px apart, as in a page's head; more than a phone has room for take a second line. */}
+        {footer && <footer data-foot="" className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-5 py-3">{footer}</footer>}
       </aside>
     </>,
     document.body,
@@ -299,7 +304,9 @@ export function Dialog({
         {/* What is longer than the window scrolls between the title and the buttons. The 4 px at its
             foot are the light round a field that stands last, which the box cut off, and take no room. */}
         {children && <div className="-mb-1 mt-2 min-h-0 overflow-y-auto px-5 pb-1 text-ink-2">{children}</div>}
-        <div data-foot="" className="flex justify-end gap-2 p-5">
+        {/* Two buttons of many words (keep mine, take theirs) are wider than a phone: one under the
+            other there, not past the dialog's edge. */}
+        <div data-foot="" className="flex flex-wrap justify-end gap-3 p-5">
           {actions}
         </div>
       </div>

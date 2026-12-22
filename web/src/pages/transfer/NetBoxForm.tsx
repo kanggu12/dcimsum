@@ -140,7 +140,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
           )
         ) : (
           <>
-              <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={() => setRemoving(true)} aria-label={t("netbox.remove")}>
+              <button className="btn btn-quiet btn-danger" onClick={() => setRemoving(true)} aria-label={t("netbox.remove")}>
                 <Unlink size={14} /> <span className="max-sm:hidden">{t("netbox.remove")}</span>
               </button>
               {look}

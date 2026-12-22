@@ -325,10 +325,12 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
                 <input data-find="" className="field pl-8" autoFocus placeholder={t("rack.mount.find")} aria-label={t("rack.mount.find")} value={text} onChange={(e) => setText(e.target.value)} />
               </div>
               {found.data && list.length === 0 && <p className="mt-3 text-ink-3">{q ? t("rack.mount.none_match") : t("rack.mount.none")}</p>}
-              <ul className="mt-2 max-h-[280px] overflow-y-auto">
+              {/* The boxes and the heights stand under the ends of the fields, and the tone of the row under
+                  the pointer reaches past them. */}
+              <ul className="-mx-2 mt-2 max-h-[280px] overflow-y-auto px-2">
                 {list.map((d) => (
-                  <li key={d.id}>
-                    <label className="flex h-9 cursor-pointer items-center gap-2.5 border-b border-line-soft px-1 hover:bg-[var(--hover)]">
+                  <li key={d.id} className="border-b border-line-soft">
+                    <label className="relative isolate flex h-9 cursor-pointer items-center gap-2.5 before:absolute before:-inset-x-2 before:inset-y-0 before:-z-10 before:content-[''] hover:before:bg-[var(--hover)]">
                       <input type="checkbox" className="check" checked={chosen.some((x) => x.id === d.id)} onChange={() => toggle(d)} />
                       <StatusDot status={d.status} />
                       <KindIcon kind={d.kind} className="text-ink-3" />

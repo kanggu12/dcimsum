@@ -154,7 +154,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
           <table className="table">
             <thead>
               <tr>
-                <th className="w-[36px] !pr-0">
+                <th className="w-[1%] !pr-2.5">
                   <input
                     type="checkbox"
                     className="check"
@@ -178,7 +178,7 @@ function LinksSheet({ device, onClose }: { device?: number; onClose: () => void 
                 const on = ticked(l);
                 return (
                   <tr key={k} onClick={() => tick([l], !on)} className="cursor-default">
-                    <td className="!pr-0">
+                    <td className="!pr-2.5">
                       <input type="checkbox" className="check" checked={on} onChange={() => tick([l], !on)} onClick={(e) => e.stopPropagation()} aria-label={`${l.a.device_name} ${l.a.port}`} />
                     </td>
                     <td>

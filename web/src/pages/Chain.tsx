@@ -277,7 +277,15 @@ function Tree({
         <table className="table">
           <thead>
             <tr>
-              <th>{t("chain.col.name")}</th>
+              {/* Over the words of the first level, which stand past the places of the sign for folding and
+                  of the dot. */}
+              <th>
+                <span className={`flex gap-2 ${tree.folds ? "max-sm:gap-1" : ""}`}>
+                  {tree.folds && <span className="w-4 flex-none" />}
+                  <span className="w-2 flex-none" />
+                  {t("chain.col.name")}
+                </span>
+              </th>
               <th className={cols.side}>{t("chain.col.side")}</th>
               <th className={cols.where}>{t("chain.col.where")}</th>
               {/* The load is three cells: its bar, its words and its share, each lined up down the tree. */}
@@ -301,7 +309,7 @@ function Tree({
         </table>
       </div>
       {all > most && <MoreRows n={all - most} onMore={() => setMost(most + STEP)} />}
-      {only && data && all === 0 ? <p className="px-5 py-8 text-center text-ink-2">{t("chain.trouble.none")}</p> : empty && <p className="px-5 py-8 text-center text-ink-2">{t("chain.none.room")}</p>}
+      {only && data && all === 0 ? <p className="px-4 py-8 text-center text-ink-2 sm:px-5">{t("chain.trouble.none")}</p> : empty && <p className="px-4 py-8 text-center text-ink-2 sm:px-5">{t("chain.none.room")}</p>}
     </section>
   );
 }
@@ -477,7 +485,7 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
         <h2>{t("chain.racks")}</h2>
       </div>
       <div className="max-h-[560px] overflow-auto border-t border-line">
-        <table className="table">
+        <table className="table table-in">
           <thead>
             <tr>
               <th>{t("chain.racks.col.rack")}</th>

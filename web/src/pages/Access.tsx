@@ -72,14 +72,14 @@ export default function Access({ me }: { me: S["Me"] }) {
         facts={
           (changed > 0 || (pausedOn > 0 && part !== "credentials")) && <>
             {changed > 0 && (
-              <Link to="/access/keys" className="inline-flex items-center gap-2 text-bad hover:underline">
-                <span className="dot dot-bad" />
+              <Link to="/access/keys" className="inline-flex items-start gap-2 text-bad hover:underline">
+                <span className="dot dot-bad mt-1.5" />
                 {t("access.keys_changed", { n: changed })}
               </Link>
             )}
             {pausedOn > 0 && part !== "credentials" && (
-              <Link to="/access/credentials" className="inline-flex items-center gap-2 text-warn hover:underline">
-                <span className="dot dot-warn" />
+              <Link to="/access/credentials" className="inline-flex items-start gap-2 text-warn hover:underline">
+                <span className="dot dot-warn mt-1.5" />
                 {t("access.paused.head", { n: pausedOn })}
               </Link>
             )}

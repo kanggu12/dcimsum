@@ -115,7 +115,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
           )
         }
       />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("work.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("work.search")} />
@@ -153,7 +153,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
                 {items.map((w) => (
                   <tr key={w.id}>
                     <td className="!whitespace-normal">
-                      <Link to={`/work/${w.id}`} className="flex min-w-[160px] flex-col py-1 hover:underline">
+                      <Link to={`/work/${w.id}`} className="flex min-w-[160px] flex-col py-[7px] hover:underline">
                         <span className="font-medium">{w.title}</span>
                         <span className="text-xs text-ink-3">
                           {t(`work.kind.${w.kind ?? "other"}`)}
@@ -198,7 +198,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
             )}
           </ListBox>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o || null })} />
             </div>
           )}

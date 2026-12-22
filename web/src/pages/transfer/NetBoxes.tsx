@@ -84,7 +84,7 @@ export function NetBoxes() {
 // The columns of a line: which NetBox it is, what its last run did, when, and the buttons. On a narrow
 // window they stand over each other, the buttons beside the name.
 const line =
-  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 border-b border-line-soft px-5 pt-3.5 pb-2 last:border-b-0 lg:pb-3.5 lg:grid-cols-[minmax(180px,260px)_minmax(0,1fr)_minmax(150px,190px)_auto] lg:items-center max-sm:px-4";
+  "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 border-b border-line-soft px-5 pt-4 pb-4 last:border-b-0 lg:py-3.5 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4";
 
 function Row({ box: b, onOpen }: { box: S["NetBox"]; onOpen: (what: "form" | "results" | "preview") => void }) {
   const ctx = useT();
@@ -127,7 +127,7 @@ function Row({ box: b, onOpen }: { box: S["NetBox"]; onOpen: (what: "form" | "re
         {b.run_at && <p title={formatTime(ctx, b.run_at, "long")}>{ago(ctx, b.run_at)}</p>}
         <p title={b.next_at ? `${every(b.every_hours ?? 0)}, ${formatTime(ctx, b.next_at, "long")}` : undefined}>{b.next_at ? t("netbox.next", { at: ago(ctx, b.next_at) }) : t("netbox.by_hand")}</p>
       </div>
-      <div className="flex items-start gap-2 lg:items-center">
+      <div className="flex items-center gap-2.5">
         <button className="btn btn-sm btn-icon" onClick={() => onOpen("preview")} aria-label={`${t("netbox.preview")}: ${b.name}`} title={t("netbox.preview")}>
           <Eye size={14} />
         </button>

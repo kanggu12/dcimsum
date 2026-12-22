@@ -137,6 +137,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const checked = useRacksChecked().by;
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
   const rows = useMemo(() => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r))), q), sort, checked), [all, room, show, q, sort, checked]);
+  // Whether any of them has the light of a check that is due or under way beside when it was checked.
+  const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
   const filtered = !!(q || room || show);
   const clear = () => {
@@ -220,7 +222,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
         }
       />
       <ViewRow page="racks" me={me} />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-1">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("racks.find")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("racks.find")} />
@@ -248,7 +250,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               <thead>
                 <tr>
                   {/* Beside each other they need a window wider than a phone's. */}
-                  <th className="w-[36px] !pr-0 max-sm:hidden">
+                  <th className="w-[1%] !pr-2.5 max-sm:hidden">
                     <input
                       type="checkbox"
                       className="check"
@@ -265,7 +267,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
                     {t("racks.col.room")}
                   </Th>
                   <Th col="issues">{t("racks.col.issues")}</Th>
-                  <Th col="units">{t("racks.col.units")}</Th>
+                  {/* On a phone the figures stand alone, at the right; elsewhere the bar before them leads. */}
+                  <Th col="units" className="max-sm:text-right">
+                    {t("racks.col.units")}
+                  </Th>
                   <Th col="devices" className="num hidden md:table-cell">
                     {t("racks.col.devices")}
                   </Th>
@@ -288,7 +293,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["!pr-0 max-sm:hidden", "", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell", "hidden xl:table-cell"]} />
+                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", "", "", "num hidden md:table-cell", "num", "num hidden lg:table-cell", "num hidden sm:table-cell", "num hidden md:table-cell", "hidden xl:table-cell"]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -298,7 +303,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   const trouble = rackTrouble(r);
                   return (
                     <tr key={r.id} aria-selected={picked.has(r.id)} className="cursor-pointer" onClick={() => nav(`/racks/${r.id}`)}>
-                      <td className="!pr-0 max-sm:hidden" onClick={(e) => e.stopPropagation()}>
+                      <td className="!pr-2.5 max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                         <input type="checkbox" className="check" checked={picked.has(r.id)} onChange={() => pick(r.id)} aria-label={t("rack.beside.select", { name: r.name })} />
                       </td>
                       <td className="max-sm:py-2">
@@ -345,7 +350,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block lg:w-28 xl:w-20 2xl:w-28" aria-hidden="true">
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
                           </span>
-                          <span className="whitespace-nowrap tabular-nums">
+                          {/* To the right, as all figures: "9 / 42" ended before the "21 / 42" over it. */}
+                          <span className="min-w-[46px] text-right whitespace-nowrap tabular-nums max-sm:flex-1">
                             {r.used_u} / {r.height_u}
                           </span>
                         </span>
@@ -386,7 +392,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="num hidden md:table-cell">{count(s?.drift ?? 0, "text-warn")}</td>
                       <td className="hidden xl:table-cell">
-                        <LastChecked c={checked.get(r.id)} />
+                        <LastChecked c={checked.get(r.id)} slot={marked} />
                       </td>
                     </tr>
                   );
@@ -414,7 +420,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
       )}
       {chosen.length > 0 && (
         <FootBar>
-          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2 px-4 lg:px-6">
+          <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-2.5 px-4 lg:px-6">
             <span className="mr-2 font-medium whitespace-nowrap">{t("rack.beside.selected", { n: chosen.length })}</span>
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}

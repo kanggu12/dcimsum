@@ -162,7 +162,7 @@ function MenuChoice<V extends string>({ label, value, options, onPick }: { label
   return (
     <div className="flex h-10 flex-none items-center gap-3 px-3 pointer-coarse:h-12" role="radiogroup" aria-label={label}>
       <span className="flex-1 text-ink-2">{label}</span>
-      <div className="-mr-2 flex">
+      <div className="flex">
         {options.map((o) => (
           <button
             key={o.value}
@@ -271,9 +271,15 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           name to a few letters with room to spare at the right. */}
       <div className="mx-auto flex h-full max-w-[1680px] items-center gap-3 px-4 lg:px-6 min-[1440px]:gap-5">
         <NavLink ref={first} to="/" className="flex min-w-0 items-center gap-2 text-ink" title={info?.name} data-toast-hide="">
-          <Logo size={24} busy={busy} />
+          {/* The mark is drawn 2.5 units into its box: pulled back by as much, its baskets stand on the
+              page's left edge, over the title. */}
+          <span className="-ml-[2.5px] flex-none">
+            <Logo size={24} busy={busy} />
+          </span>
           {/* Capped only beside the full menu: below it the name takes what the bar has. */}
-          <span className="truncate font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
+          {/* A pixel lower than the middle of its line: with the menu's words, a step larger, on one
+              baseline. The search's word and the account's name likewise. */}
+          <span className="truncate pt-px font-semibold tracking-tight xl:max-w-[180px]">{info?.name || "dcimsum"}</span>
         </NavLink>
         {/* 10 px between the pages: a page under the pointer beside the current one were two
             blocks 2 px apart. */}
@@ -349,10 +355,10 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           data-toast-hide=""
         >
           <Search size={14} />
-          <span className="flex-1 truncate xl:max-[1440px]:hidden">{t("nav.search")}</span>
-          <span className="hidden flex-1 truncate xl:max-[1440px]:inline">{t("nav.search.short")}</span>
+          <span className="flex-1 truncate pt-px xl:max-[1440px]:hidden">{t("nav.search")}</span>
+          <span className="hidden flex-1 truncate pt-px xl:max-[1440px]:inline">{t("nav.search.short")}</span>
           {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
-          <span className="mono" aria-hidden="true">
+          <span className="mono pt-px" aria-hidden="true">
             /
           </span>
         </button>
@@ -360,16 +366,17 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           <Search size={16} />
         </button>
 
-        {/* The name's end stands on the page's right edge: the button's own padding hangs over, on
-            a phone only as far as leaves 10 px to the window's edge. */}
-        <div ref={last} className="-mr-1.5 flex-none lg:-mr-2.5">
+        {/* The sign at the name's end stands on the page's right edge: the button's own padding, and the
+            3 px the sign keeps in its box, hang over; on a phone only as far as leaves 10 px to the
+            window's edge. */}
+        <div ref={last} className="-mr-1.5 flex-none lg:-mr-[13px]">
           <MenuSheet
             label={t("menu.account")}
             width={300}
             button={(open, toggle) => (
               <button className={`${barButton(open)} gap-1 px-2.5 font-medium`} onClick={toggle} aria-expanded={open} aria-label={t("menu.account")}>
                 <UserRound size={16} className="lg:hidden" />
-                <span className="hidden max-w-[140px] truncate lg:inline">{me.user.display_name || me.user.username}</span>
+                <span className="hidden max-w-[140px] truncate pt-px lg:inline">{me.user.display_name || me.user.username}</span>
                 <ChevronDown size={14} className="hidden lg:inline" />
               </button>
             )}

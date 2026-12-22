@@ -1,7 +1,7 @@
-// Where a device stands: its rack in small with the device lit in it, its front as it looks from
-// the aisle, and what is over and under it.
+// Where a device stands: its rack in small with the device lit in it, and its front as it looks from
+// the aisle between what is over and under it.
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { useWidth } from "../../components/Chart";
@@ -28,7 +28,7 @@ export function nextTo(d: S["Device"], mates: S["Device"][] | undefined): { abov
   return i < 0 ? {} : { above: list[i - 1], below: list[i + 1] };
 }
 
-export function Seat() {
+export function Seat({ grows }: { grows?: boolean }) {
   const { t } = useT();
   const { device: d } = useDevice();
   const mates = useMates(d);
@@ -36,9 +36,8 @@ export function Seat() {
   if (d.rack_id == null) return null;
   const { above, below } = nextTo(d, mates.data?.items);
   const height = rack?.height_u ?? 42;
-  const at = d.position_u;
   const beside = (to: S["Device"] | undefined, label: string) => (
-    <li className="flex h-7 min-w-0 items-center gap-2.5">
+    <p className="flex h-5 min-w-0 items-center gap-2.5">
       <span className="w-11 flex-none text-ink-3">{label}</span>
       {to ? (
         <Link to={`/devices/${to.id}`} className="flex min-w-0 flex-1 items-center gap-2 hover:underline">
@@ -52,30 +51,25 @@ export function Seat() {
       ) : (
         <span className="text-ink-3">-</span>
       )}
-    </li>
+    </p>
   );
   return (
-    <section className="panel">
-      <div className="flex items-baseline gap-3 px-4 pt-3 pb-2 sm:px-5">
+    // Where the column beside it is the longer one the rack is drawn larger, up to its true shape: that
+    // pane is the last to end in nothing.
+    <section className={`panel flex max-h-[301px] flex-col ${grows ? "lg:grow-[999]" : ""}`}>
+      <div className="pane-head">
         <h2 className="flex-1">{t("detail.seat")}</h2>
         <Link to={`/racks/${d.rack_id}`} className="mono text-ink-2 hover:text-ink hover:underline">
           {d.rack_name}
         </Link>
       </div>
-      <div className="flex items-stretch gap-5 border-t border-line px-4 py-4 sm:px-5">
+      <div className="flex grow items-stretch gap-5 border-t border-line px-4 pt-4 pb-5 sm:px-5">
         <Small height={height} devices={mates.data?.items ?? []} d={d} />
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* From the top of the rack's drawing to its foot. */}
+        <div className={`flex min-w-0 flex-1 flex-col gap-3 ${d.position_u == null ? "" : "justify-between"}`}>
+          {d.position_u != null && beside(above, t("detail.seat.above"))}
           <Face d={d} />
-          <ul className="mt-auto -mb-2 pt-3">
-            {at == null ? (
-              <li className="text-ink-2">{t("rack.unitless")}</li>
-            ) : (
-              <>
-                {beside(above, t("detail.seat.above"))}
-                {beside(below, t("detail.seat.below"))}
-              </>
-            )}
-          </ul>
+          {d.position_u != null ? beside(below, t("detail.seat.below")) : <p className="text-ink-2">{t("rack.unitless")}</p>}
         </div>
       </div>
     </section>
@@ -101,27 +95,40 @@ function Face({ d }: { d: S["Device"] }) {
 }
 
 // Small is the rack: a line a unit, what stands in it in grey, and the device in ice. One in no
-// unit, as a PDU down the side of the frame, is a bar beside the whole of it.
+// unit, as a PDU down the side of the frame, is a bar beside the whole of it. It is as high as its
+// pane has room for, and never less than three pixels a unit.
 function Small({ height, devices, d }: { height: number; devices: S["Device"][]; d: S["Device"] }) {
   const W = 60;
-  const uh = height > 24 ? 3 : 6;
+  const least = height * (height > 24 ? 3 : 6);
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(least);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const read = () => setRoom(el.clientHeight || least);
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [least]);
   const side = d.position_u == null ? 8 : 0;
-  const id = useId().replaceAll(":", "");
   const fit = fitRack(height, devices);
   const plates = [...fit[d.face === "rear" ? "rear" : "front"]];
   const own = d.position_u != null && d.height_u > 0 ? plateOf(d, d.face, height) : null;
-  const at = (p: { x: number; w: number; top: number; bottom: number }) => ({ x: p.x * W, y: (height - p.top) * uh, width: Math.max(1, p.w * W - (p.w < 1 ? 1 : 0)), height: (p.top - p.bottom + 1) * uh - 1 });
+  // Every edge on a whole pixel, whatever a unit comes to: the lines between the units are then all
+  // as sharp.
+  const y = (u: number) => Math.round(((height - u) * room) / height);
+  const at = (p: { x: number; w: number; top: number; bottom: number }) => ({ x: p.x * W, y: y(p.top), width: Math.max(1, p.w * W - (p.w < 1 ? 1 : 0)), height: y(p.bottom - 1) - y(p.top) - 1 });
   return (
-    <svg data-drawing aria-hidden="true" width={W + side} height={height * uh} className="flex-none">
-      <pattern id={id} width={W} height={uh} patternUnits="userSpaceOnUse">
-        <rect width={W} height={uh - 1} style={{ fill: "var(--unlit)" }} />
-      </pattern>
-      <rect width={W} height={height * uh} fill={`url(#${id})`} />
-      {plates.filter((p) => p.id !== d.id).map((p) => (
-        <rect key={p.id} {...at(p)} style={{ fill: "var(--off-dot)" }} opacity={p.mounted ? 0.75 : 0.4} />
-      ))}
-      {own && <rect {...at(own)} style={{ fill: "var(--load)" }} />}
-      {side > 0 && <rect x={W + 4} y={0} width={4} height={height * uh - 1} style={{ fill: "var(--load)" }} />}
-    </svg>
+    <div ref={box} className="relative flex-none" style={{ width: W + side, minHeight: least }}>
+      <svg data-drawing aria-hidden="true" width={W + side} height={room} className="absolute inset-0">
+        <path d={Array.from({ length: height }, (_, i) => `M0 ${y(i + 1)}h${W}v${y(i) - y(i + 1) - 1}h${-W}Z`).join("")} style={{ fill: "var(--unlit)" }} />
+        {plates.filter((p) => p.id !== d.id).map((p) => (
+          <rect key={p.id} {...at(p)} style={{ fill: "var(--off-dot)" }} opacity={p.mounted ? 0.75 : 0.4} />
+        ))}
+        {own && <rect {...at(own)} style={{ fill: "var(--load)" }} />}
+        {side > 0 && <rect x={W + 4} y={0} width={4} height={room - 1} style={{ fill: "var(--load)" }} />}
+      </svg>
+    </div>
   );
 }

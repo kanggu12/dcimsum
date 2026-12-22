@@ -240,7 +240,7 @@ export function PhotoPane({ album: a, className = "" }: { album: Album; classNam
   const left = a.sending ? a.sending.total - a.sending.done : 0;
   return (
     <section className={`panel ${className}`} aria-label={t("photos.title")}>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
+      <div className="pane-head">
         <h2 className="min-w-0 flex-1">
           {t("photos.title")}
           {a.total > 0 && <span className="ml-2 font-normal text-ink-3 tabular-nums">{a.total}</span>}
@@ -258,7 +258,7 @@ export function PhotoPane({ album: a, className = "" }: { album: Album; classNam
           </span>
         )}
       </div>
-      <PhotoRows className="px-4 pb-3 sm:px-5 sm:pb-4">
+      <PhotoRows className="border-t border-line px-4 pt-4 pb-3 sm:px-5 sm:pt-5 sm:pb-4">
         {Array.from({ length: left }, (_, i) => (
           <PhotoWait key={i} i={i} />
         ))}

@@ -276,9 +276,10 @@ export function SidePanel({
   } else {
     title = t("plan.changes");
     body = (
-      <ul className="flex flex-col gap-1.5">
+      // The names in one column and what was done to each in the next.
+      <ul className="grid grid-cols-[fit-content(60%)_minmax(0,1fr)] gap-x-4 gap-y-1.5">
         {changes.slice(0, 200).map((i) => (
-          <li key={i.key} className="flex items-baseline gap-3">
+          <li key={i.key} className="contents">
             <button className="mono min-w-0 truncate text-left hover:underline" onClick={() => onPick(i.key)}>
               {nameOf(i, t)}
             </button>
@@ -286,8 +287,8 @@ export function SidePanel({
           </li>
         ))}
         {gone.map((name, n) => (
-          <li key={`gone${n}`} className="flex items-baseline gap-3">
-            <span className="mono text-ink-2 line-through">{name}</span>
+          <li key={`gone${n}`} className="contents">
+            <span className="mono min-w-0 truncate text-ink-2 line-through">{name}</span>
             <span className="text-ink-2">{t("plan.changes.gone")}</span>
           </li>
         ))}
@@ -299,7 +300,7 @@ export function SidePanel({
   // of the panel until it is asked for.
   const save = (
     <div className={low ? "px-5 py-2.5" : "border-b border-line bg-[var(--panel-2)] px-5 py-2.5"}>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2.5">
         {count > 0 ? (
           <>
             <span className="dot dot-info" />
@@ -376,7 +377,7 @@ export function SidePanel({
       <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5" inert={saving}>
         {body}
       </div>
-      {foot && <div className="flex flex-wrap gap-2 border-t border-line px-5 py-3">{foot}</div>}
+      {foot && <div className="flex flex-wrap gap-3 border-t border-line px-5 py-3">{foot}</div>}
     </aside>
   );
 }
@@ -461,10 +462,15 @@ function RackFields({ item, acts, onMore }: { item: Item; acts: Acts; onMore: ()
         <WordField label={t("plan.rack.row")} optional max={50} value={r.row_label ?? ""} onSet={(row) => acts.set(item.key, { row })} />
         <Held locked={isLocked(item)}>
           <Places item={item} acts={acts} />
-          <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
-          <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
         </Held>
-        <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={r.height_u} onSet={(height) => acts.all({ height })} />
+        {/* The three sizes on one line: in twos the height stood beside an empty place. */}
+        <div className="col-span-2 grid grid-cols-3 gap-4">
+          <Held locked={isLocked(item)}>
+            <NumField label={t("plan.rack.width")} min={100} max={3000} value={item.size.w} onSet={(w) => acts.set(item.key, { w })} />
+            <NumField label={t("plan.rack.depth")} min={100} max={3000} value={item.size.d} onSet={(d) => acts.set(item.key, { d })} />
+          </Held>
+          <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={r.height_u} onSet={(height) => acts.all({ height })} />
+        </div>
         <RackState value={r.status} onSet={(status) => acts.all({ status })} />
         <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={r.power_budget_w ?? 0} onSet={(budget) => acts.all({ budget })} />
         <NumField label={t("plan.rack.max_weight")} unit="kg" min={0} max={100_000} step={50} digits={1} none={t("plan.rack.budget.none")} value={r.max_weight_kg ?? 0} onSet={(maxWeight) => acts.all({ maxWeight })} />
@@ -620,9 +626,11 @@ function AlikeFields({ racks, acts }: { racks: S["Rack"][]; acts: Acts }) {
     <div className="grid grid-cols-2 gap-4 border-t border-line pt-5">
       <div className="col-span-2 text-ink-2">{t("plan.many.racks", { n: racks.length })}</div>
       <RackState value={status} onSet={(status) => acts.all({ status })} />
-      <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={same((r) => r.height_u)} onSet={(height) => acts.all({ height })} />
-      <NumField label={t("plan.rack.width")} min={100} max={3000} value={same((r) => r.width_mm)} onSet={(w) => acts.all({ w })} />
-      <NumField label={t("plan.rack.depth")} min={100} max={3000} value={same((r) => r.depth_mm)} onSet={(d) => acts.all({ d })} />
+      <div className="col-span-2 grid grid-cols-3 gap-4">
+        <NumField label={t("plan.rack.width")} min={100} max={3000} value={same((r) => r.width_mm)} onSet={(w) => acts.all({ w })} />
+        <NumField label={t("plan.rack.depth")} min={100} max={3000} value={same((r) => r.depth_mm)} onSet={(d) => acts.all({ d })} />
+        <NumField label={t("plan.rack.height")} unit="U" min={1} max={100} step={1} value={same((r) => r.height_u)} onSet={(height) => acts.all({ height })} />
+      </div>
       <NumField label={t("plan.rack.budget")} unit="W" min={0} max={1_000_000} step={500} none={t("plan.rack.budget.none")} value={same((r) => r.power_budget_w ?? 0)} onSet={(budget) => acts.all({ budget })} />
       <NumField label={t("plan.rack.max_weight")} unit="kg" min={0} max={100_000} step={50} digits={1} none={t("plan.rack.budget.none")} value={same((r) => r.max_weight_kg ?? 0)} onSet={(maxWeight) => acts.all({ maxWeight })} />
       <WordField className="col-span-2" label={t("plan.rack.row")} optional max={50} value={row ?? ""} placeholder={row === null ? mixed : undefined} onSet={(v) => acts.all({ row: v })} />
@@ -733,7 +741,7 @@ function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { ra
       <RackVitals rack={rack} sum={{ watts: stats?.watts ?? null, inlet: stats?.inlet ?? null, kg: stats?.kg ?? null, unweighed: stats?.unweighed ?? 0 }} plain />
       {!editing && <Unwell devices={mine} />}
       {!editing && drift > 0 && (
-        <p className="mt-4 text-ink-2">
+        <p className="mt-5 text-ink-2">
           <Link to={`/racks/${rack.id}?view=drift`} className="hover:underline">
             {t("plan.rack.drifts", { n: drift })}
           </Link>

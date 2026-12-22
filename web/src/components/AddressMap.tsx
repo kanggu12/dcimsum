@@ -76,7 +76,7 @@ export function AddressMap({ prefix, used, onTake, onOpen }: Props) {
   };
   const big = cells.length > 256;
   return (
-    <section className="panel mb-3 px-4 pt-2 pb-4" aria-label={t("ip.map")}>
+    <section className="panel mb-4 px-4 pt-3 pb-5 sm:px-5" aria-label={t("ip.map")}>
       <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-1">
         <h2 className="leading-7">{t("ip.map")}</h2>
         {/* On a phone under the name, its signs in line with it: each entry is pressed, and has 8 px

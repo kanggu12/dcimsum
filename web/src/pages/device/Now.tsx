@@ -82,7 +82,7 @@ function Issues() {
       {d.issues.map((i) => {
         const said = i.acked ? seen?.find((x) => x.id === i.id) : undefined;
         return (
-          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-5 py-2 sm:min-h-12 sm:flex-nowrap">
+          <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 sm:min-h-12 sm:flex-nowrap sm:px-5">
             <HealthDot state={i.level} />
             {/* On a phone the fault has the line for itself, and who can do what stands under it. */}
             <Link to={issuePath(d.id, i, d)} className={`group flex min-w-0 flex-1 items-center gap-1 max-sm:basis-[calc(100%-20px)] ${i.acked ? "text-ink-2" : ""}`}>
@@ -119,7 +119,7 @@ function Nodes() {
   return (
     <ul ref={list} id="nodes" className="border-t border-line-soft" aria-label={t("detail.nodes")}>
       {d.nodes.map((n) => (
-        <li key={`${n.cluster_id} ${n.node}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line-soft px-5 py-3 first:border-t-0">
+        <li key={`${n.cluster_id} ${n.node}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line-soft px-4 py-3 first:border-t-0 sm:px-5">
           <NodeDot state={n.state} />
           <span className="min-w-0 flex-1">
             <Link to={`/clusters?cluster=${n.cluster_id}&q=${encodeURIComponent(n.node)}`} className="font-medium hover:underline">
@@ -217,11 +217,15 @@ export function Now() {
     cells.push({
       key: "cpu", to: "cpu", label: t("now.cpu"), value: null,
       picture: (
+        // The rules of the dial end 4 px over the foot of its box, and the day 2 px over its own: both
+        // are let down to where the pictures of the other cells end.
         <div className="flex items-end gap-5">
-          <Dial share={o.cpu_busy} size={136}>
-            <Figure value={Math.round(o.cpu_busy)} unit="%" />
-          </Dial>
-          <div className="min-w-0 flex-1">
+          <div className="-mb-1 flex-none">
+            <Dial share={o.cpu_busy} size={136}>
+              <Figure value={Math.round(o.cpu_busy)} unit="%" />
+            </Dial>
+          </div>
+          <div className="-mb-0.5 min-w-0 flex-1">
             <p className="text-ink-2">{o.load_1m != null && (typeof cores === "number" ? t("now.load", { load: num(o.load_1m), cores }) : t("now.load_only", { load: num(o.load_1m) }))}</p>
             <p className="mb-2 text-ink-3">{peak(line("cpu.busy"), pct)}</p>
             {day(line("cpu.busy"), <Day values={line("cpu.busy")} form="area" min={0} max={100} height={40} />)}
@@ -291,9 +295,11 @@ export function Now() {
       key: "gpu", to: "gpu", label: t("now.gpu"), level: worst("gpu_lost", "gpu_ecc", "gpu_temp", "gpu_link"), wide: true, value: <Figure value={Math.round(o.gpu_busy)} unit="%" />,
       more: cards.length > 0 && (o.gpu_temp != null ? t("now.gpus", { n: busy.length, temp: celsius(o.gpu_temp) }) : t("now.gpus.plain", { n: busy.length })),
       picture: (
-        <div className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-          <Cards cards={cards} warmth={warmth} height={82} />
-          <div className="max-sm:hidden">
+        <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+          <Cards cards={cards} warmth={warmth} height={84} />
+          {/* Out of sight on a phone, and not out of the page: shown again as a window grew, it was
+              drawn from its first hour once more, half a strip over an axis of a day. */}
+          <div className="max-sm:h-0 max-sm:overflow-hidden">
             <Few rows={cards.map((c) => ({ key: c.key, values: busy.find((l) => l.label === c.key)?.avg ?? [] }))} height={96} />
             <p className="mt-1.5 flex justify-between text-[11px] leading-4 text-ink-3">
               <span>{t("now.ago", { n: 24 })}</span>
@@ -307,7 +313,7 @@ export function Now() {
   if (o.power_watts != null && !o.power_stale) {
     const off = o.power_state === "off";
     cells.push({
-      key: "power", to: "heat", label: t("now.power"), level: worst("psu", "power_off"), value: off ? <span className="readout block text-[26px] leading-8">{t("now.off")}</span> : <Figure value={Math.round(o.power_watts)} unit="W" />,
+      key: "power", to: "heat", label: t("now.power"), level: worst("psu", "power_off"), value: off ? <span className="readout block pt-[3px] pb-[5px] text-[26px] leading-8">{t("now.off")}</span> : <Figure value={Math.round(o.power_watts)} unit="W" />,
       more: !off && peak(line("power.draw"), watts),
       picture: day(line("power.draw"), <Day values={line("power.draw")} form="columns" hue="watt" max={100} height={cells.some((c) => c.wide) ? 100 : 64} />),
     });
@@ -413,7 +419,7 @@ export function Now() {
       <ul hidden={cells.length === 0} className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-12">
         {rowsOf(cells).map(({ cell: c, span }) => (
           <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${c.wide ? "sm:max-xl:col-span-2" : ""}`}>
-            <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-5 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+            <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
               <span className="flex items-center gap-2 text-ink-3">
                 {c.label}
                 {c.level && <HealthDot state={c.level} />}
@@ -470,7 +476,9 @@ function Rate({ v, way, colour }: { v: number; way: string; colour: string }) {
   const [n, unit] = bits(v).split(" ");
   return (
     <span>
-      <span className="readout block text-[20px] leading-8 whitespace-nowrap">
+      {/* Two of them have room only when smaller: let down by what they are lower, they stand on the
+          line of the figures of the other cells. */}
+      <span className="readout block pt-1.5 text-[20px] leading-8 whitespace-nowrap">
         {n}
         <span className="ml-1 font-sans text-[13px] font-medium tracking-normal text-ink-2">{unit}</span>
       </span>

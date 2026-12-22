@@ -138,10 +138,7 @@ export function NetworkTab() {
       {anyFacts && <FactSections groups={["network"]} data={facts.data} catalog={catalog.data} skip={skip} splitTables />}
       {!anyFacts && !told && !isPassive(d) && (
         <Section title={t("fact.net.interfaces")}>
-          {/* Its button stands as far from the foot of the pane as the table of ports from its top. */}
-          <div className="lg:pb-1">
-            <CollectState source={systemWay(d)} runs={runs.data?.items} compact />
-          </div>
+          <CollectState source={systemWay(d)} runs={runs.data?.items} compact />
         </Section>
       )}
       {form && <CableForm {...form} onClose={() => setForm(null)} />}
@@ -173,11 +170,11 @@ export function PanelPairs() {
         )}
       </div>
       {/* The last row's own line would run a few pixels over the pane's edge. */}
-      <div className="border-t border-line px-4 pt-3 sm:px-5 [&_tbody>tr:last-child>td]:border-b-0">
+      <div className="border-t border-line px-4 pt-4 sm:px-5 [&_tbody>tr:last-child>td]:border-b-0">
         {ports.error && !ports.data ? (
           <ErrorNote error={ports.error} retry={() => ports.refetch()} />
         ) : pairs === 0 ? (
-          <div className="flex flex-wrap items-center gap-3 pb-3">
+          <div className="flex flex-wrap items-center gap-3 pb-4">
             <span className="text-ink-2">{t("patch.pairs_unknown")}</span>
             {operator && (
               <button className="btn btn-sm" onClick={edit}>
@@ -234,7 +231,7 @@ function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S[
     );
   return (
     <>
-      <p className="mb-2 text-ink-2">{t("patch.pairs_count", { n: pairs, used })}</p>
+      <p className="mb-3 text-ink-2">{t("patch.pairs_count", { n: pairs, used })}</p>
       <div className="-mx-2.5 overflow-x-auto">
         <table className="table" aria-label={t("patch.pairs")}>
           <thead>
@@ -252,7 +249,7 @@ function PairTable({ pairs, list, onCable, onFollow }: { pairs: number; list: S[
                 <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">{side(r.front)}</td>
                 <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">{side(r.rear)}</td>
                 {/* As high as the words of the row's first line. */}
-                <td className="align-top !h-auto py-1 text-right">{(r.front?.cable || r.rear?.cable) && <FollowButton onClick={() => onFollow(r.front?.cable ? `F${r.n}` : `R${r.n}`)} of={`${t("patch.pair")} ${r.n}`} />}</td>
+                <td className="align-top !h-auto pt-[5px] pb-1 text-right">{(r.front?.cable || r.rear?.cable) && <FollowButton onClick={() => onFollow(r.front?.cable ? `F${r.n}` : `R${r.n}`)} of={`${t("patch.pair")} ${r.n}`} />}</td>
               </tr>
             ))}
           </tbody>
@@ -308,7 +305,7 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
           <span className="flex flex-col">
             {/* The cable's state goes under the device when the table has no room for it beside:
                 in full beside it, Edit cable was past the side at 744 and 1024 px. */}
-            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="flex flex-wrap items-center gap-x-1.5 sm:gap-y-1">
               {p.peer ? (
                 <>
                   <Link to={`/devices/${p.peer.device_id}`} className="font-medium hover:underline">
@@ -321,7 +318,8 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
               )}
               {c.status !== "connected" && <span className="tag">{t(`detail.cable.status.${c.status}`)}</span>}
               {/* Its 26 px stand in the 20 px of the line, as the button of the last column does. */}
-              {onFollow && <FollowButton onClick={onFollow} of={p.port} className="-my-[3px]" />}
+              {/* On a phone it can come to a line of its own, and its sign then begins the line. */}
+              {onFollow && <FollowButton onClick={onFollow} of={p.port} className="-my-[3px] max-sm:-ml-[5px]" />}
             </span>
             {/* Where the way comes out beyond the patch panels the cable goes into. */}
             {p.far && (
@@ -351,11 +349,11 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
         )}
         {/* On a phone there is no room for two more columns: the button goes under what is seen,
             and the row's tint says the state. */}
-        {onCable && <span className="-ml-px block sm:hidden">{button("btn-flush")}</span>}
+        {onCable && <span className="block sm:hidden">{button("btn-flush")}</span>}
       </td>
       <td className="align-top !h-auto hidden py-2 sm:table-cell">{state}</td>
       {/* As high as the words of the row's first line. */}
-      {onCable && <td className="align-top !h-auto hidden py-1 text-right sm:table-cell">{button()}</td>}
+      {onCable && <td className="align-top !h-auto hidden pt-[5px] pb-1 text-right sm:table-cell">{button()}</td>}
     </tr>
   );
 }

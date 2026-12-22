@@ -5,10 +5,12 @@
 // The shapes of whole pages live here, not in the pages: the shell shows them while a page's
 // code is still loading (App.tsx), and a page shows the same one while its data is on the way,
 // so the two waits look like one. Kept here, they do not pull the pages into the first download.
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation } from "react-router";
 import { useMe } from "../api/queries";
 import { useT } from "../i18n";
+import { dealt } from "../lib/columns";
+import { useMatch } from "../lib/match";
 import type { View } from "../lib/rackview";
 import { useUnit } from "../lib/unit";
 import { PageHead } from "./Bits";
@@ -153,7 +155,7 @@ export function SkeletonPanel({ lines = 5, className = "" }: { lines?: number; c
 // SkeletonTabs is the row of a page's tabs (components/Tabs.tsx): 36 px words over a hairline.
 function SkeletonTabs({ n = 4 }: { n?: number }) {
   return (
-    <div className="mb-4 flex items-center gap-5 border-b border-line">
+    <div className="mb-4 flex items-center gap-6 border-b border-line">
       {Array.from({ length: n }, (_, i) => (
         // Each as tall as a tab, so the row and its line stand where the tabs' will.
         <span key={i} className="flex h-9 items-center">
@@ -167,7 +169,7 @@ function SkeletonTabs({ n = 4 }: { n?: number }) {
 // SkeletonFilters is a list's row of search and filters: fields, 12 px over the list.
 function SkeletonFilters() {
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2">
+    <div className="mb-3 flex flex-wrap items-center gap-2.5">
       {/* The search, the whole row on a phone as most lists have it. */}
       <SkField w={300} className="max-sm:w-full!" />
       {/* Two filters beside it from sm up; on a phone they are in a sheet or the next row. */}
@@ -204,41 +206,59 @@ function SkeletonTable({ cols, rows = 12 }: { cols: number; rows?: number }) {
   );
 }
 
-// SkeletonTiles is a grid of tiles: a heading with its button, then lines of names and values,
-// as the settings page draws its groups. The last one spans what is left of its row there.
-export function SkeletonTiles({ n = 5 }: { n?: number }) {
+// TileColumns stands tiles of names and values in one, two or three columns by the window's width, each
+// as tall as its lines; the last of a column goes on to where the longest column ends. lines is how
+// many lines a tile has: its head, padding and frame are 65 px, and a line 30 with the gap over it.
+export function TileColumns({ tiles }: { tiles: { key: string; lines: number; tile: ReactNode }[] }) {
+  const three = useMatch("(min-width: 1280px)");
+  const two = useMatch("(min-width: 768px)");
+  const n = three ? 3 : two ? 2 : 1;
+  const tall = tiles.map((x) => x.lines).join();
+  const columns = useMemo(() => dealt(tall ? tall.split(",").map((x) => 65 + 30 * Number(x)) : [], n), [tall, n]);
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {Array.from({ length: n }, (_, i) => (
-        <div key={i} className={`panel flex flex-col px-5 pt-5 pb-[15px] ${i === n - 1 ? last(n) : ""}`}>
-          {/* The heading and the small Edit button, 12 px over the lines. */}
-          <div className="mb-3 flex items-center gap-3">
-            <span className="flex-1">
-              <Sk w={110} h={14} />
-            </span>
-            <SkButton w={52} small />
-          </div>
-          {/* Lines of a name and its value, 6 px apart, as the tiles' lists. */}
-          <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5">
-            {Array.from({ length: 4 }, (_, r) => (
-              <div key={r} className="contents">
-                <SkText w={width(r, i)} />
-                <SkText w={48} />
-              </div>
-            ))}
-          </div>
+      {columns.map((c, n) => (
+        <div key={n} className="flex min-w-0 flex-col gap-4">
+          {c.map((i) => (
+            <div key={tiles[i]!.key} className="flex flex-col last:flex-1">
+              {tiles[i]!.tile}
+            </div>
+          ))}
         </div>
       ))}
     </div>
   );
 }
 
-// last is the width of the last of n tiles, as pages/Settings.tsx spans it: what is left of its
-// row in two columns and in three, so the grid ends without a hole.
-function last(n: number) {
-  const md = n % 2 === 1 ? "md:col-span-2" : "";
-  const xl = n % 3 === 1 ? "xl:col-span-3" : n % 3 === 2 ? "xl:col-span-2" : "";
-  return `${md} ${xl}`;
+// SkeletonTiles are the tiles of the settings page: a heading with its button, then lines of names and
+// values, as many as each of its groups has, and the way to the import under them.
+const settingsLines = [2, 11, 3, 3, 15, 9, 5, 1];
+export function SkeletonTiles() {
+  const tile = (i: number, lines: number, className = "") => (
+    <div className={`panel flex flex-col px-4 pt-5 pb-[15px] sm:px-5 ${className}`}>
+      {/* The heading and the small Edit button, 12 px over the lines. */}
+      <div className="mb-3 flex items-center gap-3">
+        <span className="flex-1">
+          <Sk w={110} h={14} />
+        </span>
+        <SkButton w={41} small />
+      </div>
+      <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-2.5">
+        {Array.from({ length: lines }, (_, r) => (
+          <div key={r} className="contents">
+            <SkText w={width(r, i)} />
+            <SkText w={48} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <TileColumns tiles={settingsLines.map((lines, i) => ({ key: String(i), lines, tile: tile(i, lines, "flex-1") }))} />
+      {tile(settingsLines.length, 1, "mt-4")}
+    </>
+  );
 }
 
 // SkeletonRooms is the plan's list of rooms: a site's heading and its rooms as cards, each a
@@ -324,9 +344,9 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
           known before the rack, so they stand there at once, in rows of four on a phone as the row
           itself (Segmented in Fields.tsx) has them. */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div className="grid w-full grid-cols-4 gap-x-2 gap-y-1 text-ink-3 sm:inline-flex sm:w-auto sm:gap-x-3">
+        <div className="grid w-full grid-cols-4 gap-x-2 gap-y-1 text-ink-3 sm:inline-flex sm:w-auto sm:gap-x-4">
           {rackViews.map((v) => (
-            <span key={v} className="flex h-7 items-center justify-center border-b-2 border-transparent px-0.5">
+            <span key={v} className="flex h-7 items-center justify-center border-b-2 border-transparent">
               {t(`rack.view.${v}`)}
             </span>
           ))}
@@ -346,7 +366,7 @@ export function SkeletonRack({ operator = false, height = 42 }: { operator?: boo
         </div>
       </div>
       {/* The grid of pages/Rack.tsx: two faces and the list. */}
-      <div className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(260px,1fr)_minmax(260px,1fr)_300px]">
         {(["front", "rear"] as const).map((face) => (
           <section key={face}>
             {/* The face's name is known before the rack; how much is free is not. */}
@@ -381,14 +401,14 @@ const deviceTabs = ["overview", "trends", "hardware", "software", "network", "bm
 function SkeletonDeviceTabs({ tab, operator }: { tab: string; operator: boolean }) {
   const { t } = useT();
   return (
-    <div className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-5" aria-hidden="true">
+    <div className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-6" aria-hidden="true">
       {deviceTabs
         .filter((x) => x !== "raw" || operator)
         .map((x) => (
           // The classes of the page's own tab, without the hover: nothing to press yet.
           <span
             key={x}
-            className={`relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 px-0.5 sm:flex-none sm:justify-start ${
+            className={`relative -mb-px flex h-9 min-w-0 items-center justify-center gap-1.5 border-b-2 sm:flex-none sm:justify-start ${
               x === tab ? "border-[var(--accent)] text-ink" : "border-transparent text-ink-2 after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:bg-line sm:after:hidden"
             }`}
           >
@@ -401,12 +421,15 @@ function SkeletonDeviceTabs({ tab, operator }: { tab: string; operator: boolean 
 
 // SkeletonPairs is a panel of names and values under its heading, as the device's Collection
 // and About panels: the heading is known, the values are not.
-function SkeletonPairs({ title, lines }: { title: string; lines: number }) {
+function SkeletonPairs({ title, lines, wide = false }: { title: string; lines: number; wide?: boolean }) {
   return (
-    <section className="panel flex-1">
-      <h2 className="px-4 pt-3 pb-2 sm:px-5">{title}</h2>
-      {/* Their grid: names in a column of at least 96 px, lines 10 px apart. */}
-      <div className="grid grid-cols-[minmax(96px,auto)_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-3 sm:px-5">
+    <section className={`panel ${wide ? "mt-4" : "grow"}`}>
+      <div className="pane-head">
+        <h2>{title}</h2>
+      </div>
+      {/* Their grid: names in a column of 136 px, lines 10 px apart, three to a row where it goes from
+          side to side. */}
+      <div className={`grid grid-cols-[136px_minmax(0,1fr)] gap-x-4 gap-y-2.5 border-t border-line px-4 py-4 sm:px-5 ${wide ? "md:grid-cols-[repeat(2,136px_minmax(0,1fr))] xl:grid-cols-[repeat(3,136px_minmax(0,1fr))]" : ""}`}>
         {Array.from({ length: lines }, (_, i) => (
           <div key={i} className="contents">
             <SkText w={72} />
@@ -419,7 +442,8 @@ function SkeletonPairs({ title, lines }: { title: string; lines: number }) {
 }
 
 // SkeletonDeviceOverview is a device's first tab while it waits: the record beside what was
-// seen on the left, collection and the notes on the right (pages/device/OverviewTab.tsx).
+// seen on the left, its place and collection on the right, and the notes under both
+// (pages/device/OverviewTab.tsx).
 export function SkeletonDeviceOverview() {
   const { t } = useT();
   return (
@@ -432,7 +456,7 @@ export function SkeletonDeviceOverview() {
       </div>
       <ul className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="flex h-[180px] flex-col border-r border-b border-line-soft px-5 pt-3.5 pb-4">
+          <li key={i} className="flex h-[180px] flex-col border-r border-b border-line-soft px-4 pt-3.5 pb-4 sm:px-5">
             <span className="flex h-5 items-center">
               <Sk w={56} h={10} />
             </span>
@@ -447,12 +471,14 @@ export function SkeletonDeviceOverview() {
     </section>
     <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)] xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
       <div className="flex min-w-0 flex-col gap-4">
-        <section className="panel flex-1">
-          <h2 className="px-4 pt-3 pb-2 sm:px-5">{t("detail.compare")}</h2>
-          {/* The table's head and its nine rows, 36 px each with a hairline over it. */}
-          <div className="border-t border-line">
-            {Array.from({ length: 10 }, (_, i) => (
-              <div key={i} className={`flex h-9 items-center gap-3 px-4 sm:px-5 ${i ? "border-t border-line" : ""}`}>
+        <section className="panel grow">
+          <div className="pane-head">
+            <h2>{t("detail.compare")}</h2>
+          </div>
+          {/* The table's head and its ten rows, 37 px each with the hairline over it. */}
+          <div>
+            {Array.from({ length: 11 }, (_, i) => (
+              <div key={i} className="flex h-[37px] items-center gap-3 border-t border-line px-4 sm:px-5">
                 {/* The name column from sm up, a quarter of the width; on a phone the name is over its values. */}
                 <span className="hidden w-[24%] flex-none sm:block">{i > 0 && <Sk w="70%" h={10} />}</span>
                 <span className="flex-1">
@@ -467,10 +493,24 @@ export function SkeletonDeviceOverview() {
         </section>
       </div>
       <div className="flex min-w-0 flex-col gap-4">
-        <SkeletonPairs title={t("detail.collection")} lines={5} />
-        <SkeletonPairs title={t("detail.about")} lines={7} />
+        {/* Where it stands: the rack's drawing, 126 px high, beside its front. */}
+        <section className="panel">
+          <div className="pane-head">
+            <h2>{t("detail.seat")}</h2>
+          </div>
+          <div className="flex gap-5 border-t border-line px-4 pt-4 pb-5 sm:px-5">
+            <Sk w={60} h={126} className="flex-none" />
+            <div className="flex min-w-0 flex-1 flex-col justify-between">
+              <SkText w={90} />
+              <Sk h={52} />
+              <SkText w={90} />
+            </div>
+          </div>
+        </section>
+        <SkeletonPairs title={t("detail.collection")} lines={6} />
       </div>
     </div>
+    <SkeletonPairs title={t("detail.about")} lines={12} wide />
     </>
   );
 }
@@ -488,8 +528,8 @@ export function SkeletonSections({ n = 3, lines = 4 }: { n?: number; lines?: num
           <div className="mb-3 flex h-[22px] items-center lg:mb-0">
             <Sk w={110} h={12} />
           </div>
-          {/* The lines, 8 px apart. */}
-          <div className="flex min-w-0 flex-col gap-2">
+          {/* The lines, 10 px apart. */}
+          <div className="flex min-w-0 flex-col gap-2.5 lg:mt-px">
             {Array.from({ length: lines }, (_, i) => (
               <SkText key={i} w={width(i, s)} />
             ))}

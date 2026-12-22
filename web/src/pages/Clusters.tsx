@@ -99,7 +99,7 @@ export default function Clusters({ me }: { me: S["Me"] }) {
 
 // The columns of a cluster's line on a wide window: what it is, its nodes, when it was read, and the
 // buttons. Under that they stand over each other, the buttons beside the name.
-const line = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 border-b border-line-soft px-5 pt-4 pb-3 last:border-b-0 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4";
+const line = "grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-3 border-b border-line-soft px-5 py-4 last:border-b-0 lg:pt-5 lg:grid-cols-[minmax(160px,220px)_minmax(0,1fr)_minmax(150px,210px)_auto] lg:items-center max-sm:px-4";
 
 function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S["Me"]; onEdit: () => void; onShow: (state: string | null) => void }) {
   const ctx = useT();
@@ -170,7 +170,8 @@ function Row({ cluster: c, me, onEdit, onShow }: { cluster: S["Cluster"]; me: S[
           <p className="text-ink-3">{c.answered_at ? t("clusters.read_at", { at: ago(ctx, c.answered_at) }) : t("clusters.waiting")}</p>
         )}
       </div>
-      <div className="flex items-start gap-2 lg:items-center">
+      {/* Beside the two lines of the name on a narrow window: in their middle. */}
+      <div className="flex items-center gap-2.5">
         {can(me, "operator") && (
           <button className="btn btn-sm btn-icon" disabled={read.isPending} onClick={() => read.mutate()} aria-label={`${t("clusters.read")}: ${c.name}`} title={t("clusters.read")}>
             <RefreshCw size={14} />
@@ -265,7 +266,7 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
   const cols = ["", ...(many ? ["hidden lg:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden md:table-cell", ""];
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-0 flex-1 max-sm:basis-full sm:max-w-[300px]">
           <Search size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-3" />
           <input className="field pl-8" placeholder={t("clusters.nodes.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("clusters.nodes.search")} spellCheck={false} />
@@ -361,7 +362,7 @@ function Nodes({ me, clusters, waiting, params, update, clear }: { me: S["Me"]; 
           </div>
           {list.data && !waiting && items.length === 0 && past === null && <p className="px-5 py-8 text-center text-ink-2">{t(filtered ? "clusters.nodes.none" : "clusters.nodes.empty")}</p>}
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o ? String(o) : null })} />
             </div>
           )}

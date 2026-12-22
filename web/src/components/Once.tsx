@@ -28,7 +28,7 @@ export function Once({ text, label }: { text: string; label: string }) {
     else field.current?.select();
   };
   return (
-    <div className="mt-3 flex items-start gap-2">
+    <div className="mt-3 flex items-start gap-3">
       <textarea ref={field} className="field mono resize-none overflow-hidden [word-break:break-all]" rows={1} readOnly value={text} onFocus={(e) => e.target.select()} aria-label={label} />
       <button type="button" className="btn flex-none" onClick={copy} autoFocus>
         {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}

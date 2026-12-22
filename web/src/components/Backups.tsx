@@ -56,9 +56,9 @@ export function Backups() {
   const arrive = useArrive(!!list.data);
   const d = list.data;
   return (
-    <section className="mt-7 border-t border-line pt-5">
+    <section className="mt-5 border-t border-line pt-5">
       <div className="mb-3 flex items-center gap-3">
-        <h3 className="flex-1">{t("backup.files")}</h3>
+        <h2 className="flex-1">{t("backup.files")}</h2>
         <button className="btn" onClick={() => make.mutate()} disabled={make.isPending}>
           {make.isPending ? t("backup.making") : t("backup.now")}
         </button>

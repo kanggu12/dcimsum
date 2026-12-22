@@ -134,7 +134,7 @@ export function Checks({ me }: { me: S["Me"] }) {
     <>
       <PageHead title={t("drift.title")} facts={<span>{t("drift.checks.lead")}</span>} />
       <DriftTabs />
-      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-3">
         <Segmented
           value={show}
           label={t("drift.tab.checks")}
@@ -206,9 +206,9 @@ export function Checks({ me }: { me: S["Me"] }) {
                   if (shown.length === 0)
                     return (
                       <tr key={c.id}>
-                        <td className="py-2">{when}</td>
-                        <td className="text-ink-3">-</td>
-                        <td>
+                        <td className="py-2 align-top">{when}</td>
+                        <td className="py-2 align-top text-ink-3">-</td>
+                        <td className="py-2 align-top">
                           {/* A partial check that found nothing is not clean: nobody looked at all of it. */}
                           <span className="inline-flex items-center gap-2">
                             <span className={`dot ${c.unmarked > 0 ? "" : "dot-ok"}`} aria-hidden="true" />
@@ -260,7 +260,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                               {operator && !i.settled_at && <span className="mt-1.5 flex flex-wrap gap-2.5 sm:hidden">{settling(c, i)}</span>}
                             </span>
                           </td>
-                          {operator && <td className="hidden py-2 align-top sm:table-cell">{!i.settled_at && <span className="flex justify-end gap-2.5">{settling(c, i)}</span>}</td>}
+                          {operator && <td className="hidden pt-[5px] pb-2 align-top sm:table-cell">{!i.settled_at && <span className="flex justify-end gap-2.5">{settling(c, i)}</span>}</td>}
                         </tr>
                       ))}
                     </Fragment>
@@ -270,7 +270,7 @@ export function Checks({ me }: { me: S["Me"] }) {
             </table>
           </div>
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={page} />
             </div>
           )}

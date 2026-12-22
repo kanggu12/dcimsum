@@ -39,7 +39,7 @@ export function Keys({ me, hostKeys, pins }: { me: S["Me"]; hostKeys: ListQ<S["H
   const where = (k: Key) => (k.via ? t("access.keys.where_via", { where: `${k.address}:${k.port}`, via: k.via }) : `${k.address}:${k.port}`);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <KeyTable
         title={t("access.keys.ssh")}
         list={hostKeys}
@@ -121,7 +121,7 @@ function KeyTable({
   const arrive = useArrive(!!list.data);
   return (
     <section>
-      <h2 className="mb-2.5 flex items-baseline gap-2">
+      <h2 className="mb-3 flex items-baseline gap-2">
         {title}
         {list.data && <span className="text-xs font-normal text-ink-3">{items.length}</span>}
       </h2>
@@ -227,11 +227,12 @@ function KeyTable({
 // FingerprintPair is a changed key's trusted fingerprint over the one offered now, each whole
 // (12 px) in two even halves, to be compared before the new one is trusted: broken where the
 // column ended, the last two or three characters went to a line of their own. The labels share
-// one column so the two fingerprints start together.
+// one column so the two fingerprints start together, of one width so that those of the row under
+// them do too.
 function FingerprintPair({ trusted, offered, when, className = "" }: { trusted: string; offered: string; when: string; className?: string }) {
   const { t } = useT();
   return (
-    <div className={`grid grid-cols-[auto_minmax(0,400px)] items-baseline gap-x-3 gap-y-1 ${className}`}>
+    <div className={`grid grid-cols-[116px_minmax(0,400px)] items-baseline gap-x-3 gap-y-1 ${className}`}>
       <span className="text-xs text-ink-3">{t("access.fp.trusted")}</span>
       <Halves value={trusted} />
       <span className="text-xs text-ink-3">{t("access.fp.offered", { when })}</span>

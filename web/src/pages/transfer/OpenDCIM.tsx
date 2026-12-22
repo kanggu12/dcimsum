@@ -236,7 +236,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
       <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
       {/* Until the kept ones are known: a form typed into before then would be of the wrong one. */}
       {step === 0 && list.isPending && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           {[0, 1, 2, 3].map((i) => (
             <div key={i} className="flex flex-col gap-1.5">
               <SkText w={90} />
@@ -246,7 +246,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {step === 0 && !list.isPending && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           {stored.length > 0 && (
             <Field label={t("opendcim.stored")} hint={box?.imported_at ? t("opendcim.imported", { at: formatTime(ctx, box.imported_at) }) : undefined}>
               {(id) => (
@@ -328,7 +328,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
           <Toggle checked={form.insecure} onChange={(v) => set({ insecure: v })} label={t("opendcim.insecure")} />
           {box && (
             <div>
-              <button className="btn btn-quiet btn-danger btn-sm" disabled={!!busy} onClick={() => setRemoving(true)}>
+              <button className="btn btn-quiet btn-danger btn-sm btn-lead" disabled={!!busy} onClick={() => setRemoving(true)}>
                 <Trash2 size={14} />
                 {t("opendcim.remove")}
               </button>
@@ -337,7 +337,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {step >= 1 && out && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <p className="text-ink-2">{has(out.read)}</p>
           {step === 1 && (
             <>

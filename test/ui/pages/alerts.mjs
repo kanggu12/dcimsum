@@ -126,14 +126,14 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   // The conditions of a channel as they read, and opened.
   await page.locator("main tbody tr", { hasText: "GPU team" }).click();
   await sheet.waitFor();
-  await sheet.getByText(L(/would have been sent/, /보냈습니다|보낸 알림이 없습니다/)).first().waitFor();
+  await sheet.getByText(L(/would have sent/, /보냈습니다|보낸 알림이 없습니다/)).first().waitFor();
   await take("alerts-conditions");
   for (const line of [L("What", "무엇을"), L("Where", "어디의"), L("When", "언제")]) await sheet.getByRole("button", { name: new RegExp(`^${line}:`) }).click();
   await take("alerts-conditions-open");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: L("Add channel", "채널 추가") }).click();
   await sheet.waitFor();
-  await sheet.getByText(L(/would have been sent/, /보냈습니다/)).first().waitFor();
+  await sheet.getByText(L(/would have sent/, /보냈습니다/)).first().waitFor();
   await take("alerts-new");
   await go("/alerts/log");
   await take("alerts-log");

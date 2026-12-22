@@ -7,7 +7,7 @@ import { useT } from "../../i18n";
 import { canPick, idOfMachine, type Machine } from "../../lib/found";
 
 // The columns as the table hides them on narrower windows, for its blocks while it loads.
-export const foundCols: Col[] = ["!pr-0", "", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "", "hidden lg:table-cell"];
+export const foundCols: Col[] = ["!pr-2.5", "", "hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "", "hidden lg:table-cell"];
 
 export function FoundTable({
   machines,
@@ -38,7 +38,7 @@ export function FoundTable({
     <table className="table">
       <thead>
         <tr>
-          <th className="w-[36px] !pr-0">
+          <th className="w-[1%] !pr-2.5">
             <input
               type="checkbox"
               className="check"
@@ -66,7 +66,7 @@ export function FoundTable({
           const model = [m.manufacturer, m.model].filter(Boolean).join(" ");
           return (
             <tr key={id} aria-selected={picked.has(id)} className="cursor-default" onClick={() => onOpen(m)}>
-              <td className="!pr-0" onClick={(e) => e.stopPropagation()}>
+              <td className="!pr-2.5" onClick={(e) => e.stopPropagation()}>
                 {/* One that is recorded as it was found has nothing to be done with it here. */}
                 {canPick(m) && <input type="checkbox" className="check" checked={picked.has(id)} onChange={() => onToggle(id)} aria-label={t("find.select", { name: m.name })} />}
               </td>

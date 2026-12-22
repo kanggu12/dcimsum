@@ -136,8 +136,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
       footerStart={
         <>
           {channel && (
-            // Its sign stands at the edge of the fields above it, and not a button's padding in from there.
-            <button className="btn btn-quiet btn-danger -ml-3" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
+            <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
               <Trash2 size={14} /> <span className="max-sm:hidden">{t("action.delete")}</span>
             </button>
           )}
@@ -147,18 +146,19 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
         </>
       }
     >
-      {channel?.last_error && (
-        <div className="mb-5 flex items-start gap-2.5 border-b border-line pb-5">
-          <span className="dot dot-bad mt-1.5" />
-          <div className="min-w-0">
-            <p>{t("alerts.last_failed", { why: whyText(t, { error: channel.last_error }) })}</p>
-            {channel.last_detail && <ServerWords text={channel.last_detail} />}
-          </div>
-        </div>
-      )}
-      {/* As high as the sheet, so that the line between the two does not end halfway down a tall window. */}
-      <div className="grid gap-x-8 gap-y-5 min-[1000px]:min-h-full min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
-        <div className="min-w-0">
+      {/* As high as the sheet, over the padding of its body, so that the line between the two runs from the
+          rule under the title to the one over the buttons. */}
+      <div className="grid gap-x-8 gap-y-5 min-[1000px]:-mt-4 min-[1000px]:-mb-5 min-[1000px]:min-h-[calc(100%+36px)] min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
+        <div className="min-w-0 min-[1000px]:pt-4 min-[1000px]:pb-5">
+          {channel?.last_error && (
+            <div className="mb-5 flex items-start gap-2.5 border-b border-line pb-4">
+              <span className="dot dot-bad mt-1.5" />
+              <div className="min-w-0">
+                <p>{t("alerts.last_failed", { why: whyText(t, { error: channel.last_error }) })}</p>
+                {channel.last_detail && <ServerWords text={channel.last_detail} />}
+              </div>
+            </div>
+          )}
           <FormSection title={t("alerts.section.where")}>
             <Field label={t("alerts.col.name")} error={fe("name")} className="col-span-2">
               {(id) => <input id={id} className="field" autoFocus={!channel} autoComplete="off" maxLength={100} value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
@@ -187,7 +187,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
                   <>
                     <SecretField id={id} of={{ entity: "alert_channel", id: channel?.id, part: "secret" }} autoComplete="new-password" disabled={f.unsigned} placeholder={channel?.has_secret ? t("alerts.unchanged") : ""} value={f.secret} onChange={(secret) => set({ secret })} aria-invalid={!!fe("secret")} />
                     {channel?.has_secret && (
-                      <div className="mt-2">
+                      <div className="mt-2.5">
                         <Toggle checked={f.unsigned} onChange={(v) => set({ unsigned: v, secret: "" })} label={t("alerts.secret.drop")} />
                       </div>
                     )}
@@ -235,7 +235,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             </div>
           </FormSection>
 
-          <section className="flex flex-col gap-3 border-b border-line pt-5 pb-5">
+          <section className="flex flex-col gap-3 border-b border-line pt-4 pb-5">
             <h2>{t("alerts.section.what")}</h2>
             <What f={f} set={set} />
             {f.tells !== "passed" && <Where where={f.where} onChange={(where) => set({ where })} names={names} places={places} />}
@@ -247,13 +247,13 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             )}
           </section>
 
-          <section className="flex flex-col gap-3 pt-5">
+          <section className="flex flex-col gap-3 pt-4">
             <h2>{t("alerts.section.how")}</h2>
             <Line label={t("alerts.line.repeat")} hint={f.repeat_hours > 0 ? t("alerts.repeat.hint") : undefined}>
               <Combo label={t("alerts.line.repeat")} value={f.repeat_hours} onChange={(v) => set({ repeat_hours: v })} options={withOwn(repeats, f.repeat_hours).map((n) => ({ value: n, label: repeatText(t, n) }))} />
             </Line>
             <Line label={t("alerts.line.pass")}>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 <div className="min-w-[150px] flex-1">
                   <Combo label={t("alerts.line.pass")} value={f.pass_to} onChange={(v) => set({ pass_to: v })} options={[{ value: 0, label: t("alerts.pass.never") }, ...others.map((c) => ({ value: c.id, label: t("alerts.pass.channel", { name: c.name }), text: c.name }))]} />
                 </div>
@@ -275,14 +275,14 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
               <Template label={t("alerts.look.line")} value={f.line_template} onChange={(v) => set({ line_template: v })} parts={["level", "device", "what", "part", "value", "limit", "room", "rack", "since", "url"]} />
             </Fold>
             <Line label={t("alerts.line.also")}>
-              <div className="flex flex-col items-start gap-2 pt-[3px]">
+              <div className="flex flex-col items-start gap-2.5 pt-1">
                 <Toggle checked={f.tell_ended} onChange={(v) => set({ tell_ended: v })} label={t("alerts.field.ended")} />
                 <Toggle checked={f.tell_acked} onChange={(v) => set({ tell_acked: v })} label={t("alerts.field.acked")} />
               </div>
             </Line>
           </section>
         </div>
-        <div className="min-w-0 border-t border-line pt-5 min-[1000px]:border-t-0 min-[1000px]:border-l min-[1000px]:pt-0 min-[1000px]:pl-8">
+        <div className="min-w-0 border-t border-line pt-4 min-[1000px]:border-t-0 min-[1000px]:border-l min-[1000px]:pb-5 min-[1000px]:pl-8">
           {/* It stays in sight while the conditions beside it are gone through. */}
           <div className="min-[1000px]:sticky min-[1000px]:top-0">
             <Preview f={f} id={channel?.id} />

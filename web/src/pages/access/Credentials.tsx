@@ -277,7 +277,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           </Field>
         )}
         {v3 && (
-          <Field label={t("access.field.auth_protocol")} error={fe("auth_protocol")} className={signed ? "" : "col-span-2"}>
+          <Field label={t("access.field.auth_protocol")} error={fe("auth_protocol")} className={signed ? "max-sm:col-span-2" : "col-span-2"}>
             {(id) => <Combo id={id} value={f.auth_protocol ?? ""} onChange={(v) => set("auth_protocol", v)} options={signings.map((p) => ({ value: p, label: algorithms[p] ?? t("access.unsigned") }))} invalid={!!fe("auth_protocol")} />}
           </Field>
         )}
@@ -298,7 +298,7 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           </Field>
         ) : (
           (!v3 || signed) && (
-          <Field label={secretLabel} hint={keepHint} error={fe("secret")} className={v3 ? "" : "col-span-2"}>
+          <Field label={secretLabel} hint={keepHint} error={fe("secret")} className={v3 ? "max-sm:col-span-2" : "col-span-2"}>
             {(id) => (
               <PasswordField
                 id={id}
@@ -314,12 +314,12 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
           )
         )}
         {signed && (
-          <Field label={t("access.field.priv_protocol")} error={fe("priv_protocol")} className={sealed ? "" : "col-span-2"}>
+          <Field label={t("access.field.priv_protocol")} error={fe("priv_protocol")} className={sealed ? "max-sm:col-span-2" : "col-span-2"}>
             {(id) => <Combo id={id} value={f.priv_protocol ?? ""} onChange={(v) => set("priv_protocol", v)} options={ciphers.map((p) => ({ value: p, label: algorithms[p] ?? t("access.unencrypted") }))} invalid={!!fe("priv_protocol")} />}
           </Field>
         )}
         {sealed && !f.store_id && (
-          <Field label={t("access.field.priv_password")} hint={cred && !needPriv ? t("access.keep.password") : undefined} error={fe("passphrase")}>
+          <Field label={t("access.field.priv_password")} hint={cred && !needPriv ? t("access.keep.password") : undefined} error={fe("passphrase")} className="max-sm:col-span-2">
             {(id) => (
               <PasswordField
                 id={id}
@@ -345,12 +345,12 @@ function CredentialForm({ cred, onClose }: { cred?: S["Credential"]; onClose: ()
               {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="secret/dc/bmc" value={f.store_path ?? ""} onChange={(e) => set("store_path", e.target.value)} aria-invalid={!!fe("store_path")} />}
             </Field>
             {(!v3 || signed) && (
-              <Field label={t("access.place.field", { what: secretLabel })} error={fe("store_field")} className={f.kind === "ssh_key" || sealed ? "" : "col-span-2"}>
+              <Field label={t("access.place.field", { what: secretLabel })} error={fe("store_field")} className={f.kind === "ssh_key" || sealed ? "max-sm:col-span-2" : "col-span-2"}>
                 {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="password" value={f.store_field ?? ""} onChange={(e) => set("store_field", e.target.value)} aria-invalid={!!fe("store_field")} />}
               </Field>
             )}
             {(f.kind === "ssh_key" || sealed) && (
-              <Field label={t("access.place.field", { what: t(sealed ? "access.field.priv_password" : "access.field.passphrase") })} error={fe("store_passphrase_field")} optional={!sealed}>
+              <Field label={t("access.place.field", { what: t(sealed ? "access.field.priv_password" : "access.field.passphrase") })} error={fe("store_passphrase_field")} optional={!sealed} className="max-sm:col-span-2">
                 {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.store_passphrase_field ?? ""} onChange={(e) => set("store_passphrase_field", e.target.value)} aria-invalid={!!fe("store_passphrase_field")} />}
               </Field>
             )}

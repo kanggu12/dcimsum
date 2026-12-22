@@ -126,7 +126,7 @@ function Part({ body, list, heads, cols, empty, offset, go, children }: {
             </div>
           )}
           {list.data && list.data.total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={list.data.total} onChange={go} />
             </div>
           )}

@@ -182,7 +182,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
       />
       <ViewRow page="audit" me={me} />
       {/* On a phone the search has a row of its own and the filters share the next two. */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <SearchField label={t("audit.search")} text={text} setText={setText} className="w-full" />
         <div className="min-w-0 flex-[1_1_140px] sm:w-[180px] sm:flex-none">
           <Combo
@@ -260,7 +260,7 @@ export default function Audit({ me }: { me: S["Me"] }) {
             {log.data && items.length === 0 && <Empty title={filtered ? t("audit.none_match") : t("audit.none")} />}
           </ListBox>
           {log.hasNextPage && (
-            <div className="flex justify-center border-t border-line px-3 py-2">
+            <div className="flex justify-center border-t border-line px-4 py-2 sm:px-5">
               <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
                 {log.isFetchingNextPage ? t("loading") : t("audit.older")}
               </button>
@@ -351,7 +351,7 @@ function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: ()
         )
       }
     >
-      <dl className="grid grid-cols-[minmax(100px,auto)_1fr] gap-x-4 gap-y-2">
+      <dl className="grid grid-cols-[minmax(100px,auto)_1fr] gap-x-4 gap-y-2.5">
         {meta
           .filter(([, v]) => v)
           .map(([k, v]) => (

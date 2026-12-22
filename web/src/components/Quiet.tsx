@@ -62,7 +62,7 @@ export function QuietSheet({ about, operator, onClose }: { about?: QuietFor; ope
       <Sheet title={t("quiet.title")} subtitle={about?.name} onClose={onClose}>
         {about ? rows : <section className="border-b border-line pb-5">{rows}</section>}
         {!about && (
-          <section className="pt-5">
+          <section className="pt-4">
             <h2 className="mb-3">{t("calendar.title")}</h2>
             <QuietCalendar />
           </section>
@@ -116,7 +116,7 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
                   <span className="font-medium">{t("quiet.scope.all")}</span>
                 )}
                 {!about && q.place && <span className="text-ink-3">{q.place}</span>}
-                <span className={about && !wider && q.scope !== "many" ? "font-medium" : ""}>{t("quiet.span", spanOf(q.starts_at!, q.ends_at, tz))}</span>
+                <span className={`py-[3px] leading-5 ${about && !wider && q.scope !== "many" ? "font-medium" : ""}`}>{t("quiet.span", spanOf(q.starts_at!, q.ends_at, tz))}</span>
                 {!!q.weekdays?.length && <span className="tag">{t("quiet.every", { days: daysText(t, q.weekdays) })}</span>}
                 {q.state === "coming" && <span className="tag">{t("quiet.coming")}</span>}
               </div>
@@ -205,18 +205,18 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
       canSave={!!till && !order && !long && (f.scope === "all" || picked.length > 0) && (!f.weekly || f.days.length > 0)}
       saveLabel={t("action.add")}
     >
-      <section className="mb-5 border-b border-line pb-5">{rows}</section>
+      <section className="mb-4 border-b border-line pb-5">{rows}</section>
       <FormSection title={any ? t("quiet.add") : undefined}>
         <p className="col-span-2 text-ink-2">{t("quiet.body")}</p>
         {!about && (
           <div className="col-span-2">
             <div className="label">{t("quiet.field.scope")}</div>
             <Segmented<Scope> label={t("quiet.field.scope")} value={f.scope} onChange={(v) => set({ scope: v })} options={(["all", "room", "rack", "device"] as const).map((v) => ({ value: v, label: t(`quiet.scope.${v}`) }))} />
-            <div className={f.scope === "all" ? "hidden" : "mt-2"}>
+            <div className={f.scope === "all" ? "hidden" : "mt-2.5"}>
               {f.scope === "room" && <Several label={t("quiet.scope.room")} value={f.rooms} onChange={(v) => set({ rooms: v })} options={(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />}
               {f.scope === "rack" && <Several label={t("quiet.scope.rack")} value={f.racks} onChange={(v) => set({ racks: v })} options={(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name }))} />}
               {f.scope === "device" && (
-                <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2.5">
                   {/* The field is for the next one, and what was picked stands under it. */}
                   <DevicePicker value={null} name="" onChange={(id, n) => id && !f.devices.some((d) => d.id === id) && set({ devices: [...f.devices, { id, name: n }] })} placeholder={t("quiet.pick.device")} />
                   <Picked list={f.devices.map((d) => ({ value: d.id, label: d.name }))} onRemove={(id) => set({ devices: f.devices.filter((d) => d.id !== id) })} />
@@ -229,7 +229,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <div className="label">{t("quiet.field.start")}</div>
           <Segmented label={t("quiet.field.start")} value={f.later ? "set" : "now"} onChange={(v) => set({ later: v === "set" })} options={[{ value: "now", label: t("quiet.start.now") }, { value: "set", label: t("quiet.set") }]} />
           {f.later && (
-            <Field className="mt-1" label={<span className="sr-only">{t("quiet.field.start")}</span>} hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
+            <Field className="mt-2.5" label={<span className="sr-only">{t("quiet.field.start")}</span>} hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
               {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.start} onChange={(e) => set({ start: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, start: true }))} />}
             </Field>
           )}
@@ -238,7 +238,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <div className="label">{t("quiet.field.end")}</div>
           <Segmented<string> label={t("quiet.field.end")} value={f.length} onChange={(v) => set({ length: v })} options={[...lengths, "set"].map((v) => ({ value: v, label: t(v === "set" ? "quiet.set" : `quiet.${v}`) }))} />
           {f.length === "set" ? (
-            <Field className="mt-1" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? ends : zone} error={endError}>
+            <Field className="mt-2.5" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? ends : zone} error={endError}>
               {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.end} onChange={(e) => set({ end: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, end: true }))} />}
             </Field>
           ) : (
@@ -249,7 +249,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <div className="label">{t("quiet.field.weekly")}</div>
           <Segmented label={t("quiet.field.weekly")} value={f.weekly ? "weekly" : "once"} onChange={(v) => set({ weekly: v === "weekly", days: f.days.length || !from ? f.days : [dayOf(from, tz)] })} options={(["once", "weekly"] as const).map((v) => ({ value: v, label: t(`quiet.${v}`) }))} />
           {f.weekly && (
-            <div className="mt-2">
+            <div className="mt-2.5">
               <Days label={t("alerts.when.days")} value={f.days} onChange={(days) => set({ days })} />
             </div>
           )}

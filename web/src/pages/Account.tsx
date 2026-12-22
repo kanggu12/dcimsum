@@ -78,16 +78,16 @@ function Prefs({ me }: { me: S["Me"] }) {
     }
   };
   return (
-    <section className="panel px-5 pt-4 pb-5">
+    <section className="panel px-4 pt-4 pb-5 sm:px-5">
       <h2 className="mb-4">{t("account.profile")}</h2>
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         <Field label={t("users.display_name")} hint={t(u.provider_id ? "account.name.elsewhere" : "account.name.hint")}>
           {(id) =>
             u.provider_id ? (
               <div className="flex h-[30px] items-center">{u.display_name || u.username}</div>
             ) : (
               <form
-                className="flex items-center gap-2"
+                className="flex items-center gap-3"
                 onSubmit={(e: FormEvent) => {
                   e.preventDefault();
                   save({ display_name: name.trim() });
@@ -127,7 +127,7 @@ function Prefs({ me }: { me: S["Me"] }) {
 function Elsewhere() {
   const { t } = useT();
   return (
-    <section className="panel px-5 pt-4 pb-5">
+    <section className="panel px-4 pt-4 pb-5 sm:px-5">
       <h2 className="mb-2">{t("account.password")}</h2>
       <p className="text-ink-2">{t("account.password.elsewhere")}</p>
     </section>
@@ -145,7 +145,7 @@ function Password({ me }: { me: S["Me"] }) {
   const mismatch = f.again !== "" && f.next !== f.again;
   if (me.via !== "session") {
     return (
-      <section className="panel px-5 pt-4 pb-5">
+      <section className="panel px-4 pt-4 pb-5 sm:px-5">
         <h2 className="mb-2">{t("account.password")}</h2>
         <p className="text-ink-2">{t("account.password.token")}</p>
       </section>
@@ -172,9 +172,10 @@ function Password({ me }: { me: S["Me"] }) {
   };
   const general = err && !err.problem.fields?.length ? err : null;
   return (
-    <section className="panel px-5 pt-4 pb-5">
+    // As tall as the pane beside it: its button stands at the foot, on the line the other pane ends on.
+    <section className="panel flex flex-col px-4 pt-4 pb-5 sm:px-5">
       <h2 className="mb-4">{t("account.password")}</h2>
-      <form onSubmit={submit} className="flex flex-col gap-4">
+      <form onSubmit={submit} className="flex flex-1 flex-col gap-4">
         {/* The username field is for password managers, which file the new password under it. */}
         <input type="text" autoComplete="username" value={me.user.username} readOnly hidden />
         <Field label={t("account.password.current")} error={fe("current")}>
@@ -189,7 +190,7 @@ function Password({ me }: { me: S["Me"] }) {
           </Field>
         </div>
         {general && <ProblemLine error={general} />}
-        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+        <div className="mt-auto flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           <span className="hint mt-0 flex-1">{t("account.password.others")}</span>
           <button className="btn btn-primary" disabled={busy || !f.current || f.next.length < 10 || f.next !== f.again}>
             {t("account.password.change")}
@@ -220,7 +221,8 @@ function Tokens({ me }: { me: S["Me"] }) {
   const arrive = useArrive(!!list.data);
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-3">
+      {/* As tall with the button as without it, so nothing moves when the list comes empty. */}
+      <div className="mb-3 flex min-h-[30px] flex-wrap items-center gap-3">
         {/* Waiting, a block in the count's line. */}
         <span className="flex-1 text-ink-2">{list.data ? t("account.tokens.count", { n: live }) : !list.error && <SkText w={100} />}</span>
         {/* One primary button on a screen: with no token yet, the empty list's own is the one. */}

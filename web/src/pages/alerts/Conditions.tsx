@@ -140,7 +140,7 @@ export function Where({ where, onChange, names, places }: { where: Cond[]; onCha
       {where.map((c, at) => {
         const taken = (field: FieldName, not: boolean) => where.some((x, i) => i !== at && x.field === field && x.not === not);
         return (
-          <div key={at} className="flex flex-col gap-2 border-b border-line-soft pb-3">
+          <div key={at} className="flex flex-col gap-2.5 border-b border-line-soft pb-3">
             <div className="flex items-center gap-3">
               <div className="w-[112px] flex-none sm:w-[128px]">
                 <Combo<FieldName> label={t("alerts.line.where")} value={c.field} onChange={(v) => put(at, { field: v, not: taken(v, c.not) ? !c.not : c.not, ids: [], words: [] })} options={fields.filter((x) => x === c.field || !taken(x, false) || !taken(x, true)).map((x) => ({ value: x, label: t(`alerts.where.${x}`) }))} />

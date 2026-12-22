@@ -189,7 +189,7 @@ function SourceSheet({ source, still, onClose }: { source?: S["PowerSource"]; st
 function DeleteButton({ onClick }: { onClick: () => void }) {
   const { t } = useT();
   return (
-    <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={onClick} aria-label={t("action.delete")}>
+    <button className="btn btn-quiet btn-danger" onClick={onClick} aria-label={t("action.delete")}>
       <Trash2 size={14} /> <span className="max-sm:hidden">{t("action.delete")}</span>
     </button>
   );

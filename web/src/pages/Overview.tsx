@@ -3,7 +3,7 @@
 // air over the day; and what the installation is made of. Everything leads to the list it counts.
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
@@ -139,6 +139,12 @@ export function Overview({ me }: { me: S["Me"] }) {
   const rackList = racks.data?.items ?? [];
   const roomList = rooms.data?.items ?? [];
   const roomsError = rooms.data && racks.data ? null : (rooms.error ?? racks.error);
+  // Under the first two rows of the two tiles at the foot: power and clusters on one side, power and
+  // weight on the other. The first of each stand on one line and so do the second, and the one that
+  // has nothing beside it takes what is left.
+  // A cluster that has not been read yet has no nodes: its part was a name with nothing under it.
+  const nodes = nodeStates.some((s) => (d.nodes[s] ?? 0) > 0);
+  const deep = d.devices > 0 && nodes ? 2 : 1;
   // A few racks take half the width, and what needs a look stands beside them: across the whole
   // page they left half of it empty.
   const small = !roomsError && rackList.length <= FEW;
@@ -188,7 +194,7 @@ export function Overview({ me }: { me: S["Me"] }) {
             )}
           </div>
           {calm && (
-            <p className="flex items-center gap-2.5 px-5 pb-4 text-ink-2">
+            <p className="flex items-center gap-2.5 px-4 pb-4 text-ink-2 sm:px-5">
               <span className="dot dot-ok" />
               {t("overview.calm")}
             </p>
@@ -196,7 +202,7 @@ export function Overview({ me }: { me: S["Me"] }) {
           {/* Before the first collection: grey; the way to give dcimsum its credentials is in
               the head, for an admin, who alone can. */}
           {nothingSeen && (
-            <p className="flex items-center gap-2.5 px-5 pb-4 text-ink-2">
+            <p className="flex items-center gap-2.5 px-4 pb-4 text-ink-2 sm:px-5">
               <span className="dot" />
               {t("overview.nothing_seen")}
             </p>
@@ -210,7 +216,7 @@ export function Overview({ me }: { me: S["Me"] }) {
                       last line of the pane has the pane's foot in it, so that its tone under the
                       pointer runs to the edge: as far as the head's words, or its button, are
                       from the top. */}
-                  <Link to={to} className={`group grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-5 pt-1 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${i < attention.length - 1 || kindsOfFault.length ? "pb-1" : nothingSeen && admin ? "pb-2.5" : "pb-[15px]"}`}>
+                  <Link to={to} className={`group grid min-h-9 grid-cols-[64px_minmax(0,1fr)_auto] items-center gap-x-3 px-4 pt-1 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${i < attention.length - 1 || kindsOfFault.length ? "pb-1" : nothingSeen && admin ? "pb-2.5" : "pb-[15px]"}`}>
                     <span className="flex items-center gap-2.5">
                       {key === "overview.critical" || key === "overview.warning" ? <HealthDot state={key.slice(9)} /> : <span className={`dot ${tone(key)}`} />}
                       <Figure value={n} className="text-[17px] leading-6" />
@@ -226,7 +232,7 @@ export function Overview({ me }: { me: S["Me"] }) {
               told by length as well. Each leads to the devices that have it. */}
           {kindsOfFault.length > 0 && (
             // Its foot as far from the edge as the head's words, or its button, are from the top.
-            <ul className={`grid gap-x-8 border-t border-line-soft px-5 pt-2 sm:grid-cols-2 ${nothingSeen && admin ? "pb-[3px]" : "pb-2"}`}>
+            <ul className={`grid gap-x-8 border-t border-line-soft px-4 pt-2 sm:grid-cols-2 sm:px-5 ${nothingSeen && admin ? "pb-[3px]" : "pb-2"}`}>
               {kindsOfFault.map((c) => (
                 <li key={c}>
                   <Link to={`/issues?code=${c}&acked=no`} className="grid h-7 grid-cols-[minmax(0,1fr)_fit-content(88px)_auto] items-center gap-x-3 text-ink-2 hover:text-ink">
@@ -250,7 +256,7 @@ export function Overview({ me }: { me: S["Me"] }) {
         {/* Side by side they share their rows; one under the other each is as high as it is. */}
         <div className="grid min-w-0 gap-4 max-lg:order-1 lg:col-span-2 lg:grid-cols-2 lg:gap-y-0">
           {/* With no device, a line says so: bars of nothing stood over zeros, under "By type". */}
-          <Tile title={t("overview.devices")} to="/devices" figure={number(d.devices)} whole={
+          <Tile title={t("overview.devices")} to="/devices" figure={number(d.devices)} rows={2 + deep} whole={
             d.devices === 0 ? <p className="text-ink-3">{t("overview.devices.none")}</p> : <>
             <Parts parts={statuses.map((s) => ({ key: s, value: d.by_status[s] ?? 0, label: t(`status.${s}`), colour: statusPaint[s]!, hollow: s === "planned" }))} height={30} />
             <ul className={`mt-3 ${legend}`}>
@@ -283,52 +289,49 @@ export function Overview({ me }: { me: S["Me"] }) {
                   ))}
               </ul>
             </Part>
-            {/* One row of the two tiles for both: what the racks have beside it is as tall as the two. */}
-            <div>
-              <Part title={t("overview.power")} to="/devices?power=off">
-                <Parts
-                  parts={[
-                    { key: "on", value: d.power.on ?? 0, label: t("power.on"), colour: "var(--fine)" },
-                    { key: "off", value: d.power.off ?? 0, label: t("power.off"), colour: "var(--ink-2)" },
-                    { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), colour: "var(--off-dot)", hollow: true },
-                  ]}
-                />
-                {/* One column on a phone, as the status legend: three did not hold "Unknown"
-                    and its count. */}
+            <Part title={t("overview.power")} to="/devices?power=off">
+              <Parts
+                parts={[
+                  { key: "on", value: d.power.on ?? 0, label: t("power.on"), colour: "var(--fine)" },
+                  { key: "off", value: d.power.off ?? 0, label: t("power.off"), colour: "var(--ink-2)" },
+                  { key: "unknown", value: d.power.unknown ?? 0, label: t("power.unknown"), colour: "var(--off-dot)", hollow: true },
+                ]}
+              />
+              {/* One column on a phone, as the status legend: three did not hold "Unknown"
+                  and its count. */}
+              <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
+                {(["on", "off", "unknown"] as const).map((p) => (
+                  <li key={p}>
+                    <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                      <Slat colour={p === "on" ? "var(--fine)" : p === "off" ? "var(--ink-2)" : "var(--off-dot)"} hollow={p === "unknown"} />
+                      <span className="flex-1">{t(`power.${p}`)}</span>
+                      <span className="font-medium text-ink tabular-nums">{number(d.power[p] ?? 0)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Part>
+            {nodes && (
+              <Part title={t("overview.nodes")} to="/clusters">
+                <Parts parts={nodeStates.map((s) => ({ key: s, value: d.nodes[s] ?? 0, label: t(`node.state.${s}`), ...nodePaint[s] }))} />
                 <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
-                  {(["on", "off", "unknown"] as const).map((p) => (
-                    <li key={p}>
-                      <Link to={`/devices?power=${p}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
-                        <Slat colour={p === "on" ? "var(--fine)" : p === "off" ? "var(--ink-2)" : "var(--off-dot)"} hollow={p === "unknown"} />
-                        <span className="flex-1">{t(`power.${p}`)}</span>
-                        <span className="font-medium text-ink tabular-nums">{number(d.power[p] ?? 0)}</span>
-                      </Link>
-                    </li>
-                  ))}
+                  {nodeStates
+                    .filter((s) => (d.nodes[s] ?? 0) > 0)
+                    .map((s) => (
+                      <li key={s}>
+                        <Link to={`/clusters?state=${s}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                          <Slat {...nodePaint[s]} />
+                          <span className="flex-1">{t(`node.state.${s}`)}</span>
+                          <span className="font-medium text-ink tabular-nums">{number(d.nodes[s] ?? 0)}</span>
+                        </Link>
+                      </li>
+                    ))}
                 </ul>
               </Part>
-              {d.clusters > 0 && (
-                <Part title={t("overview.nodes")} to="/clusters">
-                  <Parts parts={nodeStates.map((s) => ({ key: s, value: d.nodes[s] ?? 0, label: t(`node.state.${s}`), ...nodePaint[s] }))} />
-                  <ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-3">
-                    {nodeStates
-                      .filter((s) => (d.nodes[s] ?? 0) > 0)
-                      .map((s) => (
-                        <li key={s}>
-                          <Link to={`/clusters?state=${s}`} className="flex items-center gap-2 text-ink-2 hover:text-ink">
-                            <Slat {...nodePaint[s]} />
-                            <span className="flex-1">{t(`node.state.${s}`)}</span>
-                            <span className="font-medium text-ink tabular-nums">{number(d.nodes[s] ?? 0)}</span>
-                          </Link>
-                        </li>
-                      ))}
-                  </ul>
-                </Part>
-              )}
-            </div>
+            )}
             </>)}
           </Tile>
-          <RackTile racks={rackList} many={roomList.length > 1} unplaced={d.unplaced} />
+          <RackTile racks={rackList} deep={deep} many={roomList.length > 1} unplaced={d.unplaced} />
         </div>
       </div>
     </div>
@@ -368,11 +371,11 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
           />
         </Vital>
         <Vital to="/racks?sort=-power" label={t("place.power")} more={top > 0 ? t("place.top", { kw: kwText(locale, top) }) : undefined} figure={powered ? <Figure value={o.watts / 1000} unit="kW" digits={o.watts < 1000 ? 2 : 1} className={HERO} /> : <None />}>
-          {!powered && !top && <span className="text-ink-3">{t("overview.unread")}</span>}
+          {!powered && !top && <Unread />}
           {day && (powered || top > 0) && <Day values={day.watts} form="columns" hue="watt" height={28} />}
         </Vital>
         <Vital to={loose ? "/devices?sort=-inlet" : "/racks?sort=-inlet"} label={t("place.inlet")} more={hotName || undefined} figure={hottest != null ? <Figure value={hottest} unit="°C" digits={1} className={HERO} /> : <None />}>
-          {hottest == null && <span className="text-ink-3">{t("overview.unread")}</span>}
+          {hottest == null && <Unread />}
           {hottest != null && (
             <div className="-mt-3 -mb-4">
               <Warm value={hottest} warmth={{ low: 15, warm: limits.warm, hot: limits.hot }} text={(v) => `${v}°`} />
@@ -390,12 +393,25 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
 // The figures of the top of the page: the largest there are, a little smaller on a phone.
 const HERO = "text-[28px] sm:text-[38px] sm:leading-[46px]";
 
-const None = () => <span className={`readout text-ink-3 ${HERO}`}>-</span>;
+// None is a figure that is not there: a dash on the line of the figures beside it. Those stand in a box
+// with a quarter of their height over and under them, where the digits turn: without one as high the
+// dash was some pixels higher than they are.
+const None = () => (
+  <span className={`readout inline-flex items-baseline leading-8 text-ink-3 ${HERO}`}>
+    <span className="py-[0.25em] leading-none">-</span>
+  </span>
+);
+
+// Unread stands where the picture of a figure would be, as high as one.
+function Unread() {
+  const { t } = useT();
+  return <span className="flex h-7 items-center text-ink-3">{t("overview.unread")}</span>;
+}
 
 function Vital({ to, label, more, figure, children }: { to: string; label: string; more?: string; figure: ReactNode; children: ReactNode }) {
   return (
     <li className="border-r border-b border-line-soft">
-      <Link to={to} className="flex h-full min-h-[148px] flex-col px-5 pt-4 pb-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] max-sm:px-4">
+      <Link to={to} className="flex h-full min-h-[148px] flex-col px-4 pt-4 pb-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
         <span className="flex flex-wrap items-baseline gap-x-3 text-ink-2">
           {label}
           {more && <span className="ml-auto truncate text-ink-3 max-sm:hidden">{more}</span>}
@@ -429,7 +445,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
   const devices = wall.data?.items ?? [];
   return (
     <section className={`panel min-w-0 max-lg:order-1 ${small ? "" : "lg:col-span-2"}`}>
-      <div className="pane-head flex-wrap gap-x-6 gap-y-2 max-sm:pt-[13px] sm:gap-y-1 sm:py-3">
+      <div className="pane-head flex-wrap gap-x-6 gap-y-2 max-sm:pt-3 sm:gap-y-1 sm:py-3">
         <h2>{t("overview.rooms")}</h2>
         {racks.length > 0 && (
           <>
@@ -446,7 +462,7 @@ function Halls({ rooms, racks, small }: { rooms: S["Room"][]; racks: Rack[]; sma
           </>
         )}
       </div>
-      <div className="px-5 pt-1 pb-4 max-sm:pb-[18px]">
+      <div className="px-4 pt-1 pb-4 max-sm:pb-[18px] sm:px-5">
         {wall.error && !wall.data ? (
           <ErrorNote error={wall.error} retry={() => wall.refetch()} />
         ) : rooms.length === 0 ? (
@@ -482,12 +498,14 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
         {rest > 0 && <span className="ml-auto text-ink-3">{t("overview.issues.more", { n: rest })}</span>}
       </div>
       {q.error && !q.data ? (
-        <div className="px-5 pb-4">
+        <div className="px-4 pb-4 sm:px-5">
           <ErrorNote error={q.error} retry={() => q.refetch()} />
         </div>
       ) : items.length === 0 ? (
         q.data && (
-          <p className="flex flex-wrap gap-x-4 px-5 pb-[13px] text-ink-2">
+          // Beside a pane of several lines it is as high as that one is: the words stand in the middle of
+          // it, where at its top they left the rest of it empty.
+          <p className={`flex flex-wrap gap-x-4 px-4 pb-4 text-ink-2 sm:px-5 ${beside && room > 74 ? "flex-1 content-center justify-center" : ""}`}>
             {t("overview.issues.none")}
             {/* A device marked failed is critical without a fault that was found: the pane beside
                 this one counted it, and here nothing was said to be wrong. */}
@@ -501,9 +519,9 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
       ) : (
         // The names take the width of the longest, so that the fault has what is left of the row. The
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
-        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-5 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]">
+        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-4 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto] sm:px-5">
           {items.map((i, n) => (
-            <li key={i.id} className="col-span-full -mx-5 grid grid-cols-subgrid border-b border-line-soft px-5 last:border-b-0">
+            <li key={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 last:border-b-0 sm:-mx-5 sm:px-5">
               {/* The last row has the pane's foot in it, so that its tone under the pointer runs to
                   the edge: 4 px short of it, it was a second line beside the pane's. Beside the other
                   pane with fewer rows than it has room for, the list ends above the foot, and the
@@ -511,7 +529,7 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
                   the other pane's row beside it. */}
               <Link
                 to={issueLink(i)}
-                className={`col-span-full -mx-5 grid grid-cols-subgrid items-center px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
+                className={`col-span-full -mx-4 grid grid-cols-subgrid items-center px-4 sm:-mx-5 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
               >
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
@@ -530,7 +548,9 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
                 <span title={faultLine(t, ctx.locale, i)} className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2">
                   <FaultLine fault={i} />
                 </span>
-                <span className="text-ink-3">{ago(ctx, i.opened_at)}</span>
+                {/* At the pane's edge, under what its head has there: from the left each ended at a place of
+                    its own. */}
+                <span className="text-right text-ink-3">{ago(ctx, i.opened_at)}</span>
               </Link>
             </li>
           ))}
@@ -573,7 +593,7 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
       }}
       className="panel scroll-mt-16 max-lg:order-1 lg:col-span-2"
     >
-      <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 sm:pt-[13px] sm:pb-2.5">
+      <div className="pane-head flex-wrap gap-x-5 gap-y-1.5 max-sm:pt-[14px] sm:pt-[13px] sm:pb-[11px]">
         {/* On one line of writing: they are of two sizes, and one is in a field. */}
         <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
           <h2>{t("place.title")}</h2>
@@ -604,7 +624,7 @@ function DayOfPower({ rooms, racks }: { rooms: S["Room"][]; racks: Rack[] }) {
           <TimeBar ranged={ranged} options={days} compare />
         </div>
       </div>
-      <div className="px-5 pt-1 pb-5">
+      <div className="px-4 pt-1 pb-5 sm:px-5">
         {/* With no rack's air read (devices in no rack only), the warmest air of all of them stands
             there instead: the strips of racks left half the pane empty. */}
         <PlaceTrend place={place} ranged={ranged} height={heat.height} beside={heat.g && heat.rows.length === 0 ? undefined : (p) => <RackHeat heat={heat} ranged={ranged} {...p} />} />
@@ -646,10 +666,11 @@ function Began({ room, ranged }: { room?: number; ranged: ReturnType<typeof useR
   );
 }
 
-// RackTile is what is to be had of the racks and what they run out of: units, and power and weight
-// against what each is allowed.
-function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unplaced: number }) {
-  const { t, locale } = useT();
+// load is how much of the weight it may carry a rack has.
+const load = (r: Rack) => (r.weight_kg ?? 0) / r.max_weight_kg!;
+
+// runningOut is the racks that come nearest to what each is allowed, of units, power and weight.
+function runningOut(racks: Rack[]) {
   const fullest = racks
     .filter((r) => r.height_u > 0 && r.used_u > 0)
     .sort((a, b) => b.used_u / b.height_u - a.used_u / a.height_u || inOrder(a.name, b.name))
@@ -661,13 +682,20 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
     .filter((r) => watts.has(r.id))
     .sort((a, b) => near(b) - near(a) || watts.get(b.id)! - watts.get(a.id)!)
     .slice(0, 4);
-  const most = Math.max(1, ...heavy.map((r) => watts.get(r.id)!));
   // By weight only those with a limit: what the others weigh says nothing of what they run out of.
-  const load = (r: Rack) => (r.weight_kg ?? 0) / r.max_weight_kg!;
   const loaded = racks
     .filter((r) => r.max_weight_kg && r.weight_kg)
     .sort((a, b) => load(b) - load(a) || inOrder(a.name, b.name))
     .slice(0, 4);
+  return { fullest, heavy, loaded, watts };
+}
+
+// RackTile is what is to be had of the racks and what they run out of: units, and power and weight
+// against what each is allowed. deep is how many parts the tile beside it has at its foot.
+function RackTile({ racks, deep, many, unplaced }: { racks: Rack[]; deep: number; many: boolean; unplaced: number }) {
+  const { t, locale } = useT();
+  const { fullest, heavy, loaded, watts } = runningOut(racks);
+  const most = Math.max(1, ...heavy.map((r) => watts.get(r.id)!));
   const share = (r: Rack) => r.used_u / Math.max(1, r.height_u);
   const fills = [
     { key: "full", n: racks.filter((r) => share(r) >= 0.9).length, colour: "var(--warn-dot)" },
@@ -687,6 +715,7 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
       title={t("overview.space.racks")}
       to="/racks"
       figure={formatNumber(locale, racks.length)}
+      rows={2 + deep}
       whole={
         racks.length === 0 ? (
           <p className="text-ink-2">{t("overview.no_racks")}</p>
@@ -702,12 +731,16 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
                   <span className="font-medium text-ink tabular-nums">{formatNumber(locale, f.n)}</span>
                 </li>
               ))}
+              {/* These two are no part of the strip: the place of the swatch stays, so that the words of
+                  a column start together. */}
               <li className="flex items-center gap-2 text-ink-2">
+                <span className="w-1.5 flex-none" />
                 <span className="flex-1">{t("overview.space.free")}</span>
                 <span className="font-medium text-ink tabular-nums">{t("overview.space.u", { n: formatNumber(locale, free) })}</span>
               </li>
               <li>
                 <Link to="/devices?unplaced=1" className="flex items-center gap-2 text-ink-2 hover:text-ink">
+                  <span className="w-1.5 flex-none" />
                   <span className="flex-1">{t("overview.space.unplaced")}</span>
                   <span className="font-medium text-ink tabular-nums">{formatNumber(locale, unplaced)}</span>
                 </Link>
@@ -734,8 +767,7 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
               </ul>
             </Part>
           )}
-          {/* One row of the two tiles for both, as beside it power and clusters. */}
-          <div>
+          <Ends n={Number(heavy.length > 0) + Number(loaded.length > 0)} deep={deep}>
             {heavy.length > 0 && (
               <Part title={t("overview.heaviest")} to="/racks?sort=-power">
                 <ul className={bars}>
@@ -777,15 +809,25 @@ function RackTile({ racks, many, unplaced }: { racks: Rack[]; many: boolean; unp
                 </ul>
               </Part>
             )}
-          </div>
+          </Ends>
         </>
       )}
     </Tile>
   );
 }
 
-// The rows of a list of bars: name, bar, number, each in a column of its own across the rows.
-const bars = "grid grid-cols-[auto_minmax(48px,1fr)_auto] items-center gap-x-3 gap-y-1.5";
+// Ends holds the n parts at the foot of the racks' tile, beside the deep parts of the other: a row
+// each when they are as many. Two beside one share its row, side by side where the tile is wide enough
+// for their bars, and one beside two has both rows.
+function Ends({ n, deep, children }: { n: number; deep: number; children: ReactNode }) {
+  if (n === deep || n === 0) return children;
+  return <div className={n > deep ? "xl:grid xl:grid-cols-2 xl:gap-x-8" : "lg:row-span-2"}>{children}</div>;
+}
+
+// The rows of a list of bars: name, bar, number, each in a column of its own across the rows. The
+// numbers have the width of the widest usual one, so that the bars of the lists under each other end
+// on one line too.
+const bars = "grid grid-cols-[auto_minmax(48px,1fr)_minmax(88px,auto)] items-center gap-x-3 gap-y-1.5";
 const bar = "col-span-3 grid grid-cols-subgrid items-center text-ink-2 hover:text-ink";
 
 // Bar is a share as a row of slats: golden past a limit, and red all along when it is over what is
@@ -815,7 +857,7 @@ function OverviewSkeleton() {
           <ul className="-mr-px -mb-px grid grid-cols-2 xl:grid-cols-4">
             {[t("overview.devices"), t("place.power"), t("place.inlet"), t("overview.space")].map((label) => (
               <li key={label} className="border-r border-b border-line-soft">
-                <div className="flex h-full min-h-[148px] flex-col px-5 pt-4 pb-5 text-ink-2 max-sm:px-4">
+                <div className="flex h-full min-h-[148px] flex-col px-4 pt-4 pb-5 text-ink-2 sm:px-5">
                   {label}
                   <span className="mt-1 flex h-8 items-center sm:h-[46px]">
                     <Sk w={96} h={28} />
@@ -833,7 +875,7 @@ function OverviewSkeleton() {
           <div className="pane-head">
             <h2>{t("overview.rooms")}</h2>
           </div>
-          <div className="flex gap-1.5 overflow-hidden px-5 pt-[34px] pb-5">
+          <div className="flex gap-1.5 overflow-hidden px-4 pt-[34px] pb-5 sm:px-5">
             {Array.from({ length: 20 }, (_, i) => (
               <Sk key={i} h={252} className="min-w-6 flex-1" />
             ))}
@@ -847,7 +889,7 @@ function OverviewSkeleton() {
             </div>
             <ul className="border-t border-line-soft">
               {[140, 120, 160, 110, 150].map((w, i) => (
-                <li key={i} className="flex h-[37px] items-center gap-4 border-b border-line-soft px-5 last:border-b-0">
+                <li key={i} className="flex h-[37px] items-center gap-4 border-b border-line-soft px-4 last:border-b-0 sm:px-5">
                   <Sk w={28} h={18} />
                   <SkText w={w} />
                 </li>
@@ -881,7 +923,7 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
       </div>
     );
   const ways = (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-3">
       {can(me, "admin") && (
         <Link to="/devices/find" className="btn">
           {t("overview.empty.find")}
@@ -917,7 +959,7 @@ function Begin({ me, rooms }: { me: S["Me"]; rooms: S["Room"][] }) {
       <div className="flex flex-col items-start justify-center gap-3 px-6 py-6">
         <h2>{t("overview.empty.racks", { room: room.name })}</h2>
         <p className="text-ink-2">{t("overview.empty.body")}</p>
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className="mt-2 flex flex-wrap gap-3">
           <Link to={`/plan/${room.id}?edit=1`} className="btn btn-primary">
             {t("overview.empty.plan")}
           </Link>
@@ -956,15 +998,17 @@ function Slat({ colour, hollow }: { colour: string; hollow?: boolean }) {
 }
 
 // Tile is one count with what it is made of: the name, the number and the whole of it, and up to
-// two parts under that. Its three are rows of the page's grid, so that the lines between them run
-// on in the tile beside it, whatever each holds.
-function Tile({ title, figure, to, whole, children }: { title: string; figure: ReactNode; to: string; whole: ReactNode; children: ReactNode }) {
+// three parts under that. Each is a row of the page's grid, so that the lines between them run on in
+// the tile beside it, whatever each holds; rows is how many both have, and the last part of a tile
+// with fewer takes what is left.
+function Tile({ title, figure, to, rows, whole, children }: { title: string; figure: ReactNode; to: string; rows: number; whole: ReactNode; children: ReactNode }) {
   return (
     // One column that can be narrower than the bars in it are now: in a window made wide enough for two
     // tiles in a row, they kept this one as wide as the page.
-    <section className="panel min-w-0 px-5 pb-4 lg:row-span-3 lg:grid lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid">
+    <section className="panel min-w-0 px-4 pb-4 sm:px-5 lg:grid lg:[grid-row:span_var(--rows)] lg:grid-cols-[minmax(0,1fr)] lg:grid-rows-subgrid" style={{ "--rows": rows } as CSSProperties}>
       <div className="min-w-0">
-        <div className="pane-head -mx-5">
+        {/* Its number is higher than the name of a pane, which stands as far from the top as the others. */}
+        <div className="pane-head -mx-4 max-sm:py-3 sm:-mx-5">
           <Link to={to} className="group flex items-center gap-1 hover:text-ink">
             <h2>{title}</h2>
             <ChevronRight size={14} className="text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />

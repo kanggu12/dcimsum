@@ -56,15 +56,17 @@ export function Section({ title, extra, children, id }: { title: ReactNode; extr
   return (
     <section
       id={id}
-      className="border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6"
+      className="group/section border-t border-line px-4 pt-4 pb-4 first:border-t-0 has-[>div:last-child>div:last-child>div:last-child>table:last-child]:pb-5 has-[>div:last-child>div:last-child>table:last-child]:pb-5 sm:px-5 lg:grid lg:grid-cols-[200px_minmax(0,1fr)] lg:gap-6"
     >
-      <div className="mb-3 lg:mb-0">
+      <div className="mb-3 lg:mb-0 lg:group-has-[[data-filters]]/section:mt-2">
         <h2>{title}</h2>
         {extra && <div className="mt-0.5 text-ink-3">{extra}</div>}
       </div>
-      {/* A table beside the title starts 20 px down, as far as its last rule is from the foot: its
-          head is a band one can see, not only words. */}
-      <div className="min-w-0 lg:has-[>div>table]:mt-1 lg:has-[>div>div>table]:mt-1">{children}</div>
+      {/* What is first stands on the title's line: a line of words, 2 px lower than a title is, 1 px
+          down. A table that comes first starts 20 px down, as far as its last rule is from the foot: its
+          head is a band one can see, not only words. So do fields over one, and the title goes down to
+          their line. */}
+      <div className="min-w-0 lg:mt-px lg:has-[>[data-filters]:first-child]:mt-1 lg:has-[>div:first-child>div:first-child>table]:mt-1 lg:has-[>div:first-child>table]:mt-1">{children}</div>
     </section>
   );
 }
@@ -72,7 +74,7 @@ export function Section({ title, extra, children, id }: { title: ReactNode; extr
 // Pairs is a list of names and values, in as many columns as the width allows.
 export function Pairs({ items, wide }: { items: { key: string; label: ReactNode; value: ReactNode; title?: string }[]; wide?: boolean }) {
   return (
-    <dl className={`grid gap-x-8 gap-y-2 ${wide ? "md:grid-cols-2 2xl:grid-cols-3" : ""}`}>
+    <dl className={`grid gap-x-8 gap-y-2.5 ${wide ? "md:grid-cols-2 2xl:grid-cols-3" : ""}`}>
       {items.map((it) => (
         // The names' column stops at 180 px: in one wide column a third of it left the value far
         // from its name.
@@ -358,7 +360,7 @@ export function CollectState({ source, runs, compact }: { source: Way | "any"; r
   // top as the buttons (or the last words' baseline) from the foot: 5 px less over the words.
   const acts = actions.some(Boolean);
   return (
-    <div className={compact ? `flex flex-col items-start gap-3 ${acts ? "max-lg:pb-1" : ""}` : `flex flex-col items-center gap-3 px-6 pt-[51px] text-center ${acts ? "pb-14" : "pb-[51px]"}`}>
+    <div className={compact ? `flex flex-col items-start gap-3 ${acts ? "pb-1" : ""}` : `flex flex-col items-center gap-3 px-6 pt-[51px] text-center ${acts ? "pb-14" : "pb-[51px]"}`}>
       {/* As wide as the words, up to a line of 60 characters and never wider than the pane: a
           folded line of the server's words inside is cut at the pane's edge. */}
       <div className="flex max-w-[min(60ch,100%)] items-start gap-2.5 text-left">

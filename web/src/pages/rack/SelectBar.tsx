@@ -42,11 +42,11 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
   return (
     <>
       <FootBar>
-        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
+        <div className="mx-auto flex max-w-[1680px] flex-wrap items-center gap-2.5 px-4 py-3 lg:h-14 lg:flex-nowrap lg:px-6 lg:py-0">
           <span className="mr-2 font-medium whitespace-nowrap">{t("rack.selected", { n: devices.length })}</span>
           {/* On a phone the buttons share a row, without their signs, and the two lists the one
               under it; up to the width that holds all of it in one row they stand under the count. */}
-          <div className="order-2 flex w-full flex-wrap gap-2 sm:items-center lg:order-1 lg:w-auto lg:flex-nowrap">
+          <div className="order-2 flex w-full flex-wrap gap-2.5 sm:items-center lg:order-1 lg:w-auto lg:flex-nowrap">
             {operator && (
               <>
                 <button className="btn flex-auto sm:flex-none" onClick={onMove}>
@@ -59,7 +59,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
                 <button className="btn flex-auto sm:flex-none" onClick={() => setTagging(true)}>
                   <Tags size={14} className={sign} /> {t("rack.act.tags")}
                 </button>
-                <div className="w-[calc(50%-4px)] sm:w-[150px]">
+                <div className="w-[calc(50%-5px)] sm:w-[150px]">
                   <Combo<(typeof statuses)[number] | "">
                     value=""
                     placeholder={t("devices.set_status")}
@@ -68,7 +68,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
                     options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                   />
                 </div>
-                <div className="w-[calc(50%-4px)] sm:w-[150px]">
+                <div className="w-[calc(50%-5px)] sm:w-[150px]">
                   {/* A role of 0 is no role, as the server takes it. */}
                   <Combo<number>
                     value={-1}

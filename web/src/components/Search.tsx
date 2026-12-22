@@ -270,7 +270,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   return createPortal(
     <div className="fixed inset-0 z-[60] bg-[var(--scrim)] px-4 pt-[12vh] [animation:fade-in_120ms]" onMouseDown={onClose}>
       <div className="panel mx-auto w-full max-w-[600px] overflow-hidden rounded-[var(--r-xl)] [animation:pop-in_380ms_var(--spring)]" style={{ boxShadow: "var(--shadow)" }} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="flex items-center gap-2.5 px-4">
+        <div className="flex items-center gap-3 px-4">
           <Search size={16} className="flex-none text-ink-3" />
           <input
             autoFocus
@@ -285,7 +285,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
           />
           <kbd className="max-sm:hidden!">Esc</kbd>
           {/* A phone has no Escape key. */}
-          <button className="btn btn-quiet btn-icon -mr-2 sm:hidden" onClick={onClose} aria-label={t("action.close")}>
+          <button className="btn btn-quiet btn-icon -mr-2 pointer-coarse:-mr-3 sm:hidden" onClick={onClose} aria-label={t("action.close")}>
             <X size={16} />
           </button>
         </div>
@@ -336,8 +336,9 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
   );
 }
 
-// The sign at the head of a row, its middle where the status marks have theirs.
-const sign = "-mx-[3px] flex-none text-ink-2";
+// The sign at the head of a row, under the glass of the field and as wide with its margins, so that the
+// names start where what is typed does. A status mark has the same middle.
+const sign = "mx-px flex-none text-ink-2";
 
 // FoundRow is a device or a rack found: its name, its address, and where it stands.
 function FoundRow({ found: f, rooms, q }: { found: Found; rooms: boolean; q: string }) {
@@ -346,8 +347,8 @@ function FoundRow({ found: f, rooms, q }: { found: Found; rooms: boolean; q: str
     return (
       <>
         <Columns3 size={14} className={sign} aria-label={t("plan.tool.rack")} />
-        <span className="mono min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{f.rack.name}</span>
-        <span className="truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{t("plan.racks.devices", { n: f.rack.devices })}</span>
+        <span className="mono min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-40px)]">{f.rack.name}</span>
+        <span className="truncate text-ink-3 max-sm:ml-7 max-sm:flex-1">{t("plan.racks.devices", { n: f.rack.devices })}</span>
         <span className="max-w-[60%] flex-none truncate text-right text-ink-2 sm:w-[200px]">{f.rack.room_name}</span>
       </>
     );
@@ -356,9 +357,11 @@ function FoundRow({ found: f, rooms, q }: { found: Found; rooms: boolean; q: str
   return (
     <>
       {/* How it is doing, as the list of devices has it. */}
-      <HealthDot state={d.health} />
-      <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{d.name}</span>
-      <span className="truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">
+      <span className="mx-1 flex flex-none">
+        <HealthDot state={d.health} />
+      </span>
+      <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-40px)]">{d.name}</span>
+      <span className="truncate text-ink-3 max-sm:ml-7 max-sm:flex-1">
         {why?.key && <span className="mr-1.5">{t(why.key)}</span>}
         <span className={`mono ${why ? "text-ink-2" : ""}`}>{why ? why.value : d.host_ip}</span>
       </span>
@@ -380,9 +383,9 @@ function HitRow({ hit: h }: { hit: Hit }) {
   return (
     <>
       <Icon size={14} className={sign} />
-      <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{h.name}</span>
-      {h.detail && <span className="min-w-0 truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{h.detail}</span>}
-      <span className={`max-w-[60%] flex-none truncate text-ink-2 sm:w-[200px] sm:text-right ${h.detail ? "text-right" : "max-sm:ml-5"}`}>
+      <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-40px)]">{h.name}</span>
+      {h.detail && <span className="min-w-0 truncate text-ink-3 max-sm:ml-7 max-sm:flex-1">{h.detail}</span>}
+      <span className={`max-w-[60%] flex-none truncate text-ink-2 sm:w-[200px] sm:text-right ${h.detail ? "text-right" : "max-sm:ml-7"}`}>
         <span className={h.where || h.state ? "mr-1.5 text-ink-3" : "text-ink-3"}>{t(`nav.search.kind.${h.entity}`)}</span>
         {h.state ? t(`work.state.${h.state}`) : h.where}
       </span>

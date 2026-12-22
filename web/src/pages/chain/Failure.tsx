@@ -29,24 +29,23 @@ export function Failure({ level, id, name, onClose }: { level: Level; id: number
     box.current?.scrollIntoView({ block: "nearest" });
   }, [level, id]);
   return (
-    // Clipped, not hidden: a box that hides what overflows it holds the plan beside the lists from
-    // staying in sight as they scroll.
-    <section ref={box} className="panel mb-4 scroll-mt-16 overflow-clip" aria-label={t("chain.fail.title", { name })}>
+    <section ref={box} className="panel mb-4 scroll-mt-16 overflow-hidden" aria-label={t("chain.fail.title", { name })}>
       <div className="pane-head">
-        <h2 ref={head} tabIndex={-1} className="min-w-0 outline-none [overflow-wrap:anywhere]">
+        {/* On a phone the sum has a line of its own, and the button stays beside the name. */}
+        <h2 ref={head} tabIndex={-1} className="min-w-0 outline-none [overflow-wrap:anywhere] max-sm:flex-1">
           {t("chain.fail.title", { name: `${t(`chain.level.${level}`)} ${name}` })}
         </h2>
-        {f && <span className="text-ink-2">{t("chain.fail.sum", { dark: f.dark.length, one: f.one_way.length })}</span>}
+        {f && <span className="text-ink-2 max-sm:order-last max-sm:basis-full">{t("chain.fail.sum", { dark: f.dark.length, one: f.one_way.length })}</span>}
         <button className="btn btn-sm btn-icon ml-auto" onClick={onClose} aria-label={t("action.close")} title={t("action.close")}>
           <X size={14} />
         </button>
       </div>
       {q.error && !f ? (
-        <div className="px-5 pb-4">
+        <div className="px-4 pb-4 sm:px-5">
           <ErrorNote error={q.error} retry={() => q.refetch()} />
         </div>
       ) : !f ? (
-        <div className="grid gap-4 border-t border-line px-5 py-4 lg:grid-cols-2">
+        <div className="grid gap-4 border-t border-line px-4 py-4 sm:px-5 lg:grid-cols-2">
           <div className="flex flex-col gap-2.5">
             <SkText w={180} />
             <SkText w={260} />
@@ -55,24 +54,26 @@ export function Failure({ level, id, name, onClose }: { level: Level; id: number
           <Sk h={180} />
         </div>
       ) : f.dark.length === 0 && f.one_way.length === 0 && f.loads.length === 0 ? (
-        <p className="flex items-center gap-2.5 px-5 pb-4 text-ink-2">
+        <p className="flex items-center gap-2.5 px-4 pb-4 text-ink-2 sm:px-5">
           <span className="dot dot-ok" />
           {t("chain.fail.none")}
         </p>
       ) : (
-        <div className="grid border-t border-line lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <div className="min-w-0">
+        // The devices beside the plan of their racks, and the loads across both: under the devices they
+        // made that half three times as high as the plan, and the rest of its half was empty.
+        <div className="grid border-t border-line lg:grid-cols-2">
+          <div className={`min-w-0 ${f.racks.length > 0 ? "" : "lg:col-span-2"}`}>
             {f.dark.length === 0 && f.one_way.length === 0 && (
-              <p className="flex items-center gap-2.5 px-5 py-3 text-ink-2">
+              <p className="flex items-center gap-2.5 px-4 py-3 text-ink-2 sm:px-5">
                 <span className="dot dot-ok" />
                 {t("chain.fail.none")}
               </p>
             )}
             {f.dark.length > 0 && <Devices title={t("chain.fail.dark")} devices={f.dark} dark />}
             {f.one_way.length > 0 && <Devices title={t("chain.fail.one_way")} devices={f.one_way} />}
-            {f.loads.length > 0 && <Loads loads={f.loads} />}
           </div>
           {f.racks.length > 0 && <Rooms failure={f} />}
+          {f.loads.length > 0 && <Loads loads={f.loads} />}
         </div>
       )}
     </section>
@@ -86,23 +87,30 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
   const [most, setMost] = useState(STEP);
   return (
     <div className="border-b border-line last:border-b-0">
-      <h3 className="flex items-center gap-2.5 px-5 pt-3 pb-2">
+      <h3 className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
         <span className={`dot ${dark ? "dot-bad" : "dot-warn"}`} />
         {title}
         <span className="font-normal text-ink-3">{devices.length}</span>
       </h3>
       <div className="max-h-[264px] overflow-y-auto">
-        <table className="table">
+        {/* One width for each column in both lists, which stand over each other; and a device that has more
+            to say of itself has its name on the first line of it. */}
+        <table className="table table-in table-fixed">
+          <colgroup>
+            <col className="w-[30%]" />
+            <col className="w-[17%] sm:w-[20%]" />
+            <col />
+          </colgroup>
           <tbody>
             {devices.slice(0, most).map((d) => (
               <tr key={d.id}>
-                <td>
+                <td className="truncate pt-2 pb-[7px] align-top">
                   <Link to={`/devices/${d.id}/hardware#feeds`} className="hover:underline">
                     {d.name}
                   </Link>
                 </td>
-                <td className="text-ink-2">{d.rack_id ? <Link to={`/racks/${d.rack_id}`} className="mono hover:underline">{d.rack_name}</Link> : null}</td>
-                <td className={`text-ink-2 tabular-nums ${d.supplies_out.length > 0 ? "py-1.5" : ""}`}>
+                <td className="truncate pt-2 pb-[7px] align-top text-ink-2">{d.rack_id ? <Link to={`/racks/${d.rack_id}`} className="mono hover:underline">{d.rack_name}</Link> : null}</td>
+                <td className="pt-2 pb-[7px] align-top !whitespace-normal text-ink-2 tabular-nums">
                   {dark ? (d.power_w != null ? `${kwText(locale, d.power_w)} kW` : <span className="text-ink-3">{t("chain.fail.unread")}</span>) : t("chain.fail.cords", { left: d.left, n: d.cords })}
                   {/* Why a device with a cable elsewhere goes dark, or has fewer left than it has cables there. */}
                   {d.supplies_out.length > 0 && <span className="block text-warn">{t("chain.supply_out", { name: d.supplies_out.join(", ") })}</span>}
@@ -138,10 +146,10 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
   const { t, locale } = useT();
   const [most, setMost] = useState(STEP);
   return (
-    <div>
-      <h3 className="px-5 pt-3 pb-2">{t("chain.fail.loads")}</h3>
+    <div className="min-w-0 border-t border-line lg:col-span-2">
+      <h3 className="px-4 pt-3 pb-2 sm:px-5">{t("chain.fail.loads")}</h3>
       <div className="overflow-x-auto">
-        <table className="table">
+        <table className="table table-in">
           <thead>
             <tr>
               <th>{t("chain.col.name")}</th>
@@ -149,7 +157,7 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
               <th className="text-right">{t("chain.fail.after")}</th>
               {/* The share after, in a column of its own: after the load it stood at a new place on each row. */}
               <th />
-              <th className="hidden w-[30%] sm:table-cell" />
+              <th className="hidden w-[30%] sm:table-cell lg:w-[50%]" />
             </tr>
           </thead>
           <tbody>
@@ -198,34 +206,35 @@ function Rooms({ failure: f }: { failure: S["PowerFailure"] }) {
   // Any of the three that cannot be read stops the drawing, where its skeleton waited for ever.
   const failed = [racks, objects, rooms].find((x) => x.error && !x.data);
   return (
-    <div className="min-w-0 border-t border-line bg-[var(--desk)] px-5 py-4 lg:border-t-0 lg:border-l">
-      {/* Beside a long list the plan stays in sight as the page scrolls: at the top of its half it
-          left the rest of the column empty. */}
-      <div className="flex flex-col gap-3 lg:sticky lg:top-16">
-        {ids.length > 1 && rooms.data && (
-          <Segmented<string> label={t("chain.room")} value={String(roomId)} onChange={(v) => setPicked(Number(v))} options={ids.map((id) => ({ value: String(id), label: rooms.data.items.find((r) => r.id === id)?.name ?? String(id) }))} />
-        )}
-        {failed ? (
-          <ErrorNote error={failed.error} retry={() => failed.refetch()} />
-        ) : room && racks.data && objects.data ? (
-          <>
-            <Floor room={room} racks={racks.data.items} objects={objects.data.items} height="min(300px, 60vw)" marks={marks} />
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
-              {ids.length === 1 && <span className="text-ink">{room.name}</span>}
-              <span className="flex items-center gap-2">
-                <Swatch dark />
-                {t("chain.fail.legend.dark")}
-              </span>
-              <span className="flex items-center gap-2">
-                <Swatch />
-                {t("chain.fail.legend.one_way")}
-              </span>
+    <div className="flex min-w-0 flex-col gap-3 border-t border-line bg-[var(--desk)] px-4 py-4 sm:px-5 lg:border-t-0 lg:border-l">
+      {ids.length > 1 && rooms.data && (
+        <Segmented<string> label={t("chain.room")} value={String(roomId)} onChange={(v) => setPicked(Number(v))} options={ids.map((id) => ({ value: String(id), label: rooms.data.items.find((r) => r.id === id)?.name ?? String(id) }))} />
+      )}
+      {failed ? (
+        <ErrorNote error={failed.error} retry={() => failed.refetch()} />
+      ) : room && racks.data && objects.data ? (
+        <>
+          {/* As high as the lists beside it, and never under 300 px there. */}
+          <div className="relative h-[min(300px,60vw)] lg:h-auto lg:min-h-[300px] lg:flex-1">
+            <div className="absolute inset-0">
+              <Floor room={room} racks={racks.data.items} objects={objects.data.items} height="100%" marks={marks} />
             </div>
-          </>
-        ) : (
-          <Sk h={240} />
-        )}
-      </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
+            {ids.length === 1 && <span className="text-ink">{room.name}</span>}
+            <span className="flex items-center gap-2">
+              <Swatch dark />
+              {t("chain.fail.legend.dark")}
+            </span>
+            <span className="flex items-center gap-2">
+              <Swatch />
+              {t("chain.fail.legend.one_way")}
+            </span>
+          </div>
+        </>
+      ) : (
+        <Sk h={240} />
+      )}
     </div>
   );
 }

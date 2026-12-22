@@ -35,11 +35,11 @@ export function WarrantyMonths({ data }: { data: S["Warranties"] }) {
   const last = `${reach.getUTCFullYear()}-${String(reach.getUTCMonth() + 1).padStart(2, "0")}`;
   const soon = (m: string) => data.days > 0 && m <= last;
   return (
-    <section className="panel mb-3">
+    <section className="panel mb-4">
       <div className="pane-head flex-wrap gap-x-6">
         <h2>{t("life.chart.title")}</h2>
         {/* What the columns leave out, each a link to the devices it counts. */}
-        <span className="ml-auto flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2">
+        <span className="flex flex-wrap items-center gap-x-5 gap-y-1 text-ink-2 sm:ml-auto">
           <Link to={`/devices?warranty_within=${data.days}&sort=warranty`} className="inline-flex items-center gap-2 hover:text-ink">
             <span className={`dot ${data.soon ? "dot-warn" : ""}`} />
             {t("life.chart.soon", { n: data.soon, days: data.days })}
@@ -51,7 +51,7 @@ export function WarrantyMonths({ data }: { data: S["Warranties"] }) {
         </span>
       </div>
       {/* A month a column; a new year begins with its number under its first month. */}
-      <ol className="grid grid-cols-12 items-end gap-1.5 border-t border-line px-5 pt-4 pb-4 sm:gap-3" aria-label={t("life.chart.title")}>
+      <ol className="grid grid-cols-12 items-end gap-1.5 border-t border-line px-4 pt-4 pb-4 sm:gap-3 sm:px-5" aria-label={t("life.chart.title")}>
         {data.months.map((m, i) => {
           const column = (
             <>

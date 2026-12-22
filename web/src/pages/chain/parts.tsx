@@ -190,9 +190,9 @@ export function PDUWay({ device, onChange }: { device: S["Device"]; onChange?: (
   const me = nodes.find((n) => n.level === "pdu" && n.id === device.id);
   return (
     <>
-      <dt className="text-ink-3">{t("chain.on.circuit")}</dt>
+      <dt className="self-baseline text-ink-3">{t("chain.on.circuit")}</dt>
       {/* A chain that cannot be read says so, where a skeleton would wait for it for ever. */}
-      <dd className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <dd className="flex flex-wrap items-center gap-x-3 gap-y-1 self-baseline">
         {q.error && !q.data ? <ProblemLine error={q.error} /> : !q.data ? <SkText w={160} /> : me ? <WayWords nodes={nodes} pdu={me} /> : <span className="text-ink-3">{t("chain.on.none")}</span>}
         {q.data && onChange && (
           <button className="btn btn-sm" onClick={() => onChange(me?.parent_id ?? null)}>
@@ -229,18 +229,18 @@ export function Feeds({ device }: { device: S["Device"] }) {
         <h2>{t("chain.feeds")}</h2>
       </div>
       {failed ? (
-        <div className="px-5 pb-4">
+        <div className="px-4 pb-4 sm:px-5">
           <ErrorNote error={failed.error} retry={() => failed.refetch()} />
         </div>
       ) : !ready ? (
-        <div className="flex flex-col gap-2.5 px-5 pb-4">
+        <div className="flex flex-col gap-2.5 px-4 pb-4 sm:px-5">
           <SkText w={320} />
           <SkText w={260} />
         </div>
       ) : (
         <>
           {feeder && (
-            <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 px-5 pb-4">
+            <dl className="grid grid-cols-[128px_minmax(0,1fr)] gap-x-4 gap-y-2.5 px-4 pb-4 sm:px-5">
               <dt className="text-ink-3">{t("chain.on.circuit")}</dt>
               <dd>{me ? <WayWords nodes={chain.data!.nodes} pdu={me} /> : <span className="text-ink-3">{t("chain.on.none")}</span>}</dd>
               {me && (
@@ -261,10 +261,10 @@ export function Feeds({ device }: { device: S["Device"] }) {
             </dl>
           )}
           {/* With a dead power supply its other cables go elsewhere, and give nothing: the words say so. */}
-          {q.data?.shared && <p className="flex items-center gap-2.5 px-5 pb-3 text-warn"><span className="dot dot-warn" />{t(`chain.feeds.${cords.some((c) => c.supply_out) ? "left" : "shared"}.${q.data.shared.level}`, { name: q.data.shared.name })}</p>}
+          {q.data?.shared && <p className="flex items-center gap-2.5 px-4 pb-3 text-warn sm:px-5"><span className="dot dot-warn" />{t(`chain.feeds.${cords.some((c) => c.supply_out) ? "left" : "shared"}.${q.data.shared.level}`, { name: q.data.shared.name })}</p>}
           {cords.length > 0 ? (
             <div className="overflow-x-auto border-t border-line">
-              <table className="table">
+              <table className="table table-in">
                 <thead>
                   <tr>
                     <th>{t("chain.feeds.port")}</th>
@@ -301,7 +301,7 @@ export function Feeds({ device }: { device: S["Device"] }) {
               </table>
             </div>
           ) : (
-            !feeder && <p className="px-5 pb-4 text-ink-3">{t("chain.feeds.none")}</p>
+            !feeder && <p className="px-4 pb-4 text-ink-3 sm:px-5">{t("chain.feeds.none")}</p>
           )}
         </>
       )}

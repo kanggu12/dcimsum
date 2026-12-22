@@ -194,7 +194,7 @@ function Records({ me }: { me: S["Me"] }) {
         actions={operator && <LinksButton />}
       />
       <DriftTabs n={drift.data?.all.items} />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         {/* On a phone the two share a row; from sm up each has its own width. */}
         <div className="min-w-0 flex-1 sm:w-[230px] sm:flex-none">
           <Combo
@@ -250,7 +250,7 @@ function Records({ me }: { me: S["Me"] }) {
                 <thead>
                   <tr>
                     {operator && (
-                      <th className="w-[36px] !pr-0">
+                      <th className="w-[1%] !pr-2.5">
                         <input
                           type="checkbox"
                           className="check"
@@ -276,7 +276,7 @@ function Records({ me }: { me: S["Me"] }) {
                   {!drift.data && (
                     <SkeletonRows
                       rows={10}
-                      cols={[...(operator ? ["!pr-0"] : []), "hidden sm:table-cell", "", "", "hidden md:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
+                      cols={[...(operator ? ["!pr-2.5"] : []), "hidden sm:table-cell", "", "", "hidden md:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
                     />
                   )}
                   {page.map(([id, items]) => {
@@ -287,7 +287,7 @@ function Records({ me }: { me: S["Me"] }) {
                       <Fragment key={id}>
                         <tr className="hover:!bg-transparent">
                           {operator && (
-                            <td className="!h-10 border-t-0 bg-panel-2 !pr-0">
+                            <td className="!h-10 border-t-0 bg-panel-2 !pr-2.5">
                               {keys.length > 0 && (
                                 <input
                                   type="checkbox"
@@ -364,7 +364,7 @@ function Records({ me }: { me: S["Me"] }) {
                             operator &&
                             !field &&
                             (x.kind === "address" ? (
-                              <Link to={`/devices/${id}`} className="inline-flex h-[26px] items-center px-2 text-ink-3 underline decoration-line-2 underline-offset-2 hover:text-ink">
+                              <Link to={`/devices/${id}`} className="inline-flex h-[26px] items-center pl-2 text-ink-3 underline decoration-line-2 underline-offset-2 hover:text-ink">
                                 {t("drift.fix.address")}
                               </Link>
                             ) : (
@@ -378,7 +378,7 @@ function Records({ me }: { me: S["Me"] }) {
                                   values, with the box; lines are taken from the bar there, as
                                   a button on each would leave the values no room. */}
                               <tr className="sm:hidden" aria-selected={selected.has(key) || undefined}>
-                                {operator && <td className="!h-auto !border-b-0 pt-2 !pr-0 align-top">{box}</td>}
+                                {operator && <td className="!h-auto !border-b-0 pt-[13px] !pr-2.5 align-top [&>*]:grid">{box}</td>}
                                 <td colSpan={2} className="!h-auto !border-b-0 pt-2 align-top !whitespace-normal">
                                   {/* A cable is not taken from the bar, so its button is here. */}
                                   <span className="flex min-h-[26px] items-center justify-between gap-3">
@@ -388,18 +388,18 @@ function Records({ me }: { me: S["Me"] }) {
                                 </td>
                               </tr>
                               <tr aria-selected={selected.has(key) || undefined}>
-                                {operator && <td className="!h-auto py-2 !pr-0 align-top [&>*]:hidden sm:[&>*]:inline-grid">{box}</td>}
-                                <td className="!h-auto hidden py-2 align-top sm:table-cell">{what}</td>
-                                <td className={`!h-auto max-w-[420px] pt-0.5 pb-2 align-top !whitespace-normal break-words sm:pt-2 ${isData(x.recorded) ? "mono" : ""}`}>
+                                {operator && <td className="!h-auto pt-2.5 pb-1.5 !pr-2.5 align-top [&>*]:hidden sm:[&>*]:grid">{box}</td>}
+                                <td className="!h-auto hidden pt-2 pb-[7px] align-top sm:table-cell">{what}</td>
+                                <td className={`!h-auto max-w-[420px] pt-0.5 pb-[7px] align-top !whitespace-normal break-words sm:pt-2 ${isData(x.recorded) ? "mono" : ""}`}>
                                   {x.recorded || <span className="text-ink-3">{t("drift.nothing_recorded")}</span>}
                                 </td>
-                                <td className={`!h-auto max-w-[420px] pt-0.5 pb-2 align-top !whitespace-normal break-words text-warn sm:pt-2 ${isData(x.observed) || x.observed.includes(",") ? "mono" : ""}`}>
+                                <td className={`!h-auto max-w-[420px] pt-0.5 pb-[7px] align-top !whitespace-normal break-words text-warn sm:pt-2 ${isData(x.observed) || x.observed.includes(",") ? "mono" : ""}`}>
                                   {x.observed}
                                 </td>
-                                <td className="!h-auto hidden py-2 align-top text-ink-3 md:table-cell" title={formatTime(ctx, x.since, "long")}>
+                                <td className="!h-auto hidden pt-2 pb-[7px] align-top text-ink-3 md:table-cell" title={formatTime(ctx, x.since, "long")}>
                                   {ago(ctx, x.since)}
                                 </td>
-                                {operator && <td className="!h-auto hidden py-1.5 text-right align-top sm:table-cell">{button || elsewhere}</td>}
+                                {operator && <td className="!h-auto hidden pt-[5px] pb-1 text-right align-top sm:table-cell">{button || elsewhere}</td>}
                               </tr>
                             </Fragment>
                           );
@@ -412,7 +412,7 @@ function Records({ me }: { me: S["Me"] }) {
             </div>
           )}
           {total > PAGE && (
-            <div className="flex justify-end border-t border-line px-3 py-2">
+            <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
               <Pager offset={offset} limit={PAGE} total={total} onChange={(o) => update({ offset: o })} />
             </div>
           )}

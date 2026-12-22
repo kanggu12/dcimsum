@@ -121,7 +121,7 @@ function Changes() {
   return (
     <Section title={t("detail.history.changes")}>
       {(items.length > 0 || only) && catalog.data && (
-        <div className="mb-2 sm:w-[300px]">
+        <div data-filters className="mb-3 sm:w-[300px]">
           <Combo
             value={only}
             onChange={(v) => {
@@ -188,9 +188,9 @@ function Changes() {
                 return (
                   <Fragment key={`${g.run}-${g.items[0]?.id}`}>
                     <tr>
-                      <td colSpan={4} className="!h-8 bg-panel-2 text-ink-2">
-                        <span className="tabular-nums">{formatTime(ctx, g.at, "long")}</span>
-                        {src && <span className="ml-3 text-ink-3">{t(`collect.source.${wayOf(src)}`)}</span>}
+                      <td className="!h-8 w-[156px] bg-panel-2 text-ink-2 tabular-nums">{formatTime(ctx, g.at, "long")}</td>
+                      <td colSpan={3} className="!h-8 bg-panel-2 text-ink-3">
+                        {src && t(`collect.source.${wayOf(src)}`)}
                       </td>
                     </tr>
                     {rows}
@@ -347,7 +347,7 @@ function Runs() {
   return (
     <Section title={t("detail.history.runs")}>
       {(items.length > 0 || filtered) && (
-        <div className="mb-2 grid gap-2 sm:grid-cols-[150px_150px_150px]">
+        <div data-filters className="mb-3 grid gap-2.5 sm:grid-cols-[150px_150px_150px]">
           <Combo
             value={by.source}
             onChange={(v) => setBy({ ...by, source: v })}

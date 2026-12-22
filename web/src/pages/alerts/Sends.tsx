@@ -44,7 +44,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
   const arrive = useArrive(!!log.data);
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="min-w-0 flex-1 sm:w-[200px] sm:flex-none">
           <Combo label={t("alerts.log.col.channel")} value={channel} onChange={(v) => update("channel", v)} options={[{ value: 0, label: t("alerts.log.any_channel") }, ...channels.map((c) => ({ value: c.id, label: c.name, text: c.name }))]} />
         </div>
@@ -93,7 +93,7 @@ export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admi
             {log.data && items.length === 0 && <Empty title={t(channel || state ? "alerts.log.none_match" : "alerts.log.none")} />}
           </ListBox>
           {log.hasNextPage && (
-            <div className="flex justify-center border-t border-line px-3 py-2">
+            <div className="flex justify-center border-t border-line px-4 py-2 sm:px-5">
               <button className="btn" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
                 {log.isFetchingNextPage ? t("loading") : t("audit.older")}
               </button>
@@ -174,7 +174,7 @@ function SendSheet({ send: listed, admin, onClose }: { send: S["AlertSend"]; adm
         )
       }
     >
-      <dl className="grid grid-cols-[minmax(100px,auto)_1fr] gap-x-4 gap-y-2">
+      <dl className="grid grid-cols-[minmax(100px,auto)_1fr] gap-x-4 gap-y-2.5">
         {facts
           .filter(([, v]) => v || v === 0)
           .map(([k, v]) => (

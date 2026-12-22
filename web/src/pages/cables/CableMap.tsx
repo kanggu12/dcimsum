@@ -139,7 +139,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
         }
       />
       <CableTabs />
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2.5">
         {/* On a phone two filters share a row. */}
         <div className="min-w-0 flex-[1_1_140px] sm:w-[200px] sm:flex-none">
           <Combo

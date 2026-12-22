@@ -19,7 +19,7 @@ export function Paused({ items }: { items: S["PausedOn"][] }) {
   const groups = new Map<number, S["PausedOn"][]>();
   for (const p of items) groups.set(p.credential_id, [...(groups.get(p.credential_id) ?? []), p]);
   return (
-    <section className="panel mb-4 px-5 pt-4 pb-2 sm:pb-[3px]" aria-label={t("access.paused.title")}>
+    <section className="panel mb-4 px-4 pt-4 pb-2 sm:px-5 sm:pb-[3px]" aria-label={t("access.paused.title")}>
       <h2>{t("access.paused.title")}</h2>
       <p className="mt-1 text-ink-2">{t("access.paused.body")}</p>
       <ul className="mt-3">
@@ -49,12 +49,13 @@ function Group({ on }: { on: S["PausedOn"][] }) {
   });
   const shown = all ? on : on.slice(0, few);
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-line py-3">
+    // The button stands in the middle of the two lines beside it; on a phone it is under them.
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 border-t border-line py-3">
       <div className="min-w-0 flex-1 basis-[260px]">
-        <p>
+        <p className="flex flex-wrap gap-x-3">
           <span className="font-medium">{first.name}</span>
-          <span className="ml-3 text-warn">{t("access.paused.n", { n: on.length })}</span>
-          <span className="ml-3 text-ink-2">{t("access.paused.last", { when: ago(ctx, last) })}</span>
+          <span className="text-warn">{t("access.paused.n", { n: on.length })}</span>
+          <span className="text-ink-2">{t("access.paused.last", { when: ago(ctx, last) })}</span>
         </p>
         <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
           {shown.map((p) => (

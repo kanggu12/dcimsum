@@ -202,10 +202,10 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
   return (
     <div className="panel group relative flex h-full flex-col transition-colors duration-150 hover:border-line-2">
       <Link to={`/plan/${room.id}`} className="flex flex-1 flex-col focus-visible:outline-offset-[-2px]" aria-label={room.name}>
-        <div className="border-b border-line bg-[var(--desk)] px-4 py-4">
+        <div className="border-b border-line bg-[var(--desk)] px-4 py-4 sm:px-5 sm:py-5">
           <Floor room={room} racks={racks} objects={objects} height={floor} />
         </div>
-        <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4">
+        <div className="flex flex-col gap-2.5 px-4 pt-3 pb-4 sm:px-5 sm:pb-5">
           <div className="flex items-baseline gap-3">
             <span className="min-w-0 flex-1 truncate font-medium" title={room.name}>{room.name}</span>
             <span className="whitespace-nowrap text-ink-3">{t("plan.room.size", { w: metres(room.width_mm), d: metres(room.depth_mm) })}</span>
@@ -239,7 +239,7 @@ function RoomCard({ room, racks, objects, floor, told, onEdit }: { room: S["Room
       {onEdit && (
         <button // Seen when the card is pointed at; always where nothing points (a phone): unseen there,
           // it still took the touches of the card's corner. As far in as the card's words below.
-          className="btn btn-sm absolute top-4 right-4 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onClick={onEdit}>
+          className="btn btn-sm absolute top-4 right-4 opacity-0 sm:top-5 sm:right-5 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" onClick={onEdit}>
           {t("action.edit")}
         </button>
       )}

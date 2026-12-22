@@ -40,7 +40,7 @@ export function Picked<V extends string | number>({ list, onRemove }: { list: { 
 export function Days({ value, onChange, label }: { value: number[]; onChange: (v: number[]) => void; label: string }) {
   const { t } = useT();
   return (
-    <div className="grid max-w-[320px] grid-cols-7 gap-1.5" role="group" aria-label={label}>
+    <div className="grid max-w-[320px] grid-cols-7 gap-2.5" role="group" aria-label={label}>
       {[1, 2, 3, 4, 5, 6, 7].map((d) => {
         const on = value.includes(d);
         return (

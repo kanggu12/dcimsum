@@ -126,7 +126,7 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-b border-line pb-5 last:border-b-0 [&+&]:pt-5">
+    <section className="border-b border-line pb-5 last:border-b-0 last:pb-0 [&+&]:pt-4">
       <h2 className="mb-3">{title}</h2>
       <div className="grid grid-cols-2 gap-x-4 gap-y-4">{children}</div>
     </section>

@@ -91,22 +91,25 @@ export default function Transfer({ me }: { me: S["Me"] }) {
 
 // Group is a named row of tiles: three across on a wide screen, or as many as there are of two or
 // four, and two on a middle one, where an odd last tile is as wide as the row.
+// The third of three has room for its two buttons in one line, or the first two would be a line taller than what they say.
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="mb-3 text-ink-2">{title}</h2>
-      <div className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-3 xl:has-[>:nth-child(2):last-child]:grid-cols-2 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
+      {/* As tall as a row with a button, as the followed NetBoxes under these have it. */}
+      <h2 className="mb-3 flex min-h-[30px] items-center text-ink-2">{title}</h2>
+      <div className="grid gap-4 md:grid-cols-2 md:max-xl:[&>*:last-child:nth-child(odd):not(:only-child)]:col-span-2 xl:grid-cols-[1fr_1fr_minmax(max-content,1fr)] xl:has-[>:nth-child(2):last-child]:grid-cols-2 xl:has-[>:nth-child(4)]:grid-cols-4">{children}</div>
     </section>
   );
 }
 
 function Tile({ title, body, children }: { title: string; body: ReactNode; children: ReactNode }) {
   return (
-    <section className="panel flex flex-col gap-3 px-5 pt-4 pb-5">
+    <section className="panel flex flex-col gap-3 px-4 pt-4 pb-5 sm:px-5">
       <h2>{title}</h2>
-      <p className="flex-1 text-ink-2">{body}</p>
+      {/* Its words take the width there is and ask for none: the tile is as wide as its buttons at least. */}
+      <p className="w-0 min-w-full flex-1 text-ink-2">{body}</p>
       {/* 12 px: two buttons that wrap on a narrow window stand clearly apart, not 8 px close. */}
-      <div className="flex flex-wrap gap-3">{children}</div>
+      <div className="flex flex-wrap items-end gap-3">{children}</div>
     </section>
   );
 }
@@ -124,7 +127,8 @@ function ExportTile() {
   return (
     <Tile title={t("transfer.export.title")} body={t("transfer.export.body")}>
       {items.length > 1 && (
-        <div className="basis-full">
+        // The button on its line, where there is room: under it, the tile beside was as much taller than what it says.
+        <div className="min-w-[200px] flex-1">
           <Field label={t("transfer.export.what")}>
             {(id) => (
               <Combo
@@ -501,7 +505,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {step === 2 && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <Options mode={mode} setMode={(m) => (setMode(m), setCheckedAt(null))} missing={missing} setMissing={(v) => (setMissing(v), setCheckedAt(null))} />
           <Toggle checked={skip} onChange={(v) => (setSkip(v), setCheckedAt(null))} label={t("transfer.netbox.skip")} />
           {/* The room for rows that name a rack but no room: one of the rooms there are, or,
@@ -548,7 +552,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {step === 3 && result && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <Outcome result={result} />
           <LeftOut problems={leftOut} />
         </div>
@@ -639,7 +643,9 @@ export function Outcome({ result, canMake }: { result: Result; canMake?: boolean
             : t("transfer.outcome.ready")}
       </div>
       {rows.length > 0 && (
-        <table className="table">
+        // On a phone a heading or a name of more words takes a second line: in one line each, the last
+        // column was out of the sheet.
+        <table className="table max-sm:[&_td:first-child]:py-2 max-sm:[&_td:first-child]:whitespace-normal max-sm:[&_th]:py-2 max-sm:[&_th]:leading-4 max-sm:[&_th]:whitespace-normal">
           <thead>
             <tr>
               <th />
@@ -782,7 +788,7 @@ function FileImport({ onClose }: { onClose: () => void }) {
       <Steps names={[t("transfer.step.file"), t("transfer.step.check")]} at={step} />
       {step === 0 && <Pick accept=".json,application/json" busy={busy} error={error} onFile={read} />}
       {step >= 1 && doc && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <p className="text-ink-2">{holds || t("transfer.holds.nothing")}</p>
           {step === 1 && (
             <Options mode={mode} setMode={(m) => (setMode(m), setCheckedAt(null))} missing={missing} setMissing={(v) => (setMissing(v), setCheckedAt(null))} />
@@ -898,7 +904,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
     <Sheet title={t("transfer.netbox.title")} subtitle={step > 0 ? url : undefined} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
       <Steps names={[t("transfer.step.connect"), t("transfer.step.check")]} at={step} />
       {step === 0 && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <Field label={t("transfer.netbox.url")} hint={t("transfer.netbox.url.hint")} error={fields.url} said={said.url}>
             {(id) => (
               <input
@@ -924,7 +930,7 @@ function NetBoxImport({ onClose }: { onClose: () => void }) {
         </div>
       )}
       {step >= 1 && out && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <p className="text-ink-2">{has(out.netbox_version, out.read)}</p>
           {step === 1 && (
             <>

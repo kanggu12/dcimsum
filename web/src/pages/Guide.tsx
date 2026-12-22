@@ -52,7 +52,7 @@ export function Guide({ o }: { o: S["Overview"] }) {
       <ol className="grid border-t border-line-soft sm:grid-cols-5">
         {steps.map((s, i) => (
           <li key={s.key} className="border-b border-line-soft last:border-b-0 sm:border-r sm:border-b-0 sm:last:border-r-0">
-            <Link to={s.to} className="group flex h-full items-start gap-3 px-5 py-3 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+            <Link to={s.to} className="group flex h-full items-start gap-3 px-4 py-3 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
               <span
                 className={`mt-px grid h-5 w-5 flex-none place-items-center rounded-xs border text-xs ${
                   s.done ? "border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]" : s === now ? "border-[var(--accent)] text-ink" : "border-line-2 text-ink-3"

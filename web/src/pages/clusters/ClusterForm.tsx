@@ -121,7 +121,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
       footerStart={
         <>
           {cluster && (
-            <button className="btn btn-quiet btn-danger max-sm:px-2" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
+            <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
               <Trash2 size={14} /> <span className="max-sm:hidden">{t("action.delete")}</span>
             </button>
           )}

@@ -58,7 +58,7 @@ export function QuietCalendar() {
                 {t("calendar.made", { at: formatTime(ctx, has) })}
                 <span className="text-ink-2">{", " + (q.data.used_at ? t("calendar.read", { ago: ago(ctx, q.data.used_at) }) : t("calendar.unread"))}</span>
               </span>
-              <span className="flex flex-none gap-2">
+              <span className="flex flex-none gap-2.5">
                 <button type="button" className="btn btn-sm" onClick={() => setAsk("replace")}>
                   {t("calendar.replace")}
                 </button>
