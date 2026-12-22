@@ -143,7 +143,7 @@ Consoles in the browser, the state of the clusters the machines work in, photos,
 - The power dialog says how many people are signed in before a machine is shut down or restarted.
 - Viewers can select devices in the list of a rack, to compare them.
 - nginx in front of dcimsum needs a `map` block and two more lines to pass consoles on: see [behind a reverse
-  proxy](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#behind-a-reverse-proxy).
+  proxy](https://github.com/kanggu12/dcimsum/blob/v0.2.0/docs/install.md#behind-a-reverse-proxy).
 - What the server says of a problem stands folded under the page's own words, which are in the page's language.
 - Every secret field has a button that shows what was typed.
 - A link at the top of every page skips the menus for the keyboard.

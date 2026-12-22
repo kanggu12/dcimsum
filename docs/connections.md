@@ -1,0 +1,351 @@
+# Connecting dcimsum to other systems
+
+Where alerts go, which clusters are asked about their nodes, the NetBox or openDCIM the record comes from, and what BMC
+screens and switched PDU outlets need. How servers, BMCs and switches are read is in
+[Reading your machines](collection.md), and people who sign in with an account they have in [Sign-in](sign-in.md).
+
+- [Alerts](#alerts)
+- [Clusters](#clusters)
+- [Following a NetBox](#following-a-netbox)
+- [Importing from openDCIM](#importing-from-opendcim)
+- [Graphical consoles](#graphical-consoles)
+- [Switching PDU outlets](#switching-pdu-outlets)
+- [MCP clients](#mcp-clients)
+
+## Alerts
+
+An admin adds channels on the Alerts page: a webhook, Slack, Microsoft Teams or mail. Each channel has its own level,
+kinds of issue and server rooms, and tells of an issue once it has lasted as long as the channel says. Devices that
+fail together, as when a rack loses its power, come as one message. A message that does not get through is sent again
+with growing gaps for a day, also after a restart of the server. A maintenance window, `dcimsum quiet` on the
+command line, stops the alerts of a device, a rack, a room or everything while someone works on it.
+
+Maintenance windows, and the work orders that have a time and are not canceled, also show in a calendar program.
+Everyone makes an address of their own, in the sheet that "Maintenance window" opens on the Issues page or with
+`dcimsum quiet calendar --new`, and adds it to the program as a subscription. The address has a long random key in it
+and opens the maintenance windows and those work orders and nothing else, without a sign-in; a work order shows there
+with its title, notes and racks. It is shown once and kept as a hash. It ends when it is replaced or turned off, when
+the password changes, and with the account. The program has to reach the server: a calendar service on the internet
+reads nothing from a server inside a network. The address begins with `--public-url`, or without one with the address
+that the page was opened at. The key is left out of dcimsum's own log; a proxy in front of it has a log of its own.
+
+- Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages.
+- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received".
+- Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them.
+- Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`.
+
+Addresses on private networks are allowed. Loopback addresses, which are services on the server's own machine, are
+refused unless it was started with `--allow-this-host`, since a service that listens there trusts whoever reaches
+it. Link-local addresses, where clouds hand out credentials, are always refused, and redirects are not followed. A
+proxy is taken from `HTTPS_PROXY`, and a private certificate authority from `SSL_CERT_FILE`.
+
+Every request of a webhook carries an `Idempotency-Key`, which stays the same when a message is sent again because
+nobody knows whether it arrived: a receiver that has seen the key has the message already. With a signing secret it
+also carries `X-Dcimsum-Timestamp` and `X-Dcimsum-Signature`, which is `sha256=` and the HMAC-SHA256 of the timestamp, a
+full stop and the body as it came:
+
+```python
+import hashlib, hmac
+
+def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
+    signed = headers["X-Dcimsum-Timestamp"].encode() + b"." + body
+    want = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, headers["X-Dcimsum-Signature"])
+```
+
+## Clusters
+
+A Kubernetes, a Slurm or a Prometheus says how its nodes are, and dcimsum puts that beside the devices that the nodes
+are. An admin adds one on the Clusters page or with `dcimsum clusters add`. It is read every minute, and reading changes
+nothing in it. A node is found to be a device by its name, its hostname or its address; the page lists those that are
+none of them, for someone to say which device each is. A node that is down, and an alert that fires, is an issue of its
+device and is told like any other; that can be turned off for each cluster. A node that someone cordoned or drained
+shows as such and is no issue.
+
+### A Kubernetes
+
+The address is that of the API server, such as `https://203.0.113.10:6443`, with the certificate of its authority and
+a token. The token needs to read nodes, and pods for their number on each node:
+
+```yaml
+# dcimsum-reader.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dcimsum-reader
+  namespace: kube-system
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dcimsum-reader
+rules:
+  - apiGroups: [""]
+    resources: [nodes, pods]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dcimsum-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dcimsum-reader
+subjects:
+  - kind: ServiceAccount
+    name: dcimsum-reader
+    namespace: kube-system
+---
+# A token that lasts until this Secret is deleted.
+apiVersion: v1
+kind: Secret
+type: kubernetes.io/service-account-token
+metadata:
+  name: dcimsum-reader
+  namespace: kube-system
+  annotations:
+    kubernetes.io/service-account.name: dcimsum-reader
+```
+
+```sh
+kubectl apply -f dcimsum-reader.yaml
+kubectl config view --minify -o jsonpath='{.clusters[0].cluster.server}'
+kubectl -n kube-system get secret dcimsum-reader -o jsonpath='{.data.ca\.crt}' | base64 -d > ca.crt
+kubectl -n kube-system get secret dcimsum-reader -o jsonpath='{.data.token}' | base64 -d > token
+dcimsum clusters add gpu --kind kubernetes --address https://203.0.113.10:6443 --ca-file ca.crt --secret-file token
+```
+
+### A Slurm
+
+A Slurm is asked with `scontrol show nodes` on one of its machines, such as a login node, over SSH. The machine is a
+device on record, and is reached with the credential and the jump hosts that collection uses for it. For reading, its
+account needs no rights in Slurm, and what is run does not use sudo.
+
+```sh
+dcimsum clusters add hpc --kind slurm --device login01
+```
+
+### A Prometheus
+
+The address is that of a Prometheus, or of an Alertmanager, which leaves out what is silenced there. An alert that
+fires is put on the device that its label `instance` names, with or without a port; other labels, such as `node`, can be
+given instead. Basic auth, a bearer token and the certificate of a private authority are optional. An alert with the
+severity `critical`, `page`, `fatal` or the like is a critical issue, `info` and `none` are no issue, and the rest,
+`error` among them, are warnings.
+
+```sh
+dcimsum clusters add alerts --kind prometheus --address https://prometheus.example.com
+```
+
+Addresses on private networks are allowed, and loopback addresses with `--allow-this-host`. A redirect is not followed,
+so the address is the one that answers.
+
+### Before a device is switched off
+
+The power dialog shows what the clusters said last of each device it switches off or restarts: the node, its state, the
+jobs or pods on it, and when the cluster said so. A Kubernetes or a Slurm whose setting "Take nodes out of work before
+their devices are turned off" is on (`--drain yes`, off unless it is turned on) lets an order take the node out of work
+first. The power dialog has that chosen; `dcimsum power` asks for it with `--drain`, and the API and MCP with `drain`.
+The time to wait for the node to empty is 60 minutes, unless the order gives another with `--drain-wait MIN` or
+`drain_wait_min`. A Slurm node is drained with a reason such as `dcimsum: shutdown by alice`; a Kubernetes node is
+cordoned with the annotation `dcimsum/cordoned-by` and its pods are evicted as `kubectl drain` evicts them: those of
+DaemonSets and the mirrors of static pods stay, and the Eviction API keeps to the pods' disruption budgets. A pod that
+no controller manages is not evicted, and the order fails with its name. The device is switched once its node runs
+nothing more; a node that still runs work when the time to wait is up fails the order with `not_empty`, and the dialog
+asks again. A cluster that refuses the token or the account while dcimsum waits, as one that may cordon and not evict
+does, fails it at once, without waiting out the time. An order that ends without switching anything, so also one stopped
+by hand, puts back at once the nodes it took out, and its steps and its detail say so; only a server that stops
+meanwhile leaves them out. An order that turns the device on again puts back what dcimsum took out when it asks for
+that: the power dialog has it chosen, `dcimsum power` asks with `--put-back`, and the API and MCP with `put_back`. It
+resumes the Slurm node or uncordons the Kubernetes node, once the node answers its cluster. After an order that started
+the machine, only an answer of the machine that started counts, as a cluster goes on showing a node that went away for
+minutes: dcimsum waits until the node's boot time in Slurm or its boot id in Kubernetes is new, or until the cluster was
+seen to lose the node. A node that was not seen to start again within 20 minutes stays out of work, and its step says
+so. A node that someone else drained or cordoned stays as it is. The device's page, `dcimsum power put-back NAME` and
+MCP's `put_back_nodes` put the nodes back on their own.
+
+`kubectl uncordon` leaves annotations on the node, so dcimsum ties its mark to the one cordon it made: beside
+`dcimsum/cordoned-by` it writes `dcimsum/cordoned-at` with the time by the API server's clock, and a cordon is its own
+only while the taint `node.kubernetes.io/unschedulable` that Kubernetes adds to a cordoned node was added within two
+minutes of that time. A cordon without that taint is left to whoever made it. Once dcimsum sees a node with its mark
+take pods again, in a reading or while it waits for the node to empty, it takes the mark off.
+
+Every step is in the order's record and in the audit log as `device.power_drain`, `device.power_wait` and
+`device.power_put_back`.
+
+The token of a Kubernetes needs these rights besides those for reading:
+
+```yaml
+# dcimsum-drainer.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: dcimsum-drainer
+rules:
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [patch]
+  - apiGroups: [""]
+    resources: [pods/eviction]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: dcimsum-drainer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dcimsum-drainer
+subjects:
+  - kind: ServiceAccount
+    name: dcimsum-reader
+    namespace: kube-system
+```
+
+```sh
+kubectl apply -f dcimsum-drainer.yaml
+dcimsum clusters set gpu --drain yes
+```
+
+In a Slurm, `scontrol update` is run on the same machine with the same account, which then has to be root, the
+`SlurmUser`, or a user with the admin level `operator` in the accounting database
+(`sacctmgr modify user NAME set adminlevel=operator`). The jobs on each node are counted with `squeue`, which needs
+no rights.
+
+```sh
+dcimsum clusters set hpc --drain yes
+```
+
+## Following a NetBox
+
+A NetBox can be imported once, or followed: read every hour, every day or every week, or only when someone asks. An
+admin adds one on the Import and export page, or here:
+
+```sh
+dcimsum netbox add main --address https://netbox.example.net --token-file token --every 24h --dry-run
+dcimsum netbox add main --address https://netbox.example.net --token-file token --every 24h
+```
+
+`--dry-run` reads the NetBox and says what would come in, and stores nothing. The token is of a NetBox user who can read
+DCIM and IPAM; nothing is changed in the NetBox. Versions 4 of NetBox are read. Sites, locations, racks, roles, devices,
+cables, networks and reserved addresses come in, and each is known by its number in NetBox from then on, so that one
+renamed there is renamed here.
+
+What a run does with a value that is different on the two sides is a setting:
+
+| Values changed in dcimsum | `--differences` | What a run does |
+|:---|:---|:---|
+| Keep | `keep` | A value that came from NetBox follows it. One that someone changed here since stays, and the run names it. |
+| Replace with the value of NetBox | `netbox` | Every value that NetBox has becomes NetBox's, and what was deleted here comes back. A value entered here stays where NetBox has none. |
+| Change nothing, only add new items | `add` | What is new comes in, and nothing that is there changes. |
+
+A run never deletes anything. What is in NetBox no more is named with the day it was missed first, and someone here
+decides. What cannot come in, such as a device without a name, is named with the reason and left out; with `--partly no`
+a run with any such thing stores nothing.
+
+Collection sends passwords to the addresses of devices, and whoever may write to the NetBox chooses them. A device whose
+address came from there therefore waits until an admin confirms it, on its page or for many at once in the list of
+devices. `--trust-addresses yes` confirms the addresses of that NetBox once and for all.
+
+Each run is a job, and an entry in the audit log when it changed something. `dcimsum netbox report main` says what the
+last one did, thing by thing, and `dcimsum netbox preview main` what the next one would do. A NetBox that cannot be read
+is tried again after an hour and counted on the overview.
+
+## Importing from openDCIM
+
+The data centers, cabinets, devices and connections of an openDCIM 26.01 come in through its API. An admin stores the
+openDCIM on the Import and export page, or here:
+
+```sh
+dcimsum opendcim add north --address https://dcim.example.net --user dcimsum --secret-file password
+dcimsum opendcim try north
+dcimsum opendcim preview north
+dcimsum opendcim import north
+```
+
+The account is an openDCIM user with Read/Report Access (Global), set in openDCIM's User Administration; nothing is
+changed in openDCIM. How it signs in depends on how openDCIM signs people in:
+
+| openDCIM's Authentication | `--sign-in` | The secret |
+|:---|:---|:---|
+| Apache, the default: the web server in front of openDCIM asks for a user name and password | `basic` | The password the web server takes for that user |
+| LDAP, AD, Saml or OIDC: openDCIM signs people in itself | `key` | The user's API Key, shown on the user's page in User Administration after Generate New Key |
+
+`--ca-file` gives the certificate of the authority that signed openDCIM's, or that certificate itself, and
+`--insecure yes` reads an openDCIM whose certificate cannot be checked, such as a self-signed one. The password or key
+is sealed when it is stored and goes only to the address, user, way of signing in, certificate authority and check of
+the certificate it was given for: with another one it has to be given again. `--weights kg` is for an openDCIM whose
+Measurement Units are Metric; with English, the default, weights are in pounds.
+
+A data center becomes a site and each of its zones a room. A cabinet stands in its zone's room, where the data center's
+drawing has it, turned as its front faces there, when every cabinet of the room is on the drawing; otherwise the racks
+of the room stand in rows. Devices keep their units, also in a cabinet numbered from the top, devices in a chassis take
+its bays, and a PDU gets its volts and phases from the breaker it is on. Power panels hang in the room the drawing or
+their PDUs put them in, a top panel that feeds others is their power source, and a PDU's breaker is a circuit of its
+panel with the PDU on it, named by its poles as openDCIM names it. A device's warranty end and warranty company come in;
+the days it was made and installed are left out, as dcimsum keeps the day a device was bought, and a note for each of
+the two says how many devices had it. A patch panel's ports are pairs, F1 to Fn and R1 to Rn, and connections between
+ports and power connections become cables. What dcimsum keeps no record of is named in a note. Things are matched by
+name, and an openDCIM object that cannot come in, such as a second device with a name that is taken, is named with the
+reason; with any such object nothing is stored, unless `--skip-problems` leaves those out. `--update` also changes what
+is here to what openDCIM has, and `--create-missing` makes the sites, rooms, racks and roles that things name and that
+neither openDCIM nor dcimsum has. Every import is in the audit log under the openDCIM's name.
+
+## Graphical consoles
+
+A device's graphical console is the KVM of its BMC. The dcimsum server connects to it, through the BMC's access path
+when it has one, signs in, and passes the screen on to the page; the browser never reaches the BMC. It speaks two ways:
+
+- VNC, on TCP port 5900 of the BMC address unless an admin gives another port. It signs in with the password of the
+  device's BMC credential, or with a VNC password typed when it is opened, which is used once and not kept. VNC keeps
+  the first eight characters of a password.
+- OpenBMC's KVM, a WebSocket at `/kvm/0` of the BMC's HTTPS server on the port of the BMC address, signed in to with
+  the device's BMC credential. The certificate is checked as for Redfish. Another port is taken only where dcimsum
+  trusts that port's certificate already, as the account goes with the request.
+
+The setting `console.role` says who may open one, as for the other consoles. One ends when its page closes, after
+`console.idle_min` minutes without a key or a move of the pointer, and when its opener's role no longer allows consoles.
+A person has at most 4 open, the server 32. Where a BMC's Redfish says that it has a graphical console, the device page
+also links to the BMC's own console page.
+
+## Switching PDU outlets
+
+A device without a BMC is turned on, off and off and on again by switching the PDU outlets its power cables go to.
+A device with a BMC can be switched that way too, chosen in the power dialog, with `--outlets` of `dcimsum power`,
+or `via` of the API and of MCP's `set_power`. A PDU's page switches one of its outlets, as does `--outlet N` with the
+PDU named. The orders take the same role, confirmation and audit entries as those given to a BMC, and the
+nodes of a device can be taken out of work before them in the same way. Once the nodes are empty the power cables are
+read again, and when they go to other outlets than before the wait, nothing is switched. One outlet of a PDU is
+switched without that: the order is the PDU's, which is a node of no cluster, so drain and put back are refused with
+it, and a device is drained by ordering the device itself through its outlets.
+
+The outlets switched are those at the PDU end of the device's power cables, so the cables have to be on record and
+the PDU has to be collected over SNMP. An outlet takes one cable however it is written (7, Outlet 7 and outlet-07 are
+one), a device does not become a PDU while two of its cables are in one outlet, and an order is refused while another
+device's cable is on record in one of the outlets it would switch. The PDU switches with a credential of its own, given
+on its page or by a rule on the Access page under the purpose `snmp_write`: an SNMP v2c community the PDU writes with,
+or an SNMP v3 user it lets write. The credential for reading (`snmp`) is not used to write.
+
+| PDU | Order (SET) | State read back |
+| --- | --- | --- |
+| APC, rPDU2 (PowerNet-MIB) | `rPDU2OutletSwitchedControlCommand`, 1.3.6.1.4.1.318.1.1.26.9.2.4.1.5: 1 on, 2 off, 3 reboot | `rPDU2OutletSwitchedStatusState`, 1.3.6.1.4.1.318.1.1.26.9.2.3.1.5: 1 off, 2 on |
+| APC, older rPDU (PowerNet-MIB) | `rPDUOutletControlOutletCommand`, 1.3.6.1.4.1.318.1.1.12.3.3.1.1.4: 1 on, 2 off, 3 reboot | `rPDUOutletStatusOutletState`, 1.3.6.1.4.1.318.1.1.12.3.5.1.1.4: 1 on, 2 off |
+| Raritan (PDU2-MIB) | `switchingOperation`, 1.3.6.1.4.1.13742.6.4.1.2.1.2: 0 off, 1 on, 2 cycle | `outletSwitchingState`, 1.3.6.1.4.1.13742.6.4.1.2.1.3: 7 on, 8 off |
+
+Off and on again is the PDU's own reboot of the outlet, which waits the time set on the PDU (APC
+`rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
+`outletPowerCyclingPowerOffPeriod`). Each outlet is read back after the order, until it is in the state asked for or the
+wait for it is over, and the order is done when every outlet is. A device on outlets of several PDUs has all of them
+switched at once. Every PDU is reached with its `snmp_write` credential and its outlets are read first, and before the
+nodes are taken out of work when the order does that: a PDU that does not answer, refuses the credential, switches no
+outlets or lacks one of the device's stops the order before anything is switched. A PDU that refuses the order itself
+after another took it leaves the device switched on one side only. An off or an off and on then switches back on what
+went off, and an order whose outlets could not all be put back ends as `half_switched` with the outlets left switched in
+its detail. A PDU takes one order at a time.
+
+## MCP clients
+
+Agents and editors that speak the Model Context Protocol find dcimsum's tools at `/mcp`, or start `dcimsum mcp`.
+[dcimsum as an MCP server](mcp.md) has both, with the form several clients take them in.

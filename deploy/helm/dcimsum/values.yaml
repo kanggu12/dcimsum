@@ -1,5 +1,5 @@
 # The values of the chart, with what each is when nothing is set. Every setting of dcimsum itself is
-# in https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings.
+# in https://github.com/kanggu12/dcimsum/blob/main/docs/running.md#settings.
 
 # One server is at work at a time. With a database of its own below there can be more, which stand by
 # and take over within seconds when the one at work is gone. All of them need the same secretKey.

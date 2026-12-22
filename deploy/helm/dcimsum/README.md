@@ -11,7 +11,7 @@ kubectl logs statefulset/dcimsum
 The log has the link that sets dcimsum up. Without an Ingress, `kubectl port-forward service/dcimsum 8740:8740` makes
 the link work from your machine as it is printed.
 
-[Installing dcimsum](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#kubernetes) goes on from here: the
+[Installing dcimsum](https://github.com/kanggu12/dcimsum/blob/main/docs/kubernetes.md) goes on from here: the
 Ingress or the Gateway, the key for the stored passwords, Prometheus, updates, backups and removal.
 
 ## One server or several
@@ -30,7 +30,7 @@ secretKey:
   existingSecret: dcimsum-key
 ```
 
-[The guide](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#one-server-or-several) makes the two Secrets.
+[The guide](https://github.com/kanggu12/dcimsum/blob/main/docs/kubernetes.md#one-server-or-several) makes the two Secrets.
 With the [CloudNativePG](https://cloudnative-pg.io) operator the chart has the database made too, and needs no address:
 
 ```yaml
@@ -68,7 +68,7 @@ secretKey:
 | `database.cloudnativepg.storage.size` | `10Gi` | The size of the volume of each. |
 | `database.cloudnativepg.storage.storageClass` | | Empty is the cluster's default. |
 | `database.cloudnativepg.spec` | `{}` | Anything else of the operator's Cluster, such as `imageName`, `resources` or `backup`. |
-| `extraEnv` | `[]` | More variables, as in a pod: every [setting](https://github.com/kanggu12/dcimsum/blob/main/docs/install.md#settings) has one. |
+| `extraEnv` | `[]` | More variables, as in a pod: every [setting](https://github.com/kanggu12/dcimsum/blob/main/docs/running.md#settings) has one. |
 | `extraArgs` | `[]` | More flags of `dcimsum serve`. |
 | `extraVolumes` | `[]` | More volumes of the pod. |
 | `extraVolumeMounts` | `[]` | Where they are in the container. |

@@ -45,7 +45,7 @@ Each provider has a list of groups for each role:
 
 Someone in several of the groups has the highest of their roles. The role and the name are read again at every sign-in,
 so a person who changed teams has the new role the next time. Someone who is in none of the groups any more is not let
-in, and the sessions, the API tokens and the [calendar address](install.md#alerts) they had end at that moment.
+in, and the sessions, the API tokens and the [calendar address](connections.md#alerts) they had end at that moment.
 
 In a directory a group is written by its own name or by its whole DN. Keycloak's groups are written with or without the
 slash in front.
@@ -55,15 +55,15 @@ slash in front.
 Every provider needs the same four things:
 
 1. Open **Users**, **Identity providers**, **Add provider**, and copy the **Redirect URI** shown there. It is
-   `https://dcim.example.com/api/v1/auth/oidc/callback` for a server whose [public address](install.md#settings) is
+   `https://dcim.example.com/api/v1/auth/oidc/callback` for a server whose [public address](running.md#settings) is
    `https://dcim.example.com`.
 2. Register a web application at the provider with that redirect URI.
 3. Copy its issuer, client ID and client secret into the form.
 4. Write down the groups for the roles, then save and press **Test connection**.
 
 dcimsum uses the authorization code flow with PKCE and asks for the scopes `openid profile email`. The user name is the
-claim `preferred_username`, or `email` where there is none, and the groups are the claim `groups`. **Advanced** has other
-names for them. A claim inside another one is written with dots, as `realm_access.roles`.
+claim `preferred_username`, or `email` where there is none, and the groups are the claim `groups`. **Advanced** has
+other names for them. A claim inside another one is written with dots, as `realm_access.roles`.
 
 ### Keycloak
 

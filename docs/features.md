@@ -272,10 +272,10 @@ in before anything is stored.
 
 ### The database and a second server
 
-The data is in a file of dcimsum's own, or in [PostgreSQL, MySQL or MariaDB](install.md#the-database) for those who run
-one. Then a second server can [stand by](install.md#a-server-that-stands-by) and take over within seconds when the first
+The data is in a file of dcimsum's own, or in [PostgreSQL, MySQL or MariaDB](running.md#the-database) for those who run
+one. Then a second server can [stand by](running.md#a-server-that-stands-by) and take over within seconds when the first
 is gone. A backup of one database goes into any other, so an installation can start with the file and move later. On
-[Kubernetes](install.md#kubernetes) the chart does all of it, with a PostgreSQL of the CloudNativePG operator if there
+[Kubernetes](kubernetes.md) the chart does all of it, with a PostgreSQL of the CloudNativePG operator if there
 is none yet.
 
 ### History and audit log
@@ -306,7 +306,7 @@ machine. `dcimsum qr` prints the QR code of a rack's or a device's page, for a l
 
 One binary that needs nothing beside it, or a container image. `dcimsum service install` makes it a systemd service with
 a user of its own and as few rights as it can do with. The first run is set up on a page, or in a terminal with
-`dcimsum setup`. [Installing dcimsum](install.md) has all of it, with backups and upgrades.
+`dcimsum setup`. [Installing](install.md) and [Running dcimsum](running.md) have all of it.
 
 ### Tools for agents
 

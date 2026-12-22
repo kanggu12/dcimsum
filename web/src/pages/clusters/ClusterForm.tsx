@@ -200,7 +200,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
         <div className="col-span-2">
           <Toggle checked={f.issues} onChange={(v) => set({ issues: v })} label={t(prometheus ? "clusters.form.issues.prometheus" : "clusters.form.issues")} />
         </div>
-        {/* Off unless someone turns it on: it lets dcimsum change the cluster (docs/install.md). */}
+        {/* Off unless someone turns it on: it lets dcimsum change the cluster (docs/connections.md). */}
         {!prometheus && (
           <div className="col-span-2 flex flex-col gap-1">
             <Toggle checked={f.drain} onChange={(v) => set({ drain: v })} label={t("ops.form.drain")} />

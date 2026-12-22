@@ -2,9 +2,12 @@
 
 | To | Read |
 |:---|:---|
+| begin: what to put in first, and the jobs that come up every week | [The first days with dcimsum](guide.md) |
 | see everything it does, part by part | [What dcimsum does](features.md) |
-| install, set up, back up, upgrade or remove it | [Installing and running](install.md) |
-| keep the data in PostgreSQL, MySQL or MariaDB, or have a second server stand by | [The database](install.md#the-database) |
+| install, set up or remove it | [Installing dcimsum](install.md), [on Kubernetes](kubernetes.md) |
+| prepare servers, BMCs and switches, or find out why one is not read | [Reading your machines](collection.md) |
+| change its settings, use PostgreSQL, MySQL or MariaDB, have a second server, put it behind HTTPS, back it up, upgrade it | [Running dcimsum](running.md) |
+| send alerts, ask clusters about their nodes, follow a NetBox, move from openDCIM | [Connecting dcimsum](connections.md) |
 | let people sign in with Keycloak, Entra ID, Active Directory or LDAP | [Sign-in](sign-in.md) |
 | use it from an agent or an editor | [dcimsum as an MCP server](mcp.md) |
 | know how it is built, what it keeps and what happens when something fails | [Architecture](architecture.md) |

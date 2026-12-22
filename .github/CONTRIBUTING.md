@@ -135,7 +135,7 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
   reader that finds it, with the device output that shows it as a test case.
 - **Words on the pages** go into `web/src/i18n/areas`, in English and in Korean. A test checks that both have every
   word.
-- **A new setting of the server** goes into `internal/config`, and into the table of [docs/install.md](../docs/install.md).
+- **A new setting of the server** goes into `internal/config`, and into the table of [docs/running.md](../docs/running.md#settings).
 - **A new dependency** has a license of the MIT, BSD, Apache-2.0, ISC or MPL-2.0 kind. `make notices` writes
   [docs/THIRD_PARTY_NOTICES.md](../docs/THIRD_PARTY_NOTICES.md) again, and CI fails while the file is out of date.
 

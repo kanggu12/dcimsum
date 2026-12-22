@@ -62,7 +62,8 @@ kubectl port-forward service/dcimsum 8740:8740
 ```
 
 The first start prints a link to a short setup in the browser, which can fill in an example data center to look around
-in. [Installing and running](docs/install.md) has systemd, Docker Compose, HTTPS, other databases, backups and upgrades.
+in. [The first days with dcimsum](docs/guide.md) goes on from there, and [Installing](docs/install.md) has systemd,
+Docker Compose and the rest.
 
 ## What it does
 
@@ -95,8 +96,8 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, and cables come from LLDP and MAC tables.
 - **Says what broke.** A failing disk or a lost GPU goes to Slack, Teams, mail or a webhook.
-- **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through the
-  BMC or the PDU outlet.
+- **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
+  the BMC or the PDU outlet.
 - **Follows the power** from each UPS through its panels and circuits to the plug, and says what a failure takes down.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
@@ -135,9 +136,13 @@ from switches and PDUs with SNMP 2c or 3. [The lab](lab/README.md) starts preten
 
 ## Documentation
 
+- [The first days](docs/guide.md): what to put in first, and the jobs of a week
 - [What dcimsum does](docs/features.md): every part, from the floor plan to the alerts
-- [Installing and running](docs/install.md): every way to run it, HTTPS, backups, upgrades, removal
-- [Sign-in](docs/sign-in.md): Keycloak, Entra ID, Active Directory and OpenLDAP, step by step
+- [Installing](docs/install.md), also [on Kubernetes](docs/kubernetes.md)
+- [Reading your machines](docs/collection.md): accounts, sudo and ports, and what a failed collection means
+- [Running](docs/running.md): settings, PostgreSQL and MySQL, a second server, HTTPS, backups, upgrades
+- [Connecting](docs/connections.md): alerts, clusters, NetBox, openDCIM
+- [Sign-in](docs/sign-in.md): Keycloak, Entra ID, Active Directory and OpenLDAP
 - [MCP server](docs/mcp.md): connecting an agent or an editor, and its tools
 - [Architecture](docs/architecture.md): how it is built, trust and secrets, size and load
 

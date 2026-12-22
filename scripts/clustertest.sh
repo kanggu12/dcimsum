@@ -1,6 +1,6 @@
 #!/bin/sh
 # Read real clusters with the readers of internal/clusters: a Slurm, a Prometheus with an alert that
-# fires and the Alertmanager it tells, and a Kubernetes with the rights that docs/install.md gives the
+# fires and the Alertmanager it tells, and a Kubernetes with the rights that docs/connections.md gives the
 # token.
 #
 #   scripts/clustertest.sh                     all three
@@ -115,7 +115,7 @@ drain_it() {
       DCIMSUM_LAB_TOKEN="$(secret token | base64 -d)" DCIMSUM_LAB_PREFIX="$p" DCIMSUM_LAB_DRAIN="$1"
   }
   drain_phase 0
-  awk '/^# dcimsum-drainer.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/install.md | kubectl apply -f - >/dev/null
+  awk '/^# dcimsum-drainer.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/connections.md | kubectl apply -f - >/dev/null
   drain_phase 1
   kubectl delete pod alone --wait=true >/dev/null
   drain_phase 2
@@ -133,7 +133,7 @@ kubernetes() {
   # kind waits for the control plane alone; a busy machine has the workers ready some seconds later.
   kubectl wait --for=condition=Ready nodes --all --timeout=180s >/dev/null
   # The rights of the docs, as they are there.
-  awk '/^# dcimsum-reader.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/install.md | kubectl apply -f - >/dev/null
+  awk '/^# dcimsum-reader.yaml$/ { on = 1 } /^```$/ { on = 0 } on' docs/connections.md | kubectl apply -f - >/dev/null
   secret() { kubectl -n kube-system get secret dcimsum-reader -o jsonpath="{.data.$1}"; }
   # shellcheck disable=SC2317,SC2329
   token_there() { [ -n "$(secret token)" ]; }

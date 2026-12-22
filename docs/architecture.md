@@ -52,17 +52,17 @@ of that folder, for those who run one or want a second server to stand by.
   </picture>
 </p>
 
-1. **Due.** Every device and every way to it (SSH, BMC, SNMP) has its own time. Up to 32 of each way are read at once and
-   the others wait their turn, so a thousand devices are not a thousand connections. A full read that could not reach
-   the device is tried again after half an hour.
+1. **Due.** Every device and every way to it (SSH, BMC, SNMP) has its own time. Up to 32 of each way are read at once
+   and the others wait their turn, so a thousand devices are not a thousand connections. A full read that could not
+   reach the device is tried again after half an hour.
 2. **Credential.** A device has a credential of its own, or rules decide: by role, tag, room, name or network. A
    password goes only to an address that an admin has set or confirmed, so an operator cannot point a device at a
    machine of their own and receive it.
 3. **Identity.** The host key or the BMC's certificate has to be the one seen the first time. With another one, nothing
    is sent until an admin has compared the two.
-4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh`. It changes
-   nothing on the server and leaves no file there. Its output goes back as it is and is parsed in dcimsum. Each part of it and the whole have a limit of time
-   and size, so a device that hangs or pours out data holds up only itself.
+4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh`. It changes nothing on the
+   server and leaves no file there. Its output goes back as it is and is parsed in dcimsum. Each part of it and the
+   whole have a limit of time and size, so a device that hangs or pours out data holds up only itself.
 5. **Store.** Facts, what changed since the last time, and the readings for the graphs go in as one write. Drift and
    issues are worked out from them in the same step.
 
@@ -91,8 +91,8 @@ different from "has no disks".
 | `/` | People, in a browser | A session cookie, after a password or [an identity provider](sign-in.md) |
 | `/api/v1/` | Scripts, the command line, the pages | The session, or an API token with a role |
 | `/mcp` | Agents and editors, over [MCP](mcp.md) | An API token |
-| `/metrics` | [Prometheus](install.md#prometheus) | An API token |
-| `/api/v1/calendar/` | Calendar programs, which read the [maintenance windows](install.md#alerts) and work orders | The key in a user's calendar address |
+| `/metrics` | [Prometheus](running.md#prometheus) | An API token |
+| `/api/v1/calendar/` | Calendar programs, which read the [maintenance windows](connections.md#alerts) and work orders | The key in a user's calendar address |
 | `/api/v1/health` | Monitors and load balancers | Open; it says only whether the server works |
 
 There are three roles. A viewer reads, an operator also changes the record and collects, and an admin also manages
@@ -113,7 +113,7 @@ Everything is in the data folder:
 
 | File | What it is |
 |:---|:---|
-| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor, photos. Not there when the data is on a [database server](install.md#the-database). |
+| `dcimsum.db` | The database: the record, facts, readings, history, users, sealed credentials, pictures of the floor, photos. Not there when the data is on a [database server](running.md#the-database). |
 | `secret.key` | The key the credentials are sealed with. It can come from another file or from `DCIMSUM_SECRET_KEY` instead. |
 | `backups/` | A whole copy of the database every day, 7 of them by default. |
 
@@ -122,8 +122,8 @@ installation moves from one to another.
 
 The store's SQL is written once, as SQLite reads it. For the servers a thin layer under it puts the few things they say
 in another way into their words: the marks of parameters, the functions on JSON, what to do with a row that is there
-already. The tests run on the oldest and the newest release of each that dcimsum supports, all of them and not only those
-about the database.
+already. The tests run on the oldest and the newest release of each that dcimsum supports, all of them and not only
+those about the database.
 
 The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
 has about fifty readings, which are packed into one row. Changes of facts stay for a year and the audit log for two.
@@ -165,8 +165,8 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 `scripts/load.sh` repeats the last five of them in a container.
 
 These are with SQLite. A database server answers the pages about as fast and stores more slowly: to store one read of a
-device takes some forty trips to it, so the network between the two counts. The same 20,200 devices with each of them, on
-32 CPUs and with the database servers in containers beside dcimsum, their data in memory:
+device takes some forty trips to it, so the network between the two counts. The same 20,200 devices with each of them,
+on 32 CPUs and with the database servers in containers beside dcimsum, their data in memory:
 
 | What | SQLite | PostgreSQL 18 | MariaDB 11.8 |
 |:---|:---|:---|:---|
@@ -184,10 +184,11 @@ A thousand servers read at the default times, over SSH and through their BMCs, c
 One server is at work at a time, because two of them would collect from every device twice. With SQLite it has the data
 folder to itself, and a second process on the same folder waits half a minute for it and then ends with a message.
 
-With the data on a database server, others can [stand by](install.md#a-server-that-stands-by). Which one is at work is
-decided by a lock in the database that goes with its connection. A lock alone does not stop a server that was cut off and
-does not know it yet, so the one that takes over also writes its own mark in a row that every write begins with, and from
-then on no write of the other goes through. That one ends as soon as it sees this, and is started again to stand by.
+With the data on a database server, others can [stand by](running.md#a-server-that-stands-by). Which one is at work is
+decided by a lock in the database that goes with its connection. A lock alone does not stop a server that was cut off
+and does not know it yet, so the one that takes over also writes its own mark in a row that every write begins with, and
+from then on no write of the other goes through. That one ends as soon as it sees this, and is started again to stand
+by.
 
 What happens when something fails:
 
@@ -197,7 +198,7 @@ What happens when something fails:
 | The process or the machine, with a server that stands by | It takes over, within a few seconds when the process ended and within about a minute when the machine or its network is gone without a word. |
 | The database server | Pages and the API say that the database does not answer, and go on by themselves when it does, or when another has its name. A write under way when its machine or the network goes is given up after half a minute. |
 | The machine, under Kubernetes | The pod starts on another node with the same volume once the lost node is back, drained or deleted. Kubernetes starts no second one while the first may still be running. |
-| The machine, elsewhere | The last backup and `secret.key` are [put back](install.md#backup-and-restore) on another one. What changed since the backup is missing. |
+| The machine, elsewhere | The last backup and `secret.key` are [put back](running.md#backup-and-restore) on another one. What changed since the backup is missing. |
 | The disk is full | Nothing is lost that was confirmed. The health check fails, so a monitor sees it. |
 | A device or a whole network | Its devices are shown as not answering, with their last facts. The rest goes on. |
 

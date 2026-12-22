@@ -172,7 +172,7 @@ root rm "$unit.d/override.conf"
 service "$installed" service install --secret-key-file "" || fail "the install with the key back in its place"
 echo "ok   takes the key from a file of root's"
 
-# 11. The data into a PostgreSQL and back into the file, as docs/install.md has it, each time with
+# 11. The data into a PostgreSQL and back into the file, as docs/running.md has it, each time with
 # the place it came from out of the way.
 if command -v docker >/dev/null 2>&1; then
   root docker run -d --rm --name dcimsum-service-db -p 127.0.0.1:55432:5432 -e POSTGRES_USER=dcimsum -e POSTGRES_PASSWORD=pw postgres:18-alpine >/dev/null

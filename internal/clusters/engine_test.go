@@ -197,7 +197,7 @@ func TestReaderCommands(t *testing.T) {
 		}
 		return string(b)
 	}
-	guide := regexp.MustCompile("(?s)# dcimsum-reader.yaml\n(.*?)```").FindStringSubmatch(read("docs/install.md"))
+	guide := regexp.MustCompile("(?s)# dcimsum-reader.yaml\n(.*?)```").FindStringSubmatch(read("docs/connections.md"))
 	page := regexp.MustCompile("(?s)const manifest = `(.*?)`;").FindStringSubmatch(read("web/src/pages/clusters/reader.ts"))
 	if guide == nil || page == nil || guide[1] != page[1] {
 		t.Errorf("the guide has\n%v\nand the page\n%v", guide, page)

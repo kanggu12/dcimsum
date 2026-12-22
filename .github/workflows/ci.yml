@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest and the newest release of each that docs/install.md names.
+        # The oldest and the newest release of each that docs/running.md names.
         image: ["postgres:14-alpine", "postgres:19-alpine", "mysql:8.0.21", "mysql:26.10", "mariadb:10.11", "mariadb:13.1"]
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -234,7 +234,7 @@ jobs:
           wait: 120s
       - name: kind load
         run: kind load docker-image ghcr.io/kanggu12/dcimsum:ci --name dcimsum
-      # Installed, set up, its pod deleted, upgraded, restored and removed, as docs/install.md says.
+      # Installed, set up, its pod deleted, upgraded, restored and removed, as docs/kubernetes.md says.
       - name: test/helm.sh
         run: sh test/helm.sh ghcr.io/kanggu12/dcimsum:ci
       # With the database of an operator and behind a Gateway.

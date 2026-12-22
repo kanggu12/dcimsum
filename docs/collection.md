@@ -55,8 +55,8 @@ visudo -cf /etc/sudoers.d/dcimsum
 ```
 
 dcimsum sends one script to `sh -s`, so with that line the account can do whatever root can. What the script runs is in
-[root.sh](../internal/collect/probe/root.sh) and [probe.sh](../internal/collect/probe/probe.sh): it only reads and writes
-no file. Root is used by the full read every 6 hours alone, with two lines in the server's log each time.
+[root.sh](../internal/collect/probe/root.sh) and [probe.sh](../internal/collect/probe/probe.sh): it only reads and
+writes no file. Root is used by the full read every 6 hours alone, with two lines in the server's log each time.
 
 Some of it comes from tools that a small installation may lack. Without them those values stay empty and everything
 else is read:
@@ -85,18 +85,18 @@ is rarely signed by anyone, so the one seen the first time is kept, and with ano
 ## Switches, PDUs, UPSes and cooling units
 
 They are read over SNMP, version 2c or 3. Turn SNMP on in the device, limit it to the address of the dcimsum server, and
-give it a community of its own or, better, a version 3 user with authentication and privacy. Read access is enough.
-Then turn SNMP on for the device in dcimsum, on its form or with `dcimsum set NAME --snmp on`: it is not guessed, so that
-no community goes to a device that has nothing to do with it.
+give it a community of its own or, better, a version 3 user with authentication and privacy. Read access is enough. Then
+turn SNMP on for the device in dcimsum, on its form or with `dcimsum set NAME --snmp on`: it is not guessed, so that no
+community goes to a device that has nothing to do with it.
 
 To switch the outlets of a PDU, dcimsum uses a second credential that may write
-([Switching PDU outlets](install.md#switching-pdu-outlets)).
+([Switching PDU outlets](connections.md#switching-pdu-outlets)).
 
 ## Behind a jump host
 
-Under **Access**, **Paths**, a path names the hosts to go through in their order, each with the account to sign in there.
-Give it to the devices behind them. SSH, Redfish and the consoles go through. IPMI and SNMP do not, as they are UDP:
-where only those are spoken, run a dcimsum that reaches them itself.
+Under **Access**, **Paths**, a path names the hosts to go through in their order, each with the account to sign in
+there. Give it to the devices behind them. SSH, Redfish and the consoles go through. IPMI and SNMP do not, as they are
+UDP: where only those are spoken, run a dcimsum that reaches them itself.
 
 The jump host needs nothing but `AllowTcpForwarding yes`, which is the default of OpenSSH.
 

@@ -1,0 +1,196 @@
+# The first days with dcimsum
+
+From an empty installation to one you work with: first what to put in, in an order that lets each step help the next,
+then the jobs that come up every week. The names in **bold** are those on the pages. Most steps also have a command, for
+a script or for a list that is already in a terminal; `dcimsum login URL` signs a terminal in once.
+
+To look around first, let the setup fill in its example data center. It is taken out again under **Import and
+export**.
+
+**Put in**
+
+1. [The room](#1-the-room)
+2. [The devices](#2-the-devices)
+3. [The first collection](#3-the-first-collection)
+4. [What differs](#4-what-differs)
+5. [The cables](#5-the-cables)
+6. [The power](#6-the-power)
+7. [Alerts, people and backups](#7-alerts-people-and-backups)
+
+**Every week**
+
+- [Put new servers in](#put-new-servers-in)
+- [Move a device](#move-a-device)
+- [Turn a server off for work on it](#turn-a-server-off-for-work-on-it)
+- [Find out what a power failure takes down](#find-out-what-a-power-failure-takes-down)
+- [Follow a cable](#follow-a-cable)
+- [Check a rack](#check-a-rack)
+- [Warranties and spare parts](#warranties-and-spare-parts)
+
+## 1. The room
+
+The setup asks for the size of the room and how many racks stand in it, and draws them. On **Floor plan**, **Edit plan**
+puts the rest in: drag along the floor for a row of racks, and pick walls, doors, cooling units and UPSes from the bar.
+A picture of the building can lie under it to draw after. Nothing is stored until **Save**.
+
+Rack names matter more than the drawing: a list, a label and a phone at the rack all go by them. Select a row in the
+editor to number it at once.
+
+```sh
+dcimsum add-racks A01 --room "Hall A" --count 12
+```
+
+## 2. The devices
+
+Three ways, and they mix:
+
+- **You have a list.** **Import and export** takes a CSV or XLSX file. Its columns are matched by their names, in
+  English or Korean, and shown for you to correct; those that are not taken are named. The review says what would be
+  added, changed or refused before anything is stored. A NetBox and an openDCIM are read the same way ([Connecting
+  dcimsum](connections.md#following-a-netbox)).
+- **You have a network.** **Devices**, **Discover devices** asks a range of addresses who answers SSH or as a BMC. With
+  an account to sign in with, each comes with its model and serial number, a server together with its BMC.
+- **You have the rack in front of you.** A click on free units of a rack puts one device there, or a numbered row of
+  them.
+
+The least a list needs is a name. With these it is worth most:
+
+```csv
+name,rack,position,height,model,serial,host ip,bmc ip
+cn001,A01,1,1,EX-2200,EX0001001,192.0.2.11,192.0.2.111
+cn002,A01,2,1,EX-2200,EX0001002,192.0.2.12,192.0.2.112
+leaf-a01,A01,42,1,EX-T48,,192.0.2.2,
+```
+
+```sh
+dcimsum import servers.csv --room "Hall A" --dry-run
+dcimsum import servers.csv --room "Hall A"
+```
+
+## 3. The first collection
+
+[Reading your machines](collection.md) has the account a server needs, what sudo adds, and the ports. Give the accounts
+to dcimsum under **Access**, try one device with **Collect now** on its page, and then leave it to the schedule.
+
+A device that does not answer is under **Issues** with the reason.
+[When a collection does not work](collection.md#when-a-collection-does-not-work) goes through them.
+
+## 4. What differs
+
+**Drift** lists every device whose record is not what was read from it: another serial number, another address, a cable
+in another port. Two things can be true. Where the machine is right, take what was seen into the record, for one device
+or all that are selected. Where the record is right, someone has to go to the rack, and the line stays until that is
+done.
+
+The first time the list is long, and most of it is a list of serial numbers that nobody had typed in. Take those over at
+once and look at the rest.
+
+## 5. The cables
+
+Do not type them. Once servers or switches are read, **Cables** offers the links that LLDP and the switches' MAC tables
+show and that have no record. Look through them and record them all.
+
+What nobody sees is typed: power cables, and cables through a patch panel. A patch panel is a device with a number of
+pairs. Front port 3 goes on to rear port 3, and dcimsum follows a cable through it to the device at the far end.
+
+```sh
+dcimsum links --record
+```
+
+## 6. The power
+
+On **Power**, from the top down: the UPSes or the utility feed, the panels they feed, the circuits of each panel,
+several in one go, and into each circuit its PDU. Then the power cables of the servers, from each power supply to an
+outlet. In a terminal, where a list is quicker than a page:
+
+```sh
+dcimsum power-chain add source UPS-A --side A --rated 80000
+dcimsum power-chain add panel PP-A1 --room "Hall A" --source UPS-A --volts 400 --amps 250
+dcimsum power-chain add circuit PP-A1/A1-01 --volts 230 --amps 32 --count 12
+```
+
+From then on the page says what each part carries, what it would carry if its partner failed, and which devices have
+only one way for their power.
+
+## 7. Alerts, people and backups
+
+- **Alerts** sends issues to Slack, Teams, mail or a webhook. One channel for everything critical is a good start; a
+  second one for a room or a kind of issue can come later. Send a test message.
+- **Users** makes accounts: viewers look, operators change the record, admins also hold the credentials. People can sign
+  in with [the account they have](sign-in.md).
+- A backup is made every day into the data folder. It is of use only on another machine, together with `secret.key`:
+  [Backup and restore](running.md#backup-and-restore).
+
+---
+
+## Put new servers in
+
+1. **Work orders**, **New work order**. Give it a title, a time and who does it.
+2. Add a step of the kind install. For ten servers, say how many: the names and units count on, and each becomes a step.
+3. Add steps that connect them. The servers this work puts in can be picked as an end, before they exist.
+4. **Labels** prints a label for each end of each cable, and for the servers.
+5. At the rack, open the work order on a phone and go through it a step at a time. **Done** puts the device on record in
+   that place, and collection finds it from then on. A step marked by mistake is taken back on the same page.
+
+```sh
+dcimsum work add "Install the new nodes" --kind install --at "2027-02-01 09:00"
+dcimsum work step 1 install cn101 A05 1 --count 10
+```
+
+## Move a device
+
+In the same rack, drag it, or press the arrow keys. To another rack, plan it: a move step shows which cables hang on the
+device and offers steps that disconnect them before and connect them after, a power cable to the PDU of the new rack.
+A move made straight on the page leaves the cables where they were on record.
+
+## Turn a server off for work on it
+
+1. On its page, **Maintenance window**, so that nobody is woken by it.
+2. **Power**, **Shut down**. The dialog says who is signed in and what Slurm and Kubernetes run there, and where a
+   cluster allows it, dcimsum drains the node first and puts it back after.
+3. **Console**, the serial port or the screen, shows it start again.
+
+A server without a BMC is switched through its PDU outlets, once the PDU has
+[a credential that may write](connections.md#switching-pdu-outlets).
+
+```sh
+dcimsum quiet add --device cn017 --for 2h --reason "new memory"
+dcimsum power off cn017 --drain
+```
+
+## Find out what a power failure takes down
+
+On **Power**, the sign under **If it fails** at a source, panel, circuit or PDU lists the devices that go dark, those
+left with one feed, and the load that moves to the other side. A power supply that has failed already counts as failed.
+Before work on a UPS, this is the list to go through.
+
+```sh
+dcimsum power-chain fail source UPS-A
+```
+
+## Follow a cable
+
+On a device's **Network** tab each port has the way of its cable, through every patch panel to the port at the far end.
+With a label in your hand, type it into the search (`/`): it finds cables, circuits and devices.
+
+```sh
+dcimsum trace cn001 eth0
+```
+
+## Check a rack
+
+Print the rack's label with its QR code and put it on the door. Scanning it opens the rack on a phone, and **Check this
+rack** goes from the top unit down: each device matches, is different, or is missing, and one that is not on record is
+added. What was found waits under **Drift**, **Rack checks** until someone settles it. **Racks** sorts by when each was
+last checked.
+
+## Warranties and spare parts
+
+A device has the last day of its warranty and a model the end of its support, entered once for all devices of it.
+**Devices** shows the warranties that end in each month of the coming year. **Spare parts** keeps what each room has:
+take one out and say which device it went into, and the part and the device both remember it.
+
+```sh
+dcimsum warranty --warranty-within 90
+dcimsum spares take "Power supply 1600 W" --room "Hall A" --device cn017
+```

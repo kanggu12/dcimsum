@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the Helm chart on a cluster the way docs/install.md says to, with the image given: install it,
+# Run the Helm chart on a cluster the way docs/kubernetes.md says to, with the image given: install it,
 # set dcimsum up with the link in the log, replace its pod, upgrade it, put a backup back, and remove
 # it, and look each time that the data is there. Then its data goes into a database with two servers,
 # of which the one at work is ended. It makes, changes and deletes things, so it takes only a cluster made by
@@ -76,11 +76,11 @@ back_up() {
   backup=$(k exec "$1" -- /usr/local/bin/dcimsum backup 2>/dev/null | sed -n 's|^/data/backups/||p')
   [ -n "$backup" ] || fail "no backup was made"
 }
-# manifests writes the pod of docs/install.md that restores, with that backup and this image in it, and
+# manifests writes the pod of docs/kubernetes.md that restores, with that backup and this image in it, and
 # the same pod as one that copies files.
 manifests() {
   awk '/^```yaml/ { b = ""; on = 1; next } /^```/ { if (on && b ~ /name: dcimsum-restore/) printf "%s", b; on = 0 } on { b = b $0 "\n" }' \
-    docs/install.md | sed -e "s|dcimsum-auto-[0-9-]*\.db|$backup|" -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" >"$work/restore.yaml"
+    docs/kubernetes.md | sed -e "s|dcimsum-auto-[0-9-]*\.db|$backup|" -e "s|ghcr\.io/kanggu12/dcimsum:X\.Y\.Z|$image|" >"$work/restore.yaml"
   sed -e 's|image: .*|image: busybox|' -e 's|args: .*|command: [sleep, "3600"]|' "$work/restore.yaml" >"$work/copy.yaml"
 }
 gone() { k wait --for=delete pod -l app.kubernetes.io/instance=dcimsum --timeout=2m || fail "the server does not end"; }
@@ -130,7 +130,7 @@ h upgrade dcimsum "$chart" --values "$work/values.yaml"
 up
 [ "$(name)" = Kind ] || fail "the installation lost its name in an upgrade"
 
-step "a larger volume asked for, as docs/install.md says"
+step "a larger volume asked for, as docs/kubernetes.md says"
 k delete statefulset dcimsum --cascade=orphan
 h upgrade dcimsum "$chart" --values "$work/values.yaml" --set persistence.size=2Gi
 up
