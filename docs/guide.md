@@ -72,7 +72,8 @@ dcimsum import servers.csv --room "Hall A"
 ## 3. The first collection
 
 [Reading your machines](collection.md) has the account a server needs, what sudo adds, and the ports. Give the accounts
-to dcimsum under **Access**, try one device with **Collect now** on its page, and then leave it to the schedule.
+to dcimsum under **Access**, with a rule that says which devices each is for, try one device with **Collect now** on its
+page, and then leave it to the schedule.
 
 A device that does not answer is under **Issues** with the reason.
 [When a collection does not work](collection.md#when-a-collection-does-not-work) goes through them.
