@@ -157,6 +157,16 @@ var placeholders = []string{
 	"0123456789", "123456789", "1234567890", "0000000000", "00000000", "0", "xxxxxxxxxx", "invalid", "chassisserialnumber",
 }
 
+// saysNothing are the placeholders as squash leaves them. Every name of every device is held against
+// them when a rack's uplinks are found: made anew for each name they took a third of that time.
+var saysNothing = func() map[string]bool {
+	out := map[string]bool{}
+	for _, p := range placeholders {
+		out[squash(p)] = true
+	}
+	return out
+}()
+
 // squash lowers a value and drops what is not a letter or a digit, so that "Dell Inc." and
 // "DELL INC" compare equal.
 func squash(s string) string {
@@ -170,18 +180,7 @@ func squash(s string) string {
 }
 
 // known tells whether a value is a real one and not empty or a placeholder.
-func known(s string) bool {
-	q := squash(s)
-	if q == "" {
-		return false
-	}
-	for _, p := range placeholders {
-		if q == squash(p) {
-			return false
-		}
-	}
-	return true
-}
+func known(s string) bool { return !saysNothing[squash(s)] }
 
 // firstKnown is the first real value.
 func firstKnown(vs ...string) string {
@@ -373,7 +372,8 @@ func PortKey(s string) string {
 	if long, ok := portAliases[s[:end]]; ok {
 		return long + s[end:]
 	}
-	if reAdapter.MatchString(s) {
+	// Asked of every port there is, so that few names come to the expression.
+	if strings.Contains(s, "_") && reAdapter.MatchString(s) {
 		return s + "/1"
 	}
 	return s
