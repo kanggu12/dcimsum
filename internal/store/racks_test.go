@@ -487,3 +487,47 @@ func TestRackWeight(t *testing.T) {
 		return nil
 	})
 }
+
+// The places beside a rack come each once, all of them, and never a nearer one after a further one;
+// and the first of a very large room are there at once.
+func TestNearestPlaces(t *testing.T) {
+	const along, off = 23, 4
+	seen := map[[2]int64]bool{}
+	last := int64(-1)
+	for a, o := range nearest(along, off) {
+		far := abs(a) + 10*abs(o)
+		if far < last || abs(a) > along || abs(o) > off || seen[[2]int64{a, o}] {
+			t.Fatalf("%d along and %d off comes after one %d away", a, o, last)
+		}
+		last, seen[[2]int64{a, o}] = far, true
+	}
+	if want := (2*along + 1) * (2*off + 1); len(seen) != want {
+		t.Errorf("%d places, want %d", len(seen), want)
+	}
+	first := [][2]int64{}
+	for a, o := range nearest(10_000_000, 10_000_000) {
+		if first = append(first, [2]int64{a, o}); len(first) == 5 {
+			break
+		}
+	}
+	if first[0] != [2]int64{0, 0} || !slices.Contains(first, [2]int64{1, 0}) || !slices.Contains(first, [2]int64{-1, 0}) {
+		t.Errorf("%v", first)
+	}
+}
+
+// A port is held to what a name is: with a line break or a control character in it, its label is no
+// picture and its backup goes into no MySQL.
+func TestPortsShowWhatTheyAre(t *testing.T) {
+	s := open(t)
+	ids := lldpSite(t, s)
+	for _, port := range []string{"eth0\nx", "eth\u0001", "eth\u202e0"} {
+		err := s.Write(context.Background(), func(tx *sql.Tx) error {
+			_, err := s.CreateCable(context.Background(), tx, &model.CableInput{Kind: "copper", Status: "connected", A: model.CableEnd{DeviceID: ids["cn01"], Port: port}})
+			return err
+		})
+		var fe *FieldError
+		if !errors.As(err, &fe) || fe.Field != "a.port" {
+			t.Errorf("%q: %v", port, err)
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"iter"
 	"math"
 	"sort"
 	"strings"
@@ -663,28 +664,54 @@ func (s *Store) placeBeside(ctx context.Context, tx *sql.Tx, r *model.Rack) (x, 
 		}
 		return true
 	}
-	// Places in steps from the rack, the nearest first; a step off its row counts as ten along
-	// it, so that the row it stands in fills before another one starts.
-	type place struct{ dx, dy, far int64 }
-	var places []place
-	for dx := -room.WidthMM / stepX; dx <= room.WidthMM/stepX; dx++ {
-		for dy := -room.DepthMM / stepY; dy <= room.DepthMM/stepY; dy++ {
-			along, off := dx, dy
-			if r.Rotation%180 != 0 {
-				along, off = dy, dx
-			}
-			// Of two as near, the one on to the right or further down comes first.
-			far := (abs(along)+10*abs(off))*2 + btoi(along < 0 || (along == 0 && off < 0))
-			places = append(places, place{dx, dy, far})
-		}
+	along, off := room.WidthMM/stepX, room.DepthMM/stepY
+	if r.Rotation%180 != 0 {
+		along, off = off, along
 	}
-	sort.SliceStable(places, func(i, j int) bool { return places[i].far < places[j].far })
-	for _, p := range places {
-		if b := (box{me.x + p.dx*stepX, me.y + p.dy*stepY, me.w, me.d}); free(b) {
-			return r.XMM + p.dx*stepX, r.YMM + p.dy*stepY, nil
+	for a, o := range nearest(along, off) {
+		dx, dy := a, o
+		if r.Rotation%180 != 0 {
+			dx, dy = o, a
+		}
+		if b := (box{me.x + dx*stepX, me.y + dy*stepY, me.w, me.d}); free(b) {
+			return r.XMM + dx*stepX, r.YMM + dy*stepY, nil
 		}
 	}
 	return 0, 0, &FieldError{Code: "no_place", Field: "room_id", Detail: fmt.Sprintf("%s has no free place for another rack of this size", room.Name)}
+}
+
+// nearest gives the places in steps from a rack, up to along on its row and off beside it either way,
+// the nearest first; a step off its row counts as ten along it, so that the row it stands in fills
+// before another one starts. Of two as near, the one on to the right comes first, then the one
+// nearer to the row, then the one further down. They are found as they are asked for: a room of a
+// kilometer has 66 million, which took the server 6 GB and half a minute to list before it looked at
+// the first.
+func nearest(along, off int64) iter.Seq2[int64, int64] {
+	return func(yield func(a, o int64) bool) {
+		for far := int64(0); far <= along+10*off; far++ {
+			for _, back := range []bool{false, true} {
+				for rows := int64(0); rows <= min(off, far/10); rows++ {
+					a := far - 10*rows
+					if a > along {
+						continue
+					}
+					// On to the right, or back: straight across from the rack, further down or up.
+					for i, at := range [][2]int64{{a, rows}, {a, -rows}, {-a, rows}, {-a, -rows}} {
+						// On the row itself, or straight across, two of the four are one.
+						if rows == 0 && i%2 == 1 || a == 0 && i >= 2 {
+							continue
+						}
+						if (at[0] < 0 || at[0] == 0 && at[1] < 0) != back {
+							continue
+						}
+						if !yield(at[0], at[1]) {
+							return
+						}
+					}
+				}
+			}
+		}
+	}
 }
 
 func abs(n int64) int64 {
@@ -692,13 +719,6 @@ func abs(n int64) int64 {
 		return -n
 	}
 	return n
-}
-
-func btoi(b bool) int64 {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // maxModels is the most models listed: a form offers them, and nobody reads past that.
