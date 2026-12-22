@@ -57,6 +57,16 @@ func TestUPS(t *testing.T) {
 			t.Errorf("input %v, missing %q", res.Facts["ups.input_volts"], res.Missing["ups.input_volts"])
 		}
 	})
+	t.Run("one that cannot tell how long", func(t *testing.T) {
+		res, err := read(t, recorded(t, "ups", agent.UPS{Name: "ups-f", Charge: 60, Minutes: -1, Watts: 1000}.Values(), nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v, ok := res.Facts["ups.runtime_seconds"]; ok {
+			t.Errorf("it lasts %v seconds", v)
+		}
+		has(t, res.Facts, map[string]any{"ups.charge_pct": 60.0})
+	})
 	t.Run("a device that is no UPS", func(t *testing.T) {
 		// Recorded as one, it says nothing of a UPS, and each of the facts is one it does not have.
 		res, err := read(t, recorded(t, "ups", agent.PlainPDU("ups-c"), nil))

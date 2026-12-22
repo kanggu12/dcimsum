@@ -100,7 +100,8 @@ func (r *run) ups() error {
 	} else if on {
 		f["ups.on_battery"] = number(seconds) > 0
 	}
-	if v, ok := got[upsMinutesRemaining]; ok {
+	// Below 0 is a card that cannot tell, and is not a time.
+	if v, ok := got[upsMinutesRemaining]; ok && number(v) >= 0 {
 		f["ups.runtime_seconds"] = float64(number(v) * 60)
 	}
 	if v, ok := got[upsChargeRemaining]; ok && number(v) >= 0 && number(v) <= 100 {
