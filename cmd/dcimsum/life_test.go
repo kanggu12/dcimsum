@@ -99,6 +99,13 @@ func TestLifeCommands(t *testing.T) {
 	}
 	ok("spares", "add", "Rail kit", "--room", "Hall B", "--quantity", "2", "--minimum", "1", "--where", "Cage 3")
 	ok("spares", "set", "Rail kit", "--quantity", "0")
+	// A number below 0 is refused, and was taken for one that was not given.
+	wantError(t, []string{"spares", "set", "Rail kit", "--quantity", "-5"}, "0 or more")
+	wantError(t, []string{"set", "cn011", "--weight", "-5"}, "0 or more")
+	// The help says no mark of the program's own as a default.
+	if _, errs, _ := cli(t, "", "set", "-h"); strings.Contains(errs, "default -1") {
+		t.Errorf("the help of set:\n%s", errs)
+	}
 	if out := ok("spares", "list", "rail", "--low"); !strings.Contains(out, "Rail kit") {
 		t.Errorf("%s", out)
 	}

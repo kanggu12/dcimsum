@@ -780,7 +780,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	role := fs.String("role", "", "a role by its name, or none")
 	collect := fs.String("collect", "", "on or off: whether the schedule collects from them")
 	snmp := fs.String("snmp", "", "on or off: whether they are read over SNMP too")
-	weight := fs.Float64("weight", -1, "what each of them weighs, in kilograms; 0 takes the weight away")
+	weight := fs.Float64("weight", 0, "what each of them weighs, in kilograms; 0 takes the weight away")
 	var tag, untag wordsFlag
 	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
 	fs.Var(&untag, "untag", "a tag to take away; may be given more than once")
@@ -812,7 +812,12 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("%s is on or off, not %q", f.name, f.value)
 		}
 	}
-	if *weight >= 0 {
+	weighed := false
+	fs.Visit(func(f *flag.Flag) { weighed = weighed || f.Name == "weight" })
+	if *weight < 0 {
+		return errors.New("--weight is 0 or more")
+	}
+	if weighed {
 		set["weight_kg"] = *weight
 	}
 	life(set)

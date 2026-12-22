@@ -419,12 +419,12 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 		return listSpares(stdout, stderr, *roomName, strings.Join(text, " "), *low, *asJSON)
 	case "add", "set":
 		name := fs.String("name", "", "a new name for it")
-		quantity := fs.Int64("quantity", -1, "how many there are")
-		least := fs.Int64("minimum", -1, "the minimum to keep; 0 for no minimum")
-		maker := fs.String("maker", "\x00", "its maker")
-		part := fs.String("part", "\x00", "its model or part number")
-		where := fs.String("where", "\x00", "where in the room it is kept")
-		about := fs.String("description", "\x00", "a line about it")
+		quantity := fs.Int64("quantity", 0, "how many there are")
+		least := fs.Int64("minimum", 0, "the minimum to keep; 0 for no minimum")
+		maker := fs.String("maker", "", "its maker")
+		part := fs.String("part", "", "its model or part number")
+		where := fs.String("where", "", "where in the room it is kept")
+		about := fs.String("description", "", "a line about it")
 		names, err := parseFlags(fs, args)
 		if err != nil {
 			return err
@@ -432,13 +432,20 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 		if len(names) != 1 {
 			return errors.New("name one part")
 		}
+		// What was said, whatever it is: marks for "not given" stood in the help as defaults, and a number
+		// below 0 was taken for one and left out without a word.
+		given := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+		if *quantity < 0 || *least < 0 {
+			return errors.New("--quantity and --minimum are 0 or more")
+		}
 		c, err := loadClient()
 		if err != nil {
 			return err
 		}
 		var p spare
 		if what == "add" {
-			if *roomName == "" || *quantity < 0 {
+			if *roomName == "" || !given["quantity"] {
 				return errors.New("a new part needs --room and --quantity")
 			}
 			r, err := findRoom(c, *roomName)
@@ -453,21 +460,22 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 			}
 			p = *found
 		}
-		// A flag left out keeps what is there; a text flag never given stays at its mark.
+		// A flag left out keeps what is there; an empty text takes it away.
 		if *name != "" {
 			p.Name = *name
 		}
-		if *quantity >= 0 {
+		if given["quantity"] {
 			p.Quantity = *quantity
 		}
-		if *least >= 0 {
+		if given["minimum"] {
 			p.Minimum = *least
 		}
 		for _, f := range []struct {
-			to *string
-			v  string
-		}{{&p.Manufacturer, *maker}, {&p.PartNumber, *part}, {&p.Location, *where}, {&p.Description, *about}} {
-			if f.v != "\x00" {
+			flag string
+			to   *string
+			v    string
+		}{{"maker", &p.Manufacturer, *maker}, {"part", &p.PartNumber, *part}, {"where", &p.Location, *where}, {"description", &p.Description, *about}} {
+			if given[f.flag] {
 				*f.to = f.v
 			}
 		}
