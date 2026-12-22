@@ -244,7 +244,7 @@ func TestHalfABackup(t *testing.T) {
 	k, _ := keeper(t, time.Now())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := k.Make(ctx, false); err == nil {
+	if _, err := k.Make(ctx, Kind{}); err == nil {
 		t.Fatal("a canceled backup was made")
 	}
 	err := filepath.WalkDir(k.Folder(), func(path string, d fs.DirEntry, err error) error {

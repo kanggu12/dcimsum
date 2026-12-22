@@ -98,6 +98,7 @@ export function Backups() {
                 <span className="block">{formatTime(ctx, f.at, "long")}</span>
                 <span className="block text-ink-2">
                   {t(f.automatic ? "backup.daily" : "backup.by_hand")}
+                  {f.light && <span className="ml-3">{t("backup.light")}</span>}
                   <span className="mono ml-3">{bytes(f.bytes)}</span>
                   {f.server && <span className="mono ml-3 [overflow-wrap:anywhere]">{f.server}</span>}
                 </span>

@@ -40,6 +40,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     tmpfs:
       - /tmp
+    # Docker's own default keeps all of the log for ever; this one turns it over at 100 MB.
+    logging:
+      driver: local
 
   database:
     image: postgres:18-alpine
@@ -56,6 +59,8 @@ services:
       test: [CMD, pg_isready, -h, 127.0.0.1, -U, dcimsum]
       interval: 5s
       start_period: 1m
+    logging:
+      driver: local
 
 volumes:
   data:

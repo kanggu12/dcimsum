@@ -46,7 +46,7 @@ Usage:
   dcimsum setup [--name NAME] [--timezone ZONE] [--admin USER] [--example]
                                         the first run in a terminal, for a server that nobody opened
                                         in a browser yet (dcimsum setup -h says how in a script)
-  dcimsum backup [--data DIR] [--out FILE]
+  dcimsum backup [--data DIR] [--out FILE] [--no-readings]
                                         write a copy of the database, also while the server runs;
                                         it is an SQLite file, whatever the database is
   dcimsum restore FILE [--data DIR]     put such a copy in the place of the database, with the
@@ -243,6 +243,10 @@ Cables and addresses:
                                         the MAC tables of switches; --record records a cable for
                                         each, of the latter only with --by mac
   dcimsum networks [--json]             list the networks with how full each is
+  dcimsum storage [--measure | --compact] [--json]
+                                        what the data takes by kind, how fast it grows and what is
+                                        left on the disk; --compact gives back what is free in the
+                                        file of the database
   dcimsum servers [--json]              the servers of this installation, and which of them leads
   dcimsum addresses NETWORK [TEXT] [--conflicts] [--free] [--json]
                                         who has the addresses of a network; --free prints the
@@ -358,6 +362,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = linksCmd(args[1:], stdout, stderr)
 	case "networks":
 		err = networksCmd(args[1:], stdout, stderr)
+	case "storage":
+		err = storageCmd(args[1:], stdout, stderr)
 	case "servers":
 		err = serversCmd(args[1:], stdout, stderr)
 	case "addresses":
@@ -599,6 +605,7 @@ func backupCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	h := homeFlags(fs)
 	out := fs.String("out", "", "the file to write (default: backups/dcimsum-<time>.db in the data folder)")
+	light := fs.Bool("no-readings", false, "leave out what the graphs are drawn of, which is nearly all of a large database")
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
@@ -610,9 +617,13 @@ func backupCmd(args []string, stdout, stderr io.Writer) error {
 	defer st.Close()
 	dest := *out
 	if dest != "" {
-		err = st.Backup(ctx, dest)
+		var without []string
+		if *light {
+			without = store.Readings
+		}
+		err = st.Backup(ctx, dest, without...)
 	} else {
-		dest, err = backup.Make(ctx, st, h.c.Data, false)
+		dest, err = backup.Make(ctx, st, h.c.Data, backup.Kind{Light: *light})
 	}
 	if err != nil {
 		return err

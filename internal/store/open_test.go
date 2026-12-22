@@ -126,7 +126,7 @@ func TestOpenAtOnce(t *testing.T) {
 	// A database file with no schema yet, as a server that stopped before its first migration
 	// leaves it. (Turning a new file to WAL takes a lock of its own, that two connections can
 	// each hold half of; that is not what this is about.)
-	db, err := sql.Open("sqlite", dsn(path, false))
+	db, err := sql.Open("sqlite", dsn(path, false, false))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,7 +30,7 @@ const stamp = "20060102-150405"
 
 // names are the files this package makes and the only ones it lists, reads or deletes: whatever
 // else is in the folder is someone's own.
-var names = regexp.MustCompile(`^dcimsum-(auto-)?(\d{8}-\d{6})(-\d+)?\.db$`)
+var names = regexp.MustCompile(`^dcimsum-(auto-)?(light-)?(\d{8}-\d{6})(-\d+)?\.db$`)
 
 // Backup is one copy of the database.
 type Backup struct {
@@ -39,24 +39,30 @@ type Backup struct {
 	Bytes int64     `json:"bytes"`
 	// Automatic is set for one the server made by itself: those are the ones it deletes again.
 	Automatic bool `json:"automatic"`
+	// Light is one without the readings of the graphs.
+	Light bool `json:"light" doc:"Whether it was made without the readings that the graphs are drawn of (setting backup.readings)."`
 	// Server is filled in by who knows of the others.
 	Server string `json:"server,omitempty" doc:"The server whose data folder it is in, by its name, where several work on one database."`
 }
 
 // parse reads a backup's name; ok is false for any other file's.
-func parse(name string) (at time.Time, auto, ok bool) {
+func parse(name string) (at time.Time, k Kind, ok bool) {
 	m := names.FindStringSubmatch(name)
 	if m == nil {
-		return time.Time{}, false, false
+		return time.Time{}, Kind{}, false
 	}
-	at, err := time.Parse(stamp, m[2])
-	return at, m[1] != "", err == nil
+	at, err := time.Parse(stamp, m[3])
+	return at, Kind{Auto: m[1] != "", Light: m[2] != ""}, err == nil
 }
+
+// Kind is which backup one is: Auto for the daily one, and Light for one without the readings of the
+// graphs.
+type Kind struct{ Auto, Light bool }
 
 // Make writes a copy of the database into the backups folder of the data folder and gives back its
 // path. It is named by the time; a second one in the same second takes the next free name, -2, -3
 // and on, as a backup does not overwrite a file.
-func Make(ctx context.Context, st *store.Store, data string, auto bool) (string, error) {
+func Make(ctx context.Context, st *store.Store, data string, k Kind) (string, error) {
 	dir := filepath.Join(data, Folder)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
@@ -65,13 +71,17 @@ func Make(ctx context.Context, st *store.Store, data string, auto bool) (string,
 	// own backups could not be written there otherwise.
 	LikeOwner(dir, data)
 	name := "dcimsum-"
-	if auto {
+	if k.Auto {
 		name += "auto-"
+	}
+	var without []string
+	if k.Light {
+		name, without = name+"light-", store.Readings
 	}
 	base := filepath.Join(dir, name+time.Now().UTC().Format(stamp))
 	dest := base + ".db"
 	for n := 2; n < 1000; n++ {
-		err := whole(ctx, st, dest)
+		err := whole(ctx, st, dest, without)
 		if err == nil {
 			LikeOwner(dest, data)
 			return dest, nil
@@ -90,8 +100,8 @@ const part = ".part"
 // whole writes a backup under its name only once it is whole and on the disk: a server that was
 // killed, or a machine that lost power, would otherwise leave half a file that looks like one.
 // Whoever makes dest has dest.part, which only one can make, so dest is not overwritten.
-func whole(ctx context.Context, st *store.Store, dest string) error {
-	if err := st.Backup(ctx, dest+part); err != nil {
+func whole(ctx context.Context, st *store.Store, dest string, without []string) error {
+	if err := st.Backup(ctx, dest+part, without...); err != nil {
 		return err
 	}
 	// Looked at with the .part made: another one could have finished dest before that.
@@ -148,7 +158,7 @@ func List(data string) ([]Backup, error) {
 	}
 	out := []Backup{}
 	for _, e := range entries {
-		at, auto, ok := parse(e.Name())
+		at, k, ok := parse(e.Name())
 		// A link or a folder of such a name is not one of ours.
 		if !ok || !e.Type().IsRegular() {
 			continue
@@ -158,7 +168,7 @@ func List(data string) ([]Backup, error) {
 			// Deleted since the folder was read.
 			continue
 		}
-		out = append(out, Backup{Name: e.Name(), At: at, Bytes: info.Size(), Automatic: auto})
+		out = append(out, Backup{Name: e.Name(), At: at, Bytes: info.Size(), Automatic: k.Auto, Light: k.Light})
 	}
 	slices.SortFunc(out, func(a, b Backup) int {
 		if c := b.At.Compare(a.At); c != 0 {
@@ -214,10 +224,10 @@ func NewKeeper(st *store.Store, data, flags string, sc *settings.Cache, log *slo
 func (k *Keeper) Flags() string { return k.flags }
 
 // Make makes a backup now, behind one that is being made.
-func (k *Keeper) Make(ctx context.Context, auto bool) (Backup, error) {
+func (k *Keeper) Make(ctx context.Context, kind Kind) (Backup, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	path, err := Make(ctx, k.st, k.data, auto)
+	path, err := Make(ctx, k.st, k.data, kind)
 	if err != nil {
 		return Backup{}, err
 	}
@@ -225,6 +235,9 @@ func (k *Keeper) Make(ctx context.Context, auto bool) (Backup, error) {
 	f, _, err := find(k.data, filepath.Base(path))
 	return f, err
 }
+
+// Data is the data folder.
+func (k *Keeper) Data() string { return k.data }
 
 // Folder is the folder the backups are in.
 func (k *Keeper) Folder() string { return filepath.Join(k.data, Folder) }
@@ -378,7 +391,7 @@ func (k *Keeper) daily(ctx context.Context, now time.Time) error {
 	if !k.due(now, installed, files) {
 		return nil
 	}
-	f, err := k.Make(ctx, true)
+	f, err := k.Make(ctx, Kind{Auto: true, Light: !k.settings.Bool("backup.readings")})
 	if err != nil {
 		return err
 	}
@@ -547,7 +560,7 @@ func intoServer(ctx context.Context, path, src, data, address, actor string, out
 	if n, err := st.CountUsers(ctx, st.Read()); err != nil {
 		return err
 	} else if n > 0 {
-		if out.Before, err = Make(ctx, st, data, false); err != nil {
+		if out.Before, err = Make(ctx, st, data, Kind{}); err != nil {
 			return fmt.Errorf("making a backup of what is there: %w", err)
 		}
 	}

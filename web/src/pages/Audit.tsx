@@ -67,6 +67,7 @@ const actions = [
   "accept",
   "release",
   "forget_secrets",
+  "compact",
   "cancel",
   "test",
   "resend",

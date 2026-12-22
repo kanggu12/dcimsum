@@ -127,7 +127,9 @@ those about the database.
 
 The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
 has about fifty readings, which are packed into one row. Changes of facts stay for a year and the audit log for two.
-Each of these times is a setting.
+Each of these times is a setting, and [what they come to](running.md#what-the-data-takes) is on the Settings page. The
+tables are not split into partitions, nor the data over several databases: a day of 20,000 servers is deleted in seconds
+beside the ones who write, and one database has room for them.
 
 ## Trust and secrets
 

@@ -75,10 +75,12 @@ var Catalog = []Setting{
 	{Key: "retention.sample_hours_days", Type: "integer", Default: int64(180), Min: 7, Max: 3650, Doc: "Days the lowest, average and highest of each hour are kept for the graphs."},
 	{Key: "retention.issues_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days the record of faults that are over is kept."},
 	{Key: "retention.alerts_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of the alerts that were sent is kept, and quiet times that are over."},
+	{Key: "retention.short_runs_hours", Type: "integer", Default: int64(24), Min: 1, Max: 720, Doc: "Hours the record of short reads that went well is kept. There is one every few minutes from each device."},
 	{Key: "retention.runs_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of collection runs is kept."},
 	{Key: "retention.audit_days", Type: "integer", Default: int64(730), Min: 30, Max: 3650, Doc: "Days the audit log is kept."},
 	{Key: "backup.enabled", Type: "bool", Default: true, Doc: "Make a backup of the database every day, in the backups folder of the data folder."},
 	{Key: "backup.time", Type: "string", Default: "03:00", Doc: "The time of day it is made, as HH:MM in the installation's time zone. One missed while the server was off is made when it starts."},
+	{Key: "backup.readings", Type: "bool", Default: true, Doc: "Put what the graphs are drawn of into the daily backups. It is nearly all of a large database; without it a backup has everything else."},
 	{Key: "backup.keep", Type: "integer", Default: int64(7), Min: 1, Max: 365, Doc: "How many automatic backups are kept; the oldest goes when there is one more. One made by hand stays."},
 	{Key: "auth.session_days", Type: "integer", Default: int64(7), Min: 1, Max: 90, Doc: "Days a sign-in lasts without being used."},
 }

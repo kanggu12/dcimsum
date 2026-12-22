@@ -473,14 +473,3 @@ func (s *Store) ResendAlert(ctx context.Context, tx *sql.Tx, id int64, newKey, b
 	}
 	return insertAlert(ctx, tx, &again)
 }
-
-// PruneAlerts deletes the messages that were done with before a time, and the quiet times that
-// were over by then. One with a work order in it stays: the work order says by it when it was done,
-// and in what window.
-func (s *Store) PruneAlerts(ctx context.Context, tx *sql.Tx, before model.Millis) error {
-	if _, err := tx.ExecContext(ctx, "DELETE FROM alert_sends WHERE done_at IS NOT NULL AND done_at < ?", before); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, "DELETE FROM quiet_times WHERE ends_at < ? AND id NOT IN (SELECT quiet_time_id FROM work_orders WHERE quiet_time_id IS NOT NULL)", before)
-	return err
-}

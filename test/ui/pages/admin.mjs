@@ -421,6 +421,21 @@ export async function run({ page, base, width, ko, shot }) {
   await sheet.getByRole("listitem").first().waitFor();
   await shot("settings-backup");
   await page.keyboard.press("Escape");
+  // What the data of a thousand servers takes.
+  await page.route("**/api/v1/storage", (r) => {
+    const gb = 2 ** 30;
+    const kind = (kind, bytes, rows, per_day, keep_days) => ({ kind, bytes, rows, per_day, ...(keep_days && { keep_days, setting: "retention.x_days" }) });
+    r.fulfill({ json: { at: new Date(now - 5 * 36e5).toISOString(), bytes: 2.95 * gb, unused: 0.42 * gb, can_compact: true, compacting: false, days: [], per_day: 14.1 * 2 ** 20, disk_bytes: 98 * gb, disk_free: 61 * gb, backups: 7, backup_bytes: 17.3 * gb, days_left: 552,
+      kinds: [kind("hours", 1.92 * gb, 7_430_000, 12.6 * 2 ** 20, 180), kind("readings", 0.41 * gb, 4_032_000, 0, 7), kind("runs", 0.09 * gb, 640_000, 40_000, 90), kind("changes", 0.05 * gb, 402_000, 900_000, 365), kind("facts", 0.03 * gb, 240_000, 0), kind("audit", 21_000_000, 58_000, 60_000, 730), kind("photos", 18_000_000, 40, 0), kind("record", 9_000_000, 31_000, 12_000), kind("issues", 2_100_000, 5_200, 4_000, 365), kind("alerts", 900_000, 1_900, 2_100, 90)] } });
+  });
+  await page.goto(base + "/settings/retention");
+  await sheet.getByRole("heading", { name: L("Storage", "저장 공간") }).waitFor();
+  await sheet.locator("table").waitFor();
+  await shot("settings-retention");
+  await sheet.locator("tfoot").scrollIntoViewIfNeeded();
+  await shot("settings-retention-storage");
+  await page.unroute("**/api/v1/storage");
+  await page.keyboard.press("Escape");
   // A value out of range.
   if (wide) {
     await page.goto(base + "/settings/collect");

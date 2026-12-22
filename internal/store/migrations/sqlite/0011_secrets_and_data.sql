@@ -35,3 +35,12 @@ ALTER TABLE credentials ADD COLUMN store_field TEXT NOT NULL DEFAULT '';
 ALTER TABLE credentials ADD COLUMN store_passphrase_field TEXT NOT NULL DEFAULT '';
 ALTER TABLE credentials ADD COLUMN secret_at INTEGER;
 CREATE INDEX credentials_store ON credentials (store_id);
+
+-- What each kind of data took on each day it was looked at, for how fast it grows.
+CREATE TABLE storage_days (
+  day       TEXT    NOT NULL,
+  kind      TEXT    NOT NULL,
+  bytes     INTEGER NOT NULL,
+  row_count INTEGER NOT NULL,
+  PRIMARY KEY (day, kind)
+) WITHOUT ROWID, STRICT;

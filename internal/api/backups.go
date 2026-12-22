@@ -71,7 +71,7 @@ func (s *Server) registerBackups(api huma.API) {
 	mk.Description += " The server goes on working meanwhile. A copy made this way stays until it is deleted; the daily ones are kept up to the number in the settings."
 	mk.DefaultStatus = http.StatusCreated
 	huma.Register(api, mk, func(ctx context.Context, _ *struct{}) (*struct{ Body backup.Backup }, error) {
-		f, err := s.backups.Make(ctx, false)
+		f, err := s.backups.Make(ctx, backup.Kind{})
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

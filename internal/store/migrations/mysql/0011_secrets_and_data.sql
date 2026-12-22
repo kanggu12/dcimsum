@@ -61,3 +61,11 @@ SET @add_column = (SELECT if(count(*) = 0,
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
+
+CREATE TABLE IF NOT EXISTS storage_days (
+  day VARCHAR(10) NOT NULL,
+  kind VARCHAR(32) NOT NULL,
+  bytes BIGINT NOT NULL,
+  row_count BIGINT NOT NULL,
+  PRIMARY KEY (day, kind)
+) CHARACTER SET utf8mb4 COLLATE {text};

@@ -153,9 +153,10 @@ func TestSlowQueriesUseTheirIndexes(t *testing.T) {
 			}
 		}
 	}
-	p := plan(t, s, []recorded{{prunes[0], []any{1}}})
-	if !strings.Contains(p, "fact_changes_at") {
-		t.Errorf("the clean-up of changes reads the whole history:\n%s", p)
+	for want, h := range map[string]old{"fact_changes_at": oldChanges, "runs_status": oldShortRuns, "audit_at": oldAudit, "issues_closed": oldIssues, "alert_sends_done": oldSends} {
+		if p := plan(t, s, []recorded{{h.find(), []any{1, 1000}}}); !strings.Contains(p, want) || strings.Contains(p, "SCAN") {
+			t.Errorf("the clean-up of %s reads the whole history:\n%s", h.table, p)
+		}
 	}
 }
 

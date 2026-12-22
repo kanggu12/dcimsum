@@ -954,22 +954,6 @@ func RecomputeDrift(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 
 // Retention
 
-// Prune deletes history older than the cut-off times: changes of facts, runs and audit entries,
-// and finished jobs. It never deletes current facts, nor a device's last finished run of each
-// source: the device list, the overview and drift read the last run, and without it a device
-// collected long ago showed as never collected, and its addresses were no longer compared.
-func (s *Store) Prune(ctx context.Context, tx *sql.Tx, changesBefore, runsBefore, auditBefore, issuesBefore model.Millis) error {
-	for i, at := range []model.Millis{changesBefore, runsBefore, runsBefore, auditBefore, issuesBefore, auditBefore, auditBefore} {
-		if at <= 0 {
-			continue
-		}
-		if _, err := tx.ExecContext(ctx, prunes[i], at); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // LastActivity is when something was last stored in the histories: the end of a run or an entry
 // of the audit log. It is zero when there is neither.
 func (s *Store) LastActivity(ctx context.Context) (time.Time, error) {
@@ -979,37 +963,4 @@ func (s *Store) LastActivity(ctx context.Context) (time.Time, error) {
 		return time.Time{}, err
 	}
 	return model.Millis(at).Time(), nil
-}
-
-// The pages a clean-up frees stay in the file for new history: a day's clean-up frees about a
-// day of history, which the next day fills again, and the file stays the same size. Giving them
-// back to the disk would take VACUUM, which rewrites the whole file and holds the write for
-// minutes on a large site, or incremental auto-vacuum, which costs every write a map of pages.
-// A backup is written compact (VACUUM INTO), and its WAL goes back to WALLimit by itself.
-
-// prunes are the deletes of Prune, in the order of its cut-off times: changes, runs, jobs
-// (by the time of runs), audit entries, faults that are over, and orders and their steps (by the
-// time of the audit log, which says who asked for them).
-var prunes = []string{
-	"DELETE FROM fact_changes WHERE at < ?",
-	// The last finished run is kept by source, not by SSH and BMC: the failing count looks at
-	// the last run of each source.
-	`DELETE FROM runs WHERE finished_at IS NOT NULL AND finished_at < ?
-		AND id NOT IN (SELECT id FROM (SELECT max(id) AS id FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source) newest)`,
-	"DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at < ?",
-	"DELETE FROM audit WHERE at < ?",
-	"DELETE FROM issues WHERE closed_at IS NOT NULL AND closed_at < ?",
-	"DELETE FROM power_actions WHERE finished_at IS NOT NULL AND finished_at < ?",
-	// The steps of orders go with their orders; those of putting nodes back, which have none, go
-	// by their own time.
-	"DELETE FROM power_steps WHERE power_action_id IS NULL AND at < ?",
-}
-
-// PruneStatusRuns deletes the short reads that went well before a time. There is one every few
-// minutes from each device and each way, and nothing looks at them after the next: kept as long
-// as the full runs they were nine rows in ten of the database.
-func (s *Store) PruneStatusRuns(ctx context.Context, tx *sql.Tx, before model.Millis) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM runs WHERE scope = 'status' AND outcome = 'ok' AND finished_at < ?
-		AND id NOT IN (SELECT id FROM (SELECT max(id) AS id FROM runs WHERE finished_at IS NOT NULL GROUP BY device_id, source) newest)`, before)
-	return err
 }

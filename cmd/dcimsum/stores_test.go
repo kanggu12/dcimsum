@@ -79,3 +79,13 @@ func TestStoresAndCredentials(t *testing.T) {
 	says("WHAT", "credentials", "uses", "wide")
 	fails("there is no credential", "credentials", "uses", "nobody's")
 }
+
+func TestStorageCommand(t *testing.T) {
+	signedIn(t)
+	want(t, []string{"storage"}, "DATA", "The database has")
+	want(t, []string{"storage", "--measure"}, "readings", "7 days", "always")
+	wantError(t, []string{"storage", "--measure", "--compact"}, "either")
+	if out, errs, code := cli(t, "", "storage", "--compact"); code != 0 && !strings.Contains(errs, "looks after its own files") {
+		t.Errorf("%d %s %s", code, out, errs)
+	}
+}

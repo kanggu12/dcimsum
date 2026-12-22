@@ -412,7 +412,9 @@ func TestAlertQueue(t *testing.T) {
 	if l, err := s.ListAlertSends(ctx, s.Read(), AlertFilter{ChannelID: id, State: "failed", Limit: 1}); err != nil || len(l) != 1 || l[0].ID != fresh {
 		t.Fatalf("%+v %v", l, err)
 	}
-	write(t, s, func(tx *sql.Tx) error { return s.PruneAlerts(ctx, tx, model.Now()+1000) })
+	if _, err := s.Prune(ctx, Ends{Alerts: model.Now() + 1000}); err != nil {
+		t.Fatal(err)
+	}
 	if l, err := s.ListAlertSends(ctx, s.Read(), AlertFilter{}); err != nil || len(l) != 0 {
 		t.Fatalf("%+v %v", l, err)
 	}

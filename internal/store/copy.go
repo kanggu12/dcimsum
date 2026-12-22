@@ -232,8 +232,12 @@ func (s *Store) countOn(ctx context.Context, tx *sql.Tx, last map[string]int64) 
 	return nil
 }
 
-// fileOf copies the database of a server into a new SQLite file at dest, which is there and empty.
-func (s *Store) fileOf(ctx context.Context, dest string) error {
+// Readings are the tables with what the graphs are drawn of, nearly all of a large database.
+var Readings = []string{"samples", "sample_hours", "sample_series"}
+
+// fileOf copies the database into a new SQLite file at dest, which is there and empty, row by row: that of
+// a server, or one of which some tables stay behind.
+func (s *Store) fileOf(ctx context.Context, dest string, without []string) error {
 	if err := s.CheckSchema(ctx); err != nil {
 		return err
 	}
@@ -246,6 +250,7 @@ func (s *Store) fileOf(ctx context.Context, dest string) error {
 	if err != nil {
 		return err
 	}
+	all = slices.DeleteFunc(all, func(t copied) bool { return slices.Contains(without, t.name) })
 	// One view of everything, however long it takes; writers go on.
 	rtx, err := s.r.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {

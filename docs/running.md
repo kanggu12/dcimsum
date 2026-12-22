@@ -8,6 +8,7 @@ HTTPS, backups and upgrades.
 - [Several servers](#several-servers)
 - [Behind a reverse proxy](#behind-a-reverse-proxy)
 - [HTTPS without a proxy](#https-without-a-proxy)
+- [What the data takes](#what-the-data-takes)
 - [Backup and restore](#backup-and-restore)
 - [Upgrade](#upgrade)
 - [Prometheus](#prometheus)
@@ -301,6 +302,38 @@ dcimsum serve --listen :8443 --tls-cert cert.pem --tls-key key.pem
 
 The files are read at the start; a renewed certificate takes a restart. The sign-in cookie goes over https only.
 
+## What the data takes
+
+Every history has an end. What is past it is deleted once a day, the short reads that went well once an hour, a few
+thousand rows at a time so that nobody who saves something waits for it. The times are on the Settings page, under Data
+retention, with what each kind of data takes, how much was added a day in the last week, and when the disk is full at
+that pace. `dcimsum storage` prints the same.
+
+| | Kept for | One server adds a day | Of one server, once full |
+|:---|---:|---:|---:|
+| Every reading of the graphs | 7 days | 60 KiB | 0.4 MiB |
+| The lowest, average and highest of each hour | 180 days | 13 KiB | 2.3 MiB |
+| The record of short reads that went well | 24 hours | 68 KiB | 0.1 MiB |
+| The record of the other collection runs | 90 days | 1 KiB | 0.1 MiB |
+| What was collected, as it is now | with the device | | 24 KiB |
+
+These are for a server read over SSH and its BMC every 5 minutes, with the data in SQLite; one with eight GPUs takes
+about twice as much. So 1,000 servers come to about 2.8 GiB and 20,000 to 55 GiB. PostgreSQL takes about a quarter more,
+and MySQL three quarters.
+
+A daily backup is as large as the data, and 7 are kept: with 1,000 servers plan for 25 GiB. Nearly all of it are the
+readings, and the setting `backup.readings` leaves them out: a backup without them has everything but the graphs, and
+takes about a tenth.
+
+What is deleted from an SQLite file is used again by what comes next. When more than a quarter of the file is free, as
+after a time was made shorter, the disk gets it back by itself. A file that was made before dcimsum 0.6.0 has to be
+written anew once for that, with the button beside "Storage" or `dcimsum storage --compact`: what is saved meanwhile
+waits, for about ten seconds for each gigabyte. A PostgreSQL uses the room again after its own clean-up, and gives it
+back with `VACUUM FULL`; a MySQL with `OPTIMIZE TABLE`.
+
+The log goes to standard output. systemd's journal and Kubernetes limit what they keep of it, and the Compose files here
+have Docker turn it over at 100 MB. A container started with `docker run` takes `--log-driver local` for the same.
+
 ## Backup and restore
 
 The server writes a copy of its database to `backups/` in the data folder every day at 03:00 in the installation's
@@ -359,10 +392,11 @@ sudo -u dcimsum /usr/local/bin/dcimsum admin change-key --data /var/lib/dcimsum
 sudo systemctl start dcimsum
 ```
 
-It makes a new key, seals every stored secret with it, all of them or none, and keeps the key before as `secret.key.old`.
-A backup made until then is still sealed with that one: `restore FILE --backup-key-file secret.key.old` puts it back and
-seals its secrets with the key in use. Who has the old key and such a backup has the passwords in it, so change those on
-the devices too, and delete the old backups with the old key once they are not needed any more.
+It makes a new key, seals every stored secret with it, all of them or none, and keeps the key before as
+`secret.key.old`. A backup made until then is still sealed with that one: `restore FILE --backup-key-file
+secret.key.old` puts it back and seals its secrets with the key in use. Who has the old key and such a backup has the
+passwords in it, so change those on the devices too, and delete the old backups with the old key once they are not
+needed any more.
 
 A key that every server is given with `--secret-key-file` or `DCIMSUM_SECRET_KEY` changes the same way, with all servers
 stopped: `--new-key-file FILE` says where the new one goes, and each server is started with that.

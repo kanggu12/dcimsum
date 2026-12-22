@@ -112,6 +112,7 @@ var synopsis = map[string]string{
 	"dcimsum addresses":            "NETWORK [TEXT]",
 	"dcimsum drift":                "",
 	"dcimsum credentials":          "",
+	"dcimsum storage":              "",
 	"dcimsum credentials uses":     "NAME",
 	"dcimsum credentials try":      "NAME --device NAME",
 	"dcimsum credentials replace":  "NAME --secret-file FILE",

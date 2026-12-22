@@ -76,6 +76,8 @@ type Store struct {
 	// outdated is closed when a newer dcimsum has brought the database up to its schema.
 	outdated     chan struct{}
 	outdatedOnce sync.Once
+	// compacting is while the file is written anew (Compact).
+	compacting atomic.Bool
 	// writing is how many writes of this server hold the writer now: while one does, the
 	// database is taking writes.
 	writing atomic.Int32
@@ -88,8 +90,9 @@ type Store struct {
 // WALLimit is the size the WAL file goes back to once a checkpoint has copied it all.
 const WALLimit = 16 << 20
 
-// dsn is the address of the database file with the settings every connection needs.
-func dsn(path string, readOnly bool) string {
+// dsn is the address of the database file with the settings every connection needs. fresh is for one that may
+// make the file.
+func dsn(path string, readOnly, fresh bool) string {
 	q := url.Values{}
 	// A connection that finds the file locked (a backup reading it) waits instead of failing.
 	// First, as the pragmas run in order: setting the journal below takes a lock, and two
@@ -97,6 +100,11 @@ func dsn(path string, readOnly bool) string {
 	q.Add("_pragma", "busy_timeout(10000)")
 	// Foreign keys are off in SQLite unless each connection turns them on.
 	q.Add("_pragma", "foreign_keys(1)")
+	if fresh {
+		// Before anything is in a new file, or it has no effect until a VACUUM: what a clean-up frees can
+		// then be given back to the disk a piece at a time (GiveBack). It writes to a file with no table.
+		q.Add("_pragma", "auto_vacuum(2)")
+	}
 	// WAL lets reads go on while a write is in progress.
 	q.Add("_pragma", "journal_mode(WAL)")
 	// NORMAL in WAL mode loses at most the last commits on a power cut, never the file.
@@ -168,7 +176,7 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	if f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
 		f.Close()
 	}
-	w, err := sql.Open("sqlite", dsn(path, false))
+	w, err := sql.Open("sqlite", dsn(path, false, migrate))
 	if err != nil {
 		return nil, err
 	}
@@ -185,7 +193,7 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 		}
 	}
 	// The read pool is opened after the schema exists: a read connection cannot make it.
-	r, err := sql.Open("sqlite", dsn(path, true))
+	r, err := sql.Open("sqlite", dsn(path, true, false))
 	if err != nil {
 		w.Close()
 		return nil, err
@@ -350,8 +358,8 @@ func (s *Store) Writable(ctx context.Context) error {
 // transaction, which in WAL mode does not hold writers back. It runs on a connection of its own
 // so that the one writer is not held for the time of the copy. The database of a server is copied
 // row by row into a file of the same kind (copy.go). A dest that is there already is left alone,
-// with an error that is fs.ErrExist.
-func (s *Store) Backup(ctx context.Context, dest string) error {
+// with an error that is fs.ErrExist. The rows of the tables named in without stay behind (see Readings).
+func (s *Store) Backup(ctx context.Context, dest string, without ...string) error {
 	// The file is made first, empty, only by this call and only readable by its owner: the copy
 	// holds credentials (sealed) and the inventory. SQLite writes into an empty file and keeps
 	// its mode; made by SQLite, the file was readable by others until it was changed after.
@@ -367,8 +375,8 @@ func (s *Store) Backup(ctx context.Context, dest string) error {
 		return err
 	}
 	// From here, a failure removes the file this call made, and only that one.
-	if s.d != nil {
-		if err = s.fileOf(ctx, dest); DiskFull(err) {
+	if s.d != nil || len(without) > 0 {
+		if err = s.fileOf(ctx, dest, without); DiskFull(err) {
 			// Of this machine's, where the copy goes, and not of the database's.
 			err = fmt.Errorf("%w: the copy does not fit", ErrLowSpace)
 		}
@@ -480,7 +488,7 @@ func (s *Store) vacuumInto(ctx context.Context, dest string) error {
 	if err != nil {
 		return err
 	}
-	db, err := sql.Open("sqlite", dsn(s.path, false))
+	db, err := sql.Open("sqlite", dsn(s.path, false, false))
 	if err != nil {
 		return err
 	}

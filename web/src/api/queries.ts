@@ -122,7 +122,7 @@ export const affects: Record<string, string[]> = {
   token: ["tokens"],
   // Who may turn devices on and off is a setting, and what the page offers follows it.
   settings: ["settings", "info", "backups", "me", "warranties"],
-  backup: ["backups"],
+  backup: ["backups", "storage"],
   alert_channel: ["alert-channels"],
   identity_provider: ["identity-providers", "users"],
   // A message that went out, or did not, changes how its channel is doing.

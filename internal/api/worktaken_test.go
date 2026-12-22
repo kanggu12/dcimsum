@@ -2,13 +2,13 @@ package api
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // planned is a step planned in a work order, with its id and its version as a tag.
@@ -131,9 +131,7 @@ func TestWorkOrderKeepsTheTimeOfItsWindow(t *testing.T) {
 	q, w = window("Done in it", -time.Hour, map[string]any{"rack_id": 1})
 	alone := a.do("POST", "/quiet-times", map[string]any{"rack_id": 1, "starts_at": now.Add(-time.Hour), "ends_at": now.Add(time.Hour)}).want(t, 201).body["id"]
 	ctx := context.Background()
-	if err := e.st.Write(ctx, func(tx *sql.Tx) error {
-		return e.st.PruneAlerts(ctx, tx, model.Now()+100*24*3600*1000)
-	}); err != nil {
+	if _, err := e.st.Prune(ctx, store.Ends{Alerts: model.Now() + 100*24*3600*1000}); err != nil {
 		t.Fatal(err)
 	}
 	if r := a.do("GET", fmt.Sprintf("/work-orders/%v", w), nil).want(t, 200); r.body["from"] == nil || r.body["window"] != "Switch swap" || r.body["quiet_time_id"] != q {

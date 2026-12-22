@@ -69,7 +69,7 @@ func TestMovesBetweenDatabases(t *testing.T) {
 	}
 
 	// Back into a file, in a folder of its own.
-	path, err := Make(ctx, st, dir, false)
+	path, err := Make(ctx, st, dir, Kind{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -110,6 +110,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"issues":              "read by ListIssues and fillNow, written by recomputeIssues",
 		"alert_secrets":       "the address and secret never go into a type that the API could send",
 		"identity_secrets":    "the secret never goes into a type that the API could send",
+		"storage_days":        "written and read with the kinds of data as its rows",
 		"store_secrets":       "the secret never goes into a type that the API could send",
 		"cluster_secrets":     "the secret never goes into a type that the API could send",
 		"netbox_secrets":      "the secret never goes into a type that the API could send",
@@ -1000,7 +1001,9 @@ func TestPruneKeepsTheLastRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Every run is older than the cut-off.
-	write(t, s, func(tx *sql.Tx) error { return s.Prune(ctx, tx, 0, model.Now()+3600_000, 0, 0) })
+	if _, err := s.Prune(ctx, Ends{Runs: model.Now() + 3600_000}); err != nil {
+		t.Fatal(err)
+	}
 	after, err := s.GetOverview(ctx, s.Read())
 	if err != nil {
 		t.Fatal(err)

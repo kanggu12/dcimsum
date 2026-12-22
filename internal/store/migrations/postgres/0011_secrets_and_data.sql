@@ -30,3 +30,12 @@ ALTER TABLE credentials ADD COLUMN store_field TEXT COLLATE "C" NOT NULL DEFAULT
 ALTER TABLE credentials ADD COLUMN store_passphrase_field TEXT COLLATE "C" NOT NULL DEFAULT '';
 ALTER TABLE credentials ADD COLUMN secret_at BIGINT;
 CREATE INDEX credentials_store ON credentials (store_id);
+
+-- What each kind of data took on each day it was looked at, for how fast it grows.
+CREATE TABLE storage_days (
+  day TEXT COLLATE "C" NOT NULL,
+  kind TEXT COLLATE "C" NOT NULL,
+  bytes BIGINT NOT NULL,
+  row_count BIGINT NOT NULL,
+  PRIMARY KEY (day, kind)
+);

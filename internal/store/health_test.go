@@ -524,7 +524,9 @@ func TestPruneStatusRuns(t *testing.T) {
 	run("ssh", "status", "failed", "timeout", nil)
 	run("ssh", "status", "ok", "", map[string]any{"load.avg_1m": 2.0})
 	run("ssh", "status", "ok", "", map[string]any{"load.avg_1m": 3.0})
-	write(t, s, func(tx *sql.Tx) error { return s.PruneStatusRuns(ctx, tx, model.Now()+1000) })
+	if n, err := s.Prune(ctx, Ends{ShortRuns: model.Now() + 1000}); err != nil || n != 2 {
+		t.Fatal(n, err)
+	}
 	runs, err := s.ListRuns(ctx, s.Read(), RunFilter{DeviceID: id})
 	if err != nil || len(runs) != 3 || runs[0].Scope != "status" || *runs[0].Outcome != "ok" || *runs[1].Outcome != "failed" || runs[2].Scope != "full" {
 		t.Fatalf("runs %+v, %v", runs, err)

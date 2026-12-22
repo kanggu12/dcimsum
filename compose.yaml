@@ -52,6 +52,9 @@ services:
     # on a site of many devices it has to be able to make one.
     tmpfs:
       - /tmp
+    # Docker's own default keeps all of the log for ever; this one turns it over at 100 MB.
+    logging:
+      driver: local
 
 volumes:
   data:

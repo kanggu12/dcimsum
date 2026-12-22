@@ -396,10 +396,9 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.DeleteExpiredSessions(ctx, tx) }); err != nil && ctx.Err() == nil {
 			log.Warn("deleting expired sessions", "error", err)
 		}
-		if err := st.Write(ctx, func(tx *sql.Tx) error {
-			return st.PruneStatusRuns(ctx, tx, model.Millis(time.Now().Add(-24*time.Hour).UnixMilli()))
-		}); err != nil && ctx.Err() == nil {
-			log.Warn("deleting short reads of a day ago", "error", err)
+		// The rows that were deleted are said by the log below; the short reads of an hour are nothing new.
+		if _, err := st.Prune(ctx, store.Ends{ShortRuns: model.Millis(time.Now().Add(-time.Duration(sc.Int("retention.short_runs_hours", 24)) * time.Hour).UnixMilli())}); err != nil && ctx.Err() == nil {
+			log.Warn("deleting old short reads", "error", err)
 		}
 		// Racks that went past the days a check may be due, and the days since in those that did.
 		if err := st.Write(ctx, func(tx *sql.Tx) error {
@@ -421,17 +420,24 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 			days := func(key string, def int) model.Millis {
 				return model.Millis(from.Add(-time.Duration(sc.Int(key, def)) * 24 * time.Hour).UnixMilli())
 			}
-			err := st.Write(ctx, func(tx *sql.Tx) error {
-				return st.Prune(ctx, tx, days("retention.fact_changes_days", 365), days("retention.runs_days", 90), days("retention.audit_days", 730), days("retention.issues_days", 365))
-			})
-			if err == nil {
-				err = st.Write(ctx, func(tx *sql.Tx) error { return st.PruneAlerts(ctx, tx, days("retention.alerts_days", 90)) })
-			}
+			began := time.Now()
+			gone, err := st.Prune(ctx, store.Ends{Changes: days("retention.fact_changes_days", 365), Runs: days("retention.runs_days", 90), Audit: days("retention.audit_days", 730),
+				Issues: days("retention.issues_days", 365), Alerts: days("retention.alerts_days", 90)})
 			if err == nil {
 				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180))
 			}
+			var back int64
+			if err == nil {
+				back, err = st.GiveBack(ctx)
+			}
 			if err != nil && ctx.Err() == nil {
 				log.Warn("pruning old history", "error", err)
+			} else if gone > 0 || back > 0 {
+				log.Info("old history deleted", "rows", gone, "given_back_mb", back>>20, "took", time.Since(began).Round(time.Millisecond))
+			}
+			// After it, so that a day's size is without what was over.
+			if err := st.MeasureStorage(ctx); err != nil && ctx.Err() == nil {
+				log.Warn("looking at the size of the data", "error", err)
 			}
 		}
 		select {

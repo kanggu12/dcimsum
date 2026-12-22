@@ -1082,6 +1082,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "light": {
+            "description": "Whether it was made without the readings that the graphs are drawn of (setting backup.readings).",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -1094,7 +1098,8 @@
           "name",
           "at",
           "bytes",
-          "automatic"
+          "automatic",
+          "light"
         ],
         "type": "object"
       },
@@ -17356,6 +17361,170 @@
         },
         "required": [
           "steps"
+        ],
+        "type": "object"
+      },
+      "Storage": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When the kinds were last looked at: once a day, and when somebody asks for it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "backup_bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "backups": {
+            "description": "How many copies of the database are in the data folder.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "description": "The size of the database now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "can_compact": {
+            "description": "Whether compactStorage can give what is free back to the disk.",
+            "type": "boolean"
+          },
+          "compacting": {
+            "description": "Whether that is at work now.",
+            "type": "boolean"
+          },
+          "days": {
+            "description": "The size on each day that it was looked at, the oldest first, for up to 90 days.",
+            "items": {
+              "$ref": "#/components/schemas/StorageDay"
+            },
+            "type": "array"
+          },
+          "days_left": {
+            "description": "In how many days the disk is full if the data goes on growing as in the last week; null when it does not grow. What is in the daily backups is counted with it.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "disk_bytes": {
+            "description": "The size of that disk.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "disk_free": {
+            "description": "What is free on the disk with the data folder.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "kinds": {
+            "description": "The largest first.",
+            "items": {
+              "$ref": "#/components/schemas/StorageKind"
+            },
+            "type": "array"
+          },
+          "per_day": {
+            "description": "How many bytes were added a day in the last week, or taken away below 0. Null until two days were looked at.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "unused": {
+            "description": "How much of it is free inside the file and used again before the file grows. Only for SQLite; a server keeps this to itself.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at",
+          "bytes",
+          "unused",
+          "can_compact",
+          "compacting",
+          "kinds",
+          "days",
+          "per_day",
+          "disk_free",
+          "disk_bytes",
+          "backups",
+          "backup_bytes",
+          "days_left"
+        ],
+        "type": "object"
+      },
+      "StorageDay": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "day",
+          "bytes"
+        ],
+        "type": "object"
+      },
+      "StorageKind": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "keep_days": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "readings: every reading of the graphs. hours: the lowest, average and highest of each hour. runs: the collection runs with their last output. facts: what was collected, as it is now. changes: what changed in it. issues, alerts, audit: their records. photos: photos and room pictures. record: everything else, as devices, racks and cables.",
+            "enum": [
+              "readings",
+              "hours",
+              "runs",
+              "facts",
+              "changes",
+              "issues",
+              "alerts",
+              "audit",
+              "photos",
+              "record"
+            ],
+            "type": "string"
+          },
+          "per_day": {
+            "description": "How many bytes were added a day in the last week.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rows": {
+            "description": "About how many rows.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "setting": {
+            "description": "The setting that says how long it is kept, for a kind that has an end.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "rows",
+          "bytes",
+          "per_day"
         ],
         "type": "object"
       },
@@ -37816,6 +37985,126 @@
         "summary": "Take spare parts out of their room, into a device or not",
         "tags": [
           "Spare parts"
+        ]
+      }
+    },
+    "/storage": {
+      "get": {
+        "description": "Needs the admin role. The kinds are looked at once a day, after what is over was deleted, and when measureStorage asks for it. Where the database is on a server, the disk and the backups are those of the dcimsum server that leads.",
+        "operationId": "getStorage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What the data takes, by kind, and how fast it grows",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/storage/compact": {
+      "post": {
+        "description": "Needs the admin role. Only for SQLite. The file is written anew: pages go on being read, and what is stored meanwhile waits, for about ten seconds for each gigabyte. The answer comes when it is done; it goes on when whoever asked for it has gone, and getStorage says whether it is at work.",
+        "operationId": "compactStorage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Give what is free inside the database's file back to the disk",
+        "tags": [
+          "Backups"
+        ]
+      }
+    },
+    "/storage/measure": {
+      "post": {
+        "description": "Needs the admin role. It holds up nobody, and takes about a second for each gigabyte of an SQLite database.",
+        "operationId": "measureStorage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Storage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Look at what the data takes now",
+        "tags": [
+          "Backups"
         ]
       }
     },

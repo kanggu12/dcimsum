@@ -7,6 +7,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { Backups, BackupState } from "../components/Backups";
+import { Storage, StorageState } from "../components/Storage";
 import { ErrorNote, PageHead } from "../components/Bits";
 import { SkText, SkeletonTiles, useArrive } from "../components/Skeleton";
 import { EditSheet, useSave } from "../components/EditSheet";
@@ -43,6 +44,7 @@ const unitOf = (key: string) =>
   key.endsWith("_min") ? "min"
   : key.endsWith("_sec") ? "sec"
   : key.endsWith("_days") ? "days"
+  : key.endsWith("_hours") ? "hours"
   : key.endsWith("_concurrency") ? "at_once"
   : key.endsWith("_percent") ? "percent"
   : key.endsWith("_c") ? "celsius"
@@ -66,6 +68,7 @@ function useShow() {
       return t("settings.n_min", { n });
     }
     if (unit === "sec") return n > 0 && n % 60 === 0 ? t("settings.n_min", { n: n / 60 }) : t("settings.n_sec", { n });
+    if (unit === "hours") return n % 24 === 0 ? t("settings.n_days", { n: n / 24 }) : t("settings.n_hours", { n });
     // 0 days is only offered where it turns the setting off.
     if (unit === "days") return n === 0 ? t("settings.off") : t("settings.n_days", { n });
     if (unit === "at_once") return t("settings.n_at_once", { n });
@@ -148,6 +151,7 @@ function Tiles() {
                 </div>
               ))}
               {g === "backup" && <BackupState />}
+              {g === "retention" && <StorageState />}
             </dl>
           </Link>
         ))}
@@ -327,6 +331,7 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
     >
       <div className="flex flex-col gap-5">{items.map(field)}</div>
       {group === "backup" && <Backups />}
+      {group === "retention" && <Storage />}
     </EditSheet>
   );
 }

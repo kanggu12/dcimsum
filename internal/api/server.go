@@ -231,6 +231,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerSystem(api)
 	s.registerServers(api)
 	s.registerBackups(api)
+	s.registerStorage(api)
 	s.registerAuth(api)
 	s.registerSetup(api)
 	s.registerPlaces(api)
