@@ -161,7 +161,10 @@ export default function Spares({ me }: { me: S["Me"] }) {
                           {(p.manufacturer || p.part_number) && (
                             <span className="block text-xs text-ink-3 md:hidden">
                               {p.manufacturer}
-                              {p.part_number && <span className="mono">{p.manufacturer ? ` ${p.part_number}` : p.part_number}</span>}
+                              {/* The number goes to the next line whole (inline-block) rather than break after a dash
+                                  as "EM-" and "64D5R"; one longer than the line still breaks. */}
+                              {p.manufacturer && p.part_number && " "}
+                              {p.part_number && <span className="mono inline-block max-w-full break-words">{p.part_number}</span>}
                             </span>
                           )}
                         </td>

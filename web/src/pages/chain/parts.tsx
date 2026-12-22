@@ -134,16 +134,18 @@ export function LoadWords({ load, rated }: { load: number; rated: number | null 
 export function LoadCells({ load, rated, worst, className, title, note, none, unread }: { load: number | null; rated: number | null | undefined; worst?: number | null; className: string; title?: string; note?: string; none?: string; unread?: string }) {
   const { t } = useT();
   const text = useLoadText();
+  // Each as wide as what it holds (w-[1%]): the room the table has to spare goes to the names, and
+  // left a wide gap between the bar and its kilowatts.
   return (
     <>
-      <td className={className} title={title}>
+      <td className={`${className} w-[1%]`} title={title}>
         <span className="block w-[120px]">{rated ? <Carry load={load ?? 0} rated={rated} worst={worst} /> : <span className="text-xs text-ink-3">{none ?? t("chain.rated.none")}</span>}</span>
       </td>
-      <td className={`${className} text-right tabular-nums ${note ? "py-1.5" : ""}`} title={title}>
+      <td className={`${className} w-[1%] text-right tabular-nums ${note ? "py-1.5" : ""}`} title={title}>
         {load == null ? <span className="text-ink-3">{unread}</span> : text(load, rated)}
         {note && <span className="block text-xs text-ink-3">{note}</span>}
       </td>
-      <td className={`${className} text-right`}>{load != null && <Share load={load} rated={rated} />}</td>
+      <td className={`${className} w-[1%] text-right`}>{load != null && <Share load={load} rated={rated} />}</td>
     </>
   );
 }
