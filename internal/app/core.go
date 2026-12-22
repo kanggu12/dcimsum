@@ -82,7 +82,7 @@ func (b *base) idle() (*core, error) {
 		deps.Collector, deps.Scans = m, scans
 		deps.Clusters = newClusters(b.c, b.st, b.v, stores, b.ev, world, m, b.log)
 	}
-	deps.Alerts = newAlerts(b.c, b.st, b.v, b.ev, b.sc, b.log)
+	deps.Alerts = newAlerts(b.c, b.st, b.v, stores, b.ev, b.sc, b.log)
 	deps.NetBoxes = netboxes.New(netboxes.Options{Store: b.st, Vault: b.v, Real: stores.Real, Jobs: jm, Events: b.ev, Log: b.log, ThisHost: b.c.AllowThisHost})
 	k := b.serve(0, deps, world)
 	k.stop = func(ctx context.Context) {
@@ -124,7 +124,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	if collector != nil {
 		deps.Collector, deps.Scans = collector, scans
 	}
-	alerter, stopAlerts := startAlerts(ctx, c, st, v, ev, sc, log)
+	alerter, stopAlerts := startAlerts(ctx, c, st, v, secrets, ev, sc, log)
 	deps.Alerts = alerter
 	reader, stopClusters := startClusters(ctx, c, st, v, secrets, ev, world, deps.Collector, log)
 	deps.Clusters = reader
@@ -140,6 +140,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	// A copy of a database opened to look at finds no faults, as it collects nothing.
 	if !c.NoCollect {
 		go checkPower(ctx, st, ev, log)
+		go watchSite(ctx, c, st, keeper, ev, log)
 	}
 	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.
 	backups := make(chan struct{})
@@ -336,10 +337,15 @@ func (l links) Forward(w http.ResponseWriter, r *http.Request, client string) bo
 	})
 }
 
+// serverName is what this server is called: as its machine or pod.
+func serverName() string {
+	name, _ := os.Hostname()
+	return cmp.Or(name, "dcimsum")
+}
+
 // self is this server as the others are to know it.
 func self(c *config.Config, ln net.Listener, database string) (model.Server, error) {
-	name, _ := os.Hostname()
-	me := model.Server{Name: cmp.Or(name, "dcimsum"), Version: version.String(), Collects: !c.NoCollect}
+	me := model.Server{Name: serverName(), Version: version.String(), Collects: !c.NoCollect}
 	scheme := "http"
 	if c.TLSCert != "" {
 		pair, err := tls.LoadX509KeyPair(c.TLSCert, c.TLSKey)

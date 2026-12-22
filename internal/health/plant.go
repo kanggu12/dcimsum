@@ -18,7 +18,7 @@ const (
 )
 
 // plantFacts are the facts these rules read, which the store reads with the others.
-var plantFacts = []string{"ups.on_battery", "ups.battery_status", "ups.charge_pct", "ups.runtime_seconds", "cooling.leak", "cooling.alarms", "bmc.leaks"}
+var plantFacts = []string{"ups.on_battery", "ups.battery_status", "ups.charge_pct", "ups.runtime_seconds", "ups.load_pct", "cooling.leak", "cooling.alarms", "bmc.leaks"}
 
 func init() { Facts = append(Facts, plantFacts...) }
 
@@ -48,6 +48,11 @@ func (c *checker) plant() {
 			i.Value, i.Unit = &runtime, "seconds"
 		}
 		c.add(i)
+	}
+	var load float64
+	if !c.silent(NoSNMP, c.in.SNMP) && c.read("ups.load_pct", &load) {
+		l := c.in.Limits
+		c.reading(Issue{Code: UPSLoad, Unit: "percent"}, load, l.UPSWarning, l.UPSCritical, l.RecoverPercent)
 	}
 	var battery string
 	if c.read("ups.battery_status", &battery) && (battery == "low" || battery == "depleted") {

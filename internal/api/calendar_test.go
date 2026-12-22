@@ -263,3 +263,24 @@ func TestLogPath(t *testing.T) {
 		}
 	}
 }
+
+// A window that comes every week is in the calendar for the next weeks, one of several things by their names.
+func TestCalendarOfEveryWeek(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	var ids []any
+	for _, n := range []string{"node-1", "node-2"} {
+		ids = append(ids, a.do("POST", "/devices", map[string]any{"name": n, "kind": "server"}).want(t, 201).body["id"])
+	}
+	now := time.Now().UTC()
+	r := a.do("POST", "/quiet-times", map[string]any{"device_ids": ids, "starts_at": now.Format(time.RFC3339), "ends_at": now.Add(time.Hour).Format(time.RFC3339), "weekdays": []int{1, 2, 3, 4, 5, 6, 7}, "reason": "reboots"}).want(t, 201)
+	if r.body["scope"] != "many" || r.body["name"] != "node-1, node-2" || len(r.body["targets"].([]any)) != 2 {
+		t.Fatalf("%s", r.raw)
+	}
+	text := string(e.client().do("GET", a.calendar(t), nil).want(t, 200).raw)
+	if n := strings.Count(text, "BEGIN:VEVENT"); n < 55 || n > 58 || !strings.Contains(text, "node-1\\, node-2") {
+		t.Fatalf("%d events\n%s", n, text[:min(len(text), 1200)])
+	}
+	a.do("POST", "/quiet-times", map[string]any{"starts_at": now.Format(time.RFC3339), "ends_at": now.Add(25 * time.Hour).Format(time.RFC3339), "weekdays": []int{1}}).want(t, 422, "invalid")
+	a.do("POST", "/quiet-times", map[string]any{"device_id": ids[0], "device_ids": ids, "ends_at": now.Add(time.Hour).Format(time.RFC3339)}).want(t, 422, "invalid")
+}

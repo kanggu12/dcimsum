@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -31,17 +32,26 @@ func faultTools() []*tool {
 			"Lists the quiet times, in which nothing is told of the faults of what they cover.",
 			reads, viewer, listMaintenance),
 		define("add_maintenance", "Add a maintenance window",
-			"Adds a quiet time for a device, a rack, a room or everything: nothing is told of their faults until it ends.",
+			"Adds a quiet time for devices, racks, a room or everything: nothing is told of their faults until it ends. It can come again every week.",
 			0, operator, addMaintenance),
 		define("end_maintenance", "End a maintenance window",
 			"Ends a quiet time now. One that has not begun does not begin.",
 			repeats, operator, endMaintenance),
 		define("list_alerts", "List alerts",
-			"Lists the alert channels with how their last message went, and the messages sent and waiting, newest first.",
-			reads, admin, listAlerts),
+			"Lists the alert channels with how their last message went, and the messages sent and waiting, newest first. Where a channel goes is shown to an admin alone.",
+			reads, operator, listAlerts),
 		define("test_alert_channel", "Test an alert channel",
 			"Sends a test message over an alert channel now and says how it went.",
 			outside, admin, testAlertChannel),
+		define("preview_alert_channel", "Look at what an alert channel tells",
+			"Says what an alert channel would have told in the last days as it is set now, by how many messages, and how a message of it reads. Nothing is sent.",
+			reads, admin, previewAlertChannel),
+		define("list_limits", "List limits of places",
+			"Lists the rooms and devices with limits of their own, past which a reading is an issue, in place of those of the settings (health.* in get_settings).",
+			reads, viewer, listLimits),
+		define("set_limits", "Set limits of a place",
+			"Gives a room or a device limits of its own for its disks, memory, temperatures and UPS load, or takes them away. Its issues are found again at once.",
+			repeats, operator, setLimits),
 	}
 }
 
@@ -50,7 +60,8 @@ type listIssuesInput struct {
 	Scope
 	State string `json:"state,omitempty" enum:"open,closed,all" default:"open"`
 	Level string `json:"level,omitempty" enum:"warning,critical"`
-	Code  string `json:"code,omitempty" doc:"ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, certificate, clock, cluster_node (a cluster says the node is down) or cluster_alert (an alert of a Prometheus fires for it)."`
+	Code  string `json:"code,omitempty" doc:"One kind of fault, as an issue of the list has it: ssh, bmc, drive, power.over, backup.failed and others."`
+	Group string `json:"group,omitempty" enum:"access,hardware,power,capacity,software,warranty,dcimsum" doc:"The kinds of a group. dcimsum is what is wrong with dcimsum itself and with what it is connected to: backups, servers, clusters, NetBox, secret stores, old credentials, alert channels."`
 	Known string `json:"acknowledged,omitempty" enum:"yes,no" doc:"Only issues that someone said they know of, or only the others."`
 	Since string `json:"since,omitempty" doc:"Only issues that began or ended since then, as 2026-12-01T18:00:00Z, 2026-12-01, 12h or 7d."`
 	Until string `json:"until,omitempty" doc:"Only issues that began or ended up to then."`
@@ -65,6 +76,7 @@ type issueRow struct {
 	Subject    string   `json:"subject"`
 	Detail     string   `json:"detail"`
 	Value      *float64 `json:"value"`
+	Limit      *float64 `json:"limit"`
 	Unit       string   `json:"unit"`
 	DeviceName string   `json:"device_name"`
 	RackName   string   `json:"rack_name"`
@@ -81,7 +93,7 @@ func listIssues(ctx context.Context, c *call, in *listIssuesInput) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	q := query("q", in.Query, "state", in.State, "level", in.Level, "code", in.Code, "acked", in.Known,
+	q := query("q", in.Query, "state", in.State, "level", in.Level, "code", in.Code, "group", in.Group, "acked", in.Known,
 		"device", num(device), "rack", num(rack), "room", num(room), "limit", num(in.size()), "offset", num(in.Offset))
 	for field, name := range map[string]string{"since": "from", "until": "to"} {
 		text := in.Since
@@ -101,16 +113,27 @@ func listIssues(ctx context.Context, c *call, in *listIssuesInput) (any, error) 
 	if err := c.get(ctx, "/issues", q, &page); err != nil {
 		return nil, err
 	}
-	return &list{total: page.Total, rows: rows(page.Items), offset: in.Offset, narrow: "limit, level, code, device, rack, room, since and until"}, nil
+	return &list{total: page.Total, rows: rows(page.Items), offset: in.Offset, narrow: "limit, level, group, code, device, rack, room, since and until"}, nil
 }
 
 type acknowledgeInput struct {
-	Issues []int64 `json:"issues" minItems:"1" maxItems:"200" doc:"The issues' ids, from list_issues."`
+	Issues []int64 `json:"issues,omitempty" maxItems:"200" nullable:"false" doc:"The issues' ids, from list_issues."`
+	Alert  string  `json:"alert,omitempty" maxLength:"64" doc:"Or all open issues that an alert told of: the key in the alert's link, after told=."`
 	Note   string  `json:"note,omitempty" maxLength:"500" doc:"What is being done about it."`
 	Undo   bool    `json:"undo,omitempty" doc:"Take it back: the issues count again."`
 }
 
 func acknowledgeIssues(ctx context.Context, c *call, in *acknowledgeInput) (any, error) {
+	if (in.Alert == "") == (len(in.Issues) == 0) {
+		return nil, wrong("", "Give either issues or alert.")
+	}
+	if in.Alert != "" {
+		var out map[string]any
+		if err := c.post(ctx, "/issues/ack", map[string]any{"told": in.Alert, "acked": !in.Undo, "note": in.Note}, &out); err != nil {
+			return nil, err
+		}
+		return out, nil
+	}
 	var done []issueRow
 	for _, id := range in.Issues {
 		var is issueRow
@@ -256,15 +279,17 @@ type listMaintenanceInput struct {
 
 // quietRow is a quiet time in an answer.
 type quietRow struct {
-	ID        int64  `json:"id"`
-	State     string `json:"state"`
-	Scope     string `json:"scope"`
-	Name      string `json:"name"`
-	Place     string `json:"place"`
-	StartsAt  string `json:"starts_at"`
-	EndsAt    string `json:"ends_at"`
-	Reason    string `json:"reason"`
-	CreatedBy string `json:"created_by"`
+	ID       int64  `json:"id"`
+	State    string `json:"state"`
+	Scope    string `json:"scope"`
+	Name     string `json:"name"`
+	Place    string `json:"place"`
+	StartsAt string `json:"starts_at"`
+	EndsAt   string `json:"ends_at"`
+	// Weekdays are the days it comes again on every week, 1 for Monday.
+	Weekdays  []int64 `json:"weekdays,omitempty"`
+	Reason    string  `json:"reason"`
+	CreatedBy string  `json:"created_by"`
 	// WorkOrders are those still to be done in it.
 	WorkOrders []workRef `json:"work_orders,omitempty"`
 }
@@ -293,10 +318,13 @@ func listMaintenance(ctx context.Context, c *call, in *listMaintenanceInput) (an
 
 type addMaintenanceInput struct {
 	Scope
-	Everything bool   `json:"everything,omitempty" doc:"Cover the whole installation, instead of a device, a rack or a room."`
-	Until      string `json:"until" doc:"When it ends: how long, as 2h or 3d, or a time, as 2026-12-01T18:00:00Z."`
-	From       string `json:"from,omitempty" doc:"When it starts, written the same way, counted from now; now when left out."`
-	Reason     string `json:"reason,omitempty" maxLength:"500"`
+	Devices    []string `json:"devices,omitempty" maxItems:"200" nullable:"false" doc:"Several devices, by name or id; with racks for both."`
+	Racks      []string `json:"racks,omitempty" maxItems:"200" nullable:"false" doc:"Several racks, by name, ROOM/RACK or id."`
+	Everything bool     `json:"everything,omitempty" doc:"Cover the whole installation, instead of devices, racks or a room."`
+	Until      string   `json:"until" doc:"When it ends: how long, as 2h or 3d, or a time, as 2026-12-01T18:00:00Z."`
+	From       string   `json:"from,omitempty" doc:"When it starts, written the same way, counted from now; now when left out."`
+	Weekdays   []int64  `json:"weekdays,omitempty" minimum:"1" maximum:"7" maxItems:"7" nullable:"false" doc:"It comes again every week on these days, 1 for Monday to 7 for Sunday, at the same time of day."`
+	Reason     string   `json:"reason,omitempty" maxLength:"500"`
 }
 
 func addMaintenance(ctx context.Context, c *call, in *addMaintenanceInput) (any, error) {
@@ -310,8 +338,33 @@ func addMaintenance(ctx context.Context, c *call, in *addMaintenanceInput) (any,
 			body[name] = id
 		}
 	}
-	if in.Everything && len(body) > 0 || !in.Everything && len(body) != 1 {
-		return nil, wrong("", "Give one of device, rack, room and everything.")
+	if len(in.Devices) > 0 {
+		list, err := c.devices(ctx, "devices", in.Devices)
+		if err != nil {
+			return nil, err
+		}
+		ids := make([]int64, len(list))
+		for i := range list {
+			ids[i] = list[i].ID
+		}
+		body["device_ids"] = ids
+	}
+	if len(in.Racks) > 0 {
+		ids := make([]int64, len(in.Racks))
+		for i, n := range in.Racks {
+			r, err := c.rack(ctx, "racks", n)
+			if err != nil {
+				return nil, err
+			}
+			ids[i] = r.ID
+		}
+		body["rack_ids"] = ids
+	}
+	if one := device + rack + room; in.Everything && len(body) > 0 || !in.Everything && (len(body) == 0 || one > 0 && len(body) != 1) {
+		return nil, wrong("", "Give one of device, rack, room and everything, or lists of devices and racks.")
+	}
+	if len(in.Weekdays) > 0 {
+		body["weekdays"] = in.Weekdays
 	}
 	start := time.Now()
 	if in.From != "" {
@@ -440,4 +493,100 @@ func testAlertChannel(ctx context.Context, c *call, in *testAlertInput) (any, er
 		return nil, err
 	}
 	return map[string]any{"message": out}, nil
+}
+
+type previewAlertInput struct {
+	Channel string `json:"channel" doc:"The channel, by name or id, from list_alerts."`
+	Days    int    `json:"days,omitempty" minimum:"1" maximum:"90" default:"7"`
+}
+
+func previewAlertChannel(ctx context.Context, c *call, in *previewAlertInput) (any, error) {
+	var channels paged[channelRow]
+	if err := c.get(ctx, "/alert-channels", nil, &channels); err != nil {
+		return nil, err
+	}
+	ch, err := channelOf(in.Channel, channels.Items)
+	if err != nil {
+		return nil, err
+	}
+	// As it is stored, with what it is besides.
+	var stored map[string]any
+	if err := c.get(ctx, byID("/alert-channels", ch.ID), nil, &stored); err != nil {
+		return nil, err
+	}
+	for _, k := range []string{"version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting"} {
+		delete(stored, k)
+	}
+	if in.Days == 0 {
+		in.Days = 7
+	}
+	var out struct {
+		Total    int64      `json:"total"`
+		Messages int64      `json:"messages"`
+		Issues   []issueRow `json:"issues"`
+		Preview  struct {
+			Plain string `json:"plain"`
+			Title string `json:"title"`
+		} `json:"preview"`
+	}
+	if err := c.send(ctx, http.MethodPost, "/alert-channels/preview", query("days", num(in.Days)), 0, stored, &out); err != nil {
+		return nil, err
+	}
+	return &list{head: []any{"channel", ch.Name, "messages", out.Messages, "example_title", out.Preview.Title, "example", out.Preview.Plain}, total: out.Total, rows: rows(out.Issues), narrow: "days"}, nil
+}
+
+type listLimitsInput struct {
+	Device string `json:"device,omitempty" doc:"Only those that hold for this device: its room's and its own."`
+}
+
+// limitsRow are the limits of one place.
+type limitsRow struct {
+	Scope  string             `json:"scope"`
+	ID     int64              `json:"id"`
+	Name   string             `json:"name"`
+	Place  string             `json:"place"`
+	Limits map[string]float64 `json:"limits"`
+	By     string             `json:"updated_by"`
+}
+
+func listLimits(ctx context.Context, c *call, in *listLimitsInput) (any, error) {
+	at := Scope{Device: in.Device}
+	device, _, _, err := at.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	var page paged[limitsRow]
+	if err := c.get(ctx, "/limits", query("device", num(device)), &page); err != nil {
+		return nil, err
+	}
+	return &list{total: page.Total, rows: rows(page.Items)}, nil
+}
+
+type setLimitsInput struct {
+	Device string `json:"device,omitempty" doc:"The device, by name or id."`
+	Room   string `json:"room,omitempty" doc:"Or the room, by name, SITE/ROOM or id."`
+	// Limits are all of them: what is not here is as the room or the settings have it.
+	Limits map[string]float64 `json:"limits" doc:"All of its limits, by name: disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent, ups_critical_percent. 0 is no limit. An empty object takes them away."`
+}
+
+func setLimits(ctx context.Context, c *call, in *setLimitsInput) (any, error) {
+	at := Scope{Device: in.Device, Room: in.Room}
+	device, _, room, err := at.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if (device == 0) == (room == 0) {
+		return nil, wrong("", "Give either device or room.")
+	}
+	path := byID("/limits/devices", device)
+	if room > 0 {
+		path = byID("/limits/rooms", room)
+	}
+	if in.Limits == nil {
+		in.Limits = map[string]float64{}
+	}
+	if err := c.send(ctx, http.MethodPut, path, nil, 0, map[string]any{"limits": in.Limits}, nil); err != nil {
+		return nil, err
+	}
+	return map[string]any{"limits": in.Limits}, nil
 }

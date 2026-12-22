@@ -233,7 +233,7 @@ func (s *Store) countOn(ctx context.Context, tx *sql.Tx, last map[string]int64) 
 }
 
 // Readings are the tables with what the graphs are drawn of, nearly all of a large database.
-var Readings = []string{"samples", "sample_hours", "sample_series"}
+var Readings = []string{"samples", "sample_hours", "sample_series", "place_hours"}
 
 // fileOf copies the database into a new SQLite file at dest, which is there and empty, row by row: that of
 // a server, or one of which some tables stay behind.

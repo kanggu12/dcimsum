@@ -10,7 +10,7 @@ import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
-import { ChannelForm } from "./ChannelForm";
+import { ChannelForm, ChannelView } from "./ChannelForm";
 import { tellsText, whyText } from "./words";
 
 // useTest sends a test message and says how it went, as nobody should have to look for it.
@@ -29,7 +29,7 @@ export function useTest() {
   });
 }
 
-export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["AlertChannel"]>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
+export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<S["AlertChannel"]>; adding: boolean; onAdd: () => void; onAdded: () => void; admin: boolean }) {
   const ctx = useT();
   const { t } = ctx;
   const [editing, setEditing] = useState<S["AlertChannel"] | null>(null);
@@ -66,10 +66,12 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
                     </span>
                   </td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`alerts.kind.${c.kind}`)}</td>
-                  <td className="mono hidden max-w-[280px] truncate xl:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
+                  <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
                     {c.kind === "email" ? c.mail_to?.join(", ") : c.address_hint}
                   </td>
-                  <td className="hidden text-ink-2 md:table-cell">{tellsText(t, c)}</td>
+                  <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell" title={tellsText(t, c)}>
+                    {tellsText(t, c)}
+                  </td>
                   <td className="hidden sm:table-cell">
                     {c.last_error ? (
                       <span className="inline-flex items-center gap-2 text-bad" title={c.last_detail || undefined}>
@@ -85,7 +87,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
                     )}
                   </td>
                   <td className="text-right">
-                    <button
+                    {admin && <button
                       className="btn btn-sm btn-icon-phone"
                       aria-label={t("alerts.test")}
                       disabled={test.isPending}
@@ -96,7 +98,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
                     >
                       {/* On a phone the mark alone: with the words the button was past the edge. */}
                       <Send size={14} /> <span className="max-sm:hidden">{t("alerts.test")}</span>
-                    </button>
+                    </button>}
                   </td>
                 </tr>
               ))}
@@ -106,7 +108,7 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
             <Empty
               title={t("alerts.none")}
               action={
-                <button className="btn btn-primary" onClick={onAdd}>
+                admin && <button className="btn btn-primary" onClick={onAdd}>
                   <Plus size={14} /> {t("alerts.add")}
                 </button>
               }
@@ -114,7 +116,8 @@ export function Channels({ list, adding, onAdd, onAdded }: { list: ListQ<S["Aler
           )}
         </ListBox>
       </div>
-      {(adding || editing) && (
+      {editing && !admin && <ChannelView channel={editing} onClose={() => setEditing(null)} />}
+      {admin && (adding || editing) && (
         <ChannelForm
           channel={editing ?? undefined}
           onClose={() => {

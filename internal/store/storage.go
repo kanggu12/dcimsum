@@ -17,12 +17,12 @@ import (
 // not here is part of the record.
 var kindOfTable = map[string]string{
 	"samples":      "readings",
-	"sample_hours": "hours", "sample_series": "hours",
+	"sample_hours": "hours", "sample_series": "hours", "place_hours": "hours",
 	"runs": "runs", "raw_outputs": "runs", "jobs": "runs",
 	"facts": "facts", "fact_missing": "facts", "device_now": "facts", "drift_items": "facts", "observed_addresses": "facts", "observed_macs": "facts", "observed_neighbors": "facts",
 	"fact_changes": "changes",
 	"issues":       "issues",
-	"alert_sends":  "alerts", "alert_told": "alerts", "quiet_times": "alerts",
+	"alert_sends":  "alerts", "alert_told": "alerts", "quiet_times": "alerts", "quiet_targets": "alerts",
 	"audit": "audit", "power_actions": "audit", "power_steps": "audit",
 	"photos": "photos", "room_pictures": "photos",
 }

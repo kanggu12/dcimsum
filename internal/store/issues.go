@@ -2,9 +2,7 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"maps"
 	"math"
@@ -21,32 +19,6 @@ import (
 // Faults of devices: found by the health package from what was last seen, opened when one is
 // first found and closed when it is gone. The closed ones stay, so that a device's history says
 // when its power supply failed and when it was put right.
-
-// Limits reads where a reading becomes a fault from the settings.
-func Limits(ctx context.Context, q querier) (health.Limits, error) {
-	l := health.DefaultLimits
-	rows, err := q.QueryContext(ctx, "SELECT key, value FROM settings WHERE key LIKE 'health.%'")
-	if err != nil {
-		return l, err
-	}
-	into := map[string]*float64{
-		"health.disk_warning_percent": &l.DiskWarning, "health.disk_critical_percent": &l.DiskCritical,
-		"health.memory_warning_percent": &l.MemoryWarning, "health.inlet_warning_c": &l.InletWarning, "health.inlet_critical_c": &l.InletCritical,
-		"health.gpu_warning_c": &l.GPUWarning, "health.gpu_critical_c": &l.GPUCritical,
-		"health.certificate_days": &l.CertificateDays, "health.warranty_days": &l.WarrantyDays,
-	}
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			rows.Close()
-			return l, err
-		}
-		if p := into[k]; p != nil {
-			_ = json.Unmarshal([]byte(v), p)
-		}
-	}
-	return l, closeRows(rows)
-}
 
 // recheck works out again everything that follows from what is recorded and seen of a device:
 // where the two disagree, and what is wrong with it.
@@ -165,14 +137,27 @@ type openIssue struct {
 	id     int64
 	level  string
 	value  sql.NullFloat64
+	limit  sql.NullFloat64
 	unit   string
 	detail string
+	// What it is, since when, and whether someone has said they know of it: filled in by openPlaced.
+	code, subject string
+	opened        model.Millis
+	acked         bool
+}
+
+// same is whether an issue is as it is stored.
+func (o *openIssue) same(i *health.Issue) bool {
+	as := func(was sql.NullFloat64, is *float64) bool {
+		return was.Valid == (is != nil) && (is == nil || was.Float64 == *is)
+	}
+	return o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && as(o.value, i.Value) && as(o.limit, i.Limit)
 }
 
 // recomputeIssues finds a device's faults again, opens the new ones and closes those that are
 // gone.
 func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
-	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]bool{}, Now: time.Now()}
+	in := health.Input{Facts: map[string]json.RawMessage{}, Open: map[string]string{}, Silent: map[string]bool{}, Now: time.Now()}
 	var host, bmcAddr, snmpAddr sql.NullString
 	var bmcProto string
 	var snmp bool
@@ -184,7 +169,7 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	if err != nil {
 		return err
 	}
-	if in.Limits, err = Limits(ctx, tx); err != nil {
+	if in.Limits, err = limitsOf(ctx, tx, deviceID); err != nil {
 		return err
 	}
 	if in.TurnedOff, in.Starting, in.BMCRestarting, err = powerOrders(ctx, tx, deviceID); err != nil {
@@ -215,17 +200,29 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	// The last run by each way the device still has: the failure of a way that was taken away
 	// says nothing any more. One that could not read the secret from its store never reached the
-	// device, and says nothing of it either.
-	last := func(way string) (*health.Run, error) {
-		var r health.Run
-		err := tx.QueryRowContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL AND error_class <> 'secret_store' ORDER BY id DESC LIMIT 1", deviceID).Scan(&r.Outcome, &r.Class)
-		if err == sql.ErrNoRows {
-			return nil, nil
+	// device, and says nothing of it either. The run before it tells whether a way is silent twice in a row.
+	last := func(way, code string) (*health.Run, error) {
+		rows, err := tx.QueryContext(ctx, "SELECT outcome, error_class FROM runs WHERE device_id = ? AND "+runsOf(way)+" AND finished_at IS NOT NULL AND error_class <> 'secret_store' ORDER BY id DESC LIMIT 2", deviceID)
+		if err != nil {
+			return nil, err
 		}
-		return &r, err
+		var list []health.Run
+		for rows.Next() {
+			var r health.Run
+			if err := rows.Scan(&r.Outcome, &r.Class); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			list = append(list, r)
+		}
+		if err := closeRows(rows); err != nil || len(list) == 0 {
+			return nil, err
+		}
+		in.Silent[code] = len(list) == 2 && list[0].Silent() && list[1].Silent()
+		return &list[0], nil
 	}
 	if host.String != "" {
-		if in.SSH, err = last("ssh"); err != nil {
+		if in.SSH, err = last("ssh", health.NoSSH); err != nil {
 			return err
 		}
 		// A switch read over SNMP with no account to sign in with is not collected from over SSH
@@ -242,12 +239,12 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 	}
 	if bmcAddr.String != "" && bmcProto != "none" {
-		if in.BMC, err = last("bmc"); err != nil {
+		if in.BMC, err = last("bmc", health.NoBMC); err != nil {
 			return err
 		}
 	}
 	if snmp && (host.String != "" || snmpAddr.String != "") {
-		if in.SNMP, err = last("snmp"); err != nil {
+		if in.SNMP, err = last("snmp", health.NoSNMP); err != nil {
 			return err
 		}
 		// Whether it ever answered tells a device that is down from one that SNMP was never set
@@ -285,31 +282,57 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	for _, c := range health.ChainCodes {
 		args = append(args, c)
 	}
-	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, unit, detail FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ChainCodes))+")", args...)
+	var gpusGone model.Millis
+	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, limit_value, unit, detail, opened_at FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ChainCodes))+")", args...)
 	if err != nil {
 		return err
 	}
 	for rows.Next() {
 		var o openIssue
 		var i health.Issue
-		if err := rows.Scan(&o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.unit, &o.detail); err != nil {
+		var opened model.Millis
+		if err := rows.Scan(&o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &opened); err != nil {
 			rows.Close()
 			return err
 		}
 		open[i.Key()] = o
-		in.Open[i.Key()] = true
+		in.Open[i.Key()] = o.level
+		if i.Code == health.GPULost {
+			gpusGone = opened
+		}
 	}
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	now := model.Now()
-	for _, i := range health.Check(in) {
-		i.Subject = shortSubject(i.Subject)
+	if gpusGone > 0 {
+		// Another run over SSH that read something since the one that found them gone.
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) > 0 FROM runs WHERE device_id = ? AND "+runsOf("ssh")+" AND outcome IN ('ok', 'partial') AND finished_at > ?", deviceID, gpusGone).Scan(&in.GPUsGone); err != nil {
+			return err
+		}
+	}
+	return saveIssues(ctx, tx, place{device: deviceID}, open, health.Check(in), model.Now())
+}
+
+// place is what an issue is of: one of the three, or with none of them the installation.
+type place struct{ device, rack, room int64 }
+
+// id is one of them as it is stored.
+func placeID(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
+}
+
+// saveIssues opens the issues of one place that are new, changes those that are worse or better and closes
+// those of open, by their keys, that are not found any more.
+func saveIssues(ctx context.Context, tx *sql.Tx, at place, open map[string]openIssue, found []health.Issue, now model.Millis) error {
+	for _, i := range found {
+		i.Subject = health.Short(i.Subject)
 		o, was := open[i.Key()]
 		delete(open, i.Key())
 		if was {
-			same := o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && o.value.Valid == (i.Value != nil) && (i.Value == nil || o.value.Float64 == *i.Value)
-			if same {
+			if o.same(&i) {
 				continue
 			}
 			// A fault that got worse is news again, also to someone who had said they knew.
@@ -317,13 +340,13 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 			if o.level == health.Warning && i.Level == health.Critical {
 				worse = ", acked_at = NULL, acked_by = '', ack_note = ''"
 			}
-			if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, unit = ?, detail = ?"+worse+" WHERE id = ?", i.Level, i.Value, i.Unit, i.Detail, o.id); err != nil {
+			if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, limit_value = ?, unit = ?, detail = ?"+worse+" WHERE id = ?", i.Level, i.Value, i.Limit, i.Unit, i.Detail, o.id); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-			deviceID, i.Code, i.Subject, i.Level, i.Value, i.Unit, i.Detail, now); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, rack_id, room_id, code, subject, level, value, limit_value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			placeID(at.device), placeID(at.rack), placeID(at.room), i.Code, i.Subject, i.Level, i.Value, i.Limit, i.Unit, i.Detail, now); err != nil {
 			return err
 		}
 	}
@@ -333,18 +356,6 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		}
 	}
 	return nil
-}
-
-// shortSubject is what a fault is about in as much text as an index of every database takes. A file
-// system can have a path of 4,096 bytes; a long one keeps its beginning and gets a sum of the whole,
-// so that two that begin alike stay two.
-func shortSubject(s string) string {
-	const most = 300
-	if len(s) <= most {
-		return s
-	}
-	sum := sha256.Sum256([]byte(s))
-	return truncate(s, most-20) + "... " + hex.EncodeToString(sum[:8])
 }
 
 // DateIssues gives every open fault another time to have begun, by the name of its device and its
@@ -377,8 +388,8 @@ func (s *Store) DateIssues(ctx context.Context, tx *sql.Tx, began func(device, c
 
 // PastIssue adds a fault that is over, for the example too.
 func (s *Store) PastIssue(ctx context.Context, tx *sql.Tx, deviceID int64, i health.Issue, opened, closed model.Millis) error {
-	_, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, unit, detail, opened_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		deviceID, i.Code, i.Subject, i.Level, i.Value, i.Unit, i.Detail, opened, closed)
+	_, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, limit_value, unit, detail, opened_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		deviceID, i.Code, i.Subject, i.Level, i.Value, i.Limit, i.Unit, i.Detail, opened, closed)
 	return err
 }
 
@@ -395,6 +406,12 @@ type IssueFilter struct {
 	RackID   int64
 	Level    string
 	Code     string
+	// IDs are these faults alone, and Told those that a message to a channel told of, by its key.
+	IDs  []int64
+	Told string
+	// Group is the group that the kind of fault is in, and Site keeps those of a room or of the installation alone.
+	Group string
+	Site  bool
 	// State is open (the default), closed or all. Acked, when set, keeps only those someone said
 	// they know of, or only the others.
 	State string
@@ -410,6 +427,7 @@ type IssueFilter struct {
 func (f IssueFilter) where() (string, []any) {
 	var conds []string
 	var args []any
+	// The condition of a list has put its values into args itself by then.
 	add := func(c string, a ...any) { conds, args = append(conds, c), append(args, a...) }
 	switch f.State {
 	case "closed":
@@ -433,6 +451,15 @@ func (f IssueFilter) where() (string, []any) {
 	}
 	if f.Code != "" {
 		add("i.code = ?", f.Code)
+	}
+	if f.Group != "" {
+		add(oneOf("i.code", health.InGroup(f.Group), &args))
+	}
+	if f.Site {
+		add("i.device_id IS NULL AND i.rack_id IS NULL")
+	}
+	if len(f.IDs) > 0 || f.Told != "" {
+		add(oneOf("i.id", f.IDs, &args))
 	}
 	if f.Acked != nil {
 		if *f.Acked {
@@ -465,6 +492,15 @@ func (f IssueFilter) where() (string, []any) {
 // them those that are over in the order they ended, the last first: how bad one was that is over says
 // less than when it was. With how many there are before the page is cut.
 func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]model.Issue, int64, error) {
+	if f.Told != "" {
+		ids, err := s.toldOf(ctx, q, f.Told)
+		if err != nil {
+			return nil, 0, err
+		}
+		if f.IDs = ids; len(ids) == 0 {
+			return []model.Issue{}, 0, nil
+		}
+	}
 	where, args := f.where()
 	var total int64
 	if err := q.QueryRowContext(ctx, "SELECT count(*)"+issueFrom+where, args...).Scan(&total); err != nil {
@@ -479,13 +515,41 @@ func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]mod
 	return out, total, err
 }
 
+// toldOf are the faults that a message told of, by its key: those that it has, the first thousand. A message that is not
+// in the log any more has none.
+func (s *Store) toldOf(ctx context.Context, q querier, key string) ([]int64, error) {
+	var content string
+	err := q.QueryRowContext(ctx, "SELECT content FROM alert_sends WHERE key = ? ORDER BY id LIMIT 1", key).Scan(&content)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	type fault struct{ ID int64 }
+	var m struct{ Opened, Again, Acked, Ended []fault }
+	if err := json.Unmarshal([]byte(content), &m); err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, list := range [][]fault{m.Opened, m.Again, m.Acked, m.Ended} {
+		for _, f := range list {
+			if f.ID > 0 {
+				ids = append(ids, f.ID)
+			}
+		}
+	}
+	return ids, nil
+}
+
 // issueFrom is where a fault's place comes from: its device's rack, or the rack it is of (one
-// that was not checked at the rack in time has no device), and the room (roomOf).
-const issueFrom = " FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id) LEFT JOIN rooms m ON m.id = " + roomOf
+// that was not checked at the rack in time has no device), and the room (roomOf), or the room it is of.
+const issueFrom = " FROM issues i LEFT JOIN devices d ON d.id = i.device_id LEFT JOIN racks r ON r.id = coalesce(d.rack_id, i.rack_id) LEFT JOIN rooms m ON m.id = coalesce(" + roomOf + ", i.room_id)"
 
 // issueQuery selects faults for scanIssues. Its first two arguments are the present time, for
-// the quiet time the device may be in. A fault of a rack has device 0 and no device name.
-const issueQuery = `SELECT i.id, ifnull(i.device_id, 0), ifnull(d.name, ''), ifnull(r.name, ''), r.id, d.position_u, ifnull(m.name, ''), i.code, i.subject, i.level, i.value, i.unit, i.detail,
+// the quiet time the device may be in. A fault of a rack has device 0 and no device name, one of a room no rack
+// either, and one of the installation nothing but its code and subject.
+const issueQuery = `SELECT i.id, ifnull(i.device_id, 0), ifnull(d.name, ''), ifnull(r.name, ''), r.id, d.position_u, ifnull(m.name, ''), m.id, i.code, i.subject, i.level, i.value, i.limit_value, i.unit, i.detail,
 		i.opened_at, i.closed_at, i.acked_at, i.acked_by, i.ack_note, (SELECT max(q.ends_at) ` + quietNow + `)` + issueFrom
 
 // scanIssues reads what issueQuery selects.
@@ -497,7 +561,7 @@ func scanIssues(ctx context.Context, q querier, query string, args ...any) ([]mo
 	out := []model.Issue{}
 	for rows.Next() {
 		var i model.Issue
-		if err := rows.Scan(&i.ID, &i.DeviceID, &i.DeviceName, &i.RackName, &i.RackID, &i.PositionU, &i.RoomName, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail,
+		if err := rows.Scan(&i.ID, &i.DeviceID, &i.DeviceName, &i.RackName, &i.RackID, &i.PositionU, &i.RoomName, &i.RoomID, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Limit, &i.Unit, &i.Detail,
 			&i.OpenedAt, &i.ClosedAt, &i.AckedAt, &i.AckedBy, &i.AckNote, &i.QuietUntil); err != nil {
 			rows.Close()
 			return nil, err
@@ -713,7 +777,7 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	if err := closeRows(rows); err != nil {
 		return err
 	}
-	rows, err = q.QueryContext(ctx, `SELECT id, device_id, code, subject, level, value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues
+	rows, err = q.QueryContext(ctx, `SELECT id, device_id, code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues
 		WHERE closed_at IS NULL AND device_id IN `+in+` ORDER BY acked_at IS NOT NULL, level = 'warning', id`, ids...)
 	if err != nil {
 		return err
@@ -722,7 +786,7 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 	for rows.Next() {
 		var i model.DeviceIssue
 		var dev int64
-		if err := rows.Scan(&i.ID, &dev, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Unit, &i.Detail, &i.OpenedAt, &i.Acked); err != nil {
+		if err := rows.Scan(&i.ID, &dev, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Limit, &i.Unit, &i.Detail, &i.OpenedAt, &i.Acked); err != nil {
 			rows.Close()
 			return err
 		}

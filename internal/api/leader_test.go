@@ -11,14 +11,15 @@ import (
 // here are the operations that ask what is started on the leader alone, and are right on any server:
 // each with why.
 var here = map[string]string{
-	"endQuietTime":     "its text ends before the next operation, where a check of an address asks what the sender is told of this host",
-	"matchClusterNode": "the function after it is that of testCluster",
-	"listPowerOutlets": "asks whether an outlet can be switched, which is in the settings and the credentials",
-	"getPDULoad":       "asks whether an outlet can be switched",
-	"listBackups":      "asks each of the servers",
-	"getBackup":        "is passed on to the server that has it (oneCopy)",
-	"deleteBackup":     "is passed on to the server that has it (oneCopy)",
-	"getNetBoxRun":     "the functions after it are those of previewNetBox and tryNetBox, and netboxRunning asks the jobs",
+	"endQuietTime":        "its text ends before the next operation, where a check of an address asks what the sender is told of this host",
+	"matchClusterNode":    "the function after it is that of testCluster",
+	"listPowerOutlets":    "asks whether an outlet can be switched, which is in the settings and the credentials",
+	"getPDULoad":          "asks whether an outlet can be switched",
+	"previewAlertChannel": "words a message out of the database, and sends nothing",
+	"listBackups":         "asks each of the servers",
+	"getBackup":           "is passed on to the server that has it (oneCopy)",
+	"deleteBackup":        "is passed on to the server that has it (oneCopy)",
+	"getNetBoxRun":        "the functions after it are those of previewNetBox and tryNetBox, and netboxRunning asks the jobs",
 }
 
 // Every operation that uses what is in the memory of the leader, or its way to the devices, is passed

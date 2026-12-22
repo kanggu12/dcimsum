@@ -251,6 +251,15 @@ func TestTools(t *testing.T) {
 	<-got
 	do("list_alerts", nil, `"Night shift"`, `"items"`)
 	do("list_alerts", obj{"channel": "Night shift", "state": "sent"}, `"sent"`)
+	do("preview_alert_channel", obj{"channel": "night shift", "days": 90}, `"channel":"Night shift"`, `"messages":`, `"example":`)
+	do("set_limits", obj{"device": "cn001", "limits": obj{"memory_warning_percent": 99}}, `99`)
+	do("list_limits", obj{"device": "cn001"}, `"memory_warning_percent":99`, `"cn001"`)
+	l.fails(operator, "set_limits", obj{"device": "cn001", "limits": obj{"memory_warning_percent": 101}}, "memory_warning_percent")
+	l.fails(operator, "set_limits", obj{"limits": obj{}}, "device or room")
+	do("set_limits", obj{"device": "cn001", "limits": obj{}})
+	do("add_maintenance", obj{"devices": []string{"cn001", "cn002"}, "racks": []string{"Hall A/A02"}, "until": "2h", "weekdays": []int{1, 2, 3, 4, 5, 6, 7}, "reason": "reboots"}, `"scope":"many"`, `"weekdays":[1,2,3,4,5,6,7]`)
+	do("list_issues", obj{"group": "dcimsum"}, `"total":`)
+	do("acknowledge_issues", obj{"alert": "00ff"}, `"changed":0`)
 
 	// What the clusters say.
 	do("list_clusters", nil, `"k8s-gpu"`, `"slurm-cn"`, `"total":2`)

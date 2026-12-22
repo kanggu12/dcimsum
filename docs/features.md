@@ -220,9 +220,12 @@ unit's alarm are issues and alerts.
 
 ### Issues and alerts
 
-Issues go to a webhook, Slack, Microsoft Teams or mail, each channel with its own level, kinds and rooms. Devices that
+Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
+credential that is a year old. They go to a webhook, Slack, Microsoft Teams or mail. Each channel picks or leaves out
+kinds, rooms, racks, roles, tags and names, has its hours, and shows while it is set up what it would have told in the
+last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that
 fail together, as when a rack loses its power, come as one message, a message that does not get through is tried again
-for a day, and a maintenance window keeps a device, a rack or a room silent while someone works on it. Everyone can have
+for a day, and a maintenance window, once or every week, keeps devices, racks or a room silent while someone works on them. Everyone can have
 the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
 health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the units and the
 limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over are listed by

@@ -20,7 +20,7 @@ const LIMIT = 50;
 const states = ["sent", "waiting", "failed"] as const;
 type State = (typeof states)[number] | "";
 
-export function Sends({ channels }: { channels: S["AlertChannel"][] }) {
+export function Sends({ channels, admin }: { channels: S["AlertChannel"][]; admin: boolean }) {
   const ctx = useT();
   const { t } = ctx;
   const [params, setParams] = useSearchParams();
@@ -74,7 +74,12 @@ export function Sends({ channels }: { channels: S["AlertChannel"][] }) {
                   <tr key={s.id} className="cursor-default" onClick={() => setOpen(s)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setOpen(s)}>
                     <td className="mono hidden text-ink-2 sm:table-cell">{formatTime(ctx, s.created_at)}</td>
                     <td className="max-w-[460px] !whitespace-normal">
-                      <span className="block py-1 font-medium">{s.title}</span>
+                      <span className="block pt-1 font-medium sm:pb-1">{s.title}</span>
+                      {/* On a phone when and where to stand under it: five of the same title in a row said nothing. */}
+                      <span className="flex gap-x-2.5 pb-1 text-xs text-ink-3 sm:hidden">
+                        <span className="mono">{formatTime(ctx, s.created_at)}</span>
+                        <span className="truncate">{s.channel_name}</span>
+                      </span>
                     </td>
                     <td className="hidden max-w-[200px] truncate text-ink-2 md:table-cell">{s.channel_name}</td>
                     <td>
@@ -96,7 +101,7 @@ export function Sends({ channels }: { channels: S["AlertChannel"][] }) {
           )}
         </div>
       )}
-      {open && <SendSheet send={open} onClose={() => setOpen(null)} />}
+      {open && <SendSheet send={open} admin={admin} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -116,11 +121,11 @@ function Result({ send: s }: { send: S["AlertSend"] }) {
 
 // What a message holds (internal/alerts, Message), as far as it is shown.
 type Told = Fault & { id: number; device_id: number; device: string; room: string; rack: string };
-type Message = { event: string; opened_count: number; ended_count: number; opened: Told[] | null; ended: Told[] | null };
+type Message = { event: string; opened_count: number; ended_count: number; again_count?: number; acked_count?: number; opened: Told[] | null; ended: Told[] | null; again?: Told[] | null; acked?: Told[] | null };
 // A message of a whole room is a thousand issues: the first ones say what it was.
 const SHOWN = 50;
 
-function SendSheet({ send: listed, onClose }: { send: S["AlertSend"]; onClose: () => void }) {
+function SendSheet({ send: listed, admin, onClose }: { send: S["AlertSend"]; admin: boolean; onClose: () => void }) {
   const ctx = useT();
   const { t } = ctx;
   const qc = useQueryClient();
@@ -161,7 +166,7 @@ function SendSheet({ send: listed, onClose }: { send: S["AlertSend"]; onClose: (
       width={600}
       footer={
         // A test is sent from its channel; what waits is on its way already.
-        s.kind === "issues" &&
+        admin && s.kind === "issues" &&
         s.state !== "waiting" && (
           <button className="btn" disabled={again.isPending} onClick={() => again.mutate()}>
             <RotateCw size={14} /> {t("alerts.log.resend")}
@@ -184,8 +189,10 @@ function SendSheet({ send: listed, onClose }: { send: S["AlertSend"]; onClose: (
           <ErrorNote error={full.error} retry={() => full.refetch()} />
         </div>
       )}
-      {message && <Faults title={t("alerts.log.opened")} list={message.opened ?? []} total={message.opened_count} />}
-      {message && <Faults title={t("alerts.log.ended")} list={message.ended ?? []} total={message.ended_count} over />}
+      {message && message.event === "issues" && <Faults title={t("alerts.log.opened")} list={message.opened ?? []} total={message.opened_count} />}
+      {message && message.event === "issues" && <Faults title={t("alerts.log.again")} list={message.again ?? []} total={message.again_count ?? 0} />}
+      {message && message.event === "issues" && <Faults title={t("alerts.log.acked")} list={message.acked ?? []} total={message.acked_count ?? 0} over />}
+      {message && message.event === "issues" && <Faults title={t("alerts.log.ended")} list={message.ended ?? []} total={message.ended_count} over />}
     </Sheet>
   );
 }
@@ -201,14 +208,14 @@ function Faults({ title, list, total, over }: { title: string; list: Told[]; tot
         {title} <span className="text-xs font-normal text-ink-3">{total}</span>
       </h2>
       <ul className="flex flex-col gap-2">
-        {shown.map((f) => (
-          <li key={f.id} className="flex items-start gap-2.5">
+        {shown.map((f, n) => (
+          <li key={f.id || n} className="flex items-start gap-2.5">
             <span className="flex h-5 items-center">
-              <HealthDot state={over ? "unknown" : f.level} title={over ? t("issues.ended") : undefined} />
+              <HealthDot state={over ? "unknown" : f.level} title={over ? title : undefined} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <Link to={`/devices/${f.device_id}`} className="hover:underline">
+                <Link to={f.device_id ? `/devices/${f.device_id}` : `/issues?id=${f.id}`} className="hover:underline">
                   {f.device}
                 </Link>
                 {f.rack && <span className="text-ink-3">{[f.room, f.rack].filter(Boolean).join(" ")}</span>}

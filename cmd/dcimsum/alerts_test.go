@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -181,5 +183,78 @@ func TestLengthsAndMoments(t *testing.T) {
 		if got, err := moment(s, after); err != nil || !got.Equal(want) {
 			t.Errorf("%s: %v %v", s, got, err)
 		}
+	}
+}
+
+// A channel as a file: added, changed, tried and looked at. What an alert told of is acknowledged by its link.
+func TestChannelFiles(t *testing.T) {
+	var got atomic.Int64
+	in := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { got.Add(1) }))
+	defer in.Close()
+	ownConfig(t)
+	base := serverOf(t, nil, true)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", base); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	dir := t.TempDir()
+	address := filepath.Join(dir, "address")
+	if err := os.WriteFile(address, []byte(in.URL+"/in\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file := `{"name": "GPU team", "kind": "slack", "enabled": true, "tell_ended": true, "only": {"names": ["gpu*"]}, "repeat_hours": 4}`
+	if out, errs, code := cli(t, file, "alerts", "try", "-", "--address-file", address); code != 0 || got.Load() != 1 || !strings.Contains(out, "arrived") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, file, "alerts", "save", "-", "--address-file", address); code != 0 || out != "Added GPU team.\n" {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	out, errs, code := cli(t, "", "alerts", "show", "gpu team")
+	if code != 0 || !strings.Contains(out, `"gpu*"`) || strings.Contains(out, "version") || strings.Contains(out, in.URL) {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, strings.Replace(out, `"repeat_hours": 4`, `"repeat_hours": 8`, 1), "alerts", "save", "-"); code != 0 || out != "Changed GPU team.\n" {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, _, _ := cli(t, "", "alerts", "show", "GPU team"); !strings.Contains(out, `"repeat_hours": 8`) {
+		t.Fatalf("%s", out)
+	}
+	if out, errs, code := cli(t, "", "alerts", "preview", "GPU team", "--days", "90"); code != 0 || !strings.Contains(out, "In the last 90 days it would have told of ") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, "", "alerts", "ack", "https://dcim.example.com/issues?told=00ff&ack=1"); code != 0 || !strings.HasPrefix(out, "Nothing to acknowledge") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	for _, args := range [][]string{{"alerts", "show"}, {"alerts", "save"}, {"alerts", "save", "/nothing/here"}, {"alerts", "preview"}, {"alerts", "ack"}, {"limits"}, {"limits", "set"}, {"limits", "set", "--device", "cn005", "memory"}, {"limits", "clear", "--device", "cn005", "a=1"}} {
+		if _, errs, code := cli(t, "{}", args...); code != 1 || !strings.HasPrefix(errs, "dcimsum: ") {
+			t.Errorf("%q: %d %s", args, code, errs)
+		}
+	}
+
+	// Limits of a device, one at a time, and taken away.
+	if out, errs, code := cli(t, "", "limits", "set", "--device", "cn005", "memory_warning_percent=99"); code != 0 || out != "cn005: memory_warning_percent=99\n" {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, "", "limits", "set", "--device", "cn005", "gpu_warning_c=80"); code != 0 || out != "cn005: gpu_warning_c=80 memory_warning_percent=99\n" {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, errs, code := cli(t, "", "limits", "list", "--device", "cn005"); code != 0 || !strings.Contains(out, "gpu_warning_c=80 memory_warning_percent=99") || !strings.Contains(out, "all") || !strings.Contains(errs, "2 places\n") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, _, code := cli(t, "", "limits", "clear", "--device", "cn005"); code != 0 || out != "cn005 has the usual limits.\n" {
+		t.Fatalf("%d %s", code, out)
+	}
+
+	// A maintenance window for several, every week.
+	out, errs, code = cli(t, "", "quiet", "add", "--device", "cn005", "--device", "cn006", "--rack", "A02", "--room", "Hall A", "--from", "2090-01-02 02:00", "--for", "1h", "--weekly", "mon,thu")
+	if code != 0 || !strings.HasPrefix(out, "No alerts for A02, cn005, cn006 from 2090-01-02 02:00 to 2090-01-02 03:00, and every week on mon thu (") {
+		t.Fatalf("%d %s %s", code, out, errs)
+	}
+	if out, _, _ := cli(t, "", "quiet", "list"); !strings.Contains(out, "mon thu") {
+		t.Fatalf("%s", out)
+	}
+	if _, errs, code := cli(t, "", "quiet", "add", "--all", "--for", "1h", "--weekly", "moonday"); code != 1 || !strings.Contains(errs, "not a day of the week") {
+		t.Fatalf("%d %s", code, errs)
 	}
 }

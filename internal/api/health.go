@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -62,25 +63,36 @@ func (g GraphTime) span() (model.Millis, model.Millis, error) {
 // registerHealth declares what is wrong with devices and how they have been doing over time.
 func (s *Server) registerHealth(api huma.API) {
 	type IssuesInput struct {
-		Q      string `query:"q" maxLength:"200" doc:"Text found in the device's name or in what has the fault."`
-		State  string `query:"state" enum:"open,closed,all" default:"open" doc:"open is what is wrong now, closed what was."`
-		Level  string `query:"level" enum:",warning,critical"`
-		Code   string `query:"code" maxLength:"40" doc:"What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node, cluster_alert, or check.overdue for a rack not checked at the rack in time."`
-		Acked  string `query:"acked" enum:",yes,no" doc:"yes keeps those someone said they know of, no the others."`
-		Device int64  `query:"device" minimum:"0"`
-		Room   int64  `query:"room" minimum:"0"`
-		Rack   int64  `query:"rack" minimum:"0"`
-		From   int64  `query:"from" minimum:"0" doc:"Only faults that began or ended since this time, in milliseconds since 1970."`
-		To     int64  `query:"to" minimum:"0" doc:"Only faults that began or ended up to this time."`
-		Limit  int    `query:"limit" minimum:"1" maximum:"1000" default:"200"`
-		Offset int    `query:"offset" minimum:"0"`
+		Q      string  `query:"q" maxLength:"200" doc:"Text found in the device's name or in what has the fault."`
+		State  string  `query:"state" enum:"open,closed,all" default:"open" doc:"open is what is wrong now, closed what was."`
+		Level  string  `query:"level" enum:",warning,critical"`
+		Code   string  `query:"code" maxLength:"40"`
+		Group  string  `query:"group" enum:",access,hardware,power,capacity,software,warranty,dcimsum" doc:"The kinds of fault of a group."`
+		Site   bool    `query:"site" doc:"Only faults of a room or of the installation as a whole, and of no device or rack."`
+		ID     []int64 `query:"id" maxItems:"200" doc:"These faults, in whatever state they are."`
+		Told   string  `query:"told" maxLength:"64" pattern:"^[0-9a-f]*$" doc:"The faults that an alert told of, by its key, in whatever state they are."`
+		Acked  string  `query:"acked" enum:",yes,no" doc:"yes keeps those someone said they know of, no the others."`
+		Device int64   `query:"device" minimum:"0"`
+		Room   int64   `query:"room" minimum:"0"`
+		Rack   int64   `query:"rack" minimum:"0"`
+		From   int64   `query:"from" minimum:"0" doc:"Only faults that began or ended since this time, in milliseconds since 1970."`
+		To     int64   `query:"to" minimum:"0" doc:"Only faults that began or ended up to this time."`
+		Limit  int     `query:"limit" minimum:"1" maximum:"1000" default:"200"`
+		Offset int     `query:"offset" minimum:"0"`
 	}
-	huma.Register(api, op("listIssues", http.MethodGet, "/issues", viewer, "What is wrong with devices, worst first, and what was, the last to end first", "Health"),
+	li := op("listIssues", http.MethodGet, "/issues", viewer, "What is wrong, with devices, racks, rooms and dcimsum itself, worst first, and what was, the last to end first", "Health")
+	li.Description += " code is the kind of fault, by group: " + kindsOfFault() + "."
+	huma.Register(api, li,
 		func(ctx context.Context, in *IssuesInput) (*List[model.Issue], error) {
-			if in.Code != "" && !known(health.Codes, in.Code) && in.Code != model.CheckOverdue {
+			if in.Code != "" && !health.Known(in.Code) {
 				return nil, fieldProblem("code", "invalid", "There is no kind of fault called "+in.Code+".")
 			}
-			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Limit: in.Limit, Offset: in.Offset}
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Limit: in.Limit, Offset: in.Offset,
+				Group: in.Group, Site: in.Site, IDs: in.ID, Told: in.Told}
+			if len(in.ID) > 0 || in.Told != "" {
+				// Whoever follows the link of an alert is to see what became of it.
+				f.State = "all"
+			}
 			if in.Acked != "" {
 				yes := in.Acked == "yes"
 				f.Acked = &yes
@@ -136,37 +148,68 @@ func (s *Server) registerHealth(api huma.API) {
 	}
 	huma.Register(api, op("ackIssue", http.MethodPost, "/issues/{id}/ack", operator, "Say that a fault is known, so that the device no longer counts as unwell for it", "Health"),
 		func(ctx context.Context, in *AckInput) (*One[model.Issue], error) {
-			who := ""
-			if p := principal(ctx); p != nil {
-				who = p.Actor()
-			}
 			var out *model.Issue
-			_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetIssue(ctx, tx, in.ID)
-				if err != nil {
-					return nil, err
-				}
-				if err := s.store.AckIssue(ctx, tx, in.ID, in.Body.Acked, who, in.Body.Note); err != nil {
-					return nil, err
-				}
-				if out, err = s.store.GetIssue(ctx, tx, in.ID); err != nil {
-					return nil, err
-				}
-				action := "acknowledge"
-				if !in.Body.Acked {
-					action = "unacknowledge"
-				}
-				// A fault of a rack is in the rack's history.
-				if out.DeviceID == 0 && out.RackID != nil {
-					return &edit{Action: action, Entity: "rack", ID: *out.RackID, Summary: out.RackName + ": " + out.Code, Before: before, After: out}, nil
-				}
-				return &edit{Action: action, Entity: "device", ID: out.DeviceID, Summary: out.DeviceName + ": " + out.Code + " " + out.Subject, Before: before, After: out}, nil
+			_, err := s.change(ctx, func(tx *sql.Tx) (e *edit, err error) {
+				out, e, err = s.ackIssue(ctx, tx, in.ID, in.Body.Acked, in.Body.Note)
+				return e, err
 			})
 			if err != nil {
 				return nil, err
 			}
 			return &One[model.Issue]{Body: out}, nil
 		})
+	type AckManyInput struct {
+		Body struct {
+			IDs   []int64 `json:"ids,omitempty" maxItems:"1000" nullable:"false" doc:"The faults; those that are over are left as they are."`
+			Told  string  `json:"told,omitempty" maxLength:"64" pattern:"^[0-9a-f]*$" doc:"Or all that an alert told of and that are still open, by the alert's key."`
+			Acked bool    `json:"acked"`
+			Note  string  `json:"note,omitempty" maxLength:"500"`
+		}
+	}
+	type AckManyOutput struct {
+		Body struct {
+			Changed int64 `json:"changed" doc:"How many faults that changed."`
+		}
+	}
+	huma.Register(api, op("ackIssues", http.MethodPost, "/issues/ack", operator, "Say that several faults are known, or all that an alert told of", "Health"),
+		func(ctx context.Context, in *AckManyInput) (*AckManyOutput, error) {
+			if len(in.Body.IDs) == 0 && in.Body.Told == "" {
+				return nil, fieldProblem("ids", "required", "Say which faults, by ids or by an alert's key.")
+			}
+			out := &AckManyOutput{}
+			// Each has an entry of its own in the audit log, as it has in the history of its device.
+			var edits []*edit
+			err := s.store.Write(ctx, func(tx *sql.Tx) error {
+				edits, out.Body.Changed = nil, 0
+				yes := !in.Body.Acked
+				list, _, err := s.store.ListIssues(ctx, tx, store.IssueFilter{IDs: in.Body.IDs, Told: in.Body.Told, Acked: &yes, Limit: store.MaxPage})
+				if err != nil {
+					return err
+				}
+				for _, i := range list {
+					_, e, err := s.ackIssue(ctx, tx, i.ID, in.Body.Acked, in.Body.Note)
+					if err != nil {
+						return err
+					}
+					if err := s.audit(ctx, tx, e); err != nil {
+						return err
+					}
+					edits, out.Body.Changed = append(edits, e), out.Body.Changed+1
+				}
+				return nil
+			})
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			if len(edits) > 0 {
+				s.events.Changed("issue", 0)
+				s.events.Changed("device", 0)
+				s.audited()
+			}
+			return out, nil
+		})
+
+	registerLimits(s, api)
 
 	type MetricsOutput struct {
 		Body struct {
@@ -386,4 +429,50 @@ func known(list []string, w string) bool {
 		}
 	}
 	return false
+}
+
+// ackIssue notes that a fault is known or takes that back, and gives it with the entry for the audit log.
+func (s *Server) ackIssue(ctx context.Context, tx *sql.Tx, id int64, ack bool, note string) (*model.Issue, *edit, error) {
+	who := ""
+	if p := principal(ctx); p != nil {
+		who = p.Actor()
+	}
+	before, err := s.store.GetIssue(ctx, tx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := s.store.AckIssue(ctx, tx, id, ack, who, note); err != nil {
+		return nil, nil, err
+	}
+	out, err := s.store.GetIssue(ctx, tx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	e := &edit{Action: "acknowledge", Before: before, After: out}
+	if !ack {
+		e.Action = "unacknowledge"
+	}
+	what := strings.TrimSpace(out.Code + " " + out.Subject)
+	switch {
+	case out.DeviceID != 0:
+		e.Entity, e.ID, e.Summary = "device", out.DeviceID, out.DeviceName+": "+out.Code+" "+out.Subject
+	case out.RackID != nil:
+		// A fault of a rack is in the rack's history.
+		e.Entity, e.ID, e.Summary = "rack", *out.RackID, out.RackName+": "+out.Code
+	case out.RoomID != nil:
+		e.Entity, e.ID, e.Summary = "room", *out.RoomID, out.RoomName+": "+what
+	default:
+		// One of the installation is in no history but the log's own.
+		e.Entity, e.ID, e.Summary = "issue", out.ID, what
+	}
+	return out, e, nil
+}
+
+// kindsOfFault are the groups with their kinds, for the description of the API.
+func kindsOfFault() string {
+	var out []string
+	for _, g := range health.Groups {
+		out = append(out, g.Name+" ("+strings.Join(g.Codes, ", ")+")")
+	}
+	return strings.Join(out, ", ")
 }

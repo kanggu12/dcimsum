@@ -3,9 +3,11 @@ package alerts
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -26,6 +28,19 @@ var faultNames = map[string]map[string]string{
 		"life.warranty_ending": "Warranty ending", "life.end_of_support": "Model out of support",
 		"power.single_source": "Power not redundant", "power.failover_over": "Over rating if a feed fails",
 		"leak.detected": "Leak detected", "power.on_battery": "UPS on battery", "power.battery_low": "UPS battery low", "cooling.alarm": "Cooling unit alarm",
+		"power.over":          "Over power rating",
+		"power.ups_load":      "High UPS load",
+		"rack.power_over":     "Rack over power budget",
+		"rack.weight_over":    "Rack over weight limit",
+		"spare.low":           "Spare part low",
+		"cluster.unreachable": "Cluster not readable",
+		"netbox.failed":       "NetBox sync failed",
+		"secret_store.error":  "Secret store not readable",
+		"backup.failed":       "Automatic backup failed",
+		"server.disk":         "Data folder running out of space",
+		"server.lost":         "dcimsum server gone",
+		"alert.failed":        "Alert channel failing",
+		"secret.old":          "Credential not changed for long",
 	},
 	"ko": {
 		"ssh": "SSH 수집 실패", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
@@ -38,6 +53,19 @@ var faultNames = map[string]map[string]string{
 		"life.warranty_ending": "보증 만료 임박", "life.end_of_support": "모델 지원 종료",
 		"power.single_source": "전원 이중화 안 됨", "power.failover_over": "한쪽 전원 장애 시 정격 초과",
 		"leak.detected": "누수 감지", "power.on_battery": "UPS 배터리 운전", "power.battery_low": "UPS 배터리 부족", "cooling.alarm": "냉방기 알람",
+		"power.over":          "정격 전력 초과",
+		"power.ups_load":      "UPS 부하율 높음",
+		"rack.power_over":     "랙 전력 예산 초과",
+		"rack.weight_over":    "랙 하중 초과",
+		"spare.low":           "예비 부품 부족",
+		"cluster.unreachable": "클러스터 연결 안 됨",
+		"netbox.failed":       "NetBox 연동 실패",
+		"secret_store.error":  "비밀 저장소 연결 안 됨",
+		"backup.failed":       "자동 백업 실패",
+		"server.disk":         "데이터 폴더 공간 부족",
+		"server.lost":         "dcimsum 서버 사라짐",
+		"alert.failed":        "알림 채널 전송 실패",
+		"secret.old":          "오래 바꾸지 않은 자격증명",
 	},
 }
 
@@ -59,6 +87,30 @@ var detailWords = map[string]map[string]string{
 		"power.single_source.n":     "all {n} power cables through it", "power.failover_over.if": "{value} when {part} fails",
 		"power.single_source.out": "{part} gives no power, the other {n} cables all through it", "power.single_source.out_one": "{part} gives no power, the other cable through it",
 		"power.on_battery.left": "{value} left", "power.battery_low.charge": "{value} charged", "power.battery_low.depleted": "depleted",
+		"limit":                 "{value} (limit {limit})",
+		"spare.low.n":           "{n} left, minimum {limit}",
+		"secret.old.n":          "changed {n} days ago",
+		"server.disk.backup":    "no room for the next backup",
+		"system.unreachable":    "connection failed",
+		"system.timeout":        "timed out",
+		"system.auth":           "sign-in refused",
+		"system.permission":     "no permission",
+		"system.certificate":    "certificate not trusted",
+		"system.protocol":       "invalid response",
+		"system.not_configured": "not configured",
+		"system.unsupported":    "version not supported",
+		"system.internal":       "internal error",
+		"system.stopped":        "stopped",
+		"system.refused":        "nothing stored",
+		"system.failed":         "failed",
+		"system.address":        "address cannot be used",
+		"system.tls":            "TLS connection failed",
+		"system.no_tls":         "no TLS on the mail server",
+		"system.redirect":       "redirected to another address",
+		"system.status":         "rejected by the server",
+		"system.recipient":      "recipient refused",
+		"system.secret":         "stored secret not readable",
+		"system.secret_store":   "secret store not readable",
 	},
 	"ko": {
 		"drive.smart": "SMART 자체 검사 실패", "drive.pending": "읽을 수 없는 섹터 {n}개", "drive.wear": "수명 사용률 {value}",
@@ -73,6 +125,30 @@ var detailWords = map[string]map[string]string{
 		"power.single_source.n": "전원 케이블 {n}개 모두 이곳을 거침", "power.failover_over.if": "{part} 장애 시 {value}",
 		"power.single_source.out": "{part} 이상, 남은 전원 케이블 {n}개가 이곳을 거침",
 		"power.on_battery.left":   "{value} 남음", "power.battery_low.charge": "충전량 {value}", "power.battery_low.depleted": "방전됨",
+		"limit":                 "{value} (한도 {limit})",
+		"spare.low.n":           "{n}개 남음, 최소 {limit}개",
+		"secret.old.n":          "{n}일 전 변경",
+		"server.disk.backup":    "다음 백업을 저장할 공간 없음",
+		"system.unreachable":    "연결 실패",
+		"system.timeout":        "응답 시간 초과",
+		"system.auth":           "인증 거부",
+		"system.permission":     "권한 없음",
+		"system.certificate":    "인증서 신뢰 안 됨",
+		"system.protocol":       "올바르지 않은 응답",
+		"system.not_configured": "설정 누락",
+		"system.unsupported":    "지원하지 않는 버전",
+		"system.internal":       "내부 오류",
+		"system.stopped":        "중지됨",
+		"system.refused":        "저장된 내용 없음",
+		"system.failed":         "실패",
+		"system.address":        "사용할 수 없는 주소",
+		"system.tls":            "TLS 연결 실패",
+		"system.no_tls":         "메일 서버가 TLS를 지원하지 않음",
+		"system.redirect":       "다른 주소로 리디렉션됨",
+		"system.status":         "서버가 요청을 거부함",
+		"system.recipient":      "받는 주소 거부",
+		"system.secret":         "저장된 비밀을 읽을 수 없음",
+		"system.secret_store":   "비밀 저장소 연결 안 됨",
 	},
 }
 
@@ -107,12 +183,20 @@ var phrases = map[string]map[string]string{
 		"over": "Resolved", "devices": "{n} devices", "devices_one": "1 device", "racks": "{n} racks", "racks_one": "1 rack",
 		"rooms": "{n} rooms", "more": "and {n} more", "since": "since {at}", "lasted": "{from} to {to}",
 		"open": "Open dcimsum", "rest": "{n} more issues are in dcimsum.", "rest_one": "1 more issue is in dcimsum.",
-		"test": "Test alert", "test.body": "Alerts from {name} will arrive here.",
+		"test": "Test alert", "test.body": "Alerts from {name} will arrive here, and look like this:",
+		"critical": "{n} critical", "again": "Still there", "again_n": "{n} issues still there", "again_n_one": "1 issue still there",
+		"acked": "Acknowledged", "acked.by": "Acknowledged by {who}", "acked_n": "{n} issues acknowledged", "acked_n_one": "1 issue acknowledged", "ack": "Acknowledge",
+		"silent": "No response ({ways})", "unread": "Collection failed ({ways})", "passed": "nobody acknowledged it in {name}",
+		"alive": "dcimsum is working", "alive.body": "Open issues: {critical} critical, {warning} warnings.",
 	},
 	"ko": {
 		"opened": "새 문제 {n}건", "ended": "해결된 문제 {n}건", "over": "해결됨", "devices": "장비 {n}대", "racks": "랙 {n}개",
 		"rooms": "서버룸 {n}곳", "more": "외 {n}대", "since": "{at}부터", "lasted": "{from}부터 {to}까지", "open": "dcimsum 열기",
-		"rest": "나머지 {n}건은 dcimsum에서 확인하세요.", "test": "테스트 알림", "test.body": "{name}의 알림이 이 채널로 전송됩니다.",
+		"rest": "나머지 {n}건은 dcimsum에서 확인하세요.", "test": "테스트 알림", "test.body": "{name}의 알림이 이 채널로 다음과 같이 전송됩니다.",
+		"critical": "심각 {n}건", "again": "아직 해결 안 됨", "again_n": "아직 해결 안 된 문제 {n}건",
+		"acked": "확인됨", "acked.by": "{who} 확인", "acked_n": "확인된 문제 {n}건", "ack": "확인",
+		"silent": "응답 없음({ways})", "unread": "수집 실패({ways})", "passed": "{name} 채널에서 확인한 사람 없음",
+		"alive": "dcimsum 작동 중", "alive.body": "열린 문제: 심각 {critical}건, 주의 {warning}건.",
 	},
 }
 
@@ -152,15 +236,21 @@ func faultName(lang, code string) string {
 	return strings.ReplaceAll(code, "_", " ")
 }
 
+// systemKinds are the kinds of fault of another system, whose detail is the class of what failed.
+var systemKinds = []string{health.ClusterUnreachable, health.NetBoxFailed, health.SecretStoreError, health.AlertFailed}
+
 // faultDetail is how bad a fault is, in words: the page's faultDetail.
 func faultDetail(lang string, i *model.Issue) string {
-	value, n := "", 0.0
+	value, limit, n := "", "", 0.0
 	if i.Value != nil {
 		n = *i.Value
 		value = withUnit(lang, n, i.Unit)
 	}
+	if i.Limit != nil {
+		limit = withUnit(lang, *i.Limit, i.Unit)
+	}
 	of := func(key string, pairs ...any) string {
-		return fill(pick(detailWords, lang, key, int64(n)), append(pairs, "n", number(n, 2), "value", value)...)
+		return fill(pick(detailWords, lang, key, int64(n)), append(pairs, "n", number(n, 2), "value", value, "limit", limit)...)
 	}
 	known := func(key string) string {
 		if v := of(key); v != "" {
@@ -232,8 +322,30 @@ func faultDetail(lang string, i *model.Issue) string {
 			out = append(out, of("power.battery_low.charge"))
 		}
 		return strings.Join(out, ", ")
+	case health.SpareLow:
+		return of("spare.low.n")
+	case health.SecretOld:
+		return of("secret.old.n")
+	case health.DataDisk:
+		out := []string{value}
+		if limit != "" {
+			out[0] = of("limit")
+		}
+		if i.Detail == "backup" {
+			out = append(out, of("server.disk.backup"))
+		}
+		return strings.Join(out, ", ")
 	}
-	if value != "" {
+	if slices.Contains(systemKinds, i.Code) {
+		if v := of("system." + i.Detail); v != "" {
+			return v
+		}
+		return i.Detail
+	}
+	switch {
+	case value != "" && limit != "":
+		return of("limit")
+	case value != "":
 		return value
 	}
 	return i.Detail
@@ -267,6 +379,8 @@ func withUnit(lang string, n float64, unit string) string {
 		return number(n, 1) + " °C"
 	case "watts":
 		return number(n, 1) + " W"
+	case "kg":
+		return number(n, 1) + " kg"
 	case "rpm":
 		return number(n, 0) + " RPM"
 	case "volts":

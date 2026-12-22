@@ -1,5 +1,12 @@
 package model
 
+import (
+	"database/sql/driver"
+	"encoding/json"
+	"errors"
+	"time"
+)
+
 // AlertKinds are the ways a channel can send.
 var AlertKinds = []string{"webhook", "slack", "teams", "email"}
 
@@ -25,7 +32,24 @@ type AlertChannelFields struct {
 	// RoomIDs are in a table of their own, so that a room a channel names cannot be deleted from
 	// under it: with its only room gone the channel would tell of every room.
 	RoomIDs []int64 `db:"-" json:"room_ids,omitempty" maxItems:"500" nullable:"false" doc:"Only faults in these rooms; none is everywhere."`
-	Codes   Tags    `db:"codes" json:"codes,omitempty" maxItems:"100" nullable:"false" doc:"Only these kinds of fault; none is every kind."`
+	Codes   Tags    `db:"codes" json:"codes,omitempty" maxItems:"100" nullable:"false" doc:"Only these kinds of fault, beside those of groups; none in both is every kind."`
+	Groups  Tags    `db:"code_groups" json:"groups,omitempty" maxItems:"20" nullable:"false" enum:"access,hardware,power,capacity,software,warranty,dcimsum" doc:"Only the kinds of fault of these groups, those that join a group later among them."`
+	// Only and Except are by what the fault is of. All of Only has to hold, and none of Except.
+	Only   AlertDevices `db:"match_only" json:"only,omitempty" doc:"Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."`
+	Except AlertExcept  `db:"match_except" json:"except,omitempty" doc:"Leave out the faults that one of these holds for."`
+	Hours  AlertHours   `db:"hours" json:"hours,omitempty" doc:"When it tells; with no days, always. What it does not tell then it tells when its time comes, if it is still wrong."`
+
+	RepeatHours int64 `db:"repeat_hours" json:"repeat_hours,omitempty" minimum:"0" maximum:"168" doc:"Tell again of a fault that is still there and that nobody has said they know of after so many hours; 0 is never. Faults of the group warranty and old secrets are told once."`
+	// PassTo is a channel by its id. It is no reference in the database: a copy of one puts in the channels one
+	// after the other, and this may be of a later one. DeleteAlertChannel empties it.
+	PassTo           *int64 `db:"pass_to" json:"pass_to,omitempty" minimum:"1" doc:"The channel, by its id, that is told of a fault that nobody has said they know of within pass_after_minutes, whatever that channel's own conditions are."`
+	PassAfterMinutes int64  `db:"pass_after_minutes" json:"pass_after_minutes,omitempty" minimum:"0" maximum:"1440"`
+	PassedOnly       bool   `db:"passed_only" json:"passed_only,omitempty" doc:"Tell of nothing but what other channels pass on."`
+	TellAcked        bool   `db:"tell_acked" json:"tell_acked,omitempty" doc:"Tell who said that they know of a fault it told of."`
+	AliveMinutes     int64  `db:"alive_minutes" json:"alive_minutes,omitempty" minimum:"0" maximum:"1440" doc:"Send a sign that dcimsum works every so many minutes, for a receiver that raises an alarm when none comes; 1440 is every day at 09:00. 0 sends none."`
+
+	TitleTemplate string `db:"title_template" json:"title_template,omitempty" maxLength:"200" doc:"How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one."`
+	LineTemplate  string `db:"line_template" json:"line_template,omitempty" maxLength:"500" doc:"How the line of one fault reads, with {level}, {device}, {what}, {part}, {value}, {limit}, {room}, {rack}, {since} and {url} put in; empty for the usual one."`
 
 	MailHost     string `db:"mail_host" json:"mail_host,omitempty" maxLength:"255" doc:"The mail server, for email."`
 	MailPort     int64  `db:"mail_port" json:"mail_port,omitempty" minimum:"0" maximum:"65535" doc:"The mail server's port; 0 is the usual one of mail_security."`
@@ -35,12 +59,118 @@ type AlertChannelFields struct {
 	MailTo       Tags   `db:"mail_to" json:"mail_to,omitempty" maxItems:"50" nullable:"false"`
 }
 
+// AlertDevices are what faults are of, by where and what they are.
+type AlertDevices struct {
+	RackIDs []int64  `json:"rack_ids,omitempty" maxItems:"500" nullable:"false"`
+	RoleIDs []int64  `json:"role_ids,omitempty" maxItems:"100" nullable:"false"`
+	Tags    []string `json:"tags,omitempty" maxItems:"100" nullable:"false" doc:"One of these tags; for a fault of a rack, of the rack."`
+	Kinds   []string `json:"kinds,omitempty" maxItems:"20" nullable:"false" enum:"server,switch,storage,pdu,ups,cooling,patch_panel,other"`
+	Names   []string `json:"names,omitempty" maxItems:"100" nullable:"false" doc:"The device's name, or the rack's for a fault of a rack; * stands for any text, as in gpu*."`
+}
+
+// AlertExcept are what a channel leaves out.
+type AlertExcept struct {
+	AlertDevices
+	RoomIDs []int64  `json:"room_ids,omitempty" maxItems:"500" nullable:"false"`
+	Groups  []string `json:"groups,omitempty" maxItems:"20" nullable:"false" enum:"access,hardware,power,capacity,software,warranty,dcimsum"`
+	Codes   []string `json:"codes,omitempty" maxItems:"100" nullable:"false"`
+}
+
+// AlertHours is when a channel tells: on some days of the week, from one time of the day to another, in the time
+// zone of the installation. To before From goes past midnight, and is of the day that it begins on.
+type AlertHours struct {
+	Days    []int64 `json:"days,omitempty" maxItems:"7" minimum:"1" maximum:"7" nullable:"false" doc:"The days of the week, 1 for Monday to 7 for Sunday; none is always."`
+	From    string  `json:"from,omitempty" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"As 09:00."`
+	To      string  `json:"to,omitempty" pattern:"^([01][0-9]|2[0-3]):[0-5][0-9]$" doc:"As 18:00; the same as from is the whole day."`
+	Outside string  `json:"outside,omitempty" enum:"none,critical" doc:"What it tells at other times: nothing, or what is critical."`
+}
+
+// toJSON and fromJSON keep a value in a column as JSON.
+func toJSON(v any) (driver.Value, error) {
+	b, err := json.Marshal(v)
+	return string(b), err
+}
+
+func fromJSON(src, into any) error {
+	switch v := src.(type) {
+	case string:
+		return json.Unmarshal([]byte(v), into)
+	case []byte:
+		return json.Unmarshal(v, into)
+	}
+	return errors.New("a condition is not text")
+}
+
+// Value and Scan store them as JSON.
+func (a AlertDevices) Value() (driver.Value, error) { return toJSON(a) }
+func (a *AlertDevices) Scan(src any) error          { return fromJSON(src, a) }
+func (a AlertExcept) Value() (driver.Value, error)  { return toJSON(a) }
+func (a *AlertExcept) Scan(src any) error           { return fromJSON(src, a) }
+func (a AlertHours) Value() (driver.Value, error)   { return toJSON(a) }
+func (a *AlertHours) Scan(src any) error            { return fromJSON(src, a) }
+
+// On is whether at falls into the hours, in the zone of at; with no days it always does.
+func (a AlertHours) On(at time.Time) bool {
+	if len(a.Days) == 0 {
+		return true
+	}
+	from, err1 := time.Parse("15:04", a.From)
+	to, err2 := time.Parse("15:04", a.To)
+	if err1 != nil || err2 != nil {
+		return true
+	}
+	of := func(t time.Time) int { return t.Hour()*60 + t.Minute() }
+	begin, end, now := of(from), of(to), of(at)
+	day := func(t time.Time) bool {
+		d := int64(t.Weekday())
+		if d == 0 {
+			d = 7
+		}
+		for _, v := range a.Days {
+			if v == d {
+				return true
+			}
+		}
+		return false
+	}
+	if begin < end {
+		return day(at) && now >= begin && now < end
+	}
+	// Past midnight, or the whole day when both are the same.
+	return day(at) && now >= begin || day(at.AddDate(0, 0, -1)) && now < end
+}
+
+// First is the first time from one time to another at which it tells of something, critical or not, and false when
+// there is none.
+func (a AlertHours) First(from, to time.Time, critical bool) (time.Time, bool) {
+	if a.On(from) || critical && a.Outside == "critical" {
+		return from, true
+	}
+	begin, err := time.Parse("15:04", a.From)
+	if err != nil {
+		return from, true
+	}
+	for n := range 9 {
+		at := time.Date(from.Year(), from.Month(), from.Day()+n, begin.Hour(), begin.Minute(), 0, 0, from.Location())
+		if at.After(from) && at.Before(to) && a.On(at) {
+			return at, true
+		}
+	}
+	return time.Time{}, false
+}
+
 // AlertChannelInput is a channel as it is sent in. The address and the secret go in and never
 // come back out of the API: whoever has the address of a Slack webhook can write to the channel.
 type AlertChannelInput struct {
 	AlertChannelFields
 	Address *string `db:"-" json:"address,omitempty" maxLength:"4096" writeOnly:"true" doc:"The webhook's address, for webhook, slack and teams. Left out of a change, the stored one stays."`
 	Secret  *string `db:"-" json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"The secret a webhook's messages are signed with, or the password for the mail server. Left out of a change, the stored one stays; empty takes it away."`
+}
+
+// AlertTryInput is a channel that is tried or looked at before it is saved.
+type AlertTryInput struct {
+	AlertChannelInput
+	ID int64 `db:"-" json:"id,omitempty" minimum:"0" doc:"The stored channel whose address and secret are used where none are given; 0 for a new one. A password is used for its own server and user alone."`
 }
 
 // AlertChannel is a stored channel, without its address and secret.
@@ -55,6 +185,7 @@ type AlertChannel struct {
 	LastSentAt *Millis `db:"-" json:"last_sent_at"`
 	LastError  string  `db:"-" json:"last_error" doc:"Why the last message did not arrive; empty when it did."`
 	LastDetail string  `db:"-" json:"last_detail"`
+	FailedAt   *Millis `db:"failed_at" json:"failing_since" doc:"Since when its messages do not arrive; null when they do."`
 	Waiting    int64   `db:"-" json:"waiting" doc:"Messages that are still to be sent."`
 }
 
@@ -64,7 +195,7 @@ type AlertSend struct {
 	ChannelID   int64  `db:"channel_id" json:"channel_id"`
 	ChannelName string `db:"-" json:"channel_name"`
 	ChannelKind string `db:"-" json:"channel_kind"`
-	Kind        string `db:"kind" json:"kind" enum:"issues,test"`
+	Kind        string `db:"kind" json:"kind" enum:"issues,test,alive" doc:"alive is a sign that dcimsum works."`
 	// Key is the same for every try at one message, so that a receiver can tell a message it
 	// already has from a new one.
 	Key   string `db:"key" json:"key"`
@@ -87,16 +218,34 @@ type AlertSend struct {
 	CreatedAt Millis `db:"created_at" json:"created_at"`
 }
 
-// QuietTimeInput is a time in which nothing is told of a device, a rack, a room or, with none of
+// QuietTimeInput is a time in which nothing is told of a device, a rack, a room, several of them or, with none of
 // them named, of anything.
 type QuietTimeInput struct {
 	RoomID   *int64 `db:"room_id" json:"room_id,omitempty" minimum:"1"`
 	RackID   *int64 `db:"rack_id" json:"rack_id,omitempty" minimum:"1"`
-	DeviceID *int64 `db:"device_id" json:"device_id,omitempty" minimum:"1" doc:"At most one of room_id, rack_id and device_id; none is everything."`
-	StartsAt Millis `db:"starts_at" json:"starts_at,omitempty" doc:"Now when left out."`
-	EndsAt   Millis `db:"ends_at" json:"ends_at"`
-	Reason   string `db:"reason" json:"reason,omitempty" maxLength:"500"`
+	DeviceID *int64 `db:"device_id" json:"device_id,omitempty" minimum:"1" doc:"At most one of room_id, rack_id and device_id. With none of them and nothing in the lists, it is for everything."`
+	// The lists are in a table of their own, and Many says that there are any: with everything they name deleted, it
+	// covers nothing, and not everything.
+	RoomIDs   []int64  `db:"-" json:"room_ids,omitempty" maxItems:"200" nullable:"false" doc:"Several rooms, racks and devices, in place of the one."`
+	RackIDs   []int64  `db:"-" json:"rack_ids,omitempty" maxItems:"500" nullable:"false"`
+	DeviceIDs []int64  `db:"-" json:"device_ids,omitempty" maxItems:"1000" nullable:"false"`
+	StartsAt  Millis   `db:"starts_at" json:"starts_at,omitempty" doc:"Now when left out."`
+	EndsAt    Millis   `db:"ends_at" json:"ends_at"`
+	Weekdays  Weekdays `db:"weekdays" json:"weekdays,omitempty" maxItems:"7" minimum:"1" maximum:"7" nullable:"false" doc:"It comes again every week on these days, 1 for Monday to 7 for Sunday, at the time of day it starts now: the times are then those of the one that is on or comes next. None is once."`
+	Reason    string   `db:"reason" json:"reason,omitempty" maxLength:"500"`
 }
+
+// Weekdays are days of the week, 1 for Monday to 7 for Sunday.
+type Weekdays []int64
+
+// Value and Scan keep them as JSON.
+func (d Weekdays) Value() (driver.Value, error) {
+	if d == nil {
+		return "[]", nil
+	}
+	return toJSON([]int64(d))
+}
+func (d *Weekdays) Scan(src any) error { return fromJSON(src, (*[]int64)(d)) }
 
 // Calendar is the address at which a user's calendar program reads the maintenance windows, without the
 // address itself.
@@ -110,15 +259,26 @@ type QuietTime struct {
 	Meta
 	QuietTimeInput
 	By    string `db:"created_by" json:"created_by"`
-	Scope string `db:"-" json:"scope" enum:"all,room,rack,device"`
-	// Name is the device's, rack's or room's; empty for everything. Place is where a rack or a
-	// device is.
+	Many  bool   `db:"many" json:"-"`
+	Scope string `db:"-" json:"scope" enum:"all,room,rack,device,many" doc:"many is for the rooms, racks and devices in the lists."`
+	// Name is the device's, rack's or room's, or those of the lists; empty for everything. Place is where a rack or
+	// a device is.
 	Name  string `db:"-" json:"name"`
 	Place string `db:"-" json:"place"`
-	State string `db:"-" json:"state" enum:"coming,now,over"`
+	// Targets are what one for several is for, by name.
+	Targets []QuietTarget `db:"-" json:"targets,omitempty" nullable:"false"`
+	State   string        `db:"-" json:"state" enum:"coming,now,over"`
 	// WorkOrders are those that are to be done in it. When it is ended before it starts, or deleted,
 	// they keep its time as their own.
 	WorkOrders []WorkRef `db:"-" json:"work_orders" nullable:"false" doc:"The work orders still to be done in it. When it is ended before it starts, or deleted, they keep its time as their own."`
+}
+
+// QuietTarget is one of several things a quiet time is for.
+type QuietTarget struct {
+	Scope string `json:"scope" enum:"room,rack,device"`
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Place string `json:"place"`
 }
 
 // WorkRef is a work order by its id and title.

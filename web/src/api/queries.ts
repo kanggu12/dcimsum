@@ -90,12 +90,14 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders"],
+  device: ["devices", "device", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders"],
   // A label says the names and places of what it is stuck on.
   rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks"],
   // The spare parts are listed under the rooms that keep them, and the panels and the racks' budgets
   // on the power page are named with their room.
-  room: ["rooms", "room", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels"],
+  room: ["rooms", "room", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels"],
+  // An issue of no device: of a rack, of a room or of the installation.
+  issue: ["issues", "overview", "racks", "rack"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],
@@ -123,10 +125,10 @@ export const affects: Record<string, string[]> = {
   // Who may turn devices on and off is a setting, and what the page offers follows it.
   settings: ["settings", "info", "backups", "me", "warranties"],
   backup: ["backups", "storage"],
-  alert_channel: ["alert-channels", "secret-stores"],
+  alert_channel: ["alert-channels", "overview", "secret-stores"],
   identity_provider: ["identity-providers", "users", "secret-stores"],
   // A message that went out, or did not, changes how its channel is doing.
-  alert_send: ["alert-sends", "alert-send", "alert-channels"],
+  alert_send: ["alert-sends", "alert-send", "alert-channels", "overview"],
   quiet_time: ["quiet-times", "issues", "work-orders", "work-order"],
   // A work order's steps name devices, racks and cables, whose changes those steps show.
   work_order: ["work-orders", "work-order", "calendar", "quiet-times"],

@@ -276,6 +276,9 @@ func (s *Server) workEvents(ctx context.Context, w string, here, origin string) 
 	return out, nil
 }
 
+// weeksAhead is how far ahead the windows that come every week are in the calendar.
+const weeksAhead = 8 * 7 * 24 * time.Hour
+
 // calendarOf is the calendar as a user reads it.
 func (s *Server) calendarOf(ctx context.Context, u *model.User) (*ical.Calendar, error) {
 	q := s.store.Read()
@@ -292,6 +295,10 @@ func (s *Server) calendarOf(ctx context.Context, u *model.User) (*ical.Calendar,
 		w = calendarWords["en"]
 	}
 	say := func(form, name string) string { return strings.ReplaceAll(form, "%s", name) }
+	zone, err := time.LoadLocation(s.settings.String("install.timezone"))
+	if err != nil {
+		zone = time.UTC
+	}
 	c := &ical.Calendar{Name: say(w.calendar, s.settings.String("install.name")), Every: calendarEvery}
 	origin := s.origin(ctx)
 	for _, v := range list {
@@ -304,6 +311,8 @@ func (s *Server) calendarOf(ctx context.Context, u *model.User) (*ical.Calendar,
 		}
 		what, page := w.all, "/issues"
 		switch {
+		case v.Scope == "many":
+			what = v.Name
 		case v.RoomID != nil:
 			what, page = say(w.room, v.Name), "/plan/"+strconv.FormatInt(*v.RoomID, 10)
 		case v.RackID != nil:
@@ -318,6 +327,14 @@ func (s *Server) calendarOf(ctx context.Context, u *model.User) (*ical.Calendar,
 			e.URL = at.String()
 		}
 		c.Events = append(c.Events, e)
+		// The next weeks of one that comes every week, each an event of its own: a rule would be an hour off after the
+		// clocks change, as the times of the calendar are UTC's.
+		for _, at := range store.QuietAhead(&v, zone, model.Now()+model.Millis(weeksAhead.Milliseconds())) {
+			again := e
+			again.UID = "maintenance-" + strconv.FormatInt(int64(at[0]), 10) + "-" + e.UID
+			again.Start, again.End = at[0].Time(), at[1].Time()
+			c.Events = append(c.Events, again)
+		}
 	}
 	work, err := s.workEvents(ctx, w.work, here, origin)
 	if err != nil {

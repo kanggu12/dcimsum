@@ -17,11 +17,52 @@ read is in [Reading your machines](collection.md), and people who sign in with a
 
 ## Alerts
 
-An admin adds channels on the Alerts page: a webhook, Slack, Microsoft Teams or mail. Each channel has its own level,
-kinds of issue and server rooms, and tells of an issue once it has lasted as long as the channel says. Devices that
-fail together, as when a rack loses its power, come as one message. A message that does not get through is sent again
-with growing gaps for a day, also after a restart of the server. A maintenance window, `dcimsum quiet` on the
-command line, stops the alerts of a device, a rack, a room or everything while someone works on it.
+An admin adds channels on the Alerts page: a webhook, Slack, Microsoft Teams or mail. Operators read what each channel
+tells of and what was sent, without its address. While a channel is set up, its sheet shows which issues of the last
+seven days it would have told of, by how many messages, and how a message of it reads, and "Send test" tries it before
+it is saved.
+
+### What a channel tells of
+
+| Line | What it takes |
+|:--|:--|
+| What | every kind of issue, only some, all but some, or only what other channels pass on; warnings and critical ones, or critical ones alone. The kinds are in [groups](#kinds-of-issue), and a group takes in the kinds that join it later. |
+| Where | server room, rack, role, tag, type of device and name (`gpu*`), each as "is" or "is not". All of them have to hold. Of the rack itself a name and a tag are the rack's. An issue of no device has no role and no type. |
+| When | always, or on some days of the week from one time to another, in the time zone of the installation; at other times nothing, or critical ones alone. What is held back is told when the time comes, if it is still wrong. |
+| Once it lasts | as soon as it starts, or after so many minutes, for what comes and goes. |
+
+Devices that fail together, as when a rack loses its power, come as one message, and a device that answers neither over
+SSH nor by its BMC is one line of it.
+
+A channel made before 0.6.0 tells of what it did before: the kinds of issue that are new since are left out of one that
+told of every kind, and "What" shows them.
+
+### How it tells
+
+- **Repeat**: an issue that is still there is told again after so many hours, until someone acknowledges it. Warranties,
+  due dates and old credentials are told once.
+- **Escalate**: an issue that nobody has acknowledged after so many minutes goes on to another channel, whatever that
+  channel's own conditions are. A channel can be set to get nothing but that.
+- **Acknowledge** in a message opens the issues that it told of, with the question who knows of them. Opening it changes
+  nothing, so a messenger that looks at links acknowledges nothing, and it takes a sign-in as an operator. Who did it can
+  be told as well, and stops the repeats. The links begin with `--public-url`, or without one with the address at which
+  dcimsum was open when a channel was last saved.
+- **Heartbeat**: a sign that dcimsum works, every so many minutes or once a day at 09:00, for a service that raises an
+  alarm when none comes. It comes in maintenance windows and outside of the channel's hours too.
+- **Wording**: a title and a line of an issue of one's own, with parts such as `{device}`, `{what}`, `{value}` and
+  `{url}` put in. Without them, the first line says what is wrong, where and how serious it is.
+
+A message that a receiver does not take for now is sent again with growing gaps for a day, also after a restart of the
+server; one that it refuses, as with 404, is given up. What a message that was given up told of counts as not told: the
+channel is tried once an hour, and gets what is wrong then in one message. It gets it at once when the channel is changed
+or a test arrives. A channel that does not work is under "Needs a look" on the overview, and an issue that the other
+channels are told of.
+
+### Maintenance windows
+
+A maintenance window, `dcimsum quiet` on the command line, stops the alerts of devices, racks, rooms or everything while
+someone works on them. It can come again every week. When it is over, what began in it and is still wrong is told, and
+the end of what was told before it; what was told before and is as it was is not told again.
 
 Maintenance windows, and the work orders that have a time and are not canceled, also show in a calendar program.
 Everyone makes an address of their own, in the sheet that "Maintenance window" opens on the Issues page or with
@@ -32,10 +73,18 @@ the password changes, and with the account. The program has to reach the server:
 reads nothing from a server inside a network. The address begins with `--public-url`, or without one with the address
 that the page was opened at. The key is left out of dcimsum's own log; a proxy in front of it has a log of its own.
 
-- Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages.
-- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received".
-- Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them.
-- Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`.
+### Where it sends
+
+- Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages. The strip beside an
+  issue is red for critical, yellow for a warning and green for what is resolved.
+- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received". The message
+  is an Adaptive Card of version 1.2 in the colour of the worst of it.
+- Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them. A mail has the message as text
+  and as HTML, and one about issues that were told of before answers that mail.
+- Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`. `event` is `issues`, `test`, or
+  `alive` for a heartbeat. `opened` are new issues, `again` those told of before that are still there, `acked` those
+  someone has acknowledged since, and `ended` those that are over; each has its `code`, `group`, `level`, `value`,
+  `limit` and `url`.
 
 Addresses on private networks are allowed. Loopback addresses, which are services on the server's own machine, are
 refused unless it was started with `--allow-this-host`, since a service that listens there trusts whoever reaches
@@ -55,6 +104,36 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
     want = "sha256=" + hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
     return hmac.compare_digest(want, headers["X-Dcimsum-Signature"])
 ```
+
+### From a terminal
+
+```sh
+dcimsum alerts list
+dcimsum alerts show "Night shift" > night.json      # all that is set, without the address and the secret
+dcimsum alerts try night.json                       # a test message, before anything is stored
+dcimsum alerts save night.json --address-file url   # adds the channel, or changes the one of its name
+dcimsum alerts preview "Night shift" --days 30      # what it would have told
+dcimsum quiet add --rack A01 --rack A02 --from 02:00 --for 1h --weekly tue,thu --reason "reboots"
+```
+
+### Kinds of issue
+
+| Group | Kinds |
+|:--|:--|
+| access | `ssh`, `bmc`, `snmp` (a device does not answer or refuses), `power_off`, `link`, `ib_port` |
+| hardware | `drive`, `array`, `raid_controller`, `psu`, `gpu_lost`, `gpu_ecc`, `gpu_link`, `sensor`, `bmc_health` |
+| power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `inlet`, `gpu_temp` |
+| capacity | `filesystem`, `memory`, `rack.weight_over`, `spare.low` |
+| software | `cluster_node`, `cluster_alert`, `service`, `certificate`, `clock` |
+| warranty | `life.warranty_ending`, `life.end_of_support`, `check.overdue` |
+| dcimsum | `backup.failed`, `server.disk` (the disk with the data folder is filling, or has no room for the next backup), `server.lost` (one of several servers is gone without a word), `alert.failed`, `cluster.unreachable`, `netbox.failed`, `secret_store.error`, `secret.old` (a credential older than the setting `health.secret_days`) |
+
+A device that does not answer once is a warning, and critical when it does not answer twice in a row over SSH. A reading
+is an issue from its limit on, and over only when it is some way back under it: by the settings
+`health.recover_percent` and `health.recover_c`, 2 percentage points and 2 °C unless they are changed, an inlet of 32 °C
+is an issue until it is at 30 °C. The limits are settings of the installation. A room or a device can have limits of its
+own, on the Settings page, in the menu of the device, or with `dcimsum limits set --device db01
+memory_warning_percent=99`; 0 turns one off.
 
 ## Secret stores
 

@@ -41,7 +41,7 @@ export const more: Item[] = [
   { to: "/consoles", key: "nav.consoles", needs: "can_console" },
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
-  { to: "/alerts", key: "nav.alerts", role: "admin" },
+  { to: "/alerts", key: "nav.alerts", role: "operator" },
   { to: "/users", key: "nav.users", role: "admin" },
   { to: "/settings", key: "nav.settings", role: "admin" },
 ];

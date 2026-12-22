@@ -7,13 +7,15 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
-import { covers, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf, type Place } from "../lib/quiet";
+import { daysText } from "../lib/days";
+import { covers, dayOf, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf, type Place } from "../lib/quiet";
 import { ErrorNote, useProblemText } from "./Bits";
 import { DevicePicker } from "./DevicePicker";
 import { EditSheet, FormSection, useSave } from "./EditSheet";
-import { Combo, Field, Segmented } from "./Fields";
+import { Field, Segmented } from "./Fields";
 import { Sheet, useToast } from "./Layer";
 import { QuietCalendar } from "./QuietCalendar";
+import { Days, Picked, Several } from "./Several";
 
 // useQuiet is the quiet times that run and that are to come: one list for every page, which is
 // asked for again when one of them starts or ends.
@@ -48,7 +50,7 @@ type Scope = "all" | "room" | "rack" | "device";
 // What the sheet is opened for: one thing, or nothing in particular.
 export type QuietFor = { scope: "room" | "rack" | "device"; id: number; name: string; place: Place };
 
-type Form = { scope: Scope; room: number; rack: number; device: number | null; deviceName: string; later: boolean; start: string; length: string; end: string; reason: string };
+type Form = { scope: Scope; rooms: number[]; racks: number[]; devices: { id: number; name: string }[]; later: boolean; start: string; length: string; end: string; weekly: boolean; days: number[]; reason: string };
 
 export function QuietSheet({ about, operator, onClose }: { about?: QuietFor; operator: boolean; onClose: () => void }) {
   const { t } = useT();
@@ -93,13 +95,18 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
     <ul className="flex flex-col gap-4">
       {items.map((q) => {
         // On a thing's own page one that is wider says so; its own needs no name there.
-        const wider = about && about.scope !== q.scope;
+        const wider = about && about.scope !== q.scope && q.scope !== "many";
         const href = q.device_id ? `/devices/${q.device_id}` : q.rack_id ? `/racks/${q.rack_id}` : q.room_id ? `/plan/${q.room_id}` : undefined;
         return (
           <li key={q.id} className="flex items-start gap-4">
             <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {about ? (
+              {/* Every line of it is as high as the button beside it, so that their words are at one height. */}
+              <div className="flex flex-wrap items-center gap-x-2 leading-[26px] [&_.tag]:my-0.5">
+                {q.scope === "many" ? (
+                  <span className="min-w-0 truncate font-medium" title={q.targets?.map((x) => x.name).join(", ")}>
+                    {(q.targets?.length ?? 0) > 3 ? t("alerts.more", { list: q.targets!.slice(0, 3).map((x) => x.name).join(", "), n: q.targets!.length - 3 }) : q.name}
+                  </span>
+                ) : about ? (
                   wider && <span className="font-medium">{t(`quiet.via.${q.scope}`)}</span>
                 ) : href ? (
                   <Link to={href} className="min-w-0 truncate font-medium hover:underline">
@@ -109,7 +116,8 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
                   <span className="font-medium">{t("quiet.scope.all")}</span>
                 )}
                 {!about && q.place && <span className="text-ink-3">{q.place}</span>}
-                <span className={about && !wider ? "font-medium" : ""}>{t("quiet.span", spanOf(q.starts_at!, q.ends_at, tz))}</span>
+                <span className={about && !wider && q.scope !== "many" ? "font-medium" : ""}>{t("quiet.span", spanOf(q.starts_at!, q.ends_at, tz))}</span>
+                {!!q.weekdays?.length && <span className="tag">{t("quiet.every", { days: daysText(t, q.weekdays) })}</span>}
                 {q.state === "coming" && <span className="tag">{t("quiet.coming")}</span>}
               </div>
               <div className="text-ink-2">{[q.reason, q.created_by].filter(Boolean).join(", ")}</div>
@@ -144,7 +152,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   const qc = useQueryClient();
   const toast = useToast();
   const [start] = useState<Form>(() => ({
-    scope: about?.scope ?? "all", room: 0, rack: 0, device: null, deviceName: "", later: false, start: "", length: "120", end: "", reason: "",
+    scope: about?.scope ?? "all", rooms: [], racks: [], devices: [], later: false, start: "", length: "120", end: "", weekly: false, days: [], reason: "",
   }));
   const [f, setF] = useState(start);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
@@ -156,14 +164,16 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   const from = f.later ? readTime(f.start, tz, now) : now;
   const till = !from ? null : f.length === "set" ? readTime(f.end, tz, from) : new Date(from.getTime() + Number(f.length) * 60_000);
   const order = !!from && !!till && till <= from;
-  const target = about?.id ?? (f.scope === "room" ? f.room : f.scope === "rack" ? f.rack : f.scope === "device" ? (f.device ?? 0) : 0);
-  const name = about?.name ?? (f.scope === "room" ? rooms.data?.items.find((r) => r.id === f.room)?.name : f.scope === "rack" ? racks.data?.items.find((r) => r.id === f.rack)?.name : f.scope === "device" ? f.deviceName : undefined) ?? t("quiet.scope.all");
+  const picked = about ? [about.id] : f.scope === "room" ? f.rooms : f.scope === "rack" ? f.racks : f.scope === "device" ? f.devices.map((d) => d.id) : [];
+  // Every week it is a day long at most: the next one would begin before it is over.
+  const long = f.weekly && !!from && !!till && till.getTime() - from.getTime() > 86_400_000;
   const state = useSave({
     run: () =>
       call(
         api.POST("/quiet-times", {
           body: {
-            ...(f.scope === "all" ? {} : { [`${f.scope}_id`]: target }),
+            ...(f.scope === "all" ? {} : { [`${f.scope}_ids`]: picked }),
+            ...(f.weekly ? { weekdays: f.days } : {}),
             // Left out, it starts by the server's clock and not by this machine's.
             ...(f.later ? { starts_at: from!.toISOString() } : {}),
             ends_at: till!.toISOString(),
@@ -172,7 +182,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
         }),
       ),
     done: (q) => {
-      toast(t("quiet.added", { name, at: shortTime(q.ends_at, tz) }));
+      toast(f.weekly ? t("quiet.added.weekly", { name: q.name || t("quiet.scope.all"), days: daysText(t, q.weekdays ?? []) }) : t("quiet.added", { name: q.name || t("quiet.scope.all"), at: shortTime(q.ends_at, tz) }));
       for (const k of ["quiet-times", "issues"]) qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
@@ -181,7 +191,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   // A time is found wrong once it is left, not while it is typed.
   const [left, setLeft] = useState({ start: false, end: false });
   const wrong = (text: string, at: Date | null, done: boolean) => (done && text.trim() && !at ? t("quiet.error.time", { example }) : undefined);
-  const endError = wrong(f.end, from ? till : now, left.end) ?? (f.length === "set" && order && left.end ? t("quiet.error.order") : undefined) ?? state.fe("ends_at");
+  const endError = wrong(f.end, from ? till : now, left.end) ?? (f.length === "set" && order && left.end ? t("quiet.error.order") : long ? t("quiet.error.long") : undefined) ?? state.fe("ends_at");
   const zone = t("quiet.zone", { zone: tz, example });
   return (
     <EditSheet
@@ -190,7 +200,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
       onClose={onClose}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
-      canSave={!!till && !order && (f.scope === "all" || target > 0)}
+      canSave={!!till && !order && !long && (f.scope === "all" || picked.length > 0) && (!f.weekly || f.days.length > 0)}
       saveLabel={t("action.add")}
     >
       <section className="mb-5 border-b border-line pb-5">{rows}</section>
@@ -201,13 +211,15 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
             <div className="label">{t("quiet.field.scope")}</div>
             <Segmented<Scope> label={t("quiet.field.scope")} value={f.scope} onChange={(v) => set({ scope: v })} options={(["all", "room", "rack", "device"] as const).map((v) => ({ value: v, label: t(`quiet.scope.${v}`) }))} />
             <div className={f.scope === "all" ? "hidden" : "mt-2"}>
-              {f.scope === "room" && (
-                <Combo label={t("quiet.scope.room")} value={f.room} onChange={(v) => set({ room: v })} placeholder={t("quiet.pick.room")} options={(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />
+              {f.scope === "room" && <Several label={t("quiet.scope.room")} value={f.rooms} onChange={(v) => set({ rooms: v })} options={(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />}
+              {f.scope === "rack" && <Several label={t("quiet.scope.rack")} value={f.racks} onChange={(v) => set({ racks: v })} options={(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name }))} />}
+              {f.scope === "device" && (
+                <div className="flex flex-col gap-2">
+                  {/* The field is for the next one, and what was picked stands under it. */}
+                  <DevicePicker value={null} name="" onChange={(id, n) => id && !f.devices.some((d) => d.id === id) && set({ devices: [...f.devices, { id, name: n }] })} placeholder={t("quiet.pick.device")} />
+                  <Picked list={f.devices.map((d) => ({ value: d.id, label: d.name }))} onRemove={(id) => set({ devices: f.devices.filter((d) => d.id !== id) })} />
+                </div>
               )}
-              {f.scope === "rack" && (
-                <Combo label={t("quiet.scope.rack")} value={f.rack} onChange={(v) => set({ rack: v })} placeholder={t("quiet.pick.rack")} options={(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name }))} />
-              )}
-              {f.scope === "device" && <DevicePicker value={f.device} name={f.deviceName} onChange={(id, n) => set({ device: id, deviceName: n })} placeholder={t("quiet.pick.device")} />}
             </div>
           </div>
         )}
@@ -215,7 +227,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <div className="label">{t("quiet.field.start")}</div>
           <Segmented label={t("quiet.field.start")} value={f.later ? "set" : "now"} onChange={(v) => set({ later: v === "set" })} options={[{ value: "now", label: t("quiet.start.now") }, { value: "set", label: t("quiet.set") }]} />
           {f.later && (
-            <Field label={<span className="sr-only">{t("quiet.field.start")}</span>} hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
+            <Field className="mt-1" label={<span className="sr-only">{t("quiet.field.start")}</span>} hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
               {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.start} onChange={(e) => set({ start: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, start: true }))} />}
             </Field>
           )}
@@ -224,11 +236,20 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <div className="label">{t("quiet.field.end")}</div>
           <Segmented<string> label={t("quiet.field.end")} value={f.length} onChange={(v) => set({ length: v })} options={[...lengths, "set"].map((v) => ({ value: v, label: t(v === "set" ? "quiet.set" : `quiet.${v}`) }))} />
           {f.length === "set" ? (
-            <Field label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? t("quiet.ends", { at: wallOf(till, tz) }) : zone} error={endError}>
+            <Field className="mt-1" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? t("quiet.ends", { at: wallOf(till, tz) }) : zone} error={endError}>
               {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.end} onChange={(e) => set({ end: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, end: true }))} />}
             </Field>
           ) : (
             <div className="hint">{till ? t("quiet.ends", { at: wallOf(till, tz) }) : ""}</div>
+          )}
+        </div>
+        <div className="col-span-2">
+          <div className="label">{t("quiet.field.weekly")}</div>
+          <Segmented label={t("quiet.field.weekly")} value={f.weekly ? "weekly" : "once"} onChange={(v) => set({ weekly: v === "weekly", days: f.days.length || !from ? f.days : [dayOf(from, tz)] })} options={(["once", "weekly"] as const).map((v) => ({ value: v, label: t(`quiet.${v}`) }))} />
+          {f.weekly && (
+            <div className="mt-2">
+              <Days label={t("alerts.when.days")} value={f.days} onChange={(days) => set({ days })} />
+            </div>
           )}
         </div>
         <Field label={t("quiet.field.reason")} optional className="col-span-2">

@@ -193,11 +193,11 @@ func TestFloorUnitIsOfItsRoom(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		opened, _, err := s.AlertsDue(ctx, s.Read(), c, model.Now())
+		news, err := s.AlertsDue(ctx, s.Read(), c, model.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(opened)
+		return len(news.Opened)
 	}
 	if n := told(); n != 1 {
 		t.Errorf("the channel of the room is told of %d faults, want the leak", n)

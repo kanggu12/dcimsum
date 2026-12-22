@@ -148,7 +148,7 @@ func TestLongSubject(t *testing.T) {
 	if err := s.Read().QueryRowContext(ctx, "SELECT count(*), count(DISTINCT subject) FROM issues WHERE code = ? AND closed_at IS NULL", health.Filesystem).Scan(&all, &open); err != nil || all != 3 || open != 3 {
 		t.Errorf("%d faults of %d file systems, %v", all, open, err)
 	}
-	if got := shortSubject("/data"); got != "/data" {
+	if got := health.Short("/data"); got != "/data" {
 		t.Errorf("a short one became %q", got)
 	}
 }

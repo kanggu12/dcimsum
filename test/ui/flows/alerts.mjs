@@ -54,6 +54,27 @@ export default async function (t) {
     await t.check("channels: the audit log has neither of them", audit.includes("Night shift") && !audit.includes("made-up-hook-path") && !audit.includes("signing-secret"));
   });
 
+  await t.step("conditions", async () => {
+    await page.locator("main tbody tr", { hasText: "Night shift" }).click();
+    const s = sheet(page);
+    await s.getByRole("button", { name: /^What:/ }).click();
+    await s.getByRole("radio", { name: "All but some" }).click();
+    const held = await s.getByRole("button", { name: "Save", exact: true }).isDisabled();
+    await s.getByRole("checkbox", { name: "Warranty and due dates" }).check();
+    await s.getByRole("button", { name: /^Where:/ }).click();
+    await s.getByRole("button", { name: "Add condition" }).click();
+    await s.getByRole("button", { name: /^Where: Server room/ }).last().click();
+    await page.getByRole("option", { name: "Name", exact: true }).click();
+    await s.getByPlaceholder("gpu*").fill("cn*");
+    await s.getByPlaceholder("gpu*").press("Enter");
+    const words = await s.getByRole("button", { name: /^(What|Where):/ }).allInnerTexts();
+    await s.getByText("Nothing would have been sent.").waitFor();
+    await s.getByRole("button", { name: "Save", exact: true }).click();
+    await s.waitFor({ state: "detached" });
+    const c = (await api.get("/alert-channels")).items[0];
+    await t.check("conditions: half of one is not saved, and what is saved is what the lines say", held && words.some((w) => w.includes("without Warranty and due dates")) && words.some((w) => w.includes("Name: cn*")) && c.except.groups[0] === "warranty" && c.only.names[0] === "cn*", JSON.stringify(words));
+  });
+
   await t.step("send a test", async () => {
     const row = page.locator("main tbody tr", { hasText: "Night shift" });
     await row.getByRole("button", { name: "Send test" }).click();
@@ -93,6 +114,20 @@ export default async function (t) {
     await t.check("log: a message sent again goes with a key of its own", got.length === 2 && got[1].headers["idempotency-key"] !== first.headers["idempotency-key"], `${got.length} alerts`);
   });
 
+  await t.step("the link in an alert", async () => {
+    const { key } = (await api.get("/alert-sends")).items.find((s) => s.kind === "issues");
+    const { page } = await t.open("olive", `/issues?told=${key}&ack=1`);
+    const ask = page.getByRole("alertdialog");
+    await ask.waitFor();
+    const before = (await api.get("/issues?acked=yes")).total;
+    await ask.locator("textarea").fill("On my way");
+    await ask.getByRole("button", { name: "Acknowledge" }).click();
+    await waitFor(async () => (await api.get("/issues?acked=yes")).total > 0, 8000);
+    const { items } = await api.get(`/issues?told=${key}`);
+    await t.check("link: opening it changes nothing, and one press says who knows of what the alert told of", before === 0 && items.length === 1 && items[0].acked_by === "olive" && items[0].ack_note === "On my way");
+    await api.post(`/issues/${items[0].id}/ack`, { acked: false });
+  });
+
   await t.step("quiet time of a device", async () => {
     const { page } = await t.open("olive", `/devices/${d.id}`);
     await page.getByRole("button", { name: "More", exact: true }).click();
@@ -120,8 +155,8 @@ export default async function (t) {
   await t.step("quiet time of a rack, set by its clock", async () => {
     const { page } = await t.open("olive", "/issues");
     await page.getByRole("button", { name: "Maintenance window" }).click();
-    await sheet(page).getByRole("radio", { name: "Rack" }).click();
-    await sheet(page).getByRole("button", { name: "Rack", exact: true }).last().click();
+    await sheet(page).getByRole("radio", { name: "Racks" }).click();
+    await sheet(page).getByRole("button", { name: "Racks", exact: true }).last().click();
     await page.getByRole("option", { name: /RK1/ }).click();
     await sheet(page).getByRole("radio", { name: "Set a time" }).first().click();
     const add = sheet(page).getByRole("button", { name: "Add", exact: true });
@@ -143,7 +178,10 @@ export default async function (t) {
     await t.check("viewer: sees the quiet times and can change none", (await sheet(page).getByRole("button", { name: /^(Add|Cancel|End now)$/ }).count()) === 0);
     const { page: p2 } = await t.open("olive", "/alerts");
     await p2.locator("main h1").first().waitFor();
-    await t.check("operator: the channels are not a page for them", (await p2.getByRole("button", { name: "Add channel" }).count()) === 0 && (await p2.getByText("Night shift").count()) === 0);
+    await p2.locator("main tbody tr", { hasText: "Night shift" }).click();
+    await sheet(p2).getByText("All issues").waitFor();
+    const read = await p2.locator("body").innerText();
+    await t.check("operator: reads what a channel tells of, not where it goes, and changes nothing", (await p2.getByRole("button", { name: /Add channel|Send test|^Save$/ }).count()) === 0 && !read.includes("127.0.0.1"));
   });
 
   await t.step("the maintenance windows in a calendar", async () => {

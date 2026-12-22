@@ -1,61 +1,86 @@
-// A channel's sheet: where it sends, and what it tells of. The address and the secret never come
-// back from the server: the form shows the hint of them it keeps, and sends new ones only when
-// they are typed.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+// A channel's sheet: where it sends, what it tells of and how, and beside that what it would have told of late and how
+// a message of it reads. The address and the secret never come back from the server: the form shows the hint of them it
+// keeps, and sends new ones only when they are typed.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Send, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
+import { useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field, PasswordField, Segmented, TagInput, Toggle } from "../../components/Fields";
-import { Confirm, useToast } from "../../components/Layer";
+import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
+import { SecretField } from "../../components/SecretField";
+import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { useT, type Locale } from "../../i18n";
-import { codes, faultName } from "../../lib/health";
-import { useTest } from "./Channels";
-import { afterText } from "./words";
+import { Fold, Line, What, When, Where } from "./Conditions";
+import { bodyOf, isWhole, kinds, shape, type Form, type Kind, type Security } from "./form";
+import { Preview } from "./Preview";
+import { afterText, aliveText, hoursText, repeatText, spanText, whatText, whereText, whyText, type Names } from "./words";
 
-const kinds = ["webhook", "slack", "teams", "email"] as const;
-type Kind = (typeof kinds)[number];
-type Security = "starttls" | "tls" | "none";
+// How long an issue lasts before it is told, for those that come and go; after how many hours it is told again; in how
+// many minutes someone has to acknowledge it; and how often a sign comes that dcimsum works.
+const waits = [0, 5, 10, 15, 30, 60, 120, 240];
+const repeats = [0, 1, 2, 4, 8, 12, 24, 72];
+const patience = [10, 15, 30, 60, 120, 240];
+const signs = [0, 1, 5, 15, 60, 1440];
+// One set through the API that is not in the list is shown as it is.
+const withOwn = (list: number[], own: number) => [...new Set([...list, own])].sort((a, b) => a - b);
 
-// What the form holds. Only these rooms or kinds and none picked yet is a state of its own: an
-// empty list alone would say every room.
-type Form = {
-  name: string; kind: Kind; enabled: boolean; address: string; secret: string; unsigned: boolean;
-  mail_host: string; mail_port: string; mail_security: Security; mail_user: string; mail_from: string; mail_to: string[];
-  level: "warning" | "critical"; some_codes: boolean; codes: string[]; some_rooms: boolean; room_ids: number[]; after_minutes: number; tell_ended: boolean; language: Locale;
-};
-
-const shape = (c: S["AlertChannel"] | undefined, locale: Locale): Form => ({
-  name: c?.name ?? "", kind: (c?.kind as Kind) ?? "webhook", enabled: c?.enabled ?? true, address: "", secret: "", unsigned: false,
-  mail_host: c?.mail_host ?? "", mail_port: String(c?.mail_port || 587), mail_security: (c?.mail_security as Security) || "starttls", mail_user: c?.mail_user ?? "", mail_from: c?.mail_from ?? "", mail_to: c?.mail_to ?? [],
-  level: (c?.level as Form["level"]) ?? "warning", some_codes: !!c?.codes?.length, codes: c?.codes ?? [], some_rooms: !!c?.room_ids?.length, room_ids: c?.room_ids ?? [],
-  after_minutes: c?.after_minutes ?? 0, tell_ended: c?.tell_ended ?? true, language: (c?.language as Locale) ?? locale,
-});
-
-function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
-  const mail = f.kind === "email";
-  return {
-    name: f.name.trim(), kind: f.kind, enabled: f.enabled, language: f.language, level: f.level, after_minutes: f.after_minutes, tell_ended: f.tell_ended,
-    codes: f.some_codes ? f.codes : [], room_ids: f.some_rooms ? f.room_ids : [], mail_security: f.mail_security,
-    // What is not typed is not sent, and stays as it is.
-    ...(mail
-      ? { mail_host: f.mail_host.trim(), mail_port: Number(f.mail_port), mail_user: f.mail_user.trim(), mail_from: f.mail_from.trim(), mail_to: f.mail_to }
-      : f.address.trim() || !made
-        ? { address: f.address.trim() }
-        : {}),
-    ...(f.secret ? { secret: f.secret } : f.unsigned ? { secret: "" } : {}),
-  };
+// usePlaces is what the conditions choose from, and the names of what they name.
+function usePlaces() {
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items;
+  const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }).data?.items;
+  const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items;
+  return useMemo(() => {
+    const names: Names = { rooms: new Map(rooms?.map((r) => [r.id, r.name])), racks: new Map(racks?.map((r) => [r.id, r.name])), roles: new Map(roles?.map((r) => [r.id, r.name])) };
+    const places = {
+      rooms: (rooms ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name })),
+      racks: (racks ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name })),
+      roles: (roles ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name })),
+    };
+    return { names, places };
+  }, [rooms, racks, roles]);
 }
 
-// How long an issue lasts before it is told, for those that come and go.
-const waits = [0, 5, 10, 15, 30, 60, 120, 240];
+// ChannelView is the same for someone who may read it and not change it.
+export function ChannelView({ channel: c, onClose }: { channel: S["AlertChannel"]; onClose: () => void }) {
+  const { t, locale } = useT();
+  const { names } = usePlaces();
+  const f = shape(c, locale);
+  const channels = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")) });
+  const to = channels.data?.items.find((x) => x.id === f.pass_to)?.name;
+  const rows: [string, string][] = [
+    [t("alerts.line.what"), whatText(t, f)],
+    [t("alerts.line.where"), whereText(t, f.where, names)],
+    [t("alerts.line.when"), hoursText(t, f.hours)],
+    [t("alerts.line.after"), f.after_minutes ? afterText(t, f.after_minutes) : t("alerts.after.now")],
+    [t("alerts.line.repeat"), repeatText(t, f.repeat_hours)],
+    [t("alerts.line.pass"), to ? t("alerts.pass.to", { time: spanText(t, f.pass_after_minutes), name: to }) : t("alerts.pass.never")],
+    [t("alerts.line.alive"), aliveText(t, f.alive_minutes)],
+    [t("alerts.field.mail_to"), f.mail_to.join(", ")],
+  ];
+  return (
+    <Sheet title={c.name} subtitle={t(`alerts.kind.${c.kind}`)} onClose={onClose}>
+      <dl className="grid grid-cols-[108px_minmax(0,1fr)] gap-x-4 gap-y-2.5">
+        {rows
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-ink-3">{k}</dt>
+              <dd className="min-w-0 [overflow-wrap:anywhere]">{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </Sheet>
+  );
+}
 
 export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"]; onClose: () => void }) {
-  const { t, locale } = useT();
+  const { t, locale, tz } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const test = useTest();
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const problem = useProblemText();
+  const { names, places } = usePlaces();
+  const channels = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")) }).data?.items ?? [];
   const start = useMemo(() => shape(channel, locale), [channel, locale]);
   const [f, setF] = useState<Form>(start);
   const [deleting, setDeleting] = useState(false);
@@ -69,9 +94,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
       return channel ? call(api.PUT("/alert-channels/{id}", { params: { path: { id: channel.id } }, body, headers: ifMatch(version) })) : call(api.POST("/alert-channels", { body }));
     },
     done: (c) => {
-      // A new channel says whether it gets through at one press.
-      if (channel) toast(t("alerts.saved"));
-      else toast(t("alerts.created", { name: c.name }), "ok", { action: { label: t("alerts.test"), run: () => test.mutate(c) } });
+      toast(channel ? t("alerts.saved") : t("alerts.created", { name: c.name }));
       qc.invalidateQueries({ queryKey: ["alert-channels"] });
       onClose();
     },
@@ -80,18 +103,23 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
       if (field === "address") return /^https?:\/\/[^/]/i.test(f.address.trim()) ? t("alerts.error.this_host") : t("alerts.error.url");
       if (field === "secret") return t("alerts.error.password");
       if (field === "mail_security") return t("alerts.error.no_tls");
+      if (field.endsWith("_template")) return t("alerts.error.template");
       return undefined;
     },
   });
   const fe = state.fe;
+  // As it stands in the form: whether it gets through is known before it is saved.
+  const test = useMutation({
+    mutationFn: () => call(api.POST("/alert-channels/test", { body: { ...bodyOf(f, !!channel), name: f.name.trim() || "-", ...(channel ? { id: channel.id } : {}) } })),
+    onSuccess: (r) => (r.state === "sent" ? toast(t("alerts.try.ok")) : toast(t("alerts.try.bad", { why: whyText(t, { error: r.error, status: r.status || undefined }) }), "bad")),
+    onError: (e) => toast(problem(e), "bad"),
+  });
   // The stored password goes with its server and user: with another, it is asked for again.
   const samePassword = !!channel?.has_secret && channel.mail_host === f.mail_host.trim() && String(channel.mail_port) === f.mail_port.trim() && channel.mail_user === f.mail_user.trim();
   const port = Number(f.mail_port);
-  const ready =
-    f.name.trim() !== "" &&
-    (mail ? !!f.mail_host.trim() && Number.isInteger(port) && port > 0 && port < 65536 && !!f.mail_from.trim() && f.mail_to.length > 0 && (!f.mail_user.trim() || !!f.secret || samePassword) : !!channel || !!f.address.trim()) &&
-    (!f.some_codes || f.codes.length > 0) &&
-    (!f.some_rooms || f.room_ids.length > 0);
+  const reaches = mail ? !!f.mail_host.trim() && Number.isInteger(port) && port > 0 && port < 65536 && !!f.mail_from.trim() && f.mail_to.length > 0 && (!f.mail_user.trim() || !!f.secret || samePassword) : !!channel || !!f.address.trim();
+  const ready = f.name.trim() !== "" && reaches && isWhole(f);
+  const others = channels.filter((c) => c.id !== channel?.id);
 
   return (
     <EditSheet
@@ -102,120 +130,154 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
       state={state}
       canSave={ready}
       creating={!channel}
+      width={1080}
       footerStart={
-        channel && (
-          <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
-            <Trash2 size={14} /> {t("action.delete")}
+        <>
+          {channel && (
+            // Its sign stands at the edge of the fields above it, and not a button's padding in from there.
+            <button className="btn btn-quiet btn-danger -ml-3" onClick={() => setDeleting(true)} aria-label={t("action.delete")}>
+              <Trash2 size={14} /> <span className="max-sm:hidden">{t("action.delete")}</span>
+            </button>
+          )}
+          <button className="btn" disabled={!reaches || test.isPending} onClick={() => test.mutate()}>
+            <Send size={14} /> {t("alerts.test")}
           </button>
-        )
+        </>
       }
     >
-      <FormSection title={t("alerts.section.where")}>
-        <Field label={t("alerts.col.name")} error={fe("name")} className="col-span-2">
-          {(id) => <input id={id} className="field" autoFocus={!channel} autoComplete="off" maxLength={100} value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
-        </Field>
-        {/* A channel keeps its kind: its address is one of that kind. */}
-        {!channel && (
-          <Field label={t("alerts.col.kind")} className="col-span-2">
-            {(id) => <Combo<Kind> id={id} value={f.kind} onChange={(v) => set({ kind: v, secret: "" })} options={kinds.map((k) => ({ value: k, label: t(`alerts.kind.${k}`) }))} />}
-          </Field>
-        )}
-        {!mail && (
-          <Field
-            label={t(f.kind === "webhook" ? "alerts.field.address" : "alerts.field.webhook_address")}
-            hint={channel ? t("alerts.keep", { hint: channel.address_hint }) : f.kind === "webhook" ? undefined : t(`alerts.hint.${f.kind}`)}
-            error={fe("address")}
-            className="col-span-2"
-          >
-            {(id) => (
-              <input id={id} className="field mono" type="url" autoComplete="off" spellCheck={false} placeholder={channel ? t("alerts.unchanged") : "https://"} value={f.address} onChange={(e) => set({ address: e.target.value })} aria-invalid={!!fe("address")} />
+      {/* As high as the sheet, so that the line between the two does not end halfway down a tall window. */}
+      <div className="grid gap-x-8 gap-y-5 min-[1000px]:min-h-full min-[1000px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
+        <div className="min-w-0">
+          <FormSection title={t("alerts.section.where")}>
+            <Field label={t("alerts.col.name")} error={fe("name")} className="col-span-2">
+              {(id) => <input id={id} className="field" autoFocus={!channel} autoComplete="off" maxLength={100} value={f.name} onChange={(e) => set({ name: e.target.value })} aria-invalid={!!fe("name")} />}
+            </Field>
+            {/* A channel keeps its kind: its address is one of that kind. */}
+            {!channel && (
+              <Field label={t("alerts.col.kind")} className="col-span-2">
+                {(id) => <Combo<Kind> id={id} value={f.kind} onChange={(v) => set({ kind: v, secret: "" })} options={kinds.map((k) => ({ value: k, label: t(`alerts.kind.${k}`) }))} />}
+              </Field>
             )}
-          </Field>
-        )}
-        {f.kind === "webhook" && (
-          <Field label={t("alerts.field.secret")} hint={t("alerts.hint.secret")} error={fe("secret")} optional className="col-span-2">
-            {(id) => (
-              <>
-                <PasswordField id={id} autoComplete="new-password" disabled={f.unsigned} placeholder={channel?.has_secret ? t("alerts.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value })} aria-invalid={!!fe("secret")} />
-                {channel?.has_secret && (
-                  <div className="mt-2">
-                    <Toggle checked={f.unsigned} onChange={(v) => set({ unsigned: v, secret: "" })} label={t("alerts.secret.drop")} />
-                  </div>
+            {!mail && (
+              <Field
+                label={t(f.kind === "webhook" ? "alerts.field.address" : "alerts.field.webhook_address")}
+                hint={channel ? t("alerts.keep", { hint: channel.address_hint }) : f.kind === "webhook" ? undefined : t(`alerts.hint.${f.kind}`)}
+                error={fe("address")}
+                className="col-span-2"
+              >
+                {(id) => (
+                  <SecretField plain id={id} of={{ entity: "alert_channel", id: channel?.id, part: "address" }} type="url" autoComplete="off" spellCheck={false} placeholder={channel ? t("alerts.unchanged") : "https://"} value={f.address} onChange={(address) => set({ address })} aria-invalid={!!fe("address")} />
                 )}
+              </Field>
+            )}
+            {f.kind === "webhook" && (
+              <Field label={t("alerts.field.secret")} hint={t("alerts.hint.secret")} error={fe("secret")} optional className="col-span-2">
+                {(id) => (
+                  <>
+                    <SecretField id={id} of={{ entity: "alert_channel", id: channel?.id, part: "secret" }} autoComplete="new-password" disabled={f.unsigned} placeholder={channel?.has_secret ? t("alerts.unchanged") : ""} value={f.secret} onChange={(secret) => set({ secret })} aria-invalid={!!fe("secret")} />
+                    {channel?.has_secret && (
+                      <div className="mt-2">
+                        <Toggle checked={f.unsigned} onChange={(v) => set({ unsigned: v, secret: "" })} label={t("alerts.secret.drop")} />
+                      </div>
+                    )}
+                  </>
+                )}
+              </Field>
+            )}
+            {mail && (
+              <>
+                <Field label={t("alerts.field.mail_host")} error={fe("mail_host")} className="col-span-2">
+                  {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="mail.example.com" value={f.mail_host} onChange={(e) => set({ mail_host: e.target.value })} aria-invalid={!!fe("mail_host")} />}
+                </Field>
+                <Field label={t("alerts.field.mail_security")} error={fe("mail_security")}>
+                  {(id) => (
+                    // The port follows the encryption while it is the other one's usual port.
+                    <Combo<Security>
+                      id={id}
+                      value={f.mail_security}
+                      onChange={(v) => set({ mail_security: v, mail_port: ["587", "465", "25"].includes(f.mail_port) ? { starttls: "587", tls: "465", none: "25" }[v] : f.mail_port })}
+                      options={(["starttls", "tls", "none"] as const).map((v) => ({ value: v, label: t(`alerts.mail.${v}`) }))}
+                    />
+                  )}
+                </Field>
+                <Field label={t("alerts.field.mail_port")} error={fe("mail_port")}>
+                  {(id) => <input id={id} className="field mono" inputMode="numeric" value={f.mail_port} onChange={(e) => set({ mail_port: e.target.value })} aria-invalid={!!fe("mail_port")} />}
+                </Field>
+                <Field label={t("alerts.field.mail_user")} error={fe("mail_user")} optional>
+                  {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.mail_user} onChange={(e) => set({ mail_user: e.target.value })} />}
+                </Field>
+                <Field label={t("alerts.field.mail_password")} error={fe("secret")}>
+                  {(id) => (
+                    <SecretField id={id} of={{ entity: "alert_channel", id: channel?.id, part: "secret" }} autoComplete="new-password" disabled={!f.mail_user.trim()} placeholder={f.mail_user.trim() && samePassword ? t("alerts.unchanged") : ""} value={f.secret} onChange={(secret) => set({ secret })} aria-invalid={!!fe("secret")} />
+                  )}
+                </Field>
+                <Field label={t("alerts.field.mail_from")} error={fe("mail_from")} className="col-span-2">
+                  {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="dcimsum@example.com" value={f.mail_from} onChange={(e) => set({ mail_from: e.target.value })} aria-invalid={!!fe("mail_from")} />}
+                </Field>
+                <Field label={t("alerts.field.mail_to")} error={fe("mail_to")} className="col-span-2">
+                  {(id) => <TagInput id={id} value={f.mail_to} onChange={(v) => set({ mail_to: v })} placeholder="oncall@example.com" />}
+                </Field>
               </>
             )}
-          </Field>
-        )}
-        {mail && (
-          <>
-            <Field label={t("alerts.field.mail_host")} error={fe("mail_host")} className="col-span-2">
-              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="mail.example.com" value={f.mail_host} onChange={(e) => set({ mail_host: e.target.value })} aria-invalid={!!fe("mail_host")} />}
-            </Field>
-            <Field label={t("alerts.field.mail_security")} error={fe("mail_security")}>
-              {(id) => (
-                // The port follows the encryption while it is the other one's usual port.
-                <Combo<Security>
-                  id={id}
-                  value={f.mail_security}
-                  onChange={(v) => set({ mail_security: v, mail_port: ["587", "465", "25"].includes(f.mail_port) ? { starttls: "587", tls: "465", none: "25" }[v] : f.mail_port })}
-                  options={(["starttls", "tls", "none"] as const).map((v) => ({ value: v, label: t(`alerts.mail.${v}`) }))}
-                />
-              )}
-            </Field>
-            <Field label={t("alerts.field.mail_port")} error={fe("mail_port")}>
-              {(id) => <input id={id} className="field mono" inputMode="numeric" value={f.mail_port} onChange={(e) => set({ mail_port: e.target.value })} aria-invalid={!!fe("mail_port")} />}
-            </Field>
-            <Field label={t("alerts.field.mail_user")} error={fe("mail_user")} optional>
-              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} value={f.mail_user} onChange={(e) => set({ mail_user: e.target.value })} />}
-            </Field>
-            <Field label={t("alerts.field.mail_password")} error={fe("secret")}>
-              {(id) => (
-                <PasswordField id={id} autoComplete="new-password" disabled={!f.mail_user.trim()} placeholder={f.mail_user.trim() && samePassword ? t("alerts.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value })} aria-invalid={!!fe("secret")} />
-              )}
-            </Field>
-            <Field label={t("alerts.field.mail_from")} error={fe("mail_from")} className="col-span-2">
-              {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} placeholder="dcimsum@example.com" value={f.mail_from} onChange={(e) => set({ mail_from: e.target.value })} aria-invalid={!!fe("mail_from")} />}
-            </Field>
-            <Field label={t("alerts.field.mail_to")} error={fe("mail_to")} className="col-span-2">
-              {(id) => <TagInput id={id} value={f.mail_to} onChange={(v) => set({ mail_to: v })} placeholder="oncall@example.com" />}
-            </Field>
-          </>
-        )}
-        <div className="col-span-2">
-          <Toggle checked={f.enabled} onChange={(v) => set({ enabled: v })} label={t("alerts.field.on")} />
-        </div>
-      </FormSection>
+            <div className="col-span-2">
+              <Toggle checked={f.enabled} onChange={(v) => set({ enabled: v })} label={t("alerts.field.on")} />
+            </div>
+          </FormSection>
 
-      <FormSection title={t("alerts.section.what")}>
-        <Row label={t("alerts.field.level")}>
-          <Segmented label={t("alerts.field.level")} value={f.level} onChange={(v) => set({ level: v })} options={(["warning", "critical"] as const).map((v) => ({ value: v, label: t(`alerts.level.${v}`) }))} />
-        </Row>
-        <Row label={t("alerts.field.kinds")}>
-          <Some label={t("alerts.field.kinds")} words="kinds" some={f.some_codes} onSome={(v) => set({ some_codes: v })} value={f.codes} onChange={(v) => set({ codes: v })} options={codes.map((c) => ({ value: c as string, label: faultName(t, c) }))} />
-        </Row>
-        {((rooms.data?.items.length ?? 0) > 1 || f.some_rooms) && (
-          <Row label={t("alerts.field.rooms")}>
-            <Some label={t("alerts.field.rooms")} words="rooms" some={f.some_rooms} onSome={(v) => set({ some_rooms: v })} value={f.room_ids} onChange={(v) => set({ room_ids: v })} options={(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))} />
-          </Row>
-        )}
-        <Field label={t("alerts.field.after")}>
-          {(id) => (
-            <Combo
-              id={id}
-              value={f.after_minutes}
-              onChange={(v) => set({ after_minutes: v })}
-              // One set through the API that is not in the list is shown as it is.
-              options={[...new Set([...waits, f.after_minutes])].sort((a, b) => a - b).map((n) => ({ value: n, label: n ? afterText(t, n) : t("alerts.after.now") }))}
-            />
-          )}
-        </Field>
-        <Field label={t("alerts.field.language")}>
-          {(id) => <Combo<Locale> id={id} value={f.language} onChange={(v) => set({ language: v })} options={[{ value: "en", label: "English" }, { value: "ko", label: "한국어" }]} />}
-        </Field>
-        <div className="col-span-2">
-          <Toggle checked={f.tell_ended} onChange={(v) => set({ tell_ended: v })} label={t("alerts.field.ended")} />
+          <section className="flex flex-col gap-3 border-b border-line pt-5 pb-5">
+            <h2>{t("alerts.section.what")}</h2>
+            <What f={f} set={set} />
+            {f.tells !== "passed" && <Where where={f.where} onChange={(where) => set({ where })} names={names} places={places} />}
+            <When hours={f.hours} onChange={(hours) => set({ hours })} zone={tz} />
+            {f.tells !== "passed" && (
+              <Line label={t("alerts.line.after")}>
+                <Combo label={t("alerts.line.after")} value={f.after_minutes} onChange={(v) => set({ after_minutes: v })} options={withOwn(waits, f.after_minutes).map((n) => ({ value: n, label: n ? afterText(t, n) : t("alerts.after.now") }))} />
+              </Line>
+            )}
+          </section>
+
+          <section className="flex flex-col gap-3 pt-5">
+            <h2>{t("alerts.section.how")}</h2>
+            <Line label={t("alerts.line.repeat")} hint={f.repeat_hours > 0 ? t("alerts.repeat.hint") : undefined}>
+              <Combo label={t("alerts.line.repeat")} value={f.repeat_hours} onChange={(v) => set({ repeat_hours: v })} options={withOwn(repeats, f.repeat_hours).map((n) => ({ value: n, label: repeatText(t, n) }))} />
+            </Line>
+            <Line label={t("alerts.line.pass")}>
+              <div className="flex flex-wrap gap-2">
+                <div className="min-w-[150px] flex-1">
+                  <Combo label={t("alerts.line.pass")} value={f.pass_to} onChange={(v) => set({ pass_to: v })} options={[{ value: 0, label: t("alerts.pass.never") }, ...others.map((c) => ({ value: c.id, label: t("alerts.pass.channel", { name: c.name }), text: c.name }))]} />
+                </div>
+                {f.pass_to > 0 && (
+                  <div className="w-[150px]">
+                    <Combo label={t("alerts.pass.after")} value={f.pass_after_minutes} onChange={(v) => set({ pass_after_minutes: v })} options={withOwn(patience, f.pass_after_minutes).map((n) => ({ value: n, label: t("alerts.pass.within", { time: spanText(t, n) }) }))} />
+                  </div>
+                )}
+              </div>
+            </Line>
+            <Line label={t("alerts.line.alive")} hint={f.alive_minutes > 0 ? t("alerts.alive.hint") : undefined}>
+              <Combo label={t("alerts.line.alive")} value={f.alive_minutes} onChange={(v) => set({ alive_minutes: v })} options={withOwn(signs, f.alive_minutes).map((n) => ({ value: n, label: aliveText(t, n) }))} />
+            </Line>
+            <Line label={t("alerts.field.language")}>
+              <Combo<Locale> label={t("alerts.field.language")} value={f.language} onChange={(v) => set({ language: v })} options={[{ value: "en", label: "English" }, { value: "ko", label: "한국어" }]} />
+            </Line>
+            <Fold label={t("alerts.line.look")} words={f.title_template || f.line_template ? t("alerts.look.own") : t("alerts.look.usual")} error={fe("title_template") ?? fe("line_template")}>
+              <Template label={t("alerts.look.title")} value={f.title_template} onChange={(v) => set({ title_template: v })} parts={["title", "opened", "ended", "critical", "warning", "site"]} />
+              <Template label={t("alerts.look.line")} value={f.line_template} onChange={(v) => set({ line_template: v })} parts={["level", "device", "what", "part", "value", "limit", "room", "rack", "since", "url"]} />
+            </Fold>
+            <Line label={t("alerts.line.also")}>
+              <div className="flex flex-col items-start gap-2 pt-[3px]">
+                <Toggle checked={f.tell_ended} onChange={(v) => set({ tell_ended: v })} label={t("alerts.field.ended")} />
+                <Toggle checked={f.tell_acked} onChange={(v) => set({ tell_acked: v })} label={t("alerts.field.acked")} />
+              </div>
+            </Line>
+          </section>
         </div>
-      </FormSection>
+        <div className="min-w-0 border-t border-line pt-5 min-[1000px]:border-t-0 min-[1000px]:border-l min-[1000px]:pt-0 min-[1000px]:pl-8">
+          {/* It stays in sight while the conditions beside it are gone through. */}
+          <div className="min-[1000px]:sticky min-[1000px]:top-0">
+            <Preview f={f} id={channel?.id} />
+          </div>
+        </div>
+      </div>
       {deleting && channel && (
         <Confirm
           title={t("alerts.delete.title", { name: channel.name })}
@@ -235,32 +297,23 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
   );
 }
 
-// Row is a label over a control that is not one field.
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="col-span-2">
-      <div className="label">{label}</div>
-      {children}
-    </div>
-  );
-}
-
-// Some is everything, or only what is ticked in the list that then opens under it.
-function Some<V extends string | number>({ label, words, some, onSome, value, onChange, options }: { label: string; words: "kinds" | "rooms"; some: boolean; onSome: (v: boolean) => void; value: V[]; onChange: (v: V[]) => void; options: { value: V; label: string }[] }) {
+// Template is a text with parts of the message put in: a press on one puts it at the end.
+function Template({ label, value, onChange, parts }: { label: string; value: string; onChange: (v: string) => void; parts: string[] }) {
   const { t } = useT();
   return (
-    <>
-      <Segmented label={label} value={some ? "some" : "all"} onChange={(v) => onSome(v === "some")} options={(["all", "some"] as const).map((v) => ({ value: v, label: t(`alerts.${words}.${v}`) }))} />
-      {some && (
-        <div className="mt-2 grid max-h-[280px] grid-cols-2 gap-x-4 overflow-y-auto" role="group" aria-label={label}>
-          {options.map((o) => (
-            <label key={o.value} className="flex min-h-7 cursor-pointer items-center gap-2 py-0.5">
-              <input type="checkbox" className="check shrink-0" checked={value.includes(o.value)} onChange={() => onChange(value.includes(o.value) ? value.filter((x) => x !== o.value) : [...value, o.value])} />
-              <span className="min-w-0 break-words">{o.label}</span>
-            </label>
-          ))}
-        </div>
+    <Field label={label}>
+      {(id) => (
+        <>
+          <input id={id} className="field" autoComplete="off" spellCheck={false} placeholder={t("alerts.look.usual")} value={value} onChange={(e) => onChange(e.target.value)} />
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {parts.map((p) => (
+              <button key={p} type="button" className="tag hover:text-ink" title={`{${p}}`} onClick={() => onChange(`${value}${value && !value.endsWith(" ") ? " " : ""}{${p}}`)}>
+                {t(`alerts.part.${p}`)}
+              </button>
+            ))}
+          </div>
+        </>
       )}
-    </>
+    </Field>
   );
 }

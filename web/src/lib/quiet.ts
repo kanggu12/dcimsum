@@ -59,13 +59,14 @@ export function spanOf(from: string, to: string, zone: string, now = new Date())
   return { from: shortTime(from, zone, now), to: a.slice(0, 10) === b.slice(0, 10) ? b.slice(11) : b };
 }
 
-export type Quiet = Pick<S["QuietTime"], "scope" | "room_id" | "rack_id" | "device_id" | "starts_at" | "ends_at">;
+export type Quiet = Pick<S["QuietTime"], "scope" | "room_id" | "rack_id" | "device_id" | "room_ids" | "rack_ids" | "device_ids" | "starts_at" | "ends_at">;
 // What is looked at: a device with the rack and room it is in, a rack with its room.
 export type Place = { device?: number; rack?: number | null; room?: number | null };
 
 // covers is whether a quiet time is for a thing, by itself or with all that is around it.
 export function covers(q: Quiet, p: Place): boolean {
   if (q.scope === "all") return true;
+  if (q.scope === "many") return !!((p.device && q.device_ids?.includes(p.device)) || (p.rack && q.rack_ids?.includes(p.rack)) || (p.room && q.room_ids?.includes(p.room)));
   if (q.device_id) return q.device_id === p.device;
   if (q.rack_id) return q.rack_id === p.rack;
   return !!q.room_id && q.room_id === p.room;
@@ -85,3 +86,6 @@ export function nextTurn(list: Quiet[], now = Date.now()): number | false {
   const next = list.flatMap((q) => [Date.parse(q.starts_at ?? ""), Date.parse(q.ends_at)]).filter((t) => t > now);
   return next.length ? Math.min(Math.min(...next) - now + 500, 86_400_000) : false;
 }
+
+// dayOf is the day of the week a moment is on in a zone, 1 for Monday to 7 for Sunday.
+export const dayOf = (at: Date, zone: string): number => new Date(asUTC(`${wallOf(at, zone).slice(0, 10)} 12:00`)).getUTCDay() || 7;

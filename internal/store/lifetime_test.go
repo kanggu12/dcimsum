@@ -238,6 +238,10 @@ func TestBackupWithoutReadings(t *testing.T) {
 	ctx := context.Background()
 	_, run := watched(t, s, "node-1")
 	run("ssh", "status", "ok", "", map[string]any{"load.avg_1m": 1.5})
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO place_hours (kind, place_id, hour, watts) VALUES ('all', 0, 1, 5)")
+		return err
+	})
 	dest := filepath.Join(t.TempDir(), "light.db")
 	if err := s.Backup(ctx, dest, Readings...); err != nil {
 		t.Fatal(err)

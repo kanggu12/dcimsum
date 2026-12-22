@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/alerts"
+	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // alerting gives the server of a test an engine that may send to this host, where the test's own
@@ -76,11 +79,20 @@ func TestAlertChannels(t *testing.T) {
 	}
 	a.do("POST", "/alert-channels", map[string]any{"name": "none", "kind": "teams", "enabled": true, "tell_ended": false}).want(t, 422, "required")
 
-	// Channels are the admins' alone, and so is what the audit log says about them.
+	// Channels are changed by admins alone, and what the audit log says about them is theirs. An operator reads what
+	// each tells of, and not where it goes.
 	o := e.user(a, "op", "operator")
-	for _, r := range []reply{o.do("GET", "/alert-channels", nil), o.do("GET", path, nil), o.do("POST", path+"/test", nil), o.do("GET", "/alert-sends", nil), o.do("DELETE", path, nil, "If-Match", `"3"`)} {
+	for _, r := range []reply{o.do("POST", path+"/test", nil), o.do("POST", "/alert-channels/preview", map[string]any{"name": "x", "kind": "slack", "enabled": true, "tell_ended": true}), o.do("DELETE", path, nil, "If-Match", `"3"`)} {
 		r.want(t, 403)
 	}
+	for _, r := range []reply{o.do("GET", "/alert-channels", nil), o.do("GET", path, nil)} {
+		if r.want(t, 200); !strings.Contains(string(r.raw), `"level":"critical"`) || strings.Contains(string(r.raw), "chat.example") || strings.Contains(string(r.raw), "hooks.") {
+			t.Errorf("an operator reads %s", r.raw)
+		}
+	}
+	o.do("GET", "/alert-sends", nil).want(t, 200)
+	look := e.user(a, "look", "viewer")
+	look.do("GET", "/alert-channels", nil).want(t, 403)
 	if r := o.do("GET", "/audit", nil).want(t, 200); strings.Contains(string(r.raw), "alert_channel") {
 		t.Errorf("an operator reads of the channels: %s", r.raw)
 	}
@@ -219,4 +231,199 @@ func TestQuietTimes(t *testing.T) {
 	}
 	o.do("POST", "/quiet-times", map[string]any{"ends_at": "2020-01-01T00:00:00Z"}).want(t, 422, "invalid")
 	o.do("DELETE", path, nil, "If-Match", `"2"`).want(t, 204)
+}
+
+// A channel in a form is tried and looked at before it is saved: with its stored address when none is typed, and by
+// the same rules as when it is saved.
+func TestTryAndPreviewAChannel(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	e.alerting(false)
+	var got []string
+	r := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		b, _ := io.ReadAll(req.Body)
+		if got = append(got, string(b)); req.URL.Path == "/gone" {
+			w.WriteHeader(404)
+		}
+	}))
+	defer r.Close()
+	form := map[string]any{"name": "ops", "kind": "slack", "enabled": true, "tell_ended": true, "language": "ko", "address": r.URL + "/in"}
+	v := a.do("POST", "/alert-channels/test", form).want(t, 200).body
+	if v["state"] != "sent" || len(got) != 1 || !strings.Contains(got[0], "server-01 흡기 온도 높음") || !strings.Contains(got[0], `"color":"danger"`) {
+		t.Fatalf("%v %v", v, got)
+	}
+	form["address"] = r.URL + "/gone"
+	if v := a.do("POST", "/alert-channels/test", form).want(t, 200).body; v["state"] != "failed" || v["status"] != 404.0 || v["error"] != "status" {
+		t.Fatalf("%v", v)
+	}
+	if n := len(a.do("GET", "/alert-channels", nil).body["items"].([]any)); n != 0 {
+		t.Fatalf("%d channels are stored", n)
+	}
+	delete(form, "address")
+	a.do("POST", "/alert-channels/test", form).want(t, 422, "required")
+	form["address"] = r.URL + "/in"
+	id := a.do("POST", "/alert-channels", form).want(t, 201).body["id"]
+	delete(form, "address")
+	form["id"], form["level"] = id, "critical"
+	if v := a.do("POST", "/alert-channels/test", form).want(t, 200).body; v["state"] != "sent" || len(got) != 3 {
+		t.Fatalf("%v %v", v, got)
+	}
+	form["kind"] = "webhook"
+	a.do("POST", "/alert-channels/test", form).want(t, 422, "invalid")
+
+	// The links lead to where dcimsum was open when a channel was saved, unless that is this machine alone.
+	if strings.Contains(got[len(got)-1], "/issues") {
+		t.Errorf("a link to this machine: %s", got[len(got)-1])
+	}
+	if err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+		return e.st.SetMeta(context.Background(), tx, store.AlertsOpenedAt, "http://dcim.example.com:8740")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	form["kind"] = "slack"
+	a.do("POST", "/alert-channels/test", form).want(t, 200)
+	if !strings.Contains(got[len(got)-1], "http://dcim.example.com:8740/issues") {
+		t.Errorf("no link: %s", got[len(got)-1])
+	}
+
+	// What it would have told in the last days.
+	now := time.Now().UnixMilli()
+	const hour = 3600 * 1000
+	if err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+		if _, err := tx.Exec("INSERT INTO devices (name, kind, created_at, updated_at) VALUES ('gpu01', 'server', 1, 1), ('web01', 'server', 1, 1)"); err != nil {
+			return err
+		}
+		for _, i := range []struct {
+			device      int
+			code, level string
+			from, to    int64
+		}{{1, "gpu_ecc", "critical", 50, 0}, {1, "psu", "warning", 40, 39}, {2, "drive", "critical", 30, 29}, {2, "psu", "warning", 400, 0}} {
+			var to any
+			if i.to > 0 {
+				to = now - i.to*hour
+			}
+			if _, err := tx.Exec("INSERT INTO issues (device_id, code, level, opened_at, closed_at) VALUES (?, ?, ?, ?, ?)", i.device, i.code, i.level, now-i.from*hour, to); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		with     map[string]any
+		total    float64
+		messages float64
+		text     string
+	}{
+		{nil, 3, 5, "gpu01 GPU ECC 오류"},
+		{map[string]any{"level": "critical", "tell_ended": false}, 2, 2, "gpu01 GPU ECC 오류"},
+		{map[string]any{"after_minutes": 120}, 1, 1, "gpu01"},
+		{map[string]any{"only": map[string]any{"names": []string{"web*"}}}, 1, 2, "web01 디스크 이상"},
+		{map[string]any{"except": map[string]any{"groups": []string{"hardware"}}}, 0, 0, "server-01 흡기 온도 높음"},
+		{map[string]any{"line_template": "<{device}> {what}"}, 3, 5, "&lt;gpu01&gt; GPU ECC 오류"},
+	} {
+		in := map[string]any{"name": "ops", "kind": "slack", "enabled": true, "tell_ended": true, "language": "ko"}
+		for k, v := range c.with {
+			in[k] = v
+		}
+		v := a.do("POST", "/alert-channels/preview", in).want(t, 200)
+		raw := string(v.raw)
+		if v.body["total"] != c.total || v.body["messages"] != c.messages || !strings.Contains(strings.NewReplacer(`\u0026`, "&").Replace(raw), c.text) {
+			t.Errorf("%v: %s\nwant %v and %v, with %q", c.with, raw, c.total, c.messages, c.text)
+		}
+	}
+	mail := a.do("POST", "/alert-channels/preview", map[string]any{"name": "m", "kind": "email", "enabled": true, "tell_ended": true}).want(t, 200).body["preview"].(map[string]any)
+	if mail["payload"] != nil || !strings.Contains(mail["html"].(string), "gpu01") || !strings.HasPrefix(mail["subject"].(string), "[") {
+		t.Errorf("%v", mail)
+	}
+	for field, in := range map[string]map[string]any{
+		"codes": {"codes": []string{"nothing"}}, "line_template": {"line_template": "{nobody}"}, "only.rack_ids": {"only": map[string]any{"rack_ids": []int{99}}}, "pass_to": {"pass_to": 99, "pass_after_minutes": 5},
+		"hours": {"hours": map[string]any{"days": []int{1}}},
+	} {
+		in["name"], in["kind"], in["enabled"], in["tell_ended"] = "x", "slack", true, true
+		if r := a.do("POST", "/alert-channels/preview", in).want(t, 422); !strings.Contains(string(r.raw), `"field":"`+field) {
+			t.Errorf("%s: %s", field, r.raw)
+		}
+	}
+}
+
+// The link of a message leads to its faults, and one press says that they are known. Opening it changes nothing.
+func TestAcknowledgeWhatAnAlertTold(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	const key = "00112233445566778899aabbccddeeff"
+	if err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+		for _, q := range []string{
+			"INSERT INTO devices (name, kind, created_at, updated_at) VALUES ('cn1', 'server', 1, 1)",
+			"INSERT INTO issues (device_id, code, level, opened_at, closed_at) VALUES (1, 'drive', 'critical', 1, NULL), (1, 'psu', 'warning', 1, 2), (1, 'memory', 'warning', 1, NULL)",
+			"INSERT INTO issues (code, level, opened_at) VALUES ('backup.failed', 'warning', 1)",
+			"INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('ops', 'slack', 1, 1)",
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		_, err := e.st.QueueAlert(context.Background(), tx, &store.AlertMessage{Content: model.RawJSON(`{"opened":[{"id":1},{"id":4}],"ended":[{"id":2}]}`),
+			AlertSend: model.AlertSend{ChannelID: 1, Kind: "issues", Key: key, Title: "t"}}, &store.AlertNews{})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	look := e.user(a, "look", "viewer")
+	if v := look.do("GET", "/issues?told="+key, nil).want(t, 200); v.body["total"] != 3.0 {
+		t.Fatalf("%s", v.raw)
+	}
+	if v := look.do("GET", "/issues?id=2,3", nil).want(t, 200); v.body["total"] != 2.0 {
+		t.Fatalf("%s", v.raw)
+	}
+	look.do("POST", "/issues/ack", map[string]any{"told": key, "acked": true}).want(t, 403)
+	if v := a.do("GET", "/issues?acked=yes", nil).want(t, 200); v.body["total"] != 0.0 {
+		t.Fatalf("looking at it said that they are known: %s", v.raw)
+	}
+	a.do("POST", "/issues/ack", map[string]any{"acked": true}).want(t, 422, "required")
+	if v := a.do("POST", "/issues/ack", map[string]any{"told": key, "acked": true, "note": "on it"}).want(t, 200); v.body["changed"] != 2.0 {
+		t.Fatalf("%s", v.raw)
+	}
+	if v := a.do("POST", "/issues/ack", map[string]any{"told": key, "acked": true}).want(t, 200); v.body["changed"] != 0.0 {
+		t.Fatalf("%s", v.raw)
+	}
+	v := a.do("GET", "/issues?acked=yes&site=true", nil).want(t, 200)
+	if v.body["total"] != 1.0 || !strings.Contains(string(v.raw), `"ack_note":"on it"`) {
+		t.Fatalf("%s", v.raw)
+	}
+	if v := a.do("GET", "/issues?group=dcimsum", nil).want(t, 200); v.body["total"] != 1.0 {
+		t.Fatalf("%s", v.raw)
+	}
+	if v := a.do("GET", "/issues?told=ffff", nil).want(t, 200); v.body["total"] != 0.0 {
+		t.Fatalf("%s", v.raw)
+	}
+}
+
+// Limits of a room or a device are held against what the settings take, and against each other.
+func TestLimitsOfPlaces(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	if err := e.st.Write(context.Background(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO devices (name, kind, created_at, updated_at) VALUES ('db01', 'server', 1, 1)")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	set := func(l map[string]any) reply { return a.do("PUT", "/limits/devices/1", map[string]any{"limits": l}) }
+	set(map[string]any{"memory_warning_percent": 99}).want(t, 204)
+	if v := a.do("GET", "/limits?device=1", nil).want(t, 200); !strings.Contains(string(v.raw), `"memory_warning_percent":99`) || !strings.Contains(string(v.raw), `"name":"db01"`) {
+		t.Fatalf("%s", v.raw)
+	}
+	set(map[string]any{"memory_warning_percent": 101}).want(t, 422, "invalid")
+	set(map[string]any{"warranty_days": 9}).want(t, 422, "invalid")
+	set(map[string]any{"disk_warning_percent": 98}).want(t, 422, "invalid")
+	set(map[string]any{"disk_warning_percent": 98, "disk_critical_percent": 0}).want(t, 204)
+	set(map[string]any{"disk_warning_percent": 98, "disk_critical_percent": 99}).want(t, 204)
+	set(map[string]any{}).want(t, 204)
+	if v := a.do("GET", "/limits", nil).want(t, 200); len(v.body["items"].([]any)) != 1 || !strings.Contains(string(v.raw), `"scope":"all"`) || !strings.Contains(string(v.raw), `"memory_warning_percent":95`) {
+		t.Fatalf("%s", v.raw)
+	}
+	a.do("PUT", "/limits/rooms/9", map[string]any{"limits": map[string]any{}}).want(t, 404)
+	e.user(a, "look", "viewer").do("PUT", "/limits/devices/1", map[string]any{"limits": map[string]any{}}).want(t, 403)
 }

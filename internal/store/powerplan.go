@@ -703,20 +703,41 @@ func (pl *powerPlan) worst() {
 	}
 }
 
-// issues are the faults of the chain, by device: devices whose cords all come through one part,
-// and parts that would carry more than their rating when another fails.
-func (pl *powerPlan) issues() map[int64][]health.Issue {
-	out := map[int64][]health.Issue{}
-	have := map[int64]map[string]bool{}
-	put := func(device int64, i health.Issue) {
-		if have[device] == nil {
-			have[device] = map[string]bool{}
+// issues are the faults of the chain: devices whose cords all come through one part, parts that carry more than
+// their rating, and those that would when another fails. open are those there are, and back is how far under its
+// rating, in percent, a part has to be before it is no longer over it.
+func (pl *powerPlan) issues(open map[place]map[string]openIssue, back float64) []placedIssue {
+	var out []placedIssue
+	have := map[place]map[string]bool{}
+	set := func(at place, i health.Issue) {
+		if have[at] == nil {
+			have[at] = map[string]bool{}
 		}
-		if have[device][i.Key()] {
+		if have[at][i.Key()] {
 			return
 		}
-		have[device][i.Key()] = true
-		out[device] = append(out[device], i)
+		have[at][i.Key()] = true
+		out = append(out, placedIssue{at, i})
+	}
+	put := func(device int64, i health.Issue) { set(place{device: device}, i) }
+	for _, p := range pl.parts {
+		if p.rated == nil || !p.known || p.device != 0 && !usesPower(p.status) {
+			continue
+		}
+		i := health.Issue{Code: health.PowerOver, Subject: p.name, Level: health.Critical, Value: whole(p.now), Limit: p.rated, Unit: "watts", Detail: p.level}
+		// Of the PDU or the UPS itself, or of the room that its panel hangs in, where a circuit has its panel's
+		// name as well: every panel has a circuit 1. A source that is no device is the installation's.
+		at := place{device: p.device}
+		if p.device == 0 && p.roomID != nil {
+			at = place{room: *p.roomID}
+			if p.level == "circuit" {
+				i.Subject = p.parent.name + " / " + p.name
+			}
+		}
+		_, was := open[at][health.Issue{Code: i.Code, Subject: health.Short(i.Subject)}.Key()]
+		if p.now > *p.rated || was && p.now > *p.rated*(1-back/100) {
+			set(at, i)
+		}
 	}
 	for _, u := range pl.order {
 		p := u.oneWay()
@@ -1067,16 +1088,14 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 
 // RecheckPower works out the faults of the chain of power again, as after a reading of power or a
 // change of a cable, and opens and closes them. It reads first and writes only what changed, and
-// gives the devices whose faults did.
+// gives the devices whose faults did, 0 among them for those of a room and of the installation.
 func (s *Store) RecheckPower(ctx context.Context) ([]int64, error) {
-	pl, err := loadPowerPlan(ctx, s.Read())
+	want, err := chainIssues(ctx, s.Read())
 	if err != nil {
 		return nil, err
 	}
-	want := pl.issues()
 	var changed []int64
 	err = s.Write(ctx, func(tx *sql.Tx) error {
-		var err error
 		changed, err = syncChainIssues(ctx, tx, want)
 		return err
 	})
@@ -1086,102 +1105,38 @@ func (s *Store) RecheckPower(ctx context.Context) ([]int64, error) {
 // RecheckPowerIn is RecheckPower inside a write that changes the chain itself, so that what the
 // change does to the faults is part of it.
 func (s *Store) RecheckPowerIn(ctx context.Context, tx *sql.Tx) ([]int64, error) {
-	pl, err := loadPowerPlan(ctx, tx)
+	want, err := chainIssues(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
-	return syncChainIssues(ctx, tx, pl.issues())
+	return syncChainIssues(ctx, tx, want)
+}
+
+// chainIssues finds them.
+func chainIssues(ctx context.Context, q querier) ([]placedIssue, error) {
+	pl, err := loadPowerPlan(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	limits, err := Limits(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	open, err := openPlaced(ctx, q, []string{health.PowerOver})
+	if err != nil {
+		return nil, err
+	}
+	return pl.issues(open, limits.RecoverPercent), nil
 }
 
 // syncChainIssues opens the faults of the chain that are new, changes those that are worse or
 // better, and closes those that are gone, as recomputeIssues does for a device's own.
-func syncChainIssues(ctx context.Context, tx *sql.Tx, want map[int64][]health.Issue) ([]int64, error) {
-	args := make([]any, len(health.ChainCodes))
-	for i, c := range health.ChainCodes {
-		args[i] = c
-	}
-	type stored struct {
-		openIssue
-		device int64
-	}
-	open := map[int64]map[string]stored{}
-	rows, err := tx.QueryContext(ctx, "SELECT id, device_id, code, subject, level, value, unit, detail FROM issues WHERE closed_at IS NULL AND code IN ("+marks(len(args))+")", args...)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var o stored
-		var i health.Issue
-		if err := rows.Scan(&o.id, &o.device, &i.Code, &i.Subject, &o.level, &o.value, &o.unit, &o.detail); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if open[o.device] == nil {
-			open[o.device] = map[string]stored{}
-		}
-		open[o.device][i.Key()] = o
-	}
-	if err := closeRows(rows); err != nil {
-		return nil, err
-	}
-	// Devices deleted since the chain was read have no faults to open.
-	there := map[int64]bool{}
-	ids := make([]int64, 0, len(want))
-	for id := range want {
-		ids = append(ids, id)
-	}
-	for part := range slices.Chunk(ids, 500) {
-		a := make([]any, len(part))
-		for i, id := range part {
-			a[i] = id
-		}
-		found, err := countBy(ctx, tx, "SELECT id, 1 FROM devices WHERE id IN ("+marks(len(a))+")", a...)
-		if err != nil {
-			return nil, err
-		}
-		for id := range found {
-			there[id] = true
-		}
-	}
-	changed := map[int64]bool{}
-	now := model.Now()
-	for device, list := range want {
-		if !there[device] {
-			continue
-		}
-		for _, i := range list {
-			i.Subject = shortSubject(i.Subject)
-			o, was := open[device][i.Key()]
-			delete(open[device], i.Key())
-			if was {
-				if o.level == i.Level && o.unit == i.Unit && o.detail == i.Detail && o.value.Valid == (i.Value != nil) && (i.Value == nil || o.value.Float64 == *i.Value) {
-					continue
-				}
-				if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, unit = ?, detail = ? WHERE id = ?", i.Level, i.Value, i.Unit, i.Detail, o.id); err != nil {
-					return nil, err
-				}
-				changed[device] = true
-				continue
-			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO issues (device_id, code, subject, level, value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-				device, i.Code, i.Subject, i.Level, i.Value, i.Unit, i.Detail, now); err != nil {
-				return nil, err
-			}
-			changed[device] = true
-		}
-	}
-	for device, left := range open {
-		for _, o := range left {
-			if _, err := tx.ExecContext(ctx, "UPDATE issues SET closed_at = ? WHERE id = ?", now, o.id); err != nil {
-				return nil, err
-			}
-			changed[device] = true
-		}
-	}
-	out := make([]int64, 0, len(changed))
-	for id := range changed {
-		out = append(out, id)
+func syncChainIssues(ctx context.Context, tx *sql.Tx, want []placedIssue) ([]int64, error) {
+	places, err := syncIssues(ctx, tx, health.ChainCodes, want)
+	out := make([]int64, 0, len(places))
+	for _, p := range places {
+		out = append(out, p.device)
 	}
 	slices.Sort(out)
-	return out, nil
+	return slices.Compact(out), err
 }

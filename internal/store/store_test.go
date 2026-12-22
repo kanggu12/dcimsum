@@ -107,7 +107,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"example_items":       "kind and id only, read by ExampleItems",
 		"auth_strikes":        "counts only, read by AuthPaused",
 		"device_now":          "read by fillNow, written by noteSeen",
-		"issues":              "read by ListIssues and fillNow, written by recomputeIssues",
+		"issues":              "read by ListIssues and fillNow, written by recomputeIssues and syncIssues",
 		"alert_secrets":       "the address and secret never go into a type that the API could send",
 		"identity_secrets":    "the secret never goes into a type that the API could send",
 		"storage_days":        "written and read with the kinds of data as its rows",
@@ -119,7 +119,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"netbox_items":        "read by NetBoxItems, written by SaveNetBoxItems",
 		"cluster_picks":       "names and ids only, read by matchNodes, written by PickNode",
 		"alert_channel_rooms": "ids only, read by fillAlertChannels, written by writeChannelRooms",
-		"alert_told":          "ids only, read by AlertsDue, written by SettleAlerts and QueueAlert",
+		"alert_told":          "read by AlertsDue, written by SettleAlerts, QueueAlert and EndAlert",
 		"sample_series":       "read by seriesNames, written by seriesIDs",
 		"samples":             "packed readings, read by DeviceGraph",
 		"sample_hours":        "packed readings, read by DeviceGraph and GetPlaceGraph",
@@ -129,6 +129,8 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"servers":             "read by Servers with who leads, written by a Member",
 		"leader":              "one row, read and written by a Member",
 		"events":              "read by Told, written by Tell",
+		"quiet_targets":       "ids only, read by fillQuiet, written by writeQuietTargets",
+		"place_limits":        "read by ListPlaceLimits and limitsOf, written by SetPlaceLimits",
 		"pdu_circuits":        "ids only, read by fillCircuits and loadPowerPlan, written by SetPDUCircuit",
 	}
 	// Fields worked out when a row is read, each listed with the readers that work it out: a plain

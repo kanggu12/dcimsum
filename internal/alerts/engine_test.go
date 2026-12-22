@@ -25,6 +25,7 @@ type bench struct {
 	t *testing.T
 	*Engine
 	st    *store.Store
+	where string
 	v     *vault.Vault
 	mu    sync.Mutex
 	clock time.Time
@@ -33,7 +34,8 @@ type bench struct {
 func newBench(t *testing.T) *bench {
 	t.Helper()
 	dir := t.TempDir()
-	st, err := store.Open(context.Background(), storetest.Where(t, filepath.Join(dir, "dcimsum.db")))
+	where := storetest.Where(t, filepath.Join(dir, "dcimsum.db"))
+	st, err := store.Open(context.Background(), where)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +44,7 @@ func newBench(t *testing.T) *bench {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &bench{t: t, st: st, v: v, clock: time.Now()}
+	b := &bench{t: t, st: st, where: where, v: v, clock: time.Now()}
 	b.restart()
 	return b
 }
@@ -186,7 +188,7 @@ func TestARackIsOneMessage(t *testing.T) {
 		t.Fatalf("%d messages at once", n)
 	}
 	b.pass(20 * time.Second)
-	if p := r.posts(t); len(p) != 1 || p[0].Opened != 1 || !strings.HasPrefix(p[0].Title, "cn001: ") {
+	if p := r.posts(t); len(p) != 1 || p[0].Opened != 1 || !strings.HasPrefix(p[0].Title, "Warning: cn001 ") {
 		t.Fatalf("%+v", p)
 	}
 	// The rest of the rack, over three minutes.
@@ -296,7 +298,7 @@ func TestPlantFaultsAreTold(t *testing.T) {
 	if len(p) != 1 || p[0].Opened != 3 {
 		t.Fatalf("%+v", p)
 	}
-	for _, w := range []string{"crah-1: Leak detected", "ups-a: UPS battery low, 18% charged", "ups-a: UPS on battery, 18 min left"} {
+	for _, w := range []string{"crah-1 Leak detected", "ups-a UPS battery low, 18% charged", "ups-a UPS on battery, 18 min left"} {
 		if !strings.Contains(p[0].Text, w) {
 			t.Errorf("%q not in\n%s", w, p[0].Text)
 		}
@@ -361,7 +363,7 @@ func TestPowerFaultsAreTold(t *testing.T) {
 		return err
 	})
 	b.pass(time.Minute)
-	if p := r.posts(t); len(p) != 1 || p[0].Opened != 1 || p[0].Title != "cn001: Power not redundant" {
+	if p := r.posts(t); len(p) != 1 || p[0].Opened != 1 || !strings.HasPrefix(p[0].Title, "Warning: cn001 Power not redundant, pdu-A") {
 		t.Fatalf("%+v", p)
 	}
 	// The second cord goes to the PDU of B.
@@ -399,8 +401,8 @@ func TestOverBeforeItIsTold(t *testing.T) {
 	}
 }
 
-// A receiver that is away gets the message later, with the same key at every try, and the ones
-// after it in their order. The server may stop and start in between.
+// A receiver that is away gets the message later, with the same key at every try, and what came after it
+// in one message once it has that. The server may stop and start in between.
 func TestLaterWhenTheReceiverIsAway(t *testing.T) {
 	var up sync.Map
 	r := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
@@ -432,7 +434,7 @@ func TestLaterWhenTheReceiverIsAway(t *testing.T) {
 			t.Fatalf("%+v", p)
 		}
 	}
-	if c, _ := b.st.GetAlertChannel(context.Background(), b.st.Read(), away); c.Waiting != 2 || c.LastError != "status" {
+	if c, _ := b.st.GetAlertChannel(context.Background(), b.st.Read(), away); c.Waiting != 1 || c.FailedAt == nil || c.LastError != "status" {
 		t.Fatalf("%+v", c)
 	}
 	up.Store("up", true)
@@ -447,26 +449,183 @@ func TestLaterWhenTheReceiverIsAway(t *testing.T) {
 	}
 }
 
-// What a receiver refuses for good is not sent again, and a message is given up after a day.
+// What a receiver refuses for good is not sent again, and a message is given up after a day. Such a channel is tried
+// once an hour with what is wrong then, and gets that in one message when it works again: what is still there, and
+// no word of the end of what it never heard of.
 func TestGivingUp(t *testing.T) {
-	refuses := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	var works sync.Map
+	refuses := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) {
+		if _, ok := works.Load("yes"); !ok {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
 	away := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
 	b := newBench(t)
-	ids := b.devices(1)
+	ids := b.devices(3)
 	b.channel("refuses", refuses.URL)
 	b.channel("away", away.URL)
-	b.read(false, ids...)
+	b.read(false, ids[0], ids[1])
 	b.pass(time.Hour)
 	if refuses.count() != 1 {
 		t.Fatalf("asked %d times", refuses.count())
 	}
-	b.pass(26 * time.Hour)
-	l, err := b.st.ListAlertSends(context.Background(), b.st.Read(), store.AlertFilter{})
-	if err != nil || len(l) != 2 || l[0].State != "failed" || l[1].State != "failed" || away.count() > 25 {
-		t.Fatalf("%+v %v, %d tries", l, err, away.count())
+	b.pass(24 * time.Hour)
+	if n := refuses.count(); n < 18 || n > 25 {
+		t.Fatalf("asked %d times in a day", n)
 	}
-	if sent, failed := b.Counts(); sent != 0 || failed != 2 {
+	if n := away.count(); n > 25 {
+		t.Fatalf("%d tries", n)
+	}
+	if sent, failed := b.Counts(); sent != 0 || failed < 18 {
 		t.Errorf("%d sent, %d given up", sent, failed)
+	}
+	b.read(true, ids[1])
+	b.read(false, ids[2])
+	works.Store("yes", true)
+	before := refuses.count()
+	b.pass(3 * time.Hour)
+	p := refuses.posts(t)[before:]
+	if len(p) != 1 || p[0].Opened != 2 || p[0].Ended != 0 {
+		t.Fatalf("%+v", p)
+	}
+	b.read(true, ids...)
+	b.pass(10 * time.Minute)
+	if p := refuses.posts(t)[before:]; len(p) != 2 || p[1].Ended != 2 {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// A channel put right by hand is tried at once, and so is one whose test arrives.
+func TestAFixedChannelIsToldAtOnce(t *testing.T) {
+	refuses := newReceiver(t, func(_ int, w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	good := newReceiver(t, nil)
+	b := newBench(t)
+	ids := b.devices(1)
+	id := b.channel("ops", refuses.URL)
+	b.read(false, ids...)
+	b.pass(5 * time.Minute)
+	b.write(func(tx *sql.Tx) error {
+		sealed, err := b.v.SealChannel(id, vault.ChannelSecret{Address: good.URL})
+		if err != nil {
+			return err
+		}
+		return b.st.SetAlertSecret(context.Background(), tx, id, sealed, "", false)
+	})
+	b.pass(5 * time.Minute)
+	if good.count() != 0 {
+		t.Fatal("tried before its hour, with nothing to say that it works")
+	}
+	if _, err := b.Test(context.Background(), id, "someone"); err != nil {
+		t.Fatal(err)
+	}
+	b.pass(time.Minute)
+	if p := good.posts(t); len(p) != 2 || p[1].Event != "issues" || p[1].Opened != 1 {
+		t.Fatalf("%+v", p)
+	}
+}
+
+// A sign that dcimsum works comes at its times, also when there is nothing to tell, and only the last one is in the
+// log. One that is not taken is not sent again.
+func TestAliveSigns(t *testing.T) {
+	r := newReceiver(t, nil)
+	b := newBench(t)
+	id := b.channel("switch", r.URL)
+	b.write(func(tx *sql.Tx) error { _, err := tx.Exec("UPDATE alert_channels SET alive_minutes = 15"); return err })
+	b.pass(time.Hour + 20*time.Second)
+	p := r.posts(t)
+	if len(p) < 5 || len(p) > 6 || p[0].Event != "alive" || p[0].Title != "dcimsum is working" {
+		t.Fatalf("%+v", p)
+	}
+	l, err := b.st.ListAlertSends(context.Background(), b.st.Read(), store.AlertFilter{ChannelID: id})
+	if err != nil || len(l) != 1 || l[0].Kind != "alive" || l[0].State != "sent" {
+		t.Fatalf("%+v %v", l, err)
+	}
+	seoul, _ := time.LoadLocation("Asia/Seoul")
+	for _, c := range []struct {
+		minutes   int64
+		now, want string
+	}{{15, "10:44:59", "10:30:00"}, {15, "10:45:00", "10:45:00"}, {60, "00:59:00", "00:00:00"}, {1440, "09:00:00", "09:00:00"}, {1440, "23:00:00", "09:00:00"}} {
+		now, _ := time.ParseInLocation("2006-01-02 15:04:05", "2027-03-04 "+c.now, seoul)
+		if got := aliveSince(c.minutes, now).Format("15:04:05"); got != c.want {
+			t.Errorf("every %d minutes at %s: %s, want %s", c.minutes, c.now, got, c.want)
+		}
+	}
+}
+
+// Another server takes over while this one waits for the receiver's answer: the message is sent once, and what is
+// found by the one and told by the other is told once.
+func TestTakenOverWhileSending(t *testing.T) {
+	if !storetest.Server() {
+		t.Skip("several servers work on a database of a server")
+	}
+	ctx := context.Background()
+	arrived, release := make(chan struct{}), make(chan struct{})
+	r := newReceiver(t, func(n int, _ http.ResponseWriter, _ *http.Request) {
+		if n == 1 {
+			close(arrived)
+			<-release
+		}
+	})
+	b := newBench(t)
+	ids := b.devices(2)
+	b.channel("ops", r.URL)
+	first, err := b.st.Join(ctx, model.Server{Name: "one", Address: "http://192.0.2.1:8740", Collects: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Leave()
+	st, err := store.Open(ctx, b.where)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	second, err := st.Join(ctx, model.Server{Name: "two", Address: "http://192.0.2.2:8740", Collects: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Leave()
+	term, _ := first.Term()
+	if term == 0 {
+		t.Fatal("the first does not lead")
+	}
+	old := store.Leading(ctx, term)
+	b.read(false, ids[0])
+	turn := func(by time.Duration) { b.mu.Lock(); b.clock = b.clock.Add(by); b.mu.Unlock() }
+	// Past the time the fault was found at, which the test's own clock is behind of.
+	turn(time.Minute)
+	if err := b.look(old); err != nil {
+		t.Fatal(err)
+	}
+	turn(settle)
+	if err := b.look(old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.dispatch(old); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-arrived:
+	case <-time.After(20 * time.Second):
+		t.Fatal("nothing was sent")
+	}
+	// The other one leads from here on, and looks at once.
+	b.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE leader SET term = term + 1, server = ?", second.ID())
+		return err
+	})
+	next := &bench{t: t, st: st, v: b.v, clock: b.now()}
+	next.restart()
+	b.read(false, ids[1])
+	next.pass(20 * time.Second)
+	close(release)
+	b.wg.Wait()
+	if err := b.look(old); err == nil {
+		t.Error("the one that leads no more went on telling")
+	}
+	next.pass(10 * time.Minute)
+	p := r.posts(t)
+	if len(p) != 2 || p[0].Opened != 1 || p[1].Opened != 1 || p[0].ID == p[1].ID {
+		t.Fatalf("%+v", p)
 	}
 }
 
@@ -522,8 +681,8 @@ func TestStartAndStop(t *testing.T) {
 	put := func(key string) int64 {
 		var n int64
 		b.write(func(tx *sql.Tx) (err error) {
-			content, _ := json.Marshal(b.message("issues", model.Now()))
-			n, err = b.st.QueueAlert(context.Background(), tx, &store.AlertMessage{Content: content, AlertSend: model.AlertSend{ChannelID: id, Kind: "issues", Key: key, Title: key}}, nil, nil)
+			content, _ := json.Marshal(b.message(context.Background(), "issues", model.Now()))
+			n, err = b.st.QueueAlert(context.Background(), tx, &store.AlertMessage{Content: content, AlertSend: model.AlertSend{ChannelID: id, Kind: "issues", Key: key, Title: key}}, &store.AlertNews{})
 			return
 		})
 		b.Wake()

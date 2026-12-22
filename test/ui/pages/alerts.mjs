@@ -35,6 +35,7 @@ export async function seed() {
   await send("POST", "/setup/finish", { start: "example" });
   const json = async (path) => (await send("GET", path)).json();
   const issues = (await json("/issues?limit=200")).items;
+  const rooms = (await json("/rooms")).items;
   at.device = issues[0].device_id;
   at.rack = issues.find((i) => i.rack_id).rack_id;
 
@@ -44,20 +45,33 @@ export async function seed() {
   const teams = await channel({ name: "Facilities", kind: "teams", address: "https://flows.example.com/workflows/made-up/triggers/manual/paths/invoke", level: "critical", after_minutes: 10 });
   const hook = await channel({ name: "Ticket system", kind: "webhook", address: "https://tickets.example.com/hooks/made-up", secret: "made-up-secret", codes: ["drive", "array", "psu"] });
   const mail = await channel({ name: "Data centre team", kind: "email", mail_host: "mail.example.com", mail_port: 587, mail_from: "dcimsum@example.com", mail_to: ["oncall@example.com", "hardware@example.com"], mail_user: "dcimsum", secret: "made-up-password", tell_ended: false });
+  const pager = await channel({ name: "On call", kind: "webhook", address: "https://pager.example.com/in/on-call", passed_only: true });
+  await channel({
+    name: "GPU team", kind: "slack", address: "https://hooks.slack.example/services/T000/B001/made-up", groups: ["access", "hardware"], codes: ["gpu_temp"], tell_acked: true, repeat_hours: 4, pass_to: pager, pass_after_minutes: 30,
+    only: { names: ["gpu*"], kinds: ["server"] }, except: { tags: ["test"] }, hours: { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00", outside: "critical" },
+  });
   await channel({ name: "Old pager", kind: "webhook", enabled: false, address: "https://pager.example.com/in/made-up" });
 
   // What they sent over the last hours.
   const db = new DatabaseSync("/w/alerts/dcimsum.db");
   db.exec("PRAGMA busy_timeout = 10000");
   const fault = (i) => ({ id: i.id, device_id: i.device_id, device: i.device_name, room: i.room_name, rack: i.rack_name, code: i.code, level: i.level, subject: i.subject, value: i.value ?? null, unit: i.unit, detail: i.detail, opened_at: i.opened_at, ended_at: null });
+  // What is wrong with dcimsum itself and with a room, and a channel that does not work.
+  const own = db.prepare("INSERT INTO issues (room_id, code, subject, level, value, limit_value, unit, detail, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+  own.run(null, "backup.failed", "", "warning", null, null, "", "no space left on device", Date.now() - 5 * 3600_000);
+  own.run(null, "secret.old", "bmc-admin", "warning", 412, 365, "days", "", Date.now() - 47 * 24 * 3600_000);
+  own.run(rooms[0].id, "power.over", "PP-A1 / A1-02", "critical", 3890, 3680, "watts", "circuit", Date.now() - 20 * 60_000);
+  db.prepare("UPDATE alert_channels SET failed_at = ? WHERE id = ?").run(Date.now() - 7 * 3600_000, hook);
   const put = db.prepare("INSERT INTO alert_sends (channel_id, kind, key, title, opened, ended, content, state, attempts, next_at, tried_at, done_at, status, error, detail, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   const now = Date.now();
   let n = 0;
   const say = (channel, minutes, title, list, how) => {
     const made = now - minutes * 60_000;
+    const key = String(++n).padStart(32, "0");
+    if (list.length > 1) at.key = key;
     const content = { event: how.test ? "test" : "issues", site: "Example", url: "", at: new Date(made).toISOString(), opened_count: list.length, ended_count: 0, opened: list.map(fault), ended: [] };
     const state = how.state ?? "sent";
-    put.run(channel, content.event, `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, title, list.length, 0, JSON.stringify(content), state, how.tries ?? 1, state === "waiting" ? now + 12 * 60_000 : null, made + 2000, state === "waiting" ? null : made + 2000, how.status ?? null, how.error ?? "", how.detail ?? "", how.test ? "admin" : "", made);
+    put.run(channel, content.event, key, title, list.length, 0, JSON.stringify(content), state, how.tries ?? 1, state === "waiting" ? now + 12 * 60_000 : null, made + 2000, state === "waiting" ? null : made + 2000, how.status ?? null, how.error ?? "", how.detail ?? "", how.test ? "admin" : "", made);
   };
   const some = (a, b) => issues.slice(a, b);
   say(slack, 700, "1 new issue: " + some(8, 9)[0].device_name, some(8, 9), { status: 200 });
@@ -73,6 +87,8 @@ export async function seed() {
   const hours = (h) => new Date(now + h * 3600_000).toISOString();
   await send("POST", "/quiet-times", { rack_id: at.rack, ends_at: hours(2), reason: "Power feed B is being replaced" });
   await send("POST", "/quiet-times", { starts_at: hours(40), ends_at: hours(46), reason: "Yearly test of the generators" });
+  await send("POST", "/quiet-times", { device_ids: issues.filter((i) => i.device_id).slice(0, 5).map((i) => i.device_id), starts_at: hours(60), ends_at: hours(61), weekdays: [2, 4], reason: "Reboots after patching" });
+  await send("PUT", `/limits/rooms/${rooms[0].id}`, { limits: { inlet_warning_c: 28, inlet_critical_c: 35 } });
 }
 
 export async function run({ page: other, width, theme, locale, ko, shot }) {
@@ -94,6 +110,9 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   const take = (name, full) => shot(name, full, page);
   const sheet = page.getByRole("dialog");
 
+  // The front page says that a channel does not work, and what is wrong with dcimsum itself.
+  await go("/", "main section");
+  await take("alerts-overview", true);
   await go("/alerts");
   await take("alerts-channels");
   await page.locator("main tbody tr", { hasText: "Ticket system" }).click();
@@ -104,8 +123,17 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.waitFor();
   await take("alerts-mail");
   await page.keyboard.press("Escape");
+  // The conditions of a channel as they read, and opened.
+  await page.locator("main tbody tr", { hasText: "GPU team" }).click();
+  await sheet.waitFor();
+  await sheet.getByText(L(/would have been sent/, /보냈습니다|보낸 알림이 없습니다/)).first().waitFor();
+  await take("alerts-conditions");
+  for (const line of [L("What", "무엇을"), L("Where", "어디의"), L("When", "언제")]) await sheet.getByRole("button", { name: new RegExp(`^${line}:`) }).click();
+  await take("alerts-conditions-open");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: L("Add channel", "채널 추가") }).click();
   await sheet.waitFor();
+  await sheet.getByText(L(/would have been sent/, /보냈습니다/)).first().waitFor();
   await take("alerts-new");
   await go("/alerts/log");
   await take("alerts-log");
@@ -113,6 +141,18 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.locator("li").first().waitFor();
   await take("alerts-message");
 
+  // Where the link of an alert leads: its issues, and the question who knows of them.
+  await go(`/issues?told=${at.key}&ack=1`);
+  await page.getByRole("alertdialog").waitFor();
+  await take("alerts-ack");
+  await page.keyboard.press("Escape");
+  await take("alerts-told");
+  await go("/settings/health", "dialog, aside[role=dialog]");
+  await sheet.getByText(L("Places with their own limits", "따로 정한 한도")).scrollIntoViewIfNeeded();
+  await take("alerts-limits-places");
+  await sheet.getByRole("button", { name: L("Edit", "편집") }).first().click();
+  await sheet.getByText(L("Disk usage", "디스크 사용률")).first().waitFor();
+  await take("alerts-limits");
   await go("/issues");
   await take("alerts-issues");
   await page.getByRole("button", { name: L("Maintenance window", "점검 시간"), exact: true }).click();
@@ -120,7 +160,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await take("alerts-quiet");
   if (wide) {
     await sheet.getByRole("radio", { name: L("Set a time", "시각 지정") }).first().click();
-    await sheet.getByRole("radio", { name: L("Device", "장비") }).click();
+    await sheet.getByRole("radio", { name: L("Devices", "장비") }).click();
     await take("alerts-quiet-set");
   }
   // The address of the calendar: before there is one, as it is shown once, and afterwards.

@@ -1,9 +1,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -11,6 +14,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/outbound"
+	"github.com/kanggu12/dcimsum/internal/secretstore"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -23,25 +27,38 @@ type Alerter interface {
 	Running() bool
 	Wake()
 	Counts() (sent, failed int64)
+	// Try sends a test message by a channel that is not stored, and PreviewOf is a message about some faults, or about
+	// made up ones, as a channel would send it.
+	Try(ctx context.Context, c *model.AlertChannel, secret vault.ChannelSecret) store.AlertResult
+	PreviewOf(ctx context.Context, c *model.AlertChannel, open, over []model.Issue) (*alerts.MessagePreview, error)
 	// ThisHost is whether alerts may go to this host's own addresses.
 	ThisHost() bool
 }
 
 // registerAlerts declares the alert channels with their log, and the quiet times.
 func (s *Server) registerAlerts(api huma.API) {
-	// Channels are for admins alone: an address decides where what is wrong with the site goes,
-	// and this server connects to it.
-	huma.Register(api, op("listAlertChannels", http.MethodGet, "/alert-channels", admin, "List the alert channels (never their addresses and secrets)", "Alerts"),
+	// Channels are changed by admins alone: an address decides where what is wrong with the site goes,
+	// and this server connects to it. Operators read what each tells of, without where it goes.
+	huma.Register(api, op("listAlertChannels", http.MethodGet, "/alert-channels", operator, "List the alert channels (never their addresses and secrets; for an operator without whom they reach)", "Alerts"),
 		func(ctx context.Context, _ *struct{}) (*List[model.AlertChannel], error) {
 			v, err := s.store.ListAlertChannels(ctx, s.store.Read())
+			for i := range v {
+				maskChannel(ctx, &v[i])
+			}
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.AlertChannelInput, model.AlertChannel]{
 		entity: "alert_channel", noun: "AlertChannel", path: "/alert-channels", tag: "Alerts",
-		get:     s.store.GetAlertChannel,
+		get: func(ctx context.Context, q store.Querier, id int64) (*model.AlertChannel, error) {
+			v, err := s.store.GetAlertChannel(ctx, q, id)
+			if err == nil {
+				maskChannel(ctx, v)
+			}
+			return v, err
+		},
 		name:    func(v *model.AlertChannel) string { return v.Name },
 		version: func(v *model.AlertChannel) int64 { return v.Version },
-		read:    admin,
+		read:    operator,
 		remove:  s.store.DeleteAlertChannel, del: admin,
 	}).register(s, api)
 
@@ -56,6 +73,9 @@ func (s *Server) registerAlerts(api huma.API) {
 				return nil, err
 			}
 			if err := s.sealChannel(ctx, tx, id, &in.Body, nil); err != nil {
+				return nil, err
+			}
+			if err := s.keepOpenedAt(ctx, tx); err != nil {
 				return nil, err
 			}
 			if out, err = s.store.GetAlertChannel(ctx, tx, id); err != nil {
@@ -86,6 +106,9 @@ func (s *Server) registerAlerts(api huma.API) {
 				return nil, err
 			}
 			if err := s.sealChannel(ctx, tx, in.ID, &in.Body, before); err != nil {
+				return nil, err
+			}
+			if err := s.keepOpenedAt(ctx, tx); err != nil {
 				return nil, err
 			}
 			if out, err = s.store.GetAlertChannel(ctx, tx, in.ID); err != nil {
@@ -130,13 +153,15 @@ func (s *Server) registerAlerts(api huma.API) {
 		return &SendOutput{Body: &v.AlertSend}, nil
 	})
 
+	s.registerAlertTries(api)
+
 	type SendsInput struct {
 		Channel int64  `query:"channel" minimum:"0"`
 		State   string `query:"state" enum:",waiting,sent,failed"`
 		Before  int64  `query:"before" minimum:"0" doc:"Only messages older than the one with this id, for the next page."`
 		Limit   int    `query:"limit" minimum:"1" maximum:"1000" default:"100"`
 	}
-	huma.Register(api, op("listAlertSends", http.MethodGet, "/alert-sends", admin, "The messages that were sent and that are to be, newest first", "Alerts"),
+	huma.Register(api, op("listAlertSends", http.MethodGet, "/alert-sends", operator, "The messages that were sent and that are to be, newest first", "Alerts"),
 		func(ctx context.Context, in *SendsInput) (*List[model.AlertSend], error) {
 			v, err := s.store.ListAlertSends(ctx, s.store.Read(), store.AlertFilter{ChannelID: in.Channel, State: in.State, Before: in.Before, Limit: in.Limit})
 			return listOf(s, ctx, v, err)
@@ -145,7 +170,7 @@ func (s *Server) registerAlerts(api huma.API) {
 		model.AlertSend
 		Message model.RawJSON `json:"message" doc:"What was sent, before it was put in the channel's own form."`
 	}
-	huma.Register(api, op("getAlertSend", http.MethodGet, "/alert-sends/{id}", admin, "One message with what it said", "Alerts"),
+	huma.Register(api, op("getAlertSend", http.MethodGet, "/alert-sends/{id}", operator, "One message with what it said", "Alerts"),
 		func(ctx context.Context, in *IDInput) (*struct{ Body *SendDetail }, error) {
 			v, err := s.store.GetAlertSend(ctx, s.store.Read(), in.ID)
 			if err != nil {
@@ -218,33 +243,203 @@ func (s *Server) registerAlerts(api huma.API) {
 	})
 }
 
+// keepOpenedAt keeps the address that an admin has dcimsum open at, for the links in the messages: without --public-url
+// the server knows no other, and a message without a link leads nowhere. One of this machine alone leads nobody else.
+func (s *Server) keepOpenedAt(ctx context.Context, tx *sql.Tx) error {
+	if p := principal(ctx); s.cfg.PublicURL != "" || p == nil || p.TokenID != 0 {
+		return nil
+	}
+	at := s.origin(ctx)
+	u, err := url.Parse(at)
+	if err != nil || u.Hostname() == "" || u.Hostname() == "localhost" {
+		return nil
+	}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && ip.IsLoopback() {
+		return nil
+	}
+	return s.store.SetMeta(ctx, tx, store.AlertsOpenedAt, at)
+}
+
+// registerAlertTries declares what is asked of a channel before it is saved.
+func (s *Server) registerAlertTries(api huma.API) {
+	// taken is a channel out of a form, as it would be once saved, and its address and secret.
+	taken := func(ctx context.Context, in *model.AlertTryInput, withSecret bool) (*model.AlertChannel, vault.ChannelSecret, error) {
+		var secret vault.ChannelSecret
+		q := s.store.Read()
+		var before *model.AlertChannel
+		if in.ID != 0 {
+			var err error
+			if before, err = s.store.GetAlertChannel(ctx, q, in.ID); err != nil {
+				return nil, secret, s.fail(ctx, err)
+			}
+			// Its address is of the kind it was made as.
+			if before.Kind != in.Kind {
+				return nil, secret, fieldProblem("kind", "invalid", "A channel stays of the kind it was made as.")
+			}
+		}
+		if withSecret {
+			var err error
+			if secret, err = s.channelSecret(ctx, q, in.ID, &in.AlertChannelInput, before); err != nil {
+				return nil, secret, s.fail(ctx, err)
+			}
+		} else if in.Kind == "email" {
+			// A message can be looked at before anybody is named that it goes to.
+			in.MailHost, in.MailFrom, in.MailTo = cmp.Or(in.MailHost, "mail.example.com"), cmp.Or(in.MailFrom, "dcimsum@example.com"), model.Tags{"ops@example.com"}
+		}
+		if err := s.store.TidyAlertChannel(ctx, q, in.ID, &in.AlertChannelFields); err != nil {
+			return nil, secret, s.fail(ctx, err)
+		}
+		return &model.AlertChannel{Meta: model.Meta{ID: in.ID}, AlertChannelFields: in.AlertChannelFields}, secret, nil
+	}
+	type TryInput struct{ Body model.AlertTryInput }
+	type TryOutput struct {
+		Body struct {
+			State  string `json:"state" enum:"sent,failed"`
+			Status int64  `json:"status" doc:"What the receiver answered; 0 when it did not."`
+			Error  string `json:"error"`
+			Detail string `json:"detail"`
+		}
+	}
+	tr := op("tryAlertChannel", http.MethodPost, "/alert-channels/test", admin, "Send a test message by a channel as it stands in a form, before it is saved", "Alerts")
+	tr.Description += " The answer is 200 whether it arrived or not; state and error say which. Nothing is stored but an entry in the audit log."
+	huma.Register(api, tr, func(ctx context.Context, in *TryInput) (*TryOutput, error) {
+		if s.alerts == nil {
+			return nil, problem(http.StatusConflict, "not_running", "This server does not send alerts.")
+		}
+		c, secret, err := taken(ctx, &in.Body, true)
+		if err != nil {
+			return nil, err
+		}
+		r := s.alerts.Try(ctx, c, secret)
+		out := &TryOutput{}
+		out.Body.State, out.Body.Status, out.Body.Error, out.Body.Detail = "sent", r.Status, r.Error, r.Detail
+		if r.Error != "" {
+			out.Body.State = "failed"
+		}
+		if _, err := s.change(context.WithoutCancel(ctx), func(*sql.Tx) (*edit, error) {
+			return &edit{Action: "test", Entity: "alert_channel", ID: in.Body.ID, Summary: strings.TrimSpace(c.Name + " (" + out.Body.State + ")")}, nil
+		}); err != nil {
+			return nil, err
+		}
+		return out, nil
+	})
+
+	type WouldIssue struct {
+		model.Issue
+		ToldAt model.Millis `json:"told_at" doc:"When it would have told of it."`
+	}
+	type PreviewInput struct {
+		Days int64 `query:"days" minimum:"1" maximum:"90" default:"7" doc:"How far back to look for what it would have told."`
+		Body model.AlertTryInput
+	}
+	type PreviewOutput struct {
+		Body struct {
+			// Would is what it would have told in those days, had it been as it is now.
+			Total    int64                  `json:"total" doc:"How many faults it would have told of in those days."`
+			Messages int64                  `json:"messages" doc:"And by how many messages, those that say that a fault is over among them."`
+			Issues   []WouldIssue           `json:"issues" nullable:"false" doc:"The newest hundred of them."`
+			Preview  *alerts.MessagePreview `json:"preview" doc:"A message as it would send it: about the newest of them, or an example."`
+		}
+	}
+	pv := op("previewAlertChannel", http.MethodPost, "/alert-channels/preview", admin, "What a channel as it stands in a form would have told of late, and how a message of it reads", "Alerts")
+	pv.Description += " Nothing is sent or stored."
+	huma.Register(api, pv, func(ctx context.Context, in *PreviewInput) (*PreviewOutput, error) {
+		if s.alerts == nil {
+			return nil, problem(http.StatusConflict, "not_running", "This server does not send alerts.")
+		}
+		c, _, err := taken(ctx, &in.Body, false)
+		if err != nil {
+			return nil, err
+		}
+		now := model.Now()
+		w, err := s.store.AlertsWould(ctx, s.store.Read(), c, now-model.Millis(in.Days*24*3600*1000), now)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out := &PreviewOutput{}
+		out.Body.Total, out.Body.Messages, out.Body.Issues = int64(len(w.Issues)), w.Messages, []WouldIssue{}
+		var open, over []model.Issue
+		for _, i := range w.Issues {
+			if len(out.Body.Issues) < 100 {
+				out.Body.Issues = append(out.Body.Issues, WouldIssue{i, w.At[i.ID]})
+			}
+			switch {
+			case i.ClosedAt == nil && len(open) < 3:
+				open = append(open, i)
+			case i.ClosedAt != nil && c.TellEnded && len(over) < 1:
+				over = append(over, i)
+			}
+		}
+		if out.Body.Preview, err = s.alerts.PreviewOf(ctx, c, open, over); err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		return out, nil
+	})
+}
+
+// maskChannel takes whom a channel reaches out of it for someone who is no admin.
+func maskChannel(ctx context.Context, c *model.AlertChannel) {
+	if p := principal(ctx); p != nil && p.Role == admin {
+		return
+	}
+	c.AddressHint, c.MailHost, c.MailUser, c.MailFrom, c.LastDetail = "", "", "", "", ""
+	to := make(model.Tags, len(c.MailTo))
+	for i, a := range c.MailTo {
+		// Enough to know one's own by.
+		name, domain, _ := strings.Cut(a, "@")
+		if r := []rune(name); len(r) > 0 {
+			name = string(r[:1])
+		}
+		to[i] = name + "…@" + strings.Trim(domain, "> ")
+	}
+	c.MailTo = to
+}
+
 // sealChannel checks and stores the address and secret sent for a channel, which was stored with
 // the rest of in already. before is the channel as it was, nil for a new one.
 func (s *Server) sealChannel(ctx context.Context, tx *sql.Tx, id int64, in *model.AlertChannelInput, before *model.AlertChannel) error {
+	next, err := s.channelSecret(ctx, tx, id, in, before)
+	if err != nil {
+		return err
+	}
+	return s.storeChannelSecret(ctx, tx, id, next, hintOf(next.Address))
+}
+
+// channelSecret is the address and secret of a channel with those that were sent, and what is wrong with them.
+func (s *Server) channelSecret(ctx context.Context, q store.Querier, id int64, in *model.AlertChannelInput, before *model.AlertChannel) (vault.ChannelSecret, error) {
 	thisHost := s.alerts != nil && s.alerts.ThisHost()
-	var next vault.ChannelSecret
+	var next, none vault.ChannelSecret
 	if before != nil {
-		sealed, err := s.store.AlertSecret(ctx, tx, id)
+		sealed, err := s.store.AlertSecret(ctx, q, id)
 		if err != nil {
-			return err
+			return none, err
 		}
 		// One that cannot be opened (another key) is as good as none: both are asked for again.
 		if next, err = s.vault.OpenChannel(id, sealed); err != nil {
-			next = vault.ChannelSecret{}
+			next = none
 		}
 	}
 	if in.Kind == "email" {
-		return s.sealMail(ctx, tx, id, in, before, next, thisHost)
+		next, err := mailSecret(in, before, next, thisHost)
+		if err == nil {
+			next.Secret, err = s.keepRef(ctx, q, "secret", next.Secret)
+		}
+		return next, err
 	}
 	if in.Address != nil {
 		next.Address = strings.TrimSpace(*in.Address)
 	}
 	if next.Address == "" {
-		return fieldProblem("address", "required", "The webhook's address is missing.")
+		return none, fieldProblem("address", "required", "The webhook's address is missing.")
 	}
-	if in.Address != nil {
+	var err error
+	if next.Address, err = s.keepRef(ctx, q, "address", next.Address); err != nil {
+		return none, err
+	}
+	// One that is in a secret store is looked at when a message goes there.
+	if in.Address != nil && !secretstore.IsRef(next.Address) {
 		if _, err := outbound.CheckURL(next.Address, thisHost); err != nil {
-			return fieldProblem("address", "invalid", upperFirst(err.Error())+".")
+			return none, fieldProblem("address", "invalid", upperFirst(err.Error())+".")
 		}
 	}
 	if in.Secret != nil {
@@ -254,17 +449,19 @@ func (s *Server) sealChannel(ctx context.Context, tx *sql.Tx, id int64, in *mode
 	if in.Kind != "webhook" {
 		next.Secret = ""
 	}
-	return s.storeChannelSecret(ctx, tx, id, next, alerts.Hint(next.Address))
+	next.Secret, err = s.keepRef(ctx, q, "secret", next.Secret)
+	return next, err
 }
 
-// sealMail is sealChannel for mail, whose secret is the password for its server.
-func (s *Server) sealMail(ctx context.Context, tx *sql.Tx, id int64, in *model.AlertChannelInput, before *model.AlertChannel, next vault.ChannelSecret, thisHost bool) error {
+// mailSecret is channelSecret for mail, whose secret is the password for its server.
+func mailSecret(in *model.AlertChannelInput, before *model.AlertChannel, next vault.ChannelSecret, thisHost bool) (vault.ChannelSecret, error) {
+	var none vault.ChannelSecret
 	field, err := alerts.CheckMail(in.MailHost, in.MailFrom, in.MailTo, thisHost)
 	if err != nil {
-		return fieldProblem(field, "invalid", upperFirst(err.Error())+".")
+		return none, fieldProblem(field, "invalid", upperFirst(err.Error())+".")
 	}
 	if in.MailUser != "" && in.MailSecurity == "none" {
-		return fieldProblem("mail_security", "invalid", "A password is not sent without TLS.")
+		return none, fieldProblem("mail_security", "invalid", "A password is not sent without TLS.")
 	}
 	// The stored password goes only where it was meant for: someone who may change the channel but
 	// was never told the password could otherwise have it sent to a server of their own.
@@ -277,10 +474,10 @@ func (s *Server) sealMail(ctx context.Context, tx *sql.Tx, id int64, in *model.A
 	if in.MailUser == "" {
 		next.Secret = ""
 	} else if next.Secret == "" {
-		return fieldProblem("secret", "required", "The password is missing. One for another server or user has to be typed in.")
+		return none, fieldProblem("secret", "required", "The password is missing. One for another server or user has to be typed in.")
 	}
 	next.Address = ""
-	return s.storeChannelSecret(ctx, tx, id, next, "")
+	return next, nil
 }
 
 func (s *Server) storeChannelSecret(ctx context.Context, tx *sql.Tx, id int64, v vault.ChannelSecret, hint string) error {
@@ -293,3 +490,11 @@ func (s *Server) storeChannelSecret(ctx context.Context, tx *sql.Tx, id int64, v
 
 // upperFirst starts a sentence with an error's text, which begins small as Go has it.
 func upperFirst(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+
+// hintOf is what the list shows of an address: the end of it, or where in a secret store it is.
+func hintOf(address string) string {
+	if r, ok := secretstore.ParseRef(address); ok {
+		return r.Path
+	}
+	return alerts.Hint(address)
+}

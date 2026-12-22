@@ -60,11 +60,23 @@ func TestCheck(t *testing.T) {
 		{"no answer once", with(in(), func(i *Input) { i.SSH = &Run{"failed", "unreachable"} }), "warning ssh (unreachable)"},
 		{"no answer twice", with(in(), func(i *Input) {
 			i.SSH = &Run{"failed", "unreachable"}
-			i.Open = map[string]bool{Issue{Code: NoSSH}.Key(): true}
+			i.Silent = map[string]bool{NoSSH: true}
 		}), "critical ssh (unreachable)"},
+		// Looked at again after a run of its BMC: SSH has failed once all the same.
+		{"no answer once, and open already", with(in(), func(i *Input) {
+			i.SSH, i.Open = &Run{"failed", "unreachable"}, map[string]string{Issue{Code: NoSSH}.Key(): Warning}
+		}), "warning ssh (unreachable)"},
+		{"no answer for long, and the runs before are deleted", with(in(), func(i *Input) {
+			i.SSH, i.Open = &Run{"failed", "unreachable"}, map[string]string{Issue{Code: NoSSH}.Key(): Critical}
+		}), "critical ssh (unreachable)"},
+		{"every GPU gone, open already and not read again", with(in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), func(i *Input) {
+			i.Open = map[string]string{Issue{Code: GPULost}.Key(): Warning}
+		}), "warning gpu_lost 2"},
+		{"a UPS with much to carry", in("ups.load_pct", `84`), "warning power.ups_load 84"},
+		{"a UPS with too much to carry", in("ups.load_pct", `103`), "critical power.ups_load 103"},
 		{"refused twice is a machine that is up", with(in(), func(i *Input) {
 			i.SSH = &Run{"failed", "auth"}
-			i.Open = map[string]bool{Issue{Code: NoSSH}.Key(): true}
+			i.Silent = map[string]bool{NoSSH: true}
 		}), "warning ssh (auth)"},
 		{"waiting for an admin", with(in(), func(i *Input) { i.SSH = &Run{"failed", "reach_unconfirmed"} }), ""},
 		{"planned devices do not answer yet", with(in(), func(i *Input) { i.Status = "planned"; i.SSH = &Run{"failed", "unreachable"} }), ""},
@@ -114,18 +126,18 @@ func TestCheck(t *testing.T) {
 			"critical gpu_lost 1 (0000:43:00.0)"},
 		{"every GPU gone, seen once", in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), "warning gpu_lost 2"},
 		{"every GPU gone, seen twice", with(in("gpu.count", `2`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"},{"vendor_id":"10de","class_id":"0302"}]`), func(i *Input) {
-			i.Open = map[string]bool{Issue{Code: GPULost}.Key(): true}
+			i.GPUsGone = true
 		}), "critical gpu_lost 2"},
 		// What it read before it went silent says nothing of now; its disks are as full as they were.
 		{"silent, with memory and GPUs read before", with(in("memory.used_bytes", `97`, "memory.total_bytes", `100`, "gpu.state", `[{"index":0,"temperature_c":95}]`,
 			"storage.filesystems", `[{"mount":"/","fstype":"ext4","used_bytes":99,"available_bytes":1}]`), func(i *Input) {
 			i.SSH = &Run{"failed", "timeout"}
-			i.Open = map[string]bool{Issue{Code: NoSSH}.Key(): true}
+			i.Silent = map[string]bool{NoSSH: true}
 		}), "critical ssh (timeout); critical filesystem / 99"},
 		{"no answer once, with memory read before", with(in("memory.used_bytes", `97`, "memory.total_bytes", `100`), func(i *Input) { i.SSH = &Run{"failed", "timeout"} }), "warning ssh (timeout); warning memory 97"},
 		{"a BMC gone silent with warm air", with(in("bmc.inlet_temp_c", `41`), func(i *Input) {
 			i.BMC = &Run{"failed", "timeout"}
-			i.Open = map[string]bool{Issue{Code: NoBMC}.Key(): true}
+			i.Silent = map[string]bool{NoBMC: true}
 		}), "warning bmc (timeout)"},
 		{"no driver at all", in("gpu.state", `[]`, "pci.devices", `[{"vendor_id":"10de","class_id":"0302"}]`), ""},
 		{"GPU troubles", in("gpu.state", `[{"index":2,"temperature_c":93,"ecc_errors":4,"pcie_width":8,"pcie_width_max":16}]`),
@@ -151,7 +163,7 @@ func TestCheck(t *testing.T) {
 		{"a UPS gone silent on its battery", with(in("ups.on_battery", `true`), func(i *Input) {
 			i.SNMP = &Run{"failed", "timeout"}
 			i.SNMPAnswered = true
-			i.Open = map[string]bool{Issue{Code: NoSNMP}.Key(): true}
+			i.Silent = map[string]bool{NoSNMP: true}
 		}), "warning snmp (timeout); warning power.on_battery"},
 	} {
 		if got := say(Check(c.in)); got != c.want {
@@ -237,6 +249,69 @@ func TestFactsAreTheOnesTheRulesRead(t *testing.T) {
 	for _, k := range Facts {
 		if !read[k] {
 			t.Errorf("%s is in Facts and no rule reads it", k)
+		}
+	}
+}
+
+// A reading that goes up and down at its limit is one fault, which ends when it is well under it.
+func TestAFaultEndsUnderItsLimit(t *testing.T) {
+	inlet := func(v string, was string) Input {
+		i := in("bmc.inlet_temp_c", v)
+		if was != "" {
+			i.Open = map[string]string{Issue{Code: Inlet}.Key(): was}
+		}
+		return i
+	}
+	disk := func(used, free, was string) Input {
+		i := in("storage.filesystems", `[{"mount":"/data","fstype":"xfs","used_bytes":`+used+`,"available_bytes":`+free+`}]`)
+		if was != "" {
+			i.Open = map[string]string{Issue{Code: Filesystem, Subject: "/data"}.Key(): was}
+		}
+		return i
+	}
+	none := inlet("31.9", Warning)
+	none.Limits.RecoverC = 0
+	for _, c := range []struct {
+		name string
+		in   Input
+		want string
+	}{
+		{"under it, and nothing before", inlet("31.9", ""), ""},
+		{"at it", inlet("32", ""), "warning inlet 32"},
+		{"a little under it, and open", inlet("30.1", Warning), "warning inlet 30"},
+		{"well under it", inlet("30", Warning), ""},
+		{"a little under the critical one", inlet("38.5", Critical), "critical inlet 38"},
+		{"well under the critical one", inlet("37.5", Critical), "warning inlet 38"},
+		{"a warning does not become critical early", inlet("39", Warning), "warning inlet 39"},
+		{"with no way to go it is over at once", none, ""},
+		{"a disk", disk("89", "11", Warning), "warning filesystem /data 89"},
+		{"a disk with room again", disk("87", "13", Warning), ""},
+	} {
+		if got := say(Check(c.in)); got != c.want {
+			t.Errorf("%s: %s\n  want %s", c.name, got, c.want)
+		}
+	}
+	if l := Check(inlet("41", ""))[0].Limit; l == nil || *l != 40 {
+		t.Errorf("the limit it is past: %v", l)
+	}
+}
+
+// Every kind of issue is in one group, as a channel that is told of all groups is told of everything.
+func TestEveryKindIsInOneGroup(t *testing.T) {
+	in := map[string]string{}
+	for _, g := range Groups {
+		for _, c := range g.Codes {
+			if other := in[c]; other != "" {
+				t.Errorf("%s is in %s and in %s", c, other, g.Name)
+			}
+			if in[c] = g.Name; !Known(c) {
+				t.Errorf("%s has %q, which is no kind of issue", g.Name, c)
+			}
+		}
+	}
+	for _, c := range Kinds() {
+		if in[c] == "" {
+			t.Errorf("%s is in no group", c)
 		}
 	}
 }

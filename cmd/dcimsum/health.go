@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
@@ -20,11 +21,13 @@ type issue struct {
 	ID       int64    `json:"id"`
 	Device   string   `json:"device_name"`
 	Rack     string   `json:"rack_name"`
+	Room     string   `json:"room_name"`
 	Position *int64   `json:"position_u"`
 	Level    string   `json:"level"`
 	Code     string   `json:"code"`
 	Subject  string   `json:"subject"`
 	Value    *float64 `json:"value"`
+	Limit    *float64 `json:"limit"`
 	Unit     string   `json:"unit"`
 	Detail   string   `json:"detail"`
 	OpenedAt string   `json:"opened_at"`
@@ -33,10 +36,17 @@ type issue struct {
 	AckNote  string   `json:"ack_note"`
 }
 
+// of is what the fault is of: a device, a rack, a room, or dcimsum itself.
+func (i issue) of() string { return cmp.Or(i.Device, i.Rack, i.Room, "dcimsum") }
+
 // what says in one cell what is wrong: the part, the reading, and what else there is to say.
 func (i issue) what() string {
 	var out []string
-	for _, s := range []string{i.Subject, reading(i.Value, i.Unit), i.Detail} {
+	value := reading(i.Value, i.Unit)
+	if value != "" && i.Limit != nil {
+		value += " of " + reading(i.Limit, i.Unit)
+	}
+	for _, s := range []string{i.Subject, value, i.Detail} {
 		if s != "" {
 			out = append(out, s)
 		}
@@ -80,6 +90,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	level := fs.String("level", "", "only faults of this level: critical or warning")
 	code := fs.String("code", "", "only faults of this kind, such as psu, drive or filesystem")
+	group := fs.String("group", "", "only faults of this group: access, hardware, power, capacity, software, warranty or dcimsum")
 	closed := fs.Bool("closed", false, "faults that are over, instead of the open ones")
 	since := fs.String("since", "", "only those that began or ended since then: 7d, 12h or 2026-12-01")
 	byTime := fs.Bool("by-time", false, "how many began and ended over time, of the last day or since --since, instead of a list")
@@ -110,11 +121,11 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		if !on {
 			word = "No longer acknowledged"
 		}
-		fmt.Fprintf(stdout, "%s: %s, %s %s\n", word, visible(got.Device), visible(got.Code), visible(got.what()))
+		fmt.Fprintf(stdout, "%s: %s, %s %s\n", word, visible(got.of()), visible(got.Code), visible(got.what()))
 		return nil
 	}
 	q := url.Values{}
-	for k, v := range map[string]string{"q": strings.Join(text, " "), "level": *level, "code": *code} {
+	for k, v := range map[string]string{"q": strings.Join(text, " "), "level": *level, "code": *code, "group": *group} {
 		if v != "" {
 			q.Set(k, v)
 		}
@@ -161,7 +172,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		return printJSON(stdout, list)
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tLEVEL\tDEVICE\tRACK\tKIND\tWHAT\tSINCE\tACKNOWLEDGED")
+	fmt.Fprintln(w, "ID\tLEVEL\tOF\tRACK\tKIND\tWHAT\tSINCE\tACKNOWLEDGED")
 	for _, i := range list {
 		since := i.OpenedAt
 		if at, err := time.Parse(time.RFC3339, since); err == nil {
@@ -171,7 +182,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		if i.AckNote != "" {
 			known += ": " + i.AckNote
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", i.ID, visible(i.Level), visible(i.Device), visible(place("", i.Rack, i.Position)), visible(i.Code), visible(i.what()), visible(since), visible(known))
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", i.ID, visible(i.Level), visible(i.of()), visible(place("", i.Rack, i.Position)), visible(i.Code), visible(i.what()), visible(since), visible(known))
 	}
 	if err := w.Flush(); err != nil {
 		return err

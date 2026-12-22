@@ -142,6 +142,10 @@ func Leading(ctx context.Context, term int64) context.Context {
 	return context.WithValue(ctx, termKey{}, term)
 }
 
+// NotLeading is a context for what is stored of the leader's work whoever leads by then: that a message was sent stays
+// true when another server has taken over in between.
+func NotLeading(ctx context.Context) context.Context { return context.WithValue(ctx, termKey{}, nil) }
+
 // stillLeads refuses a write of the leader's work when this is not the leader any more. It comes
 // after the write's turn has begun, and who becomes the leader takes a turn for it, so there is none
 // between this and the end of the write.

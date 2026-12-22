@@ -204,6 +204,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return "/devices/find";
     case "alert_channel":
       return "/alerts";
+    case "issue":
+      return `/issues?id=${id}`;
     case "netbox":
     case "opendcim":
       return "/import";

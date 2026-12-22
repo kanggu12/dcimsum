@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -23,7 +25,7 @@ func channel(t *testing.T, s *Store, with func(in *model.AlertChannelFields)) in
 }
 
 // due settles what happened and gives what a channel is to be told at a time.
-func due(t *testing.T, s *Store, id int64, at model.Millis) (opened, ended []model.Issue) {
+func due(t *testing.T, s *Store, id int64, at model.Millis) *AlertNews {
 	t.Helper()
 	ctx := context.Background()
 	all, err := s.ListAlertChannels(ctx, s.Read())
@@ -35,31 +37,53 @@ func due(t *testing.T, s *Store, id int64, at model.Millis) (opened, ended []mod
 	if err != nil {
 		t.Fatal(err)
 	}
-	if opened, ended, err = s.AlertsDue(ctx, s.Read(), c, at); err != nil {
+	news, err := s.AlertsDue(ctx, s.Read(), c, at)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return opened, ended
+	return news
 }
 
-// tell queues what is due for a channel and says what it was, as "+code" and "-code".
+// tell queues what is due for a channel and says what it was, as "+code" for a new one, "=code" for one told
+// again, "-code" for its end and "!code" for who knows of it.
 func tell(t *testing.T, s *Store, id int64, at model.Millis) []string {
 	t.Helper()
-	opened, ended := due(t, s, id, at)
+	out, _ := toldBy(t, s, id, at)
+	return out
+}
+
+// toldBy is tell with the message's id.
+func toldBy(t *testing.T, s *Store, id int64, at model.Millis) ([]string, int64) {
+	t.Helper()
+	news := due(t, s, id, at)
 	out := []string{}
-	for _, i := range opened {
+	for _, i := range news.Opened {
 		out = append(out, "+"+i.DeviceName+" "+i.Code+" "+i.Level)
 	}
-	for _, i := range ended {
+	for _, i := range news.Again {
+		out = append(out, "="+i.DeviceName+" "+i.Code)
+	}
+	for _, i := range news.Ended {
 		out = append(out, "-"+i.DeviceName+" "+i.Code)
 	}
+	for _, i := range news.Acked {
+		out = append(out, "!"+i.DeviceName+" "+i.Code+" "+i.AckedBy)
+	}
+	var send int64
 	if len(out) > 0 {
-		write(t, s, func(tx *sql.Tx) error {
-			_, err := s.QueueAlert(context.Background(), tx, &AlertMessage{Content: model.RawJSON("{}"),
-				AlertSend: model.AlertSend{ChannelID: id, Kind: "issues", Key: "k", Title: "t"}}, opened, ended)
+		write(t, s, func(tx *sql.Tx) (err error) {
+			send, err = s.QueueAlert(context.Background(), tx, &AlertMessage{Content: model.RawJSON("{}"),
+				AlertSend: model.AlertSend{ChannelID: id, Kind: "issues", Key: "k", Title: "t"}}, news)
 			return err
 		})
 	}
-	return out
+	return out, send
+}
+
+// went says how a message went.
+func went(t *testing.T, s *Store, send int64, r AlertResult) {
+	t.Helper()
+	write(t, s, func(tx *sql.Tx) error { return s.EndAlert(context.Background(), tx, send, r, model.Now()) })
 }
 
 func wants(t *testing.T, got []string, want ...string) {
@@ -199,8 +223,8 @@ func TestAlertsOfAcknowledgedFaults(t *testing.T) {
 	wants(t, tell(t, s, id, model.Now()), "-node-1 filesystem")
 }
 
-// In a quiet time nothing is told. After it, what is still wrong is, once, whether it began
-// before or during; what ended meanwhile is not.
+// In a quiet time nothing is told. After it, what began in it and is still wrong is, once, and the end of what
+// was told before. What was told before and is as it was is not told again.
 func TestAlertsInAQuietTime(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
@@ -227,7 +251,7 @@ func TestAlertsInAQuietTime(t *testing.T) {
 	if err != nil || n != 2 || list[0].QuietUntil == nil || *list[0].QuietUntil != now+hour {
 		t.Fatalf("%d %+v %v", n, list, err)
 	}
-	wants(t, tell(t, s, id, now+hour+1), "+during filesystem critical", "+before filesystem warning")
+	wants(t, tell(t, s, id, now+hour+1), "+during filesystem critical", "-mended filesystem")
 	wants(t, tell(t, s, id, now+hour+2))
 
 	if q, err := s.GetQuietTime(ctx, s.Read(), quiet); err != nil || q.Scope != "all" || q.State != "now" || q.By != "someone" {
@@ -305,7 +329,7 @@ func TestAlertQueue(t *testing.T) {
 		t.Helper()
 		var n int64
 		write(t, s, func(tx *sql.Tx) (err error) {
-			n, err = s.QueueAlert(ctx, tx, &AlertMessage{Content: model.RawJSON(`{"a":1}`), AlertSend: model.AlertSend{ChannelID: ch, Kind: "issues", Key: key, Title: key}}, nil, nil)
+			n, err = s.QueueAlert(ctx, tx, &AlertMessage{Content: model.RawJSON(`{"a":1}`), AlertSend: model.AlertSend{ChannelID: ch, Kind: "issues", Key: key, Title: key}}, &AlertNews{})
 			return
 		})
 		return n
@@ -446,5 +470,365 @@ func TestAlertSecrets(t *testing.T) {
 	}
 	if b, err := s.AlertSecret(ctx, s.Read(), id); err != nil || len(b) != 0 {
 		t.Fatalf("%q %v", b, err)
+	}
+}
+
+// A message that is given up told nobody: once the channel works again it tells what is wrong then, and says
+// nothing of the end of what it was never told of. An end that did not arrive is told again.
+func TestAlertsThatDidNotArrive(t *testing.T) {
+	s := open(t)
+	_, runA := watched(t, s, "stays")
+	_, runB := watched(t, s, "ends")
+	id := channel(t, s, nil)
+	runA("ssh", "full", "ok", "", filled(90))
+	runB("ssh", "full", "ok", "", filled(90))
+	what, first := toldBy(t, s, id, model.Now())
+	wants(t, what, "+ends filesystem warning", "+stays filesystem warning")
+	gone := AlertResult{Error: "status", Status: 404}
+	went(t, s, first, gone)
+	get := func() *model.AlertChannel {
+		t.Helper()
+		c, err := s.GetAlertChannel(context.Background(), s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	if get().FailedAt == nil {
+		t.Fatal("nothing says that the channel does not work")
+	}
+	runB("ssh", "full", "ok", "", filled(10))
+	what, second := toldBy(t, s, id, model.Now())
+	wants(t, what, "+stays filesystem warning")
+	went(t, s, second, AlertResult{Status: 200})
+	if get().FailedAt != nil {
+		t.Fatal("it works, and says that it does not")
+	}
+	// A repeat, a fault that got worse and an end that are lost come once more.
+	runA("ssh", "full", "ok", "", filled(99))
+	what, third := toldBy(t, s, id, model.Now())
+	wants(t, what, "+stays filesystem critical")
+	went(t, s, third, gone)
+	what, fourth := toldBy(t, s, id, model.Now())
+	wants(t, what, "+stays filesystem critical")
+	went(t, s, fourth, AlertResult{Status: 200})
+	runA("ssh", "full", "ok", "", filled(10))
+	what, fifth := toldBy(t, s, id, model.Now())
+	wants(t, what, "-stays filesystem")
+	wants(t, tell(t, s, id, model.Now()))
+	went(t, s, fifth, gone)
+	what, sixth := toldBy(t, s, id, model.Now())
+	wants(t, what, "-stays filesystem")
+	went(t, s, sixth, AlertResult{Status: 200})
+	wants(t, tell(t, s, id, model.Now()))
+	// Sent once more by hand, a lost one is told by that.
+	runA("ssh", "full", "ok", "", filled(90))
+	_, seventh := toldBy(t, s, id, model.Now())
+	went(t, s, seventh, gone)
+	var again int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		again, err = s.ResendAlert(context.Background(), tx, seventh, "n", "someone")
+		return
+	})
+	went(t, s, again, AlertResult{Status: 200})
+	wants(t, tell(t, s, id, model.Now()))
+}
+
+// Turned off with a message on its way, a channel tells of what is wrong when it is turned on again.
+func TestAlertsOfAChannelTurnedOff(t *testing.T) {
+	s := open(t)
+	_, run := watched(t, s, "node-1")
+	id := channel(t, s, nil)
+	run("ssh", "full", "ok", "", filled(90))
+	wants(t, tell(t, s, id, model.Now()), "+node-1 filesystem warning")
+	turn := func(version int64, on bool) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			return s.UpdateAlertChannel(context.Background(), tx, id, version, &model.AlertChannelFields{Name: "ops", Kind: "webhook", Enabled: on, TellEnded: true})
+		})
+	}
+	turn(1, false)
+	wants(t, tell(t, s, id, model.Now()))
+	turn(2, true)
+	wants(t, tell(t, s, id, model.Now()), "+node-1 filesystem warning")
+}
+
+// What a channel is for, by what the fault is of, and what it leaves out.
+func TestAlertConditions(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	var gpuRole, site, room, other, rack int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		if gpuRole, err = s.CreateRole(ctx, tx, &model.DeviceRoleInput{Name: "GPU node"}); err != nil {
+			return err
+		}
+		if site, err = s.CreateSite(ctx, tx, &model.SiteInput{Name: "Seoul"}); err != nil {
+			return err
+		}
+		if room, err = s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "Hall A", WidthMM: 10000, DepthMM: 10000, TileMM: 600}); err != nil {
+			return err
+		}
+		if other, err = s.CreateRoom(ctx, tx, &model.RoomInput{SiteID: site, Name: "Hall B", WidthMM: 10000, DepthMM: 10000, TileMM: 600}); err != nil {
+			return err
+		}
+		if rack, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "A01", WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{"front"}}); err != nil {
+			return err
+		}
+		g, w := device("gpu01"), device("web01")
+		g.RoleID, g.Tags, g.RackID = &gpuRole, model.Tags{"ml", "prod"}, &rack
+		w.Kind = "switch"
+		one, err := s.CreateDevice(ctx, tx, &g, false)
+		if err != nil {
+			return err
+		}
+		two, err := s.CreateDevice(ctx, tx, &w, false)
+		if err != nil {
+			return err
+		}
+		for _, q := range []string{
+			"INSERT INTO issues (device_id, code, subject, level, opened_at) VALUES (" + itoa(int(one)) + ", 'gpu_ecc', 'GPU 1', 'critical', 1)",
+			"INSERT INTO issues (device_id, code, subject, level, opened_at) VALUES (" + itoa(int(two)) + ", 'link', 'e1', 'warning', 1)",
+			"INSERT INTO issues (rack_id, code, subject, level, opened_at) VALUES (" + itoa(int(rack)) + ", 'rack.power_over', '', 'warning', 1)",
+			"INSERT INTO issues (room_id, code, subject, level, opened_at) VALUES (" + itoa(int(other)) + ", 'spare.low', 'fan', 'warning', 1)",
+			"INSERT INTO issues (code, subject, level, opened_at) VALUES ('backup.failed', '', 'warning', 1)",
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	const all = "backup.failed gpu_ecc link rack.power_over spare.low"
+	n := 0
+	for name, c := range map[string]struct {
+		with func(*model.AlertChannelFields)
+		want string
+	}{
+		"everything":            {nil, all},
+		"a group":               {func(f *model.AlertChannelFields) { f.Groups = model.Tags{"hardware"} }, "gpu_ecc"},
+		"a group and a kind":    {func(f *model.AlertChannelFields) { f.Groups, f.Codes = model.Tags{"hardware"}, model.Tags{"link"} }, "gpu_ecc link"},
+		"all but a group":       {func(f *model.AlertChannelFields) { f.Except.Groups = []string{"dcimsum", "power"} }, "gpu_ecc link spare.low"},
+		"all but a kind":        {func(f *model.AlertChannelFields) { f.Except.Codes = []string{"link"} }, "backup.failed gpu_ecc rack.power_over spare.low"},
+		"a room":                {func(f *model.AlertChannelFields) { f.RoomIDs = []int64{room} }, "gpu_ecc rack.power_over"},
+		"all but a room":        {func(f *model.AlertChannelFields) { f.Except.RoomIDs = []int64{room} }, "backup.failed link spare.low"},
+		"a rack":                {func(f *model.AlertChannelFields) { f.Only.RackIDs = []int64{rack} }, "gpu_ecc rack.power_over"},
+		"all but a rack":        {func(f *model.AlertChannelFields) { f.Except.RackIDs = []int64{rack} }, "backup.failed link spare.low"},
+		"a role":                {func(f *model.AlertChannelFields) { f.Only.RoleIDs = []int64{gpuRole} }, "gpu_ecc"},
+		"all but a role":        {func(f *model.AlertChannelFields) { f.Except.RoleIDs = []int64{gpuRole} }, "backup.failed link rack.power_over spare.low"},
+		"a tag, and a rack's":   {func(f *model.AlertChannelFields) { f.Only.Tags = []string{"front", "ml"} }, "gpu_ecc rack.power_over"},
+		"all but a tag":         {func(f *model.AlertChannelFields) { f.Except.Tags = []string{"prod"} }, "backup.failed link rack.power_over spare.low"},
+		"a kind of device":      {func(f *model.AlertChannelFields) { f.Only.Kinds = []string{"switch"} }, "link"},
+		"all but one":           {func(f *model.AlertChannelFields) { f.Except.Kinds = []string{"server", "switch"} }, "backup.failed rack.power_over spare.low"},
+		"names, in either case": {func(f *model.AlertChannelFields) { f.Only.Names = []string{"GPU*"} }, "gpu_ecc"},
+		"names of racks":        {func(f *model.AlertChannelFields) { f.Only.Names = []string{"a0*", "*01"} }, "gpu_ecc link rack.power_over"},
+		"no names of a kind":    {func(f *model.AlertChannelFields) { f.Except.Names = []string{"web*"} }, "backup.failed gpu_ecc rack.power_over spare.low"},
+		"a name is no pattern":  {func(f *model.AlertChannelFields) { f.Only.Names = []string{"gpu_1", "%"} }, ""},
+		"both have to hold":     {func(f *model.AlertChannelFields) { f.Only.Kinds, f.Only.Tags = []string{"server"}, []string{"front"} }, ""},
+		"what others pass on":   {func(f *model.AlertChannelFields) { f.PassedOnly = true }, ""},
+	} {
+		n++
+		id := channel(t, s, func(f *model.AlertChannelFields) {
+			if f.Name = "ch" + itoa(n); c.with != nil {
+				c.with(f)
+			}
+		})
+		var got []string
+		for _, i := range due(t, s, id, model.Now()).Opened {
+			got = append(got, i.Code)
+		}
+		slices.Sort(got)
+		if g := strings.Join(got, " "); g != c.want {
+			t.Errorf("%s: told of %q, want %q", name, g, c.want)
+		}
+	}
+}
+
+// A fault that is still there is told again, those that would follow before long with it, until someone says
+// they know, which is told as well.
+func TestAlertsToldAgain(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	const hour = 3_600_000
+	_, runA := watched(t, s, "first")
+	_, runB := watched(t, s, "second")
+	id := channel(t, s, func(f *model.AlertChannelFields) { f.RepeatHours, f.TellAcked = 4, true })
+	quietly := channel(t, s, func(f *model.AlertChannelFields) { f.Name = "once" })
+	runA("ssh", "full", "ok", "", filled(90))
+	now := model.Now()
+	wants(t, tell(t, s, id, now), "+first filesystem warning")
+	wants(t, tell(t, s, quietly, now), "+first filesystem warning")
+	runB("ssh", "full", "ok", "", filled(99))
+	now = model.Now()
+	wants(t, tell(t, s, id, now), "+second filesystem critical")
+	wants(t, tell(t, s, id, now+3*hour))
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE alert_told SET told_at = told_at + 3600000 WHERE level = 'critical'")
+		return err
+	})
+	wants(t, tell(t, s, id, now+4*hour+1000), "=second filesystem", "=first filesystem")
+	wants(t, tell(t, s, quietly, now+4*hour+1000), "+second filesystem critical")
+	wants(t, tell(t, s, quietly, now+99*hour))
+	list, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{Q: "first"})
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.AckIssue(ctx, tx, list[0].ID, true, "alice", "") })
+	wants(t, tell(t, s, id, model.Now()), "!first filesystem alice")
+	wants(t, tell(t, s, id, model.Now()))
+	wants(t, tell(t, s, quietly, model.Now()))
+	wants(t, tell(t, s, id, now+30*hour), "=second filesystem")
+}
+
+// A fault that nobody has said they know of goes on to another channel, whatever that one's own conditions are.
+func TestAlertsPassedOn(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	const minute = 60_000
+	_, runA := watched(t, s, "seen")
+	_, runB := watched(t, s, "missed")
+	boss := channel(t, s, func(f *model.AlertChannelFields) { f.Name, f.PassedOnly = "boss", true })
+	id := channel(t, s, func(f *model.AlertChannelFields) { f.PassTo, f.PassAfterMinutes = &boss, 30 })
+	runA("ssh", "full", "ok", "", filled(90))
+	runB("ssh", "full", "ok", "", filled(90))
+	now := model.Now()
+	what, send := toldBy(t, s, id, now)
+	wants(t, what, "+missed filesystem warning", "+seen filesystem warning")
+	// That it did not arrive is no reason not to pass it on.
+	went(t, s, send, AlertResult{Error: "status", Status: 404})
+	list, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{Q: "seen"})
+	if err != nil || len(list) != 1 {
+		t.Fatal(list, err)
+	}
+	write(t, s, func(tx *sql.Tx) error { return s.AckIssue(ctx, tx, list[0].ID, true, "alice", "") })
+	wants(t, tell(t, s, boss, now+29*minute))
+	if v := due(t, s, boss, now+31*minute).Via; len(v) != 1 {
+		t.Fatalf("passed on by %v", v)
+	}
+	wants(t, tell(t, s, boss, now+31*minute), "+missed filesystem warning")
+	wants(t, tell(t, s, boss, now+99*minute))
+	runB("ssh", "full", "ok", "", filled(10))
+	wants(t, tell(t, s, boss, now+99*minute), "-missed filesystem")
+	// The channel it goes to is deleted: the other one stays, and passes on to nobody.
+	write(t, s, func(tx *sql.Tx) error { return s.DeleteAlertChannel(ctx, tx, boss, 1) })
+	if c, err := s.GetAlertChannel(ctx, s.Read(), id); err != nil || c.PassTo != nil || c.PassAfterMinutes != 0 {
+		t.Fatalf("%+v %v", c, err)
+	}
+}
+
+// Outside of its hours a channel tells of nothing or of what is critical, and of the rest when they begin.
+func TestAlertHours(t *testing.T) {
+	s := open(t)
+	_, run := watched(t, s, "node-1")
+	_, runB := watched(t, s, "node-2")
+	write(t, s, func(tx *sql.Tx) error {
+		return s.SetSetting(context.Background(), tx, "install.timezone", `"Asia/Seoul"`, "")
+	})
+	days := model.AlertHours{Days: []int64{1, 2, 3, 4, 5}, From: "09:00", To: "18:00"}
+	work := channel(t, s, func(f *model.AlertChannelFields) { f.Name, f.Hours = "work", days })
+	days.Outside = "critical"
+	night := channel(t, s, func(f *model.AlertChannelFields) { f.Name, f.Hours = "night", days })
+	run("ssh", "full", "ok", "", filled(90))
+	runB("ssh", "full", "ok", "", filled(99))
+	at := func(day, clock string) model.Millis {
+		v, err := time.Parse(time.RFC3339, day+"T"+clock+":00+09:00")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return model.Millis(v.UnixMilli())
+	}
+	// 2099-01-02 is a Friday.
+	wants(t, tell(t, s, work, at("2099-01-02", "18:00")))
+	wants(t, tell(t, s, work, at("2099-01-03", "12:00")))
+	wants(t, tell(t, s, night, at("2099-01-03", "12:00")), "+node-2 filesystem critical")
+	wants(t, tell(t, s, night, at("2099-01-05", "09:00")), "+node-1 filesystem warning")
+	wants(t, tell(t, s, work, at("2099-01-05", "08:59")))
+	wants(t, tell(t, s, work, at("2099-01-05", "09:00")), "+node-2 filesystem critical", "+node-1 filesystem warning")
+	run("ssh", "full", "ok", "", filled(1))
+	runB("ssh", "full", "ok", "", filled(1))
+	wants(t, tell(t, s, night, at("2099-01-05", "20:00")), "-node-2 filesystem")
+	wants(t, tell(t, s, night, at("2099-01-06", "09:00")), "-node-1 filesystem")
+	over := model.AlertHours{Days: []int64{5}, From: "22:00", To: "06:00"}
+	for clock, on := range map[string]bool{"2099-01-02 21:59": false, "2099-01-02 22:00": true, "2099-01-03 05:59": true, "2099-01-03 06:00": false, "2099-01-03 22:30": false} {
+		v, _ := time.Parse("2006-01-02 15:04", clock)
+		if over.On(v) != on {
+			t.Errorf("past midnight, %s: %v", clock, !on)
+		}
+	}
+}
+
+// A quiet time may be for several things, and with all of them deleted it is for nothing. One that comes every
+// week is followed by the next one.
+func TestQuietTimesOfManyAndEveryWeek(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	a, runA := watched(t, s, "a")
+	b, runB := watched(t, s, "b")
+	_, runC := watched(t, s, "c")
+	id := channel(t, s, nil)
+	now := model.Now()
+	const hour = 3_600_000
+	var quiet int64
+	write(t, s, func(tx *sql.Tx) (err error) {
+		quiet, err = s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{DeviceIDs: []int64{b, a, a}, EndsAt: now + hour, Reason: "new disks"}, "someone")
+		return
+	})
+	q, err := s.GetQuietTime(ctx, s.Read(), quiet)
+	if err != nil || q.Scope != "many" || q.Name != "a, b" || len(q.Targets) != 2 || !slices.Equal(q.DeviceIDs, []int64{a, b}) {
+		t.Fatalf("%+v %v", q, err)
+	}
+	for _, run := range []func(string, string, string, string, map[string]any){runA, runB, runC} {
+		run("ssh", "full", "ok", "", filled(90))
+	}
+	wants(t, tell(t, s, id, model.Now()), "+c filesystem warning")
+	if l, err := s.ListQuietTimes(ctx, s.Read(), QuietFilter{DeviceID: b}); err != nil || len(l) != 1 {
+		t.Fatalf("%v %v", l, err)
+	}
+	write(t, s, func(tx *sql.Tx) error { _, err := tx.Exec("DELETE FROM quiet_targets"); return err })
+	wants(t, tell(t, s, id, model.Now()), "+a filesystem warning", "+b filesystem warning")
+	// One in a list is that one.
+	write(t, s, func(tx *sql.Tx) (err error) {
+		quiet, err = s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{DeviceIDs: []int64{a}, EndsAt: now + hour}, "")
+		return
+	})
+	if q, err := s.GetQuietTime(ctx, s.Read(), quiet); err != nil || q.Scope != "device" || q.Name != "a" {
+		t.Fatalf("%+v %v", q, err)
+	}
+
+	write(t, s, func(tx *sql.Tx) error { return s.SetSetting(ctx, tx, "install.timezone", `"America/New_York"`, "") })
+	zone, _ := time.LoadLocation("America/New_York")
+	at := func(s string) model.Millis {
+		v, err := time.ParseInLocation("2006-01-02 15:04", s, zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return model.Millis(v.UnixMilli())
+	}
+	// Tuesday and Thursday at two in the morning. The clocks there are set forward on 8 March 2099, a Sunday.
+	days := []int64{2, 4}
+	from, to := nextQuiet(at("2099-03-05 02:00"), at("2099-03-05 03:30"), days, zone, at("2099-03-05 03:30"), false)
+	if from != at("2099-03-10 02:00") || to != at("2099-03-10 03:30") {
+		t.Fatalf("next: %s to %s", from.Time().In(zone), to.Time().In(zone))
+	}
+	if from, _ := nextQuiet(at("2099-03-02 02:00"), at("2099-03-02 03:00"), days, zone, at("2099-03-01 00:00"), true); from != at("2099-03-03 02:00") {
+		t.Fatalf("begun on a Monday: %s", from.Time().In(zone))
+	}
+	write(t, s, func(tx *sql.Tx) (err error) {
+		quiet, err = s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{DeviceIDs: []int64{a, b}, StartsAt: at("2099-03-02 02:00"), EndsAt: at("2099-03-02 03:00"), Weekdays: days, Reason: "reboots"}, "someone")
+		return
+	})
+	write(t, s, func(tx *sql.Tx) error {
+		n, err := s.RollQuietTimes(ctx, tx, at("2099-03-03 03:00"))
+		if n != 1 {
+			t.Errorf("%d went on to the next week", n)
+		}
+		return err
+	})
+	was, err := s.GetQuietTime(ctx, s.Read(), quiet)
+	if err != nil || len(was.Weekdays) != 0 || was.StartsAt != at("2099-03-03 02:00") {
+		t.Fatalf("%+v %v", was, err)
+	}
+	next, err := s.GetQuietTime(ctx, s.Read(), quiet+1)
+	if err != nil || next.StartsAt != at("2099-03-05 02:00") || next.Name != "a, b" || next.Reason != "reboots" || next.By != "someone" || len(next.Weekdays) != 2 {
+		t.Fatalf("%+v %v", next, err)
 	}
 }

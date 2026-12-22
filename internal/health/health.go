@@ -9,6 +9,8 @@
 package health
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -75,12 +77,13 @@ const (
 	PowerFailoverOver = "power.failover_over"
 )
 
-// Codes is every code, in the order a list shows faults of the same level.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOnBattery, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+// Codes is every kind that a device can have, in the order a list shows faults of the same level. Those of a
+// rack, of a room and of the installation are in own.go.
+var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.
-var ChainCodes = []string{PowerSingleSource, PowerFailoverOver}
+var ChainCodes = []string{PowerSingleSource, PowerFailoverOver, PowerOver}
 
 // Limits are where a reading becomes a fault.
 type Limits struct {
@@ -92,16 +95,27 @@ type Limits struct {
 	CertificateDays float64
 	// WarrantyDays is how long before a warranty ends it is said (life.go).
 	WarrantyDays float64
+	// UPSWarning and UPSCritical are for the load of a UPS, in percent.
+	UPSWarning, UPSCritical float64
+	// RecoverPercent and RecoverC are how far under its limit a reading has to be before the fault is over: one
+	// that goes up and down at the limit was a new fault every few minutes.
+	RecoverPercent, RecoverC float64
 }
 
 // DefaultLimits are the limits of an installation that set none. 32 degrees is the top of
 // ASHRAE's allowable range for class A1 equipment, 40 that of class A3.
-var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14, WarrantyDays: 90}
+var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14, WarrantyDays: 90,
+	UPSWarning: 80, UPSCritical: 100, RecoverPercent: 2, RecoverC: 2}
 
 // Run is how the last run by one way ended.
 type Run struct {
 	Outcome string
 	Class   string
+}
+
+// Silent is whether nothing answered: a refused sign-in is a machine that is up.
+func (r Run) Silent() bool {
+	return r.Outcome == "failed" && (r.Class == "unreachable" || r.Class == "timeout")
 }
 
 // Input is what is known of a device.
@@ -130,9 +144,15 @@ type Input struct {
 	Nodes []model.DeviceNode
 	// Wired are the ports with a cable recorded.
 	Wired []string
-	// Open are the faults found before, by Key: a failure seen twice in a row weighs more than
-	// one.
-	Open   map[string]bool
+	// Silent are the ways, by the code of their failure, whose last two runs both got no answer: twice in a row
+	// weighs more than once. Whether the fault is open already says nothing of that, as it is looked at again
+	// after the run of any other way.
+	Silent map[string]bool
+	// GPUsGone says that the driver listed no GPU in more than one run since it was first found to.
+	GPUsGone bool
+	// Open are the levels of the faults found before, by Key: a reading that went past its limit has to come
+	// back some way before the fault is over.
+	Open   map[string]string
 	Limits Limits
 	// Now is the time certificates are held against.
 	Now time.Time
@@ -147,11 +167,24 @@ type Issue struct {
 	// the mount point, the port.
 	Subject string
 	Level   string
-	// Value and Unit are the reading, when the fault is one.
+	// Value and Unit are the reading, when the fault is one, and Limit what it went past.
 	Value *float64
+	Limit *float64
 	Unit  string
 	// Detail is what else there is to say: the class of a failure, a service's description.
 	Detail string
+}
+
+// Short is what a fault is about in as much text as an index of every database takes. A file system can have a
+// path of 4,096 bytes; a long one keeps its beginning and gets a sum of the whole, so that two that begin
+// alike stay two.
+func Short(s string) string {
+	const most = 300
+	if len(s) <= most {
+		return s
+	}
+	sum := sha256.Sum256([]byte(s))
+	return strings.ToValidUTF8(s[:most-20], "") + "... " + hex.EncodeToString(sum[:8])
 }
 
 // Key tells faults of a device apart.
@@ -249,7 +282,13 @@ func (c *checker) silent(code string, run *Run) bool {
 	}
 	var state string
 	off := code == NoSSH && (c.in.TurnedOff || c.read("bmc.power_state", &state) && state == "off")
-	return off || c.in.Open[Issue{Code: code}.Key()]
+	return off || c.twice(code)
+}
+
+// twice is whether a way got no answer twice in a row. What was critical for it stays so while it fails: the run
+// before the last may have been deleted since, as the short ones are after a day.
+func (c *checker) twice(code string) bool {
+	return c.in.Silent[code] || c.in.Open[Issue{Code: code}.Key()] == Critical
 }
 
 // reach is whether the device answers.
@@ -265,7 +304,7 @@ func (c *checker) reach() {
 			// What waits for an admin was never tried: nothing is known to be wrong.
 			continue
 		}
-		silent := w.run.Class == "unreachable" || w.run.Class == "timeout"
+		silent := w.run.Silent()
 		if silent && (w.code != NoBMC && (c.in.TurnedOff || c.in.Starting) || w.code == NoBMC && c.in.BMCRestarting) {
 			continue
 		}
@@ -274,7 +313,7 @@ func (c *checker) reach() {
 		// network that hiccuped, and a refused sign-in is a machine that is up.
 		// The same of a switch or PDU that SNMP is the only way to. Not of one that never answered:
 		// over SNMP a wrong community gets silence too.
-		if silent && c.in.Open[i.Key()] && (w.code == NoSSH || w.code == NoSNMP && c.in.SNMPAnswered && c.in.SSH == nil && c.in.BMC == nil) {
+		if silent && c.twice(w.code) && (w.code == NoSSH || w.code == NoSNMP && c.in.SNMPAnswered && c.in.SSH == nil && c.in.BMC == nil) {
 			i.Level = Critical
 		}
 		c.add(i)
@@ -473,15 +512,26 @@ func sameDisk(a, b string) bool {
 	return a != "" && (a == b || len(a) >= 8 && strings.HasPrefix(b, a))
 }
 
-// over is the level of a reading against two limits; a limit of 0 is none.
-func over(v, warn, crit float64) string {
+// Past is the level of a reading against two limits, and the limit it is past; a limit of 0 is none. was is the
+// level it had until now, empty for none: that one holds until the reading is as far as back under its limit.
+func Past(v, warn, crit, back float64, was string) (level string, limit float64) {
 	switch {
-	case crit > 0 && v >= crit:
-		return Critical
-	case warn > 0 && v >= warn:
-		return Warning
+	case crit > 0 && (v >= crit || was == Critical && v > crit-back):
+		return Critical, crit
+	case warn > 0 && (v >= warn || was != "" && v > warn-back):
+		return Warning, warn
 	}
-	return ""
+	return "", 0
+}
+
+// reading adds the fault of a reading that is past its limits.
+func (c *checker) reading(i Issue, v, warn, crit, back float64) {
+	level, limit := Past(v, warn, crit, back, c.in.Open[Issue{Code: i.Code, Subject: Short(i.Subject)}.Key()])
+	if level == "" {
+		return
+	}
+	i.Level, i.Value, i.Limit = level, &v, &limit
+	c.add(i)
 }
 
 // fixedFS are filesystems that are full by design: images mounted to be read.
@@ -497,22 +547,15 @@ func (c *checker) readings() {
 		}
 		// As df works it out: of what users can have, without the part kept for root.
 		pct := 100 * used / (used + free)
-		if lv := over(pct, l.DiskWarning, l.DiskCritical); lv != "" {
-			c.add(Issue{Code: Filesystem, Subject: text(f, "mount"), Level: lv, Value: &pct, Unit: "percent"})
-		}
+		c.reading(Issue{Code: Filesystem, Subject: text(f, "mount"), Unit: "percent"}, pct, l.DiskWarning, l.DiskCritical, l.RecoverPercent)
 	}
 	var used, total float64
 	if !c.silent(NoSSH, c.in.SSH) && c.read("memory.used_bytes", &used) && c.read("memory.total_bytes", &total) && total > 0 {
-		pct := 100 * used / total
-		if lv := over(pct, l.MemoryWarning, 0); lv != "" {
-			c.add(Issue{Code: Memory, Level: lv, Value: &pct, Unit: "percent"})
-		}
+		c.reading(Issue{Code: Memory, Unit: "percent"}, 100*used/total, l.MemoryWarning, 0, l.RecoverPercent)
 	}
 	var inlet float64
 	if !c.silent(NoBMC, c.in.BMC) && c.read("bmc.inlet_temp_c", &inlet) {
-		if lv := over(inlet, l.InletWarning, l.InletCritical); lv != "" {
-			c.add(Issue{Code: Inlet, Level: lv, Value: &inlet, Unit: "celsius"})
-		}
+		c.reading(Issue{Code: Inlet, Unit: "celsius"}, inlet, l.InletWarning, l.InletCritical, l.RecoverC)
 	}
 }
 
@@ -522,9 +565,7 @@ func (c *checker) gpus() {
 	for _, g := range state {
 		name := fmt.Sprintf("GPU %d", int(num(g, "index")))
 		if t := num(g, "temperature_c"); t > 0 && !c.silent(NoSSH, c.in.SSH) {
-			if lv := over(t, c.in.Limits.GPUWarning, c.in.Limits.GPUCritical); lv != "" {
-				c.add(Issue{Code: GPUTemp, Subject: name, Level: lv, Value: &t, Unit: "celsius"})
-			}
+			c.reading(Issue{Code: GPUTemp, Subject: name, Unit: "celsius"}, t, c.in.Limits.GPUWarning, c.in.Limits.GPUCritical, c.in.Limits.RecoverC)
 		}
 		if e := num(g, "ecc_errors"); e > 0 {
 			c.add(Issue{Code: GPUECC, Subject: name, Level: Critical, Value: &e})
@@ -553,7 +594,7 @@ func (c *checker) gpus() {
 		c.add(i)
 	case before > 0:
 		// Once may be a command that took too long.
-		if !c.in.Open[i.Key()] {
+		if !c.in.GPUsGone && c.in.Open[i.Key()] != Critical {
 			i.Level = Warning
 		}
 		c.add(i)

@@ -21,7 +21,7 @@ import { useWall, Wall, WallKey } from "../components/Wall";
 import { ago, formatNumber, useT } from "../i18n";
 import { nodePaint, nodeStates } from "../lib/cluster";
 import { kwText } from "../lib/facts";
-import { codes, faultLine, faultName, issuePath } from "../lib/health";
+import { allCodes, faultLine, faultName, issueLink, ofIssue } from "../lib/health";
 import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
 import { useMatch } from "../lib/match";
@@ -32,6 +32,9 @@ import { tooHeavy, weightText } from "../lib/weight";
 import { Guide } from "./Guide";
 import { FirstRoom, Floor } from "./plan/FirstRoom";
 import { rackTrouble } from "./plan/paint";
+
+// The kinds of issue that have a line of their own among what needs a look, and are not counted twice.
+const counted = new Set(["rack.power_over", "rack.weight_over", "cluster.unreachable", "netbox.failed", "alert.failed", "spare.low"]);
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
@@ -113,6 +116,8 @@ export function Overview({ me }: { me: S["Me"] }) {
       [d.keys_changed, "overview.keys", "/access/keys"],
       [d.clusters_failing, "overview.clusters_failing", "/clusters"],
       [admin ? d.netboxes_failing : 0, "overview.netboxes_failing", "/import"],
+      // Whoever relies on being told has to know that nothing arrives.
+      [can(me, "operator") ? d.channels_failing : 0, "overview.channels_failing", "/alerts"],
       // Collection sends these devices nothing until an admin confirms how they are reached.
       [d.reach_unconfirmed, "overview.reach", "/devices?unconfirmed=1"],
       [d.never_collected, "overview.never", "/devices?never=1"],
@@ -127,7 +132,7 @@ export function Overview({ me }: { me: S["Me"] }) {
   // before any device was collected there is nothing to agree, and the line says so in grey.
   // A collection that was tried and failed is said by its own tile: "nothing collected yet" beside
   // it was not so.
-  const kindsOfFault = codes.filter((c) => (d.issues[c] ?? 0) > 0).sort((a, b) => (d.issues[b] ?? 0) - (d.issues[a] ?? 0));
+  const kindsOfFault = allCodes.filter((c) => (d.issues[c] ?? 0) > 0 && !counted.has(c)).sort((a, b) => (d.issues[b] ?? 0) - (d.issues[a] ?? 0));
   const nothingSeen = d.collected === 0 && d.failing === 0;
   const calm = !nothingSeen && attention.every(([, key]) => key === "overview.collect_off" || key === "overview.nodes_unmatched");
 
@@ -505,13 +510,13 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
                   last row is as high as the others: taller, its tone ended 4 px past the line of
                   the other pane's row beside it. */}
               <Link
-                to={i.device_id ? issuePath(i.device_id, i) : `/racks/${i.rack_id}`}
+                to={issueLink(i)}
                 className={`col-span-full -mx-5 grid grid-cols-subgrid items-center px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
               >
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
                   {/* A fault of a rack names the rack alone; a device's has its rack beside it. */}
-                  <span className={`font-medium ${i.device_id ? "" : "mono"}`}>{i.device_name || i.rack_name}</span>
+                  <span className={`font-medium ${!i.device_id && i.rack_id ? "mono" : ""}`}>{ofIssue(i)}</span>
                   {/* Where to walk to, beside the name. */}
                   {i.device_id > 0 && i.rack_name && (
                     <span className="mono ml-2 text-xs text-ink-3">

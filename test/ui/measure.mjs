@@ -1090,18 +1090,24 @@ export function measure() {
     if (r.width < 2 || r.height < 2) return null;
     if (e.matches(FRAME)) return { is: "frame", mid: (r.top + r.bottom) / 2, r, e };
     if (e.matches("svg.lucide, .dot")) return { is: "sign", mid: (r.top + r.bottom) / 2, r, e };
-    if (e.querySelector(FRAME)) {
-      const one = [...e.querySelectorAll(FRAME)].filter((x) => shown(x) && !x.parentElement.closest(FRAME));
-      const f = one[0]?.getBoundingClientRect();
-      // A frame in a wrapper of its own size.
-      return one.length === 1 && Math.abs(f.height - r.height) <= 2 ? { is: "frame", mid: (f.top + f.bottom) / 2, r: f, e: one[0] } : null;
-    }
     const mine = [];
     for (const [host, ls] of byHost) if (e === host || e.contains(host)) mine.push(...ls);
+    if (e.querySelector(FRAME)) {
+      const one = [...e.querySelectorAll(FRAME)].filter((x) => shown(x) && !x.parentElement.closest(FRAME));
+      const loose = mine.filter((l) => !l.host.closest(FRAME));
+      // The one frame that a wrapper is for, also when the wrapper is taller; with words of its own beside
+      // it, it is a line of words.
+      if (one.length === 1 && !loose.length) {
+        const f = one[0].getBoundingClientRect();
+        return f.height <= 40 ? { is: "frame", mid: (f.top + f.bottom) / 2, r: f, e: one[0] } : null;
+      }
+      if (!loose.length) return null;
+      mine.splice(0, mine.length, ...loose);
+    }
     if (!mine.length) return null;
     const tall = Math.max(...mine.map((l) => l.r.height));
     const at = mine.map((l) => l.r.top + l.r.height / 2);
-    if (Math.max(...at) - Math.min(...at) > tall / 2 || r.height > tall * 1.9 + px(cs(e).paddingTop) + px(cs(e).paddingBottom)) return null;
+    if (Math.max(...at) - Math.min(...at) > tall / 2) return null;
     const big = mine.reduce((a, b) => (b.r.height > a.r.height ? b : a));
     return { is: "words", ...stand(big), r: big.r, e };
   };
@@ -1113,7 +1119,7 @@ export function measure() {
     const parts = [...row.children].map(partOf);
     for (let i = 0; i + 1 < parts.length; i++) {
       const [a, b] = [parts[i], parts[i + 1]];
-      if (!a || !b || b.r.left < a.r.right - 2 || b.r.left - a.r.right > 48) continue;
+      if (!a || !b || b.r.left < a.r.right - 2 || b.r.left - a.r.right > (/grid/.test(s.display) ? 400 : 48)) continue;
       const meet = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
       if (meet < Math.min(a.r.height, b.r.height) * 0.5) continue;
       const mids = Math.abs(a.mid - b.mid);
@@ -1121,8 +1127,29 @@ export function measure() {
       const off = words ? Math.min(mids, Math.abs(a.base - b.base)) : mids;
       const least = words ? 1 : 1.6;
       // Two boxes that begin at one height, one of them taller, stand on one line too.
-      const tops = Math.abs(a.e.getBoundingClientRect().top - b.e.getBoundingClientRect().top) <= 1 && (a.is === "frame" || b.is === "frame");
+      const tops = Math.abs(a.e.getBoundingClientRect().top - b.e.getBoundingClientRect().top) <= 1 && (a.is === "frame" || b.is === "frame") && Math.max(a.e.getBoundingClientRect().height, b.e.getBoundingClientRect().height) >= 40;
       if (off > least && !tops) add("level", path(row), `"${said(a.e) || short(a.e)}" and "${said(b.e) || short(b.e)}" stand ${off.toFixed(1)} px off one line`, b.r.left, b.r.top);
+    }
+  }
+  // The figures of cells beside each other: large numbers stand on one baseline.
+  for (const grid of live) {
+    const s = cs(grid);
+    if (!/flex|grid/.test(s.display) || drawing(grid) || dimmed(grid)) continue;
+    const figures = [];
+    for (const cell of grid.children) {
+      if (!shown(cell)) continue;
+      let best = null;
+      for (const [host, ls] of byHost) {
+        if (px(cs(host).fontSize) < 18 || !(cell === host || cell.contains(host))) continue;
+        for (const l of ls) if (/\d/.test(l.node.textContent) && (!best || l.r.top < best.r.top)) best = l;
+      }
+      if (best) figures.push({ ...stand(best), r: best.r, cell });
+    }
+    for (let i = 0; i + 1 < figures.length; i++) {
+      const [a, b] = [figures[i], figures[i + 1]];
+      const off = Math.abs(a.base - b.base);
+      if (b.r.left > a.r.right && Math.abs(a.cell.getBoundingClientRect().top - b.cell.getBoundingClientRect().top) <= 1 && off > 1 && off < 24)
+        add("level", path(grid), `the figures of "${said(a.cell).slice(0, 24)}" and "${said(b.cell).slice(0, 24)}" stand ${off.toFixed(1)} px off one baseline`, b.r.left, b.r.top);
     }
   }
   // Two fields or buttons beside each other, whatever holds them: their tops meet.

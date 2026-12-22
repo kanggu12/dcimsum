@@ -1,0 +1,93 @@
+// What a channel's sheet holds, and how that is read from and sent to the server. A condition that is chosen and
+// has nothing picked yet is a state of its own here: to the server an empty list says "everything".
+import type { S } from "../../api/client";
+import type { Locale } from "../../i18n";
+
+export const kinds = ["webhook", "slack", "teams", "email"] as const;
+export type Kind = (typeof kinds)[number];
+export type Security = "starttls" | "tls" | "none";
+
+// Which kinds of issue: every one, only some, all but some, or none but what other channels pass on.
+export const tells = ["all", "some", "but", "passed"] as const;
+export type Tells = (typeof tells)[number];
+
+// What an issue is of, in the order the conditions are offered.
+export const fields = ["rooms", "racks", "roles", "tags", "kinds", "names"] as const;
+export type FieldName = (typeof fields)[number];
+// One condition: the issue is of one of these, or of none of them.
+export type Cond = { field: FieldName; not: boolean; ids: number[]; words: string[] };
+const byId = new Set<FieldName>(["rooms", "racks", "roles"]);
+export const isById = (f: FieldName) => byId.has(f);
+export const isSet = (c: Cond) => (isById(c.field) ? c.ids.length : c.words.length) > 0;
+
+export type Hours = { always: boolean; days: number[]; from: string; to: string; outside: "none" | "critical" };
+
+export type Form = {
+  name: string; kind: Kind; enabled: boolean; address: string; secret: string; unsigned: boolean;
+  mail_host: string; mail_port: string; mail_security: Security; mail_user: string; mail_from: string; mail_to: string[];
+  level: "warning" | "critical"; tells: Tells; groups: string[]; codes: string[]; butGroups: string[]; butCodes: string[];
+  where: Cond[]; hours: Hours; after_minutes: number;
+  tell_ended: boolean; tell_acked: boolean; repeat_hours: number; pass_to: number; pass_after_minutes: number; alive_minutes: number;
+  language: Locale; title_template: string; line_template: string;
+};
+
+export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
+  const only = c?.only ?? {}, except = c?.except ?? {};
+  const where: Cond[] = [];
+  const add = (field: FieldName, not: boolean, ids: number[] = [], words: string[] = []) => (ids.length || words.length) && where.push({ field, not, ids, words });
+  for (const not of [false, true]) {
+    const from = not ? except : only;
+    add("rooms", not, not ? except.room_ids : c?.room_ids);
+    add("racks", not, from.rack_ids);
+    add("roles", not, from.role_ids);
+    add("tags", not, [], from.tags);
+    add("kinds", not, [], from.kinds);
+    add("names", not, [], from.names);
+  }
+  const some = !!(c?.codes?.length || c?.groups?.length);
+  const but = !!(except.codes?.length || except.groups?.length);
+  const h = c?.hours;
+  return {
+    name: c?.name ?? "", kind: (c?.kind as Kind) ?? "webhook", enabled: c?.enabled ?? true, address: "", secret: "", unsigned: false,
+    mail_host: c?.mail_host ?? "", mail_port: String(c?.mail_port || 587), mail_security: (c?.mail_security as Security) || "starttls", mail_user: c?.mail_user ?? "", mail_from: c?.mail_from ?? "", mail_to: c?.mail_to ?? [],
+    level: (c?.level as Form["level"]) ?? "warning", tells: c?.passed_only ? "passed" : some ? "some" : but ? "but" : "all",
+    groups: c?.groups ?? [], codes: c?.codes ?? [], butGroups: except.groups ?? [], butCodes: except.codes ?? [],
+    where, hours: h?.days?.length ? { always: false, days: h.days, from: h.from ?? "", to: h.to ?? "", outside: h.outside ?? "none" } : { always: true, days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00", outside: "critical" },
+    after_minutes: c?.after_minutes ?? 0, tell_ended: c?.tell_ended ?? true,
+    // A new channel says who has seen an issue; one from before that was possible goes on as it was.
+    tell_acked: c ? !!c.tell_acked : true, repeat_hours: c?.repeat_hours ?? 0, pass_to: c?.pass_to ?? 0, pass_after_minutes: c?.pass_after_minutes || 30, alive_minutes: c?.alive_minutes ?? 0,
+    language: (c?.language as Locale) ?? locale, title_template: c?.title_template ?? "", line_template: c?.line_template ?? "",
+  };
+}
+
+export function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
+  const mail = f.kind === "email";
+  const pick = (field: FieldName, not: boolean) => f.where.find((c) => c.field === field && c.not === not);
+  const devices = (not: boolean) => ({ rack_ids: pick("racks", not)?.ids ?? [], role_ids: pick("roles", not)?.ids ?? [], tags: pick("tags", not)?.words ?? [], kinds: (pick("kinds", not)?.words ?? []) as NonNullable<S["AlertDevices"]["kinds"]>, names: pick("names", not)?.words ?? [] });
+  type Groups = NonNullable<S["AlertExcept"]["groups"]>;
+  const but = f.tells === "but" || f.tells === "some";
+  return {
+    name: f.name.trim(), kind: f.kind, enabled: f.enabled, language: f.language, level: f.level, after_minutes: f.after_minutes, tell_ended: f.tell_ended, tell_acked: f.tell_acked,
+    groups: (f.tells === "some" ? f.groups : []) as Groups, codes: f.tells === "some" ? f.codes : [], passed_only: f.tells === "passed",
+    room_ids: pick("rooms", false)?.ids ?? [], only: devices(false),
+    except: { ...devices(true), room_ids: pick("rooms", true)?.ids ?? [], groups: (but ? f.butGroups : []) as Groups, codes: but ? f.butCodes : [] },
+    hours: f.hours.always ? {} : { days: f.hours.days, from: f.hours.from, to: f.hours.to, outside: f.hours.outside },
+    repeat_hours: f.repeat_hours, ...(f.pass_to ? { pass_to: f.pass_to, pass_after_minutes: f.pass_after_minutes } : {}), alive_minutes: f.alive_minutes,
+    title_template: f.title_template.trim(), line_template: f.line_template.trim(), mail_security: f.mail_security,
+    // What is not typed is not sent, and stays as it is.
+    ...(mail
+      ? { mail_host: f.mail_host.trim(), mail_port: Number(f.mail_port), mail_user: f.mail_user.trim(), mail_from: f.mail_from.trim(), mail_to: f.mail_to }
+      : f.address.trim() || !made
+        ? { address: f.address.trim() }
+        : {}),
+    ...(f.secret ? { secret: f.secret } : f.unsigned ? { secret: "" } : {}),
+  };
+}
+
+const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const isClock = (s: string) => clock.test(s);
+
+// isWhole is whether every condition that was begun says something: half of one is not saved, as it would hold for
+// everything.
+export const isWhole = (f: Form): boolean =>
+  (f.tells !== "some" || f.groups.length + f.codes.length > 0) && (f.tells !== "but" || f.butGroups.length + f.butCodes.length > 0) && f.where.every(isSet) && (f.hours.always || (f.hours.days.length > 0 && isClock(f.hours.from) && isClock(f.hours.to)));

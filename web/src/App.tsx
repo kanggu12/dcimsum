@@ -288,7 +288,7 @@ function Shell({ me }: { me: S["Me"] }) {
               {me.can_console && <Route path="/consoles" element={<Consoles me={me} />} />}
               {can(me, "operator") && <Route path="/access/*" element={<Access me={me} />} />}
               {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
-              {can(me, "admin") && <Route path="/alerts/*" element={<Alerts me={me} />} />}
+              {can(me, "operator") && <Route path="/alerts/*" element={<Alerts me={me} />} />}
               {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
               {can(me, "admin") && <Route path="/users/*" element={<Users me={me} />} />}
               {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}

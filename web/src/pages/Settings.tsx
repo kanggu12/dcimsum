@@ -12,6 +12,7 @@ import { ErrorNote, PageHead } from "../components/Bits";
 import { SkText, SkeletonTiles, useArrive } from "../components/Skeleton";
 import { EditSheet, useSave } from "../components/EditSheet";
 import { Combo, Field, Toggle } from "../components/Fields";
+import { LimitsSheet, useLimits, type LimitsOf } from "../components/Limits";
 import { useToast } from "../components/Layer";
 import { formatTime, useT, type Vars } from "../i18n";
 
@@ -86,6 +87,8 @@ function Tiles() {
   const show = useShow();
   const nav = useNavigate();
   const { group } = useParams();
+  // The limits of one place, in the stead of the sheet it was chosen in.
+  const [limits, setLimits] = useState<LimitsOf | null>(null);
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
   // The servers on one database, looked at again now and then as one that is gone tells nobody.
   const servers = useQuery({ queryKey: ["servers"], queryFn: () => call(api.GET("/servers")), refetchInterval: 10_000 }).data?.items ?? [];
@@ -167,7 +170,8 @@ function Tiles() {
           <p className="text-ink-2">{t("settings.import.body")}</p>
         </Link>
       </div>
-      {open && <GroupSheet key={open[0]} group={open[0]} items={open[1]} version={d.version} onClose={() => nav("/settings")} />}
+      {open && !limits && <GroupSheet key={open[0]} group={open[0]} items={open[1]} version={d.version} onClose={() => nav("/settings")} onLimits={setLimits} />}
+      {limits && <LimitsSheet of={limits} onClose={() => setLimits(null)} />}
     </>
   );
 }
@@ -219,7 +223,7 @@ const zones = () => {
   return ["UTC", ...list.filter((z) => z !== "UTC")].map((z) => ({ value: z, label: z, text: z }));
 };
 
-function GroupSheet({ group, items, version, onClose }: { group: string; items: Item[]; version: number; onClose: () => void }) {
+function GroupSheet({ group, items, version, onClose, onLimits }: { group: string; items: Item[]; version: number; onClose: () => void; onLimits: (of: LimitsOf) => void }) {
   const { t } = useT();
   const word = useWord();
   const show = useShow();
@@ -332,6 +336,42 @@ function GroupSheet({ group, items, version, onClose }: { group: string; items: 
       <div className="flex flex-col gap-5">{items.map(field)}</div>
       {group === "backup" && <Backups />}
       {group === "retention" && <Storage />}
+      {group === "health" && <OwnLimits held={Object.keys(changes).length > 0} onOpen={onLimits} />}
     </EditSheet>
+  );
+}
+
+// OwnLimits are the rooms and devices whose limits are not these, and the way to give a room its own; a device's are on
+// its page. held is while something in the form is not saved: another sheet would take it away.
+function OwnLimits({ held, onOpen }: { held: boolean; onOpen: (of: LimitsOf) => void }) {
+  const { t } = useT();
+  const own = (useLimits().data?.items ?? []).filter((l) => l.scope !== "all");
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items ?? [];
+  const rest = rooms.filter((r) => !own.some((l) => l.scope === "room" && l.id === r.id));
+  return (
+    <section className="mt-5 border-t border-line pt-5">
+      <h2 className="mb-1">{t("limits.places")}</h2>
+      <p className="mb-3 text-ink-2">{t("limits.places.hint")}</p>
+      {own.length > 0 && (
+        <ul className="mb-3 border-t border-line-soft">
+          {own.map((l) => (
+            <li key={`${l.scope}/${l.id}`} className="flex min-h-9 items-center gap-3 border-b border-line-soft py-1">
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium">{l.name}</span> <span className="text-ink-3">{l.place}</span>
+              </span>
+              <span className="text-ink-3">{t("limits.n", { n: Object.keys(l.limits).length })}</span>
+              <button type="button" className="btn btn-sm" disabled={held} onClick={() => onOpen({ scope: l.scope === "room" ? "rooms" : "devices", id: l.id, name: l.name })}>
+                {t("action.edit")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rest.length > 0 && (
+        <div className="max-w-[280px]">
+          <Combo<number | null> label={t("limits.add_room")} value={null} placeholder={t("limits.add_room")} disabled={held} onChange={(v) => v && onOpen({ scope: "rooms", id: v, name: rest.find((r) => r.id === v)?.name ?? "" })} options={rest.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />
+        </div>
+      )}
+    </section>
   );
 }

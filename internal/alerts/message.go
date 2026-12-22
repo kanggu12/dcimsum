@@ -6,6 +6,7 @@ package alerts
 import (
 	"cmp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -25,43 +26,78 @@ const maxLines = 15
 // Message is what happened, as it is kept in the queue. It is put into words only when it is
 // sent, and a plain webhook gets it as it is, with the words beside it.
 type Message struct {
-	// Event is issues or test.
+	// Event is issues, test, or alive for a sign that dcimsum works.
 	Event string `json:"event"`
 	// Site is the installation's name and URL its address, empty when it is not known.
 	Site string       `json:"site"`
 	URL  string       `json:"url"`
 	At   model.Millis `json:"at"`
-	// OpenedCount and EndedCount count every fault; Opened and Ended hold at most maxFaults.
+	// The counts are of every fault; the lists hold at most maxFaults. Opened are new, or worse than they were;
+	// Again were told of before and are still there; Ended are over; and Acked are those that someone has said they
+	// know of since they were told.
 	OpenedCount int64   `json:"opened_count"`
 	EndedCount  int64   `json:"ended_count"`
+	AgainCount  int64   `json:"again_count"`
+	AckedCount  int64   `json:"acked_count"`
 	Opened      []Fault `json:"opened"`
 	Ended       []Fault `json:"ended"`
+	Again       []Fault `json:"again"`
+	Acked       []Fault `json:"acked"`
+	// Critical and Warning count the open faults of the installation that nobody has said they know of, in a sign
+	// that it works.
+	Critical int64 `json:"critical,omitempty"`
+	Warning  int64 `json:"warning,omitempty"`
+	// Refs are the keys of the messages that these faults were told of in before, which a mail answers.
+	Refs []string `json:"refs,omitempty"`
 }
 
 // Fault is one fault in a message.
 type Fault struct {
-	ID       int64         `json:"id"`
-	DeviceID int64         `json:"device_id"`
-	Device   string        `json:"device"`
-	Room     string        `json:"room"`
-	Rack     string        `json:"rack"`
-	Code     string        `json:"code"`
+	ID       int64  `json:"id"`
+	DeviceID int64  `json:"device_id"`
+	Device   string `json:"device"`
+	Room     string `json:"room"`
+	Rack     string `json:"rack"`
+	Code     string `json:"code"`
+	// Group is the group that kind of fault is in, as access.
+	Group    string        `json:"group"`
 	Level    string        `json:"level"`
 	Subject  string        `json:"subject"`
 	Value    *float64      `json:"value"`
+	Limit    *float64      `json:"limit"`
 	Unit     string        `json:"unit"`
 	Detail   string        `json:"detail"`
 	OpenedAt model.Millis  `json:"opened_at"`
 	EndedAt  *model.Millis `json:"ended_at"`
+	// URL is where the fault is seen, empty when the address of the installation is not known.
+	URL     string `json:"url"`
+	AckedBy string `json:"acked_by,omitempty"`
+	AckNote string `json:"ack_note,omitempty"`
+	// PassedBy is the channel in which nobody said that they know of it, and that passed it on.
+	PassedBy string `json:"passed_by,omitempty"`
 }
 
-// faultsOf are the first maxFaults of a list, as a message has them.
-func faultsOf(list []model.Issue) []Fault {
+// itself is what a fault of the installation as a whole is of.
+const itself = "dcimsum"
+
+// faultsOf are the first maxFaults of a list, as a message has them. url is the address of the installation.
+func faultsOf(list []model.Issue, url string) []Fault {
 	out := make([]Fault, 0, min(len(list), maxFaults))
 	for _, i := range list[:min(len(list), maxFaults)] {
-		// A fault of a rack (one not checked in time) has no device: the rack stands in its place.
-		out = append(out, Fault{ID: i.ID, DeviceID: i.DeviceID, Device: plain(cmp.Or(i.DeviceName, i.RackName)), Room: plain(i.RoomName), Rack: plain(i.RackName),
-			Code: i.Code, Level: i.Level, Subject: plain(i.Subject), Value: i.Value, Unit: i.Unit, Detail: plain(i.Detail), OpenedAt: i.OpenedAt, EndedAt: i.ClosedAt})
+		// A fault of a rack (one not checked in time) has no device: the rack stands in its place, then the room, and
+		// dcimsum for one of the installation.
+		f := Fault{ID: i.ID, DeviceID: i.DeviceID, Device: plain(cmp.Or(i.DeviceName, i.RackName, i.RoomName, itself)), Room: plain(i.RoomName), Rack: plain(i.RackName),
+			Code: i.Code, Level: i.Level, Subject: plain(i.Subject), Value: i.Value, Limit: i.Limit, Unit: i.Unit, Detail: plain(i.Detail), OpenedAt: i.OpenedAt, EndedAt: i.ClosedAt,
+			AckedBy: plain(i.AckedBy), AckNote: plain(i.AckNote)}
+		for _, g := range health.Groups {
+			if slices.Contains(g.Codes, i.Code) {
+				f.Group = g.Name
+			}
+		}
+		if url != "" {
+			f.URL = url + "/issues?id=" + strconv.FormatInt(i.ID, 10)
+		}
+		out = append(out, f)
 	}
 	return out
 }
@@ -84,84 +120,340 @@ func plain(s string) string {
 	return s
 }
 
-// text is a message in words, in parts that each kind of channel sets in its own way.
-type text struct {
-	// Site is who says it and Title the message in one line.
-	Site, Title string
-	// Body is a sentence under the title, of a test.
-	Body  string
-	Parts []part
-	// Link is where to read more, and LinkText what to call it; empty without an address.
-	Link, LinkText string
+// MessageText is a message in words, in parts that each kind of channel sets in its own way.
+type MessageText struct {
+	// Site is who says it and Title the message in one line: what, where and how serious.
+	Site  string `json:"site"`
+	Title string `json:"title"`
+	// Tone is the worst of its parts.
+	Tone string `json:"tone" enum:"critical,warning,good,plain"`
+	// Body is a sentence under the title, of a test and of a sign that dcimsum works.
+	Body  string        `json:"body"`
+	Parts []MessagePart `json:"parts" nullable:"false"`
+	// Link is where to read more and LinkText what to call it; Ack is where to say that one knows of the faults.
+	// Empty without an address.
+	Link     string `json:"link"`
+	LinkText string `json:"link_text"`
+	Ack      string `json:"ack"`
+	AckText  string `json:"ack_text"`
 }
 
-// part is the new faults or the ended ones.
-type part struct {
+// MessagePart is the new faults, those that are still there, those someone knows of, or the ended ones.
+type MessagePart struct {
 	// Head is over the lines, empty over the new ones: the title has said it.
-	Head  string
-	Lines []line
+	Head  string        `json:"head"`
+	Lines []MessageLine `json:"lines" nullable:"false"`
 	// Rest says how many faults there was no line for.
-	Rest string
+	Rest string `json:"rest"`
 }
 
-// line is one fault, or many of one kind.
-type line struct {
+// MessageLine is one fault, or many of one kind.
+type MessageLine struct {
+	Tone string `json:"tone" enum:"critical,warning,good,plain"`
 	// Level is in words, What the fault and Where its place and time.
-	Level, What, Where string
+	Level string `json:"level"`
+	What  string `json:"what"`
+	Where string `json:"where"`
+	URL   string `json:"url"`
 }
 
-// words puts a message into a language, with times as they are in zone.
-func (m *Message) words(lang string, zone *time.Location) text {
-	t := text{Site: m.Site, Title: m.title(lang)}
+// The states of a fault in a message.
+const (
+	opened = ""
+	again  = "again"
+	acked  = "acked"
+	ended  = "over"
+)
+
+// how is what a message is put into words with.
+type how struct {
+	lang string
+	zone *time.Location
+	// key names the message, for the link by which one says that one knows of its faults.
+	key string
+	// title and line are the channel's own templates, empty for the usual ones.
+	title, line string
+}
+
+// words puts a message into a language, with times as they are in the zone.
+func (m *Message) words(h how) MessageText {
+	t := MessageText{Site: m.Site, Tone: "plain", Parts: []MessagePart{}}
 	if m.URL != "" {
-		t.Link, t.LinkText = m.URL+"/issues", say(lang, "open")
+		t.Link, t.LinkText = m.URL+"/issues", say(h.lang, "open")
 	}
-	if m.Event == "test" {
-		t.Body = say(lang, "test.body", "name", m.Site)
-		if m.URL != "" {
+	for _, p := range []struct {
+		state string
+		list  []Fault
+		n     int64
+	}{{opened, m.Opened, m.OpenedCount}, {again, m.Again, m.AgainCount}, {acked, m.Acked, m.AckedCount}, {ended, m.Ended, m.EndedCount}} {
+		if len(p.list) == 0 {
+			continue
+		}
+		q := lines(p.list, p.n, p.state, h)
+		// Alone, the title has said what they are.
+		if p.state != opened && p.n < m.count() {
+			q.Head = say(h.lang, p.state)
+		}
+		t.Parts = append(t.Parts, q)
+		for _, l := range q.Lines {
+			if worseTone(l.Tone, t.Tone) {
+				t.Tone = l.Tone
+			}
+		}
+	}
+	switch m.Event {
+	case "test":
+		t.Title, t.Body = say(h.lang, "test"), say(h.lang, "test.body", "name", m.Site)
+		if t.Tone = "plain"; m.URL != "" {
 			t.Link = m.URL
 		}
 		return t
+	case "alive":
+		t.Title, t.Tone = say(h.lang, "alive"), "good"
+		t.Body = say(h.lang, "alive.body", "critical", number(float64(m.Critical), 0), "warning", number(float64(m.Warning), 0))
+		return t
 	}
-	if len(m.Opened) > 0 {
-		t.Parts = append(t.Parts, lines(m.Opened, m.OpenedCount, "", lang, zone))
+	t.Title = m.title(h)
+	if m.URL != "" && m.OpenedCount+m.AgainCount > 0 && h.key != "" {
+		// Only a page is opened by it, on which someone who is signed in says so: a messenger that looks at every link
+		// changes nothing.
+		t.Ack, t.AckText = m.URL+"/issues?told="+h.key+"&ack=1", say(h.lang, "ack")
 	}
-	if len(m.Ended) > 0 {
-		head := ""
-		// With nothing new above them the title has said that they are over.
-		if len(m.Opened) > 0 {
-			head = say(lang, "over")
-		}
-		t.Parts = append(t.Parts, lines(m.Ended, m.EndedCount, head, lang, zone))
+	if m.URL != "" && h.key != "" {
+		t.Link = m.URL + "/issues?state=all&told=" + h.key
 	}
 	return t
 }
 
-// title is a message in one line: the fault itself when there is one, else how many.
-func (m *Message) title(lang string) string {
-	switch {
-	case m.Event == "test":
-		return say(lang, "test")
-	case m.OpenedCount+m.EndedCount == 1 && len(m.Opened) == 1:
-		return m.Opened[0].Device + ": " + faultName(lang, m.Opened[0].Code)
-	case m.OpenedCount+m.EndedCount == 1 && len(m.Ended) == 1:
-		return m.Ended[0].Device + ": " + faultName(lang, m.Ended[0].Code) + ", " + strings.ToLower(say(lang, "over"))
-	case m.EndedCount == 0:
-		return count(lang, "opened", m.OpenedCount)
-	case m.OpenedCount == 0:
-		return count(lang, "ended", m.EndedCount)
+func (m *Message) count() int64 { return m.OpenedCount + m.AgainCount + m.AckedCount + m.EndedCount }
+
+// tones from the worst on.
+var tones = []string{"critical", "warning", "good", "plain"}
+
+func worseTone(a, b string) bool { return slices.Index(tones, a) < slices.Index(tones, b) }
+
+// toneOf is the tone of a fault in a state.
+func toneOf(state, level string) string {
+	switch state {
+	case ended:
+		return "good"
+	case acked:
+		return "plain"
 	}
-	return count(lang, "opened", m.OpenedCount) + ", " + count(lang, "ended", m.EndedCount)
+	if level == health.Critical {
+		return "critical"
+	}
+	return "warning"
+}
+
+// title is a message in one line: the fault itself with how serious it is and where when there is one, else how
+// many there are.
+func (m *Message) title(h how) string {
+	usual := m.usualTitle(h)
+	if h.title == "" {
+		return usual
+	}
+	critical, warning := m.levels()
+	return strings.TrimSpace(fill(h.title, "title", usual, "opened", m.OpenedCount, "ended", m.EndedCount, "critical", critical, "warning", warning, "site", m.Site))
+}
+
+// levels are how many of the new faults are critical and how many warnings.
+func (m *Message) levels() (critical, warning int64) {
+	for i := range m.Opened {
+		if m.Opened[i].Level == health.Critical {
+			critical++
+		}
+	}
+	// Past maxFaults the worst are in the list, and the rest are taken for warnings.
+	return critical, m.OpenedCount - critical
+}
+
+func (m *Message) usualTitle(h how) string {
+	lang := h.lang
+	for _, p := range []struct {
+		state string
+		list  []Fault
+		n     int64
+	}{{opened, m.Opened, m.OpenedCount}, {again, m.Again, m.AgainCount}, {acked, m.Acked, m.AckedCount}, {ended, m.Ended, m.EndedCount}} {
+		if p.n != m.count() || p.n != int64(len(p.list)) {
+			continue
+		}
+		if one := joinSilent(p.list); len(one) == 1 {
+			e := &one[0]
+			if p.state == ended {
+				// How bad it was is over.
+				return stateName(lang, p.state, &e.Fault) + ": " + joined(e.Device+" "+e.name(lang), e.place())
+			}
+			return stateName(lang, p.state, &e.Fault) + ": " + joined(e.what(lang), e.place())
+		}
+	}
+	var out []string
+	if m.OpenedCount > 0 {
+		s := count(lang, "opened", m.OpenedCount)
+		if critical, _ := m.levels(); critical > 0 {
+			s += " (" + count(lang, "critical", critical) + ")"
+		}
+		out = append(out, s)
+	}
+	for _, p := range []struct {
+		key string
+		n   int64
+	}{{"again_n", m.AgainCount}, {"acked_n", m.AckedCount}, {"ended", m.EndedCount}} {
+		if p.n > 0 {
+			out = append(out, count(lang, p.key, p.n))
+		}
+	}
+	s := strings.Join(out, ", ")
+	if at := m.onePlace(); at != "" {
+		s += ": " + at
+	}
+	return s
+}
+
+// onePlace is the rack or else the room that all faults of a message are in, empty when they are in several.
+func (m *Message) onePlace() string {
+	rooms, racks := map[string]bool{}, map[string]bool{}
+	for _, list := range [][]Fault{m.Opened, m.Again, m.Acked, m.Ended} {
+		for i := range list {
+			rooms[list[i].Room], racks[list[i].Room+"\x00"+list[i].Rack] = true, true
+		}
+	}
+	if len(rooms) != 1 {
+		return ""
+	}
+	for r := range racks {
+		if room, rack, _ := strings.Cut(r, "\x00"); len(racks) == 1 {
+			return place(room, rack)
+		} else {
+			return room
+		}
+	}
+	return ""
+}
+
+// stateName is how a line begins: how serious the fault is, or that it is over, still there, or known of.
+func stateName(lang, state string, f *Fault) string {
+	switch state {
+	case opened:
+		return levelNames[lang][f.Level]
+	case acked:
+		return say(lang, "acked.by", "who", f.AckedBy)
+	}
+	return say(lang, state)
+}
+
+// entry is a fault, or those of one device that say the same thing: that it is not answering, over SSH and by its
+// BMC, is one thing that happened.
+type entry struct {
+	Fault
+	// with are all of them, when there are several.
+	with []Fault
+}
+
+// waysIn are the ways in to a device.
+var waysIn = map[string]string{health.NoSSH: "SSH", health.NoBMC: "BMC", health.NoSNMP: "SNMP"}
+
+// joinSilent puts those together, in the order they come.
+func joinSilent(list []Fault) []entry {
+	out := make([]entry, 0, len(list))
+	at := map[int64]int{}
+	for _, f := range list {
+		if waysIn[f.Code] == "" || f.DeviceID == 0 {
+			out = append(out, entry{Fault: f})
+			continue
+		}
+		n, ok := at[f.DeviceID]
+		if !ok {
+			at[f.DeviceID] = len(out)
+			out = append(out, entry{Fault: f})
+			continue
+		}
+		e := &out[n]
+		if e.with == nil {
+			e.with = []Fault{e.Fault}
+		}
+		e.with = append(e.with, f)
+		slices.SortStableFunc(e.with, func(a, b Fault) int {
+			return cmp.Compare(slices.Index(health.Codes, a.Code), slices.Index(health.Codes, b.Code))
+		})
+		if f.Level == health.Critical {
+			e.Level = f.Level
+		}
+		e.OpenedAt = min(e.OpenedAt, f.OpenedAt)
+		if e.EndedAt != nil && f.EndedAt != nil && *f.EndedAt > *e.EndedAt {
+			e.EndedAt = f.EndedAt
+		}
+	}
+	return out
+}
+
+// place is where it is; nothing for a fault of a room, whose name it begins with.
+func (e *entry) place() string {
+	if e.DeviceID == 0 && e.Rack == "" && e.Device == e.Room {
+		return ""
+	}
+	return place(e.Room, e.Rack)
+}
+
+// kind tells the kinds of entries apart.
+func (e *entry) kind() string {
+	s := e.Code
+	for i := range e.with {
+		s += "+" + e.with[i].Code + (e.with[i].Detail)
+	}
+	return s
+}
+
+// name is what kind of fault it is.
+func (e *entry) name(lang string) string {
+	if len(e.with) == 0 {
+		return faultName(lang, e.Code)
+	}
+	// One that refuses a sign-in is there.
+	key, ways := "silent", []string{}
+	for i := range e.with {
+		ways = append(ways, waysIn[e.with[i].Code])
+		if !(health.Run{Outcome: "failed", Class: e.with[i].Detail}).Silent() {
+			key = "unread"
+		}
+	}
+	return say(lang, key, "ways", strings.Join(ways, ", "))
+}
+
+// detail is how bad it is.
+func (e *entry) detail(lang string) string {
+	if len(e.with) == 0 {
+		i := model.Issue{Code: e.Code, Value: e.Value, Limit: e.Limit, Unit: e.Unit, Detail: e.Detail}
+		return faultDetail(lang, &i)
+	}
+	var out []string
+	for i := range e.with {
+		f := &e.with[i]
+		v := faultDetail(lang, &model.Issue{Code: f.Code, Detail: f.Detail})
+		if len(out) == 0 || e.with[i].Detail != e.with[0].Detail {
+			out = append(out, waysIn[f.Code]+" "+v)
+		}
+	}
+	if len(out) == 1 {
+		// All for the same reason.
+		return faultDetail(lang, &model.Issue{Code: e.with[0].Code, Detail: e.with[0].Detail})
+	}
+	return strings.Join(out, ", ")
+}
+
+// what is the fault with what it is of: "gpu05 High GPU temperature, GPU 3 93 °C (limit 92 °C)".
+func (e *entry) what(lang string) string {
+	return joined(e.Device+" "+e.name(lang), strings.TrimSpace(e.Subject+" "+e.detail(lang)))
 }
 
 // group is faults that one line can say: of one kind and level, in one place.
 type group struct {
 	key    string
-	faults []Fault
+	faults []entry
 }
 
 // gather puts the faults with the same key together, in the order they come.
-func gather(list []Fault, key func(f *Fault) string) []group {
+func gather(list []entry, key func(f *entry) string) []group {
 	var out []group
 	at := map[string]int{}
 	for i := range list {
@@ -200,8 +492,9 @@ const few = 2
 // lines writes the faults as lines. Those of one kind in one rack are one line, as a rack that
 // lost its power is one thing that happened; when that still makes too many lines, those of one
 // kind anywhere are.
-func lines(list []Fault, total int64, head, lang string, zone *time.Location) part {
-	groups := gather(list, func(f *Fault) string { return f.Level + "\x00" + f.Code + "\x00" + f.Room + "\x00" + f.Rack })
+func lines(list []Fault, total int64, state string, h how) MessagePart {
+	all := joinSilent(list)
+	groups := gather(all, func(f *entry) string { return f.Level + "\x00" + f.kind() + "\x00" + f.Room + "\x00" + f.Rack })
 	n := 0
 	for i := range groups {
 		if len(groups[i].devices()) > few {
@@ -211,7 +504,7 @@ func lines(list []Fault, total int64, head, lang string, zone *time.Location) pa
 		}
 	}
 	if n > maxLines {
-		groups = gather(list, func(f *Fault) string { return f.Level + "\x00" + f.Code })
+		groups = gather(all, func(f *entry) string { return f.Level + "\x00" + f.kind() })
 	}
 	// The worst first, then what the most devices have.
 	slices.SortStableFunc(groups, func(a, b group) int {
@@ -220,26 +513,28 @@ func lines(list []Fault, total int64, head, lang string, zone *time.Location) pa
 		}
 		return cmp.Compare(len(b.faults), len(a.faults))
 	})
-	p := part{Head: head}
+	p := MessagePart{Lines: []MessageLine{}}
 	said := int64(0)
 	for i := range groups {
 		g := &groups[i]
 		if len(g.devices()) > few {
 			if len(p.Lines) < maxLines {
-				p.Lines = append(p.Lines, g.line(lang, zone))
-				said += int64(len(g.faults))
+				p.Lines = append(p.Lines, g.line(state, h))
+				for j := range g.faults {
+					said += int64(max(len(g.faults[j].with), 1))
+				}
 			}
 			continue
 		}
 		for j := range g.faults {
 			if len(p.Lines) < maxLines {
-				p.Lines = append(p.Lines, g.faults[j].line(lang, zone))
-				said++
+				p.Lines = append(p.Lines, g.faults[j].line(state, h))
+				said += int64(max(len(g.faults[j].with), 1))
 			}
 		}
 	}
 	if total > said {
-		p.Rest = count(lang, "rest", total-said)
+		p.Rest = count(h.lang, "rest", total-said)
 	}
 	return p
 }
@@ -251,19 +546,38 @@ func serious(level string) int {
 	return 0
 }
 
-// line is one fault: "gpu05: High GPU temperature, GPU 3 93 °C", and where and when.
-func (f *Fault) line(lang string, zone *time.Location) line {
-	i := model.Issue{Code: f.Code, Value: f.Value, Unit: f.Unit, Detail: f.Detail}
-	what := f.Device + ": " + faultName(lang, f.Code)
-	if more := strings.TrimSpace(f.Subject + " " + faultDetail(lang, &i)); more != "" {
-		what += ", " + more
+// line is one fault: "gpu05 High GPU temperature, GPU 3 93 °C (limit 92 °C)", and where and when.
+func (e *entry) line(state string, h how) MessageLine {
+	l := MessageLine{Tone: toneOf(state, e.Level), Level: stateName(h.lang, state, &e.Fault), URL: e.URL}
+	since := when(h.lang, e.OpenedAt, e.EndedAt, h.zone)
+	if h.line != "" {
+		limit := ""
+		if e.Limit != nil {
+			limit = withUnit(h.lang, *e.Limit, e.Unit)
+		}
+		value := e.detail(h.lang)
+		if e.Value != nil && e.Limit != nil {
+			value = withUnit(h.lang, *e.Value, e.Unit)
+		}
+		l.What = strings.Join(strings.Fields(fill(h.line, "level", l.Level, "device", e.Device, "what", e.name(h.lang), "part", e.Subject, "value", value, "limit", limit,
+			"room", e.Room, "rack", e.Rack, "since", since, "url", e.URL)), " ")
+		l.Level = ""
+		return l
 	}
-	return line{Level: levelNames[lang][f.Level], What: what, Where: joined(place(f.Room, f.Rack), when(lang, f.OpenedAt, f.EndedAt, zone))}
+	l.What, l.Where = e.what(h.lang), joined(e.place(), since)
+	if e.PassedBy != "" {
+		l.Where = joined(l.Where, say(h.lang, "passed", "name", e.PassedBy))
+	}
+	if state == acked && e.AckNote != "" {
+		l.Where = joined(l.Where, e.AckNote)
+	}
+	return l
 }
 
 // line is many faults of one kind: "SSH collection failed: 24 devices (cn001, cn002 and 22 more)".
-func (g *group) line(lang string, zone *time.Location) line {
+func (g *group) line(state string, h how) MessageLine {
 	const named = 6
+	lang := h.lang
 	names := g.devices()
 	list := strings.Join(names[:min(len(names), named)], ", ")
 	if len(names) > named {
@@ -277,7 +591,7 @@ func (g *group) line(lang string, zone *time.Location) line {
 			rooms[f.Room], racks[f.Room+"\x00"+f.Rack] = true, true
 		}
 		first = min(first, f.OpenedAt)
-		if f.EndedAt != nil && *f.EndedAt > *last {
+		if last != nil && f.EndedAt != nil && *f.EndedAt > *last {
 			last = f.EndedAt
 		}
 	}
@@ -290,8 +604,9 @@ func (g *group) line(lang string, zone *time.Location) line {
 	case len(racks) > 1:
 		where = count(lang, "rooms", int64(len(rooms))) + ", " + count(lang, "racks", int64(len(racks)))
 	}
-	return line{Level: levelNames[lang][g.faults[0].Level], What: faultName(lang, g.faults[0].Code) + ": " + count(lang, "devices", int64(len(names))) + " (" + list + ")",
-		Where: joined(where, when(lang, first, last, zone))}
+	f := &g.faults[0]
+	return MessageLine{Tone: toneOf(state, f.Level), Level: stateName(lang, state, &f.Fault), What: f.name(lang) + ": " + count(lang, "devices", int64(len(names))) + " (" + list + ")",
+		Where: joined(where, when(lang, first, last, h.zone))}
 }
 
 func place(room, rack string) string { return strings.Trim(room+" / "+rack, " /") }
@@ -320,30 +635,40 @@ func when(lang string, from model.Millis, to *model.Millis, zone *time.Location)
 
 // plainText is a message as text with nothing but line breaks, for mail and for a webhook's
 // receiver that only wants something to show.
-func (t *text) plainText() string {
+func (t *MessageText) plainText() string {
 	var b strings.Builder
 	if t.Body != "" {
 		b.WriteString(t.Body + "\n")
 	}
 	for i, p := range t.Parts {
-		if i > 0 {
+		if i > 0 || t.Body != "" {
 			b.WriteString("\n")
 		}
 		if p.Head != "" {
 			b.WriteString(p.Head + "\n")
 		}
 		for _, l := range p.Lines {
-			b.WriteString("[" + l.Level + "] " + l.What + "\n")
-			if l.Where != "" {
-				b.WriteString("    " + l.Where + "\n")
+			if l.Level != "" {
+				b.WriteString("[" + l.Level + "] ")
+			}
+			b.WriteString(l.What + "\n")
+			for _, more := range []string{l.Where, l.URL} {
+				if more != "" {
+					b.WriteString("    " + more + "\n")
+				}
 			}
 		}
 		if p.Rest != "" {
 			b.WriteString(p.Rest + "\n")
 		}
 	}
+	for _, l := range [][2]string{{t.AckText, t.Ack}, {t.LinkText, t.Link}} {
+		if l[1] != "" {
+			b.WriteString("\n" + l[0] + ": " + l[1])
+		}
+	}
 	if t.Link != "" {
-		b.WriteString("\n" + t.Link + "\n")
+		b.WriteString("\n")
 	}
 	return b.String()
 }

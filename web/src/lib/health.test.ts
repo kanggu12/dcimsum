@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { translate } from "../i18n";
 import { areas } from "../i18n/areas";
-import { codes, faultDetail, faultLine, faultName, issuePath, portAt, rowAt, tabOf, type Fault } from "./health";
+import { allCodes, codes, faultDetail, faultLine, faultName, groups, issueLink, issuePath, ofIssue, portAt, rowAt, siteCodes, tabOf, type Fault } from "./health";
 
 // Words as the pages have them, filled in the same way.
 const words = Object.assign({}, ...areas.map((a) => a.en)) as Record<string, string>;
@@ -69,5 +70,29 @@ describe("faults in words", () => {
     expect(alarm).toBe("/devices/7/hardware#cooling.alarm/Air%20filter%20clogged");
     expect(rowAt(at(alarm), "cooling.alarms", "alarm")?.({ alarm: "Air filter clogged" })).toBe(true);
     expect(rowAt(at(alarm), "bmc.leaks", "name")).toBeNull();
+  });
+});
+
+// An issue of no device leads to where something is done about it, and says what it is of.
+describe("issues of racks, rooms and dcimsum itself", () => {
+  const of = (i: object) => ({ device_id: 0, device_name: "", rack_id: null, rack_name: "", room_name: "", subject: "", detail: "", ...i }) as Parameters<typeof issueLink>[0];
+  it("lead to their page", () => {
+    expect(issueLink(of({ code: "backup.failed" }))).toBe("/settings");
+    expect(issueLink(of({ code: "power.over", room_name: "Hall A" }))).toBe("/power");
+    expect(issueLink(of({ code: "rack.power_over", rack_id: 3, rack_name: "A01" }))).toBe("/racks/3");
+    expect(issueLink(of({ code: "power.over", device_id: 5, device_name: "pdu-a", subject: "pdu-a" }))).toBe("/devices/5/hardware#feeds");
+    for (const c of siteCodes) expect(issueLink(of({ code: c })), c).not.toBe("/issues");
+  });
+  it("are of something", () => {
+    expect([of({}), of({ room_name: "Hall A" }), of({ room_name: "Hall A", rack_name: "A01" }), of({ device_name: "cn1", rack_name: "A01" })].map(ofIssue)).toEqual(["dcimsum", "Hall A", "A01", "cn1"]);
+  });
+  it("have every kind in one group", () => {
+    expect(groups.flatMap((g) => g.codes).sort()).toEqual([...allCodes].sort());
+  });
+  it("say the limit with the reading", () => {
+    const t = (k: string, v?: Record<string, string | number>) => translate("ko", k, v);
+    expect(faultDetail(t, "ko", { code: "inlet", subject: "", level: "warning", value: 32.1, limit: 32, unit: "celsius", detail: "" }).text).toBe("32.1 °C (한도 32 °C)");
+    expect(faultDetail(t, "ko", { code: "cluster.unreachable", subject: "k8s", level: "warning", value: null, unit: "", detail: "auth" }).text).toBe("인증 거부");
+    expect(faultDetail(t, "ko", { code: "spare.low", subject: "fan", level: "warning", value: 1, limit: 3, unit: "", detail: "" }).text).toBe("1개 남음, 최소 3개");
   });
 });

@@ -16,18 +16,33 @@ import (
 const alertsUsage = `Usage:
   dcimsum alerts list [--json]          the channels, and how their last message went
   dcimsum alerts test CHANNEL           send a test message now and say how it went
+  dcimsum alerts show CHANNEL           all that is set of one, as JSON for alerts save; never its
+                                        address or secret
+  dcimsum alerts save FILE [--address-file FILE] [--secret-file FILE]
+                                        add the channel in FILE, or change the one of its name; -
+                                        is standard input
+  dcimsum alerts try FILE [--address-file FILE] [--secret-file FILE]
+                                        send a test message by it, and store nothing
+  dcimsum alerts preview (CHANNEL | --file FILE) [--days N] [--json]
+                                        what it would have told in the last days, and how a message
+                                        of it reads
   dcimsum alerts log [CHANNEL] [--state sent|waiting|failed] [--limit N] [--json]
                                         the messages that were sent and that are to be
   dcimsum alerts resend ID              send a message of the log once more
+  dcimsum alerts ack LINK [--note TEXT]
+                                        say that all that an alert told of is known, by the link in it
 `
 
 const quietUsage = `Usage:
   dcimsum quiet list [--past] [--json]  the times in which nothing is told of a device, a rack, a
                                         room or anything
   dcimsum quiet add (--device NAME | --rack NAME | --room NAME | --all) (--for 2h | --until TIME)
-              [--from TIME] [--reason TEXT]
+              [--from TIME] [--weekly DAYS] [--reason TEXT]
                                         add one; it starts now without --from. TIME is 18:00 or
-                                        "2026-12-24 18:00", in this machine's time zone
+                                        "2026-12-24 18:00", in this machine's time zone. --device
+                                        and --rack can be given more than once, and together.
+                                        --weekly mon,thu (or daily, weekdays) has it come again
+                                        every week at that time
   dcimsum quiet end ID                  end one now, or drop one that has not started
   dcimsum quiet calendar [--new | --off] [--json]
                                         your address at which a calendar program reads these times
@@ -95,7 +110,7 @@ func why(status *int64, code, detail string) string {
 }
 
 // alertsCmd lists the alert channels and their log, and sends tests.
-func alertsCmd(args []string, stdout, stderr io.Writer) error {
+func alertsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	what, rest, err := subcommand("alerts", alertsUsage, args, stdout)
 	if err != nil {
 		return err
@@ -162,6 +177,18 @@ func alertsCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		fmt.Fprintf(stdout, "Sent to %s.\n", visible(got.Channel))
 		return nil
+	case "show":
+		names, err := parseFlags(fs, rest)
+		if err != nil {
+			return err
+		}
+		return alertsShow(names, stdout)
+	case "save", "try":
+		return alertsPut(fs, what == "try", rest, stdin, stdout)
+	case "preview":
+		return alertsPreview(fs, rest, stdin, stdout, stderr)
+	case "ack":
+		return alertsAck(fs, rest, stdout)
 	case "log":
 		return alertsLog(newLook("alerts log", stdout, stderr), rest)
 	case "resend":
@@ -275,12 +302,26 @@ type quietTime struct {
 	WorkOrders []struct {
 		Title string `json:"title"`
 	} `json:"work_orders"`
+	// Weekdays are the days it comes again on every week.
+	Weekdays []int64 `json:"weekdays"`
+}
+
+// weekly says on what days it comes again, as "mon thu".
+func (q quietTime) weekly() string {
+	var out []string
+	for _, d := range q.Weekdays {
+		out = append(out, []string{"", "mon", "tue", "wed", "thu", "fri", "sat", "sun"}[min(max(d, 0), 7)])
+	}
+	return strings.Join(out, " ")
 }
 
 // covers names what a quiet time is for.
 func (q quietTime) covers() string {
-	if q.Scope == "all" {
+	switch q.Scope {
+	case "all":
 		return "everything"
+	case "many":
+		return q.Name
 	}
 	if q.Place != "" {
 		return q.Scope + " " + q.Name + " (" + q.Place + ")"
@@ -316,9 +357,9 @@ func quietCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		var rows [][]string
 		for _, q := range list {
-			rows = append(rows, []string{strconv.FormatInt(q.ID, 10), q.State, q.covers(), when(q.StartsAt), when(q.EndsAt), q.Reason, q.By})
+			rows = append(rows, []string{strconv.FormatInt(q.ID, 10), q.State, q.covers(), when(q.StartsAt), when(q.EndsAt), q.weekly(), q.Reason, q.By})
 		}
-		if err := l.table([]string{"ID", "STATE", "FOR", "FROM", "UNTIL", "REASON", "BY"}, rows); err != nil {
+		if err := l.table([]string{"ID", "STATE", "FOR", "FROM", "UNTIL", "EVERY", "REASON", "BY"}, rows); err != nil {
 			return err
 		}
 		l.counted(len(list), "quiet time", "quiet times")
@@ -405,20 +446,22 @@ func quietCalendar(args []string, stdout, stderr io.Writer) error {
 
 // quietAdd adds a quiet time.
 func quietAdd(fs *flag.FlagSet, args []string, stdout io.Writer) error {
-	device := fs.String("device", "", "the device it is for")
-	rack := fs.String("rack", "", "the rack it is for; with --room when two rooms have a rack of this name")
+	var devices, racks mapFlags
+	fs.Var(&devices, "device", "a device it is for; more than once for several")
+	fs.Var(&racks, "rack", "a rack it is for; more than once for several, and with --room when two rooms have a rack of this name")
 	room := fs.String("room", "", "the room it is for, as ROOM or SITE/ROOM")
 	all := fs.Bool("all", false, "for everything")
 	span := fs.String("for", "", "how long, like 30m, 2h or 1d")
 	until := fs.String("until", "", "when it ends, like 18:00 or \"2026-12-24 18:00\"")
 	from := fs.String("from", "", "when it starts; now when left out")
+	weekly := fs.String("weekly", "", "the days it comes again on every week, as mon,thu, or daily or weekdays")
 	reason := fs.String("reason", "", "what is being done, for the others")
 	if err := parseOnlyFlags(fs, args); err != nil {
 		return err
 	}
 	// --room beside --rack says which rack.
 	scopes := 0
-	for _, on := range []bool{*device != "", *rack != "", *room != "" && *rack == "", *all} {
+	for _, on := range []bool{len(devices)+len(racks) > 0, *room != "" && len(racks) == 0, *all} {
 		if on {
 			scopes++
 		}
@@ -454,21 +497,36 @@ func quietAdd(fs *flag.FlagSet, args []string, stdout io.Writer) error {
 		end = at
 	}
 	body["ends_at"] = end.UTC().Format(time.RFC3339)
+	if *weekly != "" {
+		days, err := weekdays(*weekly)
+		if err != nil {
+			return fmt.Errorf("--weekly: %w", err)
+		}
+		body["weekdays"] = days
+	}
 	c, err := loadClient()
 	if err != nil {
 		return err
 	}
-	switch {
-	case *device != "":
-		if body["device_id"], err = findDevice(c, *device); err != nil {
-			return err
-		}
-	case *rack != "":
-		r, err := c.rackNamed(*rack, *room)
+	var deviceIDs, rackIDs []int64
+	for _, n := range devices {
+		id, err := findDevice(c, n)
 		if err != nil {
 			return err
 		}
-		body["rack_id"] = r.ID
+		deviceIDs = append(deviceIDs, id)
+	}
+	for _, n := range racks {
+		r, err := c.rackNamed(n, *room)
+		if err != nil {
+			return err
+		}
+		rackIDs = append(rackIDs, r.ID)
+	}
+	switch {
+	case len(deviceIDs)+len(rackIDs) > 0:
+		// One in a list is that one, as the server has it.
+		body["device_ids"], body["rack_ids"] = append([]int64{}, deviceIDs...), append([]int64{}, rackIDs...)
 	case *room != "":
 		r, err := findRoom(c, *room)
 		if err != nil {
@@ -480,7 +538,11 @@ func quietAdd(fs *flag.FlagSet, args []string, stdout io.Writer) error {
 	if _, err := c.do(http.MethodPost, "/quiet-times", body, &got); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "No alerts for %s from %s to %s (%d).\n", visible(got.covers()), when(got.StartsAt), when(got.EndsAt), got.ID)
+	again := ""
+	if w := got.weekly(); w != "" {
+		again = ", and every week on " + w
+	}
+	fmt.Fprintf(stdout, "No alerts for %s from %s to %s%s (%d).\n", visible(got.covers()), when(got.StartsAt), when(got.EndsAt), again, got.ID)
 	return nil
 }
 

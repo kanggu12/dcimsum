@@ -51,8 +51,8 @@ func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// place is a rack, a room or everything (id 0).
-type place struct {
+// area is a rack, a room or everything (id 0).
+type area struct {
 	kind string
 	id   int64
 }
@@ -64,7 +64,7 @@ type placeHour struct {
 }
 
 type hourOf struct {
-	place
+	area
 	hour int64
 }
 
@@ -82,14 +82,14 @@ func (p placeScope) where() (string, []any) {
 	return "", nil
 }
 
-func (p placeScope) place() place {
+func (p placeScope) area() area {
 	switch {
 	case p.rack != 0:
-		return place{"rack", p.rack}
+		return area{"rack", p.rack}
 	case p.room != 0:
-		return place{"room", p.room}
+		return area{"room", p.room}
 	}
-	return place{"all", 0}
+	return area{"all", 0}
 }
 
 // stands is where a device is.
@@ -255,9 +255,9 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			if b := bins[source][rack]; b != nil {
 				copy(mine[:], b[i*peakBins:])
 			}
-			into := []place{{"all", 0}}
+			into := []area{{"all", 0}}
 			if rack != 0 {
-				into = []place{{"rack", rack}, {"room", roomOf[rack]}, {"all", 0}}
+				into = []area{{"rack", rack}, {"room", roomOf[rack]}, {"all", 0}}
 			}
 			for _, p := range into {
 				k := hourOf{p, hour}
@@ -395,8 +395,8 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 	}
 	out := map[hourOf]*placeHour{}
 	if lo, hi := max(from, first), min(to, last); lo <= hi {
-		which, args := "place_id = ?", []any{kind, scope.place().id, lo, hi}
-		if kind != scope.place().kind {
+		which, args := "place_id = ?", []any{kind, scope.area().id, lo, hi}
+		if kind != scope.area().kind {
 			which, args = "place_id IN (SELECT id FROM racks)", []any{kind, lo, hi}
 			if scope.room != 0 {
 				which, args = "place_id IN (SELECT id FROM racks WHERE room_id = ?)", []any{kind, scope.room, lo, hi}
@@ -407,7 +407,7 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 			return nil, err
 		}
 		for rows.Next() {
-			k := hourOf{place: place{kind: kind}}
+			k := hourOf{area: area{kind: kind}}
 			v := &placeHour{}
 			if err := rows.Scan(&k.id, &k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet); err != nil {
 				rows.Close()
@@ -630,7 +630,7 @@ func (s *Store) stillThere(ctx context.Context, q querier, scope placeScope, fro
 		return false, err
 	}
 	for h := from; h <= to; h++ {
-		k := hourOf{scope.place(), h}
+		k := hourOf{scope.area(), h}
 		a, b := kept[k], now[k]
 		if (a == nil) != (b == nil) || a != nil && (a.devices != b.devices || a.metered != b.metered) {
 			return false, nil
@@ -666,7 +666,7 @@ func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID int
 	if raw {
 		return g, s.fillClose(ctx, q, g, rackID, every)
 	}
-	p := scope.place()
+	p := scope.area()
 	hours, err := s.hoursOfPlaces(ctx, q, p.kind, scope, start/hourMS, int64(to)/hourMS)
 	if err != nil {
 		return nil, err
@@ -905,7 +905,7 @@ func (s *Store) FirstPlaceReading(ctx context.Context, q querier, roomID, rackID
 	at := int64(from) / hourMS
 	var hour sql.NullInt64
 	if at >= first && at <= last {
-		p := scope.place()
+		p := scope.area()
 		if err := q.QueryRowContext(ctx, "SELECT min(hour) FROM place_hours WHERE kind = ? AND place_id = ? AND hour >= ?", p.kind, p.id, at).Scan(&hour); err != nil || hour.Valid {
 			return model.Millis(hour.Int64 * hourMS), err
 		}

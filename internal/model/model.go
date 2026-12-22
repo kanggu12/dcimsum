@@ -557,26 +557,30 @@ type DeviceIssue struct {
 	Subject  string   `json:"subject"`
 	Level    string   `json:"level" enum:"warning,critical"`
 	Value    *float64 `json:"value"`
+	Limit    *float64 `json:"limit" doc:"What the value went past; null for a fault that is no reading."`
 	Unit     string   `json:"unit"`
 	Detail   string   `json:"detail"`
 	OpenedAt Millis   `json:"opened_at"`
 	Acked    bool     `json:"acked" doc:"Someone said they know of it: it no longer counts."`
 }
 
-// Issue is a fault of a device with where the device is, open or over.
+// Issue is a fault with where it is, open or over: of a device, of a rack, of a room, or of the
+// installation as a whole.
 type Issue struct {
 	ID         int64  `json:"id"`
-	DeviceID   int64  `json:"device_id" doc:"The device; 0 for a fault of a rack, such as check.overdue, which rack_id names."`
+	DeviceID   int64  `json:"device_id" doc:"The device; 0 for a fault of a rack, such as check.overdue, which rack_id names, of a room and of the installation."`
 	DeviceName string `json:"device_name"`
 	RackID     *int64 `json:"rack_id"`
 	RackName   string `json:"rack_name"`
 	// PositionU is the lowest unit of the device, for who goes to it; null when it is in none.
 	PositionU *int64   `json:"position_u"`
+	RoomID    *int64   `json:"room_id" doc:"The room it is in; null for a fault of the installation, and of a device in no room."`
 	RoomName  string   `json:"room_name"`
 	Code      string   `json:"code"`
 	Subject   string   `json:"subject"`
 	Level     string   `json:"level" enum:"warning,critical"`
 	Value     *float64 `json:"value"`
+	Limit     *float64 `json:"limit" doc:"What the value went past; null for a fault that is no reading."`
 	Unit      string   `json:"unit"`
 	Detail    string   `json:"detail"`
 	OpenedAt  Millis   `json:"opened_at"`
@@ -586,6 +590,18 @@ type Issue struct {
 	AckNote   string   `json:"ack_note"`
 	// QuietUntil is when the quiet time the device is in ends; null when it is in none.
 	QuietUntil *Millis `json:"quiet_until"`
+}
+
+// PlaceLimits are the limits a room or a device has in place of those of the settings.
+type PlaceLimits struct {
+	Scope string `json:"scope" enum:"all,room,device"`
+	ID    int64  `json:"id" doc:"The room's or the device's; 0 for all."`
+	Name  string `json:"name"`
+	Place string `json:"place" doc:"Where a device is."`
+	// Limits are by the settings' names without "health.", as memory_warning_percent; 0 is no limit.
+	Limits    map[string]float64 `json:"limits" doc:"By the names of the settings without \"health.\", as memory_warning_percent. 0 is no limit at all. What is not here is as the room or the settings have it."`
+	By        string             `json:"updated_by"`
+	UpdatedAt Millis             `json:"updated_at"`
 }
 
 // AccessPathInput is a list of hosts to go through, in order, to reach devices that this server

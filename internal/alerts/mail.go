@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"html/template"
 	"mime"
 	"net"
 	"net/mail"
@@ -209,9 +210,10 @@ func (a *loginAuth) Next(from []byte, more bool) ([]byte, error) {
 	return []byte(a.user), nil
 }
 
-// letter is the message as mail.
+// letter is the message as mail: as text and as HTML, for the reader to pick from. A mail about faults that an
+// earlier one told of answers that one, which puts them together in a mailbox.
 func letter(d *Delivery, from *mail.Address) []byte {
-	t := d.Message.words(d.Channel.Language, d.Zone)
+	t := d.words()
 	_, domain, _ := strings.Cut(from.Address, "@")
 	to := make([]string, 0, len(d.Channel.MailTo))
 	for _, a := range d.Channel.MailTo {
@@ -219,29 +221,77 @@ func letter(d *Delivery, from *mail.Address) []byte {
 			to = append(to, p.String())
 		}
 	}
-	var b strings.Builder
-	for _, h := range [][2]string{
+	id := func(key string) string { return "<" + key + "@" + domain + ">" }
+	// No line of a mail of the server's own is this one: the key is random.
+	border := "dcimsum-" + d.Key
+	headers := [][2]string{
 		{"From", from.String()},
 		// Folded: fifty addresses on one line are longer than a line of mail may be.
 		{"To", strings.Join(to, ",\r\n ")},
 		{"Subject", mime.BEncoding.Encode("utf-8", plain("["+t.Site+"] "+t.Title))},
 		{"Date", time.Now().In(d.Zone).Format(time.RFC1123Z)},
 		// The same for every try, by which mail servers and readers drop a second copy.
-		{"Message-ID", "<" + d.Key + "@" + domain + ">"},
+		{"Message-ID", id(d.Key)},
+	}
+	var refs []string
+	for _, key := range d.Message.Refs {
+		if key != d.Key {
+			refs = append(refs, id(key))
+		}
+	}
+	if len(refs) > 0 {
+		headers = append(headers, [2]string{"In-Reply-To", refs[0]}, [2]string{"References", strings.Join(refs, "\r\n ")})
+	}
+	if t.Tone == "critical" {
+		headers = append(headers, [2]string{"Importance", "high"})
+	}
+	headers = append(headers, [][2]string{
 		// Keeps out-of-office answers from coming back.
 		{"Auto-Submitted", "auto-generated"},
 		{"MIME-Version", "1.0"},
-		{"Content-Type", "text/plain; charset=utf-8"},
-		{"Content-Transfer-Encoding", "base64"},
-	} {
+		{"Content-Type", `multipart/alternative; boundary="` + border + `"`},
+	}...)
+	var b strings.Builder
+	for _, h := range headers {
 		b.WriteString(h[0] + ": " + h[1] + "\r\n")
 	}
 	b.WriteString("\r\n")
-	body := base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(t.Title+"\n\n"+t.plainText(), "\n", "\r\n")))
-	for len(body) > 76 {
-		b.WriteString(body[:76] + "\r\n")
-		body = body[76:]
+	for _, part := range [][2]string{{"text/plain", t.Title + "\n\n" + t.plainText()}, {"text/html", t.html()}} {
+		b.WriteString("--" + border + "\r\nContent-Type: " + part[0] + "; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+		body := base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(part[1], "\n", "\r\n")))
+		for len(body) > 76 {
+			b.WriteString(body[:76] + "\r\n")
+			body = body[76:]
+		}
+		b.WriteString(body + "\r\n")
 	}
-	b.WriteString(body + "\r\n")
+	b.WriteString("--" + border + "--\r\n")
 	return []byte(b.String())
+}
+
+// mailTones are the colours of the strip beside a line in a mail, dark enough on white and light enough on black.
+var mailTones = map[string]string{"critical": "#d64545", "warning": "#c98a1b", "good": "#3d9a5f", "plain": "#8a8f98"}
+
+// mailPage is a message in HTML as mail programs read it: tables, and every style with its element. It loads nothing.
+var mailPage = template.Must(template.New("mail").Funcs(template.FuncMap{"tone": func(t string) template.CSS { return template.CSS(mailTones[t]) }}).Parse(`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"></head>
+<body style="margin:0;padding:16px;font-family:-apple-system,'Segoe UI','Apple SD Gothic Neo','Malgun Gothic',Arial,sans-serif;font-size:14px;line-height:20px">
+<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;max-width:680px;border-collapse:collapse">
+<tr><td style="padding:0 0 4px;color:#8a8f98">{{.Site}}</td></tr>
+<tr><td style="padding:0 0 12px;font-size:18px;line-height:26px;font-weight:600">{{.Title}}</td></tr>
+{{if .Body}}<tr><td style="padding:0 0 12px">{{.Body}}</td></tr>
+{{end}}{{range .Parts}}{{if .Head}}<tr><td style="padding:12px 0 6px;font-weight:600">{{.Head}}</td></tr>
+{{end}}{{range .Lines}}<tr><td style="padding:0 0 8px"><table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse"><tr><td style="padding:2px 0 2px 12px;border-left:4px solid {{tone .Tone}}">{{if .Level}}<b style="color:{{tone .Tone}}">{{.Level}}</b> {{end}}{{if .URL}}<a href="{{.URL}}" style="color:inherit;text-decoration:underline">{{.What}}</a>{{else}}{{.What}}{{end}}{{if .Where}}<br><span style="color:#8a8f98">{{.Where}}</span>{{end}}</td></tr></table></td></tr>
+{{end}}{{if .Rest}}<tr><td style="padding:0 0 8px;color:#8a8f98">{{.Rest}}</td></tr>
+{{end}}{{end}}{{if .Link}}<tr><td style="padding:8px 0 0">{{if .Ack}}<a href="{{.Ack}}" style="display:inline-block;padding:7px 14px;border:1px solid #8a8f98;border-radius:2px;color:inherit;text-decoration:none;font-weight:600">{{.AckText}}</a>&nbsp;&nbsp;{{end}}<a href="{{.Link}}" style="display:inline-block;padding:7px 0;color:inherit">{{.LinkText}}</a></td></tr>
+{{end}}</table></body></html>
+`))
+
+func (t *MessageText) html() string {
+	var b strings.Builder
+	if err := mailPage.Execute(&b, t); err != nil {
+		// The text beside it says the same.
+		return ""
+	}
+	return b.String()
 }

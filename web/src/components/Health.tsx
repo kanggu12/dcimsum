@@ -78,21 +78,18 @@ export function FaultLine({ fault }: { fault: Fault }) {
 
 // useAck says for everyone that someone has seen faults, with a note on what is done about them,
 // or takes that back.
-function useAck(ids: number[], done: () => void) {
+function useAck(which: { ids: number[] } | { told: string }, done: () => void) {
   const { t } = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
   return useMutation({
-    mutationFn: async (v: { acked: boolean; note: string }) => {
-      for (const id of ids) await call(api.POST("/issues/{id}/ack", { params: { path: { id } }, body: v }));
-    },
+    mutationFn: (v: { acked: boolean; note: string }) => call(api.POST("/issues/ack", { body: { ...which, ...v } })),
     onSuccess: (_, v) => {
       toast(t(v.acked ? "issues.ack.done" : "issues.ack.undone"));
       done();
     },
     onError: (e) => toast(problem(e), "bad"),
-    // Also after a failure: those before it were saved.
     onSettled: () => {
       for (const k of ["issues", "device", "devices", "overview"]) qc.invalidateQueries({ queryKey: [k] });
     },
@@ -100,10 +97,11 @@ function useAck(ids: number[], done: () => void) {
 }
 
 // AckDialog asks for the note that goes with it.
-export function AckDialog({ ids, what, onClose, onDone }: { ids: number[]; what: ReactNode; onClose: () => void; onDone?: () => void }) {
+export function AckDialog({ ids = [], told, what, onClose, onDone }: { ids?: number[]; told?: string; what: ReactNode; onClose: () => void; onDone?: () => void }) {
   const { t } = useT();
   const [note, setNote] = useState("");
-  const save = useAck(ids, () => (onDone?.(), onClose()));
+  // With told, all that an alert told of and that is still open.
+  const save = useAck(told ? { told } : { ids }, () => (onDone?.(), onClose()));
   return (
     <Dialog
       title={t("issues.ack")}
@@ -133,7 +131,7 @@ export function AckDialog({ ids, what, onClose, onDone }: { ids: number[]; what:
 export function AckButton({ id, acked, what, small }: { id: number; acked: boolean; what: string; small?: boolean }) {
   const { t } = useT();
   const [asking, setAsking] = useState(false);
-  const back = useAck([id], () => {});
+  const back = useAck({ ids: [id] }, () => {});
   if (acked)
     return (
       <button className={`btn btn-quiet btn-sm ${small ? "btn-icon-phone" : ""}`} disabled={back.isPending} aria-label={small ? t("issues.unack") : undefined} onClick={() => back.mutate({ acked: false, note: "" })}>

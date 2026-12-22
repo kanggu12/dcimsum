@@ -73,6 +73,8 @@ type Overview struct {
 	// NetBoxesFailing counts the NetBoxes whose last run stored nothing: it could not read them, or
 	// something was refused.
 	NetBoxesFailing int64 `json:"netboxes_failing"`
+	// ChannelsFailing counts the alert channels whose messages do not arrive.
+	ChannelsFailing int64 `json:"channels_failing" doc:"Alert channels whose messages do not arrive."`
 	// SparesLow counts the spare parts of which a room has fewer than the fewest to keep (life.go).
 	SparesLow int64 `json:"spares_low"`
 	// Example is whether something of the example installation is still there: /example says what,
@@ -171,6 +173,9 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err
 		}
+	}
+	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM alert_channels c WHERE "+channelFailing, model.Now()-model.Millis(silentFor.Milliseconds())).Scan(&o.ChannelsFailing); err != nil {
+		return nil, err
 	}
 	draws, err := rackDraws(ctx, q, 0)
 	if err != nil {

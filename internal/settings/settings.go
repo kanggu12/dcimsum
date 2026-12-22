@@ -66,6 +66,10 @@ var Catalog = []Setting{
 	{Key: "health.inlet_critical_c", Type: "integer", Default: int64(40), Min: 10, Max: 80, Doc: "The inlet temperature, in degrees Celsius, from which it is critical."},
 	{Key: "health.gpu_warning_c", Type: "integer", Default: int64(85), Min: 30, Max: 120, Doc: "The temperature of a GPU, in degrees Celsius, from which it is a warning."},
 	{Key: "health.gpu_critical_c", Type: "integer", Default: int64(92), Min: 30, Max: 120, Doc: "The temperature of a GPU, in degrees Celsius, from which it is critical."},
+	{Key: "health.ups_warning_percent", Type: "integer", Default: int64(80), Min: 1, Max: 200, Doc: "The load of a UPS, in percent, from which it is a warning."},
+	{Key: "health.ups_critical_percent", Type: "integer", Default: int64(100), Min: 1, Max: 200, Doc: "The load of a UPS, in percent, from which it is critical."},
+	{Key: "health.recover_percent", Type: "integer", Default: int64(2), Min: 0, Max: 50, Doc: "How far back under its limit a reading in percent has to be before the issue is over, in percentage points; for power against a rating or a budget, in percent of that. With 0 a reading that goes up and down at its limit is a new issue each time."},
+	{Key: "health.recover_c", Type: "integer", Default: int64(2), Min: 0, Max: 20, Doc: "How far back under its limit a temperature has to be before the issue is over, in degrees Celsius."},
 	{Key: "health.certificate_days", Type: "integer", Default: int64(14), Min: 1, Max: 365, Doc: "Days before a certificate of a service runs out from which it is a warning."},
 	{Key: "health.rack_check_days", Type: "integer", Default: int64(0), Min: 0, Max: 3650, Doc: "Days a rack may go without a check at the rack before that is a warning of the rack (check.overdue); a rack with no device in it is never due. 0 turns it off."},
 	{Key: "health.warranty_days", Type: "integer", Default: int64(90), Min: 1, Max: 3650, Doc: "Days before the warranty of a device ends from which it is a warning."},
@@ -90,6 +94,7 @@ var pairs = [][2]string{
 	{"health.disk_warning_percent", "health.disk_critical_percent"},
 	{"health.inlet_warning_c", "health.inlet_critical_c"},
 	{"health.gpu_warning_c", "health.gpu_critical_c"},
+	{"health.ups_warning_percent", "health.ups_critical_percent"},
 }
 
 // CheckTogether says which of the settings do not go with each other, by key, once changed (the

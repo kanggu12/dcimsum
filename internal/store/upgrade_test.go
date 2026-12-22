@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/health"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store/dialect"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
 )
@@ -243,4 +245,72 @@ func TestAddedColumn(t *testing.T) {
 			t.Errorf("%s: %q %q", st, table, column)
 		}
 	}
+}
+
+// A channel tells of the same after an upgrade: the kinds of issue that are new since are left out of one that told of
+// every kind, where someone can take them in, and what it was told of is not told again.
+func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
+	s, ms := first(t)
+	ctx := context.Background()
+	to := func(n int) {
+		t.Helper()
+		var err error
+		if storetest.Server() {
+			err = s.migrateServer(ctx, ms[:n])
+		} else {
+			err = s.migrateWith(ctx, ms[:n])
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	to(10)
+	write(t, s, func(tx *sql.Tx) error {
+		for _, q := range []string{
+			"INSERT INTO devices (name, kind, created_at, updated_at) VALUES ('cn1', 'server', 1, 1), ('cn2', 'server', 1, 1)",
+			"INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES ('all', 'slack', 1, 1)",
+			"INSERT INTO alert_channels (name, kind, level, codes, after_minutes, created_at, updated_at) VALUES ('some', 'webhook', 'critical', '[\"drive\",\"ssh\"]', 5, 1, 1)",
+			"INSERT INTO issues (device_id, code, level, opened_at) VALUES (1, 'drive', 'critical', 1), (2, 'psu', 'warning', 1)",
+			"INSERT INTO alert_told (channel_id, issue_id, level, told) VALUES (1, 1, 'critical', 1)",
+			"INSERT INTO alert_sends (channel_id, kind, key, title, content, state, next_at, created_at) VALUES (1, 'issues', 'k', 't', '{}', 'waiting', 1, 1)",
+		} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	to(len(ms))
+	now := model.Now()
+	wants(t, tell(t, s, 1, now), "+cn2 psu warning")
+	wants(t, tell(t, s, 2, now), "+cn1 drive critical")
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO issues (code, level, opened_at) VALUES ('backup.failed', 'critical', 1)")
+		return err
+	})
+	wants(t, tell(t, s, 1, now))
+	wants(t, tell(t, s, 2, now))
+	c, err := s.GetAlertChannel(ctx, s.Read(), 1)
+	if err != nil || c.RepeatHours != 0 || c.TellAcked || c.AliveMinutes != 0 || c.PassTo != nil || c.PassedOnly || len(c.Hours.Days) != 0 || c.Waiting != 2 {
+		t.Fatalf("%+v %v", c, err)
+	}
+	// Every kind that came with this release is left out, and none that there was.
+	fresh := []string{}
+	for _, code := range health.Kinds() {
+		if !slices.Contains([]string{"ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.on_battery", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor",
+			"bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source", "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support", "check.overdue"}, code) {
+			fresh = append(fresh, code)
+		}
+	}
+	left := slices.Clone(c.Except.Codes)
+	slices.Sort(fresh)
+	slices.Sort(left)
+	if !slices.Equal(fresh, left) {
+		t.Errorf("left out %q, want %q", left, fresh)
+	}
+	// Taken in, they are told of.
+	in := c.AlertChannelFields
+	in.Except.Codes = nil
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateAlertChannel(ctx, tx, 1, c.Version, &in) })
+	wants(t, tell(t, s, 1, now), "+ backup.failed critical")
 }

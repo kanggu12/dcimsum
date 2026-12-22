@@ -45,6 +45,9 @@ func checkPower(ctx context.Context, st *store.Store, ev *events.Broker, log *sl
 			return
 		}
 		ev.ChangedAll("device", changed)
+		if len(changed) > 0 {
+			ev.Changed("issue", 0)
+		}
 	}
 	for {
 		select {

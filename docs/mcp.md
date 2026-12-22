@@ -162,14 +162,17 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | **Faults and alerts** | | |
 | `list_issues` | viewer | what is wrong, worst first |
 | `count_issues` | viewer | how many issues began and ended over time, to see when things went wrong |
-| `acknowledge_issues` | operator | marks issues as known, with a note |
+| `acknowledge_issues` | operator | marks issues as known, or all that an alert told of, with a note |
 | `list_drift` | viewer | where the record and the machines disagree |
 | `accept_drift` | operator | takes what was seen into the record |
 | `list_maintenance` | viewer | the maintenance windows |
 | `add_maintenance` | operator | adds one, in which nothing is told of faults |
 | `end_maintenance` | operator | ends one; the work orders in one that has not started keep its time |
-| `list_alerts` | admin | the alert channels and the messages sent |
+| `list_alerts` | operator | the alert channels and the messages sent; for an operator without whom they reach |
 | `test_alert_channel` | admin | sends a test message |
+| `preview_alert_channel` | admin | what a channel would have told of late, and how a message of it reads |
+| `list_limits` | viewer | the rooms and devices with limits of their own |
+| `set_limits` | operator | gives one limits of its own, or takes them away |
 | **Work orders** | | |
 | `list_work_orders` | viewer | work to be done at the racks, the soonest first, with how far each is |
 | `get_work_order` | viewer | one with its steps, and what changed in the records since each was planned |

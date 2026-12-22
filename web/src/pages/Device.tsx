@@ -3,7 +3,7 @@
 // readings, its hardware, what runs on it, its network, BMC, history and the raw output
 // collection read.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Tag, Trash2 } from "lucide-react";
+import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, Gauge, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { api, call, collectsNothing, ifMatch, type S } from "../api/client";
@@ -15,6 +15,7 @@ import { HealthDot } from "../components/Health";
 import { can } from "../components/Header";
 import { useJobEnd } from "../components/Job";
 import { useToast } from "../components/Layer";
+import { hasLimits, LimitsSheet } from "../components/Limits";
 import { MoreMenu } from "../components/MoreMenu";
 import { PhotoFact, useAlbum } from "../components/photos/album";
 import { OrderWaits, PowerMenu } from "../components/Power";
@@ -81,6 +82,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
   const [moving, setMoving] = useState(false);
   const moves = useMoves();
   const [quiet, setQuiet] = useState(false);
+  const [limits, setLimits] = useState(false);
   const [jobID, setJobID] = useState<number | null>(null);
   const [collectOff, setCollectOff] = useState(false);
   const watch = useWatchJob();
@@ -292,6 +294,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                   className="max-sm:order-last"
                   actions={[
                     { label: t("quiet.title"), icon: BellOff, run: () => setQuiet(true) },
+                    ...(hasLimits(d.kind) ? [{ label: t("limits.title"), icon: Gauge, run: () => setLimits(true) }] : []),
                     { label: t("compare.action"), icon: Columns2, run: () => nav(comparePath([d.id])) },
                     { label: t("photos.add"), icon: ImagePlus, run: album.pick },
                     { label: t("labels.make"), icon: Tag, run: () => nav(`/labels?tab=device&device=${d.id}`) },
@@ -366,6 +369,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
       {layers}
       {moving && <SendSheet devices={[d]} from={d.rack_id ? { id: d.rack_id } : undefined} move={moves.move} onClose={() => setMoving(false)} onDone={() => {}} />}
       {editing && <DeviceForm device={d} onClose={() => setEditing(false)} />}
+      {limits && <LimitsSheet of={{ scope: "devices", id: d.id, name: d.name, kind: d.kind }} onClose={() => setLimits(false)} />}
       {quiet && <QuietSheet about={{ scope: "device", id: d.id, name: d.name, place }} operator={operator} onClose={() => setQuiet(false)} />}
       {deleting && <DeleteDevices devices={[d]} onClose={() => setDeleting(false)} onDeleted={() => nav("/devices", { replace: true })} />}
     </DeviceProvider>

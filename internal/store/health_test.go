@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -596,5 +597,72 @@ func TestRacksOverBudget(t *testing.T) {
 	run("redfish", "status", "failed", "timeout", nil)
 	if n := over(); n != 0 {
 		t.Errorf("%d racks over by a BMC that is silent", n)
+	}
+}
+
+// SSH that failed once is a warning also when its BMC is read after it, and critical when it fails again.
+func TestOneFailureIsNoOutage(t *testing.T) {
+	s := open(t)
+	id, run := watched(t, s, "node-1")
+	level := func() string {
+		t.Helper()
+		out := ""
+		for _, i := range get(t, s, id).Issues {
+			if i.Code == "ssh" {
+				out = i.Level
+			}
+		}
+		return out
+	}
+	bmc := map[string]any{"bmc.power_state": "on"}
+	run("ssh", "status", "ok", "", filled(10))
+	run("ssh", "status", "failed", "unreachable", nil)
+	if l := level(); l != "warning" {
+		t.Fatalf("after one failure: %q", l)
+	}
+	run("redfish", "status", "ok", "", bmc)
+	run("redfish", "status", "ok", "", bmc)
+	if l := level(); l != "warning" {
+		t.Fatalf("after one failure and two reads of its BMC: %q", l)
+	}
+	run("ssh", "status", "failed", "timeout", nil)
+	if l := level(); l != "critical" {
+		t.Fatalf("after two failures: %q", l)
+	}
+	run("redfish", "status", "ok", "", bmc)
+	if l := level(); l != "critical" {
+		t.Fatalf("after two failures and a read of its BMC: %q", l)
+	}
+	run("ssh", "status", "ok", "", filled(10))
+	run("ssh", "status", "failed", "timeout", nil)
+	if l := level(); l != "warning" {
+		t.Fatalf("after an answer and one more failure: %q", l)
+	}
+}
+
+// GPUs that the driver does not list are counted by the reads over SSH, and not by any read.
+func TestGPUsGoneInTwoReads(t *testing.T) {
+	s := open(t)
+	id, run := watched(t, s, "gpu-1")
+	card := map[string]any{"vendor_id": "10de", "class_id": "0302", "slot": "0000:1b:00.0"}
+	run("ssh", "full", "ok", "", map[string]any{"gpu.count": 1, "pci.devices": []any{card}})
+	level := func() string {
+		t.Helper()
+		for _, i := range get(t, s, id).Issues {
+			if i.Code == "gpu_lost" {
+				return i.Level
+			}
+		}
+		return ""
+	}
+	run("redfish", "status", "ok", "", map[string]any{"bmc.power_state": "on"})
+	run("ssh", "status", "failed", "auth", nil)
+	if l := level(); l != "warning" {
+		t.Fatalf("seen in one read: %q", l)
+	}
+	time.Sleep(2 * time.Millisecond)
+	run("ssh", "status", "partial", "", map[string]any{"load.avg_1m": 1.0})
+	if l := level(); l != "critical" {
+		t.Fatalf("seen in two: %q", l)
 	}
 }

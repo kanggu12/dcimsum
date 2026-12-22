@@ -8,27 +8,59 @@ import { aroundIssue } from "./range";
 
 export type Health = S["Device"]["health"];
 // An issue as a device carries it, or as the list of all of them does.
-export type Fault = Pick<S["DeviceIssue"], "code" | "subject" | "level" | "value" | "unit" | "detail">;
+export type Fault = Pick<S["DeviceIssue"], "code" | "subject" | "level" | "value" | "unit" | "detail"> & { limit?: number | null };
 
 // The order states are shown in: what needs someone first.
 export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.on_battery", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source",
+  "ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source",
   "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
-// rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue.
-// Their issues name the rack and lead to it.
-export const rackCodes = ["check.overdue"] as const;
+// rackCodes are the kinds of fault of a rack, which no device has: a check at the rack overdue, or more in it than it
+// may hold. Their issues name the rack and lead to it.
+export const rackCodes = ["rack.power_over", "rack.weight_over", "check.overdue"] as const;
+
+// siteCodes are those of a room or of the installation as a whole, dcimsum's own among them.
+export const siteCodes = ["cluster.unreachable", "netbox.failed", "secret_store.error", "backup.failed", "server.disk", "server.lost", "alert.failed", "spare.low", "secret.old"] as const;
+
+export const allCodes: string[] = [...codes, ...rackCodes, ...siteCodes];
+
+// groups are the kinds by who looks after them, as the server has them (health.Groups).
+export const groups: { name: string; codes: string[] }[] = [
+  { name: "access", codes: ["ssh", "bmc", "snmp", "power_off", "link", "ib_port"] },
+  { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "gpu_link", "sensor", "bmc_health"] },
+  { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "rack.power_over", "cooling.alarm", "leak.detected", "inlet", "gpu_temp"] },
+  { name: "capacity", codes: ["filesystem", "memory", "rack.weight_over", "spare.low"] },
+  { name: "software", codes: ["cluster_node", "cluster_alert", "service", "certificate", "clock"] },
+  { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "check.overdue"] },
+  { name: "dcimsum", codes: ["backup.failed", "server.disk", "server.lost", "alert.failed", "cluster.unreachable", "netbox.failed", "secret_store.error", "secret.old"] },
+];
+
+// Where a fault of a room or of the installation is seen.
+const sitePaths: Record<string, string> = {
+  "power.over": "/power", "spare.low": "/spares?low=1", "cluster.unreachable": "/clusters", "netbox.failed": "/import", "secret_store.error": "/access/stores", "secret.old": "/access/credentials",
+  "backup.failed": "/settings", "server.disk": "/settings", "server.lost": "/settings", "alert.failed": "/alerts",
+};
+
+// An issue out of a list, as far as it says what it is of.
+type Placed = Pick<S["Issue"], "device_id" | "device_name" | "rack_id" | "rack_name" | "room_name" | "code" | "subject" | "detail">;
+
+// ofIssue is the name of what an issue is of: a device, a rack, a room, or dcimsum itself.
+export const ofIssue = (i: Pick<Placed, "device_name" | "rack_name" | "room_name">): string => i.device_name || i.rack_name || i.room_name || "dcimsum";
+
+// placePath leads to that, and issueLink to where the issue itself is seen.
+export const placePath = (i: Placed): string => (i.device_id ? `/devices/${i.device_id}` : i.rack_id ? `/racks/${i.rack_id}` : (sitePaths[i.code] ?? "/issues"));
+export const issueLink = (i: Placed): string => (i.device_id ? issuePath(i.device_id, i) : placePath(i));
 
 // The tab of a device that shows what a fault is about. What a cluster says of it stands on the first,
 // and so do the days of its warranty and of its model.
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", "power.single_source": "hardware", "power.failover_over": "hardware", filesystem: "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
-  "leak.detected": "bmc", "power.on_battery": "hardware", "power.battery_low": "hardware", "cooling.alarm": "hardware",
+  "leak.detected": "bmc", "power.over": "hardware", "power.ups_load": "hardware", "power.on_battery": "hardware", "power.battery_low": "hardware", "cooling.alarm": "hardware",
   // The days of a device stand with what is on record of it, on the first tab.
   "life.warranty_ending": "overview", "life.end_of_support": "overview",
 };
@@ -61,7 +93,7 @@ const rowsOfFaults: Record<string, string[]> = {
 // The parts of a tab that show what faults are about: the graphs of their readings, and what the
 // clusters say.
 const parts: Record<string, string> = {
-  memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes", "life.warranty_ending": "life", "life.end_of_support": "life", "power.single_source": "feeds", "power.failover_over": "feeds",
+  memory: "memory", filesystem: "memory", gpu_temp: "gpu", inlet: "heat", cluster_node: "nodes", cluster_alert: "nodes", "life.warranty_ending": "life", "life.end_of_support": "life", "power.single_source": "feeds", "power.failover_over": "feeds", "power.over": "feeds",
 };
 
 // The graph a fault shows in, by its kind: those of the readings it is found from.
@@ -119,12 +151,16 @@ export function faultName(t: Translate, code: string): string {
   return v === k ? code.replaceAll("_", " ") : v;
 }
 
+// systemKinds are the faults of another system, whose detail is the class of what failed.
+const systemKinds = new Set(["cluster.unreachable", "netbox.failed", "secret_store.error", "alert.failed"]);
+
 const driveWords = new Set(["smart", "pending", "wear", "failed", "offline", "predicted"]);
 
 // faultDetail is the rest of it: which part, and how bad. Pieces that are names or numbers of the
 // machine itself come back apart from the words, as they are set in another face.
 export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: string; text: string } {
   const value = i.value == null ? "" : withUnit(locale, i.value, i.unit || undefined);
+  const limit = i.limit == null ? "" : withUnit(locale, i.limit, i.unit || undefined);
   const say = (key: string, vars?: Record<string, string | number>) => t(`issue.${key}`, vars);
   let text = "";
   switch (i.code) {
@@ -195,8 +231,22 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       // Whether it is empty, and how full it is when it says.
       text = [i.detail === "depleted" && say("power.battery_low.depleted"), value && say("power.battery_low.charge", { value })].filter(Boolean).join(", ");
       break;
+    case "spare.low":
+      text = say("spare.low.n", { n: i.value ?? 0, limit });
+      break;
+    case "secret.old":
+      text = say("secret.old.n", { n: i.value ?? 0 });
+      break;
+    case "server.disk":
+      text = [limit ? say("limit", { value, limit }) : value, i.detail === "backup" && say("server.disk.backup")].filter(Boolean).join(", ");
+      break;
     default:
-      text = value || i.detail;
+      if (systemKinds.has(i.code)) {
+        const k = `issue.system.${i.detail}`;
+        const v = t(k);
+        text = v === k ? i.detail : v;
+        // A reading says its limit with it: 32.1 °C alone does not tell what was wrong with it.
+      } else text = value && limit ? say("limit", { value, limit }) : value || i.detail;
   }
   return { subject: i.subject, text };
 }

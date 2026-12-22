@@ -49,6 +49,7 @@ type SecretRef struct {
 	Entity string `json:"entity" enum:"cluster,netbox,opendcim,identity_provider,alert_channel"`
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
+	Part   string `json:"part,omitempty" enum:"address,secret" doc:"Of an alert channel: whether it is the webhook's address or the secret."`
 	Path   string `json:"path"`
 	Field  string `json:"field"`
 }

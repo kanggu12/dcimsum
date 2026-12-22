@@ -520,7 +520,7 @@ func (m *Member) Servers(ctx context.Context) ([]model.Server, error) {
 
 // Servers are the servers on the database, by name; self is the id of the one that asks, or empty.
 func (s *Store) Servers(ctx context.Context, self string) ([]model.Server, error) {
-	rows, err := s.side.QueryContext(ctx, "SELECT v.id, v.name, v.address, v.certificate, v.version, v.started_at, v.seen_at, v.seen_at > "+s.since(memberGone)+
+	rows, err := s.side.QueryContext(ctx, "SELECT v.id, v.name, v.address, v.certificate, v.version, v.started_at, v.seen_at, "+s.now()+" - v.seen_at, v.seen_at > "+s.since(memberGone)+
 		", l.server IS NOT NULL FROM servers v LEFT JOIN leader l ON l.server = v.id AND l.ends_at > "+s.now()+" WHERE v.alone = 0 ORDER BY v.name, v.started_at, v.id")
 	if err != nil {
 		return nil, err
@@ -528,11 +528,12 @@ func (s *Store) Servers(ctx context.Context, self string) ([]model.Server, error
 	out := []model.Server{}
 	for rows.Next() {
 		var v model.Server
-		if err := rows.Scan(&v.ID, &v.Name, &v.Address, &v.Certificate, &v.Version, &v.StartedAt, &v.SeenAt, &v.Alive, &v.Leads); err != nil {
+		var gone int64
+		if err := rows.Scan(&v.ID, &v.Name, &v.Address, &v.Certificate, &v.Version, &v.StartedAt, &v.SeenAt, &gone, &v.Alive, &v.Leads); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		v.Self = v.ID == self
+		v.Self, v.Gone = v.ID == self, time.Duration(gone)*time.Millisecond
 		out = append(out, v)
 	}
 	return out, closeRows(rows)

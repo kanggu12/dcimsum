@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/settings"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -38,6 +39,10 @@ const (
 	spacing = time.Second
 	// keepTrying is how old a message gets before it is given up.
 	keepTrying = 24 * time.Hour
+	// probe is how often a channel whose message was given up is tried with a new one, which says what is wrong then.
+	probe = time.Hour
+	// aliveAt is the hour at which a sign that comes once a day is sent.
+	aliveAt = 9
 )
 
 // gaps are the waits between the tries of a message; the last one repeats.
@@ -48,6 +53,7 @@ func gapAfter(n int64) time.Duration { return gaps[min(max(n, 1), int64(len(gaps
 
 // Engine finds what is to be told and sends it.
 type Engine struct {
+	real     func(ctx context.Context, secret string) (string, error)
 	store    *store.Store
 	vault    *vault.Vault
 	settings *settings.Cache
@@ -91,6 +97,8 @@ type Options struct {
 	Sender   *Sender
 	URL      string
 	Changed  func(channel int64)
+	// Real reads what a channel has in a secret store; nil where nothing is.
+	Real func(ctx context.Context, secret string) (string, error)
 }
 
 // New makes an engine. Start starts it; a test message can be sent without.
@@ -98,7 +106,7 @@ func New(o Options) *Engine {
 	if o.Changed == nil {
 		o.Changed = func(int64) {}
 	}
-	return &Engine{store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
+	return &Engine{real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
 		seen: map[int64]map[news]time.Time{}, unsaved: map[int64]store.AlertResult{}, busy: map[int64]bool{}, next: map[int64]time.Time{},
 		slots: make(chan struct{}, atOnce), wake: make(chan struct{}, 1)}
 }
@@ -183,17 +191,25 @@ func (e *Engine) look(ctx context.Context) error {
 	var errs []error
 	for i := range channels {
 		c := &channels[i]
-		opened, ended, err := e.store.AlertsDue(ctx, e.store.Read(), c, at)
+		pace, err := e.store.PaceOf(ctx, e.store.Read(), c.ID)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		last, err := e.store.LastAlertAt(ctx, e.store.Read(), c.ID)
+		if err := e.alive(ctx, c, pace, now); err != nil {
+			errs = append(errs, err)
+		}
+		news, err := e.store.AlertsDue(ctx, e.store.Read(), c, at)
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if !e.ripe(c.ID, opened, ended, last.Time(), now) {
+		if !e.ripe(c.ID, news, pace.Last.Time(), now) {
+			continue
+		}
+		// While one is on its way, or tried again and again, what comes after it gathers for the next: a receiver that
+		// was away gets one message about how things are then, and not all that there were.
+		if pace.Waiting > 0 || c.FailedAt != nil && now.Sub(pace.Tried.Time()) < probe {
 			continue
 		}
 		if err := e.queue(ctx, c, at); err != nil {
@@ -209,6 +225,46 @@ func (e *Engine) look(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// aliveSince is when the last sign was due that dcimsum works, at now: every so many minutes from midnight on, by the
+// clock of the installation, and once a day in the morning.
+func aliveSince(minutes int64, now time.Time) time.Time {
+	if minutes >= 24*60 {
+		at := time.Date(now.Year(), now.Month(), now.Day(), aliveAt, 0, 0, 0, now.Location())
+		if at.After(now) {
+			at = time.Date(now.Year(), now.Month(), now.Day()-1, aliveAt, 0, 0, 0, now.Location())
+		}
+		return at
+	}
+	return now.Add(-time.Duration(int64(now.Hour()*60+now.Minute())%minutes)*time.Minute - time.Duration(now.Second())*time.Second).Truncate(time.Second)
+}
+
+// alive queues a sign that dcimsum works when one is due: whoever waits for it is told by its absence. It comes also in
+// a quiet time and outside of the channel's hours. One that is not taken is not tried again, as the next one follows.
+func (e *Engine) alive(ctx context.Context, c *model.AlertChannel, pace store.AlertPace, now time.Time) error {
+	if !c.Enabled || c.AliveMinutes <= 0 || pace.AliveWaits || !pace.Alive.Time().Before(aliveSince(c.AliveMinutes, now.In(e.zone()))) {
+		return nil
+	}
+	m := e.message(ctx, "alive", model.Millis(now.UnixMilli()))
+	var err error
+	if m.Critical, m.Warning, err = e.store.OpenIssueCounts(ctx, e.store.Read()); err != nil {
+		return err
+	}
+	content, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	err = e.store.Write(ctx, func(tx *sql.Tx) error {
+		w := m.words(how{lang: c.Language, zone: e.zone()})
+		_, err := e.store.QueueAlive(ctx, tx, &store.AlertMessage{Content: content, AlertSend: model.AlertSend{ChannelID: c.ID, Kind: "alive", Key: NewKey(), Title: w.Title, CreatedAt: m.At}})
+		return err
+	})
+	if err == nil {
+		e.changed(c.ID)
+		e.Wake()
+	}
+	return err
+}
+
 func hasChannel(list []model.AlertChannel, id int64) bool {
 	for i := range list {
 		if list[i].ID == id {
@@ -219,9 +275,9 @@ func hasChannel(list []model.AlertChannel, id int64) bool {
 }
 
 // ripe tells whether a channel's news go out now, or wait for what may belong with them.
-func (e *Engine) ripe(channel int64, opened, ended []model.Issue, last, now time.Time) bool {
+func (e *Engine) ripe(channel int64, n *store.AlertNews, last, now time.Time) bool {
 	before := e.seen[channel]
-	seen := make(map[news]time.Time, len(opened)+len(ended))
+	seen := make(map[news]time.Time, n.Len())
 	// What the faults are of, each device and each rack once: a rack's own fault (check.overdue) has
 	// no device, and twenty racks overdue at once are a wave as twenty devices are.
 	type thing struct{ device, rack int64 }
@@ -248,11 +304,16 @@ func (e *Engine) ripe(channel int64, opened, ended []model.Issue, last, now time
 			newest = at
 		}
 	}
-	for i := range opened {
-		note(&opened[i], opened[i].Level)
+	for i := range n.Opened {
+		note(&n.Opened[i], n.Opened[i].Level)
 	}
-	for i := range ended {
-		note(&ended[i], "ended")
+	for _, l := range []struct {
+		list []model.Issue
+		what string
+	}{{n.Again, "again"}, {n.Ended, "ended"}, {n.Acked, "acked"}} {
+		for i := range l.list {
+			note(&l.list[i], l.what)
+		}
 	}
 	// What is no longer due (over again within the wait, acknowledged) is forgotten with before.
 	e.seen[channel] = seen
@@ -281,19 +342,21 @@ func (e *Engine) queue(ctx context.Context, c *model.AlertChannel, at model.Mill
 		if err != nil {
 			return err
 		}
-		opened, ended, err := e.store.AlertsDue(ctx, tx, cur, at)
-		if err != nil || len(opened)+len(ended) == 0 {
+		due, err := e.store.AlertsDue(ctx, tx, cur, at)
+		if err != nil || due.Len() == 0 {
 			return err
 		}
-		m := e.message("issues", at)
-		m.OpenedCount, m.EndedCount, m.Opened, m.Ended = int64(len(opened)), int64(len(ended)), faultsOf(opened), faultsOf(ended)
+		m := e.message(ctx, "issues", at)
+		if err := m.fill(ctx, tx, e.store, cur.ID, due); err != nil {
+			return err
+		}
 		content, err := json.Marshal(m)
 		if err != nil {
 			return err
 		}
 		_, err = e.store.QueueAlert(ctx, tx, &store.AlertMessage{Content: content, AlertSend: model.AlertSend{
-			ChannelID: c.ID, Kind: m.Event, Key: NewKey(), Title: m.title(cur.Language), Opened: m.OpenedCount, Ended: m.EndedCount,
-		}}, opened, ended)
+			ChannelID: c.ID, Kind: m.Event, Key: NewKey(), Title: m.title(how{lang: cur.Language, title: cur.TitleTemplate}), Opened: m.OpenedCount, Ended: m.EndedCount, CreatedAt: at,
+		}}, due)
 		queued = err == nil
 		return err
 	})
@@ -305,13 +368,45 @@ func (e *Engine) queue(ctx context.Context, c *model.AlertChannel, at model.Mill
 	return err
 }
 
+// address is where people open dcimsum, for the links: as the server was told, or as whoever saved a channel last had
+// it open.
+func (e *Engine) address(ctx context.Context) string {
+	if e.url != "" {
+		return e.url
+	}
+	at, err := e.store.GetMeta(ctx, e.store.Read(), store.AlertsOpenedAt)
+	if err != nil {
+		// Without it the messages have no links.
+		return ""
+	}
+	return at
+}
+
 // message is a message with who sends it filled in.
-func (e *Engine) message(event string, at model.Millis) Message {
+func (e *Engine) message(ctx context.Context, event string, at model.Millis) Message {
 	site := e.settings.String("install.name")
 	if site == "" {
 		site = "dcimsum"
 	}
-	return Message{Event: event, Site: plain(site), URL: e.url, At: at}
+	return Message{Event: event, Site: plain(site), URL: e.address(ctx), At: at}
+}
+
+// fill puts what a channel is to be told into a message.
+func (m *Message) fill(ctx context.Context, tx *sql.Tx, s *store.Store, channel int64, n *store.AlertNews) error {
+	m.OpenedCount, m.EndedCount, m.AgainCount, m.AckedCount = int64(len(n.Opened)), int64(len(n.Ended)), int64(len(n.Again)), int64(len(n.Acked))
+	m.Opened, m.Ended, m.Again, m.Acked = faultsOf(n.Opened, m.URL), faultsOf(n.Ended, m.URL), faultsOf(n.Again, m.URL), faultsOf(n.Acked, m.URL)
+	if len(n.Via) > 0 {
+		names, err := s.AlertChannelNames(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for i := range m.Opened {
+			m.Opened[i].PassedBy = plain(names[n.Via[m.Opened[i].ID]])
+		}
+	}
+	var err error
+	m.Refs, err = s.AlertThreads(ctx, tx, channel, n)
+	return err
 }
 
 // NewKey names a message apart from every other.
@@ -405,7 +500,7 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 		return true
 	}
 	r := store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status)}
-	if out.Error != "" && out.Again && now.Sub(m.CreatedAt.Time()) < keepTrying {
+	if out.Error != "" && out.Again && m.Kind != "alive" && now.Sub(m.CreatedAt.Time()) < keepTrying {
 		r.NextAt = model.Millis(now.Add(max(gap, out.After)).UnixMilli())
 	}
 	switch {
@@ -440,11 +535,27 @@ func (e *Engine) delivery(ctx context.Context, channel int64, key string, conten
 	if err != nil {
 		return nil, outcome{Error: "secret", Detail: err.Error()}
 	}
+	if secret, err = e.realSecret(ctx, secret); err != nil {
+		// The store may answer again, as an address does.
+		return nil, outcome{Error: "secret", Detail: err.Error(), Again: true}
+	}
 	d := &Delivery{Channel: c, Secret: secret, Key: key, Zone: e.zone()}
 	if err := json.Unmarshal(content, &d.Message); err != nil {
 		return nil, outcome{Error: "protocol", Detail: err.Error()}
 	}
 	return d, outcome{}
+}
+
+// realSecret is an address and a secret as they are used, of a channel that may have them in a secret store.
+func (e *Engine) realSecret(ctx context.Context, s vault.ChannelSecret) (vault.ChannelSecret, error) {
+	if e.real == nil {
+		return s, nil
+	}
+	var err error
+	if s.Address, err = e.real(ctx, s.Address); err == nil {
+		s.Secret, err = e.real(ctx, s.Secret)
+	}
+	return s, err
 }
 
 // zone is the time zone of the installation.
@@ -458,8 +569,9 @@ func (e *Engine) zone() *time.Location {
 // saveResults stores how tries went. One that cannot be stored is kept, and its message not sent
 // again, until it can: a full disk would otherwise send the same alert every half minute.
 func (e *Engine) saveResults(ctx context.Context) {
-	// What was sent is noted also when the server is being stopped.
-	ctx = context.WithoutCancel(ctx)
+	// What was sent is noted also when the server is being stopped, and when another one leads by now: that one would
+	// send it once more when its time to be tried again comes.
+	ctx = store.NotLeading(context.WithoutCancel(ctx))
 	e.mu.Lock()
 	results := make(map[int64]store.AlertResult, len(e.unsaved))
 	for id, r := range e.unsaved {
@@ -488,7 +600,7 @@ func (e *Engine) Test(ctx context.Context, channel int64, by string) (int64, err
 		return 0, err
 	}
 	now := model.Millis(e.now().UnixMilli())
-	m := e.message("test", now)
+	m := e.sample(ctx, "test", c.Language, now)
 	content, err := json.Marshal(m)
 	if err != nil {
 		return 0, err
@@ -499,7 +611,7 @@ func (e *Engine) Test(ctx context.Context, channel int64, by string) (int64, err
 		out = e.sender.Send(ctx, d)
 	}
 	v := store.AlertMessage{Content: content, AlertSend: model.AlertSend{
-		ChannelID: channel, Kind: "test", Key: key, Title: m.title(c.Language), State: "sent", Attempts: 1, TriedAt: &now,
+		ChannelID: channel, Kind: "test", Key: key, Title: m.words(how{lang: c.Language, zone: e.zone()}).Title, State: "sent", Attempts: 1, TriedAt: &now,
 		Error: out.Error, Detail: out.Detail, By: by, CreatedAt: now,
 	}}
 	done := model.Millis(e.now().UnixMilli())
@@ -520,3 +632,63 @@ func (e *Engine) Test(ctx context.Context, channel int64, by string) (int64, err
 	}
 	return id, err
 }
+
+// Try sends a test message by a channel that is not stored, as it stands in a form, and says how it went. It is not in
+// the log, which is that of the channels there are.
+func (e *Engine) Try(ctx context.Context, c *model.AlertChannel, secret vault.ChannelSecret) store.AlertResult {
+	secret, err := e.realSecret(ctx, secret)
+	if err != nil {
+		return store.AlertResult{Error: "secret", Detail: err.Error()}
+	}
+	out := e.sender.Send(ctx, &Delivery{Channel: c, Secret: secret, Key: NewKey(), Zone: e.zone(), Message: e.sample(ctx, "test", c.Language, model.Millis(e.now().UnixMilli()))})
+	return store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status)}
+}
+
+// MessagePreview is a message as a channel would send it.
+type MessagePreview struct {
+	MessageText
+	// Plain is it as text alone, Payload what a webhook gets, and HTML a mail's.
+	Plain   string        `json:"plain"`
+	Subject string        `json:"subject" doc:"A mail's."`
+	Payload model.RawJSON `json:"payload" doc:"What the webhook would get; null for mail."`
+	HTML    string        `json:"html" doc:"The mail as HTML; empty for a webhook."`
+	// Real is whether it is made of faults there were, and not of an example.
+	Real bool `json:"real"`
+}
+
+// PreviewOf puts a message about some faults into the form of a channel, or one of an example without any.
+func (e *Engine) PreviewOf(ctx context.Context, c *model.AlertChannel, open, over []model.Issue) (*MessagePreview, error) {
+	m := e.sample(ctx, "issues", c.Language, model.Millis(e.now().UnixMilli()))
+	out := &MessagePreview{Real: len(open)+len(over) > 0}
+	if out.Real {
+		m.Opened, m.Ended = faultsOf(open, m.URL), faultsOf(over, m.URL)
+		m.OpenedCount, m.EndedCount = int64(len(open)), int64(len(over))
+	}
+	d := &Delivery{Channel: c, Key: "0123456789abcdef0123456789abcdef", Message: m, Zone: e.zone()}
+	out.MessageText = d.words()
+	out.Plain = out.plainText()
+	if c.Kind == "email" {
+		out.Subject, out.HTML = plain("["+out.Site+"] "+out.Title), out.html()
+		return out, nil
+	}
+	b, err := json.MarshalIndent(payload(d), "", "  ")
+	out.Payload = model.RawJSON(b)
+	return out, err
+}
+
+// sample is a message about a fault and the end of another, both made up.
+func (e *Engine) sample(ctx context.Context, event, lang string, at model.Millis) Message {
+	m := e.message(ctx, event, at)
+	v := func(n float64) *float64 { return &n }
+	const minute = 60_000
+	ended := at - 2*minute
+	m.Opened = []Fault{{Device: "server-01", Room: sampleRoom[lang], Rack: "A01", Code: health.Inlet, Group: "power", Level: health.Critical, Value: v(41.2), Limit: v(40), Unit: "celsius", OpenedAt: at - 5*minute}}
+	m.Ended = []Fault{{Device: "server-02", Room: sampleRoom[lang], Rack: "A01", Code: health.Filesystem, Group: "capacity", Level: health.Warning, Subject: "/data", Value: v(87), Limit: v(90), Unit: "percent", OpenedAt: at - 90*minute, EndedAt: &ended}}
+	m.OpenedCount, m.EndedCount = 1, 1
+	if m.URL != "" {
+		m.Opened[0].URL, m.Ended[0].URL = m.URL+"/issues", m.URL+"/issues"
+	}
+	return m
+}
+
+var sampleRoom = map[string]string{"en": "Room A", "ko": "서버룸 A"}

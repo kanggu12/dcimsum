@@ -342,9 +342,10 @@ func (s *Server) real(ctx context.Context, secret string) (string, error) {
 func (s *Server) storeRefs(ctx context.Context, q store.Querier) (map[int64][]model.SecretRef, error) {
 	out := map[int64][]model.SecretRef{}
 	// One that cannot be opened, as after its key was lost, is nowhere until it is given again.
+	part := ""
 	add := func(entity string, id int64, name, secret string, err error) {
 		if r, ok := secretstore.ParseRef(secret); ok && err == nil {
-			out[r.Store] = append(out[r.Store], model.SecretRef{Entity: entity, ID: id, Name: name, Path: r.Path, Field: r.Field})
+			out[r.Store] = append(out[r.Store], model.SecretRef{Entity: entity, ID: id, Name: name, Part: part, Path: r.Path, Field: r.Field})
 		}
 	}
 	clusters, err := s.store.ListClusters(ctx, q)
@@ -402,6 +403,21 @@ func (s *Server) storeRefs(ctx context.Context, q store.Querier) (map[int64][]mo
 			secret, err := s.vault.OpenProvider(p.ID, sealed)
 			add("identity_provider", p.ID, p.Name, secret, err)
 		}
+	}
+	channels, err := s.store.ListAlertChannels(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range channels {
+		sealed, err := s.store.AlertSecret(ctx, q, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		v, err := s.vault.OpenChannel(c.ID, sealed)
+		part = "address"
+		add("alert_channel", c.ID, c.Name, v.Address, err)
+		part = "secret"
+		add("alert_channel", c.ID, c.Name, v.Secret, err)
 	}
 	return out, nil
 }

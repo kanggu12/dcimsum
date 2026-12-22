@@ -21,7 +21,7 @@ import { TimeFilter } from "../components/TimeBar";
 import { ViewActions, ViewRow } from "../components/Views";
 import { ago, formatNumber, formatTime, useT } from "../i18n";
 import { duration } from "../lib/facts";
-import { codes, faultLine, faultName, issuePath, rackCodes } from "../lib/health";
+import { allCodes, faultLine, faultName, groups, issueLink, ofIssue, placePath } from "../lib/health";
 import { ends, readRange, writeRange, zoomed, type Range } from "../lib/range";
 import { pastEnd } from "../lib/route";
 import { spanOf, ticksOf, windowOf } from "../lib/spans";
@@ -40,7 +40,13 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const state = (["closed", "all"].includes(get("state")) ? get("state") : "open") as State;
   // A kind of fault or a level there is not is left out, as on the list of devices.
   const level = (["critical", "warning"] as const).find((l) => l === get("level")) ?? "";
-  const code = [...codes, ...rackCodes].find((c) => c === get("code")) ?? "";
+  const code = allCodes.find((c) => c === get("code")) ?? "";
+  const group = groups.find((g) => g.name === get("group"))?.name ?? "";
+  // The issues of one alert, or one of them: where the links in a message lead. They are listed in whatever state they
+  // are, as what became of them is what someone who comes late wants to know.
+  const told = /^[0-9a-f]+$/.test(get("told")) ? get("told") : "";
+  const ids = get("id").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  const byLink = !!told || ids.length > 0;
   const room = Number(get("room")) || 0;
   const unseen = get("acked") === "no";
   const offset = Number(get("offset")) || 0;
@@ -81,7 +87,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   // Asked for by the minute, so that the same question is the same one while the page is drawn again.
   const minute = Math.floor(Date.now() / 60_000) * 60_000;
   const from = range ? Math.round(ends(range, minute)[0]) : undefined;
-  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, room: room || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
+  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
   const list = useQuery({
     queryKey: ["issues", query],
     queryFn: () => call(api.GET("/issues", { params: { query } })),
@@ -96,7 +102,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
-  const filtered = !!(q || level || code || room || unseen || timed || state !== "open");
+  const filtered = !!(q || level || code || group || room || unseen || byLink || timed || state !== "open");
   // With nothing found wrong, whether anything was looked at.
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: !!list.data && items.length === 0 && !filtered });
 
@@ -115,7 +121,10 @@ export default function Issues({ me }: { me: S["Me"] }) {
       else n.add(id);
       return n;
     });
-  const ended = state !== "open";
+  const ended = state !== "open" || byLink;
+  // The link in an alert opens the question by itself; nothing is said until its button is pressed.
+  const [asked, setAsked] = useState(false);
+  const askTold = !!told && operator && get("ack") === "1" && !asked && open.length > 0;
   // The axis every row's bar is on: as long as most of the faults of this page need.
   const now = Date.now();
   const axis = windowOf(items.map((i) => Date.parse(i.opened_at)), now);
@@ -127,7 +136,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
         title={t("issues.title")}
         facts={
           <>
-            {list.data ? <span>{t(state === "open" ? "issues.count" : "issues.count.all", { n: total })}</span> : !list.error && <SkText w={120} />}
+            {list.data ? <span>{t(state === "open" && !byLink ? "issues.count" : "issues.count.all", { n: total })}</span> : !list.error && <SkText w={120} />}
             {list.data && <ViewActions page="issues" me={me} />}
             {/* Only a quiet time for everything covers this whole list. */}
             <QuietMark place={{}} onOpen={() => setQuiet(true)} />
@@ -156,7 +165,18 @@ export default function Issues({ me }: { me: S["Me"] }) {
           />
         </div>
         <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_190px]">
-          <Combo<string> value={code} onChange={(v) => update({ code: v })} options={[{ value: "", label: t("issues.any_code") }, ...[...codes, ...rackCodes].map((c) => ({ value: c as string, label: faultName(t, c), text: faultName(t, c) }))]} />
+          <Combo<string>
+            value={group ? `group:${group}` : code}
+            onChange={(v) => update(v.startsWith("group:") ? { group: v.slice(6), code: null } : { code: v, group: null })}
+            options={[
+              { value: "", label: t("issues.any_code") },
+              // Each group, and under it its kinds.
+              ...groups.flatMap((g) => [
+                { value: `group:${g.name}`, label: <span className="font-medium">{t(`issue.group.${g.name}`)}</span>, text: t(`issue.group.${g.name}`) },
+                ...g.codes.map((c) => ({ value: c, label: <span className="pl-3">{faultName(t, c)}</span>, text: faultName(t, c) })),
+              ]),
+            ]}
+          />
         </div>
         {((rooms.data?.items.length ?? 0) > 1 || (room > 0 && rooms.data)) && (
           <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_160px]">
@@ -167,11 +187,26 @@ export default function Issues({ me }: { me: S["Me"] }) {
           <TimeFilter range={range} onChange={setRange} />
         </div>
         <span className="flex basis-full flex-wrap items-center gap-x-5 gap-y-2 sm:basis-auto">
-          <Segmented<State> value={state} onChange={(v) => update({ state: v === "open" ? null : v })} options={(["open", "closed", "all"] as const).map((v) => ({ value: v, label: t(`issues.state.${v}`) }))} />
+          {!byLink && <Segmented<State> value={state} onChange={(v) => update({ state: v === "open" ? null : v })} options={(["open", "closed", "all"] as const).map((v) => ({ value: v, label: t(`issues.state.${v}`) }))} />}
           <Toggle checked={unseen} onChange={(v) => update({ acked: v ? "no" : null })} label={t("issues.ack.only_unseen")} />
         </span>
       </div>
 
+      {byLink && (
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="font-medium">{t(told ? "issues.of_alert" : "issues.of_link", { n: total })}</span>
+          <span className="ml-auto flex gap-2">
+            {told && operator && open.length > 0 && (
+              <button className="btn btn-primary" onClick={() => (setAsked(false), update({ ack: 1 }))}>
+                <Check size={14} /> {t("issues.ack.all", { n: open.length })}
+              </button>
+            )}
+            <button className="btn" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
+              {t("issues.see_all")}
+            </button>
+          </span>
+        </div>
+      )}
       {(ended || timed) && <Began range={range ?? { hours: "168" }} timed={timed} filter={{ q: q || undefined, state, level: level || undefined, code: code || undefined, room: room || undefined, acked: unseen ? "no" : undefined }} onRange={(r) => setRange(r)} />}
 
       {list.error && !list.data ? (
@@ -211,21 +246,22 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   return (
                     <tr key={i.id} aria-selected={picked.has(i.id)}>
                       {operator && (
-                        <td className="!pr-0">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${i.device_name || i.rack_name}, ${faultLine(t, locale, i)}`} />}</td>
+                        <td className="!pr-0">{can && <input type="checkbox" className="check" checked={picked.has(i.id)} onChange={() => toggle(i.id)} aria-label={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>
                       )}
                       <td className="hidden sm:table-cell">
-                        {/* A fault of a rack, such as a check due, has the rack where a device stands. */}
-                        <Link to={i.device_id ? `/devices/${i.device_id}` : `/racks/${i.rack_id}`} className={`font-medium hover:underline ${i.device_id ? "" : "mono"}`}>
-                          {i.device_name || i.rack_name}
+                        {/* A fault of a rack, such as a check due, has the rack where a device stands, and one of the
+                            installation dcimsum. */}
+                        <Link to={placePath(i)} className={`font-medium hover:underline ${!i.device_id && i.rack_id ? "mono" : ""}`}>
+                          {ofIssue(i)}
                         </Link>
                       </td>
                       <td className="!whitespace-normal">
-                        <Link to={i.device_id ? issuePath(i.device_id, i) : `/racks/${i.rack_id}`} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
+                        <Link to={issueLink(i)} className={`flex min-w-[150px] items-center gap-2.5 py-1 hover:underline ${i.closed_at || i.acked_at ? "text-ink-2" : ""}`}>
                           <HealthDot state={i.closed_at ? "unknown" : i.level} title={i.closed_at ? t("issues.ended") : undefined} />
                           <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                             {/* On a phone the device heads its fault: as a column of its own, it
                                 pushed the button to acknowledge out of the screen. */}
-                            <span className="basis-full font-medium sm:hidden">{i.device_name || i.rack_name}</span>
+                            <span className="basis-full font-medium sm:hidden">{ofIssue(i)}</span>
                             <FaultText fault={i} />
                             {!i.closed_at && <QuietTag until={i.quiet_until} />}
                             {/* Where the columns for them have no room, the place and the time are
@@ -247,7 +283,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                             {i.position_u != null && <span className="mono text-ink-3">U{i.position_u}</span>}
                           </span>
                         ) : (
-                          <span className="text-ink-3">{t("device.no_rack")}</span>
+                          <span className="text-ink-3">{i.device_id ? t("device.no_rack") : i.device_name || i.room_name !== ofIssue(i) ? i.room_name : ""}</span>
                         )}
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell" title={formatTime(ctx, i.opened_at, "long")}>
@@ -264,7 +300,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                       <td className="hidden max-w-[240px] truncate lg:table-cell">
                         <AckedBy issue={i} />
                       </td>
-                      {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${i.device_name || i.rack_name}, ${faultLine(t, locale, i)}`} />}</td>}
+                      {operator && <td className="text-right">{!i.closed_at && <AckButton small id={i.id} acked={!!i.acked_at} what={`${ofIssue(i)}, ${faultLine(t, locale, i)}`} />}</td>}
                     </tr>
                   );
                 })}
@@ -308,6 +344,16 @@ export default function Issues({ me }: { me: S["Me"] }) {
         </FootBar>
       )}
       {quiet && <QuietSheet operator={operator} onClose={() => setQuiet(false)} />}
+      {askTold && (
+        <AckDialog
+          told={told}
+          what={t("issues.selected", { n: open.length })}
+          onClose={() => {
+            setAsked(true);
+            update({ ack: null });
+          }}
+        />
+      )}
       {asking && <AckDialog ids={chosen.map((i) => i.id)} what={t("issues.selected", { n: chosen.length })} onClose={() => setAsking(false)} onDone={() => setPicked(new Set())} />}
     </>
   );

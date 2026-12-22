@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/clusters"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/secretstore"
@@ -278,5 +279,38 @@ func TestImportOfSecretStores(t *testing.T) {
 	}
 	if r := a.do("POST", "/import?mode=update", file("https://another.example.com", nil)).want(t, 200); fmt.Sprint(r.body["no_token"]) != "[Vault]" {
 		t.Errorf("%s", r.raw)
+	}
+}
+
+// The address of a webhook, which is a password in itself, and the secret that signs its messages can both
+// be in a store.
+func TestChannelInAStore(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.AllowThisHost = true
+	log := storetest.Log(t)
+	keeper := secretstore.New(secretstore.Options{Store: e.st, Vault: e.srv.vault, Events: events.New(), Log: log, ThisHost: true})
+	e.srv.stores = keeper
+	e.srv.alerts = alerts.New(alerts.Options{Store: e.st, Vault: e.srv.vault, Settings: e.srv.settings, Log: log, Sender: &alerts.Sender{ThisHost: true}, Real: keeper.Real})
+	a := e.setup()
+	m := newMadeStore(t)
+	var got, signed string
+	hook := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, signed = r.URL.Path, r.Header.Get("X-Dcimsum-Signature")
+	}))
+	t.Cleanup(hook.Close)
+	m.password = hook.URL + "/hooks/its-own-key"
+	st := a.do("POST", "/secret-stores", map[string]any{"name": "Vault", "url": m.URL, "auth": "token", "secret": "s.good"}).want(t, 201)
+	in := map[string]any{"name": "ops", "kind": "webhook", "enabled": true, "tell_ended": true, "address": "store://Vault/secret/dc/bmc#password", "secret": "store://Vault/secret/dc/bmc#password"}
+	a.do("POST", "/alert-channels", map[string]any{"name": "ops", "kind": "webhook", "enabled": true, "tell_ended": true, "address": "store://Vault/bmc#password"}).want(t, 422, "invalid")
+	if r := a.do("POST", "/alert-channels/test", in).want(t, 200); r.body["state"] != "sent" || got != "/hooks/its-own-key" || signed == "" {
+		t.Errorf("%s, it went to %q", r.raw, got)
+	}
+	c := a.do("POST", "/alert-channels", in).want(t, 201)
+	if c.body["address_hint"] != "secret/dc/bmc" || strings.Contains(string(c.raw), "its-own-key") {
+		t.Errorf("%s", c.raw)
+	}
+	refs := a.do("GET", fmt.Sprintf("/secret-stores/%v", st.body["id"]), nil).want(t, 200).body["refs"].([]any)
+	if len(refs) != 2 || refs[0].(map[string]any)["part"] != "address" || refs[1].(map[string]any)["part"] != "secret" || refs[1].(map[string]any)["entity"] != "alert_channel" {
+		t.Errorf("%v", refs)
 	}
 }

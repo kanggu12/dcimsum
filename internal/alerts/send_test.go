@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/outbound"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -87,7 +90,7 @@ func TestPlainWebhook(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.bodies[0]), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body["version"] != 1.0 || body["id"] != "key-1" || body["title"] != "cn001: SSH collection failed" || body["opened_count"] != 1.0 || len(body["ended"].([]any)) != 0 ||
+	if body["version"] != 1.0 || body["id"] != "key-1" || body["title"] != "Critical: cn001 SSH collection failed, Room A / A01" || body["opened_count"] != 1.0 || len(body["ended"].([]any)) != 0 ||
 		body["opened"].([]any)[0].(map[string]any)["opened_at"] != "2027-03-04T05:06:00.000Z" {
 		t.Errorf("%s", r.bodies[0])
 	}
@@ -106,9 +109,16 @@ func TestSlackAndTeamsShapes(t *testing.T) {
 			t.Fatalf("%s: %+v", kind, out)
 		}
 	}
-	var sl struct{ Text string }
-	if err := json.Unmarshal([]byte(r.bodies[0]), &sl); err != nil || sl.Text != "*Lab: cn001: SSH collection failed*\n*Critical*  cn001: SSH collection failed\n_Room A / A01, since Mar 4 05:06_\n<https://dcim.example/issues|Open dcimsum>" {
+	var sl struct {
+		Text        string
+		Attachments []struct{ Color, Text, Fallback string }
+	}
+	if err := json.Unmarshal([]byte(r.bodies[0]), &sl); err != nil || sl.Text != "*<https://dcim.example/issues?state=all&told=key-1|Lab: Critical: cn001 SSH collection failed, Room A / A01>*" {
 		t.Errorf("%v %q", err, sl.Text)
+	}
+	if len(sl.Attachments) != 2 || sl.Attachments[0].Color != "danger" || sl.Attachments[0].Text != "*Critical*  cn001 SSH collection failed  _Room A / A01, since Mar 4 05:06_" ||
+		sl.Attachments[1].Text != "<https://dcim.example/issues?told=key-1&ack=1|Acknowledge>    <https://dcim.example/issues?state=all&told=key-1|Open dcimsum>" {
+		t.Errorf("%+v", sl.Attachments)
 	}
 	var te struct {
 		Type        string
@@ -117,16 +127,59 @@ func TestSlackAndTeamsShapes(t *testing.T) {
 			Content     struct {
 				Type    string
 				Version string
-				Body    []struct{ Type, Text string }
-				Actions []struct{ Type, URL string }
+				Body    []struct {
+					Type, Style string
+					Items       []struct{ Type, Text string }
+				}
+				Actions []struct{ Type, Title, URL string }
 			}
 		}
 	}
 	if err := json.Unmarshal([]byte(r.bodies[1]), &te); err != nil || te.Type != "message" || len(te.Attachments) != 1 {
 		t.Fatalf("%v %s", err, r.bodies[1])
 	}
-	if a := te.Attachments[0]; a.ContentType != "application/vnd.microsoft.card.adaptive" || a.Content.Type != "AdaptiveCard" || a.Content.Version != "1.2" || len(a.Content.Body) != 3 || a.Content.Body[0].Type != "TextBlock" || a.Content.Actions[0].URL != "https://dcim.example/issues" {
+	a := te.Attachments[0]
+	if c := a.Content; a.ContentType != "application/vnd.microsoft.card.adaptive" || c.Type != "AdaptiveCard" || c.Version != "1.2" || len(c.Body) != 2 || c.Body[0].Style != "attention" || c.Body[1].Style != "attention" ||
+		c.Body[1].Items[0].Text != "**Critical**  cn001 SSH collection failed" || len(c.Actions) != 2 || c.Actions[0].Title != "Acknowledge" || c.Actions[0].URL != "https://dcim.example/issues?told=key-1&ack=1" {
 		t.Errorf("%s", r.bodies[1])
+	}
+}
+
+// Many faults keep within what Slack shows of an attachment and how many it takes.
+func TestSlackTakesManyFaults(t *testing.T) {
+	d := delivery("slack", "", "")
+	d.Message.Opened, d.Message.Ended = nil, nil
+	for i := range 40 {
+		level := "critical"
+		if i%4 != 0 {
+			level = "warning"
+		}
+		f := fault(i+1, fmt.Sprintf("cn%03d", i+1), fmt.Sprintf("A%02d", i), health.Codes[i%len(health.Codes)], level)
+		d.Message.Opened = append(d.Message.Opened, f)
+		f.EndedAt = ptr(at + 60_000)
+		d.Message.Ended = append(d.Message.Ended, f)
+	}
+	d.Message.OpenedCount, d.Message.EndedCount = 900, 900
+	b, err := json.Marshal(payload(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sl struct {
+		Text        string
+		Attachments []struct{ Color, Text, Pretext string }
+	}
+	if err := json.Unmarshal(b, &sl); err != nil {
+		t.Fatal(err)
+	}
+	colors := map[string]int{}
+	for _, a := range sl.Attachments {
+		colors[a.Color]++
+		if strings.Count(a.Text, "\n") >= 5 {
+			t.Errorf("Slack folds this: %s", a.Text)
+		}
+	}
+	if len(sl.Attachments) > 20 || colors["danger"] == 0 || colors["warning"] == 0 || colors["good"] == 0 {
+		t.Errorf("%d attachments, %v", len(sl.Attachments), colors)
 	}
 }
 
@@ -399,6 +452,7 @@ func letterTo(addr, security, user, password string, to ...string) *Delivery {
 	d := delivery("email", "", password)
 	d.Channel.MailHost, d.Channel.MailPort, d.Channel.MailSecurity, d.Channel.MailUser = host, n, security, user
 	d.Channel.MailFrom, d.Channel.MailTo, d.Channel.Language = "서버룸 <alerts@example.com>", to, "ko"
+	d.Message.Refs = []string{"first", "second", "key-1"}
 	return d
 }
 
@@ -429,17 +483,35 @@ func TestMail(t *testing.T) {
 		if !strings.Contains(all, "MAIL FROM:<alerts@example.com>") || !strings.Contains(all, "RCPT TO:<a@example.com>\nRCPT TO:<b@example.com>") {
 			t.Errorf("%s: %q", name, asked)
 		}
-		head, body, _ := strings.Cut(letters[0], "\n\n")
-		text, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(strings.TrimSpace(body), "\n", ""))
-		if err != nil || !strings.Contains(string(text), "[심각] cn001: SSH 수집 실패") {
-			t.Errorf("%s: %v %s", name, err, text)
+		head, _, _ := strings.Cut(letters[0], "\n\n")
+		msg, err := mail.ReadMessage(strings.NewReader(letters[0]))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		kind, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+		if err != nil || kind != "multipart/alternative" {
+			t.Fatalf("%s: %s %v", name, kind, err)
+		}
+		parts := multipart.NewReader(msg.Body, params["boundary"])
+		for _, want := range [][2]string{{"text/plain; charset=utf-8", "[심각] cn001 SSH 수집 실패\r\n    Room A / A01"}, {"text/html; charset=utf-8", `<b style="color:#d64545">심각</b>`}} {
+			p, err := parts.NextPart()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			text, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, p))
+			if err != nil || p.Header.Get("Content-Type") != want[0] || !strings.Contains(string(text), want[1]) {
+				t.Errorf("%s: %s %v %s", name, p.Header.Get("Content-Type"), err, text)
+			}
+		}
+		if msg.Header.Get("In-Reply-To") != "<first@example.com>" || strings.Join(strings.Fields(msg.Header.Get("References")), " ") != "<first@example.com> <second@example.com>" {
+			t.Errorf("%s: it answers %q, %q", name, msg.Header.Get("In-Reply-To"), msg.Header.Get("References"))
 		}
 		if !strings.Contains(head, "Message-ID: <key-1@example.com>") || !strings.Contains(head, "Auto-Submitted: auto-generated") || !strings.Contains(head, "\"Bee\" <b@example.com>") {
 			t.Errorf("%s: %s", name, head)
 		}
 		for _, l := range strings.Split(head, "\n") {
 			if v, ok := strings.CutPrefix(l, "Subject: "); ok {
-				if got, err := new(mime.WordDecoder).DecodeHeader(v); err != nil || got != "[Lab] cn001: SSH 수집 실패" {
+				if got, err := new(mime.WordDecoder).DecodeHeader(v); err != nil || got != "[Lab] 심각: cn001 SSH 수집 실패, Room A / A01" {
 					t.Errorf("%s: subject %q %v", name, got, err)
 				}
 			}

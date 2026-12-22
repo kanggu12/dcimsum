@@ -112,6 +112,51 @@
         ],
         "type": "object"
       },
+      "AckManyInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "acked": {
+            "type": "boolean"
+          },
+          "ids": {
+            "description": "The faults; those that are over are left as they are.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "note": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "told": {
+            "description": "Or all that an alert told of and that are still open, by the alert's key.",
+            "maxLength": 64,
+            "pattern": "^[0-9a-f]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "acked"
+        ],
+        "type": "object"
+      },
+      "AckManyOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "changed": {
+            "description": "How many faults that changed.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "type": "object"
+      },
       "AddCredential": {
         "additionalProperties": false,
         "properties": {
@@ -574,8 +619,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "alive_minutes": {
+            "description": "Send a sign that dcimsum works every so many minutes, for a receiver that raises an alarm when none comes; 1440 is every day at 09:00. 0 sends none.",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
           "codes": {
-            "description": "Only these kinds of fault; none is every kind.",
+            "description": "Only these kinds of fault, beside those of groups; none in both is every kind.",
             "items": {
               "type": "string"
             },
@@ -589,8 +641,38 @@
           "enabled": {
             "type": "boolean"
           },
+          "except": {
+            "$ref": "#/components/schemas/AlertExcept",
+            "description": "Leave out the faults that one of these holds for."
+          },
+          "failing_since": {
+            "description": "Since when its messages do not arrive; null when they do.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "groups": {
+            "description": "Only the kinds of fault of these groups, those that join a group later among them.",
+            "items": {
+              "enum": [
+                "access",
+                "hardware",
+                "power",
+                "capacity",
+                "software",
+                "warranty",
+                "dcimsum"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
           "has_secret": {
             "type": "boolean"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/AlertHours",
+            "description": "When it tells; with no days, always. What it does not tell then it tells when its time comes, if it is still wrong."
           },
           "id": {
             "format": "int64",
@@ -635,6 +717,11 @@
             ],
             "type": "string"
           },
+          "line_template": {
+            "description": "How the line of one fault reads, with {level}, {device}, {what}, {part}, {value}, {limit}, {room}, {rack}, {since} and {url} put in; empty for the usual one.",
+            "maxLength": 500,
+            "type": "string"
+          },
           "mail_from": {
             "maxLength": 320,
             "type": "string"
@@ -678,6 +765,33 @@
             "minLength": 1,
             "type": "string"
           },
+          "only": {
+            "$ref": "#/components/schemas/AlertDevices",
+            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."
+          },
+          "pass_after_minutes": {
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pass_to": {
+            "description": "The channel, by its id, that is told of a fault that nobody has said they know of within pass_after_minutes, whatever that channel's own conditions are.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "passed_only": {
+            "description": "Tell of nothing but what other channels pass on.",
+            "type": "boolean"
+          },
+          "repeat_hours": {
+            "description": "Tell again of a fault that is still there and that nobody has said they know of after so many hours; 0 is never. Faults of the group warranty and old secrets are told once.",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
           "room_ids": {
             "description": "Only faults in these rooms; none is everywhere.",
             "items": {
@@ -687,9 +801,18 @@
             "maxItems": 500,
             "type": "array"
           },
+          "tell_acked": {
+            "description": "Tell who said that they know of a fault it told of.",
+            "type": "boolean"
+          },
           "tell_ended": {
             "description": "Tell when a fault is over, too.",
             "type": "boolean"
+          },
+          "title_template": {
+            "description": "How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one.",
+            "maxLength": 200,
+            "type": "string"
           },
           "updated_at": {
             "format": "date-time",
@@ -711,6 +834,7 @@
           "last_sent_at",
           "last_error",
           "last_detail",
+          "failing_since",
           "waiting",
           "id",
           "version",
@@ -739,8 +863,15 @@
             "minimum": 0,
             "type": "integer"
           },
+          "alive_minutes": {
+            "description": "Send a sign that dcimsum works every so many minutes, for a receiver that raises an alarm when none comes; 1440 is every day at 09:00. 0 sends none.",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
           "codes": {
-            "description": "Only these kinds of fault; none is every kind.",
+            "description": "Only these kinds of fault, beside those of groups; none in both is every kind.",
             "items": {
               "type": "string"
             },
@@ -749,6 +880,31 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "except": {
+            "$ref": "#/components/schemas/AlertExcept",
+            "description": "Leave out the faults that one of these holds for."
+          },
+          "groups": {
+            "description": "Only the kinds of fault of these groups, those that join a group later among them.",
+            "items": {
+              "enum": [
+                "access",
+                "hardware",
+                "power",
+                "capacity",
+                "software",
+                "warranty",
+                "dcimsum"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/AlertHours",
+            "description": "When it tells; with no days, always. What it does not tell then it tells when its time comes, if it is still wrong."
           },
           "kind": {
             "description": "How it sends. It cannot be changed later.",
@@ -778,6 +934,11 @@
             ],
             "type": "string"
           },
+          "line_template": {
+            "description": "How the line of one fault reads, with {level}, {device}, {what}, {part}, {value}, {limit}, {room}, {rack}, {since} and {url} put in; empty for the usual one.",
+            "maxLength": 500,
+            "type": "string"
+          },
           "mail_from": {
             "maxLength": 320,
             "type": "string"
@@ -821,6 +982,33 @@
             "minLength": 1,
             "type": "string"
           },
+          "only": {
+            "$ref": "#/components/schemas/AlertDevices",
+            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."
+          },
+          "pass_after_minutes": {
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pass_to": {
+            "description": "The channel, by its id, that is told of a fault that nobody has said they know of within pass_after_minutes, whatever that channel's own conditions are.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "passed_only": {
+            "description": "Tell of nothing but what other channels pass on.",
+            "type": "boolean"
+          },
+          "repeat_hours": {
+            "description": "Tell again of a fault that is still there and that nobody has said they know of after so many hours; 0 is never. Faults of the group warranty and old secrets are told once.",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
           "room_ids": {
             "description": "Only faults in these rooms; none is everywhere.",
             "items": {
@@ -836,9 +1024,18 @@
             "type": "string",
             "writeOnly": true
           },
+          "tell_acked": {
+            "description": "Tell who said that they know of a fault it told of.",
+            "type": "boolean"
+          },
           "tell_ended": {
             "description": "Tell when a fault is over, too.",
             "type": "boolean"
+          },
+          "title_template": {
+            "description": "How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one.",
+            "maxLength": 200,
+            "type": "string"
           }
         },
         "required": [
@@ -847,6 +1044,182 @@
           "enabled",
           "tell_ended"
         ],
+        "type": "object"
+      },
+      "AlertDevices": {
+        "additionalProperties": false,
+        "properties": {
+          "kinds": {
+            "items": {
+              "enum": [
+                "server",
+                "switch",
+                "storage",
+                "pdu",
+                "ups",
+                "cooling",
+                "patch_panel",
+                "other"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "names": {
+            "description": "The device's name, or the rack's for a fault of a rack; * stands for any text, as in gpu*.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "rack_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "role_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "tags": {
+            "description": "One of these tags; for a fault of a rack, of the rack.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AlertExcept": {
+        "additionalProperties": false,
+        "properties": {
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "groups": {
+            "items": {
+              "enum": [
+                "access",
+                "hardware",
+                "power",
+                "capacity",
+                "software",
+                "warranty",
+                "dcimsum"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "kinds": {
+            "items": {
+              "enum": [
+                "server",
+                "switch",
+                "storage",
+                "pdu",
+                "ups",
+                "cooling",
+                "patch_panel",
+                "other"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "names": {
+            "description": "The device's name, or the rack's for a fault of a rack; * stands for any text, as in gpu*.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "rack_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "role_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "room_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "tags": {
+            "description": "One of these tags; for a fault of a rack, of the rack.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AlertHours": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "The days of the week, 1 for Monday to 7 for Sunday; none is always.",
+            "items": {
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": "array"
+          },
+          "from": {
+            "description": "As 09:00.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "type": "string"
+          },
+          "outside": {
+            "description": "What it tells at other times: nothing, or what is critical.",
+            "enum": [
+              "none",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "description": "As 18:00; the same as from is the whole day.",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AlertSend": {
@@ -897,9 +1270,11 @@
             "type": "string"
           },
           "kind": {
+            "description": "alive is a sign that dcimsum works.",
             "enum": [
               "issues",
-              "test"
+              "test",
+              "alive"
             ],
             "type": "string"
           },
@@ -963,6 +1338,211 @@
           "resend_of",
           "created_by",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "AlertTryInput": {
+        "additionalProperties": false,
+        "properties": {
+          "address": {
+            "description": "The webhook's address, for webhook, slack and teams. Left out of a change, the stored one stays.",
+            "maxLength": 4096,
+            "type": "string",
+            "writeOnly": true
+          },
+          "after_minutes": {
+            "description": "Tell only of a fault that has lasted this many minutes.",
+            "format": "int64",
+            "maximum": 10080,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "alive_minutes": {
+            "description": "Send a sign that dcimsum works every so many minutes, for a receiver that raises an alarm when none comes; 1440 is every day at 09:00. 0 sends none.",
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "codes": {
+            "description": "Only these kinds of fault, beside those of groups; none in both is every kind.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "except": {
+            "$ref": "#/components/schemas/AlertExcept",
+            "description": "Leave out the faults that one of these holds for."
+          },
+          "groups": {
+            "description": "Only the kinds of fault of these groups, those that join a group later among them.",
+            "items": {
+              "enum": [
+                "access",
+                "hardware",
+                "power",
+                "capacity",
+                "software",
+                "warranty",
+                "dcimsum"
+              ],
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/AlertHours",
+            "description": "When it tells; with no days, always. What it does not tell then it tells when its time comes, if it is still wrong."
+          },
+          "id": {
+            "description": "The stored channel whose address and secret are used where none are given; 0 for a new one. A password is used for its own server and user alone.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "How it sends. It cannot be changed later.",
+            "enum": [
+              "webhook",
+              "slack",
+              "teams",
+              "email"
+            ],
+            "type": "string"
+          },
+          "language": {
+            "default": "en",
+            "description": "The language the messages are written in.",
+            "enum": [
+              "en",
+              "ko"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "default": "warning",
+            "description": "The least serious fault it tells of.",
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "line_template": {
+            "description": "How the line of one fault reads, with {level}, {device}, {what}, {part}, {value}, {limit}, {room}, {rack}, {since} and {url} put in; empty for the usual one.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "mail_from": {
+            "maxLength": 320,
+            "type": "string"
+          },
+          "mail_host": {
+            "description": "The mail server, for email.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "mail_port": {
+            "description": "The mail server's port; 0 is the usual one of mail_security.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "mail_security": {
+            "default": "starttls",
+            "description": "starttls turns to TLS after connecting (587), tls starts with it (465), none never does (25) and takes no password.",
+            "enum": [
+              "starttls",
+              "tls",
+              "none"
+            ],
+            "type": "string"
+          },
+          "mail_to": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "mail_user": {
+            "description": "The user to sign in to the mail server as; empty signs in as nobody.",
+            "maxLength": 255,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "only": {
+            "$ref": "#/components/schemas/AlertDevices",
+            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."
+          },
+          "pass_after_minutes": {
+            "format": "int64",
+            "maximum": 1440,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pass_to": {
+            "description": "The channel, by its id, that is told of a fault that nobody has said they know of within pass_after_minutes, whatever that channel's own conditions are.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "passed_only": {
+            "description": "Tell of nothing but what other channels pass on.",
+            "type": "boolean"
+          },
+          "repeat_hours": {
+            "description": "Tell again of a fault that is still there and that nobody has said they know of after so many hours; 0 is never. Faults of the group warranty and old secrets are told once.",
+            "format": "int64",
+            "maximum": 168,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "room_ids": {
+            "description": "Only faults in these rooms; none is everywhere.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "secret": {
+            "description": "The secret a webhook's messages are signed with, or the password for the mail server. Left out of a change, the stored one stays; empty takes it away.",
+            "maxLength": 4096,
+            "type": "string",
+            "writeOnly": true
+          },
+          "tell_acked": {
+            "description": "Tell who said that they know of a fault it told of.",
+            "type": "boolean"
+          },
+          "tell_ended": {
+            "description": "Tell when a fault is over, too.",
+            "type": "boolean"
+          },
+          "title_template": {
+            "description": "How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one.",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "enabled",
+          "tell_ended"
         ],
         "type": "object"
       },
@@ -4367,6 +4947,14 @@
             ],
             "type": "string"
           },
+          "limit": {
+            "description": "What the value went past; null for a fault that is no reading.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "opened_at": {
             "format": "date-time",
             "type": "string"
@@ -4391,6 +4979,7 @@
           "subject",
           "level",
           "value",
+          "limit",
           "unit",
           "detail",
           "opened_at",
@@ -7499,7 +8088,7 @@
             "type": "string"
           },
           "device_id": {
-            "description": "The device; 0 for a fault of a rack, such as check.overdue, which rack_id names.",
+            "description": "The device; 0 for a fault of a rack, such as check.overdue, which rack_id names, of a room and of the installation.",
             "format": "int64",
             "type": "integer"
           },
@@ -7516,6 +8105,14 @@
               "critical"
             ],
             "type": "string"
+          },
+          "limit": {
+            "description": "What the value went past; null for a fault that is no reading.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "opened_at": {
             "format": "date-time",
@@ -7542,6 +8139,14 @@
           "rack_name": {
             "type": "string"
           },
+          "room_id": {
+            "description": "The room it is in; null for a fault of the installation, and of a device in no room.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "room_name": {
             "type": "string"
           },
@@ -7566,11 +8171,13 @@
           "rack_id",
           "rack_name",
           "position_u",
+          "room_id",
           "room_name",
           "code",
           "subject",
           "level",
           "value",
+          "limit",
           "unit",
           "detail",
           "opened_at",
@@ -8601,6 +9208,138 @@
           "via",
           "can_power",
           "can_console"
+        ],
+        "type": "object"
+      },
+      "MessageLine": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "critical",
+              "warning",
+              "good",
+              "plain"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tone",
+          "level",
+          "what",
+          "where",
+          "url"
+        ],
+        "type": "object"
+      },
+      "MessagePart": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/MessageLine"
+            },
+            "type": "array"
+          },
+          "rest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "head",
+          "lines",
+          "rest"
+        ],
+        "type": "object"
+      },
+      "MessagePreview": {
+        "additionalProperties": false,
+        "properties": {
+          "ack": {
+            "type": "string"
+          },
+          "ack_text": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "html": {
+            "description": "The mail as HTML; empty for a webhook.",
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "link_text": {
+            "type": "string"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/components/schemas/MessagePart"
+            },
+            "type": "array"
+          },
+          "payload": {
+            "description": "What the webhook would get; null for mail."
+          },
+          "plain": {
+            "type": "string"
+          },
+          "real": {
+            "type": "boolean"
+          },
+          "site": {
+            "type": "string"
+          },
+          "subject": {
+            "description": "A mail's.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "critical",
+              "warning",
+              "good",
+              "plain"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "plain",
+          "subject",
+          "payload",
+          "html",
+          "real",
+          "site",
+          "title",
+          "tone",
+          "body",
+          "parts",
+          "link",
+          "link_text",
+          "ack",
+          "ack_text"
         ],
         "type": "object"
       },
@@ -10231,6 +10970,11 @@
             },
             "type": "object"
           },
+          "channels_failing": {
+            "description": "Alert channels whose messages do not arrive.",
+            "format": "int64",
+            "type": "integer"
+          },
           "clusters": {
             "format": "int64",
             "type": "integer"
@@ -10393,6 +11137,7 @@
           "nodes",
           "nodes_unmatched",
           "netboxes_failing",
+          "channels_failing",
           "spares_low",
           "example"
         ],
@@ -11187,6 +11932,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Photo"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PagePlaceLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceLimits"
             },
             "type": "array"
           },
@@ -12114,6 +12879,56 @@
           "devices",
           "metered",
           "inlet_c"
+        ],
+        "type": "object"
+      },
+      "PlaceLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The room's or the device's; 0 for all.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "limits": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "By the names of the settings without \"health.\", as memory_warning_percent. 0 is no limit at all. What is not here is as the room or the settings have it.",
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place": {
+            "description": "Where a device is.",
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "all",
+              "room",
+              "device"
+            ],
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "id",
+          "name",
+          "place",
+          "limits",
+          "updated_by",
+          "updated_at"
         ],
         "type": "object"
       },
@@ -13809,6 +14624,39 @@
         ],
         "type": "object"
       },
+      "PreviewOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "issues": {
+            "description": "The newest hundred of them.",
+            "items": {
+              "$ref": "#/components/schemas/WouldIssue"
+            },
+            "type": "array"
+          },
+          "messages": {
+            "description": "And by how many messages, those that say that a fault is over among them.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/MessagePreview",
+            "description": "A message as it would send it: about the newest of them, or an example."
+          },
+          "total": {
+            "description": "How many faults it would have told of in those days.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "messages",
+          "issues",
+          "preview"
+        ],
+        "type": "object"
+      },
       "Problem": {
         "additionalProperties": false,
         "properties": {
@@ -14006,6 +14854,36 @@
         ],
         "type": "object"
       },
+      "QuietTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "place": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "room",
+              "rack",
+              "device"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "id",
+          "name",
+          "place"
+        ],
+        "type": "object"
+      },
       "QuietTime": {
         "additionalProperties": false,
         "properties": {
@@ -14017,10 +14895,18 @@
             "type": "string"
           },
           "device_id": {
-            "description": "At most one of room_id, rack_id and device_id; none is everything.",
+            "description": "At most one of room_id, rack_id and device_id. With none of them and nothing in the lists, it is for everything.",
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "device_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array"
           },
           "ends_at": {
             "format": "date-time",
@@ -14041,6 +14927,14 @@
             "minimum": 1,
             "type": "integer"
           },
+          "rack_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
           "reason": {
             "maxLength": 500,
             "type": "string"
@@ -14050,12 +14944,23 @@
             "minimum": 1,
             "type": "integer"
           },
+          "room_ids": {
+            "description": "Several rooms, racks and devices, in place of the one.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
           "scope": {
+            "description": "many is for the rooms, racks and devices in the lists.",
             "enum": [
               "all",
               "room",
               "rack",
-              "device"
+              "device",
+              "many"
             ],
             "type": "string"
           },
@@ -14072,6 +14977,12 @@
             ],
             "type": "string"
           },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/QuietTarget"
+            },
+            "type": "array"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"
@@ -14079,6 +14990,17 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "weekdays": {
+            "description": "It comes again every week on these days, 1 for Monday to 7 for Sunday, at the time of day it starts now: the times are then those of the one that is on or comes next. None is once.",
+            "items": {
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": "array"
           },
           "work_orders": {
             "description": "The work orders still to be done in it. When it is ended before it starts, or deleted, they keep its time as their own.",
@@ -14107,10 +15029,18 @@
         "additionalProperties": false,
         "properties": {
           "device_id": {
-            "description": "At most one of room_id, rack_id and device_id; none is everything.",
+            "description": "At most one of room_id, rack_id and device_id. With none of them and nothing in the lists, it is for everything.",
             "format": "int64",
             "minimum": 1,
             "type": "integer"
+          },
+          "device_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array"
           },
           "ends_at": {
             "format": "date-time",
@@ -14121,6 +15051,14 @@
             "minimum": 1,
             "type": "integer"
           },
+          "rack_ids": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
           "reason": {
             "maxLength": 500,
             "type": "string"
@@ -14130,10 +15068,30 @@
             "minimum": 1,
             "type": "integer"
           },
+          "room_ids": {
+            "description": "Several rooms, racks and devices, in place of the one.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
           "starts_at": {
             "description": "Now when left out.",
             "format": "date-time",
             "type": "string"
+          },
+          "weekdays": {
+            "description": "It comes again every week on these days, 1 for Monday to 7 for Sunday, at the time of day it starts now: the times are then those of the one that is on or comes next. None is once.",
+            "items": {
+              "format": "int64",
+              "maximum": 7,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxItems": 7,
+            "type": "array"
           }
         },
         "required": [
@@ -16453,6 +17411,14 @@
           "name": {
             "type": "string"
           },
+          "part": {
+            "description": "Of an alert channel: whether it is the webhook's address or the secret.",
+            "enum": [
+              "address",
+              "secret"
+            ],
+            "type": "string"
+          },
           "path": {
             "type": "string"
           }
@@ -16796,9 +17762,11 @@
             "type": "string"
           },
           "kind": {
+            "description": "alive is a sign that dcimsum works.",
             "enum": [
               "issues",
-              "test"
+              "test",
+              "alive"
             ],
             "type": "string"
           },
@@ -16939,6 +17907,23 @@
         },
         "required": [
           "credential_id"
+        ],
+        "type": "object"
+      },
+      "SetLimitsInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "limits": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "All of its limits, by the settings' names without \"health.\": disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent and ups_critical_percent. 0 is no limit; what is left out is as the room or the settings have it, and an empty object takes them all away.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "limits"
         ],
         "type": "object"
       },
@@ -18688,6 +19673,36 @@
         ],
         "type": "object"
       },
+      "TryOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "sent",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "description": "What the receiver answered; 0 when it did not.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "state",
+          "status",
+          "error",
+          "detail"
+        ],
+        "type": "object"
+      },
       "UPSState": {
         "additionalProperties": false,
         "properties": {
@@ -19545,6 +20560,137 @@
           "kind"
         ],
         "type": "object"
+      },
+      "WouldIssue": {
+        "additionalProperties": false,
+        "properties": {
+          "ack_note": {
+            "type": "string"
+          },
+          "acked_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "acked_by": {
+            "type": "string"
+          },
+          "closed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "device_id": {
+            "description": "The device; 0 for a fault of a rack, such as check.overdue, which rack_id names, of a room and of the installation.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "What the value went past; null for a fault that is no reading.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "opened_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quiet_until": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "room_id": {
+            "description": "The room it is in; null for a fault of the installation, and of a device in no room.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room_name": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "told_at": {
+            "description": "When it would have told of it.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "told_at",
+          "id",
+          "device_id",
+          "device_name",
+          "rack_id",
+          "rack_name",
+          "position_u",
+          "room_id",
+          "room_name",
+          "code",
+          "subject",
+          "level",
+          "value",
+          "limit",
+          "unit",
+          "detail",
+          "opened_at",
+          "closed_at",
+          "acked_at",
+          "acked_by",
+          "ack_note",
+          "quiet_until"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -19856,7 +21002,7 @@
     },
     "/alert-channels": {
       "get": {
-        "description": "Needs the admin role.",
+        "description": "Needs the operator role.",
         "operationId": "listAlertChannels",
         "responses": {
           "200": {
@@ -19888,7 +21034,7 @@
             "token": []
           }
         ],
-        "summary": "List the alert channels (never their addresses and secrets)",
+        "summary": "List the alert channels (never their addresses and secrets; for an operator without whom they reach)",
         "tags": [
           "Alerts"
         ]
@@ -19949,6 +21095,122 @@
         ]
       }
     },
+    "/alert-channels/preview": {
+      "post": {
+        "description": "Needs the admin role. Nothing is sent or stored.",
+        "operationId": "previewAlertChannel",
+        "parameters": [
+          {
+            "description": "How far back to look for what it would have told.",
+            "explode": false,
+            "in": "query",
+            "name": "days",
+            "schema": {
+              "default": 7,
+              "description": "How far back to look for what it would have told.",
+              "format": "int64",
+              "maximum": 90,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertTryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What a channel as it stands in a form would have told of late, and how a message of it reads",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-channels/test": {
+      "post": {
+        "description": "Needs the admin role. The answer is 200 whether it arrived or not; state and error say which. Nothing is stored but an entry in the audit log.",
+        "operationId": "tryAlertChannel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertTryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TryOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Send a test message by a channel as it stands in a form, before it is saved",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
     "/alert-channels/{id}": {
       "delete": {
         "description": "Needs the admin role.",
@@ -20003,7 +21265,7 @@
         ]
       },
       "get": {
-        "description": "Needs the admin role.",
+        "description": "Needs the operator role.",
         "operationId": "getAlertChannel",
         "parameters": [
           {
@@ -20190,7 +21452,7 @@
     },
     "/alert-sends": {
       "get": {
-        "description": "Needs the admin role.",
+        "description": "Needs the operator role.",
         "operationId": "listAlertSends",
         "parameters": [
           {
@@ -20280,7 +21542,7 @@
     },
     "/alert-sends/{id}": {
       "get": {
-        "description": "Needs the admin role.",
+        "description": "Needs the operator role.",
         "operationId": "getAlertSend",
         "parameters": [
           {
@@ -28953,7 +30215,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role.",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_ecc, gpu_link, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, rack.power_over, cooling.alarm, leak.detected, inlet, gpu_temp), capacity (filesystem, memory, rack.weight_over, spare.low), software (cluster_node, cluster_alert, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {
@@ -28997,13 +30259,71 @@
             }
           },
           {
-            "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node, cluster_alert, or check.overdue for a rack not checked at the rack in time.",
             "explode": false,
             "in": "query",
             "name": "code",
             "schema": {
-              "description": "What kind of fault: ssh, bmc, power_off, snmp, bmc_health, sensor, psu, drive, array, raid_controller, filesystem, memory, inlet, gpu_temp, gpu_lost, gpu_ecc, gpu_link, service, link, ib_port, clock, certificate, cluster_node, cluster_alert, or check.overdue for a rack not checked at the rack in time.",
               "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The kinds of fault of a group.",
+            "explode": false,
+            "in": "query",
+            "name": "group",
+            "schema": {
+              "description": "The kinds of fault of a group.",
+              "enum": [
+                "",
+                "access",
+                "hardware",
+                "power",
+                "capacity",
+                "software",
+                "warranty",
+                "dcimsum"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only faults of a room or of the installation as a whole, and of no device or rack.",
+            "explode": false,
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "description": "Only faults of a room or of the installation as a whole, and of no device or rack.",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "These faults, in whatever state they are.",
+            "explode": false,
+            "in": "query",
+            "name": "id",
+            "schema": {
+              "description": "These faults, in whatever state they are.",
+              "items": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "maxItems": 200,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "The faults that an alert told of, by its key, in whatever state they are.",
+            "explode": false,
+            "in": "query",
+            "name": "told",
+            "schema": {
+              "description": "The faults that an alert told of, by its key, in whatever state they are.",
+              "maxLength": 64,
+              "pattern": "^[0-9a-f]*$",
               "type": "string"
             }
           },
@@ -29129,7 +30449,57 @@
             "token": []
           }
         ],
-        "summary": "What is wrong with devices, worst first, and what was, the last to end first",
+        "summary": "What is wrong, with devices, racks, rooms and dcimsum itself, worst first, and what was, the last to end first",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/issues/ack": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "ackIssues",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckManyInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AckManyOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Say that several faults are known, or all that an alert told of",
         "tags": [
           "Health"
         ]
@@ -29950,6 +31320,127 @@
         "summary": "Draw labels for cables, racks and devices, to print",
         "tags": [
           "Network"
+        ]
+      }
+    },
+    "/limits": {
+      "get": {
+        "description": "Needs the viewer role. The first of the list has the scope all: the limits of the settings health.*, which hold for all others.",
+        "operationId": "listLimits",
+        "parameters": [
+          {
+            "description": "Only those that hold for this device: its room's and its own.",
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "description": "Only those that hold for this device: its room's and its own.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagePlaceLimits"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "The rooms and devices with limits of their own in place of those of the settings",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/limits/{scope}/{id}": {
+      "put": {
+        "description": "Needs the operator role. Its faults are found again at once.",
+        "operationId": "setLimits",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scope",
+            "required": true,
+            "schema": {
+              "enum": [
+                "rooms",
+                "devices"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLimitsInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Give a room or a device limits of its own, or take them away",
+        "tags": [
+          "Health"
         ]
       }
     },

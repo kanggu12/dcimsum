@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -13,13 +16,23 @@ import (
 
 // quietNow is the SQL from FROM on for the quiet times that cover device d in rack r and room m (or
 // rack r alone, for a fault of the rack) at a time, which is its two arguments.
-const quietNow = `FROM quiet_times q WHERE q.starts_at <= ? AND q.ends_at > ?
-		AND (q.device_id = d.id OR q.rack_id = r.id OR q.room_id = m.id OR coalesce(q.device_id, q.rack_id, q.room_id) IS NULL)`
+const quietNow = "FROM quiet_times q WHERE q.starts_at <= ? AND q.ends_at > ? AND " + quietCovers
+
+// quietCovers is the SQL for whether quiet time q is for them.
+const quietCovers = `(q.device_id = d.id OR q.rack_id = r.id OR q.room_id = m.id OR q.many = 0 AND coalesce(q.device_id, q.rack_id, q.room_id) IS NULL
+			OR q.many = 1 AND EXISTS (SELECT 1 FROM quiet_targets g WHERE g.quiet_time_id = q.id AND (g.device_id = d.id OR g.rack_id = r.id OR g.room_id = m.id)))`
 
 // quietRow is the stored part of a quiet time: what is sent in, and who sent it.
 type quietRow struct {
 	model.QuietTimeInput
-	By string `db:"created_by"`
+	By   string `db:"created_by"`
+	Many bool   `db:"many"`
+}
+
+// quietChange is what a change of one stores.
+type quietChange struct {
+	model.QuietTimeInput
+	Many bool `db:"many"`
 }
 
 // QuietFilter selects quiet times.
@@ -41,10 +54,12 @@ func (s *Store) ListQuietTimes(ctx context.Context, q querier, f QuietFilter) ([
 		args = append(args, now)
 	}
 	if f.DeviceID != 0 {
-		where += ` AND (device_id = ? OR rack_id = (SELECT rack_id FROM devices WHERE id = ?)
-			OR room_id = (SELECT ` + roomOf + ` FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE d.id = ?)
-			OR coalesce(device_id, rack_id, room_id) IS NULL)`
-		args = append(args, f.DeviceID, f.DeviceID, f.DeviceID)
+		const covers = `device_id = ? OR rack_id = (SELECT rack_id FROM devices WHERE id = ?)
+			OR room_id = (SELECT ` + roomOf + ` FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE d.id = ?)`
+		where += " AND (" + covers + " OR many = 0 AND coalesce(device_id, rack_id, room_id) IS NULL OR id IN (SELECT quiet_time_id FROM quiet_targets WHERE " + covers + "))"
+		for range 6 {
+			args = append(args, f.DeviceID)
+		}
 	}
 	args = append(args, now)
 	out, err := queryAll[model.QuietTime](ctx, q, selectFrom[model.QuietTime]("quiet_times")+where+
@@ -71,25 +86,69 @@ func fillQuiet(ctx context.Context, q querier, list []model.QuietTime, now model
 			v.State = "over"
 		}
 		var id int64
-		var query string
 		switch {
+		case v.Many:
+			v.Scope = "many"
+			if err := fillTargets(ctx, q, v); err != nil {
+				return err
+			}
+			continue
 		case v.DeviceID != nil:
 			v.Scope, id = "device", *v.DeviceID
-			query = `SELECT d.name, ifnull(m.name || ' / ', '') || ifnull(r.name, '') FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id WHERE d.id = ?`
 		case v.RackID != nil:
 			v.Scope, id = "rack", *v.RackID
-			query = "SELECT r.name, ifnull(m.name, '') FROM racks r LEFT JOIN rooms m ON m.id = r.room_id WHERE r.id = ?"
 		case v.RoomID != nil:
 			v.Scope, id = "room", *v.RoomID
-			query = "SELECT name, '' FROM rooms WHERE id = ?"
 		default:
 			v.Scope = "all"
 			continue
 		}
 		// One look-up each: there are a handful of them.
-		if err := q.QueryRowContext(ctx, query, id).Scan(&v.Name, &v.Place); err != nil {
+		if err := q.QueryRowContext(ctx, quietNames[v.Scope]+" = ?", id).Scan(&v.Name, &v.Place, &id); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// quietNames are the names and places of what a quiet time is for, by its scope and up to the ids.
+var quietNames = map[string]string{
+	"device": "SELECT d.name, ifnull(m.name || ' / ', '') || ifnull(r.name, ''), d.id FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = r.room_id WHERE d.id",
+	"rack":   "SELECT r.name, ifnull(m.name, ''), r.id FROM racks r LEFT JOIN rooms m ON m.id = r.room_id WHERE r.id",
+	"room":   "SELECT m.name, '', m.id FROM rooms m WHERE m.id",
+}
+
+// fillTargets adds what one for several is for: the rooms, the racks and the devices, by name.
+func fillTargets(ctx context.Context, q querier, v *model.QuietTime) error {
+	v.Targets = []model.QuietTarget{}
+	for _, l := range []struct {
+		scope string
+		ids   *[]int64
+	}{{"room", &v.RoomIDs}, {"rack", &v.RackIDs}, {"device", &v.DeviceIDs}} {
+		rows, err := q.QueryContext(ctx, quietNames[l.scope]+" IN (SELECT "+l.scope+"_id FROM quiet_targets WHERE quiet_time_id = ?) ORDER BY 1, 3", v.ID)
+		if err != nil {
+			return err
+		}
+		*l.ids = []int64{}
+		for rows.Next() {
+			t := model.QuietTarget{Scope: l.scope}
+			if err := rows.Scan(&t.Name, &t.Place, &t.ID); err != nil {
+				rows.Close()
+				return err
+			}
+			v.Targets = append(v.Targets, t)
+			*l.ids = append(*l.ids, t.ID)
+		}
+		if err := closeRows(rows); err != nil {
+			return err
+		}
+	}
+	names := make([]string, 0, 3)
+	for _, t := range v.Targets[:min(len(v.Targets), 3)] {
+		names = append(names, t.Name)
+	}
+	if v.Name = strings.Join(names, ", "); len(v.Targets) > 3 {
+		v.Name += " +" + itoa(len(v.Targets)-3)
 	}
 	return nil
 }
@@ -184,6 +243,32 @@ func (s *Store) GetQuietTime(ctx context.Context, q querier, id int64) (*model.Q
 // checkQuiet makes sure a quiet time covers one thing that is there, and ends after it starts.
 func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput) error {
 	named := 0
+	for _, l := range []struct {
+		ids          *[]int64
+		table, field string
+	}{{&in.RoomIDs, "rooms", "room_ids"}, {&in.RackIDs, "racks", "rack_ids"}, {&in.DeviceIDs, "devices", "device_ids"}} {
+		slices.Sort(*l.ids)
+		*l.ids = slices.Compact(*l.ids)
+		for _, id := range *l.ids {
+			if err := mustExist(ctx, tx, l.table, &id, l.field); err != nil {
+				return err
+			}
+			named = 1
+		}
+	}
+	// One thing in a list is that one thing.
+	if len(in.RoomIDs)+len(in.RackIDs)+len(in.DeviceIDs) == 1 && in.RoomID == nil && in.RackID == nil && in.DeviceID == nil {
+		first := func(ids []int64) *int64 {
+			if len(ids) == 0 {
+				return nil
+			}
+			return &ids[0]
+		}
+		in.RoomID, in.RackID, in.DeviceID = first(in.RoomIDs), first(in.RackIDs), first(in.DeviceIDs)
+		in.RoomIDs, in.RackIDs, in.DeviceIDs, named = nil, nil, nil, 0
+	}
+	slices.Sort(in.Weekdays)
+	in.Weekdays = slices.Compact(in.Weekdays)
 	for _, t := range []struct {
 		id           *int64
 		table, field string
@@ -192,7 +277,7 @@ func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput) error
 			continue
 		}
 		if named++; named > 1 {
-			return &FieldError{Code: "invalid", Field: t.field, Detail: "a quiet time is for one room, one rack or one device"}
+			return &FieldError{Code: "invalid", Field: t.field, Detail: "a quiet time is for one room, one rack or one device, or for those of the lists"}
 		}
 		if err := mustExist(ctx, tx, t.table, t.id, t.field); err != nil {
 			return err
@@ -201,7 +286,115 @@ func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput) error
 	if in.EndsAt <= in.StartsAt {
 		return &FieldError{Code: "invalid", Field: "ends_at", Detail: "it has to end after it starts"}
 	}
+	if len(in.Weekdays) == 0 {
+		return nil
+	}
+	if in.EndsAt-in.StartsAt > 24*hourMS {
+		return &FieldError{Code: "invalid", Field: "ends_at", Detail: "one that comes every week is a day long at most"}
+	}
+	zone, err := zoneOf(ctx, tx)
+	if err != nil {
+		return err
+	}
+	// It starts on the first of its days that has not passed, at the time of day given.
+	in.StartsAt, in.EndsAt = nextQuiet(in.StartsAt, in.EndsAt, in.Weekdays, zone, model.Now(), true)
 	return nil
+}
+
+// nextQuiet is when one that comes on some days of every week is on or comes next: at the time of day it has, by
+// the clock of the zone, also when that is set forward or back. With this, the one it has may be it.
+func nextQuiet(from, to model.Millis, days []int64, zone *time.Location, now model.Millis, this bool) (model.Millis, model.Millis) {
+	start, long := from.Time().In(zone), to-from
+	for n := range 366 * 60 {
+		at := time.Date(start.Year(), start.Month(), start.Day()+n, start.Hour(), start.Minute(), start.Second(), 0, zone)
+		day := int64(at.Weekday())
+		if day == 0 {
+			day = 7
+		}
+		begins := model.Millis(at.UnixMilli())
+		if slices.Contains(days, day) && begins+long > now && (this || begins > from) {
+			return begins, begins + long
+		}
+	}
+	return from, to
+}
+
+// QuietAhead are the times after its own at which one that comes every week comes again, up to until.
+func QuietAhead(v *model.QuietTime, zone *time.Location, until model.Millis) [][2]model.Millis {
+	var out [][2]model.Millis
+	from, to := v.StartsAt, v.EndsAt
+	for len(v.Weekdays) > 0 {
+		next, end := nextQuiet(from, to, v.Weekdays, zone, to, false)
+		if next <= from || next > until {
+			break
+		}
+		out, from, to = append(out, [2]model.Millis{next, end}), next, end
+	}
+	return out
+}
+
+// writeQuietTargets puts what one for several is for in place of what it was for.
+func writeQuietTargets(ctx context.Context, tx *sql.Tx, id int64, in *model.QuietTimeInput) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM quiet_targets WHERE quiet_time_id = ?", id); err != nil {
+		return err
+	}
+	for _, l := range []struct {
+		column string
+		ids    []int64
+	}{{"room_id", in.RoomIDs}, {"rack_id", in.RackIDs}, {"device_id", in.DeviceIDs}} {
+		for _, v := range l.ids {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO quiet_targets (quiet_time_id, "+l.column+") VALUES (?, ?)", id, v); err != nil {
+				return mapError(err)
+			}
+		}
+	}
+	return nil
+}
+
+// isMany is whether it is for what its lists name.
+func isMany(in *model.QuietTimeInput) bool {
+	return len(in.RoomIDs)+len(in.RackIDs)+len(in.DeviceIDs) > 0
+}
+
+// RollQuietTimes puts the next one in place of each that comes every week and is over: a new one, so that the one
+// that was stays in the list of those that are over, and work orders planned in it stay with it. It gives how
+// many there were.
+func (s *Store) RollQuietTimes(ctx context.Context, tx *sql.Tx, now model.Millis) (int, error) {
+	list, err := queryAll[model.QuietTime](ctx, tx, selectFrom[model.QuietTime]("quiet_times")+" WHERE ends_at <= ? AND weekdays <> '[]' ORDER BY id", now)
+	if err != nil || len(list) == 0 {
+		return 0, err
+	}
+	zone, err := zoneOf(ctx, tx)
+	if err != nil {
+		return 0, err
+	}
+	for i := range list {
+		v := &list[i]
+		if v.Many {
+			if err := fillTargets(ctx, tx, v); err != nil {
+				return 0, err
+			}
+		}
+		next := quietRow{QuietTimeInput: v.QuietTimeInput, By: v.By, Many: v.Many}
+		next.StartsAt, next.EndsAt = nextQuiet(v.StartsAt, v.EndsAt, v.Weekdays, zone, now, false)
+		id, err := insertRow(ctx, tx, "quiet_times", &next)
+		if err != nil {
+			return 0, err
+		}
+		if err := writeQuietTargets(ctx, tx, id, &next.QuietTimeInput); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE quiet_times SET weekdays = '[]' WHERE id = ?", v.ID); err != nil {
+			return 0, err
+		}
+	}
+	return len(list), nil
+}
+
+// HasQuietToRoll is whether RollQuietTimes would have something to do.
+func (s *Store) HasQuietToRoll(ctx context.Context, now model.Millis) (yes bool, err error) {
+	err = s.Read().QueryRowContext(ctx, "SELECT count(*) > 0 FROM quiet_times WHERE ends_at <= ? AND weekdays <> '[]'", now).Scan(&yes)
+	return yes, err
 }
 
 // CreateQuietTime adds a quiet time from by. One with no start starts now.
@@ -216,7 +409,11 @@ func (s *Store) CreateQuietTime(ctx context.Context, tx *sql.Tx, in *model.Quiet
 	if in.EndsAt <= model.Now() {
 		return 0, &FieldError{Code: "invalid", Field: "ends_at", Detail: "that time has passed"}
 	}
-	return insertRow(ctx, tx, "quiet_times", &quietRow{QuietTimeInput: *in, By: by})
+	id, err := insertRow(ctx, tx, "quiet_times", &quietRow{QuietTimeInput: *in, By: by, Many: isMany(in)})
+	if err != nil {
+		return 0, err
+	}
+	return id, writeQuietTargets(ctx, tx, id, in)
 }
 
 // UpdateQuietTime replaces a quiet time if it is still at version. An end that is now ends it.
@@ -231,11 +428,15 @@ func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int
 	if err := checkQuiet(ctx, tx, in); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "quiet_times", id, version, in, func() (any, error) { return s.GetQuietTime(ctx, tx, id) })
+	if err := updateRow(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in)}, func() (any, error) { return s.GetQuietTime(ctx, tx, id) }); err != nil {
+		return err
+	}
+	return writeQuietTargets(ctx, tx, id, in)
 }
 
 // EndQuietTime ends a quiet time now. One that has not started would end before it does, and is
-// deleted, its work orders keeping its time; one that is over stays as it was.
+// deleted, its work orders keeping its time; one that is over stays as it was. One that comes every week and is on
+// comes again on its next day (RollQuietTimes); one that is not on goes altogether.
 func (s *Store) EndQuietTime(ctx context.Context, tx *sql.Tx, id int64) error {
 	now := model.Now()
 	if err := s.keepWorkTimes(ctx, tx, "t.id = ? AND t.starts_at >= ?", id, now); err != nil {

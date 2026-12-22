@@ -18,21 +18,29 @@ export function SecretField({
   value,
   onChange,
   of,
+  plain,
   ...rest
 }: {
   value: string;
   onChange: (secret: string) => void;
   // of is the thing whose secret it is, once it is stored: its place is shown when it has one.
-  of?: { entity: Entity; id?: number };
-} & Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "className" | "value" | "onChange">) {
+  of?: { entity: Entity; id?: number; part?: S["SecretRef"]["part"] };
+  // plain is for what may be seen while it is typed, as the address of a webhook.
+  plain?: boolean;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "value" | "onChange">) {
   const { t } = useT();
   const stores = useQuery({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) }).data?.items ?? [];
-  const held = stores.flatMap((s) => s.refs.map((r) => ({ ...r, store: s.name }))).find((r) => of?.id && r.entity === of.entity && r.id === of.id);
+  const held = stores.flatMap((s) => s.refs.map((r) => ({ ...r, store: s.name }))).find((r) => of?.id && r.entity === of.entity && r.id === of.id && (r.part || undefined) === of.part);
   // Until somebody chooses, it is as it is kept.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const [typed, setTyped] = useState<Place | null>(null);
   const placed = chosen ?? !!held;
-  if (stores.length === 0) return <PasswordField id={id} value={value} onChange={(e) => onChange(e.target.value)} {...rest} />;
+  const typing = plain ? (
+    <input id={id} className="field mono" value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
+  ) : (
+    <PasswordField id={id} value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
+  );
+  if (stores.length === 0) return typing;
   const p: Place = typed ?? { store: held?.store ?? stores[0]!.name, path: held?.path ?? "", field: held?.field ?? "" };
   const place = (v: Partial<Place>) => {
     const next = { ...p, ...v };
@@ -54,7 +62,7 @@ export function SecretField({
           <input className="field mono" autoComplete="off" spellCheck={false} placeholder="token" aria-label={t("stores.field.field")} aria-invalid={rest["aria-invalid"]} disabled={rest.disabled} value={p.field} onChange={(e) => place({ field: e.target.value })} />
         </div>
       ) : (
-        <PasswordField id={id} value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
+        typing
       )}
       <button type="button" className="mt-1.5 block text-xs text-ink-2 underline decoration-line-2 underline-offset-2 hover:text-ink" onClick={turn} disabled={rest.disabled}>
         {t(placed ? "stores.field.type" : "stores.field.place")}

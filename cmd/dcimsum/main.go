@@ -91,8 +91,9 @@ Devices and how they are doing:
   dcimsum compare NAME NAME... [--all] [--fact FACT] [--json]
                                         two to eight devices beside each other: what is not alike in
                                         their records and facts, or with --all every line
-  dcimsum issues [TEXT] [--level critical|warning] [--closed] [--since 12h] [--by-time] [--json]
-                                        what is wrong with devices, or was; --ack ID says one is
+  dcimsum issues [TEXT] [--level critical|warning] [--group GROUP] [--closed]
+                 [--since 12h] [--by-time] [--json]
+                                        what is wrong, or was; --ack ID says one is
                                         known, and --by-time how many began and ended when
   dcimsum metrics NAME [--hours N | --since T [--until T]] [--metric KEYS] [--csv]
                                         a device's load, temperatures, traffic and power over time
@@ -103,6 +104,10 @@ Devices and how they are doing:
                                         did over the last week
   dcimsum alerts list | test CHANNEL | log [CHANNEL] | resend ID
                                         where issues are told, a test message, and what was sent
+  dcimsum alerts show CHANNEL | save FILE | try FILE | preview CHANNEL | ack LINK
+                                        a channel as a file, what it would have told, and saying that
+                                        what an alert told of is known
+  dcimsum limits list | set | clear     limits of a room or a device in place of those of the settings
   dcimsum quiet list | add | end ID     times in which nothing is told of a device, a rack, a room
                                         or anything (dcimsum quiet -h for how to add one)
   dcimsum quiet calendar                your address at which a calendar program reads them and
@@ -357,7 +362,9 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	case "discover":
 		err = discoverCmd(args[1:], stdout, stderr)
 	case "alerts":
-		err = alertsCmd(args[1:], stdout, stderr)
+		err = alertsCmd(args[1:], stdin, stdout, stderr)
+	case "limits":
+		err = limitsCmd(args[1:], stdout, stderr)
 	case "clusters":
 		err = clustersCmd(args[1:], stdin, stdout, stderr)
 	case "quiet":
