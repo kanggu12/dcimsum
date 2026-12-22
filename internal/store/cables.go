@@ -274,6 +274,11 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 			return err
 		}
 		port := strings.TrimSpace(e.end.Port)
+		// As a name is held to (tidyName): two ports that differ in what does not show are one to every
+		// reader, and to MySQL.
+		if strings.ContainsFunc(port, hidden) {
+			return &FieldError{Code: "invalid", Field: e.side + ".port", Detail: "the port has a line break or another character that does not show"}
+		}
 		// A patch panel with paired ports has its ports in one form, F3 and R3 (patch.go).
 		pairs, err := pairsOf(ctx, tx, e.end.DeviceID)
 		if err != nil {
