@@ -35,6 +35,11 @@ export async function run({ page, base, width, ko, shot }) {
   await shot("patch-trace");
   await page.keyboard.press("Escape");
 
+  await page.goto(`${base}/devices/${at.panel}`);
+  await page.locator("tr[data-pair]").first().waitFor();
+  await page.mouse.move(1, 1);
+  await shot("patch-panel", true);
+
   await page.goto(`${base}/devices/${at.panel}/network`);
   await page.locator("tr[data-pair]").first().waitFor();
   await page.mouse.move(1, 1);
