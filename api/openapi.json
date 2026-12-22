@@ -13793,7 +13793,7 @@
             "type": "integer"
           },
           "overdue": {
-            "description": "Not checked within health.rack_check_days; always false while that is 0.",
+            "description": "Not checked within health.rack_check_days; always false while that is 0, and for a rack with no device in it.",
             "type": "boolean"
           },
           "partial": {

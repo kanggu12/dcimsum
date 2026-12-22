@@ -109,7 +109,8 @@ type RackChecked struct {
 	// Checking is the check that is open on it now, if any.
 	Checking *int64 `json:"checking" doc:"The id of a check of it that is being done now; null when none is."`
 	// Overdue says it was not checked within the days the setting health.rack_check_days allows.
-	Overdue bool `json:"overdue" doc:"Not checked within health.rack_check_days; always false while that is 0."`
+	// A rack with no device is never due.
+	Overdue bool `json:"overdue" doc:"Not checked within health.rack_check_days; always false while that is 0, and for a rack with no device in it."`
 }
 
 // CheckPartial is a check of a rack that was ended with devices of the rack not marked.

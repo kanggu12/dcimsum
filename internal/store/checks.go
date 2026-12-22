@@ -533,9 +533,8 @@ func (s *Store) SettleItem(ctx context.Context, tx *sql.Tx, check, id, version i
 }
 
 // RacksChecked is when each rack was last checked (of one rack, with rack not 0), and whether that
-// is longer ago than days allow (0: never). Only a check that marked every device of the rack
-// counts: a partial one that came after it is given beside it, and leaves the rack as due as it
-// was.
+// is longer ago than days allow (0: never). A rack with no device in it is never due: there is
+// nothing to check against the records.
 func (s *Store) RacksChecked(ctx context.Context, q querier, rack int64, days int) ([]model.RackChecked, error) {
 	only, args := "", []any{}
 	if rack != 0 {
@@ -544,9 +543,9 @@ func (s *Store) RacksChecked(ctx context.Context, q querier, rack int64, days in
 	rows, err := q.QueryContext(ctx, `SELECT r.id, r.name, c.id, c.ended_at, ifnull(c.ended_by, ''),
 		(SELECT count(*) FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded'),
 		(SELECT count(*) FROM rack_check_items x WHERE x.rack_check_id = c.id AND x.verdict <> 'as_recorded' AND x.settled_at IS NULL),
-		(SELECT o.id FROM rack_checks o WHERE o.open_rack = r.id)
-		FROM racks r LEFT JOIN rack_checks c ON c.id = (SELECT l.id FROM rack_checks l WHERE l.rack_id = r.id AND l.ended_at IS NOT NULL AND l.unmarked = 0
-			ORDER BY l.ended_at DESC, l.id DESC LIMIT 1)`+only+`
+		(SELECT o.id FROM rack_checks o WHERE o.open_rack = r.id),
+		(SELECT count(*) FROM devices d WHERE d.rack_id = r.id)
+		FROM racks r LEFT JOIN rack_checks c ON c.id = (SELECT l.id FROM rack_checks l WHERE l.rack_id = r.id AND l.ended_at IS NOT NULL ORDER BY l.ended_at DESC, l.id DESC LIMIT 1)`+only+`
 		ORDER BY r.name, r.id`, args...)
 	if err != nil {
 		return nil, err
@@ -555,11 +554,12 @@ func (s *Store) RacksChecked(ctx context.Context, q querier, rack int64, days in
 	since := model.Now() - model.Millis(days)*24*hourMS
 	for rows.Next() {
 		var r model.RackChecked
-		if err := rows.Scan(&r.RackID, &r.RackName, &r.CheckID, &r.EndedAt, &r.EndedBy, &r.Found, &r.Open, &r.Checking); err != nil {
+		var devices int64
+		if err := rows.Scan(&r.RackID, &r.RackName, &r.CheckID, &r.EndedAt, &r.EndedBy, &r.Found, &r.Open, &r.Checking, &devices); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		r.Overdue = days > 0 && (r.EndedAt == nil || *r.EndedAt < since)
+		r.Overdue = days > 0 && devices > 0 && (r.EndedAt == nil || *r.EndedAt < since)
 		out = append(out, r)
 	}
 	if err := closeRows(rows); err != nil {

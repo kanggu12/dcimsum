@@ -229,10 +229,17 @@ func TestOverdueRacksAreAWave(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		// As many racks as make a wave, none of them ever checked.
+		// As many racks as make a wave, none of them ever checked, each with a device in it (an empty
+		// rack is never due).
 		for i := range wave {
 			in := model.RackInput{RoomID: room, Name: fmt.Sprintf("A%02d", i+1), XMM: int64(i) * 600, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}}
-			if _, err := b.st.CreateRack(ctx, tx, &in); err != nil {
+			rack, err := b.st.CreateRack(ctx, tx, &in)
+			if err != nil {
+				return err
+			}
+			at := int64(1)
+			dev := model.DeviceInput{Name: fmt.Sprintf("cn%02d", i+1), Kind: "server", Status: "active", RackID: &rack, PositionU: &at, HeightU: 1, Face: "front", Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", Tags: model.Tags{}}
+			if _, err := b.st.CreateDevice(ctx, tx, &dev, false); err != nil {
 				return err
 			}
 		}

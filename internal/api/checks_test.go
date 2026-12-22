@@ -190,11 +190,14 @@ func TestRackCheckTwoAtOnce(t *testing.T) {
 }
 
 // A rack not checked within the days of the setting is a warning of the rack, gone once it is
-// checked; with the setting at 0 there is none.
+// checked; with the setting at 0 there is none. A rack with no device is never due.
 func TestRackCheckOverdue(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()
 	checkPlace(t, a)
+	// A02 gets a device to check; A03 stays empty.
+	db2 := a.do("POST", "/devices", map[string]any{"name": "db2", "kind": "server", "status": "active", "rack_id": 2, "position_u": 5}).want(t, 201).body["id"]
+	a.do("POST", "/racks", map[string]any{"room_id": 1, "name": "A03", "x_mm": 1200, "y_mm": 0}).want(t, 201)
 	if n := a.do("GET", "/issues?code=check.overdue", nil).want(t, 200).body["total"]; n != 0.0 {
 		t.Fatalf("issues with the setting off: %v", n)
 	}
@@ -218,12 +221,15 @@ func TestRackCheckOverdue(t *testing.T) {
 	for _, r := range a.do("GET", "/racks", nil).want(t, 200).body["items"].([]any) {
 		r := r.(map[string]any)
 		want := "warning"
-		if r["name"] == i["rack_name"] {
+		if r["name"] == i["rack_name"] || r["name"] == "A03" {
 			want = ""
 		}
 		if r["own_health"] != want {
 			t.Fatalf("own health of %v: %q, not %q", r["name"], r["own_health"], want)
 		}
+	}
+	if a03 := a.do("GET", "/rack-checks/racks?rack=3", nil).want(t, 200).body["items"].([]any)[0].(map[string]any); a03["overdue"] != false {
+		t.Fatalf("an empty rack is due: %v", a03)
 	}
 	// The rack of a rack issue filters it.
 	if n := a.do("GET", "/issues?rack=1&code=check.overdue", nil).want(t, 200).body["total"]; n != 1.0 {
@@ -261,6 +267,7 @@ func TestRackCheckOverdue(t *testing.T) {
 	}
 	// Deleting a rack takes its faults and checks with it.
 	set(30)
+	a.do("DELETE", fmt.Sprintf("/devices/%v", db2), nil, "If-Match", a.do("GET", fmt.Sprintf("/devices/%v", db2), nil).want(t, 200).header.Get("ETag")).want(t, 204)
 	a.do("DELETE", "/racks/2", nil, "If-Match", a.do("GET", "/racks/2", nil).want(t, 200).header.Get("ETag")).want(t, 204)
 	if n := a.do("GET", "/issues?code=check.overdue&state=all", nil).want(t, 200).body["total"]; n != 1.0 {
 		t.Fatalf("faults after A02 was deleted: %v", n)
