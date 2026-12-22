@@ -169,7 +169,7 @@ type StepFields struct {
 	PositionU int64   `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`
 	Rear      bool    `json:"rear,omitempty" doc:"move, install: mounted from the rear."`
 	Delete    bool    `json:"delete_record,omitempty" doc:"remove: delete its record too. Without it the device stays on record, offline and in no rack, without its cables."`
-	Cables    bool    `json:"cables,omitempty" doc:"move to another rack: also plan steps that disconnect the cables of the device before it and connect them again after it, a power cable to the PDU of the new rack."`
+	Cables    bool    `json:"cables,omitempty" doc:"move to another rack: also plan steps that disconnect the cables of the device before it and connect them again after it, a power cable to a free outlet of a PDU of the new rack, or with its far end left open where there is none."`
 	Name      string  `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name; the first one's with count."`
 	Count     int64   `json:"count,omitempty" minimum:"1" maximum:"500" doc:"install: how many devices, a step each: their names count on from the first and each goes over the one before it. 1 when left out."`
 	HeightU   int64   `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`

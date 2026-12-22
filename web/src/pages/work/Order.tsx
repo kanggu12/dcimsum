@@ -343,6 +343,9 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
         </div>
       )}
       {s.kind !== "note" && s.text && <p className="mt-1 whitespace-pre-wrap text-ink-2">{s.text}</p>}
+      {/* Planned so for a moved server where the new rack has no free outlet: whoever is at the rack
+          picks one, and the step then says which. */}
+      {s.kind === "connect" && !s.done_at && s.cable?.kind === "power" && !s.cable.b && <p className="mt-1 text-ink-2">{t("work.step.open_end")}</p>}
       {/* What is plugged in where the device is, unless steps take it out: it stays there when the
           device goes. */}
       {looseOf(s).length > 0 && (

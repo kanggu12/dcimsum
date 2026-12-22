@@ -219,7 +219,7 @@ func (s *Server) registerWork(api huma.API) {
 	})
 
 	cables := op("planMoveCables", http.MethodPost, "/work-orders/{id}/steps/{step}/cables", operator, "Plan the steps around a move for the cables its device has", "Work")
-	cables.Description += " For a move to another rack that is not done: each cable that no step disconnects yet is disconnected before the move and connected again after it, to the port it was in. A power cable goes to the PDU of the new rack that stands for the one it was in (on the same side of the power, or else the same in their order by name), into its first free outlet, where there is one. The steps are changed as any others where a cable goes elsewhere."
+	cables.Description += " For a move to another rack that is not done: each cable that no step disconnects yet is disconnected before the move and connected again after it, to the port it was in. A power cable goes to the PDU of the new rack that stands for the one it was in (on the same side of the power, or else the same in their order by name), into its first free outlet; where there is none its far end is left open. The steps are changed as any others where a cable goes elsewhere."
 	huma.Register(api, cables, func(ctx context.Context, in *WorkStepPath) (*One[model.WorkOrder], error) {
 		var out *model.WorkOrder
 		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {

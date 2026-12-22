@@ -48,7 +48,8 @@ const workUsage = `Usage:
                                         to another rack need (dcimsum work cables)
   dcimsum work cables ID N              plan the steps around step N, a move to another rack: each
                                         cable of its device is disconnected before it and connected
-                                        again after it, a power cable to the PDU of the new rack
+                                        again after it, a power cable to a free outlet of a PDU of
+                                        the new rack, or with its far end open where there is none
   dcimsum work done ID N [--anyway]     mark step N done, which makes its change in the records;
                                         --anyway when they changed since it was planned
   dcimsum work undo ID N                take back step N, which is done: a note is marked not done,

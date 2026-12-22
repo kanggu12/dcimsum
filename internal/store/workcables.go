@@ -98,6 +98,7 @@ func (s *Store) PlanMoveCables(ctx context.Context, tx *sql.Tx, order, id int64)
 	}
 	var before, after []model.WorkStepInput
 	used := map[string]bool{}
+	went := map[int64]bool{}
 	for _, p := range st.Plugged {
 		if p.StepID != nil {
 			continue
@@ -112,7 +113,7 @@ func (s *Store) PlanMoveCables(ctx context.Context, tx *sql.Tx, order, id int64)
 			in.A, *in.B = *in.B, in.A
 		}
 		if in.Kind == "power" && in.B != nil {
-			ok, err := beside(ctx, tx, in.B, *d.RackID, *st.RackID, used)
+			ok, err := s.beside(ctx, tx, in.B, order, *d.RackID, *st.RackID, used, went)
 			if err != nil {
 				return 0, err
 			}
@@ -170,38 +171,46 @@ func stepIDs(ctx context.Context, q querier, order int64) ([]int64, error) {
 	return out, closeRows(rows)
 }
 
-// beside turns the end of a power cable at a PDU of the rack a device leaves into one at the PDU
-// of the rack it goes to: the one on the same side of the power (A or B), and of several on that side
-// the one in the same place among them, or else the one that stands in the same place among the PDUs
-// of its rack, by their names. It takes the first outlet
-// with no cable and none planned; used keeps those of the steps being made now. The end stays as
-// it is where the far device is no PDU of the old rack, and ok is false where the new rack has no
-// such PDU or no free outlet.
-func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, used map[string]bool) (ok bool, err error) {
+// beside turns the end of a power cable at a PDU of the rack a device leaves, or at a UPS in it, into
+// one at the PDU of the rack it goes to: the one on the same side of the power (A or B), and of several
+// on that side the one in the same place among them, or else the one that stands in the same place
+// among the PDUs of its rack, by their names. One that another cord of the device went to already
+// (went) is passed over while there is another: cords that are in two PDUs stay in two. It takes the
+// first outlet with no cable and none planned; used keeps those of the steps being made now. The end
+// stays as it is where the far device is none of the old rack's, or the same work order takes it along
+// to the new one, and ok is false where the new rack has no such PDU or no free outlet.
+func (s *Store) beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, order, from, to int64, used map[string]bool, went map[int64]bool) (ok bool, err error) {
+	var along bool
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) > 0 FROM work_steps WHERE work_order_id = ? AND kind = 'move' AND done_at IS NULL AND device_id = ? AND rack_id = ?`, order, e.DeviceID, to).Scan(&along); err != nil || along {
+		return along, err
+	}
 	type pdu struct {
 		id      int64
 		rack    int64
+		kind    string
 		name    string
 		side    string
 		outlets sql.NullInt64
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT d.id, d.rack_id, d.name, coalesce(u.side, ''), d.pdu_outlets FROM devices d
+	rows, err := tx.QueryContext(ctx, `SELECT d.id, d.rack_id, d.kind, d.name, coalesce(u.side, ''), d.pdu_outlets FROM devices d
 		LEFT JOIN pdu_circuits l ON l.device_id = d.id LEFT JOIN power_circuits c ON c.id = l.circuit_id
 		LEFT JOIN power_panels p ON p.id = c.panel_id LEFT JOIN power_sources u ON u.id = p.source_id
-		WHERE d.kind = 'pdu' AND d.rack_id IN (?, ?)`, from, to)
+		WHERE d.kind IN ('pdu', 'ups') AND d.rack_id IN (?, ?)`, from, to)
 	if err != nil {
 		return false, err
 	}
 	var old, there []pdu
 	for rows.Next() {
 		var p pdu
-		if err := rows.Scan(&p.id, &p.rack, &p.name, &p.side, &p.outlets); err != nil {
+		if err := rows.Scan(&p.id, &p.rack, &p.kind, &p.name, &p.side, &p.outlets); err != nil {
 			rows.Close()
 			return false, err
 		}
-		if p.rack == from {
+		switch {
+		case p.rack == from:
 			old = append(old, p)
-		} else {
+		// A UPS in the new rack may feed the PDUs beside it, and is not picked for a device.
+		case p.kind == "pdu":
 			there = append(there, p)
 		}
 	}
@@ -215,26 +224,36 @@ func beside(ctx context.Context, tx *sql.Tx, e *model.StepEnd, from, to int64, u
 	if at < 0 {
 		return true, nil
 	}
-	// Two PDUs of one side stay two: with the first of the side for both, a server that had each of its
-	// cords in a PDU of its own came to hang on one.
 	was := old[at]
-	if side := was.side; side != "" {
-		of := func(all []pdu) (out []pdu) {
-			for _, p := range all {
-				if p.side == side {
-					out = append(out, p)
-				}
+	same := func(all []pdu) (out []pdu) {
+		for _, p := range all {
+			if was.side != "" && p.side == was.side {
+				out = append(out, p)
 			}
-			return out
 		}
-		if same := of(there); len(same) > 0 {
-			there, at = same, slices.Index(of(old), was)%len(same)
-		}
+		return out
 	}
-	if at >= len(there) {
+	// The one that stands for it, and after it those that could: of its side, and then any.
+	var picks []pdu
+	if of := same(there); len(of) > 0 {
+		n := slices.Index(same(old), was) % len(of)
+		picks = slices.Concat(of[n:], of[:n])
+	} else if at < len(there) {
+		picks = append(picks, there[at])
+	}
+	if len(picks) == 0 {
 		return false, nil
 	}
-	dest := there[at]
+	for _, p := range there {
+		if !slices.Contains(picks, p) {
+			picks = append(picks, p)
+		}
+	}
+	dest := picks[0]
+	if n := slices.IndexFunc(picks, func(p pdu) bool { return !went[p.id] }); n >= 0 {
+		dest = picks[n]
+	}
+	went[dest.id] = true
 	// A PDU whose outlets nobody counted is taken for one of the most common size.
 	most := int64(24)
 	if dest.outlets.Valid {

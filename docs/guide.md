@@ -147,8 +147,9 @@ dcimsum work step 1 install cn101 A05 1 --count 10
 ## Move a device
 
 In the same rack, drag it, or press the arrow keys. To another rack, plan it: a move step shows which cables hang on the
-device and offers steps that disconnect them before and connect them after, a power cable to the PDU of the new rack.
-A move made straight on the page leaves the cables where they were on record.
+device and offers steps that disconnect them before and connect them after, a power cable to a free outlet of the new
+rack's PDUs, or left open where there is none. A move made straight on the page leaves the cables where they were on
+record.
 
 ## Turn a server off for work on it
 

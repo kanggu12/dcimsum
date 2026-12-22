@@ -38308,7 +38308,7 @@
     },
     "/work-orders/{id}/steps/{step}/cables": {
       "post": {
-        "description": "Needs the operator role. For a move to another rack that is not done: each cable that no step disconnects yet is disconnected before the move and connected again after it, to the port it was in. A power cable goes to the PDU of the new rack that stands for the one it was in (on the same side of the power, or else the same in their order by name), into its first free outlet, where there is one. The steps are changed as any others where a cable goes elsewhere.",
+        "description": "Needs the operator role. For a move to another rack that is not done: each cable that no step disconnects yet is disconnected before the move and connected again after it, to the port it was in. A power cable goes to the PDU of the new rack that stands for the one it was in (on the same side of the power, or else the same in their order by name), into its first free outlet; where there is none its far end is left open. The steps are changed as any others where a cable goes elsewhere.",
         "operationId": "planMoveCables",
         "parameters": [
           {
