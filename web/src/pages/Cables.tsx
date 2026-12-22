@@ -204,7 +204,7 @@ function CableList({ me }: { me: S["Me"] }) {
                         <CableStatus status={c.status} />
                       </span>
                     </td>
-                    <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
+                    <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind ?? "other"} /></td>
                     <td className="num hidden lg:table-cell">{c.length_m != null ? `${c.length_m} m` : ""}</td>
                     <td className="hidden lg:table-cell">{c.color && <Swatch color={c.color} />}</td>
                     <td className="mono hidden max-w-[220px] truncate md:table-cell">{c.label}</td>

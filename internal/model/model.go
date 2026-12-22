@@ -697,7 +697,7 @@ type TLSPin struct {
 
 // CableInput is a cable between two ports.
 type CableInput struct {
-	Kind        string   `db:"kind" json:"kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" default:"copper"`
+	Kind        string   `db:"kind" json:"kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"Left out, power when an end is in an outlet of a PDU or a UPS, and copper for others."`
 	Status      string   `db:"status" json:"status,omitempty" enum:"planned,connected,decommissioning" default:"connected"`
 	LengthM     *float64 `db:"length_m" json:"length_m" required:"false" exclusiveMinimum:"0"`
 	Color       string   `db:"color" json:"color,omitempty" maxLength:"30"`

@@ -280,7 +280,7 @@ type addCablesInput struct {
 		APort       string   `json:"a_port"`
 		BDevice     string   `json:"b_device,omitempty" doc:"The device at the other end; left out when it is not known."`
 		BPort       string   `json:"b_port,omitempty"`
-		Kind        string   `json:"kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" default:"copper"`
+		Kind        string   `json:"kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"Left out, power when an end is in an outlet of a PDU or a UPS, and copper for others."`
 		Status      string   `json:"status,omitempty" enum:"planned,connected,decommissioning" default:"connected"`
 		Label       string   `json:"label,omitempty"`
 		Color       string   `json:"color,omitempty"`

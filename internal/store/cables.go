@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"errors"
 	"math"
 	"math/big"
 	"net"
 	"net/netip"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -345,8 +347,45 @@ func recomputeFor(ctx context.Context, tx *sql.Tx, ids ...int64) error {
 	return nil
 }
 
+// networkPort is how a port of a PDU or a UPS that is no outlet is named: the one it is on the
+// network with, or its console.
+var networkPort = regexp.MustCompile(`(?i)^\s*(?:eth|en[opsx]?\d|lan|net|nic|mgmt|management|wan|ser|con|com|usb)`)
+
+// kindOfCable gives a cable that was written without its kind the one its ends say: power when one of
+// them is in an outlet of a PDU or a UPS, and copper for others. Taken for copper, a server's cable to
+// its PDU was no feed of it, and the server was missing from every sum of the power.
+func kindOfCable(ctx context.Context, q querier, in *model.CableInput) error {
+	if in.Kind != "" {
+		return nil
+	}
+	in.Kind = "copper"
+	ends := []model.CableEnd{in.A}
+	if in.B != nil {
+		ends = append(ends, *in.B)
+	}
+	for _, e := range ends {
+		if networkPort.MatchString(e.Port) {
+			continue
+		}
+		var kind string
+		if err := q.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", e.DeviceID).Scan(&kind); errors.Is(err, sql.ErrNoRows) {
+			// Said for the end it is, where the ends are written.
+			continue
+		} else if err != nil {
+			return err
+		}
+		if slices.Contains(pduKinds, kind) {
+			in.Kind = "power"
+		}
+	}
+	return nil
+}
+
 // CreateCable adds a cable between two ports.
 func (s *Store) CreateCable(ctx context.Context, tx *sql.Tx, in *model.CableInput) (int64, error) {
+	if err := kindOfCable(ctx, tx, in); err != nil {
+		return 0, err
+	}
 	id, err := insertRow(ctx, tx, "cables", rowOf(in))
 	if err != nil {
 		return 0, err
@@ -375,6 +414,9 @@ func cableWays(ctx context.Context, tx *sql.Tx, id int64) ([]int64, error) {
 
 // UpdateCable replaces a cable and its ends if it is still at version.
 func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, in *model.CableInput) error {
+	if err := kindOfCable(ctx, tx, in); err != nil {
+		return err
+	}
 	before, err := cableWays(ctx, tx, id)
 	if err != nil {
 		return err

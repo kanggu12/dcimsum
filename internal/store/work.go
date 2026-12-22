@@ -618,6 +618,9 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		if c.B != nil && c.A.DeviceID == c.B.DeviceID && c.A.StepID == c.B.StepID && portKey("", c.A.Port) == portKey("", c.B.Port) {
 			return "", "", &FieldError{Code: "invalid", Field: "cable.b.port", Detail: "both ends are the same port"}
 		}
+		if err := kindOfCable(ctx, tx, c); err != nil {
+			return "", "", err
+		}
 		body = c
 	case "disconnect":
 		if in.CableID == nil {

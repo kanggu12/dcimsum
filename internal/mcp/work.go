@@ -162,66 +162,22 @@ func getWorkOrder(ctx context.Context, c *call, in *getWorkOrderInput) (any, err
 
 // StepFields is a step as a tool takes it: things by their names.
 type StepFields struct {
-	Kind      string  `json:"kind" enum:"move,install,remove,connect,disconnect,note"`
-	Text      string  `json:"text,omitempty" maxLength:"4000" doc:"note: what is to be done. Any other: words that go with it."`
-	Device    string  `json:"device,omitempty" doc:"move, remove, connect, disconnect: the device, by name or id. connect: also one that an install step of the same work order puts in, by its name."`
-	Rack      string  `json:"rack,omitempty" doc:"move, install: the rack it goes to, by name, ROOM/RACK or id."`
-	PositionU int64   `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`
-	Rear      bool    `json:"rear,omitempty" doc:"move, install: mounted from the rear."`
-	Delete    bool    `json:"delete_record,omitempty" doc:"remove: delete its record too. Without it the device stays on record, offline and in no rack, without its cables."`
-	Cables    bool    `json:"cables,omitempty" doc:"move to another rack: also plan steps that disconnect the cables of the device before it and connect them again after it, a power cable to the PDU of the new rack."`
-	Name      string  `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name; the first one's with count."`
-	Count     int64   `json:"count,omitempty" minimum:"1" maximum:"500" doc:"install: how many devices, a step each: their names count on from the first and each goes over the one before it. 1 when left out."`
-	HeightU   int64   `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`
-	Is        string  `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" doc:"install: what it is; a server when left out."`
-	Status    string  `json:"device_status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"install: the status it gets when it is put in; active when left out."`
-	Model     string  `json:"model,omitempty" maxLength:"255" doc:"install: its model."`
-	Serial    string  `json:"serial,omitempty" maxLength:"255" doc:"install: its serial number."`
-	Port      string  `json:"port,omitempty" maxLength:"100" doc:"connect: the port of device. disconnect: the port the cable is in."`
-	ToDevice  string  `json:"to_device,omitempty" doc:"connect: the device at the other end, as device; left out for a cable whose other end is not on record."`
-	ToPort    string  `json:"to_port,omitempty" maxLength:"100" doc:"connect: its port."`
-	CableKind string  `json:"cable_kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"connect: copper when left out."`
-	Label     string  `json:"label,omitempty" maxLength:"100" doc:"connect: the cable's label."`
-	LengthM   float64 `json:"length_m,omitempty" minimum:"0" doc:"connect: how long the cable is, in metres."`
-}
-
-// puts are the devices that install steps put in, by their names in lower case, with the id of the
-// step once it is planned: 0 for one that is about to be.
-type puts map[string]int64
-
-// add keeps the devices an install step as the API takes it puts in.
-func (p puts) add(body map[string]any, id int64) {
-	if d, ok := body["device"].(map[string]any); ok {
-		p[strings.ToLower(strings.TrimSpace(d["name"].(string)))] = id
-	}
-}
-
-// bodies are the steps as the API takes them: one, or with count that many install steps. in is
-// what the install steps of the work order put in, which the ends of a cable may be at; an end at
-// one that is not planned yet has the name of it under step, for whoever plans it to fill in.
-func (s *StepFields) bodies(ctx context.Context, c *call, field string, in puts) ([]map[string]any, error) {
-	body, err := s.body(ctx, c, field, in)
-	if err != nil {
-		return nil, err
-	}
-	d, _ := body["device"].(map[string]any)
-	if d == nil || s.Count <= 1 {
-		return []map[string]any{body}, nil
-	}
-	if s.Serial != "" {
-		return nil, wrong(field+"serial", "A serial number is of one device: leave it out with count.")
-	}
-	out := make([]map[string]any, s.Count)
-	for i, name := range series.Names(strings.TrimSpace(s.Name), int(s.Count)) {
-		one := map[string]any{}
-		for k, v := range d {
-			one[k] = v
-		}
-		one["name"] = name
-		one["position_u"] = s.PositionU + int64(i)*max(1, d["height_u"].(int64))
-		out[i] = map[string]any{"kind": body["kind"], "text": body["text"], "device": one}
-	}
-	return out, nil
+	Kind      string `json:"kind" enum:"move,install,remove,connect,disconnect,note"`
+	Text      string `json:"text,omitempty" maxLength:"4000" doc:"note: what is to be done. Any other: words that go with it."`
+	Device    string `json:"device,omitempty" doc:"move, remove, connect, disconnect: the device, by name or id."`
+	Rack      string `json:"rack,omitempty" doc:"move, install: the rack it goes to, by name, ROOM/RACK or id."`
+	PositionU int64  `json:"position_u,omitempty" minimum:"1" maximum:"100" doc:"move, install: the lowest unit it takes there."`
+	Rear      bool   `json:"rear,omitempty" doc:"move, install: mounted from the rear."`
+	Delete    bool   `json:"delete_record,omitempty" doc:"remove: delete its record too. Without it the device stays on record, offline and in no rack, without its cables."`
+	Name      string `json:"name,omitempty" maxLength:"100" doc:"install: the new device's name."`
+	HeightU   int64  `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"install: how many units it takes; 1 when left out."`
+	Is        string `json:"device_kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,other" doc:"install: what it is; a server when left out."`
+	Model     string `json:"model,omitempty" maxLength:"255" doc:"install: its model."`
+	Serial    string `json:"serial,omitempty" maxLength:"255" doc:"install: its serial number."`
+	Port      string `json:"port,omitempty" maxLength:"100" doc:"connect: the port of device. disconnect: the port the cable is in."`
+	ToDevice  string `json:"to_device,omitempty" doc:"connect: the device at the other end, by name or id; left out for a cable whose other end is not on record."`
+	ToPort    string `json:"to_port,omitempty" maxLength:"100" doc:"connect: its port."`
+	CableKind string `json:"cable_kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"connect: left out, power when an end is in an outlet of a PDU or a UPS, and copper for others."`
 }
 
 // body is the step as the API takes it.
@@ -297,15 +253,13 @@ func (s *StepFields) body(ctx context.Context, c *call, field string, in puts) (
 		if err := need(s.Port, "port"); err != nil {
 			return nil, err
 		}
-		// end is a port of a device on record, or of one that an install step puts in.
-		end := func(name, device, port string) (map[string]any, error) {
-			if id, ok := in[strings.ToLower(strings.TrimSpace(device))]; ok {
-				if id == 0 {
-					return map[string]any{"step": strings.ToLower(strings.TrimSpace(device)), "port": port}, nil
-				}
-				return map[string]any{"step_id": id, "port": port}, nil
-			}
-			d, err := c.device(ctx, field+name, device)
+		cable := map[string]any{"a": map[string]any{"device_id": a, "port": s.Port}}
+		// Left out, the server takes it from the ends: a cable to a PDU is a power cable.
+		if s.CableKind != "" {
+			cable["kind"] = s.CableKind
+		}
+		if s.ToDevice != "" {
+			b, err := c.device(ctx, field+"to_device", s.ToDevice)
 			if err != nil {
 				return nil, err
 			}

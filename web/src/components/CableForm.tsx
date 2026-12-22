@@ -1,11 +1,12 @@
 // The form for one cable, opened from the list of cables, from a device's ports and from the
 // differences: two ports and what joins them. The other end may be left open, for a cable whose
 // far end nobody has followed yet.
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
+import { feeds, ownKind } from "../lib/cablekind";
 import { farSeen, wayOf, type CableStart } from "../lib/ports";
 import { namesFrom } from "../lib/rackfit";
 import { DevicePicker } from "./DevicePicker";
@@ -83,6 +84,13 @@ const shapeOf = (c: S["Cable"]): In => ({
   b: bare(c.b),
 });
 
+// useEndKinds is what kind of device each end of a cable is at, once it is read.
+export function useEndKinds(a: number | null, b: number | null): { a?: string; b?: string } {
+  const read = (id: number | null) => ({ queryKey: ["device", id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: id! } } })), enabled: !!id });
+  const at = { a: useQuery(read(a)), b: useQuery(read(b)) };
+  return { a: a ? at.a.data?.kind : undefined, b: b ? at.b.data?.kind : undefined };
+}
+
 // CableForm adds a cable or changes one. A new one starts with the ends in from, when the person came
 // from a port that LLDP sees something at; sees is what it sees (lib/ports.ts), said over the ends.
 export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Cable"]; from?: Ends; sees?: CableStart["sees"]; onClose: () => void }) {
@@ -93,6 +101,12 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
   const [f, setF] = useState<In>(start);
   const [names, setNames] = useState({ a: (cable?.a ?? from?.a)?.device_name ?? "", b: (cable?.b ?? from?.b)?.device_name ?? "" });
   const [deleting, setDeleting] = useState(false);
+  // Until a kind is picked by hand, a cable into an outlet is a power cable: left at copper, it fed
+  // nothing, and the server was missing from the power it draws.
+  const [picked, setPicked] = useState(!!cable || !!from?.kind);
+  const at = useEndKinds(f.a.device_id || null, f.b.device_id || null);
+  const own = picked ? undefined : ownKind([{ kind: at.a, port: f.a.port }, { kind: at.b, port: f.b.port }]);
+  const kind: CableKind = own ?? f.kind ?? "copper";
   // What is seen at the port picked last, offered for the other end while that is empty.
   const [sees, setSees] = useState(first);
   // another keeps the form open for the next cable of the bundle: between the same two devices, each
@@ -112,7 +126,9 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
     run: (version, f) => {
       // An empty other end is left out: the cable is recorded with one end.
       const b = f.b.device_id ? { ...f.b, port: f.b.port.trim() } : undefined;
-      const body = { ...f, a: { ...f.a, port: f.a.port.trim() }, b, label: f.label?.trim(), color: f.color?.trim() };
+      // Not picked, the kind is left to the server, which takes it from the ends too: a save as quick
+      // as the reading of the devices would send copper.
+      const body = { ...f, kind: picked || f.kind !== "copper" ? f.kind : undefined, a: { ...f.a, port: f.a.port.trim() }, b, label: f.label?.trim(), color: f.color?.trim() };
       return cable
         ? call(api.PUT("/cables/{id}", { params: { path: { id: cable.id } }, body, headers: ifMatch(version) }))
         : call(api.POST("/cables", { body }));
@@ -179,7 +195,7 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
             id={id}
             device={f[side].device_id}
             cable={cable?.id}
-            placeholder={side === "a" ? "eno1" : "Ethernet1/1"}
+            placeholder={own ? (feeds(at[side]) ? "1" : "PSU1") : side === "a" ? "eno1" : "Ethernet1/1"}
             value={f[side].port}
             onChange={(port) => setEnd(side, { port })}
             onPick={(p) => {
@@ -188,7 +204,7 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
               if (!far || f[other].device_id) return;
               setSees({ text: [far.device_name || far.system_name || far.chassis_id, far.port].filter(Boolean).join(" "), side: other, end: far.device_id ? { device_id: far.device_id, device_name: far.device_name, port: far.port } : undefined, ...wayOf(far) });
               // A cable over InfiniBand is one, unless a kind was picked by hand.
-              if (far.medium === "infiniband" && f.kind === start.kind) set("kind", "infiniband");
+              if (far.medium === "infiniband" && !picked) set("kind", "infiniband");
             }}
             invalid={!!fe(`${side}.port`)}
           />
@@ -245,7 +261,7 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
       </FormSection>
       <FormSection title={t("cables.section.cable")}>
         <Field label={t("cables.col.kind")}>
-          {(id) => <Combo id={id} value={f.kind} onChange={(v) => set("kind", v)} options={cableKinds.map((k) => ({ value: k, label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))} />}
+          {(id) => <Combo id={id} value={kind} onChange={(v) => (setPicked(true), set("kind", v))} options={cableKinds.map((k) => ({ value: k, label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))} />}
         </Field>
         <Field label={t("cables.col.status")}>
           {(id) => (

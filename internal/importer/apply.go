@@ -1362,7 +1362,7 @@ func (a *applier) deviceID(entity, key, field, name string) (int64, error) {
 
 func (a *applier) cables(d *Document) error {
 	return each(a, d.Cables, func(c Cable) (bool, error) { return a.settled("cable", c.key(), c.Ref, c) }, func(c Cable) error {
-		in := model.CableInput{Kind: orStr(c.Kind, "copper"), Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
+		in := model.CableInput{Kind: c.Kind, Status: orStr(c.Status, "connected"), LengthM: c.LengthM, Color: c.Color,
 			Label: c.Label, Description: c.Description}
 		key := c.key()
 		da, err := a.deviceID("cable", key, "a.device", c.A.Device)
