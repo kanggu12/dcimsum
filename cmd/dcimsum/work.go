@@ -549,7 +549,11 @@ func workStepAdd(l *look, args []string) error {
 	serial := l.String("serial", "", "install: the new device's serial number")
 	status := l.String("status", "active", "install: the new device's status")
 	del := l.Bool("delete", false, "remove: delete the device's record too")
+	count := l.Int("count", 1, "install: how many devices, their names counting on from the first")
+	cables := l.Bool("cables", false, "move: plan the steps for the cables of the device too")
 	cableKind := l.String("cable-kind", "", "connect: the kind of cable; left out, power when an end is in an outlet of a PDU or a UPS, and copper for others")
+	label := l.String("label", "", "connect: the label of the cable")
+	length := l.Float64("length", 0, "connect: how long the cable is, in metres")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
@@ -620,12 +624,32 @@ func workStepAdd(l *look, args []string) error {
 			return map[string]any{"name": name, "kind": *kind, "status": *status, "rack_id": r, "position_u": unit, "height_u": *height,
 				"face": face, "recorded_model": *model, "recorded_serial": *serial}
 		}
-		cable := map[string]any{"a": map[string]any{"device_id": a, "port": words[1]}}
+		if *count > 1 {
+			steps := make([]map[string]any, *count)
+			for i, name := range namesFrom(strings.TrimSpace(words[0]), *count) {
+				steps[i] = map[string]any{"kind": step, "text": *text, "device": device(name, u+int64(i*max(1, *height)))}
+			}
+			var got struct {
+				Items []workStep `json:"items"`
+			}
+			if _, err := c.do(http.MethodPost, "/work-orders/"+url.PathEscape(id)+"/steps/batch", map[string]any{"steps": steps}, &got); err != nil {
+				return err
+			}
+			first, last := got.Items[0], got.Items[len(got.Items)-1]
+			fmt.Fprintf(l.stdout, "Planned steps %d to %d: %s; ...; %s\n", first.Seq, last.Seq, visible(first.what()), visible(last.what()))
+			return nil
+		}
+		body["device"] = device(words[0], u)
+	case "connect":
+		cable := map[string]any{"label": *label}
 		if *cableKind != "" {
 			cable["kind"] = *cableKind
 		}
-		if len(words) == 4 {
-			b, err := findDevice(c, words[2])
+		if *length > 0 {
+			cable["length_m"] = *length
+		}
+		for i, side := range []string{"a", "b"}[:len(words)/2] {
+			end, err := c.endOf(id, words[2*i], words[2*i+1])
 			if err != nil {
 				return err
 			}

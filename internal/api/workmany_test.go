@@ -68,6 +68,22 @@ func TestWorkStepConnectsWhatAStepPutsIn(t *testing.T) {
 	}
 }
 
+// A cable planned without its kind is what its ends say, also where one is at a PDU that a step of the
+// same work order puts in: a power cable in its outlet, and none in the port it is on the network with.
+func TestWorkStepCableKindByItsEnds(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	id := a.do("POST", "/work-orders", map[string]any{"title": "Install pdu-c", "state": "planned"}).want(t, 201).body["id"]
+	put, _ := planned(t, a, id, map[string]any{"kind": "install", "device": map[string]any{"name": "pdu-c", "kind": "pdu", "rack_id": 2}})
+	for port, want := range map[string]string{"7": "power", "Outlet 8": "power", "mgmt": "copper"} {
+		r := a.do("POST", fmt.Sprintf("/work-orders/%v/steps", id), map[string]any{"kind": "connect",
+			"cable": map[string]any{"a": map[string]any{"device_id": 2, "port": "p" + port}, "b": map[string]any{"step_id": put, "port": port}}}).want(t, 201)
+		if k := r.body["cable"].(map[string]any)["kind"]; k != want {
+			t.Errorf("into port %s: %v, want %s", port, k, want)
+		}
+	}
+}
+
 // Several steps are planned in one write: all of them, in their order, or none, with the field at
 // fault named in its step.
 func TestWorkStepsPlannedTogether(t *testing.T) {

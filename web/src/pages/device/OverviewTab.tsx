@@ -18,6 +18,7 @@ import { duration, isData, rowsOf } from "../../lib/facts";
 import { useMatch } from "../../lib/match";
 import { kgText } from "../../lib/weight";
 import { hasWay, isPassive, lastTry, sourceNames, systemWay, ways, type Way } from "../../lib/ways";
+import { CheckFinding } from "../rack/Checked";
 import { webPage } from "./BmcControl";
 import { Knock } from "./Knock";
 import { PanelPairs } from "./NetworkTab";
@@ -157,6 +158,7 @@ export function OverviewTab() {
                 <ErrorNote error={facts.error} retry={() => facts.refetch()} />
               </div>
             )}
+            <CheckFinding device={d.id} />
             {/* Why the seen side is empty, and what to do about it. */}
             {emptyWhy(d) && (
               <div className="border-t border-line px-4 py-3 sm:px-5">

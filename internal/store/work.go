@@ -563,6 +563,7 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 			return "", "", &FieldError{Code: "required", Field: "cable", Detail: "the step needs the new cable"}
 		}
 		c := in.Cable
+		feeds := false
 		for i, e := range c.Ends() {
 			side := []string{"a", "b"}[i]
 			e.Port, e.DeviceName = strings.TrimSpace(e.Port), ""
@@ -572,7 +573,7 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 			// A patch panel with paired ports takes them in one form, F3 and R3, as a cable does
 			// (cables.go): a port it does not have is said when the step is planned, not when it is done.
 			var pairs int64
-			var name string
+			var name, kind string
 			if e.StepID != 0 {
 				put, err := installOf(ctx, tx, order, e.StepID)
 				if err != nil {
@@ -581,7 +582,7 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 				if put == nil {
 					return "", "", &FieldError{Code: "not_found", Field: "cable." + side + ".step_id", Detail: fmt.Sprintf("no step with id %d of this work order puts a device in", e.StepID)}
 				}
-				e.DeviceID, name = 0, put.device.Name
+				e.DeviceID, name, kind = 0, put.device.Name, put.device.Kind
 				if put.made != nil {
 					// Done already: the end is at the device it made, as at any other.
 					e.DeviceID, e.StepID = *put.made, 0
@@ -598,10 +599,11 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 				if pairs, err = pairsOf(ctx, tx, e.DeviceID); err != nil {
 					return "", "", err
 				}
-				if err := tx.QueryRowContext(ctx, "SELECT name FROM devices WHERE id = ?", e.DeviceID).Scan(&name); err != nil {
+				if err := tx.QueryRowContext(ctx, "SELECT name, kind FROM devices WHERE id = ?", e.DeviceID).Scan(&name, &kind); err != nil {
 					return "", "", err
 				}
 			}
+			feeds = feeds || inOutlet(kind, e.Port)
 			if pairs > 0 {
 				if e.Port, err = cleanPanelPort(e.Port, pairs); err != nil {
 					return "", "", &FieldError{Code: "invalid", Field: "cable." + side + ".port", Detail: err.Error()}
@@ -618,8 +620,11 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		if c.B != nil && c.A.DeviceID == c.B.DeviceID && c.A.StepID == c.B.StepID && portKey("", c.A.Port) == portKey("", c.B.Port) {
 			return "", "", &FieldError{Code: "invalid", Field: "cable.b.port", Detail: "both ends are the same port"}
 		}
-		if err := kindOfCable(ctx, tx, c); err != nil {
-			return "", "", err
+		// Not said, it is what its ends say, as for a cable that is recorded at once (kindOfCable).
+		if c.Kind == "" {
+			if c.Kind = "copper"; feeds {
+				c.Kind = "power"
+			}
 		}
 		body = c
 	case "disconnect":
@@ -791,7 +796,7 @@ func fillStep(ctx context.Context, q querier, st *model.WorkStep) error {
 			st.Subject = d.Name
 			st.From = d.place()
 			if leaves(st, d) {
-				if st.Plugged, err = pluggedIn(ctx, q, st.WorkOrderID, d.ID); err != nil {
+				if st.Plugged, err = plugsOf(ctx, q, st.WorkOrderID, d.ID); err != nil {
 					return err
 				}
 				st.Cables = int64(len(st.Plugged))

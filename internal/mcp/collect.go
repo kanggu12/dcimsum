@@ -407,8 +407,11 @@ type Wait struct {
 
 // job is a piece of work that runs on its own.
 type job struct {
-	ID         int64  `json:"id"`
-	Kind       string `json:"kind"`
+	ID   int64  `json:"id"`
+	Kind string `json:"kind"`
+	// Order and Device are what a power order was, and of which device when it was for one alone.
+	Order      string `json:"order,omitempty"`
+	Device     string `json:"device,omitempty"`
 	State      string `json:"state"`
 	Total      int64  `json:"total"`
 	Done       int64  `json:"done"`
@@ -418,6 +421,25 @@ type job struct {
 	CreatedAt  string `json:"created_at"`
 	FinishedAt string `json:"finished_at"`
 	Summary    any    `json:"summary"`
+}
+
+// UnmarshalJSON reads a job of the API. Of its params only the order is kept: the ids of a job for
+// thousands of devices would be the whole answer.
+func (j *job) UnmarshalJSON(b []byte) error {
+	type plain job
+	if err := json.Unmarshal(b, (*plain)(j)); err != nil {
+		return err
+	}
+	var p struct {
+		Params struct {
+			Action string `json:"action"`
+		} `json:"params"`
+	}
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	j.Order = p.Params.Action
+	return nil
 }
 
 // running tells whether a job is still to end.

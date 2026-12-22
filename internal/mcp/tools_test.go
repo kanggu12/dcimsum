@@ -271,6 +271,7 @@ func TestTools(t *testing.T) {
 	do("update_settings", obj{"values": obj{"power.role": "operator"}}, `"power.role":"operator"`)
 	do("get_power", obj{"device": "cn001"}, `"power":"on"`, `"signed_in":{"people":`)
 	do("set_power", obj{"devices": []string{"cn001"}, "action": "force_off"}, `"action":"force_off"`, `"power_after":"off"`)
+	do("get_job", nil, `"order":"force_off","device":"cn001"`)
 	do("get_power", obj{"device": "cn001"}, `"power":"off"`, `"last_orders"`)
 	do("set_power", obj{"rack": "A01", "action": "on"}, `"cn001"`)
 	do("set_boot_device", obj{"devices": []string{"cn001"}, "boot_device": "network"}, `"network"`)

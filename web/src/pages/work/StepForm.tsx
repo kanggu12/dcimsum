@@ -8,16 +8,16 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
-import { useEndKinds } from "../../components/CableForm";
-import { DeviceForm } from "../../components/DeviceForm";
-import { DevicePicker } from "../../components/DevicePicker";
+import { WireKind, cableKinds, type CableKind } from "../../components/CableForm";
+import { DeviceForm, inputOf } from "../../components/DeviceForm";
+import { DevicePicker, type Extra } from "../../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
 import { useToast } from "../../components/Layer";
 import { PortField } from "../../components/PortField";
 import { useT } from "../../i18n";
 import { ownKind } from "../../lib/cablekind";
-import { blockers, roomFor, type Face } from "../../lib/rackfit";
+import { blockers, namesFrom, roomFor, type Face } from "../../lib/rackfit";
 import { plannedAt, stepKinds, type Order, type Step } from "../../lib/work";
 import { ManySheet, PlaceDrawing, Sides, useRackDevices } from "../rack/Place";
 
@@ -99,10 +99,12 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   const [f, setF] = useState(start);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
-  // The kind of the cable to connect follows its ends until one is picked, as on the cable form.
-  const [kindPicked, setKindPicked] = useState(!!step?.cable);
-  const at = useEndKinds(f.kind === "connect" ? f.device : null, f.kind === "connect" ? f.other : null);
-  // A cable to disconnect being changed: its first end is where the form starts from.
+  // Several devices put in at once, each a step.
+  const [many, setMany] = useState(false);
+  // A move to another rack plans the steps for the cables of its device too, unless told not to.
+  const [withCables, setWithCables] = useState(true);
+  // A cable to disconnect being changed: its first end is where the form starts from. It is no change
+  // of the person's: left as it opened, the sheet closes without asking.
   const was = useQuery({
     queryKey: ["cables", step?.cable_id],
     queryFn: () => call(api.GET("/cables/{id}", { params: { path: { id: step!.cable_id! } } })),
@@ -133,12 +135,11 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
     () => (order.steps ?? []).filter((s) => s.kind === "install" && !s.done_at && s.id !== step?.id && s.device).map((s) => ({ id: -s.id, name: s.device!.name, hint: t("work.step.coming", { n: s.seq }) })),
     [order.steps, step?.id, t],
   );
-  // A cable to a PDU, or to a UPS with outlets, is a power cable until somebody says otherwise.
+  // A cable into an outlet is a power cable until somebody says otherwise, as on the cable form.
   const kindOf = (id: number | null) => (id && id < 0 ? order.steps?.find((s) => s.id === -id)?.device?.kind : undefined);
   const endKind = (id: number | null) => ({ queryKey: ["device", id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: id! } } })), enabled: f.kind === "connect" && !!id && id > 0 });
   const ends = [useQuery(endKind(f.device)).data?.kind ?? kindOf(f.device), useQuery(endKind(f.other)).data?.kind ?? kindOf(f.other)];
-  const feeds = ends.some((k) => k === "pdu" || k === "ups");
-  const cableKind = f.cableKind ?? (feeds ? "power" : "copper");
+  const cableKind = f.cableKind ?? ownKind([{ kind: ends[0], port: f.port }, { kind: ends[1], port: f.otherPort }]) ?? "copper";
 
   const refresh = () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
   // another keeps the sheet open for the next step of the kind.
@@ -176,13 +177,16 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
       if (f.kind === "remove") body.delete_record = f.del;
       if (f.kind === "connect")
         body.cable = {
-          // Not picked, the server takes it from the ends: a cable to a PDU is a power cable.
-          kind: kindPicked ? (f.cableKind as S["CableInput"]["kind"]) : undefined,
-          a: { device_id: f.device ?? 0, port: f.port.trim() },
-          ...(f.other ? { b: { device_id: f.other, port: f.otherPort.trim() } } : {}),
-        } as S["CableInput"];
-      if (f.kind === "disconnect") body.cable_id = cable;
-      return send(version, body);
+          ...f.rest,
+          kind: f.cableKind ?? cableKind,
+          label: f.label.trim(),
+          length_m: f.length.trim() ? Number(f.length) : null,
+          a: endOf(f.device ?? 0, f.port),
+          ...(f.other ? { b: endOf(f.other, f.otherPort) } : {}),
+        } as StepCable;
+      if (f.kind === "disconnect") body.cable_id = cableOf(f);
+      // Asked whether or not its cables have been read: the server knows which it has.
+      return send(version, body, f.kind === "move" && withCables);
     },
     done: (s) => void done(s),
     words: (field) => (field === "cable.length_m" ? t("cables.error.length") : undefined),
@@ -455,7 +459,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
           )}
           {(f.kind === "connect" || f.kind === "disconnect") && (
             <Field label={t(f.kind === "connect" ? "work.step.field.port" : "work.step.field.cable_port")} className="col-span-2" error={fe("cable.a.port") ?? fe("cable_id") ?? (f.kind === "disconnect" && f.port.trim() && ports.data && !cable ? t("work.step.no_cable") : undefined)}>
-              {(id) => <PortField id={id} device={Math.max(0, f.device ?? 0)} value={f.port} placeholder={f.kind === "connect" ? (feeds ? "PSU1" : "eno1") : undefined} onChange={(p) => set({ port: p })} invalid={!!(fe("cable.a.port") ?? fe("cable_id"))} />}
+              {(id) => <PortField id={id} device={Math.max(0, f.device ?? 0)} value={f.port} placeholder={f.kind === "connect" ? (cableKind === "power" ? "PSU1" : "eno1") : undefined} onChange={(p) => set({ port: p })} invalid={!!(fe("cable.a.port") ?? fe("cable_id"))} />}
             </Field>
           )}
           {f.kind === "connect" && (
@@ -469,7 +473,18 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
                 </Field>
               )}
               <Field label={t("work.step.field.cable_kind")}>
-                {(id) => <Combo id={id} value={(!kindPicked && ownKind([{ kind: at.a, port: f.port }, { kind: at.b, port: f.otherPort }])) || f.cableKind} onChange={(v) => (setKindPicked(true), set({ cableKind: v }))} options={cableKinds.map((k) => ({ value: k as string, label: t(`cables.kind.${k}`) }))} />}
+                {(id) => <Combo<CableKind> id={id} value={cableKind} onChange={(v) => set({ cableKind: v })} options={cableKinds.map((k) => ({ value: k, label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))} />}
+              </Field>
+              <Field label={t("cables.col.label")} optional error={fe("cable.label")}>
+                {(id) => <input id={id} className="field mono" maxLength={100} spellCheck={false} value={f.label} onChange={(e) => set({ label: e.target.value })} aria-invalid={!!fe("cable.label")} />}
+              </Field>
+              <Field label={t("cables.col.length")} optional error={lengthOk ? fe("cable.length_m") : t("cables.error.length")}>
+                {(id) => (
+                  <div className="with-unit">
+                    <input id={id} className="field" type="number" min={0} step="any" value={f.length} onChange={(e) => set({ length: e.target.value })} aria-invalid={!lengthOk || !!fe("cable.length_m")} />
+                    <span className="unit">m</span>
+                  </div>
+                )}
               </Field>
             </>
           )}

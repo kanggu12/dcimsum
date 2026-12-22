@@ -16588,7 +16588,7 @@
             "type": "string"
           },
           "kind": {
-            "default": "copper",
+            "description": "Left out, power when an end is in an outlet of a PDU or a UPS, and copper for others.",
             "enum": [
               "copper",
               "fiber",

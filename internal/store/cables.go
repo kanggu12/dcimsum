@@ -358,27 +358,27 @@ func kindOfCable(ctx context.Context, q querier, in *model.CableInput) error {
 	if in.Kind != "" {
 		return nil
 	}
-	in.Kind = "copper"
 	ends := []model.CableEnd{in.A}
 	if in.B != nil {
 		ends = append(ends, *in.B)
 	}
+	in.Kind = "copper"
 	for _, e := range ends {
-		if networkPort.MatchString(e.Port) {
-			continue
-		}
 		var kind string
-		if err := q.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", e.DeviceID).Scan(&kind); errors.Is(err, sql.ErrNoRows) {
-			// Said for the end it is, where the ends are written.
-			continue
-		} else if err != nil {
+		// One that is not there is said for the end it is, where the ends are written.
+		if err := q.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", e.DeviceID).Scan(&kind); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if slices.Contains(pduKinds, kind) {
+		if inOutlet(kind, e.Port) {
 			in.Kind = "power"
 		}
 	}
 	return nil
+}
+
+// inOutlet is whether a port of a device of a kind is an outlet: the cable in it is a power cable.
+func inOutlet(kind, port string) bool {
+	return slices.Contains(pduKinds, kind) && !networkPort.MatchString(port)
 }
 
 // CreateCable adds a cable between two ports.

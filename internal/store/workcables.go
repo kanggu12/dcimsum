@@ -43,9 +43,9 @@ func leaves(st *model.WorkStep, d *stepDevice) bool {
 	return st.Kind == "move" && st.DoneAt == nil && d != nil && d.RackID != nil && st.RackID != nil && *d.RackID != *st.RackID
 }
 
-// pluggedIn are the cables of a device as a step that moves it says them, by its ports, with the
+// plugsOf are the cables of a device as a step that moves it says them, by its ports, with the
 // steps of the work order that disconnect them.
-func pluggedIn(ctx context.Context, q querier, order, device int64) ([]model.StepPlug, error) {
+func plugsOf(ctx context.Context, q querier, order, device int64) ([]model.StepPlug, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.id, c.kind, e.port, coalesce(d.name, ''), coalesce(o.port, ''),
 		(SELECT min(s.id) FROM work_steps s WHERE s.work_order_id = ? AND s.kind = 'disconnect' AND s.done_at IS NULL AND s.cable_id = c.id)
 		FROM cable_ends e JOIN cables c ON c.id = e.cable_id
