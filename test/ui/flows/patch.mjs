@@ -119,6 +119,24 @@ export default async function (t) {
     await t.check("patch: a page of each label's size", (await paper.locator("style").textContent()).includes("size: 62mm 29mm"));
     // The size is this browser's, kept for the next time the page is opened in it.
     await page.goto(page.url().replace(/\?.*$/, "?tab=device"));
+    // One that was chosen and is gone since is taken out and said; the labels of the others are drawn.
+    const gone = await api.post("/devices", device("gone01", {}));
+    await api.del(`/devices/${gone.id}`, 1);
+    await page.goto(`${t.base}/labels?tab=device&device=${srv.id},${gone.id}`);
+    await t.check("patch: what is gone is left out of the labels, and said", await waitFor(async () => (await page.locator("[data-label]").count()) === 1 && (await page.getByText("1 selected item no longer exists and was taken out of the selection.").isVisible()) && !page.url().includes(String(gone.id))), `${page.url()} ${(await page.locator("main").innerText()).slice(-200)}`);
+    // More than one request takes: said to be "not valid", with no word of a limit.
+    const doc = { format: "dcimsum", version: 1, devices: Array.from({ length: 520 }, (_, i) => ({ name: `many-${String(i + 1).padStart(3, "0")}` })) };
+    await api.post("/import", doc);
+    const all = (await api.get("/devices?q=many-&limit=1000")).items.map((d) => d.id);
+    await page.goto(`${t.base}/labels?tab=device&device=${all.join(",")}`);
+    await t.check("patch: 520 devices have their 520 labels", await waitFor(async () => (await page.locator("[data-label]").count()) === 520, 20000), `${all.length} chosen, ${await page.locator("[data-label]").count()} drawn`);
+    // The word typed into the filter goes when the menu asks for the page again.
+    await page.goto(`${t.base}/labels?tab=device`);
+    await page.locator("main input.field").first().fill("srv");
+    await page.waitForURL(/q=srv/);
+    await page.getByRole("button", { name: "Manage", exact: true }).click();
+    await page.getByRole("dialog", { name: "Manage" }).getByRole("button", { name: "Labels", exact: true }).click();
+    await t.check("patch: the menu's own link empties the filter with the list", await waitFor(async () => !page.url().includes("q=") && (await page.locator("main input.field").first().inputValue()) === ""), page.url());
     await t.check("patch: the size is remembered", await waitFor(async () => (await page.getByLabel("Label size").innerText()).includes("62 x 29 mm")), await page.getByLabel("Label size").innerText().catch(() => ""));
   });
 }

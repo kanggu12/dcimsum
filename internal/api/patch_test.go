@@ -116,6 +116,16 @@ func TestTraceAndLabels(t *testing.T) {
 	if got := string(r.raw); !strings.Contains(got, "<path") || !strings.Contains(got, "상대") {
 		t.Errorf("with codes, in Korean: %s", got)
 	}
+	// One that is gone is an error, or is left out and named when that is asked for: a choice kept in an
+	// address outlives a device, and no label of the others was drawn.
+	q.Set("device", fmt.Sprintf("%v,9999", ids["cn01"]))
+	v.do("GET", "/labels?"+q.Encode(), nil).want(t, 404, "not_found")
+	q.Set("skip_missing", "true")
+	q.Set("cable", fmt.Sprintf("%v,9998", cables[0]))
+	r = v.do("GET", "/labels?"+q.Encode(), nil).want(t, 200)
+	if got := string(r.raw); len(r.body["items"].([]any)) != 4 || !strings.Contains(got, `"missing":[{"entity":"cable","id":9998},{"entity":"device","id":9999}]`) {
+		t.Errorf("without those that are gone: %.200s ... %s", got, got[max(0, len(got)-120):])
+	}
 	// Sizes outside what can be printed are refused.
 	q.Set("width_mm", "5")
 	v.do("GET", "/labels?"+q.Encode(), nil).want(t, 422)

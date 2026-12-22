@@ -7456,6 +7456,28 @@
         ],
         "type": "object"
       },
+      "LabelMissing": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "enum": [
+              "cable",
+              "rack",
+              "device"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entity",
+          "id"
+        ],
+        "type": "object"
+      },
       "LabelSheet": {
         "additionalProperties": false,
         "properties": {
@@ -7464,6 +7486,16 @@
               "$ref": "#/components/schemas/Label"
             },
             "type": "array"
+          },
+          "missing": {
+            "description": "With skip_missing, what was asked for and is not there any more.",
+            "items": {
+              "$ref": "#/components/schemas/LabelMissing"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -27802,6 +27834,16 @@
                 "ko"
               ],
               "type": "string"
+            }
+          },
+          {
+            "description": "Leave out what was asked for and is gone, and name it in missing; without it one that is gone is an error and no label is drawn.",
+            "explode": false,
+            "in": "query",
+            "name": "skip_missing",
+            "schema": {
+              "description": "Leave out what was asked for and is gone, and name it in missing; without it one that is gone is an error and no label is drawn.",
+              "type": "boolean"
             }
           }
         ],

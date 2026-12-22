@@ -45,6 +45,10 @@ function setupOf(): Setup {
   return plain;
 }
 
+// How many things one request draws: the server takes 500 of a kind and 1000 labels at a time, and a
+// cable has two. More than that is asked for in parts.
+const PART = 400;
+
 const fits = (v: number) => Number.isFinite(v) && v >= 10 && v <= 300;
 
 // The SVG of a label as an image's address: drawn as a picture, the label's words are never read
@@ -78,6 +82,7 @@ export default function Labels() {
   };
   const choose = (e: Entity, list: number[]) => {
     const one = [...new Set(list)];
+    setGone(0);
     setIds((was) => ({ ...was, [e]: one }));
     update({ [e]: one.join(",") || null });
   };
@@ -90,23 +95,45 @@ export default function Labels() {
       return next;
     });
   const sized = fits(setup.w) && fits(setup.h);
-  const query = {
-    cable: ids.cable.length ? ids.cable : undefined,
-    rack: ids.rack.length ? ids.rack : undefined,
-    device: ids.device.length ? ids.device : undefined,
+  const look = {
     width_mm: setup.w,
     height_mm: setup.h,
     qr: setup.qr || undefined,
     // The codes lead to the pages where this one is opened.
     base: setup.qr ? window.location.origin + at("") : undefined,
     lang: locale,
+    // What was chosen and is gone since is left out and named, not the reason for no label at all.
+    skip_missing: true,
   };
   const sheet = useQuery({
-    queryKey: ["labels", query],
-    queryFn: () => call(api.GET("/labels", { params: { query } })),
+    queryKey: ["labels", ids, look],
+    queryFn: async () => {
+      const out = { items: [] as S["Label"][], missing: [] as S["LabelMissing"][] };
+      for (const e of entities) {
+        for (let i = 0; i < ids[e].length; i += PART) {
+          const part = await call(api.GET("/labels", { params: { query: { [e]: ids[e].slice(i, i + PART), ...look } } }));
+          out.items.push(...part.items);
+          out.missing.push(...(part.missing ?? []));
+        }
+      }
+      return out;
+    },
     enabled: count > 0 && sized,
     placeholderData: keepPreviousData,
   });
+  // Something gone is in no list, where it could be unticked: it is taken out of the choice, and how
+  // many were is said until something else is chosen.
+  const [gone, setGone] = useState(0);
+  const missing = sheet.isPlaceholderData ? undefined : sheet.data?.missing;
+  useEffect(() => {
+    if (!missing?.length) return;
+    const left = (e: Entity) => ids[e].filter((id) => !missing.some((m) => m.entity === e && m.id === id));
+    const next = { cable: left("cable"), rack: left("rack"), device: left("device") };
+    setIds(next);
+    update(Object.fromEntries(entities.map((e) => [e, next[e].join(",") || null])));
+    setGone(missing.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [missing]);
   const drawn = count > 0 && sized ? (sheet.data?.items ?? []) : [];
   const arrive = useArrive(!!sheet.data);
 
@@ -152,7 +179,7 @@ export default function Labels() {
         actions={
           <>
             {count > 0 && (
-              <button className="btn" onClick={() => (setIds({ cable: [], rack: [], device: [] }), update({ cable: null, rack: null, device: null }))}>
+              <button className="btn" onClick={() => (setGone(0), setIds({ cable: [], rack: [], device: [] }), update({ cable: null, rack: null, device: null }))}>
                 <X size={14} /> {t("labels.clear")}
               </button>
             )}
@@ -221,6 +248,11 @@ export default function Labels() {
           <Chooser key={tab} tab={tab} onTab={(e) => update({ tab: e, q: null })} ids={ids} onChoose={choose} q={params.get("q") ?? ""} onQ={(q) => update({ q })} />
         </section>
         <section className="panel min-w-0 p-5" aria-label={t("labels.preview")}>
+          {gone > 0 && (
+            <p className="mb-4 text-ink-2" role="status">
+              {t("labels.gone", { n: gone })}
+            </p>
+          )}
           {count === 0 ? (
             <Empty title={t("labels.empty")} />
           ) : sheet.error && !sheet.data ? (
@@ -255,6 +287,11 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
   const { t } = useT();
   const [text, setText] = useState(q);
   const typed = useDebounced(text.trim(), 250);
+  // The page opened again by the menu starts from the whole list: the field kept the old word over it.
+  useEffect(() => {
+    if (q !== typed) setText(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q]);
   useEffect(() => {
     if (typed !== q) onQ(typed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -312,7 +349,11 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
                   />
                 </th>
                 <th>{t(tab === "cable" ? "cables.col.label" : "devices.col.name")}</th>
-                <th>{tab === "cable" ? t("cables.col.a") : tab === "rack" ? t("racks.col.room") : t("devices.col.place")}</th>
+                <th>
+                  {tab === "cable" ? t("cables.col.a") : tab === "rack" ? t("racks.col.room") : t("devices.col.place")}
+                  {/* On a phone the other end stands under it in the same column. */}
+                  {tab === "cable" && <span className="sm:hidden">, {t("cables.col.b")}</span>}
+                </th>
                 {tab === "cable" && <th className="hidden sm:table-cell">{t("cables.col.b")}</th>}
               </tr>
             </thead>

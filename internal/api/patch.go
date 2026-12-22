@@ -31,12 +31,21 @@ type LabelsInput struct {
 	// out.
 	Base string `query:"base" maxLength:"500" doc:"The address dcimsum is opened at, as https://dcim.example.com, for the QR codes; the server's public address when left out."`
 	Lang string `query:"lang" enum:"en,ko" default:"en" doc:"The language of the labels' few words of their own."`
+	// A choice is kept in an address and lives longer than what was chosen.
+	SkipMissing bool `query:"skip_missing" doc:"Leave out what was asked for and is gone, and name it in missing; without it one that is gone is an error and no label is drawn."`
 }
 
 // LabelSheet is the labels asked for, in the order asked for: each cable's two ends, then the
 // racks, then the devices.
 type LabelSheet struct {
-	Items []model.Label `json:"items" nullable:"false"`
+	Items   []model.Label  `json:"items" nullable:"false"`
+	Missing []LabelMissing `json:"missing,omitempty" doc:"With skip_missing, what was asked for and is not there any more."`
+}
+
+// LabelMissing is something a label was asked for that is gone.
+type LabelMissing struct {
+	Entity string `json:"entity" enum:"cable,rack,device"`
+	ID     int64  `json:"id"`
 }
 
 // labelWords are the few words of a label that are no names.
@@ -102,12 +111,12 @@ func (s *Server) registerPatch(api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		return &One[LabelSheet]{Body: &LabelSheet{Items: out}}, nil
+		return &One[LabelSheet]{Body: out}, nil
 	})
 }
 
 // drawLabels draws the labels asked for, the codes leading to pages under base when it is set.
-func (s *Server) drawLabels(ctx context.Context, in *LabelsInput, base string) ([]model.Label, error) {
+func (s *Server) drawLabels(ctx context.Context, in *LabelsInput, base string) (*LabelSheet, error) {
 	q := s.store.Read()
 	words := labelWords[in.Lang]
 	if words == nil {
@@ -120,13 +129,21 @@ func (s *Server) drawLabels(ctx context.Context, in *LabelsInput, base string) (
 		}
 		return base + path
 	}
-	out := []model.Label{}
+	out := &LabelSheet{Items: []model.Label{}}
+	// gone notes what is not there any more, when the caller goes on without it.
+	gone := func(entity string, id int64, err error) bool {
+		if !in.SkipMissing || !errors.Is(err, store.ErrNotFound) {
+			return false
+		}
+		out.Missing = append(out.Missing, LabelMissing{Entity: entity, ID: id})
+		return true
+	}
 	add := func(entity string, id int64, side string, l labels.Label) error {
 		svg, err := labels.SVG(l, size)
 		if err != nil {
 			return err
 		}
-		out = append(out, model.Label{Entity: entity, ID: id, Side: side, Name: l.Title, SVG: svg})
+		out.Items = append(out.Items, model.Label{Entity: entity, ID: id, Side: side, Name: l.Title, SVG: svg})
 		return nil
 	}
 	// Where a device stands: its rack and unit, read once a device; nothing for one in no rack.
@@ -151,6 +168,9 @@ func (s *Server) drawLabels(ctx context.Context, in *LabelsInput, base string) (
 	}
 	for _, id := range in.Cable {
 		c, err := s.store.GetCable(ctx, q, id)
+		if gone("cable", id, err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -190,6 +210,9 @@ func (s *Server) drawLabels(ctx context.Context, in *LabelsInput, base string) (
 	}
 	for _, id := range in.Rack {
 		r, err := s.store.GetRack(ctx, q, id)
+		if gone("rack", id, err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -204,6 +227,9 @@ func (s *Server) drawLabels(ctx context.Context, in *LabelsInput, base string) (
 	}
 	for _, id := range in.Device {
 		d, err := s.store.GetDevice(ctx, q, id)
+		if gone("device", id, err) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
