@@ -23,8 +23,9 @@ export function useCatalog() {
 }
 
 // The groups each tab of a device shows, in the order they are read: what the machine is, then
-// what a PDU gives, then its parts from the processor out. What runs on it, network and BMC have tabs of their own.
-export const hardwareGroups = ["system", "power", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
+// what a PDU or a UPS gives and what a cooling unit does, then its parts from the processor out.
+// What runs on it, network and BMC have tabs of their own.
+export const hardwareGroups = ["system", "power", "cooling", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
 
 // Words that are written in capitals or a set way, for keys that have no words of their own.
 const spelled: Record<string, string> = {
@@ -166,10 +167,18 @@ export function withUnit(locale: Locale, n: number, unit: string | undefined): s
 const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 export const isTime = (v: unknown): v is string => typeof v === "string" && isoTime.test(v);
 
-// valueText writes a fact's value. Tables are drawn by the page, not written here.
-export function valueText(v: unknown, type: string, unit: string | undefined, locale: Locale, t: Translate): string {
+// boolWords are the words of a yes or no fact that says a state with words of its own, by its key:
+// [the word for yes, for no]. A cooling unit's leak is said as the plan says it.
+const boolWords: Record<string, [string, string]> = { "cooling.leak": ["unit.leak", "unit.dry"] };
+
+// valueText writes a fact's value. Tables are drawn by the page, not written here. key is the
+// fact's, for the yes or no facts with words of their own.
+export function valueText(v: unknown, type: string, unit: string | undefined, locale: Locale, t: Translate, key?: string): string {
   if (v === null || v === undefined || v === "") return "";
-  if (type === "bool" || typeof v === "boolean") return v ? t("yes") : t("no");
+  if (type === "bool" || typeof v === "boolean") {
+    const words = key ? boolWords[key] : undefined;
+    return t(words ? words[v ? 0 : 1] : v ? "yes" : "no");
+  }
   if (typeof v === "number") return withUnit(locale, v, unit);
   if (Array.isArray(v)) return v.map((x) => (typeof x === "object" && x !== null ? JSON.stringify(x) : String(x))).join(", ");
   if (typeof v === "object") return JSON.stringify(v);

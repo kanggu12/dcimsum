@@ -83,7 +83,7 @@ export function Missing({ reason }: { reason: string }) {
 export function FactValue({ fact, value }: { fact: CatalogFact; value: unknown }) {
   const ctx = useT();
   const { t, locale } = ctx;
-  const text = isTime(value) ? formatTime(ctx, value, "long") : valueText(value, fact.type, fact.unit, locale, t);
+  const text = isTime(value) ? formatTime(ctx, value, "long") : valueText(value, fact.type, fact.unit, locale, t, fact.key);
   if (!text) return <span className="text-ink-3">-</span>;
   return (
     <Toned tone={toneOf(fact.key, value)}>
@@ -126,7 +126,7 @@ export function FactSections({
   );
   const paired = new Set(pairs.values());
   const byKey = new Map(catalog.map((c) => [c.key, c]));
-  const text = (c: CatalogFact, v: unknown) => valueText(v, c.type, c.unit, ctx.locale, t);
+  const text = (c: CatalogFact, v: unknown) => valueText(v, c.type, c.unit, ctx.locale, t, c.key);
   const sections: ReactNode[] = [];
   for (const g of groups) {
     // What does not apply to the cards a machine has is left out: the line would say nothing.

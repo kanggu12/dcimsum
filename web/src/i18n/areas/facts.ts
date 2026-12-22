@@ -13,6 +13,7 @@ export default {
     "factgroup.software": "Software",
     "factgroup.bmc": "BMC",
     "factgroup.power": "Power",
+    "factgroup.cooling": "Cooling",
 
     "missing.needs_root": "Requires root",
     "missing.not_installed": "Tool not installed",
@@ -396,6 +397,7 @@ export default {
     "factgroup.software": "소프트웨어",
     "factgroup.bmc": "BMC",
     "factgroup.power": "전원",
+    "factgroup.cooling": "냉방",
 
     "missing.needs_root": "root 권한 필요",
     "missing.not_installed": "수집 도구 없음",

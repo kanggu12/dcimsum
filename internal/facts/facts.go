@@ -35,7 +35,7 @@ type Fact struct {
 	Source string `json:"source" enum:"ssh,bmc,snmp"`
 	SNMP   bool   `json:"snmp,omitempty" doc:"The fact is read over SNMP as well."`
 	// Group is the part of a device page the fact belongs on.
-	Group string `json:"group" enum:"system,cpu,memory,storage,network,gpu,infiniband,software,bmc,power"`
+	Group string `json:"group" enum:"system,cpu,memory,storage,network,gpu,infiniband,software,bmc,power,cooling"`
 	// Root says that the fact needs root (sudo) to read on most systems.
 	Root bool `json:"root,omitempty"`
 	// Columns are the fields of each row of a Table, in the order a page shows them.

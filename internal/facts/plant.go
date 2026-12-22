@@ -28,16 +28,16 @@ func init() {
 
 		// A cooling unit: whether it runs (on, idle or standby), the air it gives and takes back, the
 		// air in front of the racks, its fans and how much heat it takes away, in watts.
-		Fact{Key: "cooling.mode", Type: String, Source: "snmp", Group: "power"},
-		Fact{Key: "cooling.supply_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "power", Volatile: true},
-		Fact{Key: "cooling.return_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "power", Volatile: true},
-		Fact{Key: "cooling.inlet_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "power", Volatile: true},
-		Fact{Key: "cooling.fan_pct", Type: Number, Unit: "percent", Source: "snmp", Group: "power", Volatile: true},
-		Fact{Key: "cooling.output_watts", Type: Number, Unit: "watts", Source: "snmp", Group: "power", Volatile: true},
+		Fact{Key: "cooling.mode", Type: String, Source: "snmp", Group: "cooling"},
+		Fact{Key: "cooling.supply_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "cooling", Volatile: true},
+		Fact{Key: "cooling.return_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "cooling", Volatile: true},
+		Fact{Key: "cooling.inlet_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "cooling", Volatile: true},
+		Fact{Key: "cooling.fan_pct", Type: Number, Unit: "percent", Source: "snmp", Group: "cooling", Volatile: true},
+		Fact{Key: "cooling.output_watts", Type: Number, Unit: "watts", Source: "snmp", Group: "cooling", Volatile: true},
 		// The unit's own leak sensor, under it.
-		Fact{Key: "cooling.leak", Type: Bool, Source: "snmp", Group: "power"},
+		Fact{Key: "cooling.leak", Type: Bool, Source: "snmp", Group: "cooling"},
 		// The alarms the unit has now, by their description, with the unit's number for each.
-		Fact{Key: "cooling.alarms", Type: Table, Source: "snmp", Group: "power", Identity: "alarm", Columns: []Column{
+		Fact{Key: "cooling.alarms", Type: Table, Source: "snmp", Group: "cooling", Identity: "alarm", Columns: []Column{
 			{Key: "alarm", Type: String},
 			{Key: "code", Type: Integer},
 		}},

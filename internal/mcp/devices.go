@@ -102,7 +102,7 @@ func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error
 
 type getDeviceInput struct {
 	Device string   `json:"device" doc:"The device, by name or id."`
-	Facts  []string `json:"facts,omitempty" doc:"What collection saw: kinds of facts (system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power), keys such as storage.filesystems, or all."`
+	Facts  []string `json:"facts,omitempty" doc:"What collection saw: kinds of facts (system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power, cooling), keys such as storage.filesystems, or all."`
 }
 
 // fact is one thing collection saw.
@@ -206,7 +206,7 @@ func getDevice(ctx context.Context, c *call, in *getDeviceInput) (any, error) {
 
 type compareInput struct {
 	Devices []string `json:"devices" minItems:"2" maxItems:"8" doc:"The devices, by name or id. With no value that most have, the others are held against the first."`
-	Facts   []string `json:"facts,omitempty" doc:"Only these kinds (record, system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power) or keys such as memory.dimms."`
+	Facts   []string `json:"facts,omitempty" doc:"Only these kinds (record, system, cpu, memory, storage, network, gpu, infiniband, software, bmc, power, cooling) or keys such as memory.dimms."`
 	All     bool     `json:"all,omitempty" doc:"The lines in which they are alike too, and what every machine has of its own."`
 }
 

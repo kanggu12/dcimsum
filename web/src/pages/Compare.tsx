@@ -258,7 +258,7 @@ function Value({ line, cell, fact }: { line: Line; cell: Cell; fact?: CatalogFac
       </span>
     ));
   } else {
-    const text = fact ? valueText(cell.value, fact.type, fact.unit, locale, t) : recorded(line.key, cell.value, t, measured);
+    const text = fact ? valueText(cell.value, fact.type, fact.unit, locale, t, fact.key) : recorded(line.key, cell.value, t, measured);
     body = <span className={isData(cell.value) ? "mono" : ""}>{text}</span>;
   }
   return (

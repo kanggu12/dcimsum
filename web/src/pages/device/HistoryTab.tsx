@@ -155,7 +155,7 @@ function Changes() {
 function ChangeRow({ c, fact }: { c: S["FactChange"]; fact?: CatalogFact }) {
   const { t, locale } = useT();
   const [open, setOpen] = useState(false);
-  const text = (v: unknown) => (fact ? valueText(v, fact.type, fact.unit, locale, t) : v === null || v === undefined ? "" : JSON.stringify(v));
+  const text = (v: unknown) => (fact ? valueText(v, fact.type, fact.unit, locale, t, fact.key) : v === null || v === undefined ? "" : JSON.stringify(v));
   let was: ReactNode;
   let now: ReactNode;
   let detail: ReactNode = null;

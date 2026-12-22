@@ -1606,7 +1606,8 @@
               "infiniband",
               "software",
               "bmc",
-              "power"
+              "power",
+              "cooling"
             ],
             "type": "string"
           },
