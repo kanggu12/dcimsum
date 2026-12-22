@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -62,6 +63,48 @@ func width(s string) float64 {
 	return n
 }
 
+// row is a line as it is set: a line of the label, or one of the two halves of a long one; gap is
+// whether the space between two lines goes before it (not before the second half).
+type row struct {
+	text string
+	gap  bool
+}
+
+// wrapped sets the lines, those of wrap on two rows each where they have a space to split at.
+func wrapped(lines []string, wrap map[int]bool) []row {
+	var out []row
+	for i, line := range lines {
+		if a, b, ok := halves(line); wrap[i] && ok {
+			out = append(out, row{a, true}, row{b, false})
+			continue
+		}
+		out = append(out, row{line, true})
+	}
+	return out
+}
+
+// halves splits a line at the space that leaves its two parts nearest in width; ok is false for a
+// line with no space inside it.
+func halves(line string) (string, string, bool) {
+	best, at := -1.0, -1
+	for i, r := range line {
+		if r != ' ' {
+			continue
+		}
+		left, right := strings.TrimSpace(line[:i]), strings.TrimSpace(line[i+1:])
+		if left == "" || right == "" {
+			continue
+		}
+		if w := max(width(left), width(right)); best < 0 || w < best {
+			best, at = w, i
+		}
+	}
+	if at < 0 {
+		return line, "", false
+	}
+	return strings.TrimSpace(line[:at]), strings.TrimSpace(line[at+1:]), true
+}
+
 // mm writes a length in as few figures as it takes.
 func mm(v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
@@ -74,8 +117,9 @@ func round(v float64) float64 {
 
 // SVG draws a label at its size, black on white. The title takes half again the height of a line
 // and the code the label's height at its left. The lines are set as large as the height allows,
-// smaller where one is too long for the width, and pressed together only where even the smallest
-// size is too long: a label is printed whole, and not cut short.
+// a long one on two where that sets them larger, smaller where one is still too long for the width,
+// and pressed together only where even the smallest size is too long: a label is printed whole,
+// and not cut short.
 func SVG(l Label, size Size) (string, error) {
 	if err := size.Check(); err != nil {
 		return "", err
@@ -102,27 +146,56 @@ func SVG(l Label, size Size) (string, error) {
 		}
 	}
 	room := w - x - m
-	lines := len(l.Lines)
-	// The heights of the lines in parts: the title one and a half, each other line one, and a
-	// fifth of a line between two.
-	parts := 1.5 + float64(lines) + 0.2*float64(lines)
-	unit := (h - 2*m) / parts
 	// fits is the size at which a text fills the width, as a letter of the font is three fifths of
 	// its size wide.
 	fits := func(text string) float64 {
 		if n := width(text); n > 0 {
 			return room / (n * 0.6)
 		}
-		return unit * 1.5
+		return h
 	}
-	// The lines share one size, so that they stand as a block: the size of the longest, but not
-	// under 1.8 mm (about 5 points), which a label printer still prints readably. The title is never
-	// smaller than the lines.
-	small := min(1.8, unit)
-	body := unit
-	for _, line := range l.Lines {
-		body = min(body, max(fits(line), small))
+	// A line too long for the width at a good size goes on two, split at the space nearest its
+	// middle, before the lines are made smaller: pressed onto one, "to A02 U42 sw-a2-tor
+	// Ethernet54" came out at about 4 points. Of the ways to wrap the longest lines or none, the one
+	// that sets them largest is taken.
+	order := make([]int, len(l.Lines))
+	for i := range order {
+		order[i] = i
 	}
+	sort.SliceStable(order, func(i, j int) bool { return width(l.Lines[order[i]]) > width(l.Lines[order[j]]) })
+	var rows []row
+	var unit, body float64
+	last := -1
+	for k := 0; k <= len(order); k++ {
+		wrap := map[int]bool{}
+		for _, i := range order[:k] {
+			wrap[i] = true
+		}
+		try := wrapped(l.Lines, wrap)
+		// The line added to those to wrap has no space to wrap at: the same as before.
+		if len(try) == last {
+			continue
+		}
+		last = len(try)
+		// The heights of the lines in parts: the title one and a half, each other line one, and a
+		// fifth of a line before each line of the label (none before the second half of one).
+		parts := 1.5 + float64(len(try)) + 0.2*float64(len(l.Lines))
+		u := (h - 2*m) / parts
+		size := u
+		for _, r := range try {
+			size = min(size, fits(r.text))
+		}
+		if k == 0 || size > body+0.01 {
+			rows, unit, body = try, u, size
+		}
+	}
+	if len(l.Lines) == 0 {
+		unit = (h - 2*m) / 1.5
+	}
+	// The lines share one size, so that they stand as a block, but not under 1.8 mm (about 5
+	// points), which a label printer still prints readably. The title is never smaller than the
+	// lines.
+	body = max(body, min(1.8, unit))
 	title := max(min(unit*1.5, fits(l.Title)), min(body, unit*1.5))
 	y := m
 	put := func(text string, slot, size float64, bold bool) {
@@ -141,9 +214,11 @@ func SVG(l Label, size Size) (string, error) {
 		fmt.Fprintf(&b, `>%s</text>`, html.EscapeString(text))
 	}
 	put(l.Title, unit*1.5, title, true)
-	for _, line := range l.Lines {
-		y += unit * 0.2
-		put(line, unit, body, false)
+	for _, r := range rows {
+		if r.gap {
+			y += unit * 0.2
+		}
+		put(r.text, unit, body, false)
 	}
 	b.WriteString(`</svg>`)
 	return b.String(), nil

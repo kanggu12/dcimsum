@@ -3,6 +3,8 @@ package labels
 import (
 	"encoding/xml"
 	"io"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -46,6 +48,24 @@ func TestSVG(t *testing.T) {
 	wellFormed(t, svg)
 	if !strings.Contains(svg, `shape-rendering="crispEdges"><path`) || !strings.Contains(svg, `lengthAdjust="spacingAndGlyphs"`) {
 		t.Errorf("with a code and a long line: %s", svg)
+	}
+	// A line too long for the width goes on two before it is made small or pressed: here the line of
+	// the far end, on a label of a cable with its code.
+	svg, _ = SVG(Label{Title: "P-0002", Lines: []string{"pp-hall-b F1", "to A02 U42 sw-a2-tor Ethernet54"}, QR: "https://dcim.example.com/cables/2"}, Size{W: 50, H: 25})
+	wellFormed(t, svg)
+	if strings.Count(svg, "<text") != 4 || !strings.Contains(svg, ">to A02 U42</text>") || !strings.Contains(svg, ">sw-a2-tor Ethernet54</text>") || strings.Contains(svg, "textLength") {
+		t.Errorf("the long line on two: %s", svg)
+	}
+	// Each line at no less than 2 mm, about 6 points: on one it was pressed to about 4.
+	for _, m := range regexp.MustCompile(`font-size="([0-9.]+)"`).FindAllStringSubmatch(svg, -1) {
+		if v, _ := strconv.ParseFloat(m[1], 64); v < 2 {
+			t.Errorf("a line at %v mm: %s", v, svg)
+		}
+	}
+	// Lines that fit stay on one each.
+	svg, _ = SVG(Label{Title: "A01", Lines: []string{"Hall A, row A", "42 U"}}, Size{W: 50, H: 25})
+	if strings.Count(svg, "<text") != 3 {
+		t.Errorf("short lines wrapped: %s", svg)
 	}
 	// On a label too narrow for both, the words win.
 	svg, _ = SVG(Label{Title: "cn001", QR: "https://dcim.example.com/devices/7"}, Size{W: 12, H: 30})
