@@ -154,7 +154,8 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 
 | What | Measured |
 |:---|:---|
-| A record with 20,200 devices in 800 racks, 4 CPUs | Front page data 80 ms, a page of 50 devices 10 ms, a search 55 ms |
+| 20,000 servers in 800 racks, each with two power cables and a link, 4 CPUs | Front page data 100 ms, a page of 50 devices 7 ms, a search over everything 170 ms, the whole power chain 230 ms; the server takes up to 250 MiB |
+| The same taken in as one file | 34 s |
 | A hall with 320 racks and 3,200 devices in 3D, on a discrete GPU | Opens in 0.34 s and turns at 240 frames a second |
 | 1,000 open pages while 20,000 changes go out, 2 CPUs and 1 GiB | Every page gets all of them; the server takes 151 MiB |
 | 300 sign-ins in the same moment, 2 CPUs and 1 GiB | 68 are checked, 232 are asked to try again; 134 MiB |
@@ -162,11 +163,11 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 | The server killed in the middle of writes | Every write it had confirmed is there after the start |
 | A full disk | Pages and reads go on, a write says that the disk is full, and it goes on when there is room |
 
-`scripts/load.sh` repeats the last five of them in a container.
+`scripts/scale.sh` repeats the first two of them in a container, and `scripts/load.sh` the last five.
 
 These are with SQLite. A database server answers the pages about as fast and stores more slowly: to store one read of a
-device takes some forty trips to it, so the network between the two counts. The same 20,200 devices with each of them,
-on 32 CPUs and with the database servers in containers beside dcimsum, their data in memory:
+device takes some forty trips to it, so the network between the two counts. A record of 20,200 devices with each of
+them, on 32 CPUs and with the database servers in containers beside dcimsum, their data in memory:
 
 | What | SQLite | PostgreSQL 18 | MariaDB 11.8 |
 |:---|:---|:---|:---|
