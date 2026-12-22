@@ -1445,6 +1445,11 @@ func (a *applier) cables(d *Document) error {
 					return 0, nil, err
 				}
 				cur := v.CableInput
+				// A file that does not say the kind leaves the one on record: it is worked out from the
+				// ends for a new cable alone.
+				if c.Kind == "" {
+					in.Kind = cur.Kind
+				}
 				// Only what a cable's end is made of: its names and places are read with it.
 				cur.A = model.CableEnd{DeviceID: cur.A.DeviceID, Port: cur.A.Port}
 				if cur.B != nil {

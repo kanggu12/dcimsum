@@ -12,7 +12,11 @@ import (
 // TestCompareCommand: two GPU servers beside each other, by their names.
 func TestCompareCommand(t *testing.T) {
 	signedIn(t)
-	out := want(t, []string{"compare", "gpu01", "GPU08"}, "gpu01", "gpu08", "status  active  * staged")
+	out := want(t, []string{"compare", "gpu01", "GPU08"}, "gpu01", "gpu08", "* staged")
+	// The columns are as wide as the widest line of them, which is not this one.
+	if !strings.Contains(strings.Join(strings.Fields(out), " "), "status active * staged") {
+		t.Errorf("the status of both:\n%s", out)
+	}
 	if strings.Contains(out, "serial") || strings.Contains(out, "kind") {
 		t.Errorf("lines that are alike or every machine's own:\n%s", out)
 	}
