@@ -60,7 +60,9 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
 The passwords and keys that dcimsum signs in to devices with are sealed in its own database, or stay in a HashiCorp
 Vault or an OpenBao. An admin adds the store under Access, Stores, or with `dcimsum stores add`, and a credential then
 names a place in it: the path with its mount in front, as `vault kv get` takes it, and the field. Both versions of the
-KV engine are read.
+KV engine are read. The token of a cluster or a NetBox, the password of an openDCIM and the secret of an identity
+provider can be there too: their forms offer it once there is a store, and the API and the command line take
+`store://Vault/secret/dc/kubernetes#token` in the place of the secret.
 
 - The secrets are read every minute. A password that is changed in the store is used here a minute later, and nothing
   of it is written into dcimsum's database, its backups or its log.

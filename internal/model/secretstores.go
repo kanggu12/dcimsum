@@ -38,8 +38,19 @@ type SecretStore struct {
 	AnsweredAt *Millis `db:"answered_at" json:"answered_at" doc:"When it last gave all that it was asked for."`
 	Error      string  `db:"error" json:"error" doc:"Why the last reading failed, as collection names it: unreachable, timeout, auth, permission, certificate, protocol, not_configured. Empty when it did not."`
 	Detail     string  `db:"detail" json:"detail"`
-	// UsedBy counts the credentials that are in it.
-	UsedBy int64 `db:"-" json:"used_by"`
+	// UsedBy counts the credentials that are in it, and the Refs.
+	UsedBy int64 `db:"-" json:"used_by" doc:"How many credentials and others have their secret in it."`
+	// Refs are filled in where the secrets can be opened.
+	Refs []SecretRef `db:"-" json:"refs" nullable:"false" doc:"What else has its secret in it, besides the credentials: clusters, NetBoxes, openDCIMs, identity providers and alert channels whose secret was sent as store://NAME/PATH#FIELD."`
+}
+
+// SecretRef is something besides a credential whose secret is in a store.
+type SecretRef struct {
+	Entity string `json:"entity" enum:"cluster,netbox,opendcim,identity_provider,alert_channel"`
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Path   string `json:"path"`
+	Field  string `json:"field"`
 }
 
 // SecretPlace is where a credential's secret is, when that is not here.

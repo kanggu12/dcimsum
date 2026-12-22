@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/clusters"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/secretstore"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
@@ -204,4 +205,51 @@ func TestCredentialTest(t *testing.T) {
 		t.Errorf("a new one was not used: %s", r.raw)
 	}
 	try(a, map[string]any{}).want(t, 422, "required")
+}
+
+// What signs in to a cluster can be in a store too: sent as the place that it is at, read from there each
+// time, and found among what the store has.
+func TestSecretOfAClusterInAStore(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.AllowThisHost = true
+	log := storetest.Log(t)
+	keeper := secretstore.New(secretstore.Options{Store: e.st, Vault: e.srv.vault, Events: events.New(), Log: log, ThisHost: true})
+	e.srv.stores = keeper
+	e.srv.clusters = clusters.New(clusters.Options{Store: e.st, Vault: e.srv.vault, Log: log, ThisHost: true, Real: keeper.Real})
+	a := e.setup()
+	m := newMadeStore(t)
+	var got string
+	prom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got = r.Header.Get("Authorization"); got != "Bearer "+m.password {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"status":"success","data":{"alerts":[]}}`))
+	}))
+	t.Cleanup(prom.Close)
+	st := a.do("POST", "/secret-stores", map[string]any{"name": "Vault", "url": m.URL, "auth": "token", "secret": "s.good"}).want(t, 201)
+	in := func(secret string) map[string]any {
+		return map[string]any{"name": "alerts", "kind": "prometheus", "enabled": true, "issues": true, "url": prom.URL, "secret": secret}
+	}
+	a.do("POST", "/clusters", in("store://Nowhere/secret/dc/bmc#password")).want(t, 422, "invalid")
+	if r := a.do("POST", "/clusters/test", in("store://Vault/secret/dc/bmc#password")).want(t, 200); r.body["ok"] != true {
+		t.Errorf("%s, it was sent %q", r.raw, got)
+	}
+	if r := a.do("POST", "/clusters/test", in("store://Vault/secret/dc/bmc#nothing")).want(t, 200); r.body["ok"] != false || r.body["error"] != "secret_store" {
+		t.Errorf("%s", r.raw)
+	}
+	c := a.do("POST", "/clusters", in("store://Vault/secret/dc/bmc#password")).want(t, 201)
+	// Another name for the store changes nothing.
+	path := fmt.Sprintf("/secret-stores/%v", st.body["id"])
+	a.do("PUT", path, map[string]any{"name": "Main", "url": m.URL, "auth": "token"}, "If-Match", fmt.Sprintf(`"%v"`, a.do("GET", path, nil).body["version"])).want(t, 200)
+	if r := a.do("POST", fmt.Sprintf("/clusters/%v/read", c.body["id"]), nil).want(t, 200); r.body["error"] != "" || got != "Bearer from the store" {
+		t.Errorf("%s, it was sent %q", r.raw, got)
+	}
+	v := a.do("GET", path, nil).want(t, 200)
+	refs := v.body["refs"].([]any)
+	if v.body["used_by"] != 1.0 || len(refs) != 1 || refs[0].(map[string]any)["entity"] != "cluster" || refs[0].(map[string]any)["path"] != "secret/dc/bmc" || refs[0].(map[string]any)["field"] != "password" {
+		t.Errorf("%s", v.raw)
+	}
+	a.do("DELETE", path, nil, "If-Match", fmt.Sprintf(`"%v"`, v.body["version"])).want(t, 409, "in_use")
 }

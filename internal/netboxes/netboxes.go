@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/jobs"
@@ -46,6 +47,8 @@ type Options struct {
 	Jobs   *jobs.Manager
 	Events *events.Broker
 	Log    *slog.Logger
+	// Real reads a token that is in a secret store; nil where none is.
+	Real func(ctx context.Context, secret string) (string, error)
 	// ThisHost lets a NetBox be on this server.
 	ThisHost bool
 }
@@ -285,6 +288,13 @@ func (e *Engine) read(ctx context.Context, n *model.NetBox, token *string) (*tak
 			return nil, &importer.NetBoxError{Field: "token", Class: "not_configured", Msg: "the NetBox has no token that can be opened; give it one again"}
 		}
 		token = &open
+	}
+	if e.o.Real != nil {
+		real, err := e.o.Real(ctx, *token)
+		if err != nil {
+			return nil, &importer.NetBoxError{Field: "token", Class: collect.ClassOf(err), Msg: "the token could not be read from its secret store: " + err.Error()}
+		}
+		token = &real
 	}
 	rctx, cancel := context.WithTimeout(ctx, readLimit)
 	defer cancel()

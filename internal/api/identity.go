@@ -304,6 +304,10 @@ func (s *Server) sealProvider(ctx context.Context, tx *sql.Tx, id int64, in *mod
 	if secret == "" {
 		return s.store.SetIdentitySecret(ctx, tx, id, nil)
 	}
+	secret, err := s.keepRef(ctx, tx, "secret", secret)
+	if err != nil {
+		return err
+	}
 	sealed, err := s.vault.SealProvider(id, secret)
 	if err != nil {
 		return err
@@ -317,7 +321,11 @@ func (s *Server) secretOf(ctx context.Context, p *model.IdentityProvider) (strin
 	if err != nil {
 		return "", err
 	}
-	return s.vault.OpenProvider(p.ID, sealed)
+	secret, err := s.vault.OpenProvider(p.ID, sealed)
+	if err != nil {
+		return "", err
+	}
+	return s.real(ctx, secret)
 }
 
 func (s *Server) directory(ctx context.Context, p *model.IdentityProvider) (*sso.Directory, error) {

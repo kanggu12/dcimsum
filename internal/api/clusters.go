@@ -284,6 +284,10 @@ func (s *Server) sealCluster(ctx context.Context, tx *sql.Tx, id int64, in *mode
 	if secret == "" {
 		return s.store.SetClusterSecret(ctx, tx, id, nil)
 	}
+	secret, err := s.keepRef(ctx, tx, "secret", secret)
+	if err != nil {
+		return err
+	}
 	sealed, err := s.vault.SealCluster(id, secret)
 	if err != nil {
 		return err
@@ -334,7 +338,14 @@ func (s *Server) tryCluster(ctx context.Context, in *model.ClusterInput, id int6
 		}
 	}
 	out := &ClusterTest{Unmatched: []string{}}
-	r, err := s.clusters.Try(ctx, &in.ClusterFields, secret, nil, time.Now())
+	secret, err := s.keepRef(ctx, s.store.Read(), "secret", secret)
+	if err != nil {
+		return nil, err
+	}
+	var r *model.ClusterReading
+	if secret, err = s.real(ctx, secret); err == nil {
+		r, err = s.clusters.Try(ctx, &in.ClusterFields, secret, nil, time.Now())
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()

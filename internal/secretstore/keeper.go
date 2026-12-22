@@ -119,7 +119,7 @@ func (k *Keeper) Secret(ctx context.Context, q store.Querier, c *model.Credentia
 		if errors.As(err, &e) {
 			// Why a device could not be read is not the device's fault, whatever the store said: with its
 			// own class a refused token would count as the device refusing the credential.
-			return vault.Secret{}, false, &collect.Error{Class: collect.SecretStore, Detail: "credential " + c.Name + ", secret store " + c.StoreName + ": " + e.Detail, Err: err}
+			return vault.Secret{}, false, &collect.Error{Class: collect.SecretStore, Detail: "secret store " + c.StoreName + ": " + e.Detail, Err: err}
 		}
 		return vault.Secret{}, false, err
 	}

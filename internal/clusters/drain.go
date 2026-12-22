@@ -664,6 +664,9 @@ func (e *Engine) orderSource(ctx context.Context, id int64) (src *Source, c *mod
 	if err != nil {
 		return nil, nil, nil, collect.Errorf(collect.NotConfigured, "the stored secret cannot be opened: %v; it has to be given again", err)
 	}
+	if secret, err = e.real(ctx, secret); err != nil {
+		return nil, nil, nil, err
+	}
 	src = &Source{Fields: &c.ClusterFields, Secret: secret, ThisHost: e.o.ThisHost, Now: e.now()}
 	if c.DeviceID != nil && e.o.Ask != nil {
 		device := *c.DeviceID

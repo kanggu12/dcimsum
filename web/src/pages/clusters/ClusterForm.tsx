@@ -8,7 +8,8 @@ import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ServerWords } from "../../components/Bits";
 import { DevicePicker } from "../../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field, PasswordField, TagInput, Toggle } from "../../components/Fields";
+import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
+import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { copyText } from "../../lib/copy";
@@ -179,7 +180,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
                 }
                 className={prometheus && f.signin === "basic" ? "" : "col-span-2"}
               >
-                {(id) => <PasswordField id={id} autoComplete="new-password" placeholder={sameDoor ? t("clusters.form.unchanged") : ""} value={f.secret} onChange={(e) => set({ secret: e.target.value.trim() })} aria-invalid={!!fe("secret")} />}
+                {(id) => <SecretField id={id} of={{ entity: "cluster", id: cluster?.id }} autoComplete="new-password" placeholder={sameDoor ? t("clusters.form.unchanged") : ""} value={f.secret} onChange={(v) => set({ secret: v.trim() })} aria-invalid={!!fe("secret")} />}
               </Field>
             )}
             <Field label={t("clusters.form.ca")} hint={t("clusters.form.ca.hint")} error={fe("ca")} optional className="col-span-2">

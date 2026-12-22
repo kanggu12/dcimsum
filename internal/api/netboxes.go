@@ -155,6 +155,13 @@ func (s *Server) registerNetBoxes(api huma.API) {
 		if token == nil && n.ID == 0 || token != nil && *token == "" {
 			return nil, fieldProblem("token", "required", "The token is missing.")
 		}
+		if token != nil {
+			kept, err := s.keepRef(ctx, s.store.Read(), "token", *token)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			token = &kept
+		}
 		return s.previewNetBox(ctx, n, token)
 	})
 	pn := op("previewNetBox", http.MethodPost, "/netboxes/{id}/preview", admin, "Read a NetBox and say what its next run would do; nothing is stored", tag)
@@ -318,7 +325,11 @@ func (s *Server) sealNetBox(ctx context.Context, tx *sql.Tx, id int64, in *model
 	if *token == "" {
 		return fieldProblem("token", "required", "The token is missing.")
 	}
-	sealed, err := s.vault.SealNetBox(id, *token)
+	kept, err := s.keepRef(ctx, tx, "token", *token)
+	if err != nil {
+		return err
+	}
+	sealed, err := s.vault.SealNetBox(id, kept)
 	if err != nil {
 		return err
 	}

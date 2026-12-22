@@ -19,6 +19,8 @@ import (
 // SecretStores reads the secrets that credentials have elsewhere; the keeper of the secretstore package
 // is one.
 type SecretStores interface {
+	// Real is a secret itself, of one that may say that it is in a store.
+	Real(ctx context.Context, secret string) (string, error)
 	// Refresh reads the secrets of one store now, and notes how that went.
 	Refresh(ctx context.Context, store int64) error
 }
@@ -39,15 +41,35 @@ func (s *Server) registerSecretStores(api huma.API) {
 	ls.Description += " A secret store is a HashiCorp Vault or an OpenBao. A credential that names a place in one has its secret read from there, every minute and never written down here."
 	huma.Register(api, ls, func(ctx context.Context, _ *struct{}) (*List[model.SecretStore], error) {
 		v, err := s.store.ListSecretStores(ctx, s.store.Read())
+		if err == nil {
+			each := make([]*model.SecretStore, len(v))
+			for i := range v {
+				each[i] = &v[i]
+			}
+			err = s.withRefs(ctx, s.store.Read(), each...)
+		}
 		return listOf(s, ctx, v, err)
 	})
 	(&resource[model.SecretStoreInput, model.SecretStore]{
 		entity: "secret_store", noun: "SecretStore", path: "/secret-stores", tag: tag,
-		get:     s.store.GetSecretStore,
+		get:     s.secretStore,
 		name:    func(v *model.SecretStore) string { return v.Name },
 		version: func(v *model.SecretStore) int64 { return v.Version },
 		read:    operator,
-		remove:  s.store.DeleteSecretStore, del: admin,
+		remove: func(ctx context.Context, tx *sql.Tx, id, version int64) error {
+			v, err := s.secretStore(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if len(v.Refs) > 0 {
+				blockers := make([]store.Ref, len(v.Refs))
+				for i, r := range v.Refs {
+					blockers[i] = store.Ref{Entity: r.Entity, ID: r.ID, Name: r.Name}
+				}
+				return &store.InUseError{Detail: "Others have their secret in it.", Blockers: blockers}
+			}
+			return s.store.DeleteSecretStore(ctx, tx, id, version)
+		}, del: admin,
 	}).register(s, api)
 
 	cc := op("createSecretStore", http.MethodPost, "/secret-stores", admin, "Add a secret store", tag)
@@ -65,7 +87,7 @@ func (s *Server) registerSecretStores(api huma.API) {
 			if err := s.sealSecretStore(ctx, tx, id, &in.Body, nil); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetSecretStore(ctx, tx, id); err != nil {
+			if out, err = s.secretStore(ctx, tx, id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "secret_store", ID: id, Summary: out.Name, After: out}, nil
@@ -98,7 +120,7 @@ func (s *Server) registerSecretStores(api huma.API) {
 			if err := s.sealSecretStore(ctx, tx, in.ID, &in.Body, before); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetSecretStore(ctx, tx, in.ID); err != nil {
+			if out, err = s.secretStore(ctx, tx, in.ID); err != nil {
 				return nil, err
 			}
 			summary := out.Name
@@ -144,7 +166,7 @@ func (s *Server) registerSecretStores(api huma.API) {
 		if err := s.stores.Refresh(ctx, in.ID); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		out, err := s.store.GetSecretStore(ctx, s.store.Read(), in.ID)
+		out, err := s.secretStore(ctx, s.store.Read(), in.ID)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
@@ -287,4 +309,123 @@ func (s *Server) checkPlace(ctx context.Context, q store.Querier, in *model.Cred
 		in.PassphraseField = ""
 	}
 	return nil
+}
+
+// keepRef is a secret as it is sealed: one that names a place in a store has the store's id in it.
+func (s *Server) keepRef(ctx context.Context, q store.Querier, field, secret string) (string, error) {
+	if !secretstore.IsRef(secret) {
+		return secret, nil
+	}
+	all, err := s.store.ListSecretStores(ctx, q)
+	if err != nil {
+		return "", err
+	}
+	kept, wrong := secretstore.Keep(secret, all)
+	if wrong != "" {
+		return "", fieldProblem(field, "invalid", wrong)
+	}
+	return kept, nil
+}
+
+// real is a secret itself, of one as it was sent or opened.
+func (s *Server) real(ctx context.Context, secret string) (string, error) {
+	if !secretstore.IsRef(secret) {
+		return secret, nil
+	}
+	if s.stores == nil {
+		return "", collect.Errorf(collect.NotConfigured, "this server reads no secret stores")
+	}
+	return s.stores.Real(ctx, secret)
+}
+
+// storeRefs are what else has its secret in a store, besides the credentials: by the store's id.
+func (s *Server) storeRefs(ctx context.Context, q store.Querier) (map[int64][]model.SecretRef, error) {
+	out := map[int64][]model.SecretRef{}
+	// One that cannot be opened, as after its key was lost, is nowhere until it is given again.
+	add := func(entity string, id int64, name, secret string, err error) {
+		if r, ok := secretstore.ParseRef(secret); ok && err == nil {
+			out[r.Store] = append(out[r.Store], model.SecretRef{Entity: entity, ID: id, Name: name, Path: r.Path, Field: r.Field})
+		}
+	}
+	clusters, err := s.store.ListClusters(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range clusters {
+		if c.HasSecret {
+			sealed, err := s.store.ClusterSecret(ctx, q, c.ID)
+			if err != nil {
+				return nil, err
+			}
+			secret, err := s.vault.OpenCluster(c.ID, sealed)
+			add("cluster", c.ID, c.Name, secret, err)
+		}
+	}
+	boxes, err := s.store.ListNetBoxes(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range boxes {
+		if n.HasSecret {
+			sealed, err := s.store.NetBoxSecret(ctx, q, n.ID)
+			if err != nil {
+				return nil, err
+			}
+			secret, err := s.vault.OpenNetBox(n.ID, sealed)
+			add("netbox", n.ID, n.Name, secret, err)
+		}
+	}
+	dcims, err := s.store.ListOpenDCIMs(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range dcims {
+		if o.HasSecret {
+			sealed, err := s.store.OpenDCIMSecret(ctx, q, o.ID)
+			if err != nil {
+				return nil, err
+			}
+			secret, err := s.vault.OpenOpenDCIM(o.ID, sealed)
+			add("opendcim", o.ID, o.Name, secret, err)
+		}
+	}
+	providers, err := s.store.ListIdentityProviders(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range providers {
+		if p.HasSecret {
+			sealed, err := s.store.IdentitySecret(ctx, q, p.ID)
+			if err != nil {
+				return nil, err
+			}
+			secret, err := s.vault.OpenProvider(p.ID, sealed)
+			add("identity_provider", p.ID, p.Name, secret, err)
+		}
+	}
+	return out, nil
+}
+
+// withRefs puts into stores what is in each.
+func (s *Server) withRefs(ctx context.Context, q store.Querier, stores ...*model.SecretStore) error {
+	refs, err := s.storeRefs(ctx, q)
+	if err != nil {
+		return err
+	}
+	for _, st := range stores {
+		if st.Refs = refs[st.ID]; st.Refs == nil {
+			st.Refs = []model.SecretRef{}
+		}
+		st.UsedBy += int64(len(st.Refs))
+	}
+	return nil
+}
+
+// secretStore is one store with all that is in it.
+func (s *Server) secretStore(ctx context.Context, q store.Querier, id int64) (*model.SecretStore, error) {
+	v, err := s.store.GetSecretStore(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	return v, s.withRefs(ctx, q, v)
 }

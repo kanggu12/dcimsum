@@ -13651,6 +13651,7 @@
               "too_many_consoles",
               "console_shown",
               "other_origin",
+              "secret_store",
               "records_changed",
               "closed",
               "unmarked",
@@ -16125,6 +16126,42 @@
         ],
         "type": "object"
       },
+      "SecretRef": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "enum": [
+              "cluster",
+              "netbox",
+              "opendcim",
+              "identity_provider",
+              "alert_channel"
+            ],
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "id",
+          "name",
+          "path",
+          "field"
+        ],
+        "type": "object"
+      },
       "SecretStore": {
         "additionalProperties": false,
         "properties": {
@@ -16188,6 +16225,13 @@
             "maxLength": 500,
             "type": "string"
           },
+          "refs": {
+            "description": "What else has its secret in it, besides the credentials: clusters, NetBoxes, openDCIMs, identity providers and alert channels whose secret was sent as store://NAME/PATH#FIELD.",
+            "items": {
+              "$ref": "#/components/schemas/SecretRef"
+            },
+            "type": "array"
+          },
           "role_id": {
             "description": "For approle: the role's id. Its secret id is the secret.",
             "maxLength": 500,
@@ -16204,6 +16248,7 @@
             "type": "string"
           },
           "used_by": {
+            "description": "How many credentials and others have their secret in it.",
             "format": "int64",
             "type": "integer"
           },
@@ -16219,6 +16264,7 @@
           "error",
           "detail",
           "used_by",
+          "refs",
           "id",
           "version",
           "created_at",

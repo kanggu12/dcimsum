@@ -8,7 +8,8 @@ import { api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
 import { ProblemLine } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field, PasswordField, TagInput, Toggle } from "../../components/Fields";
+import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
+import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { copyText } from "../../lib/copy";
@@ -119,12 +120,13 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
             </Field>
             <Field label={t("idp.field.client_secret")} error={fe("secret")} optional={!provider}>
               {(id) => (
-                <PasswordField
+                <SecretField
                   id={id}
+                  of={{ entity: "identity_provider", id: provider?.id }}
                   autoComplete="new-password"
                   placeholder={kept ? t("idp.unchanged") : ""}
                   value={f.secret}
-                  onChange={(e) => set({ secret: e.target.value })}
+                  onChange={(secret) => set({ secret })}
                   aria-invalid={!!fe("secret")}
                 />
               )}
@@ -151,13 +153,14 @@ export function ProviderForm({ provider, onClose }: { provider?: S["IdentityProv
             </Field>
             <Field label={t("idp.field.password")} error={fe("secret")}>
               {(id) => (
-                <PasswordField
+                <SecretField
                   id={id}
+                  of={{ entity: "identity_provider", id: provider?.id }}
                   autoComplete="new-password"
                   disabled={!f.bind_dn.trim()}
                   placeholder={kept && f.bind_dn.trim() ? t("idp.unchanged") : ""}
                   value={f.secret}
-                  onChange={(e) => set({ secret: e.target.value })}
+                  onChange={(secret) => set({ secret })}
                   aria-invalid={!!fe("secret")}
                 />
               )}

@@ -8,7 +8,8 @@ import { useMemo, useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ProblemLine } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field, PasswordField, Toggle } from "../../components/Fields";
+import { Combo, Field, Toggle } from "../../components/Fields";
+import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { Previewed } from "./RunReport";
@@ -167,7 +168,7 @@ export function NetBoxForm({ box, onClose }: { box?: S["NetBox"]; onClose: () =>
               )}
             </Field>
             <Field label={t("transfer.netbox.token")} hint={t("netbox.form.token.hint")} error={fe("token")} said={said("token")} className="col-span-2">
-              {(id) => <PasswordField id={id} autoComplete="new-password" placeholder={sameDoor ? t("netbox.form.unchanged") : ""} value={f.token} onChange={(e) => set({ token: e.target.value })} aria-invalid={!!fe("token")} />}
+              {(id) => <SecretField id={id} of={{ entity: "netbox", id: box?.id }} autoComplete="new-password" placeholder={sameDoor ? t("netbox.form.unchanged") : ""} value={f.token} onChange={(token) => set({ token })} aria-invalid={!!fe("token")} />}
             </Field>
             <Field label={t("netbox.form.ca")} hint={t("netbox.form.ca.hint")} error={fe("ca")} optional className="col-span-2">
               {(id) => <textarea id={id} className="field mono text-[12px]" rows={3} spellCheck={false} value={f.ca} onChange={(e) => set({ ca: e.target.value })} aria-invalid={!!fe("ca")} />}

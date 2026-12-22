@@ -45,6 +45,8 @@ export async function seed() {
   await send("POST", "/credential-rules", { purpose: "bmc", match: "all", credential_id: bmc });
   await send("POST", "/credential-rules", { purpose: "ssh", match: "name_glob", value: "cn*", credential_id: key });
   for (let i = 1; i <= 40; i++) await send("POST", "/devices", { name: `cn${String(i).padStart(3, "0")}`, kind: "server", host_ip: `198.51.100.${i}`, bmc_address: `192.0.2.${i}` });
+  // A cluster whose token is in it, for its form and for what the store has.
+  await send("POST", "/clusters", { name: "monitoring", kind: "prometheus", enabled: true, issues: true, url: "http://127.0.0.1:1", secret: "store://Vault/secret/dc/bmc#password" });
   for (const s of (await (await send("GET", "/secret-stores")).json()).items) await send("POST", `/secret-stores/${s.id}/read`);
 }
 
@@ -66,6 +68,15 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   await page.getByText("OpenBao Busan").click();
   await sheet.waitFor();
   await take("stores-edit");
+  await page.goto(base + "/access/stores");
+  await page.getByText("Vault", { exact: true }).click();
+  await sheet.getByText("monitoring").waitFor();
+  await sheet.locator("section").last().scrollIntoViewIfNeeded();
+  await take("stores-in-it");
+  await page.goto(base + "/clusters");
+  await page.getByRole("button", { name: L("Edit monitoring", "monitoring 편집") }).click();
+  await sheet.getByLabel(L("Path of the secret", "비밀 경로")).waitFor();
+  await take("stores-cluster");
   await page.goto(base + "/access/stores");
   await page.getByRole("button", { name: L("Add secret store", "비밀 저장소 추가") }).click();
   await sheet.waitFor();

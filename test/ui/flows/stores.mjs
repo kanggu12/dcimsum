@@ -59,8 +59,32 @@ export default async function (t) {
     await t.check("read: a change there has its day here", Date.now() - Date.parse(c.secret_at) < 600000, c.secret_at);
   });
 
+  await t.step("a cluster's token in it", async () => {
+    await page.goto(`${t.base}/clusters`);
+    await page.getByRole("button", { name: "Add cluster" }).first().click();
+    await sheet.getByLabel("Kind", { exact: true }).click();
+    await page.getByRole("option", { name: "Prometheus" }).click();
+    await sheet.getByLabel("Name", { exact: true }).fill("alerts");
+    await sheet.locator("input[type=url]").fill("http://127.0.0.1:1");
+    await sheet.getByLabel("Sign-in", { exact: true }).click();
+    await page.getByRole("option", { name: "Bearer token" }).click();
+    await sheet.getByRole("button", { name: "It is in a secret store" }).click();
+    const create = sheet.getByRole("button", { name: "Create" });
+    await t.check("cluster: without the place there is nothing to save", await create.isDisabled());
+    await sheet.getByLabel("Path of the secret").fill("secret/dc/bmc");
+    await sheet.getByLabel("Field", { exact: true }).fill("password");
+    await create.click();
+    await closed();
+    const [s] = (await api.get("/secret-stores")).items;
+    await t.check("cluster: the store says what is in it", s.used_by === 2 && s.refs[0]?.name === "alerts" && s.refs[0].path === "secret/dc/bmc" && s.refs[0].field === "password", JSON.stringify(s.refs));
+    await page.getByRole("button", { name: "Edit alerts" }).click();
+    await t.check("cluster: its form shows the place again", (await sheet.getByLabel("Path of the secret").inputValue()) === "secret/dc/bmc");
+    await page.keyboard.press("Escape");
+  });
+
   await t.step("it stops taking the token", async () => {
     v.token = "s.another";
+    await page.goto(`${t.base}/access/stores`);
     await page.getByRole("button", { name: "Read now: Vault" }).click();
     await t.check("store: its line says why", await said(row("Vault"), /The sign-in was refused/), await row("Vault").innerText());
     await page.goto(`${t.base}/access/credentials`);

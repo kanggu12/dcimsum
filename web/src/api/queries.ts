@@ -123,8 +123,8 @@ export const affects: Record<string, string[]> = {
   // Who may turn devices on and off is a setting, and what the page offers follows it.
   settings: ["settings", "info", "backups", "me", "warranties"],
   backup: ["backups", "storage"],
-  alert_channel: ["alert-channels"],
-  identity_provider: ["identity-providers", "users"],
+  alert_channel: ["alert-channels", "secret-stores"],
+  identity_provider: ["identity-providers", "users", "secret-stores"],
   // A message that went out, or did not, changes how its channel is doing.
   alert_send: ["alert-sends", "alert-send", "alert-channels"],
   quiet_time: ["quiet-times", "issues", "work-orders", "work-order"],
@@ -140,10 +140,10 @@ export const affects: Record<string, string[]> = {
   spare: ["spares", "overview"],
   job: ["jobs"],
   // A cluster that was read, and a node that was said to be a device.
-  cluster: ["clusters", "cluster-nodes", "overview"],
+  cluster: ["clusters", "cluster-nodes", "overview", "secret-stores"],
   cluster_node: ["cluster-nodes", "clusters"],
   // A run of a followed NetBox that began or ended.
-  netbox: ["netboxes", "netbox-runs", "overview"],
+  netbox: ["netboxes", "netbox-runs", "overview", "secret-stores"],
   // The look around the network: what it found so far, and how far it is.
   scan: ["scan"],
   // Sent once for each entry written to the audit log.

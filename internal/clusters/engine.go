@@ -40,6 +40,8 @@ type Options struct {
 	Store *store.Store
 	Vault *vault.Vault
 	Log   *slog.Logger
+	// Real reads a secret that is in a secret store; nil where none is.
+	Real func(ctx context.Context, secret string) (string, error)
 	// Ask runs a script on a device over the way that collection has to it.
 	Ask func(ctx context.Context, device int64, script string) ([]byte, error)
 	// Standin is nil where there is no example.
@@ -269,7 +271,17 @@ func (e *Engine) ask(ctx context.Context, c *model.Cluster, kept *Kept, now time
 	if err != nil {
 		return nil, collect.Errorf(collect.NotConfigured, "the stored secret cannot be opened: %v; it has to be given again", err)
 	}
+	if secret, err = e.real(ctx, secret); err != nil {
+		return nil, err
+	}
 	return e.Try(ctx, &c.ClusterFields, secret, kept, now)
+}
+
+func (e *Engine) real(ctx context.Context, secret string) (string, error) {
+	if e.o.Real == nil {
+		return secret, nil
+	}
+	return e.o.Real(ctx, secret)
 }
 
 // Try reads a cluster that may not be stored yet, and stores nothing.

@@ -73,16 +73,17 @@ func (b *base) idle() (*core, error) {
 		return nil, err
 	}
 	jm := jobs.Idle(b.st, b.ev, b.log)
-	deps := api.Deps{Store: b.st, Vault: b.v, Jobs: jm, Events: b.ev, Settings: b.sc, Log: b.log, Backups: b.keeper()}
+	stores := b.secrets(b.log)
+	deps := api.Deps{Store: b.st, Vault: b.v, Stores: stores, Jobs: jm, Events: b.ev, Settings: b.sc, Log: b.log, Backups: b.keeper()}
 	// They are made as on the leader, and none is started: some operations ask them what they could
 	// do, as whether an outlet can be switched.
 	if !b.c.NoCollect {
-		m, scans := newCollector(b.st, b.v, b.secrets(b.log), jm, b.ev, b.sc, world, b.log)
+		m, scans := newCollector(b.st, b.v, stores, jm, b.ev, b.sc, world, b.log)
 		deps.Collector, deps.Scans = m, scans
-		deps.Clusters = newClusters(b.c, b.st, b.v, b.ev, world, m, b.log)
+		deps.Clusters = newClusters(b.c, b.st, b.v, stores, b.ev, world, m, b.log)
 	}
 	deps.Alerts = newAlerts(b.c, b.st, b.v, b.ev, b.sc, b.log)
-	deps.NetBoxes = netboxes.New(netboxes.Options{Store: b.st, Vault: b.v, Jobs: jm, Events: b.ev, Log: b.log, ThisHost: b.c.AllowThisHost})
+	deps.NetBoxes = netboxes.New(netboxes.Options{Store: b.st, Vault: b.v, Real: stores.Real, Jobs: jm, Events: b.ev, Log: b.log, ThisHost: b.c.AllowThisHost})
 	k := b.serve(0, deps, world)
 	k.stop = func(ctx context.Context) {
 		k.api.CloseConsoles()
@@ -118,19 +119,17 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	keeper := b.keeper()
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
 	secrets := b.secrets(log)
-	if !c.NoCollect {
-		deps.Stores = secrets
-	}
+	deps.Stores = secrets
 	collector, scans, stopCollect := startCollection(ctx, c, st, v, secrets, jm, ev, sc, world, log)
 	if collector != nil {
 		deps.Collector, deps.Scans = collector, scans
 	}
 	alerter, stopAlerts := startAlerts(ctx, c, st, v, ev, sc, log)
 	deps.Alerts = alerter
-	reader, stopClusters := startClusters(ctx, c, st, v, ev, world, deps.Collector, log)
+	reader, stopClusters := startClusters(ctx, c, st, v, secrets, ev, world, deps.Collector, log)
 	deps.Clusters = reader
 	// Following a NetBox works by hand also where nothing is collected, as for a copy of a database.
-	boxes := netboxes.New(netboxes.Options{Store: st, Vault: v, Jobs: jm, Events: ev, Log: log, ThisHost: c.AllowThisHost})
+	boxes := netboxes.New(netboxes.Options{Store: st, Vault: v, Real: secrets.Real, Jobs: jm, Events: ev, Log: log, ThisHost: c.AllowThisHost})
 	if !c.NoCollect {
 		boxes.Start(ctx)
 	}

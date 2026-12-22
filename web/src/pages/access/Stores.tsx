@@ -1,10 +1,11 @@
 // Secret stores: the Vaults and OpenBaos that credentials may have their secrets in. A credential then
 // names a place there, and the secret is read from it every minute instead of being kept here.
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
-import { Empty, ErrorNote, ServerWords, useProblemText } from "../../components/Bits";
+import { Empty, entityHref, ErrorNote, ServerWords, useProblemText } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, PasswordField } from "../../components/Fields";
 import { can } from "../../components/Header";
@@ -25,6 +26,36 @@ export function useStoreWhy() {
     const own = t(key);
     return own === key ? short(cls) : own;
   };
+}
+
+// In is what has its secret in a store: the credentials and the others.
+function In({ store }: { store: Store }) {
+  const { t } = useT();
+  const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")) }).data?.items.filter((c) => c.store_id === store.id) ?? [];
+  const items = [
+    ...creds.map((c) => ({ key: `credential-${c.id}`, kind: t("audit.entity.credential"), name: c.name, path: c.store_path ?? "", to: "/access/credentials" })),
+    ...store.refs.map((r) => ({ key: `${r.entity}-${r.id}`, kind: t(`audit.entity.${r.entity}`), name: r.name, path: r.path, to: entityHref(r.entity, r.id) })),
+  ];
+  if (items.length === 0) return null;
+  return (
+    <FormSection title={t("access.uses.title")}>
+      <ul className="col-span-2 flex flex-col gap-1.5">
+        {items.map((i) => (
+          <li key={i.key} className="flex items-baseline gap-3">
+            <span className="w-24 flex-none truncate text-ink-3">{i.kind}</span>
+            {i.to ? (
+              <Link to={i.to} className="min-w-0 truncate hover:underline">
+                {i.name}
+              </Link>
+            ) : (
+              <span className="min-w-0 truncate">{i.name}</span>
+            )}
+            <span className="mono ml-auto min-w-0 truncate text-ink-3">{i.path}</span>
+          </li>
+        ))}
+      </ul>
+    </FormSection>
+  );
 }
 
 export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list: ListQ<Store>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
@@ -69,7 +100,7 @@ export function Stores({ me, list, adding, onAdd, onAdded }: { me: S["Me"]; list
                     {s.name}
                   </td>
                   <td className="mono hidden sm:table-cell">{s.url}</td>
-                  <td className="max-sm:whitespace-normal">
+                  <td className="max-sm:py-3 max-sm:whitespace-normal">
                     {s.error ? (
                       <span className="flex items-start gap-2 text-bad" title={s.detail || undefined}>
                         <span className="dot dot-bad mt-1.5" />
@@ -283,6 +314,7 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
           {test.error && !refused?.problem.fields?.length && <p className="text-bad">{t("error.internal")}</p>}
         </div>
       </FormSection>
+      {store && <In store={store} />}
       {deleting && store && (
         <Confirm
           title={t("access.credential.delete.title", { name: store.name })}

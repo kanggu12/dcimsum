@@ -7,7 +7,8 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
-import { Combo, Field, PasswordField, Segmented, Toggle } from "../../components/Fields";
+import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
+import { SecretField } from "../../components/SecretField";
 import { SkField, SkText } from "../../components/Skeleton";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { formatTime, useT } from "../../i18n";
@@ -298,7 +299,7 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
             error={fields.secret}
             said={said.secret}
           >
-            {(id) => <PasswordField id={id} autoComplete="new-password" aria-invalid={!!fields.secret} value={form.secret} onChange={(e) => set({ secret: e.target.value })} />}
+            {(id) => <SecretField key={pick} id={id} of={{ entity: "opendcim", id: box?.id }} autoComplete="new-password" aria-invalid={!!fields.secret} value={form.secret} onChange={(secret) => set({ secret })} />}
           </Field>
           {/* What the test of the connection found, where a refusal of the password is said: at the
               foot of the form it was out of sight on a phone. */}

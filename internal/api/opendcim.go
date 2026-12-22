@@ -285,7 +285,11 @@ func (s *Server) sealOpenDCIM(ctx context.Context, tx *sql.Tx, id int64, in *mod
 	if *secret == "" {
 		return secretMissing()
 	}
-	sealed, err := s.vault.SealOpenDCIM(id, *secret)
+	kept, err := s.keepRef(ctx, tx, "secret", *secret)
+	if err != nil {
+		return err
+	}
+	sealed, err := s.vault.SealOpenDCIM(id, kept)
 	if err != nil {
 		return err
 	}
@@ -295,9 +299,19 @@ func (s *Server) sealOpenDCIM(ctx context.Context, tx *sql.Tx, id int64, in *mod
 // opendcimSource is what the reader needs of an openDCIM: with secret nil, the stored one.
 func (s *Server) opendcimSource(ctx context.Context, o *model.OpenDCIM, secret *string) (importer.OpenDCIMSource, error) {
 	src := importer.OpenDCIMSource{URL: o.URL, Auth: o.Auth, User: o.User, CA: o.CA, InsecureTLS: o.InsecureTLS, Weights: o.Weights, ThisHost: s.cfg.AllowThisHost}
-	if secret != nil {
-		src.Secret = *secret
+	real := func(kept string) (importer.OpenDCIMSource, error) {
+		var err error
+		if src.Secret, err = s.real(ctx, kept); err != nil {
+			return src, fieldProblem("secret", "secret_store", "It could not be read from its secret store: "+err.Error()+".")
+		}
 		return src, nil
+	}
+	if secret != nil {
+		kept, err := s.keepRef(ctx, s.store.Read(), "secret", *secret)
+		if err != nil {
+			return src, s.fail(ctx, err)
+		}
+		return real(kept)
 	}
 	sealed, err := s.store.OpenDCIMSecret(ctx, s.store.Read(), o.ID)
 	if err != nil {
@@ -307,10 +321,11 @@ func (s *Server) opendcimSource(ctx context.Context, o *model.OpenDCIM, secret *
 		// Forgotten with the key that sealed it, or never given.
 		return src, fieldProblem("secret", "required", "This openDCIM has no API key or password stored; give it again.")
 	}
-	if src.Secret, err = s.vault.OpenOpenDCIM(o.ID, sealed); err != nil {
+	kept, err := s.vault.OpenOpenDCIM(o.ID, sealed)
+	if err != nil {
 		return src, s.fail(ctx, err)
 	}
-	return src, nil
+	return real(kept)
 }
 
 // opendcimText is errText for the reader's messages, most of which begin with the name openDCIM:
