@@ -1,0 +1,94 @@
+package api
+
+import (
+	"fmt"
+	"testing"
+)
+
+// planned is a step planned in a work order, with its id and its version as a tag.
+func planned(t *testing.T, c *client, order any, step map[string]any) (any, string) {
+	t.Helper()
+	r := c.do("POST", fmt.Sprintf("/work-orders/%v/steps", order), step).want(t, 201)
+	return r.body["id"], r.header.Get("ETag")
+}
+
+// undone takes a step back.
+func undone(c *client, order, step any, tag string) reply {
+	return c.do("POST", fmt.Sprintf("/work-orders/%v/steps/%v/undo", order, step), nil, "If-Match", tag)
+}
+
+// The only step of a work order, marked done by a slip and taken back: the work order is planned
+// again, in the list of those to do, and its step can be done again. One marked done by hand with
+// a step left is begun again as well.
+func TestWorkOrderOfOneStepTakenBack(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	id := a.do("POST", "/work-orders", map[string]any{"title": "Move web1", "kind": "move", "state": "planned"}).want(t, 201).body["id"]
+	path := fmt.Sprintf("/work-orders/%v", id)
+	st, tag := planned(t, a, id, map[string]any{"kind": "move", "device_id": 1, "rack_id": 2, "position_u": 20})
+	r := done(a, id, st, tag, nil).want(t, 200)
+	if s := a.do("GET", path, nil).body["state"]; s != "done" {
+		t.Fatalf("with its only step done it is %v", s)
+	}
+	u := undone(a, id, st, r.header.Get("ETag")).want(t, 200)
+	w := a.do("GET", path, nil).want(t, 200)
+	if w.body["state"] != "planned" || w.body["done_at"] != nil {
+		t.Errorf("with its only step taken back it is %v, done at %v", w.body["state"], w.body["done_at"])
+	}
+	if n := a.do("GET", "/work-orders?open=true", nil).want(t, 200).body["total"]; n != 1.0 {
+		t.Errorf("%v to do", n)
+	}
+	done(a, id, st, u.header.Get("ETag"), nil).want(t, 200)
+
+	// Marked done by hand with one of two steps done, which is then taken back.
+	id = a.do("POST", "/work-orders", map[string]any{"title": "Notes", "state": "planned"}).want(t, 201).body["id"]
+	path = fmt.Sprintf("/work-orders/%v", id)
+	st, tag = planned(t, a, id, map[string]any{"kind": "note", "text": "one"})
+	planned(t, a, id, map[string]any{"kind": "note", "text": "two"})
+	r = done(a, id, st, tag, nil).want(t, 200)
+	w = a.do("GET", path, nil).want(t, 200)
+	a.do("PUT", path, map[string]any{"title": "Notes", "state": "done"}, "If-Match", w.header.Get("ETag")).want(t, 200)
+	undone(a, id, st, r.header.Get("ETag")).want(t, 200)
+	if s := a.do("GET", path, nil).body["state"]; s != "planned" {
+		t.Errorf("marked done by hand, with no step done any more, it is %v", s)
+	}
+}
+
+// A device that was in no rack goes back with the face it had: a move to the rear taken back left
+// it mounted from the rear.
+func TestWorkStepTakenBackKeepsTheFace(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	dev := a.do("POST", "/devices", map[string]any{"name": "shelf", "kind": "other", "face": "front"}).want(t, 201).body["id"]
+	id := a.do("POST", "/work-orders", map[string]any{"title": "Mount shelf"}).want(t, 201).body["id"]
+	st, tag := planned(t, a, id, map[string]any{"kind": "move", "device_id": dev, "rack_id": 2, "position_u": 5, "face": "rear"})
+	r := done(a, id, st, tag, nil).want(t, 200)
+	undone(a, id, st, r.header.Get("ETag")).want(t, 200)
+	d := a.do("GET", fmt.Sprintf("/devices/%v", dev), nil).want(t, 200).body
+	if d["rack_id"] != nil || d["face"] != "front" {
+		t.Errorf("shelf is in %v, face %v", d["rack_id"], d["face"])
+	}
+}
+
+// A device put in by a step is active unless the plan says another status: planned, it was left out
+// of collection and of the power sums, and nothing said so.
+func TestWorkStepPutsInActive(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	id := a.do("POST", "/work-orders", map[string]any{"title": "Install"}).want(t, 201).body["id"]
+	for name, status := range map[string]string{"left-out": "", "staged-one": "staged"} {
+		dev := map[string]any{"name": name, "kind": "server"}
+		want := "active"
+		if status != "" {
+			dev["status"], want = status, status
+		}
+		st, tag := planned(t, a, id, map[string]any{"kind": "install", "device": dev})
+		done(a, id, st, tag, nil)
+		d := a.do("GET", "/devices?q="+name, nil).want(t, 200).body["items"].([]any)[0].(map[string]any)
+		if d["status"] != want {
+			t.Errorf("%s is %v, want %s", name, d["status"], want)
+		}
+		// The last step made the work order done; the next one is planned in one that is open.
+		id = a.do("POST", "/work-orders", map[string]any{"title": "Install"}).want(t, 201).body["id"]
+	}
+}
