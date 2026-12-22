@@ -171,7 +171,11 @@ func TestLabKubernetesDrain(t *testing.T) {
 		if already, err := Drain(ctx, drainer, worker, "dcimsum: shutdown by kim"); err != nil || already {
 			t.Fatalf("cordon: %v %v", already, err)
 		}
-		if n := read()[worker]; !n.About.Ours || !n.About.Drained || n.SetBy != "dcimsum: shutdown by kim" {
+		// The cordon is dcimsum's once the node lifecycle controller has put its taint on, moments
+		// after: a read at once can come before it.
+		var n model.NodeFields
+		until(t, "the taint of the cordon", func() bool { n = read()[worker]; return n.About.Ours })
+		if !n.About.Drained || n.SetBy != "dcimsum: shutdown by kim" {
 			t.Errorf("read after the cordon: %+v by %q", n.About, n.SetBy)
 		}
 		// The pod that no controller manages stops it, by name, and nothing is evicted.
