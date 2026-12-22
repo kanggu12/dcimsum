@@ -183,6 +183,49 @@ func TestSlackTakesManyFaults(t *testing.T) {
 	}
 }
 
+// What opened may be enough for all the attachments Slack takes. The parts after it still have one each: they had
+// none left to stand in, which was the end of the server. Only what opened has no name over it.
+func TestSlackHasRoomForEveryPart(t *testing.T) {
+	d := delivery("slack", "", "")
+	d.Message.Opened, d.Message.Again, d.Message.Acked, d.Message.Ended = nil, nil, nil, nil
+	d.Message.OpenedCount, d.Message.AgainCount, d.Message.AckedCount, d.Message.EndedCount = 30, 30, 30, 30
+	// A template of a channel may make each line this long.
+	d.Channel.LineTemplate = "{device} " + strings.Repeat("see the wiki, ", 34)
+	for i := range maxLines {
+		f := fault(i+1, fmt.Sprintf("cn%03d", i+1), fmt.Sprintf("A%02d", i), health.Codes[i+3], []string{"critical", "warning"}[i%2])
+		for _, list := range []*[]Fault{&d.Message.Opened, &d.Message.Again, &d.Message.Acked, &d.Message.Ended} {
+			*list = append(*list, f)
+		}
+	}
+	b, err := json.Marshal(payload(d))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sl struct{ Attachments []struct{ Pretext string } }
+	if err := json.Unmarshal(b, &sl); err != nil {
+		t.Fatal(err)
+	}
+	heads := 0
+	for _, a := range sl.Attachments {
+		if a.Pretext != "" {
+			heads++
+		}
+	}
+	if len(sl.Attachments) != 20 || heads != 3 {
+		t.Errorf("%d attachments, %d of them with the name of a part", len(sl.Attachments), heads)
+	}
+}
+
+// A message that cannot be written is given up, and the server goes on.
+func TestAMessageThatCannotBeWritten(t *testing.T) {
+	d := delivery("webhook", "https://hooks.example/x", "")
+	// Without a time zone there is no time to write.
+	d.Zone, d.Channel.LineTemplate = nil, "{since}"
+	if out := (&Sender{}).Send(context.Background(), d); out.Error != "protocol" || out.Detail != "the message could not be written" {
+		t.Errorf("%+v", out)
+	}
+}
+
 // What each answer means, and which are worth another try.
 func TestAnswersOfAWebhook(t *testing.T) {
 	for _, c := range []struct {

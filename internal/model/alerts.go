@@ -258,6 +258,7 @@ type Calendar struct {
 type QuietTime struct {
 	Meta
 	QuietTimeInput
+	Weekly
 	By    string `db:"created_by" json:"created_by"`
 	Many  bool   `db:"many" json:"-"`
 	Scope string `db:"-" json:"scope" enum:"all,room,rack,device,many" doc:"many is for the rooms, racks and devices in the lists."`
@@ -271,6 +272,14 @@ type QuietTime struct {
 	// WorkOrders are those that are to be done in it. When it is ended before it starts, or deleted,
 	// they keep its time as their own.
 	WorkOrders []WorkRef `db:"-" json:"work_orders" nullable:"false" doc:"The work orders still to be done in it. When it is ended before it starts, or deleted, they keep its time as their own."`
+}
+
+// Weekly is what one that comes every week has beside the times of the one that is on or comes next: when it
+// begins by the clock, in seconds of the day, and how long it is, in milliseconds. The times alone do not say
+// either: one was ended early, or began an hour later on the day the clocks were set forward.
+type Weekly struct {
+	Clock int64 `db:"clock" json:"-"`
+	Lasts int64 `db:"lasts" json:"-"`
 }
 
 // QuietTarget is one of several things a quiet time is for.

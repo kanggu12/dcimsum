@@ -304,6 +304,41 @@ PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
 
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE servers ADD COLUMN disk_used DOUBLE NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'servers' AND column_name = 'disk_used');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE servers ADD COLUMN disk_free DOUBLE NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'servers' AND column_name = 'disk_free');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE servers ADD COLUMN backup_size DOUBLE NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'servers' AND column_name = 'backup_size');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE quiet_times ADD COLUMN clock BIGINT NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'quiet_times' AND column_name = 'clock');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE quiet_times ADD COLUMN lasts BIGINT NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'quiet_times' AND column_name = 'lasts');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
 CREATE TABLE IF NOT EXISTS quiet_targets (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   quiet_time_id BIGINT NOT NULL,

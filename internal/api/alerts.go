@@ -164,6 +164,9 @@ func (s *Server) registerAlerts(api huma.API) {
 	huma.Register(api, op("listAlertSends", http.MethodGet, "/alert-sends", operator, "The messages that were sent and that are to be, newest first", "Alerts"),
 		func(ctx context.Context, in *SendsInput) (*List[model.AlertSend], error) {
 			v, err := s.store.ListAlertSends(ctx, s.store.Read(), store.AlertFilter{ChannelID: in.Channel, State: in.State, Before: in.Before, Limit: in.Limit})
+			for i := range v {
+				maskSend(ctx, &v[i])
+			}
 			return listOf(s, ctx, v, err)
 		})
 	type SendDetail struct {
@@ -176,6 +179,7 @@ func (s *Server) registerAlerts(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
+			maskSend(ctx, &v.AlertSend)
 			return &struct{ Body *SendDetail }{Body: &SendDetail{AlertSend: v.AlertSend, Message: v.Content}}, nil
 		})
 	ra := op("resendAlert", http.MethodPost, "/alert-sends/{id}/resend", admin, "Put a message in the queue once more", "Alerts")
@@ -375,6 +379,14 @@ func (s *Server) registerAlertTries(api huma.API) {
 		}
 		return out, nil
 	})
+}
+
+// maskSend takes what the receiver of a message or the way to it said out of it for someone who is no admin: it
+// has the host's name in it. The kind of failure stays.
+func maskSend(ctx context.Context, v *model.AlertSend) {
+	if p := principal(ctx); p == nil || p.Role != admin {
+		v.Detail = ""
+	}
 }
 
 // maskChannel takes whom a channel reaches out of it for someone who is no admin.

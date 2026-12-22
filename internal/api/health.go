@@ -116,6 +116,8 @@ func (s *Server) registerHealth(api huma.API) {
 		Acked  string `query:"acked" enum:",yes,no"`
 		Level  string `query:"level" enum:",warning,critical"`
 		Code   string `query:"code" maxLength:"40" doc:"Only faults of this kind, as in /issues."`
+		Group  string `query:"group" enum:",access,hardware,power,capacity,software,warranty,dcimsum" doc:"The kinds of fault of a group."`
+		Site   bool   `query:"site" doc:"Only faults of a room or of the installation as a whole, and of no device or rack."`
 		Device int64  `query:"device" minimum:"0"`
 		Room   int64  `query:"room" minimum:"0"`
 		Rack   int64  `query:"rack" minimum:"0"`
@@ -127,7 +129,7 @@ func (s *Server) registerHealth(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack}
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, Group: in.Group, Site: in.Site, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack}
 			if in.Acked != "" {
 				yes := in.Acked == "yes"
 				f.Acked = &yes

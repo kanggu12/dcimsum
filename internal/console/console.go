@@ -38,6 +38,9 @@ const (
 	waitMost    = 5 * time.Minute
 	resumeEvery = 3 * time.Second
 	resumeTime  = 25 * time.Second
+	// steadyAfter is how long one that came back has to stay for that to count: a BMC that takes the
+	// sign-in and closes the line at once, each time, has not come back.
+	steadyAfter = 30 * time.Second
 	// refusedMost is how often a sign-in may be refused while a console waits, refusedEvery apart: a
 	// BMC that has just started may not know its accounts yet, and one that locks them counts.
 	refusedMost  = 2
@@ -121,9 +124,9 @@ type Manager struct {
 	// ended is called once for each console, after it has ended.
 	ended func(Info, string)
 	now   func() time.Time
-	// stuck, waits, every and refused are stuckAfter, waitMost, resumeEvery and refusedEvery; tests
-	// shorten them.
-	stuck, waits, every, refused time.Duration
+	// stuck, waits, every, refused and steady are stuckAfter, waitMost, resumeEvery, refusedEvery and
+	// steadyAfter; tests shorten them.
+	stuck, waits, every, refused, steady time.Duration
 
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -140,7 +143,7 @@ type Manager struct {
 
 // New makes a manager. Close ends what it holds.
 func New(log *slog.Logger, limits func() Limits, changed func(), ended func(Info, string)) *Manager {
-	return &Manager{log: log, run: newID(), limits: limits, changed: changed, ended: ended, now: time.Now, stuck: stuckAfter, waits: waitMost, every: resumeEvery, refused: refusedEvery,
+	return &Manager{log: log, run: newID(), limits: limits, changed: changed, ended: ended, now: time.Now, stuck: stuckAfter, waits: waitMost, every: resumeEvery, refused: refusedEvery, steady: steadyAfter,
 		sessions: map[string]*Session{}, opening: map[int64]int{}, stop: make(chan struct{}), soon: make(chan struct{}, 1)}
 }
 
@@ -355,6 +358,9 @@ type Session struct {
 	typing sync.Mutex
 	// room has a value put in it when the one who types has read on.
 	room chan struct{}
+	// began is when the device stopped answering the last time, and back when it answered again; only
+	// pump, which waits for it, has to do with them.
+	began, back time.Time
 	// over is closed when the console ends, and soon has a value put in it when a console that waits
 	// for its device is to try now.
 	over, soon chan struct{}
@@ -477,6 +483,12 @@ func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error
 	default:
 	}
 	since := time.Now()
+	// One that was back for a moment only goes on with the same wait, and not without a pause.
+	again := !s.back.IsZero() && since.Sub(s.back) < s.m.steady
+	if again {
+		since = s.began
+	}
+	s.began = since
 	s.waiting(true)
 	defer s.waiting(false)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -489,6 +501,26 @@ func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error
 		}
 	}()
 	refused := 0
+	rest := func(pause time.Duration) {
+		select {
+		case <-time.After(pause):
+		case <-s.soon:
+			// Somebody asked for the console; but a BMC that refused the account is not asked sooner.
+			if refused > 0 {
+				select {
+				case <-time.After(pause):
+				case <-ctx.Done():
+				}
+			}
+		case <-ctx.Done():
+		}
+	}
+	if again {
+		if time.Since(since) > s.m.waits {
+			return nil, lost
+		}
+		rest(s.m.every)
+	}
 	for {
 		tctx, done := context.WithTimeout(ctx, resumeTime)
 		term, err := r.Resume(tctx)
@@ -503,7 +535,7 @@ func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error
 				return nil, io.ErrClosedPipe
 			}
 			old := s.term
-			s.term = term
+			s.term, s.back = term, time.Now()
 			s.mu.Unlock()
 			old.Close()
 			s.print(fmt.Appendf(nil, "\r\n\x1b[0m[%s; open again after %s]\r\n", lost, time.Since(since).Round(time.Second)))
@@ -525,18 +557,7 @@ func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error
 		if time.Since(since) > s.m.waits {
 			return nil, lost
 		}
-		select {
-		case <-time.After(pause):
-		case <-s.soon:
-			// Somebody asked for the console; but a BMC that refused the account is not asked sooner.
-			if refused > 0 {
-				select {
-				case <-time.After(pause):
-				case <-ctx.Done():
-				}
-			}
-		case <-ctx.Done():
-		}
+		rest(pause)
 	}
 }
 

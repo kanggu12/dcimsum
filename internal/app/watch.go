@@ -59,9 +59,28 @@ func rollQuiet(ctx context.Context, st *store.Store, ev *events.Broker) error {
 
 // ownState is what this server knows of itself: whether its backups are made, and what room there is for its data.
 func ownState(c *config.Config, keeper *backup.Keeper) store.Watched {
-	w := store.Watched{Server: serverName()}
+	w := store.Watched{DiskRoom: ownDisk(c)}
+	// Asked in this order, as it may get to know in between.
+	w.BackupUnknown = !keeper.Known()
 	_, w.BackupError, _ = keeper.Status()
-	if made, err := keeper.List(); err == nil && len(made) > 0 {
+	return w
+}
+
+// tellDisk has the server that leads know what room this one has, once a minute until ctx ends.
+func tellDisk(ctx context.Context, c *config.Config, m *store.Member, log *slog.Logger) {
+	for {
+		if err := m.TellDisk(ctx, ownDisk(c)); err != nil && ctx.Err() == nil {
+			log.Debug("telling how full the disk is", "error", err)
+		}
+		if !pause(ctx, watchEvery) {
+			return
+		}
+	}
+}
+
+func ownDisk(c *config.Config) store.DiskRoom {
+	w := store.DiskRoom{Server: serverName()}
+	if made, err := backup.List(c.Data); err == nil && len(made) > 0 {
 		// The next one takes about as much.
 		w.BackupSize = float64(made[0].Bytes)
 	}

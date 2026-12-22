@@ -651,11 +651,34 @@ func TestGivesUpWaiting(t *testing.T) {
 			}
 		}
 	}
-	// One that is ended while it waits goes at once.
+	// One that takes the sign-in and closes the line at once, each time, has not come back: it is asked with the
+	// same pauses, and for as long.
 	w := newWorld(t)
-	p := &port{term: newTerm(), again: refusal(collect.Unreachable)}
+	w.waits = 100 * time.Millisecond
+	back := 0
+	p := &port{term: newTerm()}
+	p.again = func() (collect.Terminal, error) {
+		back++
+		next := &port{term: newTerm(), again: p.again}
+		next.say.CloseWithError(collect.Errorf(collect.Unreachable, "closed"))
+		return next, nil
+	}
 	s := openPort(t, w, p)
 	a, _ := s.Look(ann)
+	p.say.CloseWithError(collect.Errorf(collect.Unreachable, "the BMC stopped answering"))
+	for {
+		if n := next(t, a); n.Why != "" {
+			if n.Why != Lost || back < 2 || back > 11 {
+				t.Errorf("it ended with %s after it was back %d times", n.Why, back)
+			}
+			break
+		}
+	}
+	// One that is ended while it waits goes at once.
+	w = newWorld(t)
+	p = &port{term: newTerm(), again: refusal(collect.Unreachable)}
+	s = openPort(t, w, p)
+	a, _ = s.Look(ann)
 	p.say.CloseWithError(collect.Errorf(collect.Unreachable, "the BMC stopped answering"))
 	state(t, a, func(s State) bool { return s.Waiting })
 	s.End(ByPerson, "bob")

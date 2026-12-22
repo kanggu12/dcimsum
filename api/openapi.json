@@ -15161,7 +15161,7 @@
             "type": "string"
           },
           "pdu_power_w": {
-            "description": "What the rack's PDUs measure together, when all of them do and they carry all of it; null otherwise, and then its power is its devices added up.",
+            "description": "What the rack's PDUs measure together, when all of them do and they feed all of it and no other rack; null otherwise, and then its power is its devices added up.",
             "format": "double",
             "type": [
               "number",
@@ -15920,7 +15920,7 @@
             "type": "integer"
           },
           "power_w": {
-            "description": "What the rack draws: what its PDUs measure when all of them do, or else its devices added up, of those whose BMC says; null when neither is known.",
+            "description": "What the rack draws: what its PDUs measure when all of them do and feed no other rack, or else its devices added up, of those whose BMC says; null when neither is known.",
             "format": "double",
             "type": [
               "number",
@@ -30570,6 +30570,36 @@
               "description": "Only faults of this kind, as in /issues.",
               "maxLength": 40,
               "type": "string"
+            }
+          },
+          {
+            "description": "The kinds of fault of a group.",
+            "explode": false,
+            "in": "query",
+            "name": "group",
+            "schema": {
+              "description": "The kinds of fault of a group.",
+              "enum": [
+                "",
+                "access",
+                "hardware",
+                "power",
+                "capacity",
+                "software",
+                "warranty",
+                "dcimsum"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only faults of a room or of the installation as a whole, and of no device or rack.",
+            "explode": false,
+            "in": "query",
+            "name": "site",
+            "schema": {
+              "description": "Only faults of a room or of the installation as a whole, and of no device or rack.",
+              "type": "boolean"
             }
           },
           {

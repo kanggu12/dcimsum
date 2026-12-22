@@ -190,6 +190,13 @@ CREATE INDEX alert_sends_key ON alert_sends (key);
 -- else, also when all of that has been deleted.
 ALTER TABLE quiet_times ADD COLUMN weekdays TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE quiet_times ADD COLUMN many INTEGER NOT NULL DEFAULT 0 CHECK (many IN (0, 1));
+-- What room each server has for its data, as it says once a minute.
+ALTER TABLE servers ADD COLUMN disk_used REAL NOT NULL DEFAULT 0;
+ALTER TABLE servers ADD COLUMN disk_free REAL NOT NULL DEFAULT 0;
+ALTER TABLE servers ADD COLUMN backup_size REAL NOT NULL DEFAULT 0;
+-- When one that comes every week begins, in seconds of the day by the clock, and how many milliseconds it is long.
+ALTER TABLE quiet_times ADD COLUMN clock INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE quiet_times ADD COLUMN lasts INTEGER NOT NULL DEFAULT 0;
 CREATE TABLE quiet_targets (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   quiet_time_id INTEGER NOT NULL REFERENCES quiet_times (id) ON DELETE CASCADE,

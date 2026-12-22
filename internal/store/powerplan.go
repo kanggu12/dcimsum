@@ -180,18 +180,18 @@ func twoWays(cords []*powerCord) bool { return len(cords) >= 2 && shared(cords) 
 
 // loadPowerPlan reads the chain, the power cords and what is known of the power, and works out
 // what each part carries now.
-func loadPowerPlan(ctx context.Context, q querier) (*powerPlan, error) {
+func loadPowerPlan(ctx context.Context, q querier, answers answer) (*powerPlan, error) {
 	pl, pdus, sources, err := loadPowerParts(ctx, q)
 	if err != nil {
 		return nil, err
 	}
-	if err := readPDUs(ctx, q, pdus); err != nil {
+	if err := readPDUs(ctx, q, pdus, answers); err != nil {
 		return nil, err
 	}
 	if err := readCords(ctx, q, pl, pdus, sources, 0); err != nil {
 		return nil, err
 	}
-	if err := readUsers(ctx, q, pl); err != nil {
+	if err := readUsers(ctx, q, pl, answers); err != nil {
 		return nil, err
 	}
 	if err := readSupplies(ctx, q, pl, 0); err != nil {
@@ -329,7 +329,7 @@ func nullInt(v sql.NullInt64) *int64 {
 
 // readPDUs adds what each PDU measures over SNMP, while it answers, and of that what it said the
 // last time: the whole and each outlet.
-func readPDUs(ctx context.Context, q querier, pdus map[int64]*powerPart) error {
+func readPDUs(ctx context.Context, q querier, pdus map[int64]*powerPart, answers answer) error {
 	ids := make([]any, 0, len(pdus))
 	for id := range pdus {
 		ids = append(ids, id)
@@ -337,8 +337,8 @@ func readPDUs(ctx context.Context, q querier, pdus map[int64]*powerPart) error {
 	// By their ids: asked for the PDUs that answer, SQLite went through the facts of every machine.
 	for part := range slices.Chunk(ids, fillChunk) {
 		rows, err := q.QueryContext(ctx, `SELECT f.device_id, f.key, f.value FROM facts f JOIN device_now n ON n.device_id = f.device_id
-			WHERE f.device_id IN (`+marks(len(part))+`) AND f.key IN ('pdu.power_watts', 'pdu.outlets') AND n.snmp_ok = 1 AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`,
-			append(slices.Clone(part), seenSince())...)
+			WHERE f.device_id IN (`+marks(len(part))+`) AND f.key IN ('pdu.power_watts', 'pdu.outlets') AND n.snmp_ok >= ? AND n.snmp_seen_at >= ? AND f.observed_at >= n.snmp_seen_at`,
+			append(slices.Clone(part), int64(answers), seenSince())...)
 		if err != nil {
 			return err
 		}
@@ -446,14 +446,14 @@ func readCords(ctx context.Context, q querier, pl *powerPlan, pdus, sources map[
 
 // readUsers reads what is known of the devices with cords, and puts them in the order of their
 // names.
-func readUsers(ctx context.Context, q querier, pl *powerPlan) error {
+func readUsers(ctx context.Context, q querier, pl *powerPlan, answers answer) error {
 	if len(pl.order) == 0 {
 		return nil
 	}
 	// All the devices with a power cable in one reading, and not some hundred at a time. What a
 	// machine draws is in the one row it has of how it is now, while its BMC answers.
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, ifnull(r.name, ''), r.room_id, n.power_watts
-		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`, seenSince())
+		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND n.bmc_ok >= ? AND n.bmc_seen_at >= ?`, int64(answers), seenSince())
 	if err != nil {
 		return err
 	}
@@ -803,7 +803,7 @@ func (p *powerPart) node() model.PowerNode {
 // in its racks and what is above and below them; with a rack, only its PDUs and what is above
 // them.
 func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64) (*model.PowerChain, error) {
-	pl, err := loadPowerPlan(ctx, q)
+	pl, err := loadPowerPlan(ctx, q, answering)
 	if err != nil {
 		return nil, err
 	}
@@ -960,7 +960,7 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 // PowerFailure is what happens when one part of the chain fails: level is source, panel, circuit
 // or pdu, and id its id (a PDU's is its device's).
 func (s *Store) PowerFailure(ctx context.Context, q querier, level string, id int64) (*model.PowerFailure, error) {
-	pl, err := loadPowerPlan(ctx, q)
+	pl, err := loadPowerPlan(ctx, q, answering)
 	if err != nil {
 		return nil, err
 	}
@@ -1114,7 +1114,7 @@ func (s *Store) RecheckPowerIn(ctx context.Context, tx *sql.Tx) ([]int64, error)
 
 // chainIssues finds them.
 func chainIssues(ctx context.Context, q querier) ([]placedIssue, error) {
-	pl, err := loadPowerPlan(ctx, q)
+	pl, err := loadPowerPlan(ctx, q, answering)
 	if err != nil {
 		return nil, err
 	}
@@ -1122,12 +1122,50 @@ func chainIssues(ctx context.Context, q querier) ([]placedIssue, error) {
 	if err != nil {
 		return nil, err
 	}
-	open, err := openPlaced(ctx, q, []string{health.PowerOver})
+	open, err := openPlaced(ctx, q, health.ChainCodes)
 	if err != nil {
 		return nil, err
 	}
-	return pl.issues(open, limits.RecoverPercent), nil
+	found := pl.issues(open, limits.RecoverPercent)
+	have := map[place]map[string]bool{}
+	for _, f := range found {
+		if have[f.at] == nil {
+			have[f.at] = map[string]bool{}
+		}
+		have[f.at][health.Issue{Code: f.Code, Subject: health.Short(f.Subject)}.Key()] = true
+	}
+	over := func(at place, key string) bool { _, ok := open[at][key]; return ok && !have[at][key] }
+	gone := false
+	for at, list := range open {
+		for key := range list {
+			gone = gone || over(at, key)
+		}
+	}
+	if !gone {
+		return found, nil
+	}
+	// What is over only because something did not answer this once is not over.
+	if pl, err = loadPowerPlan(ctx, q, answered); err != nil {
+		return nil, err
+	}
+	for _, f := range pl.issues(open, limits.RecoverPercent) {
+		if over(f.at, health.Issue{Code: f.Code, Subject: health.Short(f.Subject)}.Key()) {
+			found = append(found, f)
+		}
+	}
+	return found, nil
 }
+
+// answer is which readings of power count.
+type answer int64
+
+const (
+	// answered are the last ones of all that were read not too long ago, also of what did not answer the last
+	// time it was asked.
+	answered answer = iota
+	// answering are those of what answers now.
+	answering
+)
 
 // syncChainIssues opens the faults of the chain that are new, changes those that are worse or
 // better, and closes those that are gone, as recomputeIssues does for a device's own.

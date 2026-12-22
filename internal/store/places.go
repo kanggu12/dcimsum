@@ -251,7 +251,7 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		one = racks[0].ID
 		only, args = " AND rack_id = ?", []any{one}
 	}
-	draws, err := rackDraws(ctx, q, one)
+	draws, err := rackDraws(ctx, q, one, answering)
 	if err != nil {
 		return err
 	}

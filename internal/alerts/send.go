@@ -11,9 +11,11 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -57,9 +59,17 @@ type Delivery struct {
 }
 
 // Send makes one try.
-func (s *Sender) Send(ctx context.Context, d *Delivery) outcome {
+func (s *Sender) Send(ctx context.Context, d *Delivery) (out outcome) {
 	ctx, cancel := context.WithTimeout(ctx, sendWait)
 	defer cancel()
+	// A message that cannot be written is one message, and not the end of the server, which would only come upon
+	// it again when it is started.
+	defer func() {
+		if r := recover(); r != nil {
+			slog.Error("writing an alert", "channel", d.Channel.ID, "panic", r, "stack", string(debug.Stack()))
+			out = outcome{Error: "protocol", Detail: "the message could not be written"}
+		}
+	}()
 	if d.Channel.Kind == "email" {
 		return s.mail(ctx, d)
 	}

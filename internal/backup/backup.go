@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -209,6 +210,7 @@ type Keeper struct {
 	made func()
 	mu   sync.Mutex
 	// failed is why the last automatic one was not made, and when that was.
+	looked   atomic.Bool
 	failMu   sync.Mutex
 	failed   string
 	failedAt time.Time
@@ -290,6 +292,10 @@ func (k *Keeper) Status() (next time.Time, failed string, failedAt time.Time) {
 	return next, k.failed, k.failedAt
 }
 
+// Known is whether Status says how the backups are: not before the first look after a start, which makes one
+// that is due and may take a while.
+func (k *Keeper) Known() bool { return !k.settings.Bool("backup.enabled") || k.looked.Load() }
+
 // slots are the times of the daily backup around a moment: the last one it was due and the next.
 type slots struct{ last, next time.Time }
 
@@ -367,6 +373,9 @@ func (k *Keeper) Tick(ctx context.Context, now time.Time) error {
 	err := k.daily(ctx, now)
 	k.failMu.Lock()
 	defer k.failMu.Unlock()
+	if err == nil || ctx.Err() == nil {
+		defer k.looked.Store(true)
+	}
 	if err == nil {
 		k.failed, k.failedAt = "", time.Time{}
 	} else if ctx.Err() == nil {

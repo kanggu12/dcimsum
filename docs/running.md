@@ -483,7 +483,7 @@ the machine stopped answering. `dcimsum_device_info` names the site, the room, t
 and the metrics of a rack have the same three names:
 
 ```promql
-# The power of each rack, in kilowatts: what its PDUs measure when all of them do, or else its devices added up.
+# The power of each rack, in kilowatts: what its PDUs measure when all do and feed it alone, or else its devices.
 dcimsum_rack_power_watts / 1000
 
 # The same as a share of the power the rack may draw.

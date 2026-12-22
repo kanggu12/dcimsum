@@ -27,12 +27,14 @@ type quietRow struct {
 	model.QuietTimeInput
 	By   string `db:"created_by"`
 	Many bool   `db:"many"`
+	model.Weekly
 }
 
 // quietChange is what a change of one stores.
 type quietChange struct {
 	model.QuietTimeInput
 	Many bool `db:"many"`
+	model.Weekly
 }
 
 // QuietFilter selects quiet times.
@@ -240,8 +242,9 @@ func (s *Store) GetQuietTime(ctx context.Context, q querier, id int64) (*model.Q
 	return &one[0], err
 }
 
-// checkQuiet makes sure a quiet time covers one thing that is there, and ends after it starts.
-func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput) error {
+// checkQuiet makes sure a quiet time covers one thing that is there, and ends after it starts. was is the one it
+// changes, nil for a new one. For one that comes every week it gives when that is.
+func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput, was *model.QuietTime) (week model.Weekly, err error) {
 	named := 0
 	for _, l := range []struct {
 		ids          *[]int64
@@ -251,7 +254,7 @@ func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput) error
 		*l.ids = slices.Compact(*l.ids)
 		for _, id := range *l.ids {
 			if err := mustExist(ctx, tx, l.table, &id, l.field); err != nil {
-				return err
+				return week, err
 			}
 			named = 1
 		}
@@ -277,36 +280,49 @@ func checkQuiet(ctx context.Context, tx *sql.Tx, in *model.QuietTimeInput) error
 			continue
 		}
 		if named++; named > 1 {
-			return &FieldError{Code: "invalid", Field: t.field, Detail: "a quiet time is for one room, one rack or one device, or for those of the lists"}
+			return week, &FieldError{Code: "invalid", Field: t.field, Detail: "a quiet time is for one room, one rack or one device, or for those of the lists"}
 		}
 		if err := mustExist(ctx, tx, t.table, t.id, t.field); err != nil {
-			return err
+			return week, err
 		}
 	}
 	if in.EndsAt <= in.StartsAt {
-		return &FieldError{Code: "invalid", Field: "ends_at", Detail: "it has to end after it starts"}
+		return week, &FieldError{Code: "invalid", Field: "ends_at", Detail: "it has to end after it starts"}
 	}
 	if len(in.Weekdays) == 0 {
-		return nil
+		return week, nil
 	}
 	if in.EndsAt-in.StartsAt > 24*hourMS {
-		return &FieldError{Code: "invalid", Field: "ends_at", Detail: "one that comes every week is a day long at most"}
+		return week, &FieldError{Code: "invalid", Field: "ends_at", Detail: "one that comes every week is a day long at most"}
 	}
 	zone, err := zoneOf(ctx, tx)
 	if err != nil {
-		return err
+		return week, err
 	}
 	// It starts on the first of its days that has not passed, at the time of day given.
-	in.StartsAt, in.EndsAt = nextQuiet(in.StartsAt, in.EndsAt, in.Weekdays, zone, model.Now(), true)
-	return nil
+	at := in.StartsAt.Time().In(zone)
+	week = model.Weekly{Clock: int64(at.Hour()*3600 + at.Minute()*60 + at.Second()), Lasts: int64(in.EndsAt - in.StartsAt)}
+	if was != nil && len(was.Weekdays) > 0 && was.StartsAt == in.StartsAt && was.EndsAt == in.EndsAt {
+		// Something else of it was changed.
+		week = was.Weekly
+	}
+	in.StartsAt, in.EndsAt = nextQuiet(in.StartsAt, week, in.Weekdays, zone, model.Now(), true)
+	return week, nil
 }
 
-// nextQuiet is when one that comes on some days of every week is on or comes next: at the time of day it has, by
-// the clock of the zone, also when that is set forward or back. With this, the one it has may be it.
-func nextQuiet(from, to model.Millis, days []int64, zone *time.Location, now model.Millis, this bool) (model.Millis, model.Millis) {
-	start, long := from.Time().In(zone), to-from
+// nextQuiet is when one that comes on some days of every week is on or comes next, from the day it began on: at
+// the time of day it has, by the clock of the zone, also when that is set forward or back. With this, the one
+// that began then may be it.
+func nextQuiet(from model.Millis, w model.Weekly, days []int64, zone *time.Location, now model.Millis, this bool) (model.Millis, model.Millis) {
+	start, long := from.Time().In(zone), model.Millis(w.Lasts)
 	for n := range 366 * 60 {
-		at := time.Date(start.Year(), start.Month(), start.Day()+n, start.Hour(), start.Minute(), start.Second(), 0, zone)
+		at := time.Date(start.Year(), start.Month(), start.Day()+n, 0, 0, int(w.Clock), 0, zone)
+		// A time that the clocks skip on that day is given as one before or after it. It is the later one: what
+		// begins in the night still does so on that day.
+		want := time.Date(start.Year(), start.Month(), start.Day()+n, 0, 0, int(w.Clock), 0, time.UTC)
+		if early := want.Sub(time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), 0, time.UTC)); early > 0 {
+			at = at.Add(early)
+		}
 		day := int64(at.Weekday())
 		if day == 0 {
 			day = 7
@@ -316,7 +332,7 @@ func nextQuiet(from, to model.Millis, days []int64, zone *time.Location, now mod
 			return begins, begins + long
 		}
 	}
-	return from, to
+	return from, from + long
 }
 
 // QuietAhead are the times after its own at which one that comes every week comes again, up to until.
@@ -324,7 +340,7 @@ func QuietAhead(v *model.QuietTime, zone *time.Location, until model.Millis) [][
 	var out [][2]model.Millis
 	from, to := v.StartsAt, v.EndsAt
 	for len(v.Weekdays) > 0 {
-		next, end := nextQuiet(from, to, v.Weekdays, zone, to, false)
+		next, end := nextQuiet(from, v.Weekly, v.Weekdays, zone, to, false)
 		if next <= from || next > until {
 			break
 		}
@@ -375,8 +391,8 @@ func (s *Store) RollQuietTimes(ctx context.Context, tx *sql.Tx, now model.Millis
 				return 0, err
 			}
 		}
-		next := quietRow{QuietTimeInput: v.QuietTimeInput, By: v.By, Many: v.Many}
-		next.StartsAt, next.EndsAt = nextQuiet(v.StartsAt, v.EndsAt, v.Weekdays, zone, now, false)
+		next := quietRow{QuietTimeInput: v.QuietTimeInput, By: v.By, Many: v.Many, Weekly: v.Weekly}
+		next.StartsAt, next.EndsAt = nextQuiet(v.StartsAt, v.Weekly, v.Weekdays, zone, now, false)
 		id, err := insertRow(ctx, tx, "quiet_times", &next)
 		if err != nil {
 			return 0, err
@@ -402,14 +418,15 @@ func (s *Store) CreateQuietTime(ctx context.Context, tx *sql.Tx, in *model.Quiet
 	if in.StartsAt == 0 {
 		in.StartsAt = model.Now()
 	}
-	if err := checkQuiet(ctx, tx, in); err != nil {
+	week, err := checkQuiet(ctx, tx, in, nil)
+	if err != nil {
 		return 0, err
 	}
 	// One that is over already would do nothing, and a wrong date is the likely cause.
 	if in.EndsAt <= model.Now() {
 		return 0, &FieldError{Code: "invalid", Field: "ends_at", Detail: "that time has passed"}
 	}
-	id, err := insertRow(ctx, tx, "quiet_times", &quietRow{QuietTimeInput: *in, By: by, Many: isMany(in)})
+	id, err := insertRow(ctx, tx, "quiet_times", &quietRow{QuietTimeInput: *in, By: by, Many: isMany(in), Weekly: week})
 	if err != nil {
 		return 0, err
 	}
@@ -418,17 +435,18 @@ func (s *Store) CreateQuietTime(ctx context.Context, tx *sql.Tx, in *model.Quiet
 
 // UpdateQuietTime replaces a quiet time if it is still at version. An end that is now ends it.
 func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int64, in *model.QuietTimeInput) error {
-	if in.StartsAt == 0 {
-		cur, err := s.GetQuietTime(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		in.StartsAt = cur.StartsAt
-	}
-	if err := checkQuiet(ctx, tx, in); err != nil {
+	was, err := s.GetQuietTime(ctx, tx, id)
+	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in)}, func() (any, error) { return s.GetQuietTime(ctx, tx, id) }); err != nil {
+	if in.StartsAt == 0 {
+		in.StartsAt = was.StartsAt
+	}
+	week, err := checkQuiet(ctx, tx, in, was)
+	if err != nil {
+		return err
+	}
+	if err := updateRow(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in), Weekly: week}, func() (any, error) { return s.GetQuietTime(ctx, tx, id) }); err != nil {
 		return err
 	}
 	return writeQuietTargets(ctx, tx, id, in)

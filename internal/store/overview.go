@@ -177,7 +177,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM alert_channels c WHERE "+channelFailing, model.Now()-model.Millis(silentFor.Milliseconds())).Scan(&o.ChannelsFailing); err != nil {
 		return nil, err
 	}
-	draws, err := rackDraws(ctx, q, 0)
+	draws, err := rackDraws(ctx, q, 0, answering)
 	if err != nil {
 		return nil, err
 	}

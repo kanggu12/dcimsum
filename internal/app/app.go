@@ -216,7 +216,11 @@ func Run(ctx context.Context, c *config.Config, log *slog.Logger, out io.Writer)
 	if member == nil {
 		close(following)
 	} else {
-		beside.Add(3)
+		beside.Add(4)
+		go func() {
+			defer beside.Done()
+			tellDisk(between, c, member, log)
+		}()
 		go func() {
 			defer beside.Done()
 			b.forward.Watch(between)

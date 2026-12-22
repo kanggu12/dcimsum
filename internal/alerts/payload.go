@@ -69,14 +69,17 @@ func slack(t *MessageText) any {
 		Markdown []string `json:"mrkdwn_in"`
 	}
 	var out []attachment
-	for _, p := range t.Parts {
+	for i, p := range t.Parts {
+		// One is left for each part that follows; what is over that stands in the last one of this part, which
+		// Slack folds.
+		most := slackMost - (len(t.Parts) - 1 - i)
 		var now *attachment
 		tone, n := "", 0
 		start := func(color string) {
 			out = append(out, attachment{Color: slackTones[color], Markdown: []string{"text", "pretext"}})
 			now, tone, n = &out[len(out)-1], color, 0
 		}
-		for i, l := range p.Lines {
+		for j, l := range p.Lines {
 			s := ""
 			if l.Level != "" {
 				s = "*" + slackText(l.Level) + "*  "
@@ -88,12 +91,10 @@ func slack(t *MessageText) any {
 				// The word that says how serious it is leads to the fault.
 				s = strings.Replace(s, "*"+slackText(l.Level)+"*", "*<"+l.URL+"|"+slackText(l.Level)+">*", 1)
 			}
-			if now == nil || tone != l.Tone || n >= slackLines || len(now.Text)+len(s) > 690 && len(out) < slackMost {
-				if len(out) < slackMost {
-					start(l.Tone)
-				}
+			if now == nil || len(out) < most && (tone != l.Tone || n >= slackLines || len(now.Text)+len(s) > 690) {
+				start(l.Tone)
 			}
-			if i == 0 && p.Head != "" {
+			if j == 0 && p.Head != "" {
 				now.Pretext = "*" + slackText(p.Head) + "*"
 			}
 			if now.Text != "" {

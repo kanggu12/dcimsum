@@ -706,6 +706,12 @@ func TestAlertsPassedOn(t *testing.T) {
 	}
 	wants(t, tell(t, s, boss, now+31*minute), "+missed filesystem warning")
 	wants(t, tell(t, s, boss, now+99*minute))
+	// The one that somebody knew of gets worse: there is as much time for that as there was for the first of it.
+	runA("ssh", "full", "ok", "", filled(99))
+	wants(t, tell(t, s, id, now+99*minute), "+seen filesystem critical", "+missed filesystem warning")
+	now = model.Now()
+	wants(t, tell(t, s, boss, now+29*minute))
+	wants(t, tell(t, s, boss, now+31*minute), "+seen filesystem critical")
 	runB("ssh", "full", "ok", "", filled(10))
 	wants(t, tell(t, s, boss, now+99*minute), "-missed filesystem")
 	// The channel it goes to is deleted: the other one stays, and passes on to nobody.
@@ -754,6 +760,27 @@ func TestAlertHours(t *testing.T) {
 			t.Errorf("past midnight, %s: %v", clock, !on)
 		}
 	}
+}
+
+// That someone knows of a warning waits for the hours too, over a weekend.
+func TestAcksInHours(t *testing.T) {
+	s := open(t)
+	_, run := watched(t, s, "node-1")
+	id := channel(t, s, func(f *model.AlertChannelFields) {
+		f.Hours, f.TellAcked = model.AlertHours{Days: []int64{1, 2, 3, 4, 5}, From: "09:00", To: "18:00", Outside: "critical"}, true
+	})
+	run("ssh", "full", "ok", "", filled(90))
+	// 2099-01-02 is a Friday.
+	at := func(day, hour int) model.Millis {
+		return model.Millis(time.Date(2099, 1, day, hour, 0, 0, 0, time.UTC).UnixMilli())
+	}
+	wants(t, tell(t, s, id, at(2, 10)), "+node-1 filesystem warning")
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE issues SET acked_at = ?, acked_by = 'alice'", at(2, 19))
+		return err
+	})
+	wants(t, tell(t, s, id, at(2, 20)))
+	wants(t, tell(t, s, id, at(5, 9)), "!node-1 filesystem alice")
 }
 
 // A quiet time may be for several things, and with all of them deleted it is for nothing. One that comes every
@@ -805,11 +832,12 @@ func TestQuietTimesOfManyAndEveryWeek(t *testing.T) {
 	}
 	// Tuesday and Thursday at two in the morning. The clocks there are set forward on 8 March 2099, a Sunday.
 	days := []int64{2, 4}
-	from, to := nextQuiet(at("2099-03-05 02:00"), at("2099-03-05 03:30"), days, zone, at("2099-03-05 03:30"), false)
+	at2 := func(long time.Duration) model.Weekly { return model.Weekly{Clock: 2 * 3600, Lasts: long.Milliseconds()} }
+	from, to := nextQuiet(at("2099-03-05 02:00"), at2(90*time.Minute), days, zone, at("2099-03-05 03:30"), false)
 	if from != at("2099-03-10 02:00") || to != at("2099-03-10 03:30") {
 		t.Fatalf("next: %s to %s", from.Time().In(zone), to.Time().In(zone))
 	}
-	if from, _ := nextQuiet(at("2099-03-02 02:00"), at("2099-03-02 03:00"), days, zone, at("2099-03-01 00:00"), true); from != at("2099-03-03 02:00") {
+	if from, _ := nextQuiet(at("2099-03-02 02:00"), at2(time.Hour), days, zone, at("2099-03-01 00:00"), true); from != at("2099-03-03 02:00") {
 		t.Fatalf("begun on a Monday: %s", from.Time().In(zone))
 	}
 	write(t, s, func(tx *sql.Tx) (err error) {
@@ -830,5 +858,38 @@ func TestQuietTimesOfManyAndEveryWeek(t *testing.T) {
 	next, err := s.GetQuietTime(ctx, s.Read(), quiet+1)
 	if err != nil || next.StartsAt != at("2099-03-05 02:00") || next.Name != "a, b" || next.Reason != "reboots" || next.By != "someone" || len(next.Weekdays) != 2 {
 		t.Fatalf("%+v %v", next, err)
+	}
+
+	// Sundays at half past two, which 8 March does not have: an hour later on that day, and only on that day.
+	// Ended early in the week after, it is as long as before in the one that follows, also with its reason changed.
+	last := func() *model.QuietTime {
+		list, err := s.ListQuietTimes(ctx, s.Read(), QuietFilter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		slices.SortFunc(list, func(a, b model.QuietTime) int { return int(a.ID - b.ID) })
+		return &list[len(list)-1]
+	}
+	write(t, s, func(tx *sql.Tx) (err error) {
+		_, err = s.CreateQuietTime(ctx, tx, &model.QuietTimeInput{DeviceIDs: []int64{a}, StartsAt: at("2099-03-01 02:30"), EndsAt: at("2099-03-01 05:30"), Weekdays: []int64{7}}, "someone")
+		return
+	})
+	for _, c := range []struct{ now, start string }{{"2099-03-01 05:30", "2099-03-08 03:30"}, {"2099-03-08 07:00", "2099-03-15 02:30"}, {"2099-03-15 03:00", "2099-03-22 02:30"}} {
+		write(t, s, func(tx *sql.Tx) error {
+			v := last()
+			v.Reason = "patches"
+			if err := s.UpdateQuietTime(ctx, tx, v.ID, v.Version, &v.QuietTimeInput); err != nil {
+				return err
+			}
+			// Over at the time given, which for the last one is before its end.
+			if _, err := tx.Exec("UPDATE quiet_times SET ends_at = ? WHERE id = ? AND ends_at > ?", at(c.now), v.ID, at(c.now)); err != nil {
+				return err
+			}
+			_, err := s.RollQuietTimes(ctx, tx, at(c.now))
+			return err
+		})
+		if v := last(); v.StartsAt != at(c.start) || v.EndsAt-v.StartsAt != 3*hour || v.Reason != "patches" {
+			t.Errorf("after %s: %s, %d minutes, %q", c.now, v.StartsAt.Time().In(zone), (v.EndsAt-v.StartsAt)/60_000, v.Reason)
+		}
 	}
 }

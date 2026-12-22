@@ -513,6 +513,12 @@ func (m *Member) Leave() {
 	_, _ = m.s.side.ExecContext(ctx, "DELETE FROM servers WHERE id = ?", m.me.ID)
 }
 
+// TellDisk notes what room this server has for its data, for the one that leads.
+func (m *Member) TellDisk(ctx context.Context, d DiskRoom) error {
+	_, err := m.s.side.ExecContext(ctx, "UPDATE servers SET disk_used = ?, disk_free = ?, backup_size = ? WHERE id = ?", d.DiskUsed, d.DiskFree, d.BackupSize, m.me.ID)
+	return err
+}
+
 // Servers are the servers on the database, by name.
 func (m *Member) Servers(ctx context.Context) ([]model.Server, error) {
 	return m.s.Servers(ctx, m.me.ID)

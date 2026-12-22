@@ -247,17 +247,23 @@ func TestPeakIsOfOneTime(t *testing.T) {
 }
 
 // A rack draws what its PDUs measure when all of them do, with the switches that have no BMC; with a
-// PDU that is not read, or PDUs that feed only some of it, it is its devices added up.
+// PDU that is not read, or PDUs that feed only some of it or another rack too, it is its devices added up.
 func TestRackPowerByItsPDUs(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		a, b    float64
+		cord    string
 		watts   float64
 		metered bool
 	}{
-		{"both measure", 320, 300, 620, true},
-		{"one is silent", 320, 0, 500, false},
-		{"they feed only some of it", 120, 100, 500, false},
+		{"both measure", 320, 300, "", 620, true},
+		{"one is silent", 320, 0, "", 500, false},
+		{"they feed only some of it", 120, 100, "", 500, false},
+		// What a device of the next rack draws would count there and here.
+		{"one feeds the next rack", 320, 300, "neighbor", 500, false},
+		{"a device hangs on the next rack", 320, 300, "node", 500, false},
+		{"one feeds the other", 620, 300, "pdu-b", 500, false},
+		{"a cord within the rack", 320, 300, "switch", 620, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			s := open(t)
@@ -270,8 +276,10 @@ func TestRackPowerByItsPDUs(t *testing.T) {
 			})
 			placed(t, s, "switch", "switch", rack, 40)
 			run("redfish", "full", "ok", "", map[string]any{"bmc.power_watts": 500.0, "bmc.inlet_temp_c": 23.0})
+			ids := map[string]int64{"node": server}
 			for i, w := range []float64{c.a, c.b} {
 				id, read := watched(t, s, []string{"pdu-a", "pdu-b"}[i])
+				ids[[]string{"pdu-a", "pdu-b"}[i]] = id
 				write(t, s, func(tx *sql.Tx) error {
 					_, err := tx.Exec("UPDATE devices SET kind = 'pdu', rack_id = ?, position_u = NULL WHERE id = ?", rack, id)
 					return err
@@ -279,6 +287,22 @@ func TestRackPowerByItsPDUs(t *testing.T) {
 				if w > 0 {
 					read("snmp", "full", "ok", "", map[string]any{"pdu.power_watts": w})
 				}
+			}
+			if c.cord != "" {
+				var next int64
+				write(t, s, func(tx *sql.Tx) (err error) {
+					next, err = s.CreateRack(ctx, tx, &model.RackInput{RoomID: room, Name: "A02", XMM: 600, WidthMM: 600, DepthMM: 1200, HeightU: 42, Status: "active", Tags: model.Tags{}})
+					return err
+				})
+				ids["neighbor"], ids["switch"] = placed(t, s, "neighbor", "server", next, 1), placed(t, s, "switch-2", "switch", rack, 41)
+				from := ids["pdu-a"]
+				if c.cord == "node" {
+					from = placed(t, s, "pdu-next", "pdu", next, 40)
+				}
+				write(t, s, func(tx *sql.Tx) error {
+					_, err := s.CreateCable(ctx, tx, &model.CableInput{Kind: "power", Status: "connected", A: model.CableEnd{DeviceID: ids[c.cord], Port: "PSU1"}, B: &model.CableEnd{DeviceID: from, Port: "7"}})
+					return err
+				})
 			}
 			stats, err := s.RackStatsOf(ctx, s.Read(), rack)
 			if err != nil {

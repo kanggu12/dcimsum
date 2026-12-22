@@ -295,14 +295,14 @@ type Rack struct {
 	OwnHealth string `db:"-" json:"own_health" enum:",warning,critical" doc:"The worst issue open on the rack itself and not on a device in it, such as a check at the rack that is overdue (check.overdue), that nobody has said they know of; empty when there is none."`
 	// PDUPowerW is there for a rack whose PDUs all measure: what it draws, with the switches and all else
 	// in it that has no BMC. Of any other rack the devices added up are the best there is.
-	PDUPowerW *float64 `db:"-" json:"pdu_power_w" required:"false" doc:"What the rack's PDUs measure together, when all of them do and they carry all of it; null otherwise, and then its power is its devices added up."`
+	PDUPowerW *float64 `db:"-" json:"pdu_power_w" required:"false" doc:"What the rack's PDUs measure together, when all of them do and they feed all of it and no other rack; null otherwise, and then its power is its devices added up."`
 	// Stats are worked out from what collection saw, so they come only where they are asked for.
 	Stats *RackStats `db:"-" json:"stats,omitempty" doc:"What the rack's devices say together, when the list is asked for with stats."`
 }
 
 // RackStats is what the devices of a rack say together.
 type RackStats struct {
-	PowerW    *float64 `json:"power_w" required:"false" doc:"What the rack draws: what its PDUs measure when all of them do, or else its devices added up, of those whose BMC says; null when neither is known."`
+	PowerW    *float64 `json:"power_w" required:"false" doc:"What the rack draws: what its PDUs measure when all of them do and feed no other rack, or else its devices added up, of those whose BMC says; null when neither is known."`
 	PowerRead int64    `json:"power_read" doc:"How many of its devices say what they draw."`
 	// PowerMetered is that power_w is what the PDUs measure, with all in the rack that has no BMC.
 	PowerMetered bool     `json:"power_metered" doc:"Whether power_w is what the rack's PDUs measure and not its devices added up."`

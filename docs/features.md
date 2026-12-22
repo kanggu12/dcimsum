@@ -190,10 +190,10 @@ A stretch dragged out in any graph, or chosen by its two ends, by "last night" o
 shows then. The day or the week before lies behind the graphs as a thin line. The time is in the address, so that what
 is seen can be sent as a link, and an issue leads to the graphs of the time it began.
 
-A rack draws what its PDUs measure when all of them do, or else its devices added up, against its budget, and the air
-each of its devices takes in is a strip of its own. The front page has the power, the warmest air of each rack and the
-new issues of everything or of one room over any time, and shows every device of every rack by health, load, power or
-inlet temperature.
+A rack draws what its PDUs measure when all of them do and feed that rack alone, or else its devices added up, against
+its budget, and the air each of its devices takes in is a strip of its own. The front page has the power, the warmest
+air of each rack and the new issues of everything or of one room over any time, and shows every device of every rack by
+health, load, power or inlet temperature.
 
 <p>
   <img alt="The last 24 hours of the GPU server gpu01: processors, load, memory with its warning line at 95%, and filesystems with theirs at 90 and 97%." src="assets/screen-trends-dark.png" width="100%">

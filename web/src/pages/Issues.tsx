@@ -207,7 +207,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           </span>
         </div>
       )}
-      {(ended || timed) && <Began range={range ?? { hours: "168" }} timed={timed} filter={{ q: q || undefined, state, level: level || undefined, code: code || undefined, room: room || undefined, acked: unseen ? "no" : undefined }} onRange={(r) => setRange(r)} />}
+      {(ended || timed) && <Began range={range ?? { hours: "168" }} timed={timed} filter={{ q: q || undefined, state, level: level || undefined, code: code || undefined, group: query.group, room: room || undefined, acked: unseen ? "no" : undefined }} onRange={(r) => setRange(r)} />}
 
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
@@ -362,7 +362,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
 // Began is when the issues of the list began, over it: the hours in which many did are seen at once, and
 // dragged out they are what is listed. Of the same as the list is, and of the last week where no time is
 // chosen.
-function Began({ range, timed, filter, onRange }: { range: Range; timed: boolean; filter: { q?: string; state: State; level?: "critical" | "warning"; code?: string; room?: number; acked?: "no" }; onRange: (r: Range) => void }) {
+function Began({ range, timed, filter, onRange }: { range: Range; timed: boolean; filter: { q?: string; state: State; level?: "critical" | "warning"; code?: string; group?: S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never; room?: number; acked?: "no" }; onRange: (r: Range) => void }) {
   const { t, locale } = useT();
   const minute = Math.floor(Date.now() / 60_000) * 60_000;
   const [from, to] = ends(range, minute);

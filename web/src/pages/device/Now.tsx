@@ -8,6 +8,7 @@ import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { Swatch } from "../../components/Chart";
 import { AckButton, AckedBy, FaultText, HealthDot } from "../../components/Health";
+import { useLimit } from "../../components/Limits";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Two, Warm } from "../../components/Mini";
 import { NodeDot, NodeReason } from "../../components/NodeState";
 import { ago, useT } from "../../i18n";
@@ -171,7 +172,7 @@ export function Now() {
   const { t, locale } = ctx;
   const { device: d } = useDevice();
   const facts = useFacts(d.id);
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  const limit = useLimit(d.id);
   const o = d.observed;
   const plant = d.kind === "ups" || d.kind === "cooling";
   const graph = useGraph(d.id, 24, plant ? behindPlant : behind);
@@ -193,10 +194,6 @@ export function Now() {
   const worst = (...codes: string[]) => {
     const l = d.issues.filter((i) => codes.includes(i.code)).map((i) => i.level);
     return l.includes("critical") ? "critical" : l[0];
-  };
-  const limit = (key: string) => {
-    const v = settings.data?.items.find((s) => s.key === key)?.value;
-    return typeof v === "number" && v > 0 ? v : undefined;
   };
   const pct = (v: number) => `${Math.round(v)}%`;
   const num = (v: number, digits = 1) => numberWriter(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(v);
@@ -239,7 +236,7 @@ export function Now() {
     cells.push({
       key: "memory", to: "memory", label: t("now.memory"), level: worst("memory"), value: <Figure value={Math.round(o.memory_used)} unit="%" />,
       more: typeof used === "number" && typeof total === "number" && t("now.of", { used: bytes(used), total: bytes(total) }),
-      picture: <Blocks share={o.memory_used} limit={limit("health.memory_warning_percent")} rows={5} />,
+      picture: <Blocks share={o.memory_used} limit={limit("memory_warning_percent")} rows={5} />,
     });
   }
   if (live && o.disk_used != null) {
@@ -254,7 +251,7 @@ export function Now() {
     cells.push({
       key: "disk", to: "memory", label: t("now.disk"), level: worst("filesystem"), value: <Figure value={Math.round(o.disk_used)} unit="%" />,
       more: left <= 90 ? t(left < 1 ? "trends.full.today" : "trends.full", { mount: full!.mount, n: left }) : shown.length > 2 ? t("now.disks", { n: shown.length }) : undefined,
-      picture: <Fills rows={shown.slice(0, 2)} limit={limit("health.disk_warning_percent")} />,
+      picture: <Fills rows={shown.slice(0, 2)} limit={limit("disk_warning_percent")} />,
     });
   }
   const rx = sum("net.rx");
@@ -278,7 +275,7 @@ export function Now() {
   if (live && o.gpu_busy != null) {
     const busy = all("gpu.busy");
     const temps = all("gpu.temp");
-    const warmth = { low: GPU_COLD, warm: limit("health.gpu_warning_c"), hot: limit("health.gpu_critical_c") };
+    const warmth = { low: GPU_COLD, warm: limit("gpu_warning_c"), hot: limit("gpu_critical_c") };
     // A card the driver no longer has is named by its fault and has no reading: it keeps its place.
     const gone = d.issues.filter((i) => /^GPU \S+$/.test(i.subject)).map((i) => i.subject.slice(4));
     const names = [...new Set([...busy.map((l) => l.label), ...gone])].sort(inOrder);
@@ -316,7 +313,7 @@ export function Now() {
     });
   }
   if (o.inlet_c != null && !o.power_stale) {
-    const warmth = { low: COLD, warm: limit("health.inlet_warning_c"), hot: limit("health.inlet_critical_c") };
+    const warmth = { low: COLD, warm: limit("inlet_warning_c"), hot: limit("inlet_critical_c") };
     cells.push({
       key: "inlet", to: "heat", label: t("now.inlet"), level: worst("inlet", "sensor"), value: <Figure value={o.inlet_c} unit="°C" digits={1} />,
       more: live && o.cpu_temp != null && t("now.cpu_temp", { temp: celsius(Math.round(o.cpu_temp)) }),

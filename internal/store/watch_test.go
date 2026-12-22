@@ -59,7 +59,7 @@ func TestRewatch(t *testing.T) {
 		for _, q := range []string{
 			"INSERT INTO clusters (name, kind, error, answered_at, created_at, updated_at) VALUES ('gpu', 'kubernetes', 'timeout', " + itoa(int(old)) + ", 1, 1), ('hiccup', 'kubernetes', 'timeout', " + itoa(int(model.Now())) + ", 1, 1)",
 			"INSERT INTO netboxes (name, url, outcome, error, created_at, updated_at) VALUES ('nb', 'https://netbox.example.com', 'failed', 'auth', 1, 1)",
-			"INSERT INTO secret_stores (name, url, auth, error, created_at, updated_at) VALUES ('vault', 'https://vault.example.com', 'token', 'unreachable', 1, 1)",
+			"INSERT INTO secret_stores (name, url, auth, error, answered_at, created_at, updated_at) VALUES ('vault', 'https://vault.example.com', 'token', 'unreachable', NULL, 1, 1), ('once', 'https://vault2.example.com', 'token', 'unreachable', " + itoa(int(model.Now())) + ", 1, 1)",
 			"INSERT INTO alert_channels (name, kind, failed_at, created_at, updated_at) VALUES ('ops', 'slack', " + itoa(int(old)) + ", 1, 1)",
 		} {
 			if _, err := tx.Exec(q); err != nil {
@@ -82,7 +82,7 @@ func TestRewatch(t *testing.T) {
 		}
 		return changed
 	}
-	bad := Watched{Server: "dc1", BackupError: "no space left on device", DiskUsed: 91.23, DiskFree: 1e9, BackupSize: 1e9}
+	bad := Watched{BackupError: "no space left on device", DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 91.23, DiskFree: 1e9, BackupSize: 1e9}}
 	if !look(bad) {
 		t.Fatal("nothing changed")
 	}
@@ -103,9 +103,13 @@ func TestRewatch(t *testing.T) {
 	if list, _, _ := s.ListIssues(ctx, s.Read(), IssueFilter{Site: true}); len(list) != 8 {
 		t.Errorf("%d are of a room or of the installation", len(list))
 	}
+	// A server started a moment ago has not looked at its backups yet: that is no end of what was wrong with them.
+	if look(Watched{BackupUnknown: true, DiskRoom: bad.DiskRoom}) {
+		t.Error("a new start is a change")
+	}
 	// A little under the budget it is still over, as it is a moment later.
 	run("redfish", "status", "ok", "", map[string]any{"bmc.power_watts": 990.0})
-	look(Watched{Server: "dc1", DiskUsed: 89})
+	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 89}})
 	write(t, s, func(tx *sql.Tx) error {
 		for _, q := range []string{"UPDATE clusters SET error = ''", "UPDATE netboxes SET outcome = 'done'", "UPDATE secret_stores SET error = ''", "UPDATE alert_channels SET failed_at = NULL", "UPDATE devices SET weight_kg = 20", "UPDATE spares SET quantity = 2"} {
 			if _, err := tx.Exec(q); err != nil {
@@ -114,12 +118,18 @@ func TestRewatch(t *testing.T) {
 		}
 		return s.SetSetting(ctx, tx, "health.secret_days", "0", "")
 	})
-	look(Watched{Server: "dc1", DiskUsed: 89})
+	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 89}})
 	if got, want := openCodes(t, s), []string{": server.disk dc1 warning", "Hall A A01: rack.power_over warning"}; !slices.Equal(got, want) {
 		t.Fatalf("%q\nwant %q", got, want)
 	}
+	// Its BMC does not answer once, which is no end of it: what it said before still counts.
+	run("redfish", "status", "failed", "timeout", nil)
+	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 89}})
+	if still, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{Code: health.RackPowerOver}); err != nil || len(still) != 1 || still[0].ID != list[0].ID {
+		t.Errorf("after one read that failed: %+v %v", still, err)
+	}
 	run("redfish", "status", "ok", "", map[string]any{"bmc.power_watts": 900.0})
-	look(Watched{Server: "dc1", DiskUsed: 80})
+	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 80}})
 	if got := openCodes(t, s); len(got) != 0 {
 		t.Fatalf("%q", got)
 	}
@@ -178,6 +188,14 @@ func TestPowerOverItsRating(t *testing.T) {
 	check(2400, "Hall A: power.over PP-A / 3 critical")
 	check(2280, "Hall A: power.over PP-A / 3 critical")
 	check(3700, ": power.over UPS-A critical", "Hall A: power.over PP-A / 3 critical", "pdu-a: power.over pdu-a critical")
+	// Not told of for once, it is over its rating all the same.
+	run("redfish", "status", "failed", "timeout", nil)
+	if _, err := s.RecheckPower(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if list, _, err := s.ListIssues(ctx, s.Read(), IssueFilter{Code: health.PowerOver}); err != nil || len(list) != 3 {
+		t.Errorf("after one read that failed %d are over their rating, %v", len(list), err)
+	}
 	check(1000)
 }
 
@@ -223,6 +241,28 @@ func TestPlaceLimits(t *testing.T) {
 	set("device", id, map[string]float64{"disk_warning_percent": 0, "disk_critical_percent": 0})
 	set("room", room, nil, "db02: filesystem /data warning")
 	set("device", id, nil, "db01: filesystem /data warning", "db02: filesystem /data warning")
+}
+
+// The disk of each server is an issue of its own, whichever of them leads.
+func TestDisksOfServers(t *testing.T) {
+	if !storetest.Server() {
+		t.Skip("a file has one server")
+	}
+	s := open(t)
+	ctx := context.Background()
+	write(t, s, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO servers (id, name, address, certificate, version, session, alone, collects, started_at, seen_at, disk_used, disk_free, backup_size)
+			VALUES ('1', 'one', 'a', '', 'test', '', 0, 1, `+s.now()+", "+s.now()+", 95, 1, 0), ('2', 'two', 'b', '', 'test', '', 0, 1, "+s.now()+", "+s.now()+", 10, 1000000, 0)")
+		return err
+	})
+	for _, leads := range []DiskRoom{{Server: "one", DiskUsed: 95.4}, {Server: "two", DiskUsed: 10}} {
+		if _, err := s.Rewatch(ctx, Watched{DiskRoom: leads}); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := openCodes(t, s), []string{": server.disk one warning"}; !slices.Equal(got, want) {
+			t.Fatalf("with %s: %q, want %q", leads.Server, got, want)
+		}
+	}
 }
 
 // A server of dcimsum that is gone without a word is an issue until it is back, or another has taken its place.

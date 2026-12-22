@@ -116,8 +116,8 @@ type rackDraw struct {
 
 // rackDraws is what the racks draw now, of one rack when only is not 0. Racks of which nothing is known
 // are left out.
-func rackDraws(ctx context.Context, q querier, only int64) (map[int64]*rackDraw, error) {
-	where, args := "", []any{seenSince()}
+func rackDraws(ctx context.Context, q querier, only int64, answers answer) (map[int64]*rackDraw, error) {
+	where, args := "", []any{int64(answers), seenSince()}
 	if only != 0 {
 		where, args = " AND d.rack_id = ?", append(args, only)
 	}
@@ -129,7 +129,7 @@ func rackDraws(ctx context.Context, q querier, only int64) (map[int64]*rackDraw,
 		return out[rack]
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, count(n.power_watts), sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id
-		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND n.bmc_ok = 1 AND n.bmc_seen_at >= ?`+where+" GROUP BY d.rack_id", args...)
+		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND n.bmc_ok >= ? AND n.bmc_seen_at >= ?`+where+" GROUP BY d.rack_id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +147,7 @@ func rackDraws(ctx context.Context, q querier, only int64) (map[int64]*rackDraw,
 		return nil, err
 	}
 	// Every PDU in use of each rack, with what it said the last time while it answers.
-	rows, err = q.QueryContext(ctx, `SELECT d.rack_id, meter.value FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND n.snmp_ok = 1 AND n.snmp_seen_at >= ?
+	rows, err = q.QueryContext(ctx, `SELECT d.rack_id, meter.value FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND n.snmp_ok >= ? AND n.snmp_seen_at >= ?
 		LEFT JOIN facts meter ON meter.device_id = n.device_id AND meter.key = 'pdu.power_watts' AND meter.observed_at >= n.snmp_seen_at WHERE `+ofPDUs+where, args...)
 	if err != nil {
 		return nil, err
@@ -176,7 +176,16 @@ func rackDraws(ctx context.Context, q querier, only int64) (map[int64]*rackDraw,
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
+	var across map[int64]bool
+	if len(by) > 0 {
+		if across, err = fedAcross(ctx, q, only); err != nil {
+			return nil, err
+		}
+	}
 	for rack, m := range by {
+		if across[rack] {
+			continue
+		}
 		said := 0.0
 		if out[rack] != nil {
 			said = out[rack].said
@@ -225,7 +234,7 @@ func (s *Store) RackStatsOf(ctx context.Context, q querier, only int64) (map[int
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	draws, err := rackDraws(ctx, q, only)
+	draws, err := rackDraws(ctx, q, only, answering)
 	if err != nil {
 		return nil, err
 	}

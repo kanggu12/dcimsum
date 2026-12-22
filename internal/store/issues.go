@@ -140,10 +140,11 @@ type openIssue struct {
 	limit  sql.NullFloat64
 	unit   string
 	detail string
-	// What it is, since when, and whether someone has said they know of it: filled in by openPlaced.
+	// acked is whether someone has said they know of it.
+	acked bool
+	// What it is and since when: filled in by openPlaced.
 	code, subject string
 	opened        model.Millis
-	acked         bool
 }
 
 // same is whether an issue is as it is stored.
@@ -283,7 +284,7 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		args = append(args, c)
 	}
 	var gpusGone model.Millis
-	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, limit_value, unit, detail, opened_at FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ChainCodes))+")", args...)
+	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ChainCodes))+")", args...)
 	if err != nil {
 		return err
 	}
@@ -291,7 +292,7 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		var o openIssue
 		var i health.Issue
 		var opened model.Millis
-		if err := rows.Scan(&o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &opened); err != nil {
+		if err := rows.Scan(&o.id, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &opened, &o.acked); err != nil {
 			rows.Close()
 			return err
 		}
@@ -342,6 +343,13 @@ func saveIssues(ctx context.Context, tx *sql.Tx, at place, open map[string]openI
 			}
 			if _, err := tx.ExecContext(ctx, "UPDATE issues SET level = ?, value = ?, limit_value = ?, unit = ?, detail = ?"+worse+" WHERE id = ?", i.Level, i.Value, i.Limit, i.Unit, i.Detail, o.id); err != nil {
 				return err
+			}
+			if worse != "" && o.acked {
+				// Whoever has not heard of it by then does in the time from when this is told, and not from when
+				// the one that somebody knew of was.
+				if _, err := tx.ExecContext(ctx, "UPDATE alert_told SET first_at = NULL WHERE issue_id = ?", o.id); err != nil {
+					return err
+				}
 			}
 			continue
 		}

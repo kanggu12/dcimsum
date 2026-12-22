@@ -109,6 +109,33 @@ func byPDUs(pdus, read int, measured, said float64) bool {
 // ofPDUs is the SQL for the PDUs that feed a rack, as d: those in it and in use.
 const ofPDUs = "d.kind = 'pdu' AND d.status = 'active' AND d.rack_id IS NOT NULL"
 
+// fedAcross are the racks whose PDUs do not measure what is in them and nothing else, of one rack when only is
+// not 0: those with a PDU that feeds a device of another rack, that other rack, and those where a PDU is plugged
+// into another one. What such PDUs measure would count for two racks, or twice for one.
+func fedAcross(ctx context.Context, q querier, only int64) (map[int64]bool, error) {
+	where, args := "", []any{}
+	if only != 0 {
+		where, args = " AND (p.rack_id = ? OR o.rack_id = ?)", []any{only, only}
+	}
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT p.rack_id, ifnull(o.rack_id, 0) FROM devices p JOIN cable_ends e ON e.device_id = p.id
+		JOIN cables c ON c.id = e.cable_id JOIN cable_ends x ON x.cable_id = e.cable_id AND x.side <> e.side JOIN devices o ON o.id = x.device_id
+		WHERE p.kind = 'pdu' AND p.status = 'active' AND p.rack_id IS NOT NULL AND c.kind = 'power' AND c.status <> 'planned'
+			AND (o.kind = 'pdu' OR o.rack_id IS NULL OR o.rack_id <> p.rack_id)`+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]bool{}
+	for rows.Next() {
+		var a, b int64
+		if err := rows.Scan(&a, &b); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[a], out[b] = true, true
+	}
+	return out, closeRows(rows)
+}
+
 // peakBins is how many parts of an hour the highest power of a place is looked for in: the readings
 // of its devices are minutes apart, and added up as they stand at the same time.
 const peakBins = 12
@@ -151,6 +178,15 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
+	}
+	if len(pdus) > 0 {
+		across, err := fedAcross(ctx, q, scope.rack)
+		if err != nil {
+			return nil, err
+		}
+		for rack := range across {
+			delete(pdus, rack)
+		}
 	}
 	peaks = peaks && (most == 0 || n*len(at) <= most)
 
@@ -794,6 +830,15 @@ func (s *Store) fillClose(ctx context.Context, q querier, g *PlaceGraph, rackID,
 	var pdus int
 	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM devices d WHERE d.rack_id = ? AND "+ofPDUs, rackID).Scan(&pdus); err != nil {
 		return err
+	}
+	if pdus > 0 {
+		across, err := fedAcross(ctx, q, rackID)
+		if err != nil {
+			return err
+		}
+		if across[rackID] {
+			pdus = 0
+		}
 	}
 	for i := range g.Count {
 		sum := func(by map[int64][]metrics.Span) (w float64, n int) {

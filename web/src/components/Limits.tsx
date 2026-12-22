@@ -25,6 +25,14 @@ export const hasLimits = (kind: string) => rowsFor(kind).length > 0;
 
 export const useLimits = (device?: number) => useQuery({ queryKey: ["limits", device ?? 0], queryFn: () => call(api.GET("/limits", { params: { query: { device } } })) });
 
+// useLimit gives the limits that hold for a device, by the settings' names without "health.": its own over those of
+// its room and of the settings. One of 0, or one not known yet, is none.
+export function useLimit(device: number): (key: string) => number | undefined {
+  // From the settings' on, as the list has them.
+  const held = Object.assign({}, ...(useLimits(device).data?.items ?? []).map((l) => l.limits)) as Record<string, number>;
+  return (key) => held[key] || undefined;
+}
+
 export function LimitsSheet({ of, onClose }: { of: LimitsOf; onClose: () => void }) {
   const { t } = useT();
   const list = useLimits(of.scope === "devices" ? of.id : undefined);

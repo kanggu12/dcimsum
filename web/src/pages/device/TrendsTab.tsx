@@ -11,6 +11,7 @@ import { bandsOf, beforeAt, Chart, Legend, LimitNames, MarkNames, plotScale, use
 import { Counts } from "../../components/Counts";
 import { Combo } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
+import { useLimit } from "../../components/Limits";
 import { useArrive } from "../../components/Skeleton";
 import { StateStrip } from "../../components/StateStrip";
 import { besideOf, nameW, ScaleKey, StateKey, Strip } from "../../components/Strip";
@@ -63,7 +64,7 @@ export function TrendsTab() {
   const lag = compared && q.data && !q.isPlaceholderData ? lags[compared] : 0;
   const then = useRanged(d.id, lag ? { from: new Date(q.data!.from).getTime() - lag, to: new Date(q.data!.to).getTime() - lag } : {}, plant ? plantMetrics : metrics, lag > 0);
   const facts = useFacts(d.id);
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  const limit = useLimit(d.id);
   const forecast = useForecast(d.id, !plant);
   const pdu = useQuery({ queryKey: ["device", d.id, "pdu"], queryFn: () => call(api.GET("/devices/{id}/pdu", { params: { path: { id: d.id } } })), enabled: d.kind === "pdu" }).data;
   const [at, setAt] = usePointer(ranged.key);
@@ -103,11 +104,10 @@ export function TrendsTab() {
     );
 
   const frame: Frame = { from: new Date(g.from).getTime(), step: g.step, count: g.count };
-  const limit = (key: string) => settings.data?.items.find((s) => s.key === key)?.value;
   const limitsOf = (warn: string | null, crit: string | null, unit: string): Limit[] =>
     ([["warning", warn], ["critical", crit]] as const).flatMap(([level, key]) => {
       const v = key ? limit(key) : undefined;
-      return typeof v === "number" && v > 0 ? [{ value: v, level, label: t(`trends.limit.${level}`, { value: withUnit(locale, v, unit) }) }] : [];
+      return v ? [{ value: v, level, label: t(`trends.limit.${level}`, { value: withUnit(locale, v, unit) }) }] : [];
     });
   const cores = facts.data?.facts.find((f) => f.key === "cpu.cores")?.value;
 
@@ -150,8 +150,8 @@ export function TrendsTab() {
     const v = limit(key);
     return typeof v === "number" && v > 0 ? v : undefined;
   };
-  const gpuWarmth: Warmth = { low: 25, warm: number("health.gpu_warning_c"), hot: number("health.gpu_critical_c") };
-  const inletWarmth: Warmth = { low: 15, warm: number("health.inlet_warning_c"), hot: number("health.inlet_critical_c") };
+  const gpuWarmth: Warmth = { low: 25, warm: number("gpu_warning_c"), hot: number("gpu_critical_c") };
+  const inletWarmth: Warmth = { low: 15, warm: number("inlet_warning_c"), hot: number("inlet_critical_c") };
   // Inside a machine it is warmer than in front of it: a processor at 70 degrees is at work, not
   // in trouble, so the shades of what has no limit of its own run up to 95.
   const insideWarmth: Warmth = { low: 20, top: 95 };
@@ -215,7 +215,7 @@ export function TrendsTab() {
           full: true,
           node: <Graph key="air" {...common} title={t("trends.cooling_air")} form="pair" lines={[...one("cooling.supply", "main"), ...one("cooling.return", "side")]} format={heat} before={beforeOf("cooling.supply", "cooling.return")} marks={marksOf("cooling")} />,
         },
-        by.has("cooling.inlet") && { node: <Graph key="front" {...common} title={t("trends.cooling_inlet")} form="line" hue="heat" warmth={inletWarmth} lines={one("cooling.inlet", "main")} format={heat} limits={limitsOf("health.inlet_warning_c", "health.inlet_critical_c", "celsius")} before={beforeOf("cooling.inlet")} /> },
+        by.has("cooling.inlet") && { node: <Graph key="front" {...common} title={t("trends.cooling_inlet")} form="line" hue="heat" warmth={inletWarmth} lines={one("cooling.inlet", "main")} format={heat} limits={limitsOf("inlet_warning_c", "inlet_critical_c", "celsius")} before={beforeOf("cooling.inlet")} /> },
         by.has("cooling.fan") && { node: <Graph key="fan" {...common} title={t("trends.cooling_fan")} hue="air" lines={one("cooling.fan", "main")} format={pct} percent before={beforeOf("cooling.fan")} /> },
         by.has("cooling.output") && { node: <Graph key="heat" {...common} title={t("trends.cooling_output")} form="columns" hue="air" lines={one("cooling.output", "main")} peak={by.get("cooling.output")![0]!.max} format={kw} from0 before={beforeOf("cooling.output")} /> },
       ],
@@ -236,13 +236,13 @@ export function TrendsTab() {
       "memory",
       [
         by.has("memory.used") && {
-          node: <Graph key="memory" {...common} title={t("trends.memory")} hue="room" before={beforeOf("memory.used")} marks={marksOf("memory")} lines={[...one("memory.used", "main"), ...one("memory.swap", "side")]} format={pct} percent limits={limitsOf("health.memory_warning_percent", null, "percent")} />,
+          node: <Graph key="memory" {...common} title={t("trends.memory")} hue="room" before={beforeOf("memory.used")} marks={marksOf("memory")} lines={[...one("memory.used", "main"), ...one("memory.swap", "side")]} format={pct} percent limits={limitsOf("memory_warning_percent", null, "percent")} />,
         },
         by.has("filesystem.used") && {
           node: (
             <Many key="fs" {...common} title={t("trends.filesystem")} hue="room" raw={by.get("filesystem.used")!} name={(r) => r.label} format={pct} percent beforeOf={beforeOf} marks={marksOf("filesystem")}
               note={full && !isOwn(range) ? t(left < 1 ? "trends.full.today" : "trends.full", { mount: full.mount, n: left }) : undefined}
-              limits={limitsOf("health.disk_warning_percent", "health.disk_critical_percent", "percent")} />
+              limits={limitsOf("disk_warning_percent", "disk_critical_percent", "percent")} />
           ),
         },
       ],
@@ -282,7 +282,7 @@ export function TrendsTab() {
             limits={rated ? [{ value: rated, level: "critical", always: true, label: t("trends.limit.rated", { value: withUnit(locale, rated, "watts") }) + ofRated }] : []} />,
         },
         airLines.length > 0 && {
-          node: <Many key="air" {...common} beforeOf={beforeOf} marks={marksOf("inlet")} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("health.inlet_warning_c", "health.inlet_critical_c", "celsius")} />,
+          node: <Many key="air" {...common} beforeOf={beforeOf} marks={marksOf("inlet")} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("inlet_warning_c", "inlet_critical_c", "celsius")} />,
         },
         by.has("fan.speed") && { node: <Rows key="fan" {...common} title={t("trends.fan")} raw={by.get("fan.speed")!} name={(r) => r.label} format={rpm} bare names={heatNames} shade={(v) => shadeOf("air", v / fanMost)} span={[0, fanMost]} /> },
         // Given as a share of its most by some BMCs, which is no speed.

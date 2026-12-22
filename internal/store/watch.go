@@ -21,10 +21,17 @@ import (
 
 // Watched is what the server knows of itself and the database does not.
 type Watched struct {
-	// Server is the name of this server.
+	// BackupError is why the last daily backup was not made, empty when it was. BackupUnknown is that this
+	// server has not looked yet: it was started a moment ago, or leads since then.
+	BackupError   string
+	BackupUnknown bool
+	DiskRoom
+}
+
+// DiskRoom is what room a server has for its data.
+type DiskRoom struct {
+	// Server is its name.
 	Server string
-	// BackupError is why the last daily backup was not made, empty when it was.
-	BackupError string
 	// DiskUsed is how full the disk with the data folder is, in percent, and DiskFree what is free on it, in
 	// bytes. BackupSize is the size of the last backup, 0 when there is none to go by.
 	DiskUsed, DiskFree, BackupSize float64
@@ -182,15 +189,37 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 	if err != nil {
 		return nil, err
 	}
+	// What the racks draw with what did not answer this once as it was before, for those that would be over their
+	// budget no more.
+	var before map[int64]*rackDraw
 	for _, r := range racks {
-		if r.BudgetW == nil || r.LoadW == nil {
+		if r.BudgetW == nil {
 			continue
 		}
-		at := place{rack: r.RackID}
-		// Over it, and not at it: a rack is allowed what its budget says.
-		if load, most := *r.LoadW, *r.BudgetW; load > most || was(at, health.RackPowerOver, "") != "" && load > most*(1-limits.RecoverPercent/100) {
-			add(at, health.Issue{Code: health.RackPowerOver, Level: health.Warning, Value: whole(load), Limit: &most, Unit: "watts"})
+		at, load, most := place{rack: r.RackID}, 0.0, *r.BudgetW
+		if r.LoadW != nil {
+			load = *r.LoadW
 		}
+		if was(at, health.RackPowerOver, "") != "" {
+			back := most * (1 - limits.RecoverPercent/100)
+			if load <= back {
+				if before == nil {
+					if before, err = rackDraws(ctx, q, 0, answered); err != nil {
+						return nil, err
+					}
+				}
+				if d := before[r.RackID]; d != nil {
+					load = d.watts
+				}
+			}
+			if load <= back {
+				continue
+			}
+		} else if load <= most {
+			// Over it, and not at it: a rack is allowed what its budget says.
+			continue
+		}
+		add(at, health.Issue{Code: health.RackPowerOver, Level: health.Warning, Value: whole(load), Limit: &most, Unit: "watts"})
 	}
 	rows, err := q.QueryContext(ctx, `SELECT r.id, r.max_weight_kg, sum(d.weight_kg) FROM racks r JOIN devices d ON d.rack_id = r.id
 		WHERE r.max_weight_kg IS NOT NULL AND d.weight_kg IS NOT NULL GROUP BY r.id, r.max_weight_kg`)
@@ -237,7 +266,7 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 	}{
 		{health.ClusterUnreachable, "SELECT name, error FROM clusters WHERE enabled = 1 AND error <> '' AND ifnull(answered_at, created_at) < ?", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.NetBoxFailed, "SELECT name, CASE WHEN error = '' THEN outcome ELSE error END FROM netboxes WHERE outcome IN ('failed', 'refused')", nil},
-		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> ''", nil},
+		{health.SecretStoreError, "SELECT name, error FROM secret_stores WHERE error <> '' AND ifnull(answered_at, updated_at) < ?", []any{now - model.Millis(silentFor.Milliseconds())}},
 		{health.AlertFailed, "SELECT c.name, " + lastSendError + " FROM alert_channels c WHERE " + channelFailing, []any{now - model.Millis(silentFor.Milliseconds())}},
 	} {
 		rows, err := q.QueryContext(ctx, c.query, c.args...)
@@ -265,18 +294,25 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 		add(place{}, i)
 	}
 
-	if w.BackupError != "" {
+	if o, ok := open[place{}][health.Issue{Code: health.BackupFailed}.Key()]; ok && w.BackupUnknown {
+		// As it was, until it is known: every start told of its end, and a moment later of the next one.
+		add(place{}, health.Issue{Code: health.BackupFailed, Level: o.level, Detail: o.detail})
+	} else if w.BackupError != "" {
 		add(place{}, health.Issue{Code: health.BackupFailed, Level: health.Warning, Detail: truncate(w.BackupError, 500)})
 	}
-	if w.DiskUsed > 0 {
-		used := math.Round(w.DiskUsed*10) / 10
-		level, limit := health.Past(used, limits.DiskWarning, limits.DiskCritical, limits.RecoverPercent, was(place{}, health.DataDisk, w.Server))
-		i := health.Issue{Code: health.DataDisk, Subject: w.Server, Level: level, Value: &used, Unit: "percent"}
+	disks, err := s.disks(ctx, w.DiskRoom)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range disks {
+		used := math.Round(d.DiskUsed*10) / 10
+		level, limit := health.Past(used, limits.DiskWarning, limits.DiskCritical, limits.RecoverPercent, was(place{}, health.DataDisk, d.Server))
+		i := health.Issue{Code: health.DataDisk, Subject: d.Server, Level: level, Value: &used, Unit: "percent"}
 		if limit > 0 {
 			i.Limit = &limit
 		}
 		// A disk that is far from full in percent may still have no room for the next backup.
-		if w.BackupSize > 0 && w.DiskFree < w.BackupSize*1.1 {
+		if d.BackupSize > 0 && d.DiskFree < d.BackupSize*1.1 {
 			i.Detail = "backup"
 			if level == "" {
 				i.Level = health.Warning
@@ -294,6 +330,34 @@ func (s *Store) watch(ctx context.Context, q querier, w Watched, open map[place]
 		add(place{}, i)
 	}
 	return out, nil
+}
+
+// disks are what room the servers on the database have for their data: this one, and what the others said of
+// theirs, also one that is gone and not off the list yet.
+func (s *Store) disks(ctx context.Context, own DiskRoom) ([]DiskRoom, error) {
+	var out []DiskRoom
+	if own.DiskUsed > 0 {
+		out = append(out, own)
+	}
+	if s.d == nil {
+		return out, nil
+	}
+	rows, err := s.side.QueryContext(ctx, "SELECT name, disk_used, disk_free, backup_size FROM servers WHERE alone = 0 AND disk_used > 0 ORDER BY seen_at DESC, id")
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var d DiskRoom
+		if err := rows.Scan(&d.Server, &d.DiskUsed, &d.DiskFree, &d.BackupSize); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		// By name, the one heard of last: one that was started again is there twice for a while.
+		if !slices.ContainsFunc(out, func(o DiskRoom) bool { return strings.EqualFold(o.Server, d.Server) }) {
+			out = append(out, d)
+		}
+	}
+	return out, closeRows(rows)
 }
 
 // whole is a reading in whole units: a rack's draw changes by a watt all the time.

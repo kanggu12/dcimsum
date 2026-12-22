@@ -175,7 +175,7 @@ func (s *Store) AllRackMetrics(ctx context.Context, q querier) ([]RackMetrics, e
 	if err != nil {
 		return nil, err
 	}
-	draws, err := rackDraws(ctx, q, 0)
+	draws, err := rackDraws(ctx, q, 0, answering)
 	if err != nil {
 		return nil, err
 	}
