@@ -27,6 +27,9 @@ func TestConnectPorts(t *testing.T) {
 			if _, err := tx.Exec(`INSERT INTO runs (device_id, source, started_at, finished_at, outcome, duration_ms) VALUES (?, 'ssh', 1, 2, 'ok', 1)`, d); err != nil {
 				return err
 			}
+			if _, err := tx.Exec(`INSERT INTO device_now (device_id, ssh_seen_at, ssh_ok) VALUES (?, 2, 1)`, d); err != nil {
+				return err
+			}
 			if err := store.RecomputeDrift(context.Background(), tx, int64(d)); err != nil {
 				return err
 			}

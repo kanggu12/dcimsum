@@ -50,6 +50,10 @@ func sees(t *testing.T, s *Store, id int64, outcome string, ns ...model.Observed
 		if _, err := tx.Exec(`INSERT INTO runs (device_id, source, started_at, finished_at, outcome, duration_ms) VALUES (?, 'ssh', 1, 2, ?, 1)`, id, outcome); err != nil {
 			return err
 		}
+		// How the device is now, which FinishRun keeps with each run.
+		if err := s.noteSeen(context.Background(), tx, id, "ssh", outcome != "failed", &Observation{}, model.Now()); err != nil {
+			return err
+		}
 		return RecomputeDrift(context.Background(), tx, id)
 	})
 }

@@ -269,15 +269,18 @@ type seenAt struct {
 // neighbors reads what LLDP saw, with whether the last run that reads it worked, the device's SSH
 // run or its SNMP run: after a failed one the neighbors kept are the ones of before.
 func neighbors(ctx context.Context, q querier, where string, args ...any) ([]seenAt, error) {
-	rows, err := q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.chassis_id, n.system_name, n.port_id, n.port_descr, n.mgmt_address, n.source, n.medium, n.local_alias
-		FROM observed_neighbors n`+where+` ORDER BY n.device_id, n.source, n.local_port`, args...)
+	// Whether the last run worked is in the row a device has of how it is now: asked of its runs, it
+	// was a query for each device.
+	rows, err := q.QueryContext(ctx, `SELECT n.device_id, n.local_port, n.chassis_id, n.system_name, n.port_id, n.port_descr, n.mgmt_address, n.source, n.medium, n.local_alias,
+		ifnull(CASE n.source WHEN 'ssh' THEN w.ssh_ok WHEN 'snmp' THEN w.snmp_ok ELSE w.bmc_ok END, 0) = 0
+		FROM observed_neighbors n LEFT JOIN device_now w ON w.device_id = n.device_id`+where+` ORDER BY n.device_id, n.source, n.local_port`, args...)
 	if err != nil {
 		return nil, err
 	}
 	var out []seenAt
 	for rows.Next() {
 		var n seenAt
-		if err := rows.Scan(&n.DeviceID, &n.LocalPort, &n.ChassisID, &n.SystemName, &n.PortID, &n.PortDescr, &n.MgmtAddress, &n.Source, &n.Medium, &n.LocalAlias); err != nil {
+		if err := rows.Scan(&n.DeviceID, &n.LocalPort, &n.ChassisID, &n.SystemName, &n.PortID, &n.PortDescr, &n.MgmtAddress, &n.Source, &n.Medium, &n.LocalAlias, &n.stale); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -294,23 +297,6 @@ func neighbors(ctx context.Context, q querier, where string, args ...any) ([]see
 		}
 	}); err != nil {
 		return nil, err
-	}
-	// Asked once for each device and not for each of its ports.
-	last, err := q.PrepareContext(ctx, `SELECT outcome IN ('ok', 'partial') FROM runs WHERE device_id = ? AND source = ? AND finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`)
-	if err != nil {
-		return nil, err
-	}
-	defer last.Close()
-	for i := range out {
-		if i > 0 && out[i].DeviceID == out[i-1].DeviceID && out[i].Source == out[i-1].Source {
-			out[i].stale = out[i-1].stale
-			continue
-		}
-		var fresh bool
-		if err := last.QueryRowContext(ctx, out[i].DeviceID, out[i].Source).Scan(&fresh); err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
-		out[i].stale = !fresh
 	}
 	return out, nil
 }
