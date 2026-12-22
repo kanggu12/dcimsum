@@ -510,7 +510,7 @@ func read(base string, pid, n int, only []string) error {
 		"/racks", "/racks/" + rack, "/racks/" + rack + "/uplinks", "/rooms", "/rooms/" + room + "/plan.svg", "/room-objects?room=" + room, "/graph?hours=24", "/graph/racks?hours=24&measure=power", "/graph?room=" + room + "&hours=336",
 		"/power", "/power?room_id=" + room, "/power?rack_id=" + rack, "/power/failure?level=source&id=" + source, "/plant", "/warranties", "/spares", "/device-models",
 		"/cables?limit=50", "/cables?limit=50&q=cn0123", "/cables?limit=50&open=true", "/cables?device_id=" + leaf, "/cables/map?room_id=" + room, "/cables/map?device_id=" + leaf, "/cables/links",
-		"/work-orders", "/rack-checks", "/rack-checks/racks", "/prefixes", "/audit?limit=100", "/jobs", "/facts", "/export", "/metrics",
+		"/search?q=cn0123", "/search?limit=4&kind=room,cable,power_source,power_panel,power_circuit,work_order,spare&q=cn0123", "/work-orders", "/rack-checks", "/rack-checks/racks", "/prefixes", "/audit?limit=100", "/jobs", "/facts", "/export", "/metrics",
 	}
 	if len(only) > 0 {
 		paths = only

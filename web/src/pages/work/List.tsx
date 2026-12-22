@@ -11,6 +11,7 @@ import { can } from "../../components/Header";
 import { ListBox } from "../../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
+import { useAdding } from "../../lib/adding";
 import { shortTime, spanOf } from "../../lib/quiet";
 import { pastEnd } from "../../lib/route";
 import { whenOf } from "../../lib/work";
@@ -98,6 +99,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
   }, [past]);
   const filtered = !!(q || mine || rack || show !== "open");
   const [adding, setAdding] = useState(false);
+  useAdding(() => setAdding(true), operator);
   const when = (w: S["WorkOrder"]) => whenOf(w, (a, b) => spanOf(a, b, tz), (a) => shortTime(a, tz)) || (w.window ? t("work.in_window") : "");
 
   return (

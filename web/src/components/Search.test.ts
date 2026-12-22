@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../api/client";
 import { main, more } from "./Header";
-import { foundOf, icons, whyOf } from "./Search";
+import { foundOf, hitPath, hitsOf, icons, whyOf } from "./Search";
 
 test("every page of the menus has a sign in the search", () => {
   // A page without one breaks the search as it opens, which no build notices.
@@ -24,4 +24,18 @@ test("a device says what it was found by when its row does not show it", () => {
   expect(whyOf("gpu-07", d)).toEqual({ key: "clusters.col.node", value: "gpu-07" });
   expect(whyOf("cn001", d)).toBeUndefined();
   expect(whyOf("198.51.100.1", d)).toBeUndefined();
+});
+
+test("a circuit named just as typed comes before the devices whose names hold it", () => {
+  // Read off a breaker and typed in: the circuit itself, not cn-a1-02.
+  const hits = [{ name: "A1-02" }, { name: "A1-021" }];
+  expect(hitsOf("a1-02", hits)).toEqual({ exact: [{ name: "A1-02" }], rest: [{ name: "A1-021" }] });
+});
+
+test("what is found leads to where it is shown", () => {
+  expect(hitPath({ entity: "power_circuit", id: 7 })).toBe("/power?at=circuit:7");
+  expect(hitPath({ entity: "power_panel", id: 3 })).toBe("/power?at=panel:3");
+  expect(hitPath({ entity: "cable", id: 5 })).toBe("/cables?cable=5");
+  expect(hitPath({ entity: "work_order", id: 2 })).toBe("/work/2");
+  expect(hitPath({ entity: "spare", id: 9 })).toBe("/spares?part=9");
 });

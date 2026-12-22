@@ -47,6 +47,9 @@ func TestTools(t *testing.T) {
 	do("get_overview", nil, `"name":"Lab"`, `"room":"Hall A"`)
 	do("search", obj{"query": "cn001"}, `"name":"cn001"`)
 	do("search", obj{"query": "198.51.100.250"}, `reserved_addresses`)
+	// What is written on a breaker, a cable and a job sheet.
+	do("search", obj{"query": "A1-02"}, `"power_circuit"`, `"PP-A1"`)
+	do("search", obj{"query": "gpu09"}, `"work_order"`, `"Install gpu09 at A08"`)
 
 	// Devices.
 	text := do("list_devices", obj{"rack": "A01", "kind": "server", "limit": 3}, `"total":`, `"next":{"offset":3}`, `"rack":"A01"`)

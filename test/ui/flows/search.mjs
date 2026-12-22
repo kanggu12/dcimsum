@@ -84,6 +84,54 @@ export default async function (t) {
     await page.keyboard.press("Escape");
   });
 
+  // What is written on a breaker, a cable, a job sheet and a box: none of it was found.
+  await t.step("search: what is written on things", async () => {
+    const field = page.getByRole("textbox", { name: "Search or jump to" });
+    const room = (await api.get("/rooms")).items.find((r) => r.name === "Search hall");
+    const [a, b] = (await api.get("/devices?q=web-0")).items;
+    const panel = await api.post("/power/panels", { room_id: room.id, name: "PP-S1", volts: 400, amps: 125 });
+    const circuit = await api.post("/power/circuits", { panel_id: panel.id, name: "S1-02", volts: 230, amps: 16 });
+    const cable = await api.post("/cables", { kind: "fiber", label: "T-A01-N04-1", a: { device_id: a.id, port: "eth0" }, b: { device_id: b.id, port: "eth0" } });
+    const spare = await api.post("/spares", { room_id: room.id, name: "Fan module 40 mm", part_number: "FM-40X", quantity: 2 });
+    const order = await api.post("/work-orders", { title: "New machines", state: "planned" });
+    await api.post(`/work-orders/${order.id}/steps`, { kind: "install", device: { name: "gpu09", kind: "server" } });
+    // A device whose name holds the circuit's: the one named just so still comes first.
+    await api.post("/devices", device("s1-02-node"));
+    const look = async (text, kind, to) => {
+      await page.goto(`${t.base}/drift`);
+      await page.locator("main h1").waitFor();
+      await page.keyboard.press("/");
+      await field.waitFor();
+      await field.fill(text);
+      const row = page.locator(`[data-found=${kind}]`).first();
+      const found = await waitFor(() => row.isVisible());
+      const said = found ? (await row.innerText()).replace(/\n+/g, " | ") : "nothing";
+      await sleep(300);
+      const first = await page.getByRole("option").first().getAttribute("data-found").catch(() => "");
+      if (found) await row.click();
+      const there = await waitFor(() => to.test(page.url().slice(t.base.length)));
+      await t.check(`search: "${text}" finds the ${kind.replace("_", " ")} and opens it`, found && there && first === kind, `${said}; first a ${first}; ${page.url().slice(t.base.length)}`);
+      return said;
+    };
+    await look("S1-02", "power_circuit", new RegExp(`^/power\\?at=circuit(:|%3A)${circuit.id}$`));
+    await look("pp-s1", "power_panel", new RegExp(`^/power\\?at=panel(:|%3A)${panel.id}$`));
+    const ends = await look("t-a01-n04", "cable", new RegExp(`^/cables\\?cable=${cable.id}$`));
+    await t.check("search: a cable says what it joins", ends.includes(a.name) && ends.includes(b.name), ends);
+    await look("gpu09", "work_order", new RegExp(`^/work/${order.id}$`));
+    await look("fm-40x", "spare", /^\/spares$/);
+    await t.check("search: a spare part opens over its list", await waitFor(async () => (await page.getByRole("dialog").getByLabel("Name", { exact: true }).inputValue()) === "Fan module 40 mm"), String(spare.id));
+    await page.keyboard.press("Escape");
+    await look("search hall", "room", new RegExp(`^/plan/${room.id}$`));
+    // A new work order from anywhere, as a new device or cable.
+    await page.keyboard.press("/");
+    await field.fill("new work");
+    await page.getByRole("option").filter({ hasText: "New work order" }).first().click();
+    await page.getByRole("dialog").getByLabel("Title").waitFor();
+    await t.check("search: a new work order is made from anywhere", new URL(page.url()).pathname === "/work" && !page.url().includes("add="), page.url());
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+  });
+
   await t.step("shortcuts", async () => {
     const list = page.getByRole("alertdialog", { name: "Shortcuts" });
     await page.goto(t.base + "/devices");

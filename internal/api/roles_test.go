@@ -297,6 +297,8 @@ var rolesNeeded = map[string]string{
 	"GET /cables/{id}/trace":                     viewer,
 	"GET /labels":                                viewer,
 	"GET /spares":                                viewer,
+	"GET /search":                                viewer,
+	"GET /spares/moves":                          viewer,
 	"POST /spares":                               operator,
 	"GET /spares/{id}":                           viewer,
 	"PUT /spares/{id}":                           operator,

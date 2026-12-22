@@ -4991,6 +4991,30 @@
         ],
         "type": "object"
       },
+      "Found": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "What was found, by kind: rooms, racks, devices, cables, power sources, panels and circuits, work orders, spare parts.",
+            "items": {
+              "$ref": "#/components/schemas/Hit"
+            },
+            "type": "array"
+          },
+          "more": {
+            "description": "The kinds of which there are more than the limit.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "more"
+        ],
+        "type": "object"
+      },
       "FoundPerson": {
         "additionalProperties": false,
         "properties": {
@@ -5303,6 +5327,51 @@
         "required": [
           "status",
           "database"
+        ],
+        "type": "object"
+      },
+      "Hit": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "description": "What tells it from another of the name: the two ends of a cable, a circuit's panel, a panel's source, a spare part's number, a device's address, what the step of a work order is about that it was found by.",
+            "type": "string"
+          },
+          "entity": {
+            "enum": [
+              "room",
+              "rack",
+              "device",
+              "cable",
+              "power_source",
+              "power_panel",
+              "power_circuit",
+              "work_order",
+              "spare"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "What it is called: a cable's label, or # and its number for one without; a work order's title.",
+            "type": "string"
+          },
+          "state": {
+            "description": "Of a work order: draft, planned, under_way, done or called_off.",
+            "type": "string"
+          },
+          "where": {
+            "description": "The rack and unit, the room or the site it is in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entity",
+          "id",
+          "name"
         ],
         "type": "object"
       },
@@ -34849,6 +34918,102 @@
         "summary": "Put the addresses machines were found at into their devices",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/search": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "search",
+        "parameters": [
+          {
+            "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps. Racks and devices are found by all of their fields, as in their lists.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "Words that are each in the name: of a cable its label (or # and its number), of a circuit its name, breaker or panel, of a spare part its name, part number or maker, of a work order its title, its ticket or a device of its steps. Racks and devices are found by all of their fields, as in their lists.",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only these kinds; all of them when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "Only these kinds; all of them when left out.",
+              "items": {
+                "enum": [
+                  "room",
+                  "rack",
+                  "device",
+                  "cable",
+                  "power_source",
+                  "power_panel",
+                  "power_circuit",
+                  "work_order",
+                  "spare"
+                ],
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "How many of each kind at most.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 5,
+              "description": "How many of each kind at most.",
+              "format": "int64",
+              "maximum": 50,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Found"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Find things of every kind by their names, labels and numbers",
+        "tags": [
+          "System"
         ]
       }
     },

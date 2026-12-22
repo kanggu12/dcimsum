@@ -18,7 +18,7 @@ func lookTools() []*tool {
 			"Counts for the whole installation (devices by kind, status and health, open issues, drift, failing collection, power, space) and its sites and rooms.",
 			reads, viewer, getOverview),
 		define("search", "Search",
-			"Looks for a text in devices (names, addresses, serials, tags, hostnames, MACs), racks, rooms, networks and reserved addresses at once.",
+			"Looks for a text in devices (names, addresses, serials, tags, hostnames, MACs), racks, rooms, networks, reserved addresses, cable labels, power sources, panels and circuits, work orders (titles, tickets and the devices of their steps) and spare parts at once.",
 			reads, viewer, search),
 	}
 }
@@ -95,6 +95,22 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 	if err := c.get(ctx, "/reservations", nil, &held); err != nil {
 		return nil, err
 	}
+	// The rest is found by what is written on it, a few of each.
+	type hit struct {
+		Entity string `json:"entity,omitempty"`
+		ID     int64  `json:"id"`
+		Name   string `json:"name"`
+		Detail string `json:"detail,omitempty"`
+		Where  string `json:"where,omitempty"`
+		State  string `json:"state,omitempty"`
+	}
+	var labelled struct {
+		Items []hit    `json:"items"`
+		More  []string `json:"more"`
+	}
+	if err := c.get(ctx, "/search", query("q", in.Query, "kind", "cable,power_source,power_panel,power_circuit,work_order,spare", "limit", num(in.Limit)), &labelled); err != nil {
+		return nil, err
+	}
 	has := func(texts ...string) bool {
 		return strings.Contains(strings.ToLower(strings.Join(texts, "\n")), strings.ToLower(strings.TrimSpace(in.Query)))
 	}
@@ -112,8 +128,11 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 		Rooms    *found `json:"rooms,omitempty"`
 		Networks *found `json:"networks,omitempty"`
 		Reserved *found `json:"reserved_addresses,omitempty"`
-		Note     string `json:"note,omitempty"`
-	}{}
+		Labelled []hit  `json:"cables_power_work_and_spares,omitempty"`
+		// More are the kinds of those that have others than the ones given.
+		More []string `json:"more,omitempty"`
+		Note string   `json:"note,omitempty"`
+	}{Labelled: labelled.Items, More: labelled.More}
 	if devs.Total > 0 {
 		out.Devices = &found{devs.Total, deviceRows(devs.Items)}
 	}
@@ -129,7 +148,7 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 	if n := len(foundHeld); n > 0 {
 		out.Reserved = &found{int64(n), foundHeld[:min(n, in.Limit)]}
 	}
-	if out.Devices == nil && out.Racks == nil && out.Rooms == nil && out.Networks == nil && out.Reserved == nil {
+	if out.Devices == nil && out.Racks == nil && out.Rooms == nil && out.Networks == nil && out.Reserved == nil && len(out.Labelled) == 0 {
 		out.Note = "Nothing has this text."
 	}
 	return out, nil

@@ -1,6 +1,8 @@
 // The search of the header, opened with "/" or Ctrl+K from any page. Before anything is typed it
 // offers what was looked at last, what can be added, and every page. Typed into, it finds devices by
-// name, address, serial or MAC, racks by name, and pages by their names; Enter opens the first.
+// name, address, serial or MAC, racks and rooms by name, what else is written on something (a cable's
+// label, a circuit or a panel, a work order, a spare part), and pages by their names; Enter opens the
+// first.
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -18,10 +20,11 @@ import { composing, usePointed } from "./listKeys";
 import { viewPath } from "../lib/views";
 import { useViews } from "./Views";
 
+type Hit = S["Hit"];
 type Found = { rack: S["Rack"]; device?: undefined } | { device: S["Device"]; rack?: undefined };
 
 // One row of the list: something found, something seen before, or a place to go.
-type Entry = { to: string; group?: string } & ({ found: Found } | { seen: Seen } | { page: string; icon: LucideIcon; of?: string });
+type Entry = { to: string; group?: string } & ({ found: Found } | { hit: Hit } | { seen: Seen } | { page: string; icon: LucideIcon; of?: string });
 
 const pathOf = (f: Found) => (f.rack ? `/racks/${f.rack.id}` : `/devices/${f.device.id}`);
 const seenPath = (s: Seen) => `/${{ room: "plan", rack: "racks", device: "devices" }[s.kind]}/${s.id}`;
@@ -59,7 +62,40 @@ const adds = [
   { to: "/racks?add=1", key: "racks.add" },
   { to: "/cables?add=1", key: "cables.add" },
   { to: "/ip?add=1", key: "ip.add" },
+  { to: "/work?add=1", key: "work.new" },
 ];
+
+// What the search finds besides devices and racks, which have searches of their own over all their
+// fields: how many of each, and the sign and the address of one. A part of the power chain is pointed
+// at on the page of it, a cable is alone in its list.
+const others: Hit["entity"][] = ["room", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare"];
+const OF_EACH = 4;
+export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
+  switch (h.entity) {
+    case "room":
+      return `/plan/${h.id}`;
+    case "rack":
+      return `/racks/${h.id}`;
+    case "device":
+      return `/devices/${h.id}`;
+    case "cable":
+      return `/cables?cable=${h.id}`;
+    case "work_order":
+      return `/work/${h.id}`;
+    case "spare":
+      return `/spares?part=${h.id}`;
+    // power_source, power_panel, power_circuit
+    default:
+      return `/power?at=${h.entity.replace("power_", "")}:${h.id}`;
+  }
+};
+const hitIcon: Record<string, LucideIcon> = { room: MapIcon, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package };
+// The lists that take the same words, for the kinds of which there are more than are shown.
+const listOf: Partial<Record<string, (q: string) => string>> = {
+  cable: (q) => `/cables?q=${encodeURIComponent(q)}`,
+  work_order: (q) => `/work?show=all&q=${encodeURIComponent(q)}`,
+  spare: (q) => `/spares?q=${encodeURIComponent(q)}`,
+};
 
 // foundOf puts racks and devices in one list: a rack named as the text starts comes first, as
 // "A01" means the rack and not the devices whose notes speak of it; the other racks come last.
@@ -67,6 +103,13 @@ export function foundOf(q: string, racks: S["Rack"][], devices: S["Device"][]): 
   const named = racks.filter((r) => r.name.toLowerCase().startsWith(q.toLowerCase()));
   const rest = racks.filter((r) => !named.includes(r));
   return [...named.map((rack) => ({ rack })), ...devices.map((device) => ({ device })), ...rest.map((rack) => ({ rack }))];
+}
+
+// hitsOf parts what is named just as typed from the rest: a circuit read off its breaker comes before
+// the devices whose names hold the same letters, and what only holds them after those.
+export function hitsOf<H extends { name: string }>(q: string, hits: H[]): { exact: H[]; rest: H[] } {
+  const low = q.toLowerCase();
+  return { exact: hits.filter((h) => h.name.toLowerCase() === low), rest: hits.filter((h) => h.name.toLowerCase() !== low) };
 }
 
 // pagesOf are the pages whose name holds what is typed, the one named exactly so apart: it comes
@@ -120,6 +163,15 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     enabled: dq.length > 0,
     placeholderData: (prev) => prev,
   });
+  // What is written on the rest. It goes with none of the lists' keys, as it is of many kinds; it is
+  // asked for with each text and kept a moment.
+  const hitRes = useQuery({
+    queryKey: ["search", dq],
+    queryFn: () => call(api.GET("/search", { params: { query: { q: dq, kind: others, limit: OF_EACH } } })),
+    enabled: dq.length > 0,
+    placeholderData: (prev) => prev,
+    staleTime: 5000,
+  });
   // What was seen last, as it was when the search opened.
   const [last] = useState(recent);
   const here = `${useLocation().pathname}/`;
@@ -148,19 +200,24 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
       ];
     const devices = res.data?.items ?? [];
     const { exact, rest } = pagesOf<{ to: string; page: string; icon: LucideIcon; of?: string }>(dq, [...views, ...places.go, ...places.add]);
+    const hits = hitsOf(dq, hitRes.data?.items ?? []);
+    const hitOf = (hit: Hit) => ({ to: hitPath(hit), hit });
     return [
       ...exact,
+      ...hits.exact.map(hitOf),
       ...foundOf(dq, rackRes.data?.items ?? [], devices).map((found) => ({ to: pathOf(found), found })),
+      ...hits.rest.map(hitOf),
       ...rest,
+      ...(hitRes.data?.more ?? []).flatMap((k) => (listOf[k] ? [{ to: listOf[k](dq), page: t("nav.search.more_of", { kind: t(`nav.search.kind.${k}`), q: dq }), icon: Search }] : [])),
       // More than are shown here: the list has them all, with its filters.
       ...((res.data?.total ?? 0) > devices.length ? [{ to: `/devices?q=${encodeURIComponent(dq)}`, page: t("nav.search.all", { q: dq, n: res.data!.total }), icon: Search }] : []),
     ];
-  }, [dq, rackRes.data, res.data, last, here, places, views, t]);
+  }, [dq, rackRes.data, res.data, hitRes.data, last, here, places, views, t]);
   useEffect(() => setActive(0), [dq]);
   // The list is of what is typed now only once the typing has settled and its answer is in; until
   // then it still shows what the text before found. Enter pressed before that waits for it, and
   // then opens the first device the whole text finds: "web-0" then "2" and Enter opened web-01.
-  const settled = q.trim() === dq && (!dq || [res, rackRes].every((r) => r.data !== undefined && !r.isPlaceholderData));
+  const settled = q.trim() === dq && (!dq || [res, rackRes, hitRes].every((r) => r.data !== undefined && !r.isPlaceholderData));
   const [waiting, setWaiting] = useState(false);
   useEffect(() => {
     if (!waiting || !settled) return;
@@ -225,7 +282,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                 )}
                 <li
                   id={`${id}${i}`}
-                  data-found={"found" in e ? (e.found.rack ? "rack" : "device") : "seen" in e ? "seen" : "page"}
+                  data-found={"found" in e ? (e.found.rack ? "rack" : "device") : "hit" in e ? e.hit.entity : "seen" in e ? "seen" : "page"}
                   role="option"
                   aria-selected={i === active}
                   // One line on a wide window; on a phone the name has a line of its own, over the
@@ -234,7 +291,7 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
                   onMouseMove={pointed(i)}
                   onClick={() => onPick(e.to)}
                 >
-                  {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} of={e.of} />}
+                  {"found" in e ? <FoundRow found={e.found} rooms={manyRooms} q={dq} /> : "hit" in e ? <HitRow hit={e.hit} /> : "seen" in e ? <SeenRow seen={e.seen} /> : <PageRow name={e.page} icon={e.icon} of={e.of} />}
                 </li>
               </Fragment>
             ))}
@@ -278,6 +335,24 @@ function FoundRow({ found: f, rooms, q }: { found: Found; rooms: boolean; q: str
         {rooms && d.room_name && <span className="mr-1.5 font-sans text-ink-3">{d.room_name}</span>}
         {d.rack_name}
         {d.rack_name && d.position_u ? <span className="text-ink-3"> U{d.position_u}</span> : null}
+      </span>
+    </>
+  );
+}
+
+// HitRow is one of the other things: its name, what tells it from another of that name, and at the
+// right what it is and where, as the sign alone does not say which of the power's parts it is.
+function HitRow({ hit: h }: { hit: Hit }) {
+  const { t } = useT();
+  const Icon = hitIcon[h.entity] ?? Search;
+  return (
+    <>
+      <Icon size={14} className={sign} />
+      <span className="min-w-0 flex-1 truncate font-medium max-sm:basis-[calc(100%-32px)]">{h.name}</span>
+      {h.detail && <span className="min-w-0 truncate text-ink-3 max-sm:ml-5 max-sm:flex-1">{h.detail}</span>}
+      <span className={`max-w-[60%] flex-none truncate text-ink-2 sm:w-[200px] sm:text-right ${h.detail ? "text-right" : "max-sm:ml-5"}`}>
+        <span className={h.where || h.state ? "mr-1.5 text-ink-3" : "text-ink-3"}>{t(`nav.search.kind.${h.entity}`)}</span>
+        {h.state ? t(`work.state.${h.state}`) : h.where}
       </span>
     </>
   );

@@ -68,6 +68,10 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
                                         sign in once; a token for this machine is saved
   dcimsum logout                        revoke the token and forget it
 
+  dcimsum search TEXT [--kind K,K] [--limit N] [--json]
+                                        find rooms, racks, devices, cables, circuits, panels, work
+                                        orders and spare parts by what is written on them
+
 Devices and how they are doing:
   dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
                   [--cluster C] [--node STATE] [--warranty-within DAYS] [--warranty-month YYYY-MM]
@@ -344,6 +348,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = addressesCmd(args[1:], stdout, stderr)
 	case "qr":
 		err = qrCmd(args[1:], stdout, stderr)
+	case "search":
+		err = searchCmd(args[1:], stdout, stderr)
 	case "compare":
 		err = compareCmd(args[1:], stdout, stderr)
 	case "device":

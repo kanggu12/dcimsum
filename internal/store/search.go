@@ -1,0 +1,228 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// The search over everything that has a name or a label on it: what someone reads off a breaker, a
+// cable or a box and types in. Devices and racks have searches of their own over all their fields
+// (ListDevices, ListRacks); this one gives a few of each kind.
+
+// wordsIn is the condition that each word of a text is in one of the columns, with its arguments.
+func wordsIn(words []string, cols ...string) (string, []any) {
+	var conds []string
+	var args []any
+	for _, w := range words {
+		like := "%" + likeEscape(w) + "%"
+		of := make([]string, len(cols))
+		for i, c := range cols {
+			of[i] = c + ` LIKE ? ESCAPE '\'`
+			args = append(args, like)
+		}
+		conds = append(conds, "("+strings.Join(of, " OR ")+")")
+	}
+	return strings.Join(conds, " AND "), args
+}
+
+// anyIn is the condition that one word at least is in a column.
+func anyIn(words []string, cols ...string) (string, []any) {
+	var conds []string
+	var args []any
+	for _, w := range words {
+		cond, a := wordsIn([]string{w}, cols...)
+		conds, args = append(conds, cond), append(args, a...)
+	}
+	return "(" + strings.Join(conds, " OR ") + ")", args
+}
+
+// Search finds what has every word of a text in its name or label, limit of each of kinds (all of
+// them with none given). Of each, the shortest names come first: the one named just so is the
+// shortest that holds the text. more are the kinds that have others than those given.
+func (s *Store) Search(ctx context.Context, q querier, text string, kinds []string, limit int) (hits []model.Hit, more []string, err error) {
+	words := strings.Fields(text)
+	hits, more = []model.Hit{}, []string{}
+	if len(words) == 0 {
+		return hits, more, nil
+	}
+	find := map[string]func(context.Context, querier, []string, int) ([]model.Hit, error){
+		"room": findRooms, "rack": s.findRacks, "device": s.findDevices, "cable": findCables, "power_source": findSources, "power_panel": findPanels,
+		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares,
+	}
+	for _, kind := range model.HitKinds {
+		if len(kinds) > 0 && !slices.Contains(kinds, kind) {
+			continue
+		}
+		// One more than is given says whether there are others, without counting them.
+		found, err := find[kind](ctx, q, words, limit+1)
+		if err != nil {
+			return nil, nil, err
+		}
+		if len(found) > limit {
+			found, more = found[:limit], append(more, kind)
+		}
+		hits = append(hits, found...)
+	}
+	return hits, more, nil
+}
+
+// hitsBy reads things found: their id, name, detail, place and state, in that order.
+func hitsBy(ctx context.Context, q querier, entity, query string, args ...any) ([]model.Hit, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []model.Hit
+	for rows.Next() {
+		h := model.Hit{Entity: entity}
+		if err := rows.Scan(&h.ID, &h.Name, &h.Detail, &h.Where, &h.State); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, closeRows(rows)
+}
+
+func findRooms(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "m.name")
+	return hitsBy(ctx, q, "room", "SELECT m.id, m.name, '', s.name, '' FROM rooms m JOIN sites s ON s.id = m.site_id WHERE "+cond+
+		" ORDER BY length(m.name), m.name, m.id LIMIT ?", append(args, limit)...)
+}
+
+func (s *Store) findRacks(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	racks, err := s.ListRacks(ctx, q, RackFilter{Q: strings.Join(words, " "), Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Hit, len(racks))
+	for i, r := range racks {
+		out[i] = model.Hit{Entity: "rack", ID: r.ID, Name: r.Name, Where: r.RoomName}
+	}
+	return out, nil
+}
+
+func (s *Store) findDevices(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	devs, _, err := s.ListDevices(ctx, q, DeviceFilter{Q: strings.Join(words, " "), Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]model.Hit, len(devs))
+	for i, d := range devs {
+		out[i] = model.Hit{Entity: "device", ID: d.ID, Name: d.Name, Where: placeWords(d.RackName, d.PositionU)}
+		if d.HostIP != nil {
+			out[i].Detail = *d.HostIP
+		}
+	}
+	return out, nil
+}
+
+// findCables finds cables by their labels, and one by its number: a cable without a label is shown
+// as #12.
+func findCables(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "c.label")
+	if n, err := strconv.ParseInt(strings.TrimPrefix(words[0], "#"), 10, 64); err == nil && len(words) == 1 && words[0][0] == '#' {
+		cond, args = "(("+cond+") OR c.id = ?)", append(args, n)
+	}
+	list, err := queryAll[model.Cable](ctx, q, selectFrom[model.Cable]("cables")+" c WHERE "+cond+" ORDER BY length(c.label), c.label, c.id LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	if err := fillCables(ctx, q, list); err != nil {
+		return nil, err
+	}
+	out := make([]model.Hit, len(list))
+	for i := range list {
+		c := &list[i]
+		out[i] = model.Hit{Entity: "cable", ID: c.ID, Name: c.Label, Detail: c.EndNames(" ")}
+		if c.Label == "" {
+			out[i].Name = "#" + strconv.FormatInt(c.ID, 10)
+		}
+	}
+	return out, nil
+}
+
+func findSources(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "s.name")
+	return hitsBy(ctx, q, "power_source", "SELECT s.id, s.name, '', '', '' FROM power_sources s WHERE "+cond+" ORDER BY length(s.name), s.name, s.id LIMIT ?", append(args, limit)...)
+}
+
+func findPanels(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "p.name")
+	return hitsBy(ctx, q, "power_panel", `SELECT p.id, p.name, ifnull(s.name, ''), m.name, '' FROM power_panels p JOIN rooms m ON m.id = p.room_id
+		LEFT JOIN power_sources s ON s.id = p.source_id WHERE `+cond+" ORDER BY length(p.name), p.name, p.id LIMIT ?", append(args, limit)...)
+}
+
+// findCircuits finds circuits by their names and breakers. A word may be the panel's, as people say
+// PP-A1 A1-02, but one at least is the circuit's own: a panel's name alone would give all of its
+// circuits.
+func findCircuits(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "c.name", "c.breaker", "p.name")
+	own, more := anyIn(words, "c.name", "c.breaker")
+	return hitsBy(ctx, q, "power_circuit", `SELECT c.id, c.name, p.name, m.name, '' FROM power_circuits c JOIN power_panels p ON p.id = c.panel_id JOIN rooms m ON m.id = p.room_id
+		WHERE `+cond+" AND "+own+" ORDER BY length(c.name), c.name, c.id LIMIT ?", append(append(args, more...), limit)...)
+}
+
+func findSpares(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "p.name", "p.part_number", "p.manufacturer")
+	return hitsBy(ctx, q, "spare", "SELECT p.id, p.name, p.part_number, m.name, '' FROM spares p JOIN rooms m ON m.id = p.room_id WHERE "+cond+
+		" ORDER BY length(p.name), p.name, p.id LIMIT ?", append(args, limit)...)
+}
+
+// workDevices is how many devices of a name are looked for in the plans of steps.
+const workDevices = 20
+
+// findWork finds work orders by their titles and tickets, and by the devices of their steps: one to
+// move, one a cable goes to, and one to put in, which is no device yet and has its name in the
+// step's plan alone. Those still to be done come first, the last made before the others.
+func (s *Store) findWork(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "w.title", "w.ticket_url")
+	text := strings.Join(words, " ")
+	like := "%" + likeEscape(text) + "%"
+	conds := []string{"(" + cond + ")",
+		`w.id IN (SELECT t.work_order_id FROM work_steps t JOIN devices d ON d.id = t.device_id WHERE d.name LIKE ? ESCAPE '\')`,
+		`w.id IN (SELECT t.work_order_id FROM work_steps t JOIN cable_ends e ON e.cable_id = t.cable_id JOIN devices d ON d.id = e.device_id WHERE d.name LIKE ? ESCAPE '\')`,
+		`w.id IN (SELECT t.work_order_id FROM work_steps t WHERE t.kind = 'install' AND t.plan LIKE ? ESCAPE '\')`}
+	// The plan is JSON that begins with the device's name and has its kind after that.
+	name, err := json.Marshal(text)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, like, like, `{"name":"%`+likeEscape(string(name[1:len(name)-1]))+`%","kind":%`)
+	// A cable to connect names the devices of its ends by their ids.
+	ids, err := namesBy(ctx, q, `SELECT id, name FROM devices WHERE name LIKE ? ESCAPE '\' ORDER BY length(name), id LIMIT `+itoa(workDevices), like)
+	if err != nil {
+		return nil, err
+	}
+	for id := range ids {
+		conds, args = append(conds, "w.id IN (SELECT t.work_order_id FROM work_steps t WHERE t.kind = 'connect' AND t.plan LIKE ?)"), append(args, `%"device_id":`+strconv.FormatInt(id, 10)+`,%`)
+	}
+	out, err := hitsBy(ctx, q, "work_order", "SELECT w.id, w.title, '', '', w.state FROM work_orders w WHERE "+strings.Join(conds, " OR ")+
+		" ORDER BY CASE WHEN w.state IN "+closedStates+" THEN 1 ELSE 0 END, w.id DESC LIMIT ?", append(args, limit)...)
+	if err != nil {
+		return nil, err
+	}
+	// One whose title says nothing of what was typed says by which of its steps it was found.
+	low := strings.ToLower(text)
+	for i := range out {
+		if strings.Contains(strings.ToLower(out[i].Name), low) {
+			continue
+		}
+		steps, err := s.WorkSteps(ctx, q, out[i].ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, st := range steps {
+			if strings.Contains(strings.ToLower(st.Subject), low) {
+				out[i].Detail = st.Subject
+				break
+			}
+		}
+	}
+	return out, nil
+}
