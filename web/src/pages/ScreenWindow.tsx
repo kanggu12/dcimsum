@@ -1,7 +1,7 @@
 // A device's graphical console, in the whole window: what its BMC's KVM shows, drawn by noVNC,
 // which is loaded only here. dcimsum has signed in to the BMC already; the page speaks RFB with the
 // server over a WebSocket, and the console ends when the page closes.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type RFB from "@novnc/novnc";
 import { Keyboard, Monitor } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -39,6 +39,7 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
   const { t } = useT();
   const { id = "" } = useParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const mine = useQuery({ queryKey: ["kvm", id], queryFn: () => call(api.GET("/kvm")), refetchOnWindowFocus: false, staleTime: Infinity });
   const found = mine.data?.items.find((s) => s.id === id);
   // Kept once found: the list no longer has it after it ends, and the page still says what it was.
@@ -60,9 +61,17 @@ export default function ScreenWindow(_: { me: S["Me"] }) {
   // says how to take the keyboard back.
   const [held, setHeld] = useState(false);
 
+  // The tab is named after the console while it is on this page: the pages after it set no name of
+  // their own, and it stayed the console's.
   useEffect(() => {
-    if (screen) document.title = `${screen.device}, ${t("screen.menu")}`;
+    if (!screen) return;
+    const before = document.title;
+    document.title = `${screen.device}, ${t("screen.menu")}`;
+    return () => void (document.title = before);
   }, [screen, t]);
+  // The list of consoles goes with the page: kept, going back to one that was ended found it in the
+  // list still, and said that its connection was lost.
+  useEffect(() => () => qc.removeQueries({ queryKey: ["kvm"] }), [qc]);
 
   useEffect(() => {
     if (!screen) return;
