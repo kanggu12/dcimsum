@@ -40,8 +40,9 @@ func TestSVG(t *testing.T) {
 	if strings.Contains(svg, "<path") || strings.Contains(svg, "textLength") {
 		t.Errorf("a code nobody asked for, or text pressed that fits: %s", svg)
 	}
-	// A code leaves the words the rest of the width; a long line is pressed into it.
-	svg, err = SVG(Label{Title: "cn001", Lines: []string{strings.Repeat("Ethernet1/1 ", 8)}, QR: "https://dcim.example.com/devices/7"}, Size{W: 50, H: 25})
+	// A code leaves the words the rest of the width; a long line with no space to wrap at is pressed
+	// into it.
+	svg, err = SVG(Label{Title: "cn001", Lines: []string{strings.Repeat("Ethernet1/1,", 8)}, QR: "https://dcim.example.com/devices/7"}, Size{W: 50, H: 25})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,16 +50,16 @@ func TestSVG(t *testing.T) {
 	if !strings.Contains(svg, `shape-rendering="crispEdges"><path`) || !strings.Contains(svg, `lengthAdjust="spacingAndGlyphs"`) {
 		t.Errorf("with a code and a long line: %s", svg)
 	}
-	// A line too long for the width goes on two before it is made small or pressed: here the line of
-	// the far end, on a label of a cable with its code.
+	// A line too long for the width is wrapped before it is made small or pressed, on as many rows
+	// as set it largest: here the line of the far end, on a label of a cable with its code.
 	svg, _ = SVG(Label{Title: "P-0002", Lines: []string{"pp-hall-b F1", "to A02 U42 sw-a2-tor Ethernet54"}, QR: "https://dcim.example.com/cables/2"}, Size{W: 50, H: 25})
 	wellFormed(t, svg)
-	if strings.Count(svg, "<text") != 4 || !strings.Contains(svg, ">to A02 U42</text>") || !strings.Contains(svg, ">sw-a2-tor Ethernet54</text>") || strings.Contains(svg, "textLength") {
-		t.Errorf("the long line on two: %s", svg)
+	if strings.Count(svg, "<text") != 5 || !strings.Contains(svg, ">pp-hall-b F1</text>") || !strings.Contains(svg, ">to A02 U42</text>") || !strings.Contains(svg, ">sw-a2-tor</text>") || !strings.Contains(svg, ">Ethernet54</text>") || strings.Contains(svg, "textLength") {
+		t.Errorf("the long line wrapped: %s", svg)
 	}
-	// Each line at no less than 2 mm, about 6 points: on one it was pressed to about 4.
+	// Each row at no less than 3 mm, about 9 points: on one line it was pressed to about 4.
 	for _, m := range regexp.MustCompile(`font-size="([0-9.]+)"`).FindAllStringSubmatch(svg, -1) {
-		if v, _ := strconv.ParseFloat(m[1], 64); v < 2 {
+		if v, _ := strconv.ParseFloat(m[1], 64); v < 3 {
 			t.Errorf("a line at %v mm: %s", v, svg)
 		}
 	}

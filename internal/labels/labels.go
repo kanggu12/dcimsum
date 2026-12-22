@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"html"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -63,24 +62,27 @@ func width(s string) float64 {
 	return n
 }
 
-// row is a line as it is set: a line of the label, or one of the two halves of a long one; gap is
-// whether the space between two lines goes before it (not before the second half).
+// row is a line as it is set: a line of the label, or a part of a long one; gap is whether the
+// space between two lines goes before it (not before the parts after the first).
 type row struct {
 	text string
 	gap  bool
 }
 
-// wrapped sets the lines, those of wrap on two rows each where they have a space to split at.
-func wrapped(lines []string, wrap map[int]bool) []row {
-	var out []row
-	for i, line := range lines {
-		if a, b, ok := halves(line); wrap[i] && ok {
-			out = append(out, row{a, true}, row{b, false})
-			continue
+// split splits the widest row that has a space in two; ok is false when none has.
+func split(rows []row) ([]row, bool) {
+	at := -1
+	for i, r := range rows {
+		if _, _, ok := halves(r.text); ok && (at < 0 || width(r.text) > width(rows[at].text)) {
+			at = i
 		}
-		out = append(out, row{line, true})
 	}
-	return out
+	if at < 0 {
+		return rows, false
+	}
+	a, b, _ := halves(rows[at].text)
+	out := append(append(append([]row{}, rows[:at]...), row{a, rows[at].gap}, row{b, false}), rows[at+1:]...)
+	return out, true
 }
 
 // halves splits a line at the space that leaves its two parts nearest in width; ok is false for a
@@ -154,31 +156,19 @@ func SVG(l Label, size Size) (string, error) {
 		}
 		return h
 	}
-	// A line too long for the width at a good size goes on two, split at the space nearest its
+	// A line too long for the width at a good size is wrapped, split at the space nearest its
 	// middle, before the lines are made smaller: pressed onto one, "to A02 U42 sw-a2-tor
-	// Ethernet54" came out at about 4 points. Of the ways to wrap the longest lines or none, the one
-	// that sets them largest is taken.
-	order := make([]int, len(l.Lines))
-	for i := range order {
-		order[i] = i
+	// Ethernet54" came out at about 4 points. The widest row is split again and again, while there
+	// is one to split and room for another row, and the rows that set the lines largest are taken.
+	rows := make([]row, len(l.Lines))
+	for i, line := range l.Lines {
+		rows[i] = row{line, true}
 	}
-	sort.SliceStable(order, func(i, j int) bool { return width(l.Lines[order[i]]) > width(l.Lines[order[j]]) })
-	var rows []row
 	var unit, body float64
-	last := -1
-	for k := 0; k <= len(order); k++ {
-		wrap := map[int]bool{}
-		for _, i := range order[:k] {
-			wrap[i] = true
-		}
-		try := wrapped(l.Lines, wrap)
-		// The line added to those to wrap has no space to wrap at: the same as before.
-		if len(try) == last {
-			continue
-		}
-		last = len(try)
-		// The heights of the lines in parts: the title one and a half, each other line one, and a
-		// fifth of a line before each line of the label (none before the second half of one).
+	try := rows
+	for k := 0; ; k++ {
+		// The heights of the rows in parts: the title one and a half, each row one, and a fifth of
+		// a row before each line of the label (none before the rest of a wrapped one).
 		parts := 1.5 + float64(len(try)) + 0.2*float64(len(l.Lines))
 		u := (h - 2*m) / parts
 		size := u
@@ -188,6 +178,16 @@ func SVG(l Label, size Size) (string, error) {
 		if k == 0 || size > body+0.01 {
 			rows, unit, body = try, u, size
 		}
+		// Once the height and not the width holds the rows back, another row only makes them
+		// smaller; so does one that leaves the rows lower than the smallest size.
+		if size >= u-0.001 || u < 1.8 || k >= 32 {
+			break
+		}
+		next, ok := split(try)
+		if !ok {
+			break
+		}
+		try = next
 	}
 	if len(l.Lines) == 0 {
 		unit = (h - 2*m) / 1.5
