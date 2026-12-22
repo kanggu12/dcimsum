@@ -24,7 +24,11 @@ async function waitUp() {
 // Findings of the layout checks (measure.mjs) that are meant, each with its reason. An entry
 // leaves out the findings of its check whose text matches what (and whose picture matches shot,
 // when given).
-const ALLOW = [];
+const ALLOW = [
+  // The head of a table is 10 px wider on each side than its words, which stand on the panel's 20. Over
+  // the column of buttons it has no word, and is taken for the thing that is nearest to the edge.
+  { check: "pad", shot: /^patch-pairs/, what: /right 10 \(right set by th\)/ },
+];
 
 const browser = await chromium.launch();
 let shots = 0;
