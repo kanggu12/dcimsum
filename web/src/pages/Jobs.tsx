@@ -321,7 +321,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
             <span>{title(j)}</span>
             {/* No taller than its figures: with a line of the title's height it made the head 3 px taller
                 than any other page's. */}
-            <span className="mono text-[17px] leading-none font-normal text-ink-3">#{j.id}</span>
+            <span className="mono text-[15px] leading-none font-normal text-ink-3">#{j.id}</span>
           </span>
         }
         facts={

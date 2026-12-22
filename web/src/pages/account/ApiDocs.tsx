@@ -177,7 +177,7 @@ function Fields({ title, note, rows, always }: { title: string; note?: ReactNode
               {(f.doc || f.limits || (f.def !== undefined && f.def !== null)) && (
                 <dd className="mt-0.5 text-ink-2">
                   {f.doc}
-                  {f.limits && <span className="mono block text-[12.5px] [overflow-wrap:anywhere]">{f.limits}</span>}
+                  {f.limits && <span className="mono block [overflow-wrap:anywhere]">{f.limits}</span>}
                   {f.def !== undefined && f.def !== null && <span className="block text-ink-3">{t("apidoc.default", { v: JSON.stringify(f.def) })}</span>}
                 </dd>
               )}

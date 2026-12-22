@@ -379,7 +379,7 @@ export function Elevation({
         (u === 1 || u % every === 0) && !folded(u) ? (
           <div
             key={u}
-            className={`mono absolute inset-x-0 text-[10.5px] leading-none text-ink-3 ${scale === "left" ? "pr-1.5 text-right" : "pl-1.5 text-left"}`}
+            className={`mono absolute inset-x-0 text-[11px] leading-none text-ink-3 ${scale === "left" ? "pr-1.5 text-right" : "pl-1.5 text-left"}`}
             style={{ top: yOf(u) + uh / 2 - 5 }}
           >
             {u}

@@ -311,10 +311,10 @@ func (p *page) tiles(r *model.Room, w, d float64) {
 	}
 	font := ` font-family='` + mono + `'`
 	for i := 0; i < cols; i += every(step, least) {
-		p.text(p.x0+(float64(i)*step+math.Min(float64(i+1)*step, w))/2, p.y0-t-7, 10.5, ink3, "middle", font, TileName(i))
+		p.text(p.x0+(float64(i)*step+math.Min(float64(i+1)*step, w))/2, p.y0-t-7, 11, ink3, "middle", font, TileName(i))
 	}
 	for i := 0; i < rows; i += every(step, 16) {
-		p.text(p.x0-t-6, p.y0+(float64(i)*step+math.Min(float64(i+1)*step, d))/2+3.5, 10.5, ink3, "end", font, strconv.Itoa(i+1))
+		p.text(p.x0-t-6, p.y0+(float64(i)*step+math.Min(float64(i+1)*step, d))/2+3.5, 11, ink3, "end", font, strconv.Itoa(i+1))
 	}
 }
 
@@ -484,7 +484,7 @@ func (p *page) object(o *model.RoomObject) {
 // The sizes of the words on the floor and of the name in the corner of an area, as on the page.
 var (
 	wordPx = map[string]float64{"small": 11, "normal": 13, "large": 18, "huge": 26}
-	zonePx = map[string]float64{"small": 10.5, "normal": 11.5, "large": 16, "huge": 22}
+	zonePx = map[string]float64{"small": 11, "normal": 12, "large": 16, "huge": 22}
 )
 
 // objectName writes what a thing is called. Walls, columns and doors are plain by their shape;
@@ -533,7 +533,7 @@ func (p *page) objectName(o *model.RoomObject) {
 			along, across = b.d, b.w
 			turn = fmt.Sprintf(` transform="rotate(-90 %s %s)"`, n(cx), n(cy))
 		}
-		size := math.Min(11.5, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
+		size := math.Min(12, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
 		if o.Kind == "tray" {
 			off, ok := clearAlong(b, width(s, size), size, p.racks, p.floor)
 			if !ok {
@@ -599,7 +599,7 @@ func (p *page) nameAlong(o *model.RoomObject, b box) float64 {
 	if b.d > b.w && width(s, 11) > b.w-6 {
 		along, across, same = b.d, b.w, true
 	}
-	size := math.Min(11.5, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
+	size := math.Min(12, math.Min(11*(along-6)/math.Max(1, width(s, 11)), across*0.8))
 	if same {
 		return width(s, size) + 10
 	}

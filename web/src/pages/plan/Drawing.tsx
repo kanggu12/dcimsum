@@ -63,12 +63,12 @@ const lined = new Set(["cooling", "ups", "tray", "ramp", "tile"]);
 // How big words written on the floor are, and the name in the corner of an area, in pixels of the
 // screen: the same at every zoom, as all the plan's words are.
 export const wordPx: Record<TextSize, number> = { small: 11, normal: 13, large: 18, huge: 26 };
-export const zonePx: Record<TextSize, number> = { small: 10.5, normal: 11.5, large: 16, huge: 22 };
+export const zonePx: Record<TextSize, number> = { small: 11, normal: 12, large: 16, huge: 22 };
 // FOOT_TWO is how much of a battery unit's depth its name and its device's reading take under
 // its modules, in pixels.
 const FOOT_TWO = 32;
 // UNIT_PX is the size of the line under the name of a unit that says what its device reads.
-const UNIT_PX = 10.5;
+const UNIT_PX = 11;
 
 // FAR is how far the eye is from the drawing while it moves, in pixels.
 const FAR = 1000;
@@ -207,7 +207,7 @@ function EdgeNames({ frame, view: v, right, foot }: { frame: Frame; view: View; 
   // Over the floor only, and not where the two would cross.
   const [x0, x1] = [Math.max(0, v.tx), Math.min(right - 26, v.tx + W * v.s)];
   const [y0, y1] = [Math.max(0, v.ty), Math.min(foot - 20, v.ty + D * v.s)];
-  const text = { fill: "var(--ink-2)", fontSize: 10.5 } as const;
+  const text = { fill: "var(--ink-2)", fontSize: 11 } as const;
   return (
     <g className="mono" style={{ pointerEvents: "none" }}>
       {v.ty < 18 && v.ty + D * v.s > foot && x1 > x0 && (
@@ -534,7 +534,7 @@ const Rulers = memo(function Rulers({ frame, s, x, y, w = 0, d = 0 }: { frame: F
   };
   const marked = { fill: "var(--ink)", fontWeight: 600 };
   return (
-    <g className="mono" style={{ fill: "var(--ink-3)", fontSize: 10.5 }}>
+    <g className="mono" style={{ fill: "var(--ink-3)", fontSize: 11 }}>
       {over && (
         <>
           <rect x={over.x * s} y={-thick} width={over.w * s} height={thick} style={{ fill: "var(--page-accent)" }} />
@@ -567,7 +567,7 @@ const RowNames = memo(function RowNames({ racks, posOf, s }: { racks: Item[]; po
       x={across ? box.x * s - 6 : (box.x + box.w / 2) * s}
       y={across ? (box.y + box.d / 2) * s + 4 : box.y * s - 6}
       textAnchor={across ? "end" : "middle"}
-      style={{ fill: "var(--ink-2)", fontSize: 11.5, fontWeight: 600, pointerEvents: "none", ...HALO }}
+      style={{ fill: "var(--ink-2)", fontSize: 12, fontWeight: 600, pointerEvents: "none", ...HALO }}
     >
       {name}
     </text>
@@ -629,7 +629,7 @@ const Names = memo(function Names({ list, posOf, s, floor, looks, slats, units, 
 function batteryReading(t: Words, locale: Locale, i: Item, rotation: number, u: Unit | undefined, w: number, h: number): { at: "foot" | "middle"; words: string } | null {
   if (!u || !nameAtFoot(i, rotation, w, h)) return null;
   const line = unitLine(t, locale, u);
-  const fits = (words: string) => words !== "" && textWidth(words, 6.5) * (UNIT_PX / 11.5) + (line.level === "ok" ? 0 : 10) + 8 <= w;
+  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (line.level === "ok" ? 0 : 10) + 8 <= w;
   const words = fits(line.text) ? line.text : fits(line.short) ? line.short : "";
   if (!words) return null;
   return { at: h >= FOOT_TWO + 19 ? "foot" : "middle", words };
@@ -694,8 +694,8 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
   const text = o.label || (["label", "wall", "column", "door", "tile", "tray", "ramp", "sensor", "arrow"].includes(o.kind) ? "" : t(`plan.obj.${o.kind}`));
   if (!text) return null;
   const big = o.kind === "label";
-  const px = big ? wordPx[o.text_size ?? "normal"] : o.kind === "zone" ? zonePx[o.text_size ?? "normal"] : 11.5;
-  const long = (textWidth(text, 6.5) * px) / 11.5;
+  const px = big ? wordPx[o.text_size ?? "normal"] : o.kind === "zone" ? zonePx[o.text_size ?? "normal"] : 12;
+  const long = (textWidth(text, 6.8) * px) / 12;
   if (o.kind === "door") {
     // Inside the swing of the leaf, off the hinge: in the middle of its box the name lay on
     // the arc. The hinge is the corner at the front left before the turn.
@@ -707,7 +707,7 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
     const [hx, hy] = at((-i.size.w * s) / 2, (i.size.d * s) / 2);
     const [dx, dy] = at(1, -1);
     return (
-      <text x={bx + bw / 2 + hx + Math.sign(dx) * r * 0.42} y={by + bh / 2 + hy + Math.sign(dy) * r * 0.3 + 4} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: 11.5 }}>
+      <text x={bx + bw / 2 + hx + Math.sign(dx) * r * 0.42} y={by + bh / 2 + hy + Math.sign(dy) * r * 0.3 + 4} textAnchor="middle" style={{ fill: "var(--ink-2)", fontSize: 12 }}>
         {text}
       </text>
     );
@@ -752,7 +752,7 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
   if (atFoot) {
     const line = unitLine(t, locale, kept!);
     const dot = unitDot[line.level];
-    const wide = textWidth(atFoot, 6.5) * (UNIT_PX / 11.5);
+    const wide = textWidth(atFoot, 6.8) * (UNIT_PX / 12);
     const fx = bx + bw / 2;
     // Under the modules: the name, then the reading at the very foot.
     return (
@@ -774,10 +774,10 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
   // or as the reading alone, where either fits across the box and two lines fit along it.
   const unit = kept && !low ? unitLine(t, locale, kept) : null;
   const [across, along] = upright ? [bw, bh] : [bh, bw];
-  const fits = (words: string) => words !== "" && textWidth(words, 6.5) * (UNIT_PX / 11.5) + (unit!.level === "ok" ? 0 : 10) + 8 <= along;
+  const fits = (words: string) => words !== "" && textWidth(words, 6.8) * (UNIT_PX / 12) + (unit!.level === "ok" ? 0 : 10) + 8 <= along;
   const reading = unit && across >= px + UNIT_PX + 14 ? (fits(unit.text) ? unit.text : fits(unit.short) ? unit.short : "") : "";
   if (reading) {
-    const wide = textWidth(reading, 6.5) * (UNIT_PX / 11.5);
+    const wide = textWidth(reading, 6.8) * (UNIT_PX / 12);
     const dot = unitDot[unit!.level];
     // The two lines stand about the middle: the name above, the reading under it.
     const [ny, ry] = [cy - Math.round(UNIT_PX * 0.55), cy + Math.round(px * 0.95)];
@@ -833,7 +833,7 @@ export function fansOf(far: number, near: number, long: number): { at: number[];
 // alongOf is how much of the longer side of a unit its name takes: nothing when it is not drawn,
 // the height of its plate or, running the same way as the unit, its length.
 function alongOf(text: string, w: number, h: number): number {
-  const long = textWidth(text, 6.5);
+  const long = textWidth(text, 6.8);
   const upright = w < long + 8 && h >= long + 12 && w >= 16;
   if (!upright && (w < long + 8 || h < 14)) return 0;
   return upright || w > h ? long + 10 : 20;

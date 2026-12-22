@@ -21,7 +21,7 @@ export function Figure({ value, unit, digits = 0, className = "text-[26px]" }: {
     <span className={`readout relative inline-flex items-baseline leading-8 whitespace-nowrap ${className}`}>
       <span className="sr-only">{numberWriter(tag, { maximumFractionDigits: digits }).format(value)}</span>
       <NumberFlow aria-hidden="true" value={value} locales={tag} format={{ maximumFractionDigits: digits }} />
-      {unit && <span className="ml-1 font-sans text-[14px] font-medium tracking-normal text-ink-2">{unit}</span>}
+      {unit && <span className="ml-1 font-sans text-[13px] font-medium tracking-normal text-ink-2">{unit}</span>}
     </span>
   );
 }
@@ -92,7 +92,7 @@ export function Fills({ rows, limit }: { rows: { key: string; label: string; sha
     <ul className="grid gap-y-2">
       {rows.map((r) => (
         <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 text-xs">
-          <span className="mono truncate text-[11.5px] text-ink-2" title={r.label}>
+          <span className="mono truncate text-xs text-ink-2" title={r.label}>
             {r.label}
           </span>
           <span className="tabular-nums">{Math.round(r.share)}%</span>

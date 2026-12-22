@@ -171,8 +171,8 @@ func shapeOf(b box, r *model.Rack, l look, sideways bool) shape {
 		out.plate = math.Max(out.plate, out.size*1.5)
 		switch {
 		case l.Note == "":
-		case long*out.size+noteLong*10.5+14 <= b.w:
-			out.note, out.small = l.Note, math.Min(10.5, out.size)
+		case long*out.size+noteLong*11+14 <= b.w:
+			out.note, out.small = l.Note, math.Min(11, out.size)
 		case b.d >= 60:
 			out.note, out.under, out.small = l.Note, true, math.Min(out.size*0.95, (b.w-5)/math.Max(1, noteLong))
 			out.plate = out.size*1.4 + out.small*1.3

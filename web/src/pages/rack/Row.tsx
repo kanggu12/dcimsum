@@ -218,7 +218,7 @@ export function RackRow({
       <div className="relative w-7 flex-none select-none" aria-hidden="true">
         <div className="absolute inset-x-0" style={{ top: HEADROOM + 1 }}>
           {Array.from({ length: height }, (_, i) => height - i).map((u) => (
-            <div key={u} className="mono pr-1.5 text-right text-[10.5px] text-ink-3" style={{ height: uh, lineHeight: `${uh}px` }}>
+            <div key={u} className="mono pr-1.5 text-right text-[11px] text-ink-3" style={{ height: uh, lineHeight: `${uh}px` }}>
               {u}
             </div>
           ))}

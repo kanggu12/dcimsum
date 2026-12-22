@@ -33,7 +33,7 @@ const ALLOW = [
   { check: "pad", shot: /^settings-servers/, what: /section\.panel.*padding top 27/ },
   // The button of the photos is in the middle of the pane's head, as in every head, and the head has a
   // line under it: the photos stand as far from that line as from the foot.
-  { check: "pad", shot: /^(photos|rack)-/, what: /section\.panel\.mt-4.*padding top 13, bottom 20.*\(top set by button/ },
+  { check: "pad", shot: /^(photos|rack|device)-/, what: /section\.panel\.mt-4.*padding top 13, bottom 20.*\(top set by button/ },
   // The dock of the consoles stands over the foot of the window, and the page scrolls on above it: what
   // is cut by its edge is read by scrolling, as at the foot of any window.
   { check: "layer", shot: /^console-/, what: /section\.dock/ },
@@ -70,7 +70,7 @@ async function measureAll(page) {
   const steps = [];
   // Until a window has reached the foot: what is left out would be the last rows of the page.
   for (let y = top + first.height - 120; y + 120 < tall && steps.length < 12; y += first.height - 120) steps.push(y);
-  const out = { findings: first.findings, sizes: first.sizes, scrolls: first.scrolls, width: first.width };
+  const out = { findings: first.findings, sizes: first.sizes, scrolls: first.scrolls, texts: first.texts, width: first.width };
   const seen = new Set(first.findings.map((f) => f.check + "|" + f.what + "|" + f.detail));
   for (const y of steps) {
     await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
@@ -450,11 +450,20 @@ function report() {
       else ((totals.size = (totals.size || 0) + 1), faults.push({ shot: "(all)", ...f }));
     }
   }
+  const texts = {};
+  for (const m of measured)
+    for (const [k, v] of Object.entries(m.texts ?? {})) {
+      const t = (texts[k] ??= { n: 0, shots: 0, at: {} });
+      t.n += v.n;
+      t.shots++;
+      if (Object.keys(t.at).length < 12) t.at[v.at] ??= `${m.shot}: ${v.said}`;
+      delete m.texts;
+    }
   const scrolls = {};
   for (const m of measured) for (const x of m.scrolls) (scrolls[x.what] ??= new Set()).add(m.width);
   writeFileSync(
     "/w/shots/measure.json",
-    JSON.stringify({ totals, allowed: allowedTotals, faults, sizes, scrolls: Object.fromEntries(Object.entries(scrolls).map(([k, v]) => [k, [...v].sort((a, b) => a - b)])), shots: measured }, null, 1),
+    JSON.stringify({ totals, allowed: allowedTotals, faults, sizes, texts, scrolls: Object.fromEntries(Object.entries(scrolls).map(([k, v]) => [k, [...v].sort((a, b) => a - b)])), shots: measured }, null, 1),
   );
   const line = (t) => Object.entries(t).map(([k, v]) => `${k} ${v}`).join(", ") || "none";
   console.log(`measure: ${measured.length} pictures; faults: ${line(totals)}; allowed: ${line(allowedTotals)}`);

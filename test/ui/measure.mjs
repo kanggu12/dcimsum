@@ -1232,5 +1232,14 @@ export function measure() {
   }
 
   pe.remove();
-  return { findings, sizes, scrolls, width: W, height: H };
+  // ---- texts: every look that words have here, by size, weight, face and colour, with where it is
+  const texts = {};
+  for (const l of lines) {
+    const s = cs(l.host);
+    const svg = l.host.closest("svg");
+    const scaled = svg ? parseFloat(s.fontSize) * (svg.getScreenCTM()?.a ?? 1) : parseFloat(s.fontSize);
+    const key = [Math.round(scaled * 10) / 10, s.fontWeight, s.fontFamily.split(",")[0].replace(/["']/g, ""), (svg ? s.fill : s.color).replace(/\s+/g, "")].join("|");
+    (texts[key] ??= { n: 0, at: path(l.host), said: said(l.host).slice(0, 40) }).n++;
+  }
+  return { findings, sizes, scrolls, texts, width: W, height: H };
 }

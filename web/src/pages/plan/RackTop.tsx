@@ -164,7 +164,7 @@ export function RackWords({ name, shape, look, cx, cy, turn, plain }: { name: st
     return (
       <>
         <text className="mono" x={px - half} y={py + 4} style={style(11, lit ? 650 : 550)}>{name}</text>
-        <text className="mono" x={px + half} y={py + 4} textAnchor="end" style={style(10.5, lit ? 650 : 400)}>{note}</text>
+        <text className="mono" x={px + half} y={py + 4} textAnchor="end" style={style(11, lit ? 650 : 400)}>{note}</text>
       </>
     );
   }
@@ -172,7 +172,7 @@ export function RackWords({ name, shape, look, cx, cy, turn, plain }: { name: st
   return (
     <>
       <text className="mono" x={px} y={py + 4 - (under ? 6 : 0)} textAnchor="middle" style={style(snug ? 10 : 11, lit ? 650 : 550)}>{name}</text>
-      {note && <text className="mono" x={px} y={py + 10} textAnchor="middle" style={style(10.5, lit ? 650 : 400)}>{note}</text>}
+      {note && <text className="mono" x={px} y={py + 10} textAnchor="middle" style={style(11, lit ? 650 : 400)}>{note}</text>}
     </>
   );
 }
@@ -192,7 +192,7 @@ export const RackNames = memo(function RackNames({ shape, slats, flip, gauged }:
         const top = bay.y + bay.h * (1 - s.hi);
         const h = bay.h * (s.hi - s.lo);
         // As tall as one unit at the most, so that a big machine does not shout.
-        const size = Math.min(11.5, Math.max(7, (bay.h * (s.hi - s.lo) - 1.5) * 0.82));
+        const size = Math.min(12, Math.max(7, (bay.h * (s.hi - s.lo) - 1.5) * 0.82));
         const ends = s.says && w > textWidth(s.name, size * 0.62) + textWidth(s.says, size * 0.62) + 24;
         const room = w - 12 - (ends ? textWidth(s.says!, size * 0.62) + 8 : 0);
         const name = textWidth(s.name, size * 0.62) <= room ? s.name : s.name.slice(0, Math.max(0, Math.floor(room / (size * 0.62)) - 1));

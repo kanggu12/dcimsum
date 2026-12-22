@@ -391,7 +391,7 @@ function Vitals({ o, racks }: { o: S["Overview"]; racks: Rack[] }) {
 }
 
 // The figures of the top of the page: the largest there are, a little smaller on a phone.
-const HERO = "text-[28px] sm:text-[38px] sm:leading-[46px]";
+const HERO = "text-[26px] sm:text-[38px] sm:leading-[46px]";
 
 // None is a figure that is not there: a dash on the line of the figures beside it. Those stand in a box
 // with a quarter of their height over and under them, where the digits turn: without one as high the
@@ -681,12 +681,12 @@ function runningOut(racks: Rack[]) {
   const heavy = racks
     .filter((r) => watts.has(r.id))
     .sort((a, b) => near(b) - near(a) || watts.get(b.id)! - watts.get(a.id)!)
-    .slice(0, 4);
+    .slice(0, 3);
   // By weight only those with a limit: what the others weigh says nothing of what they run out of.
   const loaded = racks
     .filter((r) => r.max_weight_kg && r.weight_kg)
     .sort((a, b) => load(b) - load(a) || inOrder(a.name, b.name))
-    .slice(0, 4);
+    .slice(0, 3);
   return { fullest, heavy, loaded, watts };
 }
 

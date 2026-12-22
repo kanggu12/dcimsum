@@ -182,7 +182,7 @@ export function SidePanel({
   } else if (one?.rack) {
     title = (
       <span className="flex items-center gap-2.5">
-        <span className="mono text-[17px]">{one.rack.name}</span>
+        <span className="mono text-[15px]">{one.rack.name}</span>
         {editing && isLocked(one) && <Lock size={14} className="text-ink-2" aria-label={t("plan.locked")} />}
       </span>
     );
@@ -348,7 +348,7 @@ export function SidePanel({
       <header className="flex items-start gap-3 px-5 pt-[19px] pb-3">
         {/* What is picked names the panel at a size of its own, over the panel's 13 px rows. */}
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[17px] leading-6">{title}</h2>
+          <h2 className="truncate leading-6">{title}</h2>
           {under && <p className="mt-0.5 text-ink-2">{under}</p>}
         </div>
         {(picked.length > 0 || tool || narrow) && (

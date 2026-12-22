@@ -197,7 +197,7 @@ function Accounts({ kept, next, back }: { kept: Record<Purpose, S["Credential"] 
 function Account({ title, kept, children }: { title: string; kept?: S["Credential"]; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-4">
-      <h2 className="flex items-center gap-2 text-[14px]">
+      <h2 className="flex items-center gap-2">
         {title}
         {kept && (
           <span className="ml-auto flex items-center gap-1.5 text-[13px] font-normal text-ink-2">

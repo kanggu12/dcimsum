@@ -59,9 +59,9 @@ const (
 	bareTint = "#424242"
 	// The levels, by what they are of: units, power, weight, and air from cold to mild.
 	roomTint = "#589cf6"
-	wattTint = "#efe360"
-	wattLow  = "#433e1d"
-	wattHigh = "#f8ed60"
+	wattTint = "#f0dda9"
+	wattLow  = "#3f3a2f"
+	wattHigh = "#feeab2"
 	massTint = "#c3c9cd"
 	massLow  = "#3a3e41"
 	massHigh = "#d5dadd"

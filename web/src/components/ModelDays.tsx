@@ -77,7 +77,7 @@ export function ModelDays({ maker, model, onClose }: { maker: string; model: str
         </div>
       )}
       <p className="mb-4">{t("life.model.all", { n: kept?.devices ?? 0 })}</p>
-      <div className="grid grid-cols-2 gap-x-4 gap-y-4">
+      <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
         <Field label={t("life.end_of_sale")} optional error={fe("end_of_sale")}>
           {(id) => <DateField id={id} value={saleNow} onChange={setSale} disabled={!models.data} invalid={!!fe("end_of_sale")} />}
         </Field>

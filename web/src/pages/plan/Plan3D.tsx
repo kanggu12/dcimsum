@@ -1096,7 +1096,7 @@ export function Plan3D({
               {/* A rack's name is an identifier, in mono; a unit's is words. */}
               <span className={`whitespace-nowrap ${g.rack ? "mono text-[11px] font-medium" : "text-[11px]"}`}>{g.name}</span>
               {/* What the paint counts (failed devices, kW, °C, the share used), as on the drawing. */}
-              {g.note && <span className={`text-[10.5px] whitespace-nowrap ${g.picked || g.plate ? "font-semibold" : g.tone === "bad" ? "font-semibold text-bad" : g.tone === "warn" ? "font-semibold text-warn" : "text-ink-2"}`}>{g.note}</span>}
+              {g.note && <span className={`text-[11px] whitespace-nowrap ${g.picked || g.plate ? "font-semibold" : g.tone === "bad" ? "font-semibold text-bad" : g.tone === "warn" ? "font-semibold text-warn" : "text-ink-2"}`}>{g.note}</span>}
             </span>
           ))}
         </div>

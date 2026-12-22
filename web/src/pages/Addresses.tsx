@@ -547,7 +547,7 @@ function Crumb({ cidr, waiting }: { cidr?: string; waiting?: boolean }) {
       </Link>
       {/* Not a slash: the network's own ends in one ("/24"). */}
       <ChevronRight size={16} className="self-center text-ink-3" />
-      {cidr && <span className="font-mono text-[19px] tracking-normal">{cidr}</span>}
+      {cidr && <span className="font-mono text-[20px] tracking-normal">{cidr}</span>}
       {/* On the words' baseline, about as wide and tall as an address in the title's size. */}
       {waiting && <Sk w={150} h={20} className="self-center" />}
     </span>

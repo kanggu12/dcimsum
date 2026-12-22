@@ -385,7 +385,7 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
               <div className="flex flex-col">
                 <div className="flex items-center gap-3 px-3 pt-2 pb-1">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[14px] font-semibold">{me.user.display_name || me.user.username}</div>
+                    <div className="truncate font-semibold">{me.user.display_name || me.user.username}</div>
                     <div className="mono truncate text-ink-3">{me.user.username}</div>
                   </div>
                   <span className="tag">{t(`role.${me.role}`)}</span>

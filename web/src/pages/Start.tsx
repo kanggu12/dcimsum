@@ -56,11 +56,11 @@ function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; 
             {aside ? (
               <div className="mb-5 flex items-center gap-4">
                 {/* A step smaller on a phone, where the box beside it left room for half of it. */}
-                <h1 className="min-w-0 flex-1 font-sans text-[16px] leading-7 sm:text-[22px]">{title}</h1>
+                <h1 className="min-w-0 flex-1 font-sans text-[15px] leading-7 sm:text-[20px]">{title}</h1>
                 {aside}
               </div>
             ) : (
-              <h1 className="mb-5 font-sans text-[22px] leading-7">{title}</h1>
+              <h1 className="mb-5 font-sans text-[20px] leading-7">{title}</h1>
             )}
             {children}
           </div>

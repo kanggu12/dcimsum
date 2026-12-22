@@ -161,9 +161,9 @@
   --room: oklch(0.54 0.17 258);
   --room-lo: oklch(0.91 0.035 256);
   --room-hi: oklch(0.45 0.17 260);
-  --watt: oklch(0.67 0.135 97);
-  --watt-lo: oklch(0.93 0.06 102);
-  --watt-hi: oklch(0.56 0.12 92);
+  --watt: oklch(0.68 0.085 86);
+  --watt-lo: oklch(0.93 0.03 88);
+  --watt-hi: oklch(0.55 0.08 82);
   /* Weight is steel: a gray that is clearly of the drawing and not the gray of what is off. */
   --steel: oklch(0.45 0.022 235);
   --steel-lo: oklch(0.88 0.008 235);
@@ -172,7 +172,7 @@
   --air-lo: oklch(0.92 0.006 230);
   --air-hi: oklch(0.5 0.03 230);
   --into: oklch(0.58 0.13 236);
-  --outof: oklch(0.6 0.17 5);
+  --outof: oklch(0.6 0.14 8);
   /* What a cable is: copper grey, glass the blues of light, InfiniBand rose, power lemon. Lines
      and swatches take --wire from the kind. */
   --wire-copper: oklch(0.56 0 0);
@@ -180,7 +180,7 @@
   --wire-aoc: oklch(0.72 0.1 205);
   --wire-dac: oklch(0.5 0.15 260);
   --wire-infiniband: oklch(0.6 0.17 5);
-  --wire-power: oklch(0.68 0.135 97);
+  --wire-power: oklch(0.68 0.085 86);
   /* The wall of racks: the ground a slat stands on, a unit that is free, and a machine with
      nothing wrong, which is quiet so that what is wrong is not. */
   --wall: #f4f5f5;
@@ -297,9 +297,9 @@
   --room: oklch(0.69 0.15 256);
   --room-lo: oklch(0.32 0.06 258);
   --room-hi: oklch(0.76 0.13 254);
-  --watt: oklch(0.9 0.15 104);
-  --watt-lo: oklch(0.36 0.05 100);
-  --watt-hi: oklch(0.93 0.16 105);
+  --watt: oklch(0.9 0.07 90);
+  --watt-lo: oklch(0.35 0.02 88);
+  --watt-hi: oklch(0.94 0.075 91);
   --steel: oklch(0.83 0.01 230);
   --steel-lo: oklch(0.36 0.008 230);
   --steel-hi: oklch(0.88 0.01 230);
@@ -307,13 +307,13 @@
   --air-lo: oklch(0.32 0.008 230);
   --air-hi: oklch(0.8 0.03 230);
   --into: oklch(0.79 0.115 230);
-  --outof: oklch(0.76 0.13 5);
+  --outof: oklch(0.76 0.105 10);
   --wire-copper: oklch(0.72 0 0);
   --wire-fiber: oklch(0.79 0.115 230);
   --wire-aoc: oklch(0.86 0.08 200);
   --wire-dac: oklch(0.66 0.15 258);
   --wire-infiniband: oklch(0.74 0.14 5);
-  --wire-power: oklch(0.9 0.15 104);
+  --wire-power: oklch(0.9 0.07 90);
   --wall: #151516;
   --unlit: rgb(255 255 255 / 0.07);
   --fine: oklch(0.55 0.085 234);
@@ -398,9 +398,9 @@
   --load-lo: oklch(0.33 0.045 236);
   --load-hi: oklch(0.83 0.11 228);
   --room: oklch(0.69 0.15 256);
-  --watt: oklch(0.9 0.15 104);
-  --watt-lo: oklch(0.36 0.05 100);
-  --watt-hi: oklch(0.93 0.16 105);
+  --watt: oklch(0.9 0.07 90);
+  --watt-lo: oklch(0.35 0.02 88);
+  --watt-hi: oklch(0.94 0.075 91);
   --steel: oklch(0.83 0.01 230);
   --steel-lo: oklch(0.36 0.008 230);
   --steel-hi: oklch(0.88 0.01 230);
@@ -552,6 +552,10 @@
     font-feature-settings: "zero" 1;
     /* And none of the face's joined signs: // in an address and >= were drawn as one. */
     font-variant-ligatures: none;
+  }
+  /* Words beside a name in it are as large as all other words: the half pixel is for the face alone. */
+  .mono:not(.text-xs, [class*="text-["]) > .font-sans {
+    font-size: 1.04em;
   }
   /* A page's title, in Unbounded: 20 px on a phone, where more wraps a short one beside its
      buttons. Korean titles are Pretendard, a little bigger to stand as tall. */

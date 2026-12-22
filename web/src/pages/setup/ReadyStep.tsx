@@ -42,7 +42,7 @@ export function ReadyStep({ begun, open, back }: { begun: Begun; open: (to: stri
         ))}
       </dl>
       <div>
-        <h2 className="mb-2 text-[14px]">{t("setup.next.title")}</h2>
+        <h2 className="mb-2">{t("setup.next.title")}</h2>
         <ul className="-mx-6 border-y border-line">
           {ways.map((w, i) => (
             <li key={w.to} className="border-b border-line-soft last:border-b-0">
