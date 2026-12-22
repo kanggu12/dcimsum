@@ -161,10 +161,16 @@ func (s *Server) registerDevices(api huma.API) {
 			}
 			switchesOn(in.RawBody, &in.Body)
 			var out *model.Device
+			lost := &store.KindTies{}
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 				before, err := s.store.GetDevice(ctx, tx, in.ID)
 				if err != nil {
 					return nil, err
+				}
+				if before.Kind != in.Body.Kind {
+					if lost, err = s.store.TiesLost(ctx, tx, in.ID, in.Body.Kind); err != nil {
+						return nil, err
+					}
 				}
 				if err := s.store.UpdateDevice(ctx, tx, in.ID, version, &in.Body, in.Force); err != nil {
 					return nil, err
@@ -172,10 +178,29 @@ func (s *Server) registerDevices(api huma.API) {
 				if out, err = s.store.GetDevice(ctx, tx, in.ID); err != nil {
 					return nil, err
 				}
+				// What its kind held it to is let go of in the same write, each with its own entry.
+				if lost.Circuit != nil {
+					if err := s.audit(ctx, tx, &edit{Action: "circuit", Entity: "device", ID: in.ID, Summary: out.Name,
+						Before: map[string]*int64{"circuit_id": lost.Circuit}, After: map[string]*int64{"circuit_id": nil}}); err != nil {
+						return nil, err
+					}
+				}
+				for _, o := range lost.Objects {
+					if err := s.audit(ctx, tx, &edit{Action: "update", Entity: "room_object", ID: o.ID, Summary: o.Name,
+						Before: map[string]*int64{"device_id": &in.ID}, After: map[string]*int64{"device_id": nil}}); err != nil {
+						return nil, err
+					}
+				}
 				return &edit{Action: "update", Entity: "device", ID: in.ID, Summary: out.Name, Before: before, After: out}, nil
 			})
 			if err != nil {
 				return nil, err
+			}
+			if lost.Circuit != nil {
+				s.events.Changed("power_circuit", *lost.Circuit)
+			}
+			for _, o := range lost.Objects {
+				s.events.Changed("room_object", o.ID)
 			}
 			return &One[model.Device]{ETag: etag(out.Version), Body: out}, nil
 		})

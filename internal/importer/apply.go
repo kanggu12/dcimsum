@@ -1248,7 +1248,7 @@ func (a *applier) device(v Device) error {
 	}
 	if ok && exists && a.f != nil {
 		_, _, err := a.follow("device", key, src, id, a.storedDevice, func(id, version int64) error {
-			return a.st.UpdateDevice(a.ctx, a.tx, id, version, &in, v.Force)
+			return a.updateDevice(id, version, key, &in, v.Force)
 		}, &in)
 		return err
 	}
@@ -1295,7 +1295,7 @@ func (a *applier) device(v Device) error {
 			return err
 		}
 	default:
-		if err := a.try(func() error { return a.st.UpdateDevice(a.ctx, a.tx, id, before.Version, &in, v.Force) }); err != nil {
+		if err := a.try(func() error { return a.updateDevice(id, before.Version, key, &in, v.Force) }); err != nil {
 			return a.fail("device", key, err)
 		}
 		a.count("device").Updated++
@@ -1358,6 +1358,35 @@ func (a *applier) deviceID(entity, key, field, name string) (int64, error) {
 		return 0, nil
 	}
 	return id, nil
+}
+
+// updateDevice changes a device, with an entry for what its new kind makes it let go of: the circuit it
+// was plugged into, and the objects of the plan that stood for it.
+func (a *applier) updateDevice(id, version int64, name string, in *model.DeviceInput, force bool) error {
+	was, err := a.st.GetStoredDevice(a.ctx, a.tx, id)
+	if err != nil {
+		return err
+	}
+	lost := &store.KindTies{}
+	if was.Kind != in.Kind {
+		if lost, err = a.st.TiesLost(a.ctx, a.tx, id, in.Kind); err != nil {
+			return err
+		}
+	}
+	if err := a.st.UpdateDevice(a.ctx, a.tx, id, version, in, force); err != nil {
+		return err
+	}
+	if lost.Circuit != nil {
+		if err := a.env.Audit(a.tx, "device", "circuit", id, name, map[string]*int64{"circuit_id": lost.Circuit}, map[string]*int64{"circuit_id": nil}); err != nil {
+			return err
+		}
+	}
+	for _, o := range lost.Objects {
+		if err := a.env.Audit(a.tx, "room_object", "update", o.ID, o.Name, map[string]*int64{"device_id": &id}, map[string]*int64{"device_id": nil}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (a *applier) cables(d *Document) error {

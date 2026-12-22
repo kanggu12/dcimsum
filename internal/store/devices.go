@@ -789,6 +789,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := panelChanged(ctx, tx, id, ways); err != nil {
 		return err
 	}
+	if kind != in.Kind {
+		if err := s.loosen(ctx, tx, id, in.Kind); err != nil {
+			return err
+		}
+	}
 	if before != nil {
 		if err := noteReach(ctx, tx, id, before, reachOf(in)); err != nil {
 			return err

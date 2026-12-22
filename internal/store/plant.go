@@ -43,6 +43,59 @@ func checkObjectDevice(ctx context.Context, q querier, in *model.RoomObjectInput
 	return nil
 }
 
+// KindTies are what a device is held to by its kind, and lets go of when it becomes another: the
+// circuit it is plugged into, which only a PDU or a UPS is, and the objects of the plan that stand for
+// it, which are of its kind.
+type KindTies struct {
+	Circuit *int64
+	Objects []Ref
+}
+
+// TiesLost are those a device loses by becoming another kind. Kept, they counted a server as a PDU,
+// refused every later change of the object on the plan, and made a file of the installation that no
+// other would take in.
+func (s *Store) TiesLost(ctx context.Context, q querier, id int64, kind string) (*KindTies, error) {
+	out := &KindTies{}
+	if !slices.Contains(pduKinds, kind) {
+		var err error
+		if out.Circuit, err = s.PDUCircuit(ctx, q, id); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := q.QueryContext(ctx, "SELECT id, label FROM room_objects WHERE device_id = ? AND kind <> ? ORDER BY id", id, kind)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		r := Ref{Entity: "room_object"}
+		if err := rows.Scan(&r.ID, &r.Name); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out.Objects = append(out.Objects, r)
+	}
+	return out, closeRows(rows)
+}
+
+// loosen lets go of what a device is held to as a kind it no longer is.
+func (s *Store) loosen(ctx context.Context, tx *sql.Tx, id int64, kind string) error {
+	lost, err := s.TiesLost(ctx, tx, id, kind)
+	if err != nil {
+		return err
+	}
+	if lost.Circuit != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM pdu_circuits WHERE device_id = ?", id); err != nil {
+			return err
+		}
+	}
+	for _, o := range lost.Objects {
+		if _, err := tx.ExecContext(ctx, "UPDATE room_objects SET device_id = NULL, version = version + 1, updated_at = ? WHERE id = ?", model.Now(), o.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // plantFacts are the facts of some devices that their last SNMP reading gave, while they answer:
 // what a unit said before it went silent is not how it is doing now. at is when each said them.
 func plantFacts(ctx context.Context, q querier, ids []int64) (map[int64]map[string]json.RawMessage, map[int64]model.Millis, error) {
