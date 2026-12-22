@@ -202,7 +202,7 @@ func TestConsoleCommand(t *testing.T) {
 }
 
 // relay passes connections on to a server, and cuts all there are when it is told to, or holds what
-// goes through them back without a word.
+// goes through them back without a word, from the first moment on when nothing is on its way.
 func relay(t *testing.T, to string) (address string, cut func(), hold func(bool)) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -212,6 +212,7 @@ func relay(t *testing.T, to string) (address string, cut func(), hold func(bool)
 	var mu sync.Mutex
 	var open []net.Conn
 	var held atomic.Bool
+	var last atomic.Int64
 	pass := func(to, from net.Conn) {
 		b := make([]byte, 32<<10)
 		for {
@@ -224,6 +225,7 @@ func relay(t *testing.T, to string) (address string, cut func(), hold func(bool)
 				return
 			}
 			to.Write(b[:n])
+			last.Store(time.Now().UnixNano())
 		}
 	}
 	go func() {
@@ -245,13 +247,20 @@ func relay(t *testing.T, to string) (address string, cut func(), hold func(bool)
 		}
 	}()
 	return "http://" + l.Addr().String(), func() {
-		mu.Lock()
-		defer mu.Unlock()
-		for _, c := range open {
-			c.Close()
+			mu.Lock()
+			defer mu.Unlock()
+			for _, c := range open {
+				c.Close()
+			}
+			open = nil
+		}, func(on bool) {
+			// The server says in a message of its own how much of what was typed it has. Held back with the
+			// rest on a busy machine, it had what was typed before counted as lost too.
+			for end := time.Now().Add(5 * time.Second); on && time.Since(time.Unix(0, last.Load())) < 300*time.Millisecond && time.Now().Before(end); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			held.Store(on)
 		}
-		open = nil
-	}, held.Store
 }
 
 // A connection that is lost on the way is made again, and the console is where it was.

@@ -23,8 +23,9 @@ func TestExampleNodeStarts(t *testing.T) {
 	}
 	defer st.Close()
 	w, machines := world(t)
-	// A machine's second is a millisecond here.
-	w.SetPace(time.Millisecond)
+	// A machine's second is 20 ms here. With one of 1 ms the node was silent for so short a time that a
+	// busy machine, or a database server that took a moment to answer, never saw it.
+	w.SetPace(20 * time.Millisecond)
 	w.Know(st)
 	var dev *model.Device
 	err = st.Write(ctx, func(tx *sql.Tx) error {

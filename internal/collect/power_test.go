@@ -136,7 +136,7 @@ func (l *line) Send(_ context.Context, o Order) error {
 		case OrderIdentifyOn:
 			b.light = "on"
 		case OrderBMCRestart:
-			b.away, b.back = time.Now().Add(20*time.Millisecond), time.Now().Add(80*time.Millisecond)
+			b.away, b.back = time.Now().Add(20*time.Millisecond), time.Now().Add(600*time.Millisecond)
 		}
 	}
 	if b.deaf {
