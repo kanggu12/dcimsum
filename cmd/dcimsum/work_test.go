@@ -9,8 +9,8 @@ import (
 // whose step finds the records changed since it was planned.
 func TestWorkCommands(t *testing.T) {
 	signedIn(t)
-	want(t, []string{"work", "list"}, "Put in gpu09 at A08", "Rack gpu08 for burn-in", "0/3", "3/3", "A08")
-	if out := want(t, []string{"work", "list", "--open"}, "Put in gpu09 at A08"); strings.Contains(out, "gpu08") {
+	want(t, []string{"work", "list"}, "Install gpu09 at A08", "Rack gpu08 for burn-in", "0/3", "3/3", "A08")
+	if out := want(t, []string{"work", "list", "--open"}, "Install gpu09 at A08"); strings.Contains(out, "gpu08") {
 		t.Errorf("--open lists a done work order:\n%s", out)
 	}
 	want(t, []string{"work", "show", "2"}, "Rack gpu08 for burn-in (done, install)", "move gpu08 to A08 U13",

@@ -164,7 +164,7 @@ func TestTools(t *testing.T) {
 	do("add_maintenance", obj{"everything": true, "from": "1d", "until": "2h"}, `"state":"coming"`)
 
 	// Work orders: the example's two, and one planned and begun here.
-	do("list_work_orders", obj{"open": true}, `"Put in gpu09 at A08"`, `"total":1`)
+	do("list_work_orders", obj{"open": true}, `"Install gpu09 at A08"`, `"total":1`)
 	do("list_work_orders", obj{"rack": "A08", "state": "done"}, `"Rack gpu08 for burn-in"`, `"steps_done":3`)
 	text = do("add_work_order", obj{"title": "Rack gpu-new", "kind": "move", "state": "planned", "assignee": "the.operator", "at": "1d", "until": "2h",
 		"ticket_url": "https://tickets.example.net/browse/OPS-7", "steps": []obj{{"kind": "note", "text": "Bring rails."},

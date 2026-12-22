@@ -205,7 +205,7 @@ func TestRemoveExample(t *testing.T) {
 	// Its work orders: one for tomorrow, given to whoever loaded the example, and one done last
 	// week that changed nothing the records do not say already.
 	w := c.do("GET", "/work-orders", nil).want(t, 200)
-	if s := string(w.raw); w.body["total"].(float64) != 2 || !strings.Contains(s, `"title":"Put in gpu09 at A08","kind":"install","state":"planned"`) ||
+	if s := string(w.raw); w.body["total"].(float64) != 2 || !strings.Contains(s, `"title":"Install gpu09 at A08","kind":"install","state":"planned"`) ||
 		!strings.Contains(s, `"assignee":"admin"`) || !strings.Contains(s, `"state":"done"`) {
 		t.Fatalf("the example's work orders: %s", s)
 	}
