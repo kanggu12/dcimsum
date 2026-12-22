@@ -8,7 +8,7 @@ import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { daysText } from "../lib/days";
-import { covers, dayOf, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf, type Place } from "../lib/quiet";
+import { covers, dayOf, firstOf, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf, type Place } from "../lib/quiet";
 import { ErrorNote, useProblemText } from "./Bits";
 import { DevicePicker } from "./DevicePicker";
 import { EditSheet, FormSection, useSave } from "./EditSheet";
@@ -193,6 +193,8 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   const wrong = (text: string, at: Date | null, done: boolean) => (done && text.trim() && !at ? t("quiet.error.time", { example }) : undefined);
   const endError = wrong(f.end, from ? till : now, left.end) ?? (f.length === "set" && order && left.end ? t("quiet.error.order") : long ? t("quiet.error.long") : undefined) ?? state.fe("ends_at");
   const zone = t("quiet.zone", { zone: tz, example });
+  // When it is over; of one for every week, when the first of it is.
+  const ends = !from || !till ? "" : !f.weekly || !f.days.length ? t("quiet.ends", { at: wallOf(till, tz) }) : t("quiet.first", spanOf(...(firstOf(from, till, f.days, tz).map((d) => d.toISOString()) as [string, string]), tz));
   return (
     <EditSheet
       title={t("quiet.title")}
@@ -236,11 +238,11 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <div className="label">{t("quiet.field.end")}</div>
           <Segmented<string> label={t("quiet.field.end")} value={f.length} onChange={(v) => set({ length: v })} options={[...lengths, "set"].map((v) => ({ value: v, label: t(v === "set" ? "quiet.set" : `quiet.${v}`) }))} />
           {f.length === "set" ? (
-            <Field className="mt-1" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? t("quiet.ends", { at: wallOf(till, tz) }) : zone} error={endError}>
+            <Field className="mt-1" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? ends : zone} error={endError}>
               {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.end} onChange={(e) => set({ end: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, end: true }))} />}
             </Field>
           ) : (
-            <div className="hint">{till ? t("quiet.ends", { at: wallOf(till, tz) }) : ""}</div>
+            <div className="hint">{ends}</div>
           )}
         </div>
         <div className="col-span-2">

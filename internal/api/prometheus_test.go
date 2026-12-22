@@ -132,6 +132,11 @@ func TestMetricsForPrometheus(t *testing.T) {
 			t.Errorf("no line %s", l)
 		}
 	}
+	for _, name := range []string{"dcimsum_database_size_bytes", "dcimsum_data_disk_size_bytes", "dcimsum_data_disk_free_bytes"} {
+		if !strings.Contains(body, "\n"+name+" ") {
+			t.Errorf("no %s", name)
+		}
+	}
 	checkExposition(t, body)
 	// A rack nobody gave a limit has no line for one: nought would say that it may draw nothing.
 	if strings.Contains(body, `power_limit_watts{site="Main"`) {

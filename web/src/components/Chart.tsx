@@ -17,7 +17,7 @@
 // issue is a rail over the plot from when it began to when it was over (Mark).
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTime, useT } from "../i18n";
-import { between, extent, piled, scale, smooth, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
+import { between, extent, piled, scale, smooth, summary, tickText, timeTicks, zoneOffset, type Values } from "../lib/chart";
 import { heatStops, type Hue, type Warmth } from "../lib/hues";
 import { wallOf } from "../lib/quiet";
 
@@ -716,12 +716,29 @@ export function LimitNames({ limits, within }: { limits: Limit[]; within?: { min
   );
 }
 
+// Held is a time against the one before it, both on average: the last step of each says little of the whole.
+export function Held({ now, before, format }: { now: Values[]; before: Before; format: (v: number) => string }) {
+  const { t } = useT();
+  const all = (list: Values[]) => list.map((v) => summary(v, v, v)).map((v) => (v ? format(v.avg) : "-")).join(" / ");
+  return (
+    <>
+      <li className="flex items-center gap-2">
+        <span className="text-ink-3">{t("trends.mean")}</span>
+        <span className="whitespace-nowrap text-ink-2 tabular-nums">{all(now)}</span>
+      </li>
+      <li className="flex items-center gap-2">
+        <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />
+        <span className="text-ink-3">{t("trends.mean.before", { time: before.label })}</span>
+        <span className="whitespace-nowrap text-ink-2 tabular-nums">{all([before.main, ...(before.side ? [before.side] : [])])}</span>
+      </li>
+    </>
+  );
+}
+
 // Legend names the lines of a graph of two, each with what it says where the pointer is, or now.
 export function Legend({ lines, at, format, form = "area", hue = "load", before, frame }: { lines: Line[]; at: number | null; format: (v: number) => string; form?: Form; hue?: Hue; before?: Before; frame?: Frame }) {
-  // What it was that long before, at the pointer or at the newest reading.
-  let i = at;
-  if (i === null && lines[0]) for (i = lines[0].avg.length - 1; i > 0 && lines[0].avg[i] == null; ) i--;
-  const then = before && frame && i !== null ? frame.from + (i + 0.5) * frame.step : null;
+  // What it was that long before, at the pointer.
+  const then = before && frame && at !== null ? frame.from + (at + 0.5) * frame.step : null;
   const was = then === null ? [] : [before!.main, ...(before!.side ? [before!.side] : [])].map((v) => beforeAt(before!.frame, v, then));
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -736,7 +753,8 @@ export function Legend({ lines, at, format, form = "area", hue = "load", before,
           </li>
         );
       })}
-      {before && (
+      {before && at === null && <Held now={lines.slice(0, before.side ? 2 : 1).map((l) => l.avg)} before={before} format={format} />}
+      {before && at !== null && (
         <li className="flex items-center gap-2">
           <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />
           <span className="text-ink-3">{before.label}</span>

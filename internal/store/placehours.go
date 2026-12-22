@@ -117,10 +117,13 @@ func fedAcross(ctx context.Context, q querier, only int64) (map[int64]bool, erro
 	if only != 0 {
 		where, args = " AND (p.rack_id = ? OR o.rack_id = ?)", []any{only, only}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT p.rack_id, ifnull(o.rack_id, 0) FROM devices p JOIN cable_ends e ON e.device_id = p.id
-		JOIN cables c ON c.id = e.cable_id JOIN cable_ends x ON x.cable_id = e.cable_id AND x.side <> e.side JOIN devices o ON o.id = x.device_id
-		WHERE p.kind = 'pdu' AND p.status = 'active' AND p.rack_id IS NOT NULL AND c.kind = 'power' AND c.status <> 'planned'
-			AND (o.kind = 'pdu' OR o.rack_id IS NULL OR o.rack_id <> p.rack_id)`+where, args...)
+	// From the PDUs on, as there are few of them, and to the cable last, as there is seldom one: SQLite by itself
+	// went through the ends of every cable.
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT p.rack_id, ifnull(o.rack_id, 0) FROM devices p CROSS JOIN cable_ends e ON e.device_id = p.id
+		CROSS JOIN cable_ends x ON x.cable_id = e.cable_id AND x.side <> e.side
+		CROSS JOIN devices o ON o.id = x.device_id AND (o.kind = 'pdu' OR o.rack_id IS NULL OR o.rack_id <> p.rack_id)
+		CROSS JOIN cables c ON c.id = e.cable_id AND c.kind = 'power' AND c.status <> 'planned'
+		WHERE p.kind = 'pdu' AND p.status = 'active' AND p.rack_id IS NOT NULL`+where, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -642,7 +645,7 @@ func (s *Store) placeFrame(ctx context.Context, q querier, scope placeScope, fro
 	}
 	step = stepFor(span, least)
 	start = startOf(int64(from), step, zone)
-	return step, start, int((int64(to)-start)/step) + 1, raw, nil
+	return step, start, stepsTo(start, to, step), raw, nil
 }
 
 // stillThere tells whether the devices a rack has now are those it had in some hours: the readings of a

@@ -32,7 +32,8 @@ export function Preview({ f, id }: { f: Form; id?: number }) {
     staleTime: 60_000,
     retry: false,
   });
-  const p = q.data;
+  // While a condition says nothing yet, what the ones before it gave is not what it would tell.
+  const p = isWhole(f) ? q.data : undefined;
   const m = p?.preview;
   const shown = p ? (all ? p.issues : p.issues.slice(0, FEW)) : [];
   return (

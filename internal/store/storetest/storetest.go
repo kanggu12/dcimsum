@@ -94,8 +94,8 @@ func Where(tb testing.TB, path string) string {
 func Numbers(upTo int) string {
 	const digit = "(SELECT 0 AS d UNION ALL SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL " +
 		"SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9) "
-	return " FROM (SELECT 1 + d1.d + 10 * d2.d + 100 * d3.d + 1000 * d4.d + 10000 * d5.d AS n FROM " + digit + "d1 CROSS JOIN " + digit +
-		"d2 CROSS JOIN " + digit + "d3 CROSS JOIN " + digit + "d4 CROSS JOIN " + digit + "d5) i WHERE n <= " + strconv.Itoa(upTo) + " ORDER BY n"
+	return " FROM (SELECT 1 + d1.d + 10 * d2.d + 100 * d3.d + 1000 * d4.d + 10000 * d5.d AS n FROM " + digit + "d1, " + digit +
+		"d2, " + digit + "d3, " + digit + "d4, " + digit + "d5) i WHERE n <= " + strconv.Itoa(upTo) + " ORDER BY n"
 }
 
 // Refuse are the statements that make the database refuse to change a table, as one does that has no

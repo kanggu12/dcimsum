@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { useLocation, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
-import { bandsOf, beforeAt, Chart, Legend, LimitNames, MarkNames, plotScale, usePointer, type Band, type Before, type Form, type Frame, type Limit, type Line, type Mark } from "../../components/Chart";
+import { bandsOf, beforeAt, Chart, Held, Legend, LimitNames, MarkNames, plotScale, usePointer, type Band, type Before, type Form, type Frame, type Limit, type Line, type Mark } from "../../components/Chart";
 import { Counts } from "../../components/Counts";
 import { Combo } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
@@ -631,9 +631,13 @@ function Many({ raw, name, beforeOf, note, ...p }: Common & { raw: Raw[]; name: 
 
 // Was is what the picked line was a day or a week before, beside its name where the legend has no room.
 function Was({ before, frame, line, at, format }: { before: Before; frame: Frame; line: Raw; at: number | null; format: (v: number) => string }) {
-  let i = at;
-  if (i === null) for (i = line.avg.length - 1; i > 0 && line.avg[i] == null; ) i--;
-  const v = beforeAt(before.frame, before.main, frame.from + (i + 0.5) * frame.step);
+  if (at === null)
+    return (
+      <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Held now={[line.avg]} before={before} format={format} />
+      </ul>
+    );
+  const v = beforeAt(before.frame, before.main, frame.from + (at + 0.5) * frame.step);
   return (
     <span className="flex items-center gap-2 whitespace-nowrap">
       <span aria-hidden="true" className="h-[1.5px] w-3.5 flex-none bg-[var(--ink-3)]" />

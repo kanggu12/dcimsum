@@ -832,7 +832,9 @@ func TestQuietTimesOfManyAndEveryWeek(t *testing.T) {
 	}
 	// Tuesday and Thursday at two in the morning. The clocks there are set forward on 8 March 2099, a Sunday.
 	days := []int64{2, 4}
-	at2 := func(long time.Duration) model.Weekly { return model.Weekly{Clock: 2 * 3600, Lasts: long.Milliseconds()} }
+	at2 := func(long time.Duration) model.Weekly {
+		return model.Weekly{Clock: 2 * 3600, Lasts: long.Milliseconds()}
+	}
 	from, to := nextQuiet(at("2099-03-05 02:00"), at2(90*time.Minute), days, zone, at("2099-03-05 03:30"), false)
 	if from != at("2099-03-10 02:00") || to != at("2099-03-10 03:30") {
 		t.Fatalf("next: %s to %s", from.Time().In(zone), to.Time().In(zone))

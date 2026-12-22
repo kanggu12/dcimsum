@@ -460,8 +460,8 @@ docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless
 
 `/metrics` has the health, the open issues and the last readings of every device, what the PDUs, UPSes and cooling units
 say, the height, the units in use, the power, the power limit, the weight and the weight limit of every rack, the state
-of the clusters and their nodes, and the state of the server itself, in Prometheus' text format. It takes an API token
-with the role viewer, made on the Account page:
+of the clusters and their nodes, and the state of the server itself, with what its database takes and how full its disk
+is, in Prometheus' text format. It takes an API token with the role viewer, made on the Account page:
 
 ```yaml
 scrape_configs:
@@ -476,7 +476,7 @@ scrape_configs:
 
 At the one address of [several servers](#several-servers) the answer is always that of the server that leads. To see
 each of them, name them all and add `params: {each: ["1"]}`: what is of the devices then comes from the one that leads,
-and from every server its own state (`dcimsum_leader`, `dcimsum_servers`).
+and from every server its own state (`dcimsum_leader`, `dcimsum_servers`, `dcimsum_data_disk_free_bytes`).
 
 A reading is left out once the device did not answer the last time or the reading is a day old, so a graph ends where
 the machine stopped answering. `dcimsum_device_info` names the site, the room, the rack and the kind of each device,
@@ -501,6 +501,9 @@ dcimsum_cooling_return_temperature_celsius - dcimsum_cooling_supply_temperature_
 
 # The units of each rack that are free.
 dcimsum_rack_units - dcimsum_rack_units_used
+
+# How full the disk with dcimsum's own data is.
+1 - dcimsum_data_disk_free_bytes / dcimsum_data_disk_size_bytes
 
 # What each rack can still carry, in kilograms, where the weight of all its devices is recorded.
 (dcimsum_rack_weight_limit_kilograms - dcimsum_rack_weight_kilograms)

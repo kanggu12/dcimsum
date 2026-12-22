@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { covers, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf } from "./quiet";
+import { covers, firstOf, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf } from "./quiet";
 
 const at = (iso: string) => new Date(iso);
 
@@ -56,5 +56,16 @@ describe("what a quiet time covers", () => {
     expect(quietNow(list, here, Date.parse("2027-03-06T00:00:00Z"))).toBeUndefined();
     expect(nextTurn(list, now)).toBe(30 * 60_000 + 500);
     expect(nextTurn(list, Date.parse("2027-03-06T00:00:00Z"))).toBe(false);
+  });
+});
+
+describe("one that comes every week", () => {
+  const span = (from: string, till: string, days: number[], zone: string) => firstOf(at(from), at(till), days, zone).map((d) => wallOf(d, zone));
+  it("begins on the first of its days", () => {
+    // 4 March 2027 is a Thursday, and 17:00 in Seoul.
+    expect(span("2027-03-04T08:00:00Z", "2027-03-04T10:00:00Z", [4], "Asia/Seoul")).toEqual(["2027-03-04 17:00", "2027-03-04 19:00"]);
+    expect(span("2027-03-04T08:00:00Z", "2027-03-04T10:00:00Z", [7], "Asia/Seoul")).toEqual(["2027-03-07 17:00", "2027-03-07 19:00"]);
+    // The clocks in New York are set forward on Sunday 14 March 2027.
+    expect(span("2027-03-12T22:00:00Z", "2027-03-12T23:00:00Z", [1], "America/New_York")).toEqual(["2027-03-15 17:00", "2027-03-15 18:00"]);
   });
 });

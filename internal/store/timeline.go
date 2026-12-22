@@ -246,7 +246,7 @@ func (s *Store) GetIssuesGraph(ctx context.Context, q querier, f IssueFilter, fr
 		return nil, err
 	}
 	start := startOf(int64(from), step, zone)
-	g := &IssuesGraph{From: model.Millis(start), To: to, Step: step, Count: int((int64(to)-start)/step) + 1}
+	g := &IssuesGraph{From: model.Millis(start), To: to, Step: step, Count: stepsTo(start, to, step)}
 	g.Critical, g.Warning, g.Closed = make([]int, g.Count), make([]int, g.Count), make([]int, g.Count)
 	f.From, f.To = nil, nil
 	for _, by := range []struct{ column string }{{"opened_at"}, {"closed_at"}} {
@@ -255,7 +255,7 @@ func (s *Store) GetIssuesGraph(ctx context.Context, q querier, f IssueFilter, fr
 		if where != "" {
 			and = where + " AND "
 		}
-		rows, err := q.QueryContext(ctx, "SELECT i."+by.column+", i.level"+issueFrom+and+"i."+by.column+" >= ? AND i."+by.column+" <= ?", append(args, start, to)...)
+		rows, err := q.QueryContext(ctx, "SELECT i."+by.column+", i.level"+issueFrom+and+"i."+by.column+" >= ? AND i."+by.column+" < ?", append(args, start, to)...)
 		if err != nil {
 			return nil, err
 		}

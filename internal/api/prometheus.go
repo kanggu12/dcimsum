@@ -319,6 +319,16 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	e.sample("dcimsum_jobs", float64(own.JobsRunning), "state", "running")
 	e.family("dcimsum_alerts_waiting", "gauge", "Alerts that are still to be sent.")
 	e.sample("dcimsum_alerts_waiting", float64(own.AlertsWaiting))
+	data, err := s.store.Storage(ctx)
+	if err != nil {
+		return nil, err
+	}
+	e.family("dcimsum_database_size_bytes", "gauge", "Size of the database, with what is free inside its file.")
+	e.sample("dcimsum_database_size_bytes", float64(data.Bytes))
+	e.family("dcimsum_database_bytes", "gauge", "What each kind of data takes, as looked at once a day.")
+	for _, k := range data.Kinds {
+		e.sample("dcimsum_database_bytes", float64(k.Bytes), "kind", k.Kind)
+	}
 	return s.serverMetrics(ctx, e)
 }
 
@@ -395,6 +405,14 @@ func (s *Server) serverMetrics(ctx context.Context, e *exposition) ([]byte, erro
 		e.sample("dcimsum_servers", float64(alive))
 		e.family("dcimsum_leader", "gauge", "Whether this server is the one that collects, sends alerts and makes backups.")
 		e.sample("dcimsum_leader", float64(leads))
+	}
+	if s.backups != nil {
+		if all, free, err := store.Disk(s.backups.Data()); err == nil {
+			e.family("dcimsum_data_disk_size_bytes", "gauge", "Size of the disk with the data folder of this server.")
+			e.sample("dcimsum_data_disk_size_bytes", float64(all))
+			e.family("dcimsum_data_disk_free_bytes", "gauge", "What is free on it.")
+			e.sample("dcimsum_data_disk_free_bytes", float64(free))
+		}
 	}
 	e.family("dcimsum_build_info", "gauge", "The version of dcimsum. Always 1.")
 	e.sample("dcimsum_build_info", 1, "version", s.cfg.Version)

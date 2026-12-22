@@ -60,7 +60,7 @@ var faultNames = map[string]map[string]string{
 		"spare.low":           "예비 부품 부족",
 		"cluster.unreachable": "클러스터 연결 안 됨",
 		"netbox.failed":       "NetBox 연동 실패",
-		"secret_store.error":  "비밀 저장소 연결 안 됨",
+		"secret_store.error":  "비밀 저장소 읽기 실패",
 		"backup.failed":       "자동 백업 실패",
 		"server.disk":         "데이터 폴더 공간 부족",
 		"server.lost":         "dcimsum 서버 사라짐",
@@ -148,7 +148,7 @@ var detailWords = map[string]map[string]string{
 		"system.status":         "서버가 요청을 거부함",
 		"system.recipient":      "받는 주소 거부",
 		"system.secret":         "저장된 비밀을 읽을 수 없음",
-		"system.secret_store":   "비밀 저장소 연결 안 됨",
+		"system.secret_store":   "비밀 저장소 읽기 실패",
 	},
 }
 

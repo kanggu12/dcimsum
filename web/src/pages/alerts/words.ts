@@ -73,6 +73,7 @@ export function tellsText(t: Translate, c: S["AlertChannel"]): string {
     c.room_ids?.length ? t("alerts.rule.rooms", { n: c.room_ids.length }) : "",
     where ? t("alerts.rule.where", { n: where }) : "",
     c.hours?.days?.length ? daysText(t, c.hours.days) + (c.hours.from === c.hours.to ? "" : ` ${c.hours.from}~${c.hours.to}`) : "",
+    c.hours?.days?.length && c.hours.outside === "critical" ? t("alerts.outside.critical") : "",
     c.after_minutes ? t("alerts.rule.after", { time: afterText(t, c.after_minutes) }) : "",
   ]
     .filter(Boolean)

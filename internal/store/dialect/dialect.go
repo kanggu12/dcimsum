@@ -36,6 +36,8 @@ var Postgres = &Dialect{
 	words: map[string]string{
 		// SQLite's LIKE takes ASCII letters in either case.
 		"like": "ILIKE",
+		// To SQLite a CROSS JOIN ... ON is a join in the order it is written in. MySQL takes that as a join.
+		"cross": "INNER",
 	},
 	calls: map[string]func([]string) string{
 		"ifnull": func(a []string) string { return "coalesce(" + strings.Join(a, ", ") + ")" },

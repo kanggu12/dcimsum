@@ -240,6 +240,12 @@ func stepFor(span, least int64) int64 {
 	return steps[len(steps)-1]
 }
 
+// stepsTo is how many steps it takes from the start of the first one to a time. One that would begin at that time
+// is none of them: a stretch that ends at three has no step of its own after it.
+func stepsTo(start int64, to model.Millis, step int64) int {
+	return int((int64(to) - start + step - 1) / step)
+}
+
 // deviceFrame is the step of a device's graph, where it starts and how many points it has. raw is that
 // it is drawn from the runs themselves and not from the hours. every is the time between two of them.
 func (s *Store) deviceFrame(ctx context.Context, q querier, deviceID int64, from, to model.Millis, every int64) (step, start int64, count int, raw bool, err error) {
@@ -261,7 +267,7 @@ func (s *Store) deviceFrame(ctx context.Context, q querier, deviceID int64, from
 	}
 	step = stepFor(span, least)
 	start = startOf(int64(from), step, zone)
-	return step, start, int((int64(to)-start)/step) + 1, raw, nil
+	return step, start, stepsTo(start, to, step), raw, nil
 }
 
 // DeviceGraph is a device's readings from one time to another. metricKeys keeps only those

@@ -89,3 +89,17 @@ export function nextTurn(list: Quiet[], now = Date.now()): number | false {
 
 // dayOf is the day of the week a moment is on in a zone, 1 for Monday to 7 for Sunday.
 export const dayOf = (at: Date, zone: string): number => new Date(asUTC(`${wallOf(at, zone).slice(0, 10)} 12:00`)).getUTCDay() || 7;
+
+// firstOf is the first of one that comes every week on some days: the one that begins at a moment, or on the next
+// day of them at that time of day.
+export function firstOf(from: Date, till: Date, days: number[], zone: string): [Date, Date] {
+  const long = till.getTime() - from.getTime();
+  const [day, time] = wallOf(from, zone).split(" ") as [string, string];
+  for (let n = 0; n < 7; n++) {
+    // By the calendar, as a day on which the clocks change is not 24 hours long.
+    const next = new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+    const at = n === 0 ? from : readTime(`${next} ${time}`, zone, from);
+    if (at && days.includes(dayOf(at, zone))) return [at, new Date(at.getTime() + long)];
+  }
+  return [from, till];
+}

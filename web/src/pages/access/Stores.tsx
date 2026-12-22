@@ -318,13 +318,13 @@ function StoreForm({ store, onClose }: { store?: Store; onClose: () => void }) {
       {store && <In store={store} />}
       {deleting && store && (
         <Confirm
-          title={t("access.credential.delete.title", { name: store.name })}
+          title={t("stores.delete.title", { name: store.name })}
           body={t("stores.delete.body")}
           action={t("action.delete")}
           onClose={() => setDeleting(false)}
           onConfirm={async () => {
             await call(api.DELETE("/secret-stores/{id}", { params: { path: { id: store.id } }, headers: ifMatch(store.version) }));
-            toast(t("access.credential.deleted", { name: store.name }));
+            toast(t("stores.deleted", { name: store.name }));
             qc.invalidateQueries({ queryKey: ["secret-stores"] });
             onClose();
           }}
