@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"iter"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -189,8 +190,6 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 	if err != nil {
 		return nil, err
 	}
-	// whole is the power of each device plugged in, once however many of its cables are here.
-	whole := map[int64]float64{}
 	for rows.Next() {
 		var v model.PDUOutlet
 		var watts sql.NullString
@@ -202,8 +201,6 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 			json.Unmarshal([]byte(watts.String), &v.PowerW)
 		}
 		if v.PowerW != nil {
-			out.LoadW += *v.PowerW / float64(max(v.Cords, 1))
-			whole[v.DeviceID] = *v.PowerW
 			out.Read++
 		}
 		out.Outlets = append(out.Outlets, v)
@@ -211,11 +208,79 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	for _, w := range whole {
+	users, err := pluggedIn(ctx, q, out.Outlets)
+	if err != nil {
+		return nil, err
+	}
+	// A device's power is split over the cables that give it some. One with a dead power supply draws
+	// nothing here through that one, and would not if this PDU fed it alone. alone has each device
+	// once however many of its cables are here.
+	alone := map[int64]float64{}
+	for i := range out.Outlets {
+		v := &out.Outlets[i]
+		live, share := v.Cords, true
+		if u := users[v.DeviceID]; u != nil {
+			on := u.live()
+			live, share = int64(len(on)), slices.ContainsFunc(on, func(c *powerCord) bool { return c.cable == v.CableID })
+			for _, c := range u.cords {
+				if c.cable == v.CableID {
+					v.SupplyOut = c.out
+				}
+			}
+		}
+		if v.PowerW != nil && share {
+			out.LoadW += *v.PowerW / float64(max(live, 1))
+			alone[v.DeviceID] = *v.PowerW
+		}
+	}
+	for _, w := range alone {
 		out.AloneW += w
 	}
 	sort.SliceStable(out.Outlets, func(i, j int) bool { return model.NaturalLess(out.Outlets[i].Port, out.Outlets[j].Port) })
 	return out, measuredLoad(ctx, q, id, out)
+}
+
+// pluggedIn are the devices in a PDU's outlets that have a dead power supply, with all their power
+// cables and which of them give nothing (powerplan.go). The others are left out: there is nothing to
+// say of them.
+func pluggedIn(ctx context.Context, q querier, outlets []model.PDUOutlet) (map[int64]*powerUser, error) {
+	pl := &powerPlan{users: map[int64]*powerUser{}}
+	args := []any{}
+	for _, o := range outlets {
+		if pl.users[o.DeviceID] == nil {
+			pl.users[o.DeviceID] = &powerUser{id: o.DeviceID, watts: o.PowerW}
+			args = append(args, o.DeviceID)
+		}
+	}
+	if len(args) == 0 {
+		return nil, nil
+	}
+	rows, err := q.QueryContext(ctx, `SELECT e.device_id, e.cable_id, e.port FROM cable_ends e JOIN cables c ON c.id = e.cable_id
+		WHERE c.kind = 'power' AND c.status <> 'planned' AND e.device_id IN (`+marks(len(args))+") ORDER BY e.cable_id", args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id int64
+		c := &powerCord{}
+		if err := rows.Scan(&id, &c.cable, &c.port); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		pl.users[id].cords = append(pl.users[id].cords, c)
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	if err := readSupplies(ctx, q, pl, 0); err != nil {
+		return nil, err
+	}
+	for id, u := range pl.users {
+		if len(u.out()) == 0 {
+			delete(pl.users, id)
+		}
+	}
+	return pl.users, nil
 }
 
 // measuredLoad adds what the PDU says itself over SNMP, while it answers, and of that what it said

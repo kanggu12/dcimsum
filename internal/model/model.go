@@ -333,7 +333,7 @@ type RackUplink struct {
 type PDULoad struct {
 	RatedW *float64 `json:"rated_w" required:"false" doc:"What the PDU can give, from its rated volts, amps and phases; null when they are not recorded."`
 	Count  *int64   `json:"count" required:"false" doc:"How many outlets the PDU has; null when it is not recorded."`
-	LoadW  float64  `json:"load_w" doc:"What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables."`
+	LoadW  float64  `json:"load_w" doc:"What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables, but for those in a power supply that is out."`
 	AloneW float64  `json:"alone_w" doc:"What this PDU would carry if it fed these devices alone, as when the PDU of their other cables fails."`
 	Read   int64    `json:"read" doc:"How many of the outlets have a device whose BMC says what it draws."`
 
@@ -357,6 +357,7 @@ type PDUOutlet struct {
 	DeviceName string   `json:"device_name"`
 	DeviceKind string   `json:"device_kind"`
 	DevicePort string   `json:"device_port"`
+	SupplyOut  string   `json:"supply_out,omitempty" doc:"The device's power supply at that port, when it has a fault and takes in no power: the cable gives the device none."`
 	PowerW     *float64 `json:"power_w" required:"false" doc:"What the whole device draws; null when its BMC does not say."`
 	Cords      int64    `json:"cords" doc:"How many power cables the device has, on this PDU and others."`
 	MeasuredW  *float64 `json:"measured_w" required:"false" doc:"What the PDU measures at this outlet; null when it does not measure each."`

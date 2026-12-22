@@ -65,6 +65,13 @@ func TestPowerChainDeadSupply(t *testing.T) {
 	if subject != "pdu-a" || detail != "pdu Power Supply Bay 2" || value != 1 {
 		t.Fatalf("the fault of both1: %q %q %v", subject, detail, value)
 	}
+	// Each PDU's own page takes it so too: all of both1 is on A, and none of it on B.
+	if v, err := s.PDULoad(ctx, s.Read(), f.pduB); err != nil || v.LoadW != 900 || v.AloneW != 1400 || v.Outlets[0].SupplyOut != "Power Supply Bay 2" || v.Outlets[1].SupplyOut != "" {
+		t.Fatalf("pdu-b: %+v %v", v, err)
+	}
+	if v, err := s.PDULoad(ctx, s.Read(), f.pduA); err != nil || v.LoadW != 2100 || v.AloneW != 2600 {
+		t.Fatalf("pdu-a: %+v %v", v, err)
+	}
 	// The supply put right, the server is redundant again.
 	ran(t, s, f.both1, "redfish", "ok", &Observation{Facts: map[string]any{"bmc.power_watts": 1000.0, "bmc.psus": []any{psu("Power Supply Bay 1", "ok", 500), psu("Power Supply Bay 2", "ok", 500)}}})
 	if out, err = s.PowerFailure(ctx, s.Read(), "source", f.srcA); err != nil || len(out.Dark) != 1 || len(out.OneWay) != 2 {

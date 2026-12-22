@@ -229,7 +229,10 @@ function Plugged({ load }: { load: S["PDULoad"] }) {
                   {o.device_name}
                 </Link>
               </td>
-              <td className="mono hidden sm:table-cell">{o.device_port}</td>
+              <td className="hidden sm:table-cell">
+                <span className="mono">{o.device_port}</span>
+                {o.supply_out && <span className="ml-3 inline-flex items-center gap-2 text-warn"><span className="dot dot-warn" />{t("chain.supply_out", { name: o.supply_out })}</span>}
+              </td>
               <td className="num hidden md:table-cell">{o.cords}</td>
               {each && <td className="num">{o.measured_w != null ? `${Math.round(o.measured_w)} W` : <span className="text-ink-3">-</span>}</td>}
               <td className="num">{o.power_w != null ? `${Math.round(o.power_w)} W` : <span className="text-ink-3">-</span>}</td>

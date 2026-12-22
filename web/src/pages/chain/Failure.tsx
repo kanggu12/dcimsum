@@ -12,7 +12,8 @@ import { SkText, Sk } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { kwTenths, kwText } from "../../lib/facts";
 import { Floor } from "../plan/FirstRoom";
-import { Carry, Share, share, type Level } from "./parts";
+import { Carry, Share, share } from "./parts";
+import type { Level } from "./tree";
 
 export function Failure({ level, id, name, onClose }: { level: Level; id: number; name: string; onClose: () => void }) {
   const { t } = useT();
@@ -82,6 +83,7 @@ export function Failure({ level, id, name, onClose }: { level: Level; id: number
 // own box, as the loads under it are what is read next.
 function Devices({ title, devices, dark }: { title: string; devices: S["PowerDevice"][]; dark?: boolean }) {
   const { t, locale } = useT();
+  const [most, setMost] = useState(STEP);
   return (
     <div className="border-b border-line last:border-b-0">
       <h3 className="flex items-center gap-2.5 px-5 pt-3 pb-2">
@@ -92,7 +94,7 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
       <div className="max-h-[264px] overflow-y-auto">
         <table className="table">
           <tbody>
-            {devices.map((d) => (
+            {devices.slice(0, most).map((d) => (
               <tr key={d.id}>
                 <td>
                   <Link to={`/devices/${d.id}/hardware#feeds`} className="hover:underline">
@@ -100,7 +102,7 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
                   </Link>
                 </td>
                 <td className="text-ink-2">{d.rack_id ? <Link to={`/racks/${d.rack_id}`} className="mono hover:underline">{d.rack_name}</Link> : null}</td>
-                <td className="text-ink-2 tabular-nums">
+                <td className={`text-ink-2 tabular-nums ${d.supplies_out.length > 0 ? "py-1.5" : ""}`}>
                   {dark ? (d.power_w != null ? `${kwText(locale, d.power_w)} kW` : <span className="text-ink-3">{t("chain.fail.unread")}</span>) : t("chain.fail.cords", { left: d.left, n: d.cords })}
                   {/* Why a device with a cable elsewhere goes dark, or has fewer left than it has cables there. */}
                   {d.supplies_out.length > 0 && <span className="block text-warn">{t("chain.supply_out", { name: d.supplies_out.join(", ") })}</span>}
@@ -109,7 +111,24 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
             ))}
           </tbody>
         </table>
+        {devices.length > most && <Rest n={devices.length - most} onMore={() => setMost(most + STEP)} />}
       </div>
+    </div>
+  );
+}
+
+// STEP is how many rows of a list are drawn at first and more each time: a source of a large
+// installation feeds thousands of devices.
+const STEP = 200;
+
+// Rest is the way to the rows that are not drawn yet.
+function Rest({ n, onMore }: { n: number; onMore: () => void }) {
+  const { t } = useT();
+  return (
+    <div className="flex justify-center border-t border-line py-3">
+      <button className="btn btn-sm" onClick={onMore}>
+        {t("chain.more_rows", { n })}
+      </button>
     </div>
   );
 }
@@ -117,6 +136,7 @@ function Devices({ title, devices, dark }: { title: string; devices: S["PowerDev
 // Loads is the parts whose load changes: what they carry now and after, against their rating.
 function Loads({ loads }: { loads: S["PowerShift"][] }) {
   const { t, locale } = useT();
+  const [most, setMost] = useState(STEP);
   return (
     <div>
       <h3 className="px-5 pt-3 pb-2">{t("chain.fail.loads")}</h3>
@@ -133,7 +153,7 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
             </tr>
           </thead>
           <tbody>
-            {loads.map((l) => {
+            {loads.slice(0, most).map((l) => {
               const pct = share(l.after_w, l.rated_w);
               const over = pct != null && pct > 100;
               return (
@@ -154,6 +174,7 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
           </tbody>
         </table>
       </div>
+      {loads.length > most && <Rest n={loads.length - most} onMore={() => setMost(most + STEP)} />}
     </div>
   );
 }

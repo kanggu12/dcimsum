@@ -10033,7 +10033,7 @@
             ]
           },
           "load_w": {
-            "description": "What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables.",
+            "description": "What the devices plugged in draw from this PDU: a device's power is split evenly over its power cables, but for those in a power supply that is out.",
             "format": "double",
             "type": "number"
           },
@@ -10149,6 +10149,10 @@
               "on",
               "off"
             ],
+            "type": "string"
+          },
+          "supply_out": {
+            "description": "The device's power supply at that port, when it has a fault and takes in no power: the cable gives the device none.",
             "type": "string"
           }
         },
@@ -12363,6 +12367,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "known": {
+            "description": "Whether anything says what it carries: a PDU that measures itself, or a device that says what it draws. When false, load_w is 0 because nothing was read.",
+            "type": "boolean"
+          },
           "level": {
             "enum": [
               "source",
@@ -12452,6 +12460,7 @@
           "parent_id",
           "rated_w",
           "load_w",
+          "known",
           "measured",
           "devices",
           "read",
@@ -14284,7 +14293,7 @@
             ]
           },
           "left_w": {
-            "description": "The budget less the load; null without a budget.",
+            "description": "The budget less the load; null without a budget, and while nothing says what the devices in it draw.",
             "format": "double",
             "type": [
               "number",

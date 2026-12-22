@@ -1027,6 +1027,7 @@ func pduCmd(args []string, stdout, stderr io.Writer) error {
 			Port       string   `json:"port"`
 			DeviceName string   `json:"device_name"`
 			DevicePort string   `json:"device_port"`
+			SupplyOut  string   `json:"supply_out"`
 			PowerW     *float64 `json:"power_w"`
 			Cords      int64    `json:"cords"`
 			MeasuredW  *float64 `json:"measured_w"`
@@ -1077,6 +1078,10 @@ func pduCmd(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d", visible(o.Port), visible(o.DeviceName), visible(o.DevicePort), whole(o.PowerW), o.Cords)
 		if each {
 			fmt.Fprintf(w, "\t%s\t%s", whole(o.MeasuredW), o.State)
+		}
+		// Why a cable carries nothing, at the end of its line.
+		if o.SupplyOut != "" {
+			fmt.Fprintf(w, "\t%s gives no power", visible(o.SupplyOut))
 		}
 		fmt.Fprintln(w)
 	}
