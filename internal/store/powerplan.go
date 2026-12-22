@@ -39,7 +39,9 @@ type powerPart struct {
 	side   string
 	rated  *float64
 	// now is what it carries now, and measured says that this is a PDU's own reading.
+	// known is whether any of that was read.
 	now      float64
+	known    bool
 	measured bool
 	// device is the device of a PDU, or the UPS of a source; 0 for none. status is that device's.
 	device   int64
@@ -361,7 +363,7 @@ func (p *powerPart) measures(key, value string) {
 	case "pdu.power_watts":
 		var w *float64
 		if json.Unmarshal([]byte(value), &w) == nil && w != nil {
-			p.now, p.measured = *w, true
+			p.now, p.measured, p.known = *w, true, true
 		}
 	case "pdu.outlets":
 		var outlets []struct {
@@ -612,6 +614,7 @@ func (pl *powerPlan) weigh() {
 			// itself; the parts above add up the parts below.
 			if c.up != nil && !c.up.measured && slices.Contains(live, c) {
 				c.up.now += share
+				c.up.known = c.up.known || u.watts != nil
 			}
 		}
 	}
@@ -623,6 +626,7 @@ func (pl *powerPlan) weigh() {
 		}
 		for q := p.parent; q != nil; q = q.parent {
 			q.now += p.now
+			q.known = q.known || p.known
 		}
 	}
 }
@@ -761,7 +765,7 @@ func sideOf(p *powerPart) string {
 // node is a part as the API gives it.
 func (p *powerPart) node() model.PowerNode {
 	n := model.PowerNode{Level: p.level, ID: p.id, Name: p.name, Side: sideOf(p), RatedW: p.rated, LoadW: math.Round(p.now*10) / 10,
-		Measured: p.measured, Devices: int64(len(p.fed)), Read: p.read, RoomID: p.roomID, RackID: p.rackID, RackName: p.rackName}
+		Known: p.known, Measured: p.measured, Devices: int64(len(p.fed)), Read: p.read, RoomID: p.roomID, RackID: p.rackID, RackName: p.rackName}
 	if p.parent != nil {
 		n.ParentID = &p.parent.id
 	}
@@ -878,17 +882,38 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 	if err != nil {
 		return nil, err
 	}
+	// How many devices each rack has: an empty one draws nothing, and one whose devices say nothing
+	// draws what nobody knows.
+	in := map[int64]int64{}
+	only, given := "", []any{}
+	if rackID != 0 {
+		only, given = " AND rack_id = ?", []any{rackID}
+	}
+	counts, err := q.QueryContext(ctx, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL"+only+" GROUP BY rack_id", given...)
+	if err != nil {
+		return nil, err
+	}
+	for counts.Next() {
+		var rack, n int64
+		if err := counts.Scan(&rack, &n); err != nil {
+			counts.Close()
+			return nil, err
+		}
+		in[rack] = n
+	}
+	if err := closeRows(counts); err != nil {
+		return nil, err
+	}
 	for i := range out {
 		r := &out[i]
 		if st := stats[r.RackID]; st != nil && st.PowerW != nil {
 			w := math.Round(*st.PowerW*10) / 10
 			r.LoadW, r.Read = &w, st.PowerRead
+		} else if in[r.RackID] == 0 {
+			r.LoadW = new(float64)
 		}
-		if r.BudgetW != nil {
-			left := *r.BudgetW
-			if r.LoadW != nil {
-				left -= *r.LoadW
-			}
+		if r.BudgetW != nil && r.LoadW != nil {
+			left := *r.BudgetW - *r.LoadW
 			r.LeftW = &left
 		}
 	}

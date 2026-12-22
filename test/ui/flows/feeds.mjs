@@ -170,6 +170,45 @@ export default async function (t) {
     }
   });
 
+  await t.step("a large chain", async () => {
+    // Four panels of 40 circuits under a source: more than is drawn whole.
+    const src = await api.post("/power/sources", { name: "UPS-L", side: "L", rated_w: 200000 });
+    const names = (p) => Array.from({ length: 40 }, (_, i) => `L${p}-${String(i + 1).padStart(2, "0")}`);
+    for (let p = 1; p <= 4; p++) {
+      const panel = await api.post("/power/panels", { room_id: room.id, source_id: src.id, name: `PP-L${p}`, volts: 380, amps: 250 });
+      await api.post(`/power/panels/${panel.id}/circuits`, { names: names(p), amps: 20 });
+    }
+    // A server on the PDU of L3-07 and on one of L4-07, which could not carry it alone.
+    const l = (await api.get("/power/circuits")).items;
+    const pduOn = async (name, circuit, amps) => {
+      const d = await api.post("/devices", device(name, { kind: "pdu", height_u: 0, pdu_volts: 220, pdu_amps: amps }));
+      await api.put(`/devices/${d.id}/circuit`, { circuit_id: l.find((c) => c.name === circuit).id });
+      return d;
+    };
+    const big = await pduOn("pdu-l3", "L3-07", 20);
+    await pduOn("pdu-l4", "L4-07", 20);
+    await page.goto(`${t.base}/power`);
+    await row(page, "PP-L2").waitFor();
+    const drawn = () => page.locator("main section").first().locator("tbody tr").count();
+    await t.check("large: its panels are folded, and say what is in them", (await page.getByText("L2-07").count()) === 0 && /40 circuits/.test(await row(page, "PP-L2").innerText()) && (await drawn()) < 60, `${await drawn()} rows: ${(await row(page, "PP-L2").innerText()).replace(/\s+/g, " ")}`);
+    await row(page, "PP-L2").getByRole("button", { name: "What is under PP-L2" }).click();
+    await t.check("large: one opened shows its circuits", await waitFor(async () => (await page.getByText("L2-07", { exact: true }).count()) === 1));
+    await row(page, "PP-L2").getByRole("button", { name: "What is under PP-L2" }).click();
+    await t.check("large: and folds again", await waitFor(async () => (await page.getByText("L2-07", { exact: true }).count()) === 0));
+    // From a PDU's page the way there leads to its place in the tree, whatever is folded over it.
+    await page.goto(`${t.base}/power?at=pdu:${big.id}`);
+    await t.check("large: a part pointed at is in sight", await waitFor(async () => (await page.locator("main tr[aria-current]", { hasText: "pdu-l3" }).count()) === 1));
+    // A circuit added to a folded panel opens it.
+    await page.goto(`${t.base}/power`);
+    await more(page, "PP-L1", "Add a circuit to PP-L1");
+    const s = sheet(page);
+    await waitFor(async () => (await s.getByLabel("Name", { exact: true }).inputValue()) === "L1-41");
+    await s.getByRole("button", { name: "Create" }).click();
+    await t.check("large: a circuit added to a folded panel is seen under it", await waitFor(() => page.getByText("L1-41", { exact: true }).isVisible()));
+    for (const x of (await api.get("/power/panels")).items) if (x.name.startsWith("PP-L")) await api.del(`/power/panels/${x.id}`, x.version);
+    await api.del(`/power/sources/${src.id}`, src.version);
+  });
+
   await t.step("a room whose chain is gone", async () => {
     const r2 = await api.post("/rooms", { site_id: room.site_id, name: "R2", width_mm: 6000, depth_mm: 6000, tile_mm: 600 });
     const pp = await api.post("/power/panels", { room_id: r2.id, name: "PP-R2" });

@@ -310,12 +310,12 @@ const circuitShape = (c: S["PowerCircuit"]): CircuitForm => ({
 });
 
 // CircuitForm records a circuit of a panel with its breaker and rating, or several new ones. onPlug
-// opens what plugs a PDU into the one just added.
-export function CircuitForm({ id, panel, onPlug, onClose }: { id?: number; panel?: number; onPlug: (c: { id: number; name: string }) => void; onClose: () => void }) {
+// opens what plugs a PDU into the one just added, and onAdded says which panel has new ones.
+export function CircuitForm({ id, panel, onAdded, onPlug, onClose }: { id?: number; panel?: number; onAdded: (panel: number) => void; onPlug: (c: { id: number; name: string }) => void; onClose: () => void }) {
   const { t } = useT();
   return (
     <Loaded id={id} title={t("chain.add.circuit")} read={(id) => call(api.GET("/power/circuits/{id}", { params: { path: { id } } }))} onClose={onClose}>
-      {(c, still) => (c ? <CircuitSheet circuit={c} still={still} onClose={onClose} /> : <NewCircuits panel={panel} onPlug={onPlug} onClose={onClose} />)}
+      {(c, still) => (c ? <CircuitSheet circuit={c} still={still} onClose={onClose} /> : <NewCircuits panel={panel} onAdded={onAdded} onPlug={onPlug} onClose={onClose} />)}
     </Loaded>
   );
 }
@@ -336,7 +336,7 @@ const MOST = 100;
 
 // NewCircuits adds a circuit to a panel, or a row of them whose names and breakers count on. What the
 // panel's last circuit says is filled in, as they are most often alike.
-function NewCircuits({ panel, onPlug, onClose }: { panel?: number; onPlug: (c: { id: number; name: string }) => void; onClose: () => void }) {
+function NewCircuits({ panel, onAdded, onPlug, onClose }: { panel?: number; onAdded: (panel: number) => void; onPlug: (c: { id: number; name: string }) => void; onClose: () => void }) {
   const { t, locale } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -372,6 +372,7 @@ function NewCircuits({ panel, onPlug, onClose }: { panel?: number; onPlug: (c: {
       // The next step of one circuit is the PDU on it.
       toast(one ? t("chain.created.circuit", { name: one.name }) : t("chain.created.circuits", { n: made.length }), "ok", one && !on ? { action: { label: t("chain.plug"), run: () => onPlug({ id: one.id, name: one.name }) } } : undefined);
       again();
+      if (panelId) onAdded(panelId);
       if (!on) return onClose();
       another.current = false;
       state.ended.current = false;

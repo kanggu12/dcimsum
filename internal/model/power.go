@@ -97,6 +97,8 @@ type PowerNode struct {
 	Side   string   `json:"side,omitempty" doc:"The side of the source it is under."`
 	RatedW *float64 `json:"rated_w" doc:"What it can give, from its rating; null when that is not recorded."`
 	LoadW  float64  `json:"load_w" doc:"What it carries now: for a PDU what it measures, or else the share of each device plugged in whose BMC says what it draws; above, the sum of the parts below."`
+	// Known is whether anything was read of what it carries: a load of 0 is else the lack of one.
+	Known bool `json:"known" doc:"Whether anything says what it carries: a PDU that measures itself, or a device that says what it draws. When false, load_w is 0 because nothing was read."`
 	// Measured is whether LoadW of a PDU is its own reading.
 	Measured bool  `json:"measured" doc:"For a PDU: load_w is what it measures itself over SNMP."`
 	Devices  int64 `json:"devices" doc:"How many devices it feeds, with one power cable or more."`
@@ -133,7 +135,7 @@ type RackPower struct {
 	BudgetW  *float64 `json:"budget_w" doc:"Power the rack may draw; null when nobody has said."`
 	LoadW    *float64 `json:"load_w" doc:"What its devices draw, of those whose BMC says; null when none does."`
 	Read     int64    `json:"read" doc:"How many devices load_w is the sum of."`
-	LeftW    *float64 `json:"left_w" doc:"The budget less the load; null without a budget."`
+	LeftW    *float64 `json:"left_w" doc:"The budget less the load; null without a budget, and while nothing says what the devices in it draw."`
 }
 
 // PowerChain is the chain from the sources down to the PDUs, with what each part carries.

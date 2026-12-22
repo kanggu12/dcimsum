@@ -116,14 +116,20 @@ func getPowerChain(ctx context.Context, c *call, in *getPowerChainInput) (any, e
 	above := map[string]string{"panel": "source", "circuit": "panel", "pdu": "circuit"}
 	parts := make([]chainRow, len(v.Nodes))
 	for i, n := range v.Nodes {
-		r := chainRow{Level: n.Level, Name: n.Name, Side: n.Side, Rack: n.RackName, LoadW: rounded(&n.LoadW), Measured: n.Measured,
+		r := chainRow{Level: n.Level, Name: n.Name, Side: n.Side, Rack: n.RackName, Measured: n.Measured,
 			RatedW: rounded(n.RatedW), Devices: n.Devices, Read: n.Read, WorstW: rounded(n.WorstW)}
 		if n.ParentID != nil {
 			r.Under = names[above[n.Level]+strconv.FormatInt(*n.ParentID, 10)]
 		}
+		// Left out while nothing was read: a load of 0 would say that it is there and idle.
+		if n.Known {
+			r.LoadW = rounded(&n.LoadW)
+		}
 		if n.RatedW != nil && *n.RatedW > 0 {
-			pct := n.LoadW / *n.RatedW * 100
-			r.UsePct = rounded(&pct)
+			if n.Known {
+				pct := n.LoadW / *n.RatedW * 100
+				r.UsePct = rounded(&pct)
+			}
 			r.Over = n.WorstW != nil && *n.WorstW > *n.RatedW
 		}
 		if n.WorstIf != nil {

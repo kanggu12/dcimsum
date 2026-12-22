@@ -162,7 +162,7 @@ func chainShow(args []string, stdout, stderr io.Writer) error {
 	for _, n := range chainOrder(v.Nodes) {
 		depth := map[string]int{"source": 0, "panel": 1, "circuit": 2, "pdu": 3}[n.Level]
 		use, worst := "", ""
-		if n.RatedW != nil && *n.RatedW > 0 {
+		if n.Known && n.RatedW != nil && *n.RatedW > 0 {
 			use = strconv.FormatFloat(math.Round(n.LoadW / *n.RatedW * 100), 'f', 0, 64) + "%"
 		}
 		if n.WorstW != nil && n.WorstIf != nil {
@@ -172,7 +172,11 @@ func chainShow(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 		where := visible(n.RackName)
-		load := kw(&n.LoadW)
+		// A part whose devices say nothing carries what nobody knows, and not nothing.
+		load := "-"
+		if n.Known {
+			load = kw(&n.LoadW)
+		}
 		if n.Measured {
 			load += " measured"
 		}

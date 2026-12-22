@@ -9,15 +9,7 @@ import { ErrorNote, ProblemLine } from "../../components/Bits";
 import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { kwTenths } from "../../lib/facts";
-
-export type Node = S["PowerNode"];
-export type Level = Node["level"];
-
-// The level of the part above each level.
-const above: Record<Level, Level | null> = { source: null, panel: "source", circuit: "panel", pdu: "circuit" };
-
-// keyOf names a part across levels: a panel and a circuit may have one id.
-export const keyOf = (level: string, id: number) => `${level}:${id}`;
+import { keyOf, type Level, type Node } from "./tree";
 
 // useChain is the chain of one room, or of all when room is 0. Its key is the one the server's
 // events name, so a change of a part, a cable or a reading brings it again.
@@ -27,52 +19,6 @@ export function useChain(room = 0, rack = 0, enabled = true) {
     enabled,
     queryFn: () => call(api.GET("/power", { params: { query: { room_id: room || undefined, rack_id: rack || undefined } } })),
   });
-}
-
-// Row is a part with how deep it stands in the tree.
-export type Row = { node: Node; depth: number };
-
-// rows puts the parts in the order of the tree: each source, then each panel it feeds with its
-// circuits and their PDUs under it. Panels that no source is recorded for come after the
-// sources, and PDUs on no circuit last, each with the word for what they lack.
-export function treeRows(nodes: Node[]): { rows: Row[]; loosePanels: Row[]; loosePDUs: Row[] } {
-  const kids = new Map<string, Node[]>();
-  const byKey = new Map(nodes.map((n) => [keyOf(n.level, n.id), n]));
-  for (const n of nodes) {
-    const up = above[n.level];
-    if (!up || n.parent_id == null) continue;
-    const k = keyOf(up, n.parent_id);
-    // A parent left out of a narrowed chain makes its part a top one.
-    if (!byKey.has(k)) continue;
-    const list = kids.get(k);
-    if (list) list.push(n);
-    else kids.set(k, [n]);
-  }
-  const walk = (n: Node, depth: number, out: Row[]) => {
-    out.push({ node: n, depth });
-    for (const k of kids.get(keyOf(n.level, n.id)) ?? []) walk(k, depth + 1, out);
-  };
-  const top = (n: Node) => n.parent_id == null || !byKey.has(keyOf(above[n.level] ?? "", n.parent_id));
-  const rows: Row[] = [];
-  const loosePanels: Row[] = [];
-  const loosePDUs: Row[] = [];
-  for (const n of nodes) {
-    if (!top(n)) continue;
-    if (n.level === "source") walk(n, 0, rows);
-    else if (n.level === "pdu") walk(n, 1, loosePDUs);
-    else walk(n, 1, n.level === "panel" ? loosePanels : rows);
-  }
-  return { rows, loosePanels, loosePDUs };
-}
-
-// below is every part under one, itself included: what goes when it fails.
-export function below(nodes: Node[], level: Level, id: number): Set<string> {
-  const out = new Set([keyOf(level, id)]);
-  // The levels come from the top down, so one pass per level finds every part under it.
-  for (const l of ["panel", "circuit", "pdu"] as const) {
-    for (const n of nodes) if (n.level === l && n.parent_id != null && out.has(keyOf(above[l]!, n.parent_id))) out.add(keyOf(l, n.id));
-  }
-  return out;
 }
 
 // share is a load in percent of a rating, rounded, or null without a rating.
@@ -105,9 +51,15 @@ export function Carry({ load, rated, worst }: { load: number; rated: number; wor
 // useLoadText is a load in words, so much of its rating, each with one digit after the point.
 export function useLoadText() {
   const { t, locale } = useT();
-  return (load: number, rated: number | null | undefined) =>
-    rated ? t("chain.load", { now: kwTenths(locale, load), rated: kwTenths(locale, rated) }) : t("chain.load.alone", { now: kwTenths(locale, load) });
+  // Not read, it is a dash: 0.0 said that a part was there and idle, before anything was collected.
+  return (load: number | null, rated: number | null | undefined) => {
+    const now = load == null ? "-" : kwTenths(locale, load);
+    return rated ? t("chain.load", { now, rated: kwTenths(locale, rated) }) : load == null ? now : t("chain.load.alone", { now });
+  };
 }
+
+// loadOf is what a part carries, or null while nothing says so.
+export const loadOf = (n: Node) => (n.known ? n.load_w : null);
 
 // Share is a load's share of its rating in its colour, or nothing without a rating.
 export function Share({ load, rated }: { load: number; rated: number | null | undefined }) {
@@ -117,12 +69,12 @@ export function Share({ load, rated }: { load: number; rated: number | null | un
 
 // LoadWords is a load in words and its share, on one line where no column holds them: under a
 // name on a phone, and in the facts of a PDU.
-export function LoadWords({ load, rated }: { load: number; rated: number | null | undefined }) {
+export function LoadWords({ load, rated }: { load: number | null; rated: number | null | undefined }) {
   const text = useLoadText();
   return (
     <span className="flex items-baseline gap-2 whitespace-nowrap tabular-nums">
       <span>{text(load, rated)}</span>
-      <Share load={load} rated={rated} />
+      {load != null && <Share load={load} rated={rated} />}
     </span>
   );
 }
@@ -131,7 +83,7 @@ export function LoadWords({ load, rated }: { load: number; rated: number | null 
 // rating and the share, each a cell of its own, the figures at the right, so that the shares of
 // every row stand in one column however wide the words before them are. note goes under the load,
 // for what a hover would otherwise be the only way to read.
-export function LoadCells({ load, rated, worst, className, title, note, none, unread }: { load: number | null; rated: number | null | undefined; worst?: number | null; className: string; title?: string; note?: string; none?: string; unread?: string }) {
+export function LoadCells({ load, rated, worst, className, title, note, none }: { load: number | null; rated: number | null | undefined; worst?: number | null; className: string; title?: string; note?: string; none?: string }) {
   const { t } = useT();
   const text = useLoadText();
   // Each as wide as what it holds (w-[1%]): the room the table has to spare goes to the names, and
@@ -142,7 +94,7 @@ export function LoadCells({ load, rated, worst, className, title, note, none, un
         <span className="block w-[120px]">{rated ? <Carry load={load ?? 0} rated={rated} worst={worst} /> : <span className="text-xs text-ink-3">{none ?? t("chain.rated.none")}</span>}</span>
       </td>
       <td className={`${className} w-[1%] text-right tabular-nums ${note ? "py-1.5" : ""}`} title={title}>
-        {load == null ? <span className="text-ink-3">{unread}</span> : text(load, rated)}
+        {text(load, rated)}
         {note && <span className="block text-xs text-ink-3">{note}</span>}
       </td>
       <td className={`${className} w-[1%] text-right`}>{load != null && <Share load={load} rated={rated} />}</td>
@@ -300,7 +252,8 @@ export function Feeds({ device }: { device: S["Device"] }) {
                         <Carry load={me.load_w} rated={me.rated_w} worst={me.worst_w} />
                       </span>
                     )}
-                    <LoadWords load={me.load_w} rated={me.rated_w} />
+                    <LoadWords load={loadOf(me)} rated={me.rated_w} />
+                    {!me.known && <span className="text-ink-3">{t("chain.racks.unread")}</span>}
                     <WorstWords node={me} />
                   </dd>
                 </>
@@ -323,7 +276,7 @@ export function Feeds({ device }: { device: S["Device"] }) {
                 <tbody>
                   {cords.map((c) => (
                     <tr key={c.cable_id}>
-                      <td>
+                      <td className={c.supply_out ? "py-1.5" : ""}>
                         <span className="mono">{c.port}</span>
                         {/* The port of a dead power supply: its cable gives the device nothing. */}
                         {c.supply_out && <span className="flex items-center gap-2 text-xs text-warn"><span className="dot dot-warn" />{t("chain.supply_out", { name: c.supply_out })}</span>}

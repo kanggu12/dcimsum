@@ -253,6 +253,44 @@ func TestPowerChainLoads(t *testing.T) {
 	}
 }
 
+// Before anything is read the parts carry what nobody knows, and so does a rack with devices in it; an
+// empty rack has all of its budget left.
+func TestPowerChainUnread(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	f := newChainFixture(t, s)
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("DELETE FROM device_now"); err != nil {
+			return err
+		}
+		budget := int64(6000)
+		if _, err := tx.Exec("UPDATE racks SET power_budget_w = ?", budget); err != nil {
+			return err
+		}
+		_, err := s.CreateRack(ctx, tx, &model.RackInput{RoomID: f.room, Name: "Z9", XMM: 6000, YMM: 6000, WidthMM: 600, DepthMM: 1000, HeightU: 42, Status: "active", PowerBudgetW: &budget})
+		return err
+	})
+	c, err := s.PowerChain(ctx, s.Read(), 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range c.Nodes {
+		if n.Known || n.LoadW != 0 {
+			t.Fatalf("%s %s with nothing read: known %v, %v W", n.Level, n.Name, n.Known, n.LoadW)
+		}
+	}
+	for _, r := range c.Racks {
+		if empty := r.RackName == "Z9"; empty && (r.LeftW == nil || *r.LeftW != 6000 || r.LoadW == nil) || !empty && (r.LeftW != nil || r.LoadW != nil) {
+			t.Fatalf("%+v", r)
+		}
+	}
+	// One device that says what it draws makes its PDUs and all above them known, and only those.
+	draws(t, s, map[int64]float64{f.onA: 600})
+	if c, err = s.PowerChain(ctx, s.Read(), 0, 0); err != nil || !nodeOf(c, "source", f.srcA).Known || !nodeOf(c, "pdu", f.pduA).Known || nodeOf(c, "pdu", f.pduB).Known || nodeOf(c, "source", f.srcB).Known {
+		t.Fatalf("%+v %v", c, err)
+	}
+}
+
 // The faults of the chain: a device whose cords all come through one part, and a part that would
 // go over its rating when its partner fails. Each is said once, stays through the device's own
 // check, and goes when it is put right.
