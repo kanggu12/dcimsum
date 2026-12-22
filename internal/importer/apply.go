@@ -1230,6 +1230,9 @@ func (a *applier) device(v Device) error {
 	if has("panel_ports") && (in.Kind == "patch_panel" || !v.KindGuessed) {
 		in.PanelPorts = v.PanelPorts
 	}
+	// As the store keeps it, so that a device of no height that a file or another DCIM has at a unit is
+	// not changed again by every import.
+	store.Standing(&in)
 	// The device's own credentials, by name.
 	creds := map[string]int64{}
 	if has("credentials") {

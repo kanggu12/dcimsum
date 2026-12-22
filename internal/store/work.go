@@ -531,7 +531,7 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		}
 		dev := in.Device
 		dev.Name = strings.TrimSpace(dev.Name)
-		standing(dev)
+		Standing(dev)
 		if dev.Name == "" {
 			return "", "", &FieldError{Code: "required", Field: "device.name", Detail: "the new device needs a name"}
 		}
