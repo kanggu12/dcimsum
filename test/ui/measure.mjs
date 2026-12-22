@@ -48,6 +48,10 @@
 //             pane's width) stand 1 to 40 px off each other, or whose headings 1 to 24 px off:
 //             two lines meant as one that missed
 //   hole      a grid of panes with empty cells on one side of its last row
+//   level     things side by side on one line at different heights: words whose baselines and whose
+//             middles both miss each other, a sign off the middle of the words beside it, or two
+//             fields or buttons beside each other whose tops do
+//   gap       panes over one another, or beside one another, with gaps of different sizes between them
 // It also returns facts compared across pictures afterwards: the height and side padding of
 // each kind of button and the size of the sign in it (sizes), and the boxes that scroll sideways (scrolls).
 //
@@ -1063,6 +1067,101 @@ export function measure() {
         if (pr.right - px(s.paddingRight) - right > colW * 0.5) add("hole", path(parent), `the last row of ${cols} columns has ${Math.round((pr.right - right) / colW)} empty`, right, lastTop);
       }
     }
+  }
+
+  // ---- level: what stands side by side on one line
+  // Where the words of one line stand: their baseline, and the middle of their capitals.
+  const stand = (l) => {
+    const k = ink(cs(l.host), l.node.textContent);
+    const base = l.r.top + (l.r.height - k.asc - k.desc) / 2 + k.asc;
+    return { base, mid: base - (k.up - k.down) / 2, big: k.up - k.down };
+  };
+  const byHost = new Map();
+  for (const l of lines) {
+    if (!byHost.has(l.host)) byHost.set(l.host, []);
+    byHost.get(l.host).push(l);
+  }
+  const FRAME = ".btn, .field, .tag, .switch, .check, kbd, [role=switch], [role=radio], input, select, textarea";
+  // What an item of a row is to the eye: a frame, a sign, or one line of words. Anything else, as a
+  // paragraph or a column of its own, is not held to its neighbours.
+  const partOf = (e) => {
+    if (drawing(e) || !shown(e) || cs(e).position === "absolute") return null;
+    const r = e.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return null;
+    if (e.matches(FRAME)) return { is: "frame", mid: (r.top + r.bottom) / 2, r, e };
+    if (e.matches("svg.lucide, .dot")) return { is: "sign", mid: (r.top + r.bottom) / 2, r, e };
+    if (e.querySelector(FRAME)) {
+      const one = [...e.querySelectorAll(FRAME)].filter((x) => shown(x) && !x.parentElement.closest(FRAME));
+      const f = one[0]?.getBoundingClientRect();
+      // A frame in a wrapper of its own size.
+      return one.length === 1 && Math.abs(f.height - r.height) <= 2 ? { is: "frame", mid: (f.top + f.bottom) / 2, r: f, e: one[0] } : null;
+    }
+    const mine = [];
+    for (const [host, ls] of byHost) if (e === host || e.contains(host)) mine.push(...ls);
+    if (!mine.length) return null;
+    const tall = Math.max(...mine.map((l) => l.r.height));
+    const at = mine.map((l) => l.r.top + l.r.height / 2);
+    if (Math.max(...at) - Math.min(...at) > tall / 2 || r.height > tall * 1.9 + px(cs(e).paddingTop) + px(cs(e).paddingBottom)) return null;
+    const big = mine.reduce((a, b) => (b.r.height > a.r.height ? b : a));
+    return { is: "words", ...stand(big), r: big.r, e };
+  };
+  for (const row of live) {
+    if (dimmed(row) || drawing(row)) continue;
+    const s = cs(row);
+    if (!/flex|grid/.test(s.display) || (/flex/.test(s.display) && /column/.test(s.flexDirection))) continue;
+    // One on purpose over the line of its neighbours says so (a sign on the first line of a paragraph).
+    const parts = [...row.children].map(partOf);
+    for (let i = 0; i + 1 < parts.length; i++) {
+      const [a, b] = [parts[i], parts[i + 1]];
+      if (!a || !b || b.r.left < a.r.right - 2 || b.r.left - a.r.right > 48) continue;
+      const meet = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+      if (meet < Math.min(a.r.height, b.r.height) * 0.5) continue;
+      const mids = Math.abs(a.mid - b.mid);
+      const words = a.is === "words" && b.is === "words";
+      const off = words ? Math.min(mids, Math.abs(a.base - b.base)) : mids;
+      const least = words ? 1 : 1.6;
+      // Two boxes that begin at one height, one of them taller, stand on one line too.
+      const tops = Math.abs(a.e.getBoundingClientRect().top - b.e.getBoundingClientRect().top) <= 1 && (a.is === "frame" || b.is === "frame");
+      if (off > least && !tops) add("level", path(row), `"${said(a.e) || short(a.e)}" and "${said(b.e) || short(b.e)}" stand ${off.toFixed(1)} px off one line`, b.r.left, b.r.top);
+    }
+  }
+  // Two fields or buttons beside each other, whatever holds them: their tops meet.
+  // What a page has under a bar that stays, or under a sheet, passes by it.
+  const stays = (e) => {
+    for (let p = e; p && p !== document.body; p = p.parentElement) if (["fixed", "sticky"].includes(cs(p).position)) return p;
+    return null;
+  };
+  const frames = live.filter((e) => e.matches(".field, .btn") && !e.matches("textarea") && !dimmed(e) && !drawing(e) && !e.parentElement.closest(".field, .btn")).map((e) => ({ e, r: e.getBoundingClientRect() }));
+  for (const a of frames) {
+    let next = null;
+    for (const b of frames) {
+      const gap = b.r.left - a.r.right;
+      if (b === a || gap < 0 || gap > 40 || stays(a.e) !== stays(b.e) || Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top) < 6) continue;
+      if (!next || gap < next.r.left - a.r.right) next = b;
+    }
+    if (!next || Math.abs(a.r.height - next.r.height) > 6) continue;
+    const off = Math.abs((a.r.top + a.r.bottom) / 2 - (next.r.top + next.r.bottom) / 2);
+    if (off > 1 && off < 24 && Math.abs(a.r.top - next.r.top) > 1) add("level", path(a.e), `"${said(a.e) || a.e.getAttribute("aria-label") || short(a.e)}" and "${said(next.e) || next.e.getAttribute("aria-label") || short(next.e)}" stand ${off.toFixed(1)} px off one line`, next.r.left, next.r.top);
+  }
+
+  // ---- gap: the gaps between panes in one stack or one row
+  for (const parent of live) {
+    if (dimmed(parent) || drawing(parent)) continue;
+    const kids = [...parent.children].filter((c) => shown(c) && pane(c) && !["absolute", "fixed", "sticky"].includes(cs(c).position)).map((e) => ({ e, r: e.getBoundingClientRect() }));
+    if (kids.length < 3) continue;
+    const between = (sorted, from, to, meet) => {
+      const out = [];
+      for (let i = 0; i + 1 < sorted.length; i++) {
+        const gap = sorted[i + 1].r[from] - sorted[i].r[to];
+        // Only neighbours with nothing else between them.
+        if (gap >= 0 && gap <= 64 && meet(sorted[i].r, sorted[i + 1].r) && sorted[i].e.nextElementSibling === sorted[i + 1].e) out.push(gap);
+      }
+      return out;
+    };
+    const down = between(kids, "top", "bottom", (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > Math.min(a.width, b.width) * 0.5);
+    const across = between(kids, "left", "right", (a, b) => Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 8);
+    for (const [way, gaps] of [["over one another", down], ["side by side", across]])
+      if (gaps.length > 1 && Math.max(...gaps) - Math.min(...gaps) > 1.5) add("gap", path(parent), `panes ${way} have gaps of ${gaps.map((g) => Math.round(g)).join(", ")} px`, kids[1].r.left, kids[1].r.top);
   }
 
   pe.remove();

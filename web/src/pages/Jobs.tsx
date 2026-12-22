@@ -316,7 +316,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
     <>
       <PageHead
         title={
-          <span className="flex min-w-0 flex-wrap items-center gap-x-2">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
             <JobsCrumb />
             <span>{title(j)}</span>
             <span className="mono text-[17px] font-normal text-ink-3">#{j.id}</span>
@@ -538,7 +538,7 @@ function JobsCrumb() {
       <Link to="/jobs" className="font-normal text-ink-3 hover:text-ink">
         {t("jobs.title")}
       </Link>
-      <ChevronRight size={16} className="text-ink-3" />
+      <ChevronRight size={16} className="self-center text-ink-3" />
     </>
   );
 }

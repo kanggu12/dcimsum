@@ -31,6 +31,22 @@
     <div class="cols">
       <div class="col" id="planted">
         <div class="sec">
+          <!-- A name pushed 3 px under the line of the one beside it, a sign over the middle of its words, and
+               three panes with two gaps. -->
+          <div id="d-level" style="display: flex; align-items: flex-start; gap: 12px"><span>cn001</span><span style="padding-top: 3px">Rack A01</span></div>
+          <div id="d-level-sign" style="display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; line-height: 24px"><span class="dot dot-ok" style="margin-top: 4px"></span><span>In use</span></div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; width: 420px"><div><input id="d-level-fields" class="field" aria-label="Name" /></div><div style="padding-top: 6px"><input class="field" aria-label="Port" /></div></div>
+        </div>
+
+        <div class="sec">
+          <div id="d-gap" style="width: 300px">
+            <div class="panel" style="padding: 15px 20px 20px">One pane</div>
+            <div class="panel" style="padding: 15px 20px 20px; margin-top: 16px">Another under it</div>
+            <div class="panel" style="padding: 15px 20px 20px; margin-top: 24px">And one further off</div>
+          </div>
+        </div>
+
+        <div class="sec">
           <div id="d-scrollx" style="overflow-x: auto; width: 300px">
             <div style="width: 600px">A strip that scrolls sideways outside any pane.</div>
           </div>
@@ -258,6 +274,13 @@
             <span>Hall A</span>
             <button class="btn">Edit plan</button>
           </div>
+        </div>
+
+        <div class="sec">
+          <!-- Words of two sizes on one baseline, words of two sizes on one middle, and a sign in the middle of
+               its words. -->
+          <div id="ok-level" style="display: flex; align-items: baseline; gap: 12px"><span style="font-size: 24px">42</span><span>devices</span></div>
+          <div id="ok-level-mid" style="display: flex; align-items: center; gap: 10px; margin-top: 12px"><span class="dot dot-ok"></span><span>In use</span><button class="btn btn-sm">Edit</button></div>
         </div>
 
         <div class="sec">

@@ -590,6 +590,11 @@ export function Elevation({
             const field = thin ? 0 : Math.round(Math.min(px * (compact ? 0.42 : 0.46), px - end - (compact ? 90 : p.w <= 0.9 ? 96 + APART : behind ? NAME - 60 : NAME)));
             const front = field >= 48 && r.h >= 13 ? field : 0;
             const metered = !!value?.measure && value.share != null && !bad;
+            // The words stand in the middle of the plate, however many units it has: at the top of a tall one
+            // they hung over an empty half, and beside its front nothing was on one line.
+            const two = tall && !compact && !behind && (thin || (!!value?.text && !aside));
+            const inside = r.h - 3;
+            const nameTop = (inside - (snug ? 13 : 16) - (two ? (low ? 13 : 16) : 0)) / 2;
             // The words beside the name of a device of one unit, where they are to be read whole: of a
             // model's name a narrow plate had a letter and "...".
             const left = px - 58 - (front ? front + end : 56) - d.name.length * 7.2 - 8;
@@ -647,7 +652,7 @@ export function Elevation({
                 )}
                 {metered && (front > 0 ? (
                   // On the line of the name, which is in the middle of a plate of one unit.
-                  <span className="absolute" style={{ right: end, width: front, top: tall ? 5 : Math.round((r.h - 13) / 2) }}>
+                  <span className="absolute" style={{ right: end, width: front, top: tall ? Math.round(nameTop + 1.5) : Math.round((r.h - 13) / 2) }}>
                     <Meter share={value.share!} colour={value.colour ?? "var(--data)"} />
                   </span>
                 ) : (
@@ -657,7 +662,7 @@ export function Elevation({
                 ))}
                 {colour && !behind && <span className={`absolute inset-y-0 left-0 ${compact ? "w-[2px]" : "w-[3px]"}`} style={{ background: colour }} aria-hidden="true" />}
                 {named && (
-                  <div className={`relative flex min-w-0 flex-1 flex-col ${slim ? "px-1" : thin ? "px-1.5" : "px-2.5"} ${tall && !compact ? (low ? "" : "pt-[3px]") : "justify-center"}`}>
+                  <div className={`relative flex min-w-0 flex-1 flex-col ${slim ? "px-1" : thin ? "px-1.5" : "px-2.5"} justify-center`}>
                     <div className={`flex min-w-0 items-center ${slim && thin ? "gap-1" : compact || !thin ? "gap-2" : "gap-1.5"}`}>
                       {!behind && !slim && !slip && (
                         <span className={`flex flex-none items-center gap-2 ${snug ? "h-[13px]" : "h-4"}`}>
@@ -692,7 +697,7 @@ export function Elevation({
                     </div>
                     {/* Under the name; on a node of a chassis from the plate's edge, as wide as it
                         is: behind the light a model of nine letters was cut to three. */}
-                    {tall && !compact && !behind && (thin || (value?.text && !aside)) && (
+                    {two && (
                       <div className={`flex min-w-0 items-center gap-2 ${wide ? "pl-[38px]" : ""}`} style={{ paddingRight: front ? front + end - 4 : undefined }}>
                         {slip && !value?.measure ? (
                           <span className="flex h-4 flex-1 items-center">

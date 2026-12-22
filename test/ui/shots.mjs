@@ -78,7 +78,7 @@ async function selftest() {
   const html = readFileSync(new URL("./defects.html", import.meta.url), "utf8").replace("</head>", css + "\n</head>");
   const report = [];
   for (const theme of ["light", "dark"]) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 1600 }, colorScheme: theme });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 2000 }, colorScheme: theme });
     const page = await ctx.newPage();
     // Served from the app's own address, so that its stylesheet and fonts load as they do there.
     await page.route(base + "/selftest", (r) => r.fulfill({ contentType: "text/html", body: html }));
@@ -89,7 +89,7 @@ async function selftest() {
     // ms): measured at once, they still had the other theme's.
     await page.waitForTimeout(400);
     const planted = await page.evaluate(() => [...document.querySelectorAll("[id^=d-]")].map((e) => e.id).filter((id) => id !== "d-scrim"));
-    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word" };
+    const expect = { "d-pagex": "page-x", "d-scrollx": "scroll-x", "d-scant": "scroll-x", "d-side": "side", "d-spill": "spill", "d-clip": "clip", "d-fold": "fold", "d-clip-field": "clip", "d-covered": "covered", "d-layer": "layer", "d-glass": "glass", "d-near-a": "near", "d-near-b": "near", "d-near-in": "near", "d-double": "near", "d-label": "label", "d-label-x": "label", "d-pad": "pad", "d-row": "row", "d-hole": "hole", "d-align": "align", "d-tight": "tight", "d-sign": "sign", "d-read": "read", "d-word": "word", "d-level": "level", "d-level-sign": "level", "d-level-fields": "level", "d-gap": "gap" };
     const named = (f, id) => (f.what + " " + f.detail).includes("#" + id);
     const one = await page.evaluate(measure);
     const problems = [];

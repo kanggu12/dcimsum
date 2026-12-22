@@ -4,6 +4,7 @@
 package elevation
 
 import (
+	"cmp"
 	"fmt"
 	"html"
 	"regexp"
@@ -357,19 +358,22 @@ func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face, t
 		}
 		room := pw - 16
 		name := cut(p.d.Name, 11, room)
-		text(b, px+9, py+13, 11, ink, "600", "", name)
-		what := p.d.RecordedModel
-		if what == "" {
-			what = p.d.Observed.Model
+		what := ""
+		if p.mounted {
+			what = cmp.Or(p.d.RecordedModel, p.d.Observed.Model)
 		}
-		if p.mounted && what != "" {
+		// In the middle of the plate, however many units it has: one line, or the name over the model.
+		at := py + ph/2 + 4
+		if what != "" {
 			switch left := room - textWidth(name, 11) - 12; {
 			case ph >= unitH*2-2:
-				text(b, px+9, py+27, 10, "#5b6068", "400", "", cut(what, 10, room))
+				at -= 7
+				text(b, px+9, at+14, 10, "#5b6068", "400", "", cut(what, 10, room))
 			case left > 40:
-				text(b, px+pw-8, py+13, 10, "#5b6068", "400", "end", cut(what, 10, left))
+				text(b, px+pw-8, at, 10, "#5b6068", "400", "end", cut(what, 10, left))
 			}
 		}
+		text(b, px+9, at, 11, ink, "600", "", name)
 		b.WriteString("</g>")
 	}
 }
