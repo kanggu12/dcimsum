@@ -141,8 +141,10 @@ export default async function (t) {
     await page.getByText("Step 1 of 4").waitFor();
     await olive.req("POST", `/work-orders/${w.id}/steps/${w.steps[0].id}/done`, {}, { "If-Match": `"${w.steps[0].version}"` });
     const undo = page.getByRole("button", { name: "Mark not done" });
-    const shown = await waitFor(() => undo.isVisible(), 6000);
+    const shown = await waitFor(async () => (await page.getByRole("button", { name: "Done", exact: true }).count()) === 0, 6000);
     await t.check("through: the step in view stays there, done, when someone else marks it", shown && /Step 1 of 4/.test(await main()) && (await main()).includes(devices[0].name), (await main()).slice(0, 200));
+    // Where Done stood nothing takes it back: the thumb was on its way there.
+    await t.check("through: what someone else marked is not taken back from there", (await undo.count()) === 0 && (await doneOf(w)) === 1, `${await undo.count()} buttons`);
     // A step put before the one in view gives it another number, and it stays in view.
     await page.getByRole("button", { name: "Next step" }).click();
     await page.getByText("Step 2 of 4").waitFor();

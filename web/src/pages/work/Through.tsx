@@ -49,6 +49,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   // stays there.
   const viewing = useRef<number | undefined>(undefined);
   viewing.current = step?.id;
+  // Whether the step in view was done when it came into view, or by this person: only then may it be
+  // taken back where Done stood. When someone else marks it, a thumb on its way to Done would take
+  // back what they did.
+  const [doneHere, setDoneHere] = useState<number>();
+  const came = useRef<{ id?: number; done: boolean }>({ done: false });
+  if (step && came.current.id !== step.id) came.current = { id: step.id, done: !!step.done_at };
   // The next step comes under the thumb that just pressed Done: for a moment the button takes no
   // press, so that a double tap does not mark both.
   const [settling, setSettling] = useState(false);
@@ -63,6 +69,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const doing = useDoStep(
     q.data ?? ({ id, steps: [] } as unknown as S["WorkOrder"]),
     (done) => {
+      setDoneHere(done.id);
       if (viewing.current !== done.id) return;
       setSettling(true);
       // On to the next step still to do after this one, or the first one before it.
@@ -72,7 +79,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
       else setToEnd(true);
     },
     // A step taken back is the one in view again, to be done when it is.
-    (back) => (setSettling(true), goToStep(back)),
+    (back) => {
+      setSettling(true);
+      came.current = { id: back.id, done: false };
+      setDoneHere(undefined);
+      goToStep(back);
+    },
     () => setRegain(true),
   );
   const off = doing.busy !== null || settling;
@@ -110,7 +122,7 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const w = q.data;
   const operator = can(me, "operator") && !over(w);
   // Taken back also once the last step made the work order done, but not when it was called off.
-  const undoable = can(me, "operator") && w.state !== "called_off" && !!step?.done_at && step.undoable;
+  const undoable = can(me, "operator") && w.state !== "called_off" && !!step?.done_at && step.undoable && (came.current.done || doneHere === step.id);
   const labels = labelsPath(steps);
   const noRack = t("device.no_rack");
   const placed = step && (step.kind === "move" || step.kind === "install" || step.kind === "remove");
