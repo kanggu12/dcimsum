@@ -200,8 +200,10 @@ export function DeviceForm({
   // The circuit of a new PDU, and those there are: it is no field of the device, and is set once the
   // device is there.
   const [circuit, setCircuit] = useState<number | null>(first ?? null);
+  // The one it starts with, which is no change of the person's; the next PDU of several starts with none.
+  const [startCircuit, setStartCircuit] = useState<number | null>(first ?? null);
   const circuits = useQuery({ queryKey: ["power-circuits"], queryFn: () => call(api.GET("/power/circuits")), enabled: !device && !plan && f.kind === "pdu" }).data?.items ?? [];
-  const dirty = JSON.stringify(found ? { ...f, position_u: start.position_u, bay: start.bay } : f) !== JSON.stringify(start) || circuit !== (first ?? null);
+  const dirty = JSON.stringify(found ? { ...f, position_u: start.position_u, bay: start.bay } : f) !== JSON.stringify(start) || circuit !== startCircuit;
   // Saved: the page may go to the saved device without asking.
   const ended = useRef(false);
   // Leaving with changes asks first, by a link and the back button too.
@@ -305,6 +307,7 @@ export function DeviceForm({
         setFound(!!v.rack_id);
         // The next PDU of a rack is on another circuit than this one.
         setCircuit(null);
+        setStartCircuit(null);
         setForce(false);
         // The next name is a guess: with all of it selected it is kept by going on and replaced
         // by typing. Once the field has it, that is.
