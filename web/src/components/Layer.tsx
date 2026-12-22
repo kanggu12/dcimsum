@@ -136,10 +136,14 @@ export function Sheet({
   footer,
   children,
   width = 520,
+  still,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
   onClose: () => void;
+  // still opens it where it stands, with no glide in: for a sheet that takes the place of one that
+  // waited for what it shows and glided in already.
+  still?: boolean;
   // hold is asked first when the sheet is closed by Escape, a click beside it or its close
   // button: true keeps it open (a form with changes asks before it goes). Asked after it had
   // glided out, the question would stand over nothing, and "Stay" would keep a sheet unseen.
@@ -180,7 +184,7 @@ export function Sheet({
   return createPortal(
     <>
       <div
-        className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] ${leaving ? "[animation:fade-out_200ms_ease-in_forwards]" : "[animation:fade-in_200ms]"}`}
+        className={`fixed inset-x-0 top-12 bottom-0 z-40 bg-[var(--scrim)] ${leaving ? "[animation:fade-out_200ms_ease-in_forwards]" : still ? "" : "[animation:fade-in_200ms]"}`}
         onClick={leave}
       />
       <aside
@@ -191,7 +195,7 @@ export function Sheet({
         aria-labelledby={titleId}
         onKeyDown={(e) => (enterGoes(e, panel.current), onKeyDown(e))}
         className={`fixed inset-x-0 top-14 bottom-0 z-50 glass-sheet flex flex-col overflow-hidden rounded-t-[var(--r-xl)] outline-none sm:top-14 sm:right-2 sm:bottom-2 sm:left-auto sm:w-[min(var(--w),calc(100vw-16px))] sm:rounded-[var(--r-xl)] ${
-          leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
+          leaving ? "[animation:sheet-down_200ms_ease-in_forwards] sm:[animation:sheet-out_200ms_ease-in_forwards]" : still ? "" : "[animation:sheet-up_380ms_var(--glide)] sm:[animation:sheet-in_380ms_var(--glide)]"
         }`}
         style={{ "--w": `${width}px` } as React.CSSProperties}
       >

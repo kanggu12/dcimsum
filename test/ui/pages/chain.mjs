@@ -86,11 +86,13 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
     await page.locator(ready).first().waitFor();
     await page.mouse.move(0, 0);
   };
-  await go("/power", "main tbody tr:not(.pointer-events-none)");
+  // A row with a link is one of the tree's own: skeleton rows match a plainer selector, and the
+  // picture then caught the load bars halfway through growing.
+  await go("/power", "main tbody tr td a[href]");
   await take("chain", true);
   await go(`/power?fail=source:${at.ups}`, "main section svg g.cabinet");
   await take("chain-fail", true);
-  await go("/power", "main tbody tr:not(.pointer-events-none)");
+  await go("/power", "main tbody tr td a[href]");
   await page.getByRole("button", { name: L("Add source", "전원 추가") }).click();
   await page.getByRole("dialog").waitFor();
   await take("chain-source");
@@ -138,7 +140,7 @@ export async function run({ page: other, base: own, width, theme, locale, ko, sh
   // A viewer has the page to read, with nothing to change.
   const viewer = await signedIn(other, theme, locale, ko, "vera");
   await viewer.page.goto(base + "/power");
-  await viewer.page.locator("main tbody tr:not(.pointer-events-none)").first().waitFor();
+  await viewer.page.locator("main tbody tr td a[href]").first().waitFor();
   await shot("chain-viewer", false, viewer.page);
   await viewer.ctx.close();
 

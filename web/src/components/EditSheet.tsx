@@ -158,6 +158,7 @@ export function EditSheet({
   footerStart,
   onAnother,
   width = 520,
+  still,
   children,
 }: {
   title: ReactNode;
@@ -178,6 +179,8 @@ export function EditSheet({
   // onAnother saves and leaves the form open for the next one.
   onAnother?: () => void;
   width?: number;
+  // still opens it with no glide in, over the sheet that waited for its data (Sheet).
+  still?: boolean;
   children: ReactNode;
 }) {
   const { t } = useT();
@@ -205,6 +208,7 @@ export function EditSheet({
       problem={state.err ?? problem}
       step={step}
       width={width}
+      still={still}
       footer={
         <>
           {footerStart}

@@ -9,7 +9,8 @@ import { ErrorNote, ProblemLine } from "../../components/Bits";
 import { DevicePicker } from "../../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field } from "../../components/Fields";
-import { Confirm, Dialog, useToast } from "../../components/Layer";
+import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
+import { SkField, SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 
 // What a change of the chain brings again at once; the server's events bring it to other windows.
@@ -38,7 +39,9 @@ function useWords() {
 }
 
 // Loaded waits for a part before its sheet opens; one that cannot be read says so in a dialog.
-function Loaded<T>({ id, title, read, onClose, children }: { id?: number; title: ReactNode; read: (id: number) => Promise<T>; onClose: () => void; children: (v: T | undefined) => ReactNode }) {
+// Meanwhile the sheet stands with the places of its fields, so that the press is seen to have done
+// something, and the part's own sheet then takes its place without gliding in again (still).
+function Loaded<T>({ id, title, read, onClose, children }: { id?: number; title: ReactNode; read: (id: number) => Promise<T>; onClose: () => void; children: (v: T | undefined, still?: boolean) => ReactNode }) {
   const { t } = useT();
   const q = useQuery({ queryKey: ["power-part", title, id], queryFn: () => read(id!), enabled: !!id, gcTime: 0 });
   if (!id) return <>{children(undefined)}</>;
@@ -48,7 +51,20 @@ function Loaded<T>({ id, title, read, onClose, children }: { id?: number; title:
         <ErrorNote error={q.error} />
       </Dialog>
     );
-  return q.data ? <>{children(q.data)}</> : null;
+  if (q.data) return <>{children(q.data, true)}</>;
+  return (
+    // The part's name is not known yet: its title waits too.
+    <Sheet title={<SkText w={140} h={12} />} onClose={onClose}>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-4" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="flex flex-col gap-1.5">
+            <SkText w={90} />
+            <SkField w="100%" />
+          </div>
+        ))}
+      </div>
+    </Sheet>
+  );
 }
 
 // The devices the pickers list: the UPS of a source is a UPS, and what a circuit feeds is a PDU or a
@@ -74,12 +90,12 @@ export function SourceForm({ id, onClose }: { id?: number; onClose: () => void }
   const { t } = useT();
   return (
     <Loaded id={id} title={t("chain.add.source")} read={(id) => call(api.GET("/power/sources/{id}", { params: { path: { id } } }))} onClose={onClose}>
-      {(s) => <SourceSheet source={s} onClose={onClose} />}
+      {(s, still) => <SourceSheet source={s} still={still} onClose={onClose} />}
     </Loaded>
   );
 }
 
-function SourceSheet({ source, onClose }: { source?: S["PowerSource"]; onClose: () => void }) {
+function SourceSheet({ source, still, onClose }: { source?: S["PowerSource"]; still?: boolean; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const again = useAgain();
@@ -108,6 +124,7 @@ function SourceSheet({ source, onClose }: { source?: S["PowerSource"]; onClose: 
       title={source ? source.name : t("chain.add.source")}
       subtitle={source ? t(`chain.kind.${source.kind ?? "ups"}`) : undefined}
       onClose={onClose}
+      still={still}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.name.trim()}
@@ -180,12 +197,12 @@ export function PanelForm({ id, source, room, onClose }: { id?: number; source?:
   const { t } = useT();
   return (
     <Loaded id={id} title={t("chain.add.panel")} read={(id) => call(api.GET("/power/panels/{id}", { params: { path: { id } } }))} onClose={onClose}>
-      {(p) => <PanelSheet panel={p} source={source} room={room} onClose={onClose} />}
+      {(p, still) => <PanelSheet panel={p} source={source} room={room} still={still} onClose={onClose} />}
     </Loaded>
   );
 }
 
-function PanelSheet({ panel, source, room, onClose }: { panel?: S["PowerPanel"]; source?: number; room?: number; onClose: () => void }) {
+function PanelSheet({ panel, source, room, still, onClose }: { panel?: S["PowerPanel"]; source?: number; room?: number; still?: boolean; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const again = useAgain();
@@ -221,6 +238,7 @@ function PanelSheet({ panel, source, room, onClose }: { panel?: S["PowerPanel"];
       title={panel ? panel.name : t("chain.add.panel")}
       subtitle={panel ? panel.room_name : undefined}
       onClose={onClose}
+      still={still}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.name.trim() && roomId != null}
@@ -284,12 +302,12 @@ export function CircuitForm({ id, panel, onClose }: { id?: number; panel?: numbe
   const { t } = useT();
   return (
     <Loaded id={id} title={t("chain.add.circuit")} read={(id) => call(api.GET("/power/circuits/{id}", { params: { path: { id } } }))} onClose={onClose}>
-      {(c) => <CircuitSheet circuit={c} panel={panel} onClose={onClose} />}
+      {(c, still) => <CircuitSheet circuit={c} panel={panel} still={still} onClose={onClose} />}
     </Loaded>
   );
 }
 
-function CircuitSheet({ circuit, panel, onClose }: { circuit?: S["PowerCircuit"]; panel?: number; onClose: () => void }) {
+function CircuitSheet({ circuit, panel, still, onClose }: { circuit?: S["PowerCircuit"]; panel?: number; still?: boolean; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const again = useAgain();
@@ -320,6 +338,7 @@ function CircuitSheet({ circuit, panel, onClose }: { circuit?: S["PowerCircuit"]
       title={circuit ? circuit.name : t("chain.add.circuit")}
       subtitle={circuit ? circuit.panel_name : undefined}
       onClose={onClose}
+      still={still}
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       canSave={!!f.name.trim() && f.panel_id != null && whole(f.volts) != null && whole(f.amps) != null}
