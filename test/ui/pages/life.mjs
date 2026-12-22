@@ -31,7 +31,8 @@ export async function seed({ api, ids }) {
   at.low = (await spare("NVMe drive 3.84 TB", "Example Storage", "EN-3T84U2", 1, 4, "Cabinet 2")).id;
   await spare("QSFP28 100G SR4", "Example Optics", "EO-100SR4", 10, 6, "Cabinet 2, box 3");
   await spare("Fan module", "Example Systems", "EF-80", 2, 0, "");
-  Object.assign(at, { st01: st[0].id });
+  // The month st01-st03's warranties end in: a column of the chart leads to it.
+  Object.assign(at, { st01: st[0].id, month: after(today, 41).slice(0, 7) });
 }
 
 export async function run({ page, base, width, ko, shot }) {
@@ -51,6 +52,22 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByRole("list", { name: L("Warranties ending by month", "월별 보증 만료") }).waitFor();
   await page.mouse.move(1, 1);
   await shot("life-warranties");
+
+  // A month of the chart, as its column leads to it, the filter naming the month. Then the first
+  // column with devices has the ring of the keys and the next the pointer, both on the same chart.
+  await page.goto(`${base}/devices?warranty_month=${at.month}&sort=warranty`);
+  await page.locator("table tbody tr td").first().waitFor();
+  const chart = page.getByRole("list", { name: L("Warranties ending by month", "월별 보증 만료") });
+  await chart.waitFor();
+  await page.mouse.move(1, 1);
+  await shot("life-month");
+  // Tab and back, so that the ring is the keys' one.
+  await chart.getByRole("link").first().focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await chart.getByRole("link").nth(1).hover();
+  await shot("life-month-keys");
+  await page.mouse.move(1, 1);
 
   await page.goto(`${base}/devices/${at.st01}`);
   await page.locator("#life").waitFor();

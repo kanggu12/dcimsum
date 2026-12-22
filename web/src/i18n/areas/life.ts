@@ -31,6 +31,7 @@ export default {
     "life.chart.none": "{n} not on record",
 
     "devices.only_warranty_within": "Warranty ends within {n} days",
+    "devices.only_warranty_month": "Warranty ends in {month}",
     "devices.only_warranty_ended": "Warranty ended",
     "devices.only_support_ended": "Model no longer supported",
     "devices.col.warranty": "Warranty until",
@@ -94,6 +95,8 @@ export default {
     "spares.take_of": "Take out {name}",
     "spares.put_of": "Put back {name}",
     "life.chart.within": "within {days} days",
+    "life.chart.month": "Warranty ends in {month}: {n} devices",
+    "life.chart.month_one": "Warranty ends in {month}: 1 device",
   },
   ko: {
     "nav.spares": "예비 부품",
@@ -123,6 +126,7 @@ export default {
     "life.chart.none": "미등록 {n}대",
 
     "devices.only_warranty_within": "{n}일 안에 보증 만료",
+    "devices.only_warranty_month": "{month} 보증 만료",
     "devices.only_warranty_ended": "보증 만료됨",
     "devices.only_support_ended": "모델 지원 종료됨",
     "devices.col.warranty": "보증 만료일",
@@ -185,5 +189,6 @@ export default {
     "spares.take_of": "{name} 꺼내기",
     "spares.put_of": "{name} 넣기",
     "life.chart.within": "{days}일 이내",
+    "life.chart.month": "{month} 보증 만료 {n}대",
   },
 };

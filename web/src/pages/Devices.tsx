@@ -35,7 +35,7 @@ import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
-import { WarrantyMonths } from "../components/WarrantyMonths";
+import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
@@ -82,9 +82,11 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The warranties that end soon go by the days of the settings, which the address carries: a link
   // sent keeps the days it was sent with.
   const within = Math.min(3650, Math.max(0, Math.trunc(Number(get("warranty_within")) || 0)));
+  // A month of the chart of warranties, as 2027-03: its column leads here.
+  const month = warrantyMonth(get("warranty_month"));
   const show =
     (["drift", "failing", "never", "unconfirmed", "unplaced", "mounted", "collect_off", "warranty_ended", "support_ended"] as const).find((k) => get(k) === "1") ??
-    (within > 0 ? ("warranty_within" as const) : "");
+    (within > 0 ? ("warranty_within" as const) : month ? ("warranty_month" as const) : "");
   const flags = {
     drift: show === "drift",
     failing: show === "failing",
@@ -137,6 +139,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     mounted: flags.mounted || undefined,
     collect_off: flags.collect_off || undefined,
     warranty_within: show === "warranty_within" ? within : undefined,
+    warranty_month: show === "warranty_month" ? month : undefined,
     warranty_ended: show === "warranty_ended" || undefined,
     support_ended: show === "support_ended" || undefined,
     sort,
@@ -156,7 +159,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   // collection was stood outside the list.
   const modelAt = clustered ? "hidden min-[1640px]:table-cell" : "hidden min-[1400px]:table-cell";
   // The days of the warranty and of the model's support are columns while the list is about them.
-  const life = show === "warranty_within" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
+  const life = show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) });
   const days = warranties.data?.days ?? 90;
   const wattsAt = clustered ? "hidden min-[1400px]:table-cell" : "hidden xl:table-cell";
@@ -332,14 +335,18 @@ export function Devices({ me }: { me: S["Me"] }) {
     {
       key: "show",
       label: t("devices.filter.show"),
-      width: "xl:flex-[1_1_140px]",
+      // Enough for the warranty's choices, the longest, at 1280 px: "Warranty ends in February
+      // 2027" was cut to "Warranty ends in Fe…", which left out the month the list is of.
+      width: "xl:flex-[1_1_220px]",
       combo: (id) => (
         <Combo
           id={id}
           value={show}
           onChange={(v) => {
-            const next: Record<string, string | number | null> = { drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, mounted: null, collect_off: null, warranty_within: null, warranty_ended: null, support_ended: null };
+            const next: Record<string, string | number | null> = { drift: null, failing: null, never: null, unconfirmed: null, unplaced: null, mounted: null, collect_off: null, warranty_within: null, warranty_month: null, warranty_ended: null, support_ended: null };
             if (v === "warranty_within") next.warranty_within = days;
+            // Chosen again, the month stays the month: "1" is none.
+            else if (v === "warranty_month") next.warranty_month = month;
             else if (v) next[v] = "1";
             update(next);
           }}
@@ -348,6 +355,8 @@ export function Devices({ me }: { me: S["Me"] }) {
             ...(["failing", "drift", "unconfirmed", "never", "collect_off", "unplaced", "mounted"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
             // The days of the devices' lives, apart from the troubles of collection.
             { value: "warranty_within" as typeof show, label: t("devices.only_warranty_within", { n: show === "warranty_within" ? within : days }), rule: true },
+            // A month comes only with a link, from a column of the chart.
+            ...(show === "warranty_month" ? [{ value: "warranty_month" as typeof show, label: t("devices.only_warranty_month", { month: monthYear(month, locale) }) }] : []),
             ...(["warranty_ended", "support_ended"] as const).map((k) => ({ value: k as typeof show, label: t(`devices.only_${k}`) })),
           ]}
         />
@@ -468,7 +477,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       )}
 
       {/* While the list is about warranties: when they end, month by month. */}
-      {(show === "warranty_within" || show === "warranty_ended" || /^-?warranty$/.test(sort)) && warranties.data && <WarrantyMonths data={warranties.data} />}
+      {(show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || /^-?warranty$/.test(sort)) && warranties.data && <WarrantyMonths data={warranties.data} />}
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
       ) : (
