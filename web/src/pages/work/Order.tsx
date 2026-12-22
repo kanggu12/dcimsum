@@ -2,7 +2,7 @@
 // in the records since it was planned, and beside them the racks as the plan will leave them. The
 // steps are planned and marked done here; at the rack the step-through does the same on a phone.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowRight, ArrowUp, Ban, Check, ExternalLink, Footprints, Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, ExternalLink, Footprints, Pencil, Plus, Tag, Trash2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
@@ -13,7 +13,7 @@ import { MoreMenu, type Action } from "../../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { shortTime, spanOf } from "../../lib/quiet";
-import { changeText, extraOf, over, placeOf, racksOf, subjectOf, whenOf, type Order, type Step } from "../../lib/work";
+import { changeText, extraOf, labelsPath, over, placeOf, racksOf, subjectOf, whenOf, type Order, type Step } from "../../lib/work";
 import { useDoStep } from "./DoStep";
 import { Progress, StateWord } from "./List";
 import { OrderForm } from "./OrderForm";
@@ -60,6 +60,8 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   const left = steps.some((s) => !s.done_at);
   // The racks the steps still to do change, drawn beside them; with none the steps take the width.
   const drawn = racksOf(steps).length > 0;
+  // What the done steps put in and connected, to be labelled next.
+  const labels = labelsPath(steps);
   return (
     <>
       <PageHead
@@ -83,6 +85,11 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
               <button className="btn" onClick={() => setEditing(true)}>
                 <Pencil size={14} /> {t("action.edit")}
               </button>
+            )}
+            {labels && (
+              <Link to={labels} className="btn">
+                <Tag size={14} /> {t("labels.make_many")}
+              </Link>
             )}
             {operator && open && left && (
               <Link to={`/work/${w.id}/steps`} className="btn btn-primary">
@@ -176,11 +183,19 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
   const problem = useProblemText();
   const steps = w.steps ?? [];
   const operator = may && !over(w);
-  const doing = useDoStep(w);
   const [dropping, setDropping] = useState<Step | null>(null);
   // The pane's heading has the keyboard after a step is deleted: the button that had it went with
   // the step, and the keyboard was left on nothing.
   const heading = useRef<HTMLHeadingElement>(null);
+  // So did that of a step marked done: the keyboard goes on to the next one still to do, or to the
+  // heading when there is none.
+  const doing = useDoStep(w, undefined, undefined, (s) =>
+    window.setTimeout(() => {
+      if (document.activeElement !== document.body) return;
+      const marks = [...document.querySelectorAll<HTMLButtonElement>("button[data-mark]:not(:disabled)")];
+      (marks.find((b) => Number(b.dataset.mark) >= s.seq) ?? marks[0] ?? heading.current)?.focus({ preventScroll: true });
+    }, 0),
+  );
   const refresh = () => Promise.all(["work-order", "work-orders", "calendar"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
   // Moving a step names every step in its new order, at the version of the work order. Until the
   // order is read again the steps' menus wait: a second move sent the version before the first.
@@ -195,6 +210,13 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
     ids.splice(i + by, 0, moved!);
     order.mutate(ids);
   };
+  // The steps for the cables that a device to be moved has where it is.
+  const around = useMutation({
+    mutationFn: (s: Step) => call(api.POST("/work-orders/{id}/steps/{step}/cables", { params: { path: { id: w.id, step: s.id } } })),
+    onSuccess: (o) => toast(t("work.step.added_many", { n: (o.steps?.length ?? 0) - steps.length })),
+    onError: (e) => toast(problem(e), "bad"),
+    onSettled: refresh,
+  });
   const noRack = t("device.no_rack");
   return (
     <section className="panel">
@@ -223,6 +245,7 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
               actions.push({ label: t("action.edit"), icon: Pencil, run: () => onEdit(s) });
               if (i > 0) actions.push({ label: t("work.step.up", { n: s.seq }), icon: ArrowUp, run: () => shift(i, -1) });
               if (i < steps.length - 1) actions.push({ label: t("work.step.down", { n: s.seq }), icon: ArrowDown, run: () => shift(i, 1) });
+              if (looseOf(s).length > 0) actions.push({ label: t("work.step.with_cables"), icon: Cable, run: () => around.mutate(s) });
               actions.push({ label: t("action.delete"), icon: Trash2, run: () => setDropping(s), danger: true, rule: true });
             }
             // A done step is taken back while the server can, also once the work order is done;
@@ -246,11 +269,11 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
                     {/* At least 10 px between the two buttons' edges, as between any two lines side by side. */}
                     <span className="flex items-center justify-end gap-2.5">
                       {mark && (
-                        <button className="btn btn-sm" disabled={doing.busy !== null} onClick={() => doing.run(s)} aria-label={t("work.step.mark_what", { n: s.seq })}>
+                        <button className="btn btn-sm" data-mark={s.seq} disabled={doing.busy !== null || s.waits_for.length > 0} onClick={() => doing.run(s)} aria-label={t("work.step.mark_what", { n: s.seq })}>
                           <Check size={14} /> {t("work.step.mark")}
                         </button>
                       )}
-                      {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare className="btn-sm btn-icon" disabled={order.isPending || doing.busy !== null} />}
+                      {actions.length > 0 && <MoreMenu label={t("work.step.more", { n: s.seq })} actions={actions} bare className="btn-sm btn-icon" disabled={order.isPending || around.isPending || doing.busy !== null} />}
                     </span>
                   </td>
                 )}
@@ -280,6 +303,9 @@ function Steps({ order: w, operator: may, onEdit, onAdd }: { order: Order; opera
     </section>
   );
 }
+
+// looseOf are the cables a device to be moved has where it is that no step takes out before it.
+const looseOf = (s: Step) => s.plugged.filter((p) => !p.step_id);
 
 // StepBody is what a step does, in a line or two: the device or cable, where it stands and goes,
 // the words that go with it, what changed since it was planned, and who did it.
@@ -317,6 +343,22 @@ export function StepBody({ step: s, noRack, large }: { step: Step; noRack: strin
         </div>
       )}
       {s.kind !== "note" && s.text && <p className="mt-1 whitespace-pre-wrap text-ink-2">{s.text}</p>}
+      {/* What is plugged in where the device is, unless steps take it out: it stays there when the
+          device goes. */}
+      {looseOf(s).length > 0 && (
+        <p className="mt-1 text-ink-2 [overflow-wrap:anywhere]">
+          {t("work.step.plugged", { n: looseOf(s).length })}
+          {": "}
+          {looseOf(s)
+            .map((p) => p.to || `${p.port} ${t("cables.open_end")}`)
+            .join(", ")}
+        </p>
+      )}
+      {s.waits_for.map((x) => (
+        <p key={x.id} className="mt-1 text-ink-2">
+          {t("work.step.waits", { n: x.seq, name: x.name })}
+        </p>
+      ))}
       {!s.done_at && s.changes.length > 0 && (
         <div className="mt-1.5">
           {/* Its words wrap in a narrow cell rather than push the table past its pane. */}

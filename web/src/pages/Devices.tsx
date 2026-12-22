@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleQuestionMark, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleQuestionMark, Download, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
@@ -736,6 +736,10 @@ export function Devices({ me }: { me: S["Me"] }) {
                 </>
               )}
               <CompareButton ids={items.filter((d) => selected.has(d.id)).map((d) => d.id)} />
+              {/* The labels of several at once, as each has on its own page. */}
+              <Link to={`/labels?tab=device&device=${[...selected].join(",")}`} className="btn">
+                <Tag size={14} /> {t("labels.make_many")}
+              </Link>
               {operator && (
                 <button className="btn btn-danger" onClick={() => setDeleting(true)}>
                   <Trash2 size={14} /> {t("action.delete")}

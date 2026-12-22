@@ -1,7 +1,7 @@
 // The steps one at a time, for a phone held in one hand at the rack: the step large in the middle,
 // and at the foot, under the thumb, the way back, "Done" and the way on. A step marked done moves
-// on to the next one still to do.
-import { ArrowLeft, Check, ChevronLeft, ChevronRight } from "lucide-react";
+// on to the next one still to do, and one done in error is taken back from where "Done" stood.
+import { ArrowLeft, Check, ChevronLeft, ChevronRight, Tag, Undo2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { ApiError, type S } from "../../api/client";
@@ -10,10 +10,14 @@ import { can } from "../../components/Header";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { useMatch } from "../../lib/match";
-import { over } from "../../lib/work";
+import { labelsPath, over } from "../../lib/work";
 import { useDoStep } from "./DoStep";
 import { Gone, StepBody, useOrder } from "./Order";
 import { Preview } from "./Preview";
+
+// How long the button takes no press after the step under it changed, in ms: longer than the second
+// tap of a double one takes to come.
+const SETTLE = 400;
 
 export function Through({ id, me }: { id: number; me: S["Me"] }) {
   const { t } = useT();
@@ -31,9 +35,26 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
   // that had it is gone then, and the keyboard was left on nothing.
   const finished = useRef<HTMLParagraphElement>(null);
   const [toEnd, setToEnd] = useState(false);
+  // The step in view when an answer comes: the person may have gone to another one meanwhile, and
+  // stays there.
+  const viewing = useRef<number | undefined>(undefined);
+  viewing.current = step?.id;
+  // The next step comes under the thumb that just pressed Done: for a moment the button takes no
+  // press, so that a double tap does not mark both.
+  const [settling, setSettling] = useState(false);
+  useEffect(() => {
+    if (!settling) return;
+    const id = window.setTimeout(() => setSettling(false), SETTLE);
+    return () => window.clearTimeout(id);
+  }, [settling]);
+  // Turned off while it is on its way, the button lost the keyboard: it gets it back.
+  const press = useRef<HTMLButtonElement>(null);
+  const [regain, setRegain] = useState(false);
   const doing = useDoStep(
     q.data ?? ({ id, steps: [] } as unknown as S["WorkOrder"]),
     (done) => {
+      if (viewing.current !== done.id) return;
+      setSettling(true);
       // On to the next step still to do after this one, or the first one before it.
       const rest = steps.filter((s) => !s.done_at && s.id !== done.id);
       const next = rest.find((s) => s.seq > done.seq) ?? rest[0];
@@ -41,8 +62,15 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
       else setToEnd(true);
     },
     // A step taken back is the one in view again, to be done when it is.
-    (back) => setParams({ step: String(back.seq) }, { replace: true }),
+    (back) => (setSettling(true), setParams({ step: String(back.seq) }, { replace: true })),
+    () => setRegain(true),
   );
+  const off = doing.busy !== null || settling;
+  useEffect(() => {
+    if (!regain || off) return;
+    setRegain(false);
+    if (document.activeElement === document.body) press.current?.focus({ preventScroll: true });
+  }, [regain, off]);
   const allDone = steps.length > 0 && steps.every((s) => s.done_at);
   useEffect(() => {
     if (toEnd && allDone && finished.current) {
@@ -71,6 +99,9 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
     );
   const w = q.data;
   const operator = can(me, "operator") && !over(w);
+  // Taken back also once the last step made the work order done, but not when it was called off.
+  const undoable = can(me, "operator") && w.state !== "called_off" && !!step?.done_at && step.undoable;
+  const labels = labelsPath(steps);
   const noRack = t("device.no_rack");
   const placed = step && (step.kind === "move" || step.kind === "install" || step.kind === "remove");
   return (
@@ -108,6 +139,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
           {t("work.through.finished")}
         </p>
       )}
+      {/* What was put in and cabled is labelled next. */}
+      {allDone && labels && (
+        <Link to={labels} className="btn self-start">
+          <Tag size={14} /> {t("labels.make_many")}
+        </Link>
+      )}
       {/* The thumb's bar: fixed at the foot, the main button in the middle taking what the two
           beside it leave; on a phone those two are their arrows alone, square as every such
           button. */}
@@ -117,8 +154,12 @@ export function Through({ id, me }: { id: number; me: S["Me"] }) {
             <ChevronLeft size={14} /> {!phone && t("work.through.prev")}
           </button>
           {operator && step && !step.done_at ? (
-            <button className="btn btn-primary justify-center" disabled={doing.busy !== null} onClick={() => doing.run(step)}>
+            <button ref={press} className="btn btn-primary justify-center" disabled={off || step.waits_for.length > 0} onClick={() => doing.run(step)}>
               <Check size={14} /> {doing.busy !== null ? t("action.saving") : t("work.step.mark")}
+            </button>
+          ) : undoable ? (
+            <button ref={press} className="btn justify-center" disabled={off} onClick={() => void doing.undo(step)}>
+              <Undo2 size={14} /> {doing.busy !== null ? t("action.saving") : t("work.step.undo")}
             </button>
           ) : (
             <span className="flex items-center justify-center gap-2 text-ink-2">{step?.done_at && <><span className="dot dot-ok" />{t("work.state.done")}</>}</span>

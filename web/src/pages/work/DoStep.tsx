@@ -20,9 +20,11 @@ const asks = (s: Step) => s.kind === "remove" || s.kind === "install" || s.kind 
 
 export function useDoStep(
   order: Order,
-  // after is told of a step just marked done, back of one just taken back.
+  // after is told of a step just marked done, back of one just taken back, and settled of either
+  // once the steps have been read again and the next can be pressed.
   after?: (s: Step) => void,
   back?: (s: Step) => void,
+  settled?: (s: Step) => void,
 ): { run: (s: Step) => void; undo: (s: Step) => Promise<void>; busy: number | null; dialogs: ReactNode } {
   const { t } = useT();
   const qc = useQueryClient();
@@ -37,21 +39,25 @@ export function useDoStep(
   // undo takes a done step back, from the version it was read at.
   const undo = async (s: Step) => {
     setBusy(s.id);
+    let did = false;
     try {
       await call(api.POST("/work-orders/{id}/steps/{step}/undo", { params: { path: { id: order.id, step: s.id } }, headers: ifMatch(s.version) }));
       // A note only stops being done; any other step put the records back as well.
       toast(t(s.kind === "note" ? "work.undone" : "work.undone.back", { n: s.seq }));
+      did = true;
       back?.(s);
     } catch (e) {
       toast(problem(e), "bad");
     } finally {
-      setBusy(null);
       await refresh();
+      setBusy(null);
+      if (did) settled?.(s);
     }
   };
 
   const send = async (s: Step, anyway: boolean) => {
     setBusy(s.id);
+    let did = false;
     try {
       const done = await call(
         api.POST("/work-orders/{id}/steps/{step}/done", {
@@ -66,20 +72,26 @@ export function useDoStep(
       const text = left === 0 ? t("work.done.all") : t("work.done.toast", { n: s.seq });
       toast(text, "ok", done.undoable ? { action: { label: t("work.undo"), run: () => void undo(done) } } : undefined);
       setChanged(null);
+      did = true;
       after?.(done);
     } catch (e) {
       if (e instanceof ApiError && e.code === "records_changed" && e.problem.current) {
         setChanged({ step: s, current: e.problem.current as Step });
       } else if (e instanceof ApiError && e.code === "version_conflict") {
+        // Done by somebody else, or only changed: said to be done, a step nobody had done was left.
+        const cur = e.problem.current as Step | undefined;
         setChanged(null);
-        toast(t("work.done.taken"), "warn");
+        toast(t(cur && !cur.done_at ? "work.done.changed" : "work.done.taken"), "warn");
       } else {
         setChanged(null);
         toast(problem(e), "bad");
       }
     } finally {
-      setBusy(null);
+      // The buttons wait for the steps as they are now: let go before, the second tap of a double
+      // one marked the step after, which had come under the same button.
       await refresh();
+      setBusy(null);
+      if (did) settled?.(s);
     }
   };
 

@@ -99,6 +99,16 @@ export function racksOf(steps: Step[]): { id: number; name: string }[] {
   return [...seen].map(([id, name]) => ({ id, name }));
 }
 
+// labelsPath is the page of labels with what the done steps put in and connected chosen: the
+// devices and cables that have none yet. "" when they made nothing.
+export function labelsPath(steps: Step[]): string {
+  const made = (kind: string, id: (s: Step) => number | null | undefined) => steps.filter((s) => s.kind === kind && s.done_at).map(id).filter((x): x is number => !!x);
+  const devices = made("install", (s) => s.device_id);
+  const cables = made("connect", (s) => s.cable_id);
+  if (!devices.length && !cables.length) return "";
+  return `/labels?tab=${devices.length ? "device" : "cable"}${devices.length ? `&device=${devices.join(",")}` : ""}${cables.length ? `&cable=${cables.join(",")}` : ""}`;
+}
+
 // whenOf is when a work order is done, in a line; "" for no time.
 export function whenOf(w: Pick<Order, "from" | "to">, span: (from: string, to: string) => { from: string; to: string }, one: (at: string) => string): string {
   if (!w.from) return "";
