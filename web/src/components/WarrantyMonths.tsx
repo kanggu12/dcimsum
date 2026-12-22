@@ -5,6 +5,7 @@
 import { Link } from "react-router";
 import type { S } from "../api/client";
 import { useT } from "../i18n";
+import { timeWriter } from "../lib/writers";
 
 // The columns' height: the highest column is this tall, and a month of none has none.
 const TALL = 72;
@@ -17,7 +18,7 @@ export const warrantyMonth = (text: string) => (/^\d{4}-(0[1-9]|1[0-2])$/.test(t
 // short, Mar 2027, for a field that has a row to share.
 export function monthYear(month: string, locale: string, short = false) {
   const [y, n] = month.split("-").map(Number);
-  return new Intl.DateTimeFormat(locale, { year: "numeric", month: short ? "short" : "long" }).format(new Date(y!, n! - 1, 1));
+  return timeWriter(locale, { year: "numeric", month: short ? "short" : "long" }).format(new Date(y!, n! - 1, 1));
 }
 
 export function WarrantyMonths({ data }: { data: S["Warranties"] }) {
@@ -25,7 +26,7 @@ export function WarrantyMonths({ data }: { data: S["Warranties"] }) {
   const most = Math.max(1, ...data.months.map((m) => m.devices));
   const month = (m: string) => {
     const [y, n] = m.split("-").map(Number);
-    return new Intl.DateTimeFormat(locale, { month: "short" }).format(new Date(y!, n! - 1, 1));
+    return timeWriter(locale, { month: "short" }).format(new Date(y!, n! - 1, 1));
   };
   // The months the days of the settings reach into, from today: their columns are in the colour of
   // the count of those days beside them, which matched no mark on the columns.

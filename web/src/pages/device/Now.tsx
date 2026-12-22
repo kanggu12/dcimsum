@@ -19,6 +19,7 @@ import { bits, bytes } from "../../lib/format";
 import { inOrder } from "../../lib/text";
 import { systemWay, ways } from "../../lib/ways";
 import { Since, useDevice, useFacts } from "./parts";
+import { numberWriter } from "../../lib/writers";
 
 // useGraph is the readings of some metrics of a device over the last hours.
 export function useGraph(id: number, hours: number, metric: readonly string[], keep = false) {
@@ -165,7 +166,7 @@ export function Now() {
     return typeof v === "number" && v > 0 ? v : undefined;
   };
   const pct = (v: number) => `${Math.round(v)}%`;
-  const num = (v: number, digits = 1) => new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(v);
+  const num = (v: number, digits = 1) => numberWriter(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(v);
   const most = (v: Values) => v.reduce<number | null>((a, x) => (x != null && (a === null || x > a) ? x : a), null);
   // The highest of the last day, beside a number of now.
   const peak = (v: Values, text: (n: number) => string) => {

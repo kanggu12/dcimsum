@@ -2,6 +2,7 @@
 // and the line through the readings, open where there are none.
 import { area, curveMonotoneX, line } from "d3-shape";
 import type { Locale } from "../i18n";
+import { timeWriter } from "./writers";
 
 // A line's readings: null is a time with none.
 export type Values = readonly (number | null)[];
@@ -129,7 +130,7 @@ export function timeTicks(from: number, to: number, most: number, offset: (at: n
 export function zoneOffset(tz: string): (at: number) => number {
   let f: Intl.DateTimeFormat;
   try {
-    f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
+    f = timeWriter("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" });
   } catch {
     return () => 0;
   }
@@ -146,10 +147,10 @@ export function tickText(at: number, span: number, locale: Locale, tz: string): 
   const lang = locale === "ko" ? "ko-KR" : "en-GB";
   const o = { timeZone: tz };
   try {
-    const clock = new Intl.DateTimeFormat("en-GB", { ...o, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+    const clock = timeWriter("en-GB", { ...o, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
     if (clock !== "00:00" && span < 4 * 86_400_000) return clock;
     // "19 Dec" in English: 12/19 and 19/12 are read both ways.
-    return new Intl.DateTimeFormat(lang, { ...o, month: locale === "ko" ? "numeric" : "short", day: "numeric" }).format(at);
+    return timeWriter(lang, { ...o, month: locale === "ko" ? "numeric" : "short", day: "numeric" }).format(at);
   } catch {
     return new Date(at).toISOString().slice(5, 16);
   }

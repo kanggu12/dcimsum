@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, call, type S } from "../api/client";
 import { translate, type Locale, type Vars } from "../i18n";
 import { bytes } from "./format";
+import { numberWriter } from "./writers";
 
 export type CatalogFact = S["CatalogFact"];
 export type CatalogColumn = S["CatalogColumn"];
@@ -96,7 +97,7 @@ export const groupLabel = (t: Translate, group: string) => lookup(t, `factgroup.
 
 // numberText writes a number with the locale's grouping and at most two decimals.
 export function numberText(locale: Locale, n: number, digits = 2): string {
-  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(n);
+  return numberWriter(locale === "ko" ? "ko-KR" : "en-US", { maximumFractionDigits: digits }).format(n);
 }
 
 // kwText writes watts in kilowatts, the same on every page: with one digit, and under one kilowatt
@@ -106,7 +107,7 @@ export const kwText = (locale: Locale, watts: number): string => numberText(loca
 // kwTenths writes watts in kilowatts always with one digit after the point, for loads that stand
 // in a column: "3" beside "2.9" and "15.9" did not end in one line.
 export const kwTenths = (locale: Locale, watts: number): string =>
-  new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(watts / 1000);
+  numberWriter(locale === "ko" ? "ko-KR" : "en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(watts / 1000);
 
 // duration writes seconds as the two largest units: "12 d 4 h", "3 min 20 s". Below a second it
 // is milliseconds, for a clock's offset.

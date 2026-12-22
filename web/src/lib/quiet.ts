@@ -2,10 +2,11 @@
 // time zone: the pages show every time in it, so it is the one they are typed in. The browser may
 // be in another.
 import type { S } from "../api/client";
+import { timeWriter } from "./writers";
 
 // wallOf is what a clock in a zone shows at a moment, as "2026-12-24 18:00".
 export function wallOf(at: Date, zone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
+  const parts = timeWriter("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(at);
   const p = (type: string) => parts.find((x) => x.type === type)?.value ?? "";
   return `${p("year")}-${p("month")}-${p("day")} ${p("hour")}:${p("minute")}`;
 }

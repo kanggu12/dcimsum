@@ -9,6 +9,7 @@ import { between, cells, extent, smooth, type Values } from "../lib/chart";
 import { heatOf, heatStops, shadeOf, type Hue, type Warmth } from "../lib/hues";
 import { slats } from "../lib/wall";
 import { useWidth } from "./Chart";
+import { numberWriter } from "../lib/writers";
 
 // Figure is a number that turns over to the next one when it changes, with its unit small. The
 // turning digits are a drawing to a screen reader, and to a search in the page: the number is
@@ -18,7 +19,7 @@ export function Figure({ value, unit, digits = 0, className = "text-[26px]" }: {
   const tag = locale === "ko" ? "ko-KR" : "en-US";
   return (
     <span className={`readout relative inline-flex items-baseline leading-8 whitespace-nowrap ${className}`}>
-      <span className="sr-only">{new Intl.NumberFormat(tag, { maximumFractionDigits: digits }).format(value)}</span>
+      <span className="sr-only">{numberWriter(tag, { maximumFractionDigits: digits }).format(value)}</span>
       <NumberFlow aria-hidden="true" value={value} locales={tag} format={{ maximumFractionDigits: digits }} />
       {unit && <span className="ml-1 font-sans text-[14px] font-medium tracking-normal text-ink-2">{unit}</span>}
     </span>

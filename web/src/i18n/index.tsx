@@ -4,6 +4,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 import { areas } from "./areas";
 import { recall } from "../lib/keep";
+import { agoWriter, numberWriter, timeWriter } from "../lib/writers";
 
 export type Locale = "en" | "ko";
 type Dict = Record<string, string>;
@@ -33,7 +34,7 @@ export function translate(locale: Locale, key: string, vars?: Vars): string {
 }
 
 export function formatNumber(locale: Locale, n: number) {
-  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US").format(n);
+  return numberWriter(locale === "ko" ? "ko-KR" : "en-US").format(n);
 }
 
 // The locale to start with when the user has not chosen one: the browser's.
@@ -67,7 +68,7 @@ export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "sho
         { month: ctx.locale === "ko" ? "2-digit" : "short", day: ctx.locale === "ko" ? "2-digit" : "numeric", hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ctx.tz }
       : { year: "numeric", month: ctx.locale === "ko" ? "2-digit" : "short", day: ctx.locale === "ko" ? "2-digit" : "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: ctx.tz };
   try {
-    return new Intl.DateTimeFormat(ctx.locale === "ko" ? "ko-KR" : "en-GB", opts).format(d);
+    return timeWriter(ctx.locale === "ko" ? "ko-KR" : "en-GB", opts).format(d);
   } catch {
     return d.toISOString();
   }
@@ -77,7 +78,7 @@ export function formatTime(ctx: Ctx, iso: string | null | undefined, style: "sho
 export function ago(ctx: Ctx, iso: string | null | undefined): string {
   if (!iso) return "";
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-  const rtf = new Intl.RelativeTimeFormat(ctx.locale, { numeric: "auto", style: "short" });
+  const rtf = agoWriter(ctx.locale);
   if (Math.abs(s) < 60) return rtf.format(-s, "second");
   if (Math.abs(s) < 3600) return rtf.format(-Math.round(s / 60), "minute");
   if (Math.abs(s) < 86400) return rtf.format(-Math.round(s / 3600), "hour");
