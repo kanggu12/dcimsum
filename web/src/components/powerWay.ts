@@ -16,20 +16,27 @@ export const outletOrders = new Set<Action>(["on", "force_off", "force_restart"]
 // devices, undefined until they are read; failed is that reading them failed. picked is the way the
 // person chose, null while they have not: the way is then worked out each time from what has been
 // read, as the outlets often come after the first drawing of the dialog.
-export function orderWay<D extends Device>(devices: D[], action: Action, outlets: Pick<S["PowerOutlet"], "device_id">[] | undefined, picked: Via | null, failed = false) {
+//
+// An order through outlets switches all of a device's or none: a device with one outlet that cannot
+// be switched is left out of it, and blocked says that this leaves none of those with outlets.
+export function orderWay<D extends Device>(devices: D[], action: Action, outlets: Pick<S["PowerOutlet"], "device_id" | "switchable">[] | undefined, picked: Via | null, failed = false) {
   const corded = new Set((outlets ?? []).map((o) => o.device_id));
+  const stuck = new Set((outlets ?? []).filter((o) => !o.switchable).map((o) => o.device_id));
   const canOutlets = outletOrders.has(action) && corded.size > 0;
   const bmcs = devices.some((d) => hasWay(d, "bmc"));
   // Through the BMC where a device has one, through the outlets where none does.
   const auto: Via = bmcs || !canOutlets ? "bmc" : "outlets";
   // A choice of outlets that no longer have a device in them (the records changed) is not kept.
   const via = picked === "outlets" && !canOutlets ? auto : (picked ?? auto);
-  const chosen = via === "outlets" ? devices.filter((d) => corded.has(d.id)) : devices.filter((d) => hasWay(d, "bmc"));
+  const chosen = via === "outlets" ? devices.filter((d) => corded.has(d.id) && !stuck.has(d.id)) : devices.filter((d) => hasWay(d, "bmc"));
   return {
     via,
     chosen,
     canOutlets,
     corded,
+    // Those with outlets that this order leaves out, as one of theirs cannot be switched.
+    stuck: via === "outlets" ? devices.filter((d) => stuck.has(d.id)) : [],
+    blocked: via === "outlets" && chosen.length === 0,
     // The person chooses where both ways can carry the order out.
     choice: canOutlets && bmcs,
     // The outlets are still being read, and may yet be the way.
@@ -37,6 +44,19 @@ export function orderWay<D extends Device>(devices: D[], action: Action, outlets
     // There is something to ask about only once the order reaches a device: never for none.
     ask: chosen.length > 0,
   };
+}
+
+type Waiting = Pick<S["PowerAction"], "state" | "drain" | "drain_wait"> & { sent_at?: string | null };
+
+// minutesLeft is how long an order still waits at most for the nodes of its device to empty, in whole
+// minutes, or null when it does not wait: from the last node taken out of work, until the wait has an
+// end of its own among the steps.
+export function minutesLeft(order: Waiting | undefined, steps: Pick<S["PowerStep"], "step" | "state" | "at">[] | undefined, now: number): number | null {
+  if (!order?.drain || order.state !== "running" || order.sent_at || !steps || steps.some((s) => s.step === "wait")) return null;
+  const out = steps.filter((s) => s.step === "drain" && (s.state === "done" || s.state === "already"));
+  if (!out.length) return null;
+  const until = new Date(out[out.length - 1]!.at).getTime() + order.drain_wait * 1000;
+  return Math.max(1, Math.ceil((until - now) / 60_000));
 }
 
 type Plugged = Pick<S["PDUOutlet"], "port" | "device_id" | "cords">;

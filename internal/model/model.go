@@ -343,9 +343,10 @@ type PDULoad struct {
 
 	Outlets []PDUOutlet `json:"outlets" nullable:"false" doc:"The outlets with a power cable in them, in order."`
 
-	// Switchable and SwitchWhy say whether an order can switch its outlets (ops.go).
+	// Switchable, SwitchCode and SwitchWhy say whether an order can switch its outlets (ops.go).
 	Switchable bool   `json:"switchable" doc:"dcimsum can switch its outlets: it has SNMP turned on and a credential for switching outlets (snmp_write)."`
-	SwitchWhy  string `json:"switch_why,omitempty" doc:"Why its outlets cannot be switched."`
+	SwitchCode string `json:"switch_why_code,omitempty" enum:"no_snmp,no_udp,no_credential,no_write_credential,unconfirmed,unsupported,not_collecting,other" doc:"Why its outlets cannot be switched, as why_code of an outlet of POST /power/outlets."`
+	SwitchWhy  string `json:"switch_why,omitempty" doc:"The same in an English sentence."`
 }
 
 // PDUOutlet is an outlet with a power cable in it.
@@ -494,9 +495,9 @@ type Glance struct {
 	PowerStale bool `json:"power_stale"`
 	// ReadingStale says the same of SSH: the load, the memory, the disks and the GPUs are what they
 	// were when the device last answered.
-	ReadingStale bool `json:"reading_stale" doc:"The device does not answer over SSH: its load, memory, disks and GPUs are what they were when it last did."`
+	ReadingStale bool `json:"reading_stale" doc:"The device does not answer over SSH, or its BMC has said since that it is off: its load, memory, disks and GPUs are what they were when it last answered."`
 	// SNMPStale says the same of SNMP: the ports, the traffic and the sensors of a switch or a PDU.
-	SNMPStale bool `json:"snmp_stale" doc:"The device does not answer over SNMP: its ports, traffic and sensors are what they were when it last did."`
+	SNMPStale bool `json:"snmp_stale" doc:"The device does not answer over SNMP, or its BMC has said since that it is off: its ports, traffic and sensors are what they were when it last answered."`
 	// TurnedOffAt and TurnedOffBy are set while a device that was turned off from here has not
 	// been seen on since.
 	TurnedOffAt *Millis `json:"turned_off_at" doc:"When the device was turned off from here, while it has not been on since: it is off on purpose."`
@@ -809,7 +810,9 @@ type Job struct {
 	// Held counts the devices of failed that were not tried because their connection waits for
 	// an admin to confirm it. Read from the runs, not stored: a page tells them apart from the
 	// devices that broke, which need another kind of look.
-	Held    int64   `db:"-" json:"held"`
+	Held int64 `db:"-" json:"held"`
+	// Device is the device of an order to one alone (jobdevice.go in the store), by its name now.
+	Device  string  `db:"-" json:"device,omitempty" doc:"For power and put_back with one device: its name. Left out for several, which params names by their ids, and for a device that is gone."`
 	Params  RawJSON `db:"params" json:"params"`
 	Summary RawJSON `db:"summary" json:"summary"`
 }

@@ -98,7 +98,7 @@ func noteOptions(after map[string]any, o model.PowerOptions) {
 // switcher is a collector that switches the outlets of PDUs: the collect package's manager.
 type switcher interface {
 	Switchable(ctx context.Context, list []model.PowerOutlet) error
-	CanSwitch(ctx context.Context, pdu *model.Device) (bool, string)
+	CanSwitch(ctx context.Context, pdu *model.Device) (code, why string)
 }
 
 // registerOps declares the nodes of devices in their clusters, and putting them back into work.
@@ -118,7 +118,7 @@ func (s *Server) registerOps(api huma.API) {
 
 	// The outlets an order through outlets switches, for the power dialog.
 	outlets := op("listPowerOutlets", http.MethodPost, "/power/outlets", viewer, "The PDU outlets that the devices' power cables go to, and whether dcimsum can switch them", "Power")
-	outlets.Description += " Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why says what is missing."
+	outlets.Description += " Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why_code and why say what is missing."
 	huma.Register(api, outlets, func(ctx context.Context, in *NodesInput) (*List[model.PowerOutlet], error) {
 		v, err := s.store.PowerOutlets(ctx, s.store.Read(), uniq(in.Body.DeviceIDs))
 		if err != nil {
@@ -128,7 +128,7 @@ func (s *Server) registerOps(api huma.API) {
 			err = sw.Switchable(ctx, v)
 		} else {
 			for i := range v {
-				v[i].Why = "this server does not collect"
+				v[i].WhyCode, v[i].Why = model.SwitchNotCollecting, "this server does not collect"
 			}
 		}
 		return listOf(s, ctx, v, err)

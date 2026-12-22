@@ -190,21 +190,38 @@ func (m *Manager) reachPDU(ctx context.Context, q store.Querier, pdu *model.Devi
 	return nil, write, read, nil
 }
 
-// CanSwitch says whether an order can switch the outlets of a PDU, and why not, from what is on
-// record: the PDU is not asked.
-func (m *Manager) CanSwitch(ctx context.Context, pdu *model.Device) (bool, string) {
+// CanSwitch says why an order cannot switch the outlets of a PDU, as one of model.Switch* and in a
+// sentence, from what is on record: the PDU is not asked. Both are empty when it can.
+func (m *Manager) CanSwitch(ctx context.Context, pdu *model.Device) (code, why string) {
 	if pdu.Kind != "pdu" {
-		return false, pdu.Name + " is not a PDU"
+		return model.SwitchUnsupported, pdu.Name + " is not a PDU"
 	}
 	if _, _, _, err := m.reachPDU(ctx, m.store.Read(), pdu); err != nil {
-		return false, err.Error()
+		return switchCode(err), err.Error()
 	}
-	return true, ""
+	return "", ""
+}
+
+// switchCode is why a PDU cannot be reached for an order, as one of model.Switch*.
+func switchCode(err error) string {
+	var e *Error
+	if errors.As(err, &e) && e.Missing != "" {
+		return e.Missing
+	}
+	switch ClassOf(err) {
+	case NoUDP:
+		return model.SwitchNoUDP
+	case ReachUnconfirmed:
+		return model.SwitchUnconfirmed
+	case Unsupported:
+		return model.SwitchUnsupported
+	}
+	return model.SwitchOther
 }
 
 // Switchable says of each outlet whether an order can switch it, as CanSwitch does of its PDU.
 func (m *Manager) Switchable(ctx context.Context, list []model.PowerOutlet) error {
-	why := map[int64]string{}
+	why := map[int64][2]string{}
 	for i := range list {
 		o := &list[i]
 		w, ok := why[o.PDUID]
@@ -213,10 +230,10 @@ func (m *Manager) Switchable(ctx context.Context, list []model.PowerOutlet) erro
 			if err != nil {
 				return err
 			}
-			_, w = m.CanSwitch(ctx, pdu)
+			w[0], w[1] = m.CanSwitch(ctx, pdu)
 			why[o.PDUID] = w
 		}
-		o.Switchable, o.Why = w == "", w
+		o.Switchable, o.WhyCode, o.Why = w[0] == "", w[0], w[1]
 	}
 	// An outlet where another device's cable is on record too is refused by an order, and is
 	// said so here first.
@@ -227,7 +244,8 @@ func (m *Manager) Switchable(ctx context.Context, list []model.PowerOutlet) erro
 	for _, x := range shared {
 		for i := range list {
 			if o := &list[i]; o.Switchable && o.DeviceID == x.Cord.DeviceID && o.PDUID == x.Cord.PDUID && o.Outlet == x.Cord.Outlet {
-				o.Switchable, o.Why = false, fmt.Sprintf("%s %s is on record in this outlet too", x.Device, x.Port)
+				o.Switchable, o.WhyCode, o.SharedWith = false, model.SwitchShared, x.Device+" "+x.Port
+				o.Why = o.SharedWith + " is on record in this outlet too"
 			}
 		}
 	}

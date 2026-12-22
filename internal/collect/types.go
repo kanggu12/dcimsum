@@ -63,6 +63,15 @@ type Error struct {
 	Class  string
 	Detail string
 	Err    error
+	// Missing is what a NotConfigured one lacks, as one of model.Switch*, for a page to say it in the
+	// words of its language.
+	Missing string
+}
+
+// lacks says what is missing for an error that is NotConfigured.
+func (e *Error) lacks(what string) *Error {
+	e.Missing = what
+	return e
 }
 
 func (e *Error) Error() string {

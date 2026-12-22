@@ -123,7 +123,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
 | `compare_devices` | viewer | two to eight devices beside each other, with what is not alike |
 | `get_metrics` | viewer | readings over time of a device, a rack, a room or everything |
-| `add_devices` | operator | adds devices |
+| `add_devices` | operator | adds devices, a patch panel with its paired ports |
 | `update_devices` | operator | changes their record |
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |
 | `delete_devices` | operator | deletes them |
@@ -141,9 +141,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `add_racks` | operator | adds racks to a room |
 | `update_racks` | operator | changes racks |
 | **Power chain** | | |
-| `get_power_chain` | viewer | the sources, panels, circuits and PDUs with their load against their rating, and what each rack has left of its budget |
+| `get_power_chain` | viewer | the sources, panels, circuits and PDUs with their load against their rating, left out while nothing was read, and what each rack has left of its budget |
 | `what_if_power_fails` | viewer | what goes dark and what is down to one feed when a source, panel, circuit or PDU fails, and the load that moves |
-| `get_power_feeds` | viewer | where each power cable of a device leads: PDU and outlet, circuit, panel and source |
+| `get_power_feeds` | viewer | where each power cable of a device leads: PDU and outlet, circuit, panel and source, and which of its power supplies are out |
 | `get_plant` | viewer | the UPSes and cooling units with what each says: on battery, charge and minutes left; supply and return air, fans, a leak and alarms |
 | **Photos** | | |
 | `list_photos` | viewer | the photos of racks and devices, the last one added first |

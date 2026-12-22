@@ -170,6 +170,16 @@ func TestReadingsThatWentAway(t *testing.T) {
 	if d := get(t, s, id); d.Observed.GPUBusy != nil || d.Observed.CPUBusy == nil || *d.Observed.CPUBusy != 5 {
 		t.Fatalf("after the GPUs were gone: %+v", d.Observed)
 	}
+	// Off by its BMC, its readings are of before that, though SSH has not failed yet; on again and
+	// read, they are of now.
+	run("redfish", "status", "ok", "", map[string]any{"bmc.power_state": "off", "bmc.power_watts": 12.0})
+	if d := get(t, s, id); !d.Observed.ReadingStale || d.Observed.PowerStale {
+		t.Fatalf("the readings of a device that is off pass for now: %+v", d.Observed)
+	}
+	run("redfish", "status", "ok", "", map[string]any{"bmc.power_state": "on", "bmc.power_watts": 300.0})
+	if d := get(t, s, id); d.Observed.ReadingStale {
+		t.Fatalf("on again: %+v", d.Observed)
+	}
 	// Off or out of reach, its readings are of another time.
 	run("ssh", "status", "failed", "timeout", nil)
 	if d := get(t, s, id); !d.Observed.ReadingStale {

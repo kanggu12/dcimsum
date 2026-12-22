@@ -240,7 +240,7 @@ func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.D
 	t := SNMPTarget{DeviceID: d.ID, Name: d.Name, Kind: d.Kind}
 	address := snmpAddress(d)
 	if !d.SNMPEnabled || address == "" {
-		return t, 0, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name)
+		return t, 0, Errorf(NotConfigured, "SNMP is not turned on for %s, or it has no address", d.Name).lacks(model.SwitchNoSNMP)
 	}
 	// An address of its own is one this server reaches straight. The host's is behind the jump
 	// hosts on record, and they pass on no UDP.
@@ -249,7 +249,7 @@ func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.D
 	}
 	var ok bool
 	if t.Address, t.Port, ok = store.SNMPEndpoint(address); !ok {
-		return t, 0, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name)
+		return t, 0, Errorf(NotConfigured, "the SNMP address of %s is not an address", d.Name).lacks(model.SwitchNoSNMP)
 	}
 	creds, err := m.store.ResolveCredentials(ctx, q, d.ID)
 	if err != nil {
@@ -257,10 +257,10 @@ func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.D
 	}
 	rc, ok := creds[purpose]
 	if !ok && purpose == PurposeSNMPWrite {
-		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential for switching outlets (snmp_write): give it one, or add a rule that matches it", d.Name)
+		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential for switching outlets (snmp_write): give it one, or add a rule that matches it", d.Name).lacks(model.SwitchNoWriteCredential)
 	}
 	if !ok {
-		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential: give it one, or add a rule that matches it", d.Name)
+		return t, 0, Errorf(NotConfigured, "%s has no SNMP credential: give it one, or add a rule that matches it", d.Name).lacks(model.SwitchNoCredential)
 	}
 	c, a, err := m.open(ctx, q, rc.CredentialID, "snmp_v2c", "snmp_v3")
 	if err != nil {

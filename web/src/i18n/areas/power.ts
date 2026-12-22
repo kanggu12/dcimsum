@@ -5,6 +5,7 @@ export default {
     "power.menu": "Power",
     "power.no_bmc": "No device with a BMC.",
     "power.going": "{what} in progress",
+    "power.waits": "{what}: waiting for its nodes to empty, {n} min left at most",
     "power.turned_off": "Powered off",
     "detail.power.turned_off": "Powered off by {who} {at}",
 
@@ -140,6 +141,7 @@ export default {
     "power.menu": "전원",
     "power.no_bmc": "BMC가 있는 장비가 없습니다.",
     "power.going": "{what} 진행 중",
+    "power.waits": "{what}: 노드가 비기를 기다리는 중, 최대 {n}분 남음",
     "power.turned_off": "전원을 껐습니다",
     "detail.power.turned_off": "전원 꺼짐, {at} {who} 사용자가 실행",
 

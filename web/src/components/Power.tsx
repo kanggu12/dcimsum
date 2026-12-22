@@ -3,15 +3,15 @@
 // happen to which of them first.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Power, PowerOff, RotateCcw, RotateCw, Unplug, type LucideIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router";
 import { api, call, type S } from "../api/client";
 import { ago, useT } from "../i18n";
 import { Confirm, Dialog, useToast } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
-import { againKey, DrainChoice, InClusters, LookupLine, drainBody, lookupOf, minutesOk, useNodesLookup, type Drain, type Lookup, type Named } from "./PowerNodes";
+import { againKey, DrainChoice, InClusters, LookupLine, drainBody, lookupOf, minutesOk, useNodesLookup, useSteps, type Drain, type Lookup, type Named } from "./PowerNodes";
 import { OutletList, useOutletsLookup, ViaChoice } from "./PowerOutlets";
-import { orderWay, outletOrders, type Via } from "./powerWay";
+import { minutesLeft, orderWay, outletOrders, type Via } from "./powerWay";
 import { hasBMC, useOrderWords } from "./PowerWords";
 import { useWatchJob } from "./Watch";
 
@@ -50,6 +50,36 @@ export function useOpenOrder(id: number, enabled = true) {
     enabled,
   });
   return q.data?.items[0];
+}
+
+// OrderWaits says that an order to a device waits for its nodes to empty, for how long at most still,
+// and leads to its job, where it can be stopped: an hour of "Shut down in progress" said nothing of why.
+export function OrderWaits({ id }: { id: number }) {
+  const { t } = useT();
+  const open = useOpenOrder(id);
+  const steps = useSteps({ power_action_id: open?.id }, !!open?.drain);
+  const left = minutesLeft(open, steps, Date.now());
+  // Drawn again as the minutes go by, while it waits.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (left === null) return;
+    const every = setInterval(() => tick((n) => n + 1), 15_000);
+    return () => clearInterval(every);
+  }, [left === null]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!open || left === null) return null;
+  const said = t("power.waits", { what: t(`power.order.${open.action}`), n: left });
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="dot dot-info dot-wait" />
+      {open.job_id ? (
+        <Link to={`/jobs/${open.job_id}`} className="underline decoration-line-2 underline-offset-2 hover:text-ink hover:decoration-[var(--ink)]">
+          {said}
+        </Link>
+      ) : (
+        said
+      )}
+    </span>
+  );
 }
 
 // useApart is the seconds between two machines that start, when several will. The menu asks for it
@@ -196,10 +226,11 @@ export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onD
   const outlets = read.items?.filter((o) => devices.some((d) => d.id === o.device_id));
   const [picked, setPicked] = useState<Via | null>(start ?? null);
   const way = orderWay(devices, action, outlets, picked, !!read.error);
-  const { via, chosen } = way;
+  const { via, chosen, stuck } = way;
   const n = chosen.length;
   const one = n === 1 ? chosen[0]! : undefined;
-  const left = skipped + devices.length - n;
+  const left = skipped + devices.length - n - stuck.length;
+  const theirs = (list: Named[]) => (outlets ?? []).filter((o) => list.some((d) => d.id === o.device_id));
   // The nodes of the devices the order reaches: those of a device left out go on as they are.
   const mine = nodes.items?.filter((x) => chosen.some((d) => d.id === x.device_id));
   const body = drainBody(mine, drain, stops, starts);
@@ -219,13 +250,22 @@ export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onD
           </button>
         }
       >
-        {way.reading || read.error ? <LookupLine of={read} reading={t("power.lookup.outlets")} failed={t("power.lookup.outlets.bad")} /> : <p>{t("power.no_way")}</p>}
+        {way.blocked && !way.reading ? (
+          // What is missing for each outlet, and the way to put it right, in place of a name to type
+          // for an order that could only fail.
+          <div className="flex flex-col gap-3">
+            {way.choice && <ViaChoice value={via} onChange={setPicked} />}
+            <p className="text-ink">{t(devices.length === 1 ? "outlets.none" : "outlets.none_n")}</p>
+            <OutletList devices={devices} outlets={theirs(stuck)} onLeave={onClose} />
+          </div>
+        ) : way.reading || read.error ? <LookupLine of={read} reading={t("power.lookup.outlets")} failed={t("power.lookup.outlets.bad")} /> : <p>{t("power.no_way")}</p>}
       </Dialog>
     );
   const notes: ReactNode[] = [
     t(via === "outlets" ? `outlets.does_n.${action}` : `power.does.${action}`),
     n > 1 && starts && apart > 0 && via === "bmc" ? t("power.apart", { n: apart }) : "",
     left > 0 ? t(via === "outlets" ? "outlets.skipped" : "power.skipped", { n: left }) : "",
+    stuck.length > 0 ? t("outlets.stuck", { n: stuck.length }) : "",
   ].filter(Boolean);
   return (
     <Confirm
@@ -255,10 +295,11 @@ export function PowerConfirm({ devices, among, skipped = 0, action, onClose, onD
           {stops && <SignedIn devices={chosen} told={told} />}
           <NodesRead nodes={nodes} />
           {stops && <InClusters devices={chosen} nodes={mine} />}
-          {via === "outlets" && <OutletList devices={chosen} outlets={(outlets ?? []).filter((o) => chosen.some((d) => d.id === o.device_id))} />}
+          {via === "outlets" && <OutletList devices={chosen} outlets={theirs(chosen)} />}
           {notes.map((x, i) => (
             <p key={i}>{x}</p>
           ))}
+          {stuck.length > 0 && <OutletList devices={devices} outlets={theirs(stuck).filter((o) => !o.switchable)} label={t("outlets.stuck.list")} onLeave={onClose} />}
           <DrainChoice nodes={mine} value={drain} onChange={setDrain} ends={stops} starts={starts} />
         </div>
       }

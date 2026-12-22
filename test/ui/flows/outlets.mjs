@@ -164,6 +164,25 @@ export default async function (t) {
     await page.keyboard.press("Escape");
   });
 
+  await t.step("outlets that cannot be switched", async () => {
+    // A PDU that SNMP is off for, and a machine with no BMC in it.
+    const pdu = await api.post("/devices", { name: "pdu-plain", kind: "pdu", pdu_outlets: 8 });
+    const dev = await api.post("/devices", { name: "box-1", kind: "server" });
+    await api.post("/cables", { kind: "power", a: { device_id: dev.id, port: "PSU1" }, b: { device_id: pdu.id, port: "4" } });
+    const { page } = await t.open("admin", `/devices/${dev.id}`);
+    await menu(page).click();
+    await page.getByRole("menuitem", { name: "Force power off", exact: true }).click();
+    const ask = page.getByRole("alertdialog");
+    await ask.getByText("Its power cables go to outlets that cannot be controlled.").waitFor();
+    const said = (await ask.innerText()).replace(/\s+/g, " ");
+    await t.check("cannot: the window says why, and asks for no name and no order", /pdu-plain has SNMP off or no SNMP address\./.test(said) && (await ask.getByRole("textbox").count()) === 0 && (await ask.getByRole("button", { name: "Force power off" }).count()) === 0, said);
+    await ask.getByRole("link", { name: "Edit PDU" }).click();
+    const form = page.getByRole("dialog");
+    await t.check("cannot: the way to put it right opens the PDU's form", await waitFor(async () => (await form.getByLabel("Name", { exact: true }).inputValue()) === "pdu-plain", 10000), page.url());
+    await t.check("cannot: once, as the address no longer asks for it", !page.url().includes("edit"), page.url());
+    await page.keyboard.press("Escape");
+  });
+
   await t.step("several without a BMC", async () => {
     // Two switches with no BMC and a patch panel, which neither a BMC nor an outlet can switch.
     await api.post("/devices", { name: "leaf-pp", kind: "patch_panel" });

@@ -38,6 +38,7 @@ type outletRow struct {
 	DevicePort string `json:"device_port"`
 	State      string `json:"state,omitempty"`
 	Switchable bool   `json:"switchable"`
+	WhyCode    string `json:"why_code,omitempty"`
 	Why        string `json:"why,omitempty"`
 }
 
@@ -49,6 +50,7 @@ func (c *call) powerOutlets(ctx context.Context, device int64) ([]outletRow, err
 		DevicePort string `json:"device_port"`
 		State      string `json:"state"`
 		Switchable bool   `json:"switchable"`
+		WhyCode    string `json:"why_code"`
 		Why        string `json:"why"`
 	}]
 	if err := c.post(ctx, "/power/outlets", map[string]any{"device_ids": []int64{device}}, &got); err != nil {
@@ -56,7 +58,7 @@ func (c *call) powerOutlets(ctx context.Context, device int64) ([]outletRow, err
 	}
 	out := make([]outletRow, len(got.Items))
 	for i, o := range got.Items {
-		out[i] = outletRow{o.PDUName, o.Outlet, o.DevicePort, o.State, o.Switchable, o.Why}
+		out[i] = outletRow{o.PDUName, o.Outlet, o.DevicePort, o.State, o.Switchable, o.WhyCode, o.Why}
 	}
 	return out, nil
 }

@@ -93,5 +93,20 @@ type PowerOutlet struct {
 	Outlet     string `json:"outlet" doc:"The outlet, as the PDU's port is named."`
 	State      string `json:"state,omitempty" enum:"on,off" doc:"Whether the PDU had the outlet on when it was last read; left out when it does not say, or no longer answers."`
 	Switchable bool   `json:"switchable" doc:"dcimsum can switch it: the PDU has SNMP turned on and a credential for switching outlets (snmp_write)."`
-	Why        string `json:"why,omitempty" doc:"Why it cannot be switched."`
+	WhyCode    string `json:"why_code,omitempty" enum:"no_snmp,no_udp,no_credential,no_write_credential,unconfirmed,shared,unsupported,not_collecting,other" doc:"Why it cannot be switched: no_snmp, the PDU has SNMP turned off or no address for it; no_udp, it is reached through jump hosts, which pass on no SNMP; no_credential and no_write_credential, it has no credential to read or to switch with; unconfirmed, an admin has yet to confirm its connection; shared, another device's cable is on record in the outlet too; unsupported, it switches no outlets; not_collecting, this server does not collect."`
+	Why        string `json:"why,omitempty" doc:"The same in an English sentence, with the names in it."`
+	SharedWith string `json:"shared_with,omitempty" doc:"For shared: the other device and its port."`
 }
+
+// Why an order cannot switch an outlet.
+const (
+	SwitchNoSNMP            = "no_snmp"
+	SwitchNoUDP             = "no_udp"
+	SwitchNoCredential      = "no_credential"
+	SwitchNoWriteCredential = "no_write_credential"
+	SwitchUnconfirmed       = "unconfirmed"
+	SwitchShared            = "shared"
+	SwitchUnsupported       = "unsupported"
+	SwitchNotCollecting     = "not_collecting"
+	SwitchOther             = "other"
+)

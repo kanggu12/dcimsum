@@ -2,12 +2,14 @@
 // go to. The power dialog offers them for on, force off and force restart, and lists which outlets
 // it will switch; a device without a BMC is switched this way alone. A PDU's own page switches one
 // outlet.
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { ErrorNote } from "./Bits";
 import { Segmented } from "./Fields";
+import { can } from "./Header";
 import { Confirm, Dialog } from "./Layer";
 import { MoreMenu } from "./MoreMenu";
 import { ends, NodesRead, PowerConfirm, SignedIn, useGive, useSignedIn } from "./Power";
@@ -54,8 +56,9 @@ export function ViaChoice({ value, onChange }: { value: Via; onChange: (v: Via) 
 }
 
 // OutletList names the outlets an order switches, each with its state as its PDU said it last, and
-// says of those it cannot switch why. label stands over them in place of "PDU outlets".
-export function OutletList({ devices, outlets, label }: { devices: Named[]; outlets: Outlet[]; label?: string }) {
+// says of those it cannot switch why, with the way to put it right. label stands over them in place
+// of "PDU outlets", and onLeave closes the window that a link in it leaves.
+export function OutletList({ devices, outlets, label, onLeave }: { devices: Named[]; outlets: Outlet[]; label?: string; onLeave?: () => void }) {
   const { t } = useT();
   if (outlets.length === 0) return null;
   const several = devices.length > 1;
@@ -75,13 +78,44 @@ export function OutletList({ devices, outlets, label }: { devices: Named[]; outl
                 {t("outlets.at", { pdu: o.pdu_name, outlet: o.outlet })}
               </span>
               {o.state && <span className="text-ink-2">, {t(`outlets.state.${o.state}`)}</span>}
-              {!o.switchable && <span className="block text-ink-2">{t("outlets.cannot", { why: o.why ?? "" })}</span>}
+              {!o.switchable && <Cannot outlet={o} onLeave={onLeave} />}
             </span>
           </li>
         ))}
       </ul>
       {outlets.length > NAMED && <p className="text-ink-3">{t("outlets.more", { n: outlets.length - NAMED })}</p>}
     </div>
+  );
+}
+
+// Cannot is why an outlet cannot be switched, in the page's language, and where that is put right: a
+// credential on the page of rules, the rest on the PDU's own page.
+function Cannot({ outlet: o, onLeave }: { outlet: Outlet; onLeave?: () => void }) {
+  const { t } = useT();
+  const me = useQueryClient().getQueryData<S["Me"] | null>(["me"]);
+  const code = o.why_code ?? "other";
+  const why = code === "other" ? (o.why ?? "") : t(`outlets.why.${code}`, { pdu: o.pdu_name, other: o.shared_with ?? "" });
+  const purpose = code === "no_credential" ? "snmp" : code === "no_write_credential" ? "snmp_write" : "";
+  // Rules are an admin's to add; what a server or a PDU cannot do at all has nowhere to be changed.
+  const to = purpose
+    ? can(me, "admin") && { to: `/access/rules?new=1&device=${o.pdu_id}&purpose=${purpose}`, label: t("access.add.rules") }
+    : code === "no_snmp" || code === "no_udp"
+      ? { to: `/devices/${o.pdu_id}?edit=1`, label: t("outlets.edit_pdu") }
+      : code === "shared" || code === "unconfirmed" || code === "other"
+        ? { to: `/devices/${o.pdu_id}`, label: t("outlets.open_pdu") }
+        : null;
+  return (
+    <span className="block text-ink-2">
+      {t("outlets.cannot", { why })}
+      {to && (
+        <>
+          {" "}
+          <Link to={to.to} onClick={onLeave} className="whitespace-nowrap text-ink underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+            {to.label}
+          </Link>
+        </>
+      )}
+    </span>
   );
 }
 

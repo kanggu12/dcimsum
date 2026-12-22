@@ -186,7 +186,9 @@ The UPSes and utility feeds, the panels they feed, the circuits of each panel wi
 PDU is plugged into. The Power page shows each part's load against its rating, what each rack has left of its budget,
 and the way of each power cable of a device. It says what goes dark and what loses its second feed when a source, a
 panel, a circuit or a PDU fails. A device whose power cables all go through one part, and a part that would be over its
-rating if the other side failed, are issues.
+rating if the other side failed, are issues. A cable into a dead power supply counts as giving no power. The circuits of
+a panel are added many at a time, on the page or with `dcimsum power-chain add circuit PANEL/A1-01 --count 12`, and a
+large chain opens with its panels folded, each with its load and what is over its rating in it.
 
 <p>
   <img alt="The Power page of the example: UPS-A and UPS-B on mains with 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 96 percent for circuit A1-04, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
@@ -219,7 +221,8 @@ operators too.
 A device without a BMC is switched through the PDU outlets its power cables go to, over SNMP with a write credential of
 its own, and each outlet is read back before the order is done. Every PDU of the device is reached and read before any
 is switched, and what went off on one side when the other refused is switched back on. A PDU's page switches one
-outlet.
+outlet. Where an outlet cannot be switched, the power dialog says what its PDU lacks and leads to where that is put
+right.
 
 ### Consoles
 

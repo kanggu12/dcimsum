@@ -682,6 +682,12 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 		g.ReadingStale = n.SSHSeenAt != nil && (!sshOK || *n.SSHSeenAt < fresh)
 		g.SNMPStale = n.SNMPSeenAt != nil && (!snmpOK || *n.SNMPSeenAt < fresh)
 		g.PowerStale = g.PowerState != "" && (!bmcOK || n.BMCSeenAt == nil || *n.BMCSeenAt < fresh)
+		// Off by its BMC since it was last read: what its system said then is not how it is now, also
+		// before SSH has been tried again.
+		if g.PowerState == "off" && !g.PowerStale {
+			g.ReadingStale = g.ReadingStale || n.SSHSeenAt != nil && *n.SSHSeenAt <= *n.BMCSeenAt
+			g.SNMPStale = g.SNMPStale || n.SNMPSeenAt != nil && *n.SNMPSeenAt <= *n.BMCSeenAt
+		}
 	}
 	if err := closeRows(rows); err != nil {
 		return err

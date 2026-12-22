@@ -91,6 +91,9 @@ func (s *Store) ListJobs(ctx context.Context, q querier, before int64, limit int
 	for i := range jobs {
 		ps[i] = &jobs[i]
 	}
+	if err := fillDevice(ctx, q, ps...); err != nil {
+		return nil, err
+	}
 	return jobs, fillHeld(ctx, q, ps...)
 }
 
@@ -98,6 +101,9 @@ func (s *Store) ListJobs(ctx context.Context, q querier, before int64, limit int
 func (s *Store) GetJob(ctx context.Context, q querier, id int64) (*model.Job, error) {
 	j, err := queryOne[model.Job](ctx, q, selectFrom[model.Job]("jobs")+" WHERE id = ?", id)
 	if err != nil {
+		return nil, err
+	}
+	if err := fillDevice(ctx, q, j); err != nil {
 		return nil, err
 	}
 	return j, fillHeld(ctx, q, j)

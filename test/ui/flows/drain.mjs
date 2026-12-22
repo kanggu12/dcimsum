@@ -52,6 +52,16 @@ export default async function (t) {
     await t.check("drain: the device is turned off once its node is empty", told);
     const a = await last("cn002");
     await t.check("drain: the order keeps what was asked", a.drain === true && a.drain_wait === 120, JSON.stringify(a));
+    // Off, it does nothing now: what was read before that is no state of now.
+    const now = page.locator("main section", { has: page.getByRole("heading", { name: "Current state" }) });
+    const quiet = await waitFor(async () => /It is off\. Earlier values are on the Trends tab\./.test(await now.innerText()), 20000);
+    const says = (await now.innerText()).replace(/\s+/g, " ");
+    await t.check("drain: off, the page shows no load of before as now", quiet && !/Load \d|CPU|Network/.test(says), says);
+    // Its job is called by what was asked, and of which device.
+    await page.goto(`${t.base}/jobs`);
+    await t.check("drain: the list of jobs names the order and its device", await waitFor(() => page.getByRole("link", { name: "Shut down, cn002", exact: true }).first().isVisible()));
+    await page.goto(`${t.base}/jobs/${a.job_id}`);
+    await t.check("drain: and so does the job's page", await waitFor(async () => /Shut down, cn002/.test(await page.locator("main h1").innerText())), await page.locator("main h1").innerText());
     await page.goto(`${t.base}/devices/${id("cn002")}/bmc`);
     const section = nodes(page);
     const steps = await waitFor(async () => /Out of work slurm-cn\/cn002, done[\s\S]*Waited for the nodes to empty slurm-cn\/cn002, done/.test(await section.innerText()), 10000);
@@ -101,6 +111,19 @@ export default async function (t) {
     await t.check("now: switching at once says what becomes of the work", await ask.getByText("Jobs and pods on the nodes end with the device.").isVisible());
     await ask.getByRole("button", { name: "Restart" }).click();
     await t.check("now: the order goes without taking the node out", await waitFor(async () => (await last("gpu02"))?.drain === false, 10000), JSON.stringify(await last("gpu02")));
+  });
+
+  await t.step("while it waits", async () => {
+    // A GPU server always has pods on it, which take half a minute to go.
+    const { page } = await t.open("vera", `/devices/${id("gpu01")}`);
+    await page.locator("main h1").first().waitFor();
+    const { job_id } = await api.post("/power", { device_ids: [id("gpu01")], action: "shutdown", drain: true, drain_wait_min: 5 });
+    const waits = page.getByRole("link", { name: /^Shut down: waiting for its nodes to empty, [45] min left at most$/ });
+    await t.check("waits: the device's page says what it waits for, and how long at most", await waitFor(() => waits.isVisible(), 20000), (await page.locator("main header, main").first().innerText()).replace(/\s+/g, " ").slice(0, 300));
+    const to = await waits.getAttribute("href", { timeout: 3000 }).catch(() => "");
+    await t.check("waits: and leads to the job", to === `/jobs/${job_id}`, to);
+    await t.check("waits: the word goes with the wait", await waitFor(async () => (await waits.count()) === 0, 90000));
+    await waitFor(async () => (await last("gpu01"))?.finished_at, 90000);
   });
 
   await t.step("asked again", async () => {

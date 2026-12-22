@@ -16,16 +16,17 @@ type switchingBMCs struct {
 	opsBMCs
 }
 
-func (s *switchingBMCs) CanSwitch(_ context.Context, pdu *model.Device) (bool, string) {
+func (s *switchingBMCs) CanSwitch(_ context.Context, pdu *model.Device) (string, string) {
 	if strings.HasPrefix(pdu.Name, "pdu-") {
-		return true, ""
+		return "", ""
 	}
-	return false, pdu.Name + " has no SNMP credential for switching outlets (snmp_write)"
+	return model.SwitchNoWriteCredential, pdu.Name + " has no SNMP credential for switching outlets (snmp_write)"
 }
 
 func (s *switchingBMCs) Switchable(ctx context.Context, list []model.PowerOutlet) error {
 	for i := range list {
-		list[i].Switchable, list[i].Why = s.CanSwitch(ctx, &model.Device{DeviceInput: model.DeviceInput{Name: list[i].PDUName}})
+		list[i].WhyCode, list[i].Why = s.CanSwitch(ctx, &model.Device{DeviceInput: model.DeviceInput{Name: list[i].PDUName}})
+		list[i].Switchable = list[i].WhyCode == ""
 	}
 	return nil
 }
@@ -113,7 +114,7 @@ func TestOutletOrdersAPI(t *testing.T) {
 	if load := viewer.do("GET", fmt.Sprintf("/devices/%v/pdu", pdu), nil).want(t, 200).body; load["switchable"] != true {
 		t.Errorf("%v", load)
 	}
-	if load := viewer.do("GET", fmt.Sprintf("/devices/%v/pdu", other), nil).want(t, 200).body; load["switchable"] != false || load["switch_why"] == "" {
+	if load := viewer.do("GET", fmt.Sprintf("/devices/%v/pdu", other), nil).want(t, 200).body; load["switchable"] != false || load["switch_why"] == "" || load["switch_why_code"] != "no_write_credential" {
 		t.Errorf("%v", load)
 	}
 	viewer.do("POST", "/power", map[string]any{"device_ids": []any{pdu}, "action": "on", "via": "outlet", "outlet": "7"}).want(t, 403)

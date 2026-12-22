@@ -59,10 +59,24 @@ function useCancel() {
   });
 }
 
+// useJobTitle is what a job is called: an order by what was asked and of which device, or of how
+// many ("Shut down, cn017"), and any other job by its kind.
+function useJobTitle() {
+  const { t } = useT();
+  const kind = useJobKind();
+  const { what } = useOrderWords();
+  return (j: S["Job"]) => {
+    if (j.kind !== "power" && j.kind !== "put_back") return kind(j.kind);
+    const p = (j.params ?? {}) as unknown as Partial<Parameters<typeof what>[0]>;
+    const asked = j.kind === "power" && p.action ? what(p as Parameters<typeof what>[0]) : kind(j.kind);
+    return `${asked}, ${j.device || t("job.devices", { n: j.total })}`;
+  };
+}
+
 function JobList({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t, locale } = ctx;
-  const kind = useJobKind();
+  const title = useJobTitle();
   const operator = can(me, "operator");
   const [stopping, setStopping] = useState<S["Job"] | null>(null);
   const cancel = useCancel();
@@ -144,7 +158,7 @@ function JobList({ me }: { me: S["Me"] }) {
                     <tr key={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
                       <td>
                         <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
-                          {kind(j.kind)}
+                          {title(j)}
                         </Link>
                         <span className="mono ml-2 text-ink-3">#{j.id}</span>
                       </td>
@@ -208,7 +222,7 @@ function JobList({ me }: { me: S["Me"] }) {
       )}
       {stopping && (
         <Confirm
-          title={t("job.stop.title", { job: `${kind(stopping.kind)} #${stopping.id}` })}
+          title={t("job.stop.title", { job: `${title(stopping)} #${stopping.id}` })}
           body={t(stopBody(stopping.kind))}
           action={t("job.stop")}
           onClose={() => setStopping(null)}
@@ -224,7 +238,7 @@ const RUNS = 50;
 function JobPage({ id, me }: { id: number; me: S["Me"] }) {
   const ctx = useT();
   const { t, locale } = ctx;
-  const kind = useJobKind();
+  const title = useJobTitle();
   const errorText = useErrorText();
   const cancel = useCancel();
   const [stopping, setStopping] = useState(false);
@@ -304,7 +318,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-x-2">
             <JobsCrumb />
-            <span>{kind(j.kind)}</span>
+            <span>{title(j)}</span>
             <span className="mono text-[17px] font-normal text-ink-3">#{j.id}</span>
           </span>
         }
@@ -506,7 +520,7 @@ function JobPage({ id, me }: { id: number; me: S["Me"] }) {
       </div>
       {stopping && (
         <Confirm
-          title={t("job.stop.title", { job: `${kind(j.kind)} #${j.id}` })}
+          title={t("job.stop.title", { job: `${title(j)} #${j.id}` })}
           body={t(stopBody(j.kind))}
           action={t("job.stop")}
           onClose={() => setStopping(false)}

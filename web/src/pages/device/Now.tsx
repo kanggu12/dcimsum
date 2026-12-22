@@ -294,7 +294,9 @@ export function Now() {
   }
   // A way that stopped answering takes its readings out of the cells, and the head says since when.
   // One that never answered had none.
-  const silent = [o.reading_stale && "SSH", o.power_stale && "BMC", o.snmp_stale && "SNMP"].filter(Boolean).join(", ");
+  // A device that its BMC says is off answers over neither SSH nor SNMP, and nothing is wrong with that.
+  const off = o.power_state === "off" && !o.power_stale;
+  const silent = off ? "" : [o.reading_stale && "SSH", o.power_stale && "BMC", o.snmp_stale && "SNMP"].filter(Boolean).join(", ");
   const seen = { ssh: o.ssh_seen_at, bmc: o.bmc_seen_at, snmp: o.snmp_seen_at };
   if (cells.length === 0 && d.issues.length === 0 && d.nodes.length === 0 && !silent) return null;
   return (
@@ -304,6 +306,7 @@ export function Now() {
         <span className="flex flex-wrap gap-x-4 text-ink-3">
           {ways.map((w) => seen[w] && <span key={w}>{t(`now.read.${w}`, { at: ago(ctx, seen[w]) })}</span>)}
           {silent && <span className="text-warn">{t("now.stale", { way: silent })}</span>}
+          {off && (o.reading_stale || o.snmp_stale) && <span>{t("now.stale.off")}</span>}
         </span>
       </div>
       <Issues />

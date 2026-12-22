@@ -384,7 +384,7 @@ func TestOutletSharedOnRecord(t *testing.T) {
 		t.Fatalf("%+v %v", list, err)
 	}
 	for _, o := range list {
-		if shared := o.PDUName == "pdu-c"; o.Switchable == shared || shared && !strings.Contains(o.Why, "st02 PSU1") {
+		if shared := o.PDUName == "pdu-c"; o.Switchable == shared || shared && (!strings.Contains(o.Why, "st02 PSU1") || o.WhyCode != model.SwitchShared || o.SharedWith != "st02 PSU1") {
 			t.Errorf("%+v", o)
 		}
 	}
@@ -474,8 +474,23 @@ func TestOneOutlet(t *testing.T) {
 		t.Errorf("%+v %v", list, err)
 	}
 	e.give(e.pduA, PurposeSNMPWrite, 0)
-	if err := e.m.Switchable(e.ctx, list); err != nil || list[0].Switchable || !strings.Contains(list[0].Why, "snmp_write") {
+	if err := e.m.Switchable(e.ctx, list); err != nil || list[0].Switchable || !strings.Contains(list[0].Why, "snmp_write") || list[0].WhyCode != model.SwitchNoWriteCredential {
 		t.Errorf("%+v %v", list, err)
+	}
+	// What is wrong of the PDU is a code of its own, which a page has words for.
+	pdu, err := e.s.GetDevice(e.ctx, e.s.Read(), e.pduA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quiet := *pdu
+	quiet.SNMPEnabled = false
+	if code, why := e.m.CanSwitch(e.ctx, &quiet); code != model.SwitchNoSNMP || why == "" {
+		t.Errorf("with SNMP off: %s %s", code, why)
+	}
+	waits := *pdu
+	waits.ReachUnconfirmed = true
+	if code, _ := e.m.CanSwitch(e.ctx, &waits); code != model.SwitchUnconfirmed {
+		t.Errorf("not confirmed: %s", code)
 	}
 }
 

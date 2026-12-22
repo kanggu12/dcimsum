@@ -5255,7 +5255,7 @@
             ]
           },
           "reading_stale": {
-            "description": "The device does not answer over SSH: its load, memory, disks and GPUs are what they were when it last did.",
+            "description": "The device does not answer over SSH, or its BMC has said since that it is off: its load, memory, disks and GPUs are what they were when it last answered.",
             "type": "boolean"
           },
           "serial": {
@@ -5267,7 +5267,7 @@
             "type": "string"
           },
           "snmp_stale": {
-            "description": "The device does not answer over SNMP: its ports, traffic and sensors are what they were when it last did.",
+            "description": "The device does not answer over SNMP, or its BMC has said since that it is off: its ports, traffic and sensors are what they were when it last answered.",
             "type": "boolean"
           },
           "ssh_seen_at": {
@@ -7310,6 +7310,10 @@
               "integer",
               "null"
             ]
+          },
+          "device": {
+            "description": "For power and put_back with one device: its name. Left out for several, which params names by their ids, and for a device that is gone.",
+            "type": "string"
           },
           "done": {
             "format": "int64",
@@ -10079,7 +10083,21 @@
             "type": "integer"
           },
           "switch_why": {
-            "description": "Why its outlets cannot be switched.",
+            "description": "The same in an English sentence.",
+            "type": "string"
+          },
+          "switch_why_code": {
+            "description": "Why its outlets cannot be switched, as why_code of an outlet of POST /power/outlets.",
+            "enum": [
+              "no_snmp",
+              "no_udp",
+              "no_credential",
+              "no_write_credential",
+              "unconfirmed",
+              "unsupported",
+              "not_collecting",
+              "other"
+            ],
             "type": "string"
           },
           "switchable": {
@@ -12495,6 +12513,10 @@
           "pdu_name": {
             "type": "string"
           },
+          "shared_with": {
+            "description": "For shared: the other device and its port.",
+            "type": "string"
+          },
           "state": {
             "description": "Whether the PDU had the outlet on when it was last read; left out when it does not say, or no longer answers.",
             "enum": [
@@ -12508,7 +12530,22 @@
             "type": "boolean"
           },
           "why": {
-            "description": "Why it cannot be switched.",
+            "description": "The same in an English sentence, with the names in it.",
+            "type": "string"
+          },
+          "why_code": {
+            "description": "Why it cannot be switched: no_snmp, the PDU has SNMP turned off or no address for it; no_udp, it is reached through jump hosts, which pass on no SNMP; no_credential and no_write_credential, it has no credential to read or to switch with; unconfirmed, an admin has yet to confirm its connection; shared, another device's cable is on record in the outlet too; unsupported, it switches no outlets; not_collecting, this server does not collect.",
+            "enum": [
+              "no_snmp",
+              "no_udp",
+              "no_credential",
+              "no_write_credential",
+              "unconfirmed",
+              "shared",
+              "unsupported",
+              "not_collecting",
+              "other"
+            ],
             "type": "string"
           }
         },
@@ -30311,7 +30348,7 @@
     },
     "/power/outlets": {
       "post": {
-        "description": "Needs the viewer role. Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why says what is missing.",
+        "description": "Needs the viewer role. Changes nothing, and asks no PDU: the states are those of each PDU's last reading. switchable is a PDU with SNMP turned on and a credential for switching outlets (snmp_write); why_code and why say what is missing.",
         "operationId": "listPowerOutlets",
         "requestBody": {
           "content": {

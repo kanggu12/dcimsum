@@ -5,7 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellOff, Columns2, ImagePlus, ChevronDown, ChevronRight, ChevronUp, RefreshCw, Tag, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, Navigate, NavLink, useLocation, useParams } from "react-router";
+import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { ErrorNote, PageHead, lost, PowerMark, StatusDot, useProblemText } from "../components/Bits";
 import { ConsoleMenu } from "../components/console/Open";
@@ -17,7 +17,7 @@ import { useJobEnd } from "../components/Job";
 import { useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
 import { PhotoFact, useAlbum } from "../components/photos/album";
-import { PowerMenu } from "../components/Power";
+import { OrderWaits, PowerMenu } from "../components/Power";
 import { hasBMC } from "../components/PowerWords";
 import { QuietMark, QuietSheet } from "../components/Quiet";
 import { ReachNote } from "../components/Reach";
@@ -67,6 +67,14 @@ function DeviceView({ me }: { me: S["Me"] }) {
   // Where it goes once a save or delete is answered: nowhere if the person left meanwhile.
   const nav = useNavigateHere();
   const [editing, setEditing] = useState(false);
+  // A link to put something of its record right opens the form; once, as going back is not to.
+  const [query, setQuery] = useSearchParams();
+  const asked = operator && query.get("edit") === "1";
+  useEffect(() => {
+    if (!asked) return;
+    setEditing(true);
+    setQuery((q) => (q.delete("edit"), q), { replace: true });
+  }, [asked, setQuery]);
   const [deleting, setDeleting] = useState(false);
   const [moving, setMoving] = useState(false);
   const moves = useMoves();
@@ -255,6 +263,7 @@ function DeviceView({ me }: { me: S["Me"] }) {
                 </span>
               )}
               <PowerWord glance={d.observed} />
+              {d.nodes.length > 0 && <OrderWaits id={d.id} />}
               <span>{[...new Set([t(`kind.${d.kind}`), d.role_name])].filter(Boolean).join(", ")}</span>
               <PhotoFact album={album} />
               <QuietMark place={place} onOpen={() => setQuiet(true)} />
