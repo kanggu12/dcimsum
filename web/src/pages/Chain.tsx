@@ -385,7 +385,9 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
                 </td>
                 {many && <td className="hidden text-ink-2 md:table-cell">{r.room_name}</td>}
                 <LoadCells load={r.load_w ?? null} rated={r.budget_w} className="hidden sm:table-cell" title={t("chain.racks.read", { n: r.read })} none={t("chain.racks.no_budget")} unread={t("chain.racks.unread")} />
-                <td className={`text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "text-bad" : ""}`}>
+                {/* As wide as it is, as the load's cells are: the room to spare goes to the rack's name,
+                    and the numbers stand together at the right. */}
+                <td className={`w-[1%] text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "text-bad" : ""}`}>
                   {r.left_w == null ? (
                     <span className="text-ink-3">{t("chain.racks.no_budget")}</span>
                   ) : r.left_w < 0 ? (
