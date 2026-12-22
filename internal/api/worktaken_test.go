@@ -116,3 +116,18 @@ func TestWorkStepPutsInActive(t *testing.T) {
 		id = a.do("POST", "/work-orders", map[string]any{"title": "Install"}).want(t, 201).body["id"]
 	}
 }
+
+// A device whose record moved since it was marked, marked again: the finding is where the record
+// has it now, and is not taken for one set right already.
+func TestRackCheckMarkedAgainAfterAMove(t *testing.T) {
+	a := newEnv(t).setup()
+	workPlace(t, a)
+	c := a.do("POST", "/rack-checks", map[string]any{"rack_id": 1}).want(t, 201).body["id"]
+	m := a.do("PUT", fmt.Sprintf("/rack-checks/%v/marks/1", c), map[string]any{"verdict": "as_recorded"}).want(t, 200)
+	d := a.do("GET", "/devices/1", nil).want(t, 200)
+	a.do("PUT", "/devices/1", map[string]any{"name": "web1-new", "kind": "server", "status": "active", "rack_id": 1, "position_u": 20, "height_u": 2}, "If-Match", d.header.Get("ETag")).want(t, 200)
+	m = a.do("PUT", fmt.Sprintf("/rack-checks/%v/marks/1", c), map[string]any{"verdict": "missing"}, "If-Match", m.header.Get("ETag")).want(t, 200)
+	if m.body["position_u"] != 20.0 || m.body["height_u"] != 2.0 || m.body["name"] != "web1-new" || m.body["still_recorded"] != true {
+		t.Errorf("marked again: %s", m.raw)
+	}
+}

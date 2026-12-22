@@ -359,6 +359,14 @@ func (s *Store) MarkDevice(ctx context.Context, tx *sql.Tx, check, device, versi
 			}
 			return nil, &VersionError{Current: cur}
 		}
+		// What it is marked against is the record as it is now: with the unit it had at the first mark,
+		// a device whose record moved since looked set right already. One moved out of the rack
+		// keeps where the check saw it.
+		if at.Valid && at.Int64 == rack {
+			if _, err := tx.ExecContext(ctx, "UPDATE rack_check_items SET name = ?, position_u = ?, height_u = ? WHERE id = ?", name, pos, height, item); err != nil {
+				return nil, err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE rack_check_items SET verdict = ?, serial = ?, note = ?, photo_id = ?, marked_by = ?, version = version + 1, updated_at = ? WHERE id = ?",
 			m.Verdict, strings.TrimSpace(m.Serial), m.Note, m.PhotoID, by, model.Now(), item); err != nil {
 			return nil, err
