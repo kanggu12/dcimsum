@@ -79,7 +79,8 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
   const problem = useProblemText();
   const end = useMutation({
     mutationFn: (q: S["QuietTime"]) => call(api.POST("/quiet-times/{id}/end", { params: { path: { id: q.id } } })),
-    onSuccess: (_, q) => toast(t(q.state === "coming" ? "quiet.dropped" : "quiet.ended")),
+    // The work orders planned in one that does not begin stay planned at its time, which is said.
+    onSuccess: (_, q) => toast(q.state !== "coming" ? t("quiet.ended") : q.work_orders.length ? t("quiet.dropped.work", { n: q.work_orders.length }) : t("quiet.dropped")),
     onError: (e) => toast(problem(e), "bad"),
     onSettled: () => {
       for (const k of ["quiet-times", "issues"]) qc.invalidateQueries({ queryKey: [k] });
@@ -112,6 +113,17 @@ function QuietList({ items, about, operator, waiting }: { items: S["QuietTime"][
                 {q.state === "coming" && <span className="tag">{t("quiet.coming")}</span>}
               </div>
               <div className="text-ink-2">{[q.reason, q.created_by].filter(Boolean).join(", ")}</div>
+              {/* The work orders to be done in it, by name, before it is ended. */}
+              {q.work_orders.length > 0 && (
+                <div className="flex flex-wrap gap-x-2 text-ink-2">
+                  <span className="text-ink-3">{t("nav.work")}</span>
+                  {q.work_orders.map((w) => (
+                    <Link key={w.id} to={`/work/${w.id}`} className="min-w-0 [overflow-wrap:anywhere] hover:underline">
+                      {w.title}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
             {operator && (
               <button className="btn btn-sm shrink-0" disabled={end.isPending} onClick={() => end.mutate(q)}>

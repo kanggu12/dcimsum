@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -54,8 +55,11 @@ func (s *Store) ListQuietTimes(ctx context.Context, q querier, f QuietFilter) ([
 	return out, fillQuiet(ctx, q, out, now)
 }
 
-// fillQuiet adds what each covers, by name, and whether it holds now.
+// fillQuiet adds what each covers, by name, whether it holds now, and the work orders in it.
 func fillQuiet(ctx context.Context, q querier, list []model.QuietTime, now model.Millis) error {
+	if err := fillQuietWork(ctx, q, list); err != nil {
+		return err
+	}
 	for i := range list {
 		v := &list[i]
 		switch {
@@ -84,6 +88,82 @@ func fillQuiet(ctx context.Context, q querier, list []model.QuietTime, now model
 		}
 		// One look-up each: there are a handful of them.
 		if err := q.QueryRowContext(ctx, query, id).Scan(&v.Name, &v.Place); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// fillQuietWork names the work orders that are to be done in each window, for whoever is about to
+// end it: one query for all of them.
+func fillQuietWork(ctx context.Context, q querier, list []model.QuietTime) error {
+	if len(list) == 0 {
+		return nil
+	}
+	at, ids := map[int64]*model.QuietTime{}, make([]any, len(list))
+	for i := range list {
+		list[i].WorkOrders = []model.WorkRef{}
+		at[list[i].ID], ids[i] = &list[i], list[i].ID
+	}
+	rows, err := q.QueryContext(ctx, "SELECT quiet_time_id, id, title FROM work_orders WHERE quiet_time_id IN ("+marks(len(ids))+") AND state NOT IN "+closedStates+" ORDER BY title, id", ids...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var id int64
+		var w model.WorkRef
+		if err := rows.Scan(&id, &w.ID, &w.Title); err != nil {
+			rows.Close()
+			return err
+		}
+		at[id].WorkOrders = append(at[id].WorkOrders, w)
+	}
+	return closeRows(rows)
+}
+
+// keepWorkTimes gives the work orders in the quiet times that cond finds (on quiet_times t) the
+// time and the end of theirs as their own, before those quiet times go. The reference is only
+// emptied by the database: a planned work order went out of the calendar without a word when its
+// window was called off, and lost when it was for with it. Each has a new version and an entry in
+// the audit log, which says what window it was in.
+func (s *Store) keepWorkTimes(ctx context.Context, tx *sql.Tx, cond string, args ...any) error {
+	rows, err := tx.QueryContext(ctx, `SELECT w.id, w.title, t.id, t.reason, t.starts_at, t.ends_at FROM work_orders w JOIN quiet_times t ON t.id = w.quiet_time_id
+		WHERE `+cond+" ORDER BY w.id", args...)
+	if err != nil {
+		return err
+	}
+	type kept struct {
+		id, window    int64
+		title, reason string
+		from, to      model.Millis
+	}
+	var list []kept
+	for rows.Next() {
+		var k kept
+		if err := rows.Scan(&k.id, &k.title, &k.window, &k.reason, &k.from, &k.to); err != nil {
+			rows.Close()
+			return err
+		}
+		list = append(list, k)
+	}
+	if err := closeRows(rows); err != nil {
+		return err
+	}
+	who, _ := writerOf(ctx)
+	for _, k := range list {
+		now := model.Now()
+		if _, err := tx.ExecContext(ctx, "UPDATE work_orders SET quiet_time_id = NULL, starts_at = ?, ends_at = ?, version = version + 1, updated_at = ? WHERE id = ?", k.from, k.to, now, k.id); err != nil {
+			return err
+		}
+		before, err := json.Marshal(map[string]any{"quiet_time_id": k.window, "window": k.reason})
+		if err != nil {
+			return err
+		}
+		after, err := json.Marshal(map[string]any{"starts_at": k.from, "ends_at": k.to})
+		if err != nil {
+			return err
+		}
+		if err := s.AddAudit(ctx, tx, &model.AuditEntry{Actor: who.Name, Action: "work_order.update", Entity: "work_order", EntityID: &k.id, Summary: k.title, Before: before, After: after}); err != nil {
 			return err
 		}
 	}
@@ -155,9 +235,12 @@ func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int
 }
 
 // EndQuietTime ends a quiet time now. One that has not started would end before it does, and is
-// deleted; one that is over stays as it was.
+// deleted, its work orders keeping its time; one that is over stays as it was.
 func (s *Store) EndQuietTime(ctx context.Context, tx *sql.Tx, id int64) error {
 	now := model.Now()
+	if err := s.keepWorkTimes(ctx, tx, "t.id = ? AND t.starts_at >= ?", id, now); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM quiet_times WHERE id = ? AND starts_at >= ?", id, now); err != nil {
 		return err
 	}
@@ -165,7 +248,11 @@ func (s *Store) EndQuietTime(ctx context.Context, tx *sql.Tx, id int64) error {
 	return err
 }
 
-// DeleteQuietTime deletes a quiet time; what it held back is told then, if it is still wrong.
+// DeleteQuietTime deletes a quiet time; what it held back is told then, if it is still wrong. Its
+// work orders keep its time.
 func (s *Store) DeleteQuietTime(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	if err := s.keepWorkTimes(ctx, tx, "t.id = ?", id); err != nil {
+		return err
+	}
 	return deleteRow(ctx, tx, "quiet_times", id, version, func() (any, error) { return s.GetQuietTime(ctx, tx, id) })
 }

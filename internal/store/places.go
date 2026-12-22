@@ -173,6 +173,10 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 		inUse{channels, "alert channels name this room"}, inUse{spares, "the room still keeps spare parts"}); err != nil {
 		return err
 	}
+	// Its own quiet times go with it.
+	if err := s.keepWorkTimes(ctx, tx, "t.room_id = ?", id); err != nil {
+		return err
+	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })
 }
 
@@ -538,6 +542,10 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	}
 	if len(blockers) > 0 {
 		return &InUseError{Detail: "devices are still mounted in the rack", Blockers: blockers}
+	}
+	// Its own quiet times go with it.
+	if err := s.keepWorkTimes(ctx, tx, "t.rack_id = ?", id); err != nil {
+		return err
 	}
 	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, tx, id) })
 }

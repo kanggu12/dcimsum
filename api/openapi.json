@@ -13287,6 +13287,13 @@
           "version": {
             "format": "int64",
             "type": "integer"
+          },
+          "work_orders": {
+            "description": "The work orders still to be done in it. When it is ended before it starts, or deleted, they keep its time as their own.",
+            "items": {
+              "$ref": "#/components/schemas/WorkRef"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -13295,6 +13302,7 @@
           "name",
           "place",
           "state",
+          "work_orders",
           "id",
           "version",
           "created_at",
@@ -17346,6 +17354,23 @@
           "id",
           "username",
           "name"
+        ],
+        "type": "object"
+      },
+      "WorkRef": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
         ],
         "type": "object"
       },

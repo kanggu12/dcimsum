@@ -116,4 +116,13 @@ type QuietTime struct {
 	Name  string `db:"-" json:"name"`
 	Place string `db:"-" json:"place"`
 	State string `db:"-" json:"state" enum:"coming,now,over"`
+	// WorkOrders are those that are to be done in it. When it is ended before it starts, or deleted,
+	// they keep its time as their own.
+	WorkOrders []WorkRef `db:"-" json:"work_orders" nullable:"false" doc:"The work orders still to be done in it. When it is ended before it starts, or deleted, they keep its time as their own."`
+}
+
+// WorkRef is a work order by its id and title.
+type WorkRef struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
 }

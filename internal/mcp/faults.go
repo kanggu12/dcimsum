@@ -246,6 +246,14 @@ type quietRow struct {
 	EndsAt    string `json:"ends_at"`
 	Reason    string `json:"reason"`
 	CreatedBy string `json:"created_by"`
+	// WorkOrders are those still to be done in it.
+	WorkOrders []workRef `json:"work_orders,omitempty"`
+}
+
+// workRef is a work order by its id and title.
+type workRef struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
 }
 
 func listMaintenance(ctx context.Context, c *call, in *listMaintenanceInput) (any, error) {
@@ -314,10 +322,19 @@ type endMaintenanceInput struct {
 }
 
 func endMaintenance(ctx context.Context, c *call, in *endMaintenanceInput) (any, error) {
+	// Read first: one that has not started is gone once it is ended.
+	var was quietRow
+	if err := c.get(ctx, byID("/quiet-times", in.ID), nil, &was); err != nil {
+		return nil, err
+	}
 	if err := c.post(ctx, byID("/quiet-times", in.ID, "/end"), nil, nil); err != nil {
 		return nil, err
 	}
-	return map[string]any{"ended": in.ID}, nil
+	out := map[string]any{"ended": in.ID}
+	if was.State == "coming" && len(was.WorkOrders) > 0 {
+		out["work_orders_keep_its_time"] = was.WorkOrders
+	}
+	return out, nil
 }
 
 type listAlertsInput struct {

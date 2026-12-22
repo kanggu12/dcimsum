@@ -271,6 +271,10 @@ type quietTime struct {
 	Name     string `json:"name"`
 	Place    string `json:"place"`
 	State    string `json:"state"`
+	// WorkOrders are those still to be done in it.
+	WorkOrders []struct {
+		Title string `json:"title"`
+	} `json:"work_orders"`
 }
 
 // covers names what a quiet time is for.
@@ -499,6 +503,10 @@ func quietEnd(id string, stdout io.Writer) error {
 	}
 	if q.State == "coming" {
 		fmt.Fprintf(stdout, "There will be no quiet time for %s.\n", visible(q.covers()))
+		// Those planned in it stay planned, at the time it was to be.
+		for _, w := range q.WorkOrders {
+			fmt.Fprintf(stdout, "The work order %q keeps its time, %s - %s.\n", visible(w.Title), when(q.StartsAt), when(q.EndsAt))
+		}
 		return nil
 	}
 	fmt.Fprintf(stdout, "The quiet time for %s has ended; what is still wrong is told now.\n", visible(q.covers()))

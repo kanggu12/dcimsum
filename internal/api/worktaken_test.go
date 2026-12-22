@@ -1,9 +1,14 @@
 package api
 
 import (
+	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // planned is a step planned in a work order, with its id and its version as a tag.
@@ -53,6 +58,88 @@ func TestWorkOrderOfOneStepTakenBack(t *testing.T) {
 	if s := a.do("GET", path, nil).body["state"]; s != "planned" {
 		t.Errorf("marked done by hand, with no step done any more, it is %v", s)
 	}
+}
+
+// A maintenance window that goes leaves its work orders at its time, in a version of their own
+// and with the audit log saying why, whichever way it goes: called off before it starts, deleted,
+// or gone with the device, the rack or the room it was for. One that a work order was done in is
+// not cleaned up with the old ones: the work order says when it was, and in what window.
+func TestWorkOrderKeepsTheTimeOfItsWindow(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	workPlace(t, a)
+	now := time.Now().UTC().Truncate(time.Second)
+	// window makes one from in to in+2 hours, with a work order in it.
+	window := func(title string, in time.Duration, of map[string]any) (q, w any) {
+		t.Helper()
+		body := map[string]any{"starts_at": now.Add(in), "ends_at": now.Add(in + 2*time.Hour), "reason": "Switch swap"}
+		for k, v := range of {
+			body[k] = v
+		}
+		q = a.do("POST", "/quiet-times", body).want(t, 201).body["id"]
+		w = a.do("POST", "/work-orders", map[string]any{"title": title, "state": "planned", "quiet_time_id": q}).want(t, 201).body["id"]
+		return q, w
+	}
+	// kept says that a work order still has the time it was planned for, as its own.
+	kept := func(w any, from time.Duration) {
+		t.Helper()
+		r := a.do("GET", fmt.Sprintf("/work-orders/%v", w), nil).want(t, 200)
+		at := func(d time.Duration) string { return now.Add(d).Format("2006-01-02T15:04:05.000Z") }
+		if r.body["from"] != at(from) || r.body["to"] != at(from+2*time.Hour) || r.body["starts_at"] != at(from) || r.body["quiet_time_id"] != nil {
+			t.Errorf("%v: from %v to %v (%v), want %s", r.body["title"], r.body["from"], r.body["to"], r.body["quiet_time_id"], at(from))
+		}
+		if v := r.body["version"].(float64); v < 2 {
+			t.Errorf("%v: version %v, as if nothing had changed", r.body["title"], v)
+		}
+		log := string(a.do("GET", fmt.Sprintf("/audit?entity=work_order&entity_id=%v", w), nil).want(t, 200).raw)
+		if !strings.Contains(log, "work_order.update") || !strings.Contains(log, "Switch swap") {
+			t.Errorf("%v: the log does not say that its window went: %s", r.body["title"], log)
+		}
+	}
+	day := 24 * time.Hour
+	q, w := window("Called off", day, map[string]any{"room_id": 1})
+	// The window says which work orders are in it, for whoever is about to end it.
+	if got := fmt.Sprint(a.do("GET", fmt.Sprintf("/quiet-times/%v", q), nil).want(t, 200).body["work_orders"]); !strings.Contains(got, "Called off") {
+		t.Errorf("the window names its work orders as %s", got)
+	}
+	a.do("POST", fmt.Sprintf("/quiet-times/%v/end", q), nil).want(t, 204)
+	kept(w, day)
+
+	q, w = window("Deleted", 2*day, map[string]any{"room_id": 1})
+	a.do("DELETE", fmt.Sprintf("/quiet-times/%v", q), nil, "If-Match", `"1"`).want(t, 204)
+	kept(w, 2*day)
+
+	// The step that deletes the device deletes its window, the one this very work order is in.
+	_, w = window("Scrap web1", -time.Hour, map[string]any{"device_id": 1})
+	st, tag := planned(t, a, w, map[string]any{"kind": "remove", "device_id": 1, "delete_record": true})
+	done(a, w, st, tag, nil).want(t, 200)
+	kept(w, -time.Hour)
+	if s := a.do("GET", fmt.Sprintf("/work-orders/%v", w), nil).body["state"]; s != "done" {
+		t.Errorf("the work order that scrapped web1 is %v", s)
+	}
+
+	_, w = window("Rack goes", 3*day, map[string]any{"rack_id": 2})
+	a.do("DELETE", "/racks/2", nil, "If-Match", a.do("GET", "/racks/2", nil).want(t, 200).header.Get("ETag")).want(t, 204)
+	kept(w, 3*day)
+
+	a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": "Attic", "width_mm": 5000, "depth_mm": 5000}).want(t, 201)
+	_, w = window("Room goes", 4*day, map[string]any{"room_id": 2})
+	a.do("DELETE", "/rooms/2", nil, "If-Match", `"1"`).want(t, 204)
+	kept(w, 4*day)
+
+	// Cleaned up long after: a window with a work order stays, one without goes.
+	q, w = window("Done in it", -time.Hour, map[string]any{"rack_id": 1})
+	alone := a.do("POST", "/quiet-times", map[string]any{"rack_id": 1, "starts_at": now.Add(-time.Hour), "ends_at": now.Add(time.Hour)}).want(t, 201).body["id"]
+	ctx := context.Background()
+	if err := e.st.Write(ctx, func(tx *sql.Tx) error {
+		return e.st.PruneAlerts(ctx, tx, model.Now()+100*24*3600*1000)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r := a.do("GET", fmt.Sprintf("/work-orders/%v", w), nil).want(t, 200); r.body["from"] == nil || r.body["window"] != "Switch swap" || r.body["quiet_time_id"] != q {
+		t.Errorf("after the clean-up it is from %v in %q", r.body["from"], r.body["window"])
+	}
+	a.do("GET", fmt.Sprintf("/quiet-times/%v", alone), nil).want(t, 404)
 }
 
 // A PDU taken out by a step comes off its circuit as its cables come out, with an entry of its own

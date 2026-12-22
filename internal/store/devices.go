@@ -866,6 +866,10 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if _, err := tx.ExecContext(ctx, "UPDATE ip_reservations SET device_id = NULL, version = version + 1, updated_at = ? WHERE device_id = ?", model.Now(), id); err != nil {
 		return err
 	}
+	// Its own quiet times go with it.
+	if err := s.keepWorkTimes(ctx, tx, "t.device_id = ?", id); err != nil {
+		return err
+	}
 	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, tx, id) }); err != nil {
 		return err
 	}
