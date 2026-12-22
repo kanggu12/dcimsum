@@ -269,7 +269,12 @@ func recheckModel(ctx context.Context, tx *sql.Tx, maker, name string) error {
 	if err := closeRows(rows); err != nil {
 		return err
 	}
+	later := gatheredOf(ctx)
 	for _, id := range ids {
+		if later != nil {
+			later[id] = true
+			continue
+		}
 		if err := recomputeIssues(ctx, tx, id); err != nil {
 			return err
 		}

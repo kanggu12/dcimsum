@@ -96,7 +96,10 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 	if opts.Mode == "" {
 		opts.Mode = "create"
 	}
-	a := &applier{ctx: ctx, env: env, st: env.Store, tx: tx, opts: opts,
+	// What drift and issues say of the devices follows from all of the file at once, and is worked out
+	// when the rest is in.
+	gathering, recheck := env.Store.GatherRechecks(ctx)
+	a := &applier{ctx: gathering, env: env, st: env.Store, tx: tx, opts: opts,
 		res: &Result{Counts: map[string]*Count{}, Problems: []Problem{}}, placed: map[int64]*slots{}, madeRooms: map[int64]bool{}, madeObjects: map[string]int64{}}
 	if opts.Follow != nil {
 		a.f = newFollower(opts.Follow)
@@ -123,6 +126,11 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		}
 	}
 	a.res.Applied = (len(a.res.Problems) == 0 || opts.Partly) && !opts.DryRun
+	if a.res.Applied {
+		if err := recheck(tx); err != nil {
+			return nil, err
+		}
+	}
 	if a.res.Applied && env.Finish != nil {
 		if err := env.Finish(tx); err != nil {
 			return nil, err

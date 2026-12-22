@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -53,10 +54,35 @@ func recheck(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		r.recheck[deviceID] = true
 		return nil
 	}
+	if later := gatheredOf(ctx); later != nil {
+		later[deviceID] = true
+		return nil
+	}
 	if err := RecomputeDrift(ctx, tx, deviceID); err != nil {
 		return err
 	}
 	return recomputeIssues(ctx, tx, deviceID)
+}
+
+type gatheredKey struct{}
+
+// gatheredOf is nil in a write whose devices are looked at again as each is changed.
+func gatheredOf(ctx context.Context) map[int64]bool {
+	later, _ := ctx.Value(gatheredKey{}).(map[int64]bool)
+	return later
+}
+
+// GatherRechecks is for a write that changes many things, as an import does: with the context it
+// gives, the devices to look at again are only noted, and recheck looks at each once. Looked at with
+// each cable, a switch of 48 ports was so 48 times, and an import of 20,000 servers with their cables
+// took 108 seconds, in which nothing else could be written.
+func (s *Store) GatherRechecks(ctx context.Context) (gathering context.Context, recheckAll func(tx *sql.Tx) error) {
+	later := map[int64]bool{}
+	return context.WithValue(ctx, gatheredKey{}, later), func(tx *sql.Tx) error {
+		ids := slices.Sorted(maps.Keys(later))
+		clear(later)
+		return recomputeFor(ctx, tx, ids...)
+	}
 }
 
 // RecheckIssues looks at every device again, as after a change of the limits: waiting for the next
