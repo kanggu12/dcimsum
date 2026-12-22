@@ -85,6 +85,13 @@ type checkItem struct {
 	SettledBy      string  `json:"settled_by"`
 	SettledHow     string  `json:"settled_how"`
 	RecordedSerial string  `json:"recorded_serial"`
+	StillRecorded  bool    `json:"still_recorded"`
+}
+
+// setRight is whether a device missing was set right in the records since, moved or deleted: as
+// the web page says, it is then only to be marked as settled.
+func (i checkItem) setRight() bool {
+	return i.Verdict == "missing" && (i.DeviceID == nil || !i.StillRecorded)
 }
 
 // unit is a unit in words, or "-" for none.
@@ -145,9 +152,15 @@ func (i checkItem) settled() string {
 		if i.Verdict == "as_recorded" {
 			return ""
 		}
+		if i.setRight() {
+			return "to settle, set right in the records (left)"
+		}
 		return "to settle"
 	}
 	how := map[string]string{"serial": "serial taken", "added": "added to the records", "left": "left as it is"}[i.SettledHow]
+	if i.SettledHow == "left" && i.setRight() {
+		how = "settled"
+	}
 	return how + " by " + i.SettledBy
 }
 

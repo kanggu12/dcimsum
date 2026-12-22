@@ -69,21 +69,23 @@ type checkRow struct {
 
 // markRow is a mark of a check in an answer.
 type markRow struct {
-	ID             int64   `json:"id"`
-	Version        int64   `json:"version"`
-	DeviceID       *int64  `json:"device_id"`
-	Verdict        string  `json:"verdict"`
-	Name           string  `json:"name"`
-	PositionU      *int64  `json:"position_u"`
-	HeightU        int64   `json:"height_u"`
-	Model          string  `json:"model,omitempty"`
-	Serial         string  `json:"serial,omitempty"`
-	RecordedSerial string  `json:"recorded_serial,omitempty"`
-	Note           string  `json:"note,omitempty"`
-	MarkedBy       string  `json:"marked_by"`
-	SettledAt      *string `json:"settled_at"`
-	SettledBy      string  `json:"settled_by,omitempty"`
-	SettledHow     string  `json:"settled_how,omitempty"`
+	ID             int64  `json:"id"`
+	Version        int64  `json:"version"`
+	DeviceID       *int64 `json:"device_id"`
+	Verdict        string `json:"verdict"`
+	Name           string `json:"name"`
+	PositionU      *int64 `json:"position_u"`
+	HeightU        int64  `json:"height_u"`
+	Model          string `json:"model,omitempty"`
+	Serial         string `json:"serial,omitempty"`
+	RecordedSerial string `json:"recorded_serial,omitempty"`
+	// StillRecorded says of a device missing whether the records still put it where it was not found.
+	StillRecorded bool    `json:"still_recorded,omitempty"`
+	Note          string  `json:"note,omitempty"`
+	MarkedBy      string  `json:"marked_by"`
+	SettledAt     *string `json:"settled_at"`
+	SettledBy     string  `json:"settled_by,omitempty"`
+	SettledHow    string  `json:"settled_how,omitempty"`
 }
 
 type listRackChecksInput struct {

@@ -154,9 +154,12 @@ func (s *Store) fillFindings(ctx context.Context, q querier, checks []model.Rack
 	return nil
 }
 
-// itemColumns are what a mark is read as, with the serial the record of its device has now.
+// itemColumns are what a mark is read as, with the serial the record of its device has now and
+// whether the record still has the device in the rack and unit of the mark.
 const itemColumns = `i.id, i.version, i.created_at, i.updated_at, i.rack_check_id, i.device_id, i.verdict, i.name, i.position_u, i.height_u,
-	i.model, i.serial, i.note, i.photo_id, i.marked_by, i.settled_at, i.settled_by, i.settled_how, ifnull(d.recorded_serial, '')`
+	i.model, i.serial, i.note, i.photo_id, i.marked_by, i.settled_at, i.settled_by, i.settled_how, ifnull(d.recorded_serial, ''),
+	CASE WHEN d.rack_id = (SELECT k.rack_id FROM rack_checks k WHERE k.id = i.rack_check_id)
+		AND (d.position_u = i.position_u OR (d.position_u IS NULL AND i.position_u IS NULL)) THEN 1 ELSE 0 END`
 
 // checkItems reads marks by a condition on i, top to bottom: by their top unit, and those in no
 // unit at the end.
@@ -170,13 +173,17 @@ func checkItems(ctx context.Context, q querier, cond string, args ...any) ([]mod
 	for rows.Next() {
 		var i model.RackCheckItem
 		if err := rows.Scan(&i.ID, &i.Version, &i.CreatedAt, &i.UpdatedAt, &i.CheckID, &i.DeviceID, &i.Verdict, &i.Name, &i.PositionU, &i.HeightU,
-			&i.Model, &i.Serial, &i.Note, &i.PhotoID, &i.MarkedBy, &i.SettledAt, &i.SettledBy, &i.SettledHow, &i.RecordedSerial); err != nil {
+			&i.Model, &i.Serial, &i.Note, &i.PhotoID, &i.MarkedBy, &i.SettledAt, &i.SettledBy, &i.SettledHow, &i.RecordedSerial, &i.StillRecorded); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		// The serial on record is said beside the one read only where the two are compared.
+		// The serial on record is said beside the one read only where the two are compared, and
+		// where the record has the device only of one missing.
 		if i.Verdict != "different" {
 			i.RecordedSerial = ""
+		}
+		if i.Verdict != "missing" {
+			i.StillRecorded = false
 		}
 		out = append(out, i)
 	}

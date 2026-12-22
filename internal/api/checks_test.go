@@ -187,6 +187,25 @@ func TestRackCheckTwoAtOnce(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("%d ends in the log", n)
 	}
+	// A device missing is still so in the records until it is moved or deleted; then it is only to
+	// be marked as settled, and the page offers that.
+	missing := func() map[string]any {
+		for _, f := range a.do("GET", fmt.Sprintf("/rack-checks/%v", id), nil).want(t, 200).body["findings"].([]any) {
+			if f := f.(map[string]any); f["verdict"] == "missing" {
+				return f
+			}
+		}
+		t.Fatal("no device missing in the findings")
+		return nil
+	}
+	if f := missing(); f["still_recorded"] != true {
+		t.Fatalf("missing before it was moved: %v", f)
+	}
+	web := a.do("GET", "/devices/1", nil).want(t, 200)
+	a.do("PUT", "/devices/1", map[string]any{"name": "web1", "kind": "server", "status": "active", "rack_id": 1, "position_u": 12}, "If-Match", web.header.Get("ETag")).want(t, 200)
+	if f := missing(); f["still_recorded"] != nil {
+		t.Fatalf("missing once moved: %v", f)
+	}
 }
 
 // A rack not checked within the days of the setting is a warning of the rack, gone once it is

@@ -115,6 +115,9 @@ export default {
     "audit.action.found": "Added a device not on record",
     "audit.action.unmark": "Took a mark back",
     "audit.action.settle": "Settled",
+    "drift.checks.settle": "Settled",
+    "drift.checks.settled.fixed": "Settled by {who}",
+    "drift.checks.fixed": "Settled.",
   },
   ko: {
     "check.title": "{rack} 현장 점검",
@@ -222,5 +225,8 @@ export default {
     "audit.action.found": "미등록 장비 추가",
     "audit.action.unmark": "확인 취소",
     "audit.action.settle": "정리",
+    "drift.checks.settle": "정리 완료",
+    "drift.checks.settled.fixed": "{who} 정리 완료",
+    "drift.checks.fixed": "정리했습니다.",
   },
 };

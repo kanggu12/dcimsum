@@ -13717,6 +13717,10 @@
             ],
             "type": "string"
           },
+          "still_recorded": {
+            "description": "missing: the records still put the device in that rack and unit; false once it was moved or deleted.",
+            "type": "boolean"
+          },
           "updated_at": {
             "format": "date-time",
             "type": "string"

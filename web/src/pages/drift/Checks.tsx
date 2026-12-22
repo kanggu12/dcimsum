@@ -22,6 +22,33 @@ type Item = S["RackCheckItem"];
 // Checks a page shows.
 const PAGE = 40;
 
+// setRight is whether a finding of a device missing was set right in the records since: the device
+// moved out of that rack and unit, or deleted.
+const setRight = (i: Item) => i.verdict === "missing" && (!i.device_id || !i.still_recorded);
+
+// nextFinding is the findings after one in the list, nearest first, then those before it: where
+// the keyboard goes once it is settled.
+function nextFinding(id: number): number[] {
+  const ids = [...document.querySelectorAll<HTMLElement>("[data-finding]")].map((e) => Number(e.dataset.finding));
+  const k = ids.indexOf(id);
+  return [...ids.slice(k + 1), ...ids.slice(0, Math.max(k, 0)).reverse()];
+}
+
+// takeKeyboard gives the keyboard to the first way to settle a finding of those, the nearest one
+// still to settle, or to the page's title when none is left.
+function takeKeyboard(ids: number[]) {
+  for (const id of ids) {
+    const row = document.querySelector(`[data-finding="${id}"]`);
+    const to = [...(row?.querySelectorAll<HTMLElement>("a.btn, button.btn:not(:disabled)") ?? [])].find((e) => e.getClientRects().length > 0);
+    if (to) return to.focus();
+  }
+  const title = document.querySelector<HTMLElement>("main h1");
+  if (title) {
+    title.tabIndex = -1;
+    title.focus();
+  }
+}
+
 export function Checks({ me }: { me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
@@ -42,10 +69,13 @@ export function Checks({ me }: { me: S["Me"] }) {
   // settle settles a finding, and with how "serial" puts the serial read into its device's record.
   const settle = async (c: Check, i: Item, how: "serial" | "added" | "left", device?: number) => {
     setBusy(i.id);
+    const next = nextFinding(i.id);
     try {
       await call(api.POST("/rack-checks/{id}/items/{item}/settle", { params: { path: { id: c.id, item: i.id } }, body: { how, device_id: device }, headers: ifMatch(i.version) }));
-      toast(how === "serial" ? t("drift.checks.serial_taken", { name: i.name }) : how === "left" ? t("drift.checks.left") : t("drift.checks.added", { name: i.model || units(t, i.position_u, i.height_u) }));
+      toast(how === "serial" ? t("drift.checks.serial_taken", { name: i.name }) : how === "left" ? t(setRight(i) ? "drift.checks.fixed" : "drift.checks.left") : t("drift.checks.added", { name: i.model || units(t, i.position_u, i.height_u) }));
       await refresh();
+      // Its buttons are gone with it: the keyboard goes on to the next finding's, not to the page.
+      requestAnimationFrame(() => takeKeyboard(next));
     } catch (e) {
       toast(problem(e), "bad");
       await refresh();
@@ -56,28 +86,35 @@ export function Checks({ me }: { me: S["Me"] }) {
 
   // settling is the ways a finding not settled yet can be: the serial read taken into the record,
   // the device found added with the device form, the device missing opened to see to it, or left.
-  const settling = (c: Check, i: Item) => (
-    <>
-      {i.verdict === "different" && i.serial && i.device_id && (
-        <button className="btn btn-sm" disabled={busy === i.id} onClick={() => void settle(c, i, "serial")}>
-          {t("drift.checks.take_serial")}
-        </button>
-      )}
-      {i.verdict === "added" && (
-        <button className="btn btn-sm" disabled={busy === i.id} onClick={() => setAdding({ check: c, item: i })}>
-          {t("drift.checks.add")}
-        </button>
-      )}
-      {i.verdict === "missing" && i.device_id && (
-        <Link to={`/devices/${i.device_id}`} className="btn btn-sm">
-          {t("drift.checks.open_device")}
-        </Link>
-      )}
-      <button className="btn btn-sm btn-quiet" disabled={busy === i.id} onClick={() => void settle(c, i, "left")}>
-        {t("drift.checks.leave")}
+  // A device missing whose record was set right since (moved or deleted) is only to be marked as
+  // settled: "Leave as is" said nothing was done when it was.
+  const settling = (c: Check, i: Item) =>
+    setRight(i) ? (
+      <button className="btn btn-sm" disabled={busy === i.id} onClick={() => void settle(c, i, "left")}>
+        {t("drift.checks.settle")}
       </button>
-    </>
-  );
+    ) : (
+      <>
+        {i.verdict === "different" && i.serial && i.device_id && (
+          <button className="btn btn-sm" disabled={busy === i.id} onClick={() => void settle(c, i, "serial")}>
+            {t("drift.checks.take_serial")}
+          </button>
+        )}
+        {i.verdict === "added" && (
+          <button className="btn btn-sm" disabled={busy === i.id} onClick={() => setAdding({ check: c, item: i })}>
+            {t("drift.checks.add")}
+          </button>
+        )}
+        {i.verdict === "missing" && i.device_id && (
+          <Link to={`/devices/${i.device_id}`} className="btn btn-sm">
+            {t("drift.checks.open_device")}
+          </Link>
+        )}
+        <button className="btn btn-sm btn-quiet" disabled={busy === i.id} onClick={() => void settle(c, i, "left")}>
+          {t("drift.checks.leave")}
+        </button>
+      </>
+    );
 
   const total = list.data?.total ?? 0;
   // Of every page, not only of the one shown.
@@ -175,7 +212,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                   return (
                     <Fragment key={c.id}>
                       {shown.map((i, n) => (
-                        <tr key={i.id}>
+                        <tr key={i.id} data-finding={i.id}>
                           <td className="py-2 align-top">{n === 0 ? when : null}</td>
                           <td className="py-2 align-top !whitespace-normal">
                             <span className="flex flex-col">
@@ -186,7 +223,8 @@ export function Checks({ me }: { me: S["Me"] }) {
                               ) : (
                                 <span className="font-medium">{i.name || i.model || t("check.verdict.added")}</span>
                               )}
-                              <span className="text-xs leading-4 text-ink-3">
+                              {/* Units in one piece: in a narrow column "U1-U4" broke after its dash. */}
+                              <span className="text-xs leading-4 whitespace-nowrap text-ink-3">
                                 <Where pos={i.position_u} height={i.height_u} />
                               </span>
                             </span>
@@ -203,7 +241,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                               {i.verdict === "missing" && !i.device_id && <span className="text-ink-3">{t("drift.checks.gone_device")}</span>}
                               {i.settled_at && (
                                 <span className="text-ink-3" title={formatTime(ctx, i.settled_at, "long")}>
-                                  {t(`drift.checks.settled.${i.settled_how}`, { who: i.settled_by })}
+                                  {t(i.settled_how === "left" && setRight(i) ? "drift.checks.settled.fixed" : `drift.checks.settled.${i.settled_how}`, { who: i.settled_by })}
                                 </span>
                               )}
                               {/* On a phone the ways to settle it are under what was found: as a

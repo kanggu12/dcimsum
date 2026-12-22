@@ -58,6 +58,9 @@ type RackCheckItem struct {
 	// RecordedSerial is the serial the record has now, beside the one read, for a finding of a
 	// device that is different.
 	RecordedSerial string `db:"-" json:"recorded_serial,omitempty"`
+	// StillRecorded says, of a device missing, that the records still put it where the check did not
+	// find it: false once it was moved or deleted, when the finding is set right and only to settle.
+	StillRecorded bool `db:"-" json:"still_recorded,omitempty" doc:"missing: the records still put the device in that rack and unit; false once it was moved or deleted."`
 }
 
 // CheckMark is what a client sends to mark a device of a rack in a check.
