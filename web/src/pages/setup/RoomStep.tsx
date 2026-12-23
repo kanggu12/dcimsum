@@ -13,13 +13,13 @@ import { Foot } from "./Foot";
 
 const TILE = 600;
 
-export function RoomStep({ next }: { next: () => void }) {
+export function RoomStep({ next, back }: { next: () => void; back: () => void }) {
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   if (rooms.error) return <ErrorNote error={rooms.error} retry={() => rooms.refetch()} />;
   // As high as the form that comes, so that the card does not grow under the pointer.
   if (!rooms.data) return <div className="min-h-[470px]" aria-busy="true" />;
   const room = rooms.data.items[0];
-  return room ? <Made room={room} next={next} /> : <NewRoom next={next} />;
+  return room ? <Made room={room} next={next} /> : <NewRoom next={next} back={back} />;
 }
 
 // Made is the step for someone who comes back to it: the room is there, and is shown.
@@ -59,7 +59,7 @@ const whole = (v: string) => (v === "" ? null : Math.min(999, Math.max(0, Math.r
 // metres is a size in millimetres as it is typed.
 const metres = (mm: number) => String(Math.round(mm / 100) / 10);
 
-function NewRoom({ next }: { next: () => void }) {
+function NewRoom({ next, back }: { next: () => void; back: () => void }) {
   const { t } = useT();
   const qc = useQueryClient();
   // Names that do for a first room, to be typed over by someone who has others.
@@ -145,7 +145,8 @@ function NewRoom({ next }: { next: () => void }) {
         {wrong || (racks.length ? t("setup.room.sum", { n: racks.length }) : t("setup.room.none"))}
       </p>
       {err != null && <ErrorNote error={err} />}
-      <Foot>
+      {/* Until something was made: with a site there, the example has no place any more. */}
+      <Foot back={made.site ? undefined : back} busy={busy}>
         <button type="button" className="btn btn-quiet" disabled={busy} onClick={next}>
           {t("setup.skip")}
         </button>

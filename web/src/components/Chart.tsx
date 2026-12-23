@@ -303,7 +303,8 @@ export function Chart({
   // The numbers of the scale stand at the right in a column as wide as the longest of them, which
   // the tab of the newest value has to fit as well.
   const marks = s.ticks.map((v) => format(Math.abs(v), true, true));
-  const gutter = Math.max(width < ROOMY ? 34 : ASIDE, ...marks.map((m) => m.length * 7.2 + 14));
+  const tab = main?.last != null && form !== "mirror" ? tabWidth(format(main.last, true)) + 4 : 0;
+  const gutter = Math.max(width < ROOMY ? 34 : ASIDE, tab, ...marks.map((m) => m.length * 7.2 + 14));
   const plotW = Math.max(0, width - gutter);
   const plotH = height - HEAD - FOOT;
   const slot = plotW / count;
@@ -632,8 +633,9 @@ function Head({ x, y, colour, live }: { x: number; y: number; colour: string; li
 
 // Tab is the value on the scale, over the number it stands on. It ends at the graph's right edge
 // and is as long as what it says.
+const tabWidth = (text: string) => text.length * 6.9 + 12;
 function Tab({ right, y, least, text, colour }: { right: number; y: number; least: number; text: string; colour: string }) {
-  const w = Math.max(least, text.length * 6.9 + 12);
+  const w = Math.max(least, tabWidth(text));
   return (
     <g style={{ transform: `translate(${right - w}px, ${y - 9}px)`, transition: "transform 180ms var(--glide)" }}>
       <rect width={w} height={18} rx={2} style={{ fill: colour }} />

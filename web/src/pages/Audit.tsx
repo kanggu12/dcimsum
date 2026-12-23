@@ -14,6 +14,7 @@ import { Sheet } from "../components/Layer";
 import { ViewActions, ViewRow } from "../components/Views";
 import { formatTime, useT } from "../i18n";
 import { bookkeeping, partsOf, rowsOf, type Row } from "../lib/auditdiff";
+import { saidOf } from "../lib/auditsaid";
 import { olderThan, shownOf } from "../lib/pages";
 
 const LIMIT = 100;
@@ -290,10 +291,12 @@ function Thing({ entry }: { entry: S["AuditEntry"] }) {
   const step = entry.action === "settings.setup" && entry.summary ? word(`audit.setup.${entry.summary.replace(": ", ".")}`, entry.summary) : "";
   // The settings are one thing with no name of its own: the kind alone names it.
   const alone = !step && (entry.entity === "settings" || !entry.summary);
-  const name = step || (alone ? kind : entry.summary);
+  const name = step || (alone ? kind : saidOf(t, entry.entity, entry.summary));
+  // Of several at once the summary has the kind itself, with how many.
+  const several = /^\d+ (devices|cables): /.test(entry.summary);
   return (
     <span className="inline-flex items-baseline gap-1.5">
-      {!alone && <span className="text-ink-3">{kind}</span>}
+      {!alone && !several && <span className="text-ink-3">{kind}</span>}
       {href ? (
         <Link to={href} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
           {name}
@@ -339,7 +342,7 @@ function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: ()
   ];
   return (
     <Sheet
-      title={`${actionWord(word, entry.action)}: ${entry.summary}`}
+      title={`${actionWord(word, entry.action)}: ${saidOf(t, entry.entity, entry.summary)}`}
       subtitle={word(`audit.entity.${entry.entity}`, entry.entity)}
       onClose={onClose}
       width={600}

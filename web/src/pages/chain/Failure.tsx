@@ -12,7 +12,7 @@ import { SkText, Sk } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { kwTenths, kwText } from "../../lib/facts";
 import { Floor } from "../plan/FirstRoom";
-import { Carry, Share, share } from "./parts";
+import { Carry, Share, share, Reach, reachOf } from "./parts";
 import type { Level } from "./tree";
 
 export function Failure({ level, id, name, onClose }: { level: Level; id: number; name: string; onClose: () => void }) {
@@ -149,38 +149,40 @@ function Loads({ loads }: { loads: S["PowerShift"][] }) {
     <div className="min-w-0 border-t border-line lg:col-span-2">
       <h3 className="px-4 pt-3 pb-2 sm:px-5">{t("chain.fail.loads")}</h3>
       <div className="overflow-x-auto">
-        <table className="table table-in">
-          <thead>
-            <tr>
-              <th>{t("chain.col.name")}</th>
-              <th className="text-right">{t("chain.fail.now")}</th>
-              <th className="text-right">{t("chain.fail.after")}</th>
-              {/* The share after, in a column of its own: after the load it stood at a new place on each row. */}
-              <th />
-              <th className="hidden w-[30%] sm:table-cell lg:w-[50%]" />
-            </tr>
-          </thead>
-          <tbody>
-            {loads.slice(0, most).map((l) => {
-              const pct = share(l.after_w, l.rated_w);
-              const over = pct != null && pct > 100;
-              return (
-                <tr key={`${l.level}:${l.id}`}>
-                  <td>
-                    <span className="text-ink-3">{t(`chain.level.${l.level ?? "pdu"}`)}</span> {l.name}
-                  </td>
-                  <td className="text-right tabular-nums text-ink-2">{kwTenths(locale, l.before_w)} kW</td>
-                  <td className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{kwTenths(locale, l.after_w)} kW</td>
-                  <td className="text-right">
-                    <Share load={l.after_w} rated={l.rated_w} />
-                    {over && <span className="sr-only"> {t("chain.fail.over")}</span>}
-                  </td>
-                  <td className="hidden sm:table-cell">{l.rated_w ? <Carry load={l.after_w} rated={l.rated_w} /> : <span className="text-ink-3">{t("chain.rated.none")}</span>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <Reach value={reachOf(loads.map((l) => ({ load: l.after_w, rated: l.rated_w })))}>
+          <table className="table table-in">
+            <thead>
+              <tr>
+                <th>{t("chain.col.name")}</th>
+                <th className="text-right">{t("chain.fail.now")}</th>
+                <th className="text-right">{t("chain.fail.after")}</th>
+                {/* The share after, in a column of its own: after the load it stood at a new place on each row. */}
+                <th />
+                <th className="hidden w-[30%] sm:table-cell lg:w-[50%]" />
+              </tr>
+            </thead>
+            <tbody>
+              {loads.slice(0, most).map((l) => {
+                const pct = share(l.after_w, l.rated_w);
+                const over = pct != null && pct > 100;
+                return (
+                  <tr key={`${l.level}:${l.id}`}>
+                    <td>
+                      <span className="text-ink-3">{t(`chain.level.${l.level ?? "pdu"}`)}</span> {l.name}
+                    </td>
+                    <td className="text-right tabular-nums text-ink-2">{kwTenths(locale, l.before_w)} kW</td>
+                    <td className={`text-right tabular-nums ${over ? "text-bad" : ""}`}>{kwTenths(locale, l.after_w)} kW</td>
+                    <td className="text-right">
+                      <Share load={l.after_w} rated={l.rated_w} />
+                      {over && <span className="sr-only"> {t("chain.fail.over")}</span>}
+                    </td>
+                    <td className="hidden sm:table-cell">{l.rated_w ? <Carry load={l.after_w} rated={l.rated_w} /> : <span className="text-ink-3">{t("chain.rated.none")}</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Reach>
       </div>
       {loads.length > most && <Rest n={loads.length - most} onMore={() => setMost(most + STEP)} />}
     </div>

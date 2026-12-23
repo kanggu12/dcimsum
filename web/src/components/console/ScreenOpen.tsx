@@ -70,10 +70,14 @@ export function ScreenOpen({ device: d, vendor, error: before = null, onClose }:
   const { t } = useT();
   const navigate = useNavigate();
   const was = kept(d.id);
-  const [way, setWay] = useState<Way>(was?.way ?? (vendor === "openbmc" ? "websocket" : "vnc"));
+  // Until one is picked the way is that of the BMC's maker, who can be known only after this has opened:
+  // kept as it was at the first drawing, an OpenBMC was asked for VNC.
+  const [picked, setWay] = useState(was?.way);
+  const way: Way = picked ?? (vendor === "openbmc" ? "websocket" : "vnc");
   const [port, setPort] = useState(was?.port ?? "");
   // The VNC server of an iDRAC has a password of its own.
-  const [own, setOwn] = useState(was?.own ?? vendor === "dell");
+  const [typing, setOwn] = useState(was?.own);
+  const own = typing ?? vendor === "dell";
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(before);
@@ -131,7 +135,7 @@ export function ScreenOpen({ device: d, vendor, error: before = null, onClose }:
         {portShown && (
           <Field label={t("screen.port")} error={portOk ? undefined : t("access.error.port")}>
             {(id) => (
-              <input id={id} className="field w-32" inputMode="numeric" autoComplete="off" placeholder={way === "vnc" ? String(vncPort(vendor)) : "443"} value={port} onChange={(e) => setPort(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))} />
+              <input id={id} className="field w-32" inputMode="numeric" autoComplete="off" placeholder={way === "vnc" ? String(vncPort(vendor)) : "443"} value={port} onChange={(e) => (setWay(way), setPort(e.target.value.replace(/[^0-9]/g, "").slice(0, 5)))} />
             )}
           </Field>
         )}

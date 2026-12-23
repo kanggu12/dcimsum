@@ -259,6 +259,26 @@ func TestOverdueRacksAreAWave(t *testing.T) {
 	}
 }
 
+// So are rooms whose own faults come at once: a room's fault has neither a device nor a rack.
+func TestRoomsAreAWave(t *testing.T) {
+	e := &Engine{seen: map[int64]map[news]time.Time{}}
+	now := time.Now()
+	n := &store.AlertNews{}
+	for i := range int64(wave) {
+		n.Opened = append(n.Opened, model.Issue{ID: i + 1, RoomID: &[]int64{i + 1}[0], Level: "critical", Code: "x"})
+	}
+	e.ripe(1, n, time.Time{}, now)
+	if e.ripe(1, n, time.Time{}, now.Add(40*time.Second)) {
+		t.Fatal("the faults of several rooms went out while the wave may still grow")
+	}
+	for i := range n.Opened {
+		n.Opened[i].RoomID = &[]int64{1}[0]
+	}
+	if !e.ripe(1, n, time.Time{}, now.Add(40*time.Second)) {
+		t.Fatal("those of one room waited as a wave does")
+	}
+}
+
 // A UPS that goes on its battery and runs low, and a leak under a cooling unit, are told as soon as
 // they are read, and told over when the utility is back.
 func TestPlantFaultsAreTold(t *testing.T) {

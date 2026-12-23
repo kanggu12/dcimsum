@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
+import { useNavigate } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { feeds, ownKind } from "../lib/cablekind";
@@ -93,9 +94,11 @@ export function useEndKinds(a: number | null, b: number | null): { a?: string; b
 
 // CableForm adds a cable or changes one. A new one starts with the ends in from, when the person came
 // from a port that LLDP sees something at; sees is what it sees (lib/ports.ts), said over the ends.
-export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Cable"]; from?: Ends; sees?: CableStart["sees"]; onClose: () => void }) {
+// show offers the way to a cable just added, on a list where it can be on another page.
+export function CableForm({ cable, from, sees: first, show, onClose }: { cable?: S["Cable"]; from?: Ends; sees?: CableStart["sees"]; show?: boolean; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
+  const nav = useNavigate();
   const qc = useQueryClient();
   const [start, setStart] = useState<In>(() => (cable ? shapeOf(cable) : blank(from)));
   const [f, setF] = useState<In>(start);
@@ -133,8 +136,8 @@ export function CableForm({ cable, from, sees: first, onClose }: { cable?: S["Ca
         ? call(api.PUT("/cables/{id}", { params: { path: { id: cable.id } }, body, headers: ifMatch(version) }))
         : call(api.POST("/cables", { body }));
     },
-    done: () => {
-      toast(cable ? t("cables.saved") : t("cables.created"));
+    done: (saved) => {
+      toast(cable ? t("cables.saved") : t("cables.created"), "ok", show && !cable ? { action: { label: t("cables.show"), run: () => nav(`/cables?cable=${saved.id}`) } } : undefined);
       refetchCables(qc);
       if (another.current) {
         another.current = false;

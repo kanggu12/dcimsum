@@ -129,7 +129,7 @@ export function OverviewTab() {
   // reaches nothing is seen: dashes there would only ask why.
   const bare = d.kind === "patch_panel" || noWay(d);
   const passive = isPassive(d);
-  const seenOnly = d.kind === "pdu" || bare ? all.filter(([, v]) => v) : all;
+  const seenOnly = ["pdu", "ups", "cooling"].includes(d.kind) || bare ? all.filter(([, v]) => v) : all;
 
   // What it is and how it is collected, beside where it stands: the two are about as long as each
   // other, and what is left over goes into the rows and the drawing of the rack. The rest goes from
@@ -484,7 +484,8 @@ function About({ wide = false }: { wide?: boolean }) {
   const ctx = useT();
   const { t } = ctx;
   const { device: d } = useDevice();
-  const place = [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
+  // One that stands along the rack is in no unit and on no face.
+  const place = d.height_u === 0 ? [t("detail.mounting.side"), d.stand_side !== "auto" && t(`detail.mounting.side.${d.stand_side}`)].filter(Boolean).join(", ") : [t(`device.face.${d.face}`), d.full_depth ? t("device.full_depth") : "", d.bays > 1 ? t("device.bay.n", { n: d.bay, of: d.bays }) : "", d.height_u ? `${d.height_u} U` : ""].filter(Boolean).join(", ");
   return (
     // An issue of its warranty or its model's support leads here.
     <section id="life" className={`panel ${wide ? "mt-4" : d.kind === "pdu" || d.kind === "patch_panel" ? "" : "grow"}`}>

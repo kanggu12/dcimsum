@@ -167,7 +167,7 @@ func (s *Store) fillFindings(ctx context.Context, q querier, checks []model.Rack
 // itemColumns are what a mark is read as, with the serial the record of its device has now and
 // whether the record still has the device in the rack and unit of the mark.
 const itemColumns = `i.id, i.version, i.created_at, i.updated_at, i.rack_check_id, i.device_id, i.verdict, i.name, i.position_u, i.height_u,
-	i.model, i.serial, i.note, i.photo_id, i.marked_by, i.settled_at, i.settled_by, i.settled_how, ifnull(d.recorded_serial, ''),
+	ifnull(d.bays, 1), ifnull(d.bay, 1), i.model, i.serial, i.note, i.photo_id, i.marked_by, i.settled_at, i.settled_by, i.settled_how, ifnull(d.recorded_serial, ''),
 	CASE WHEN d.rack_id = (SELECT k.rack_id FROM rack_checks k WHERE k.id = i.rack_check_id)
 		AND (d.position_u = i.position_u OR (d.position_u IS NULL AND i.position_u IS NULL)) THEN 1 ELSE 0 END`
 
@@ -175,7 +175,7 @@ const itemColumns = `i.id, i.version, i.created_at, i.updated_at, i.rack_check_i
 // unit at the end.
 func checkItems(ctx context.Context, q querier, cond string, args ...any) ([]model.RackCheckItem, error) {
 	rows, err := q.QueryContext(ctx, "SELECT "+itemColumns+" FROM rack_check_items i LEFT JOIN devices d ON d.id = i.device_id WHERE "+cond+
-		" ORDER BY i.rack_check_id, i.position_u IS NULL, i.position_u + i.height_u DESC, i.position_u DESC, i.name, i.id", args...)
+		" ORDER BY i.rack_check_id, i.position_u IS NULL, i.position_u + i.height_u DESC, i.position_u DESC, ifnull(d.bay, 1), i.name, i.id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -183,7 +183,7 @@ func checkItems(ctx context.Context, q querier, cond string, args ...any) ([]mod
 	for rows.Next() {
 		var i model.RackCheckItem
 		if err := rows.Scan(&i.ID, &i.Version, &i.CreatedAt, &i.UpdatedAt, &i.CheckID, &i.DeviceID, &i.Verdict, &i.Name, &i.PositionU, &i.HeightU,
-			&i.Model, &i.Serial, &i.Note, &i.PhotoID, &i.MarkedBy, &i.SettledAt, &i.SettledBy, &i.SettledHow, &i.RecordedSerial, &i.StillRecorded); err != nil {
+			&i.Bays, &i.Bay, &i.Model, &i.Serial, &i.Note, &i.PhotoID, &i.MarkedBy, &i.SettledAt, &i.SettledBy, &i.SettledHow, &i.RecordedSerial, &i.StillRecorded); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -254,16 +254,16 @@ func (s *Store) GetCheck(ctx context.Context, q querier, id int64) (*model.RackC
 // unmarked are the devices of a rack a check has not marked yet, top to bottom, those in no unit
 // (along the side of the rack) last.
 func unmarked(ctx context.Context, q querier, check, rack int64) ([]model.CheckDevice, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, kind, recorded_model, recorded_serial, asset_tag FROM devices
+	rows, err := q.QueryContext(ctx, `SELECT id, name, position_u, height_u, bays, bay, face, kind, recorded_model, recorded_serial, asset_tag FROM devices
 		WHERE rack_id = ? AND id NOT IN (SELECT device_id FROM rack_check_items WHERE rack_check_id = ? AND device_id IS NOT NULL)
-		ORDER BY position_u IS NULL, position_u + height_u DESC, position_u DESC, name, id`, rack, check)
+		ORDER BY position_u IS NULL, position_u + height_u DESC, position_u DESC, bay, name, id`, rack, check)
 	if err != nil {
 		return nil, err
 	}
 	out := []model.CheckDevice{}
 	for rows.Next() {
 		var d model.CheckDevice
-		if err := rows.Scan(&d.ID, &d.Name, &d.PositionU, &d.HeightU, &d.Face, &d.Kind, &d.Model, &d.Serial, &d.AssetTag); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.PositionU, &d.HeightU, &d.Bays, &d.Bay, &d.Face, &d.Kind, &d.Model, &d.Serial, &d.AssetTag); err != nil {
 			rows.Close()
 			return nil, err
 		}

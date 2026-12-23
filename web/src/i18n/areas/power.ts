@@ -185,7 +185,7 @@ export default {
     "power.signed_in.none_n": "장비 {n}대에 로그인한 사용자가 없습니다({at} 기준).",
     "power.signed_in_n": "사용자가 로그인한 장비 {n}대({at} 기준):",
     "power.signed_in.of": "{name} {n}명",
-    "power.type_n": "계속하려면 장비 수 {n}을(를) 입력하세요",
+    "power.type_n": "계속하려면 장비 수를 입력하세요: {n}",
     "power.started": "BMC에 명령을 보내고 있습니다.",
     "power.started_n": "BMC {n}대에 명령을 보내고 있습니다.",
     "power.all_done": "장비 {n}대 모두 완료했습니다.",

@@ -54,6 +54,15 @@ export function SerialLog() {
     const all = [...(log.data?.pages ?? [])].reverse().flatMap((p) => p.lines);
     return all.slice(Math.max(0, all.findIndex((l) => l.text)));
   }, [log.data]);
+  const times = useMemo(() => {
+    const out: { from: number; at: string; lines: typeof lines }[] = [];
+    for (const [i, l] of lines.entries()) {
+      const at = formatTime(ctx, l.at);
+      if (out.at(-1)?.at !== at) out.push({ from: i, at, lines: [] });
+      out.at(-1)!.lines.push(l);
+    }
+    return out;
+  }, [lines, ctx.locale, ctx.tz]);
   // At the foot it stays there when more is printed; with more put before it what one reads stays where it is.
   const box = useRef<HTMLDivElement>(null);
   const foot = useRef(true);
@@ -105,11 +114,11 @@ export function SerialLog() {
           tabIndex={0}
           role="log"
           aria-label={t("serial.title")}
-          className={`mt-3 max-h-[420px] overflow-auto border border-line py-3 ${log.isPlaceholderData ? "opacity-60" : ""}`}
+          className={`mt-3 max-h-[420px] overflow-auto border border-line py-3 max-sm:pt-0 ${log.isPlaceholderData ? "opacity-60" : ""}`}
           onScroll={(e) => (foot.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 24)}
         >
           {log.hasNextPage && !find && (
-            <div className="px-4 pb-2.5">
+            <div className="px-4 pb-2.5 max-sm:pt-3">
               <button className="btn btn-sm" disabled={log.isFetchingNextPage} onClick={() => log.fetchNextPage()}>
                 {t("serial.before")}
               </button>
@@ -119,11 +128,18 @@ export function SerialLog() {
             <p className="px-4 text-ink-3">{t("serial.none")}</p>
           ) : (
             <div className="mono px-4 text-[12px] leading-[18px]">
-              {lines.map((l, i) => (
-                <div key={i} data-line className="flex gap-4">
-                  {/* The time stands once where many lines were printed at one. */}
-                  <span className="w-[92px] flex-none whitespace-nowrap text-ink-3 select-none max-sm:hidden">{l.at !== lines[i - 1]?.at && formatTime(ctx, l.at)}</span>
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">{l.text || " "}</span>
+              {times.map((g) => (
+                // The time stands once where many lines were printed in one minute, and stays in sight as they go
+                // by. On a phone, with no room beside them, it is a band over its lines, as the head of a table is.
+                <div key={g.from} className="flex gap-4 max-sm:flex-col max-sm:gap-1 max-sm:not-first:mt-2">
+                  <span className="sticky -top-3 z-[1] w-[92px] flex-none self-start whitespace-nowrap text-ink-3 select-none max-sm:top-0 max-sm:-mx-4 max-sm:w-auto max-sm:self-stretch max-sm:bg-[var(--table-head)] max-sm:px-4 max-sm:py-1">{g.at}</span>
+                  <div className="min-w-0 flex-1">
+                    {g.lines.map((l, i) => (
+                      <div key={i} data-line className="whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+                        {l.text || " "}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>

@@ -42,7 +42,8 @@ export function DeviceNodes({ nodes }: { nodes: S["DeviceNode"][] }) {
     .map((n) => [n.cluster, t(`node.state.${n.stale ? "unknown" : n.state}`), n.reason || n.says, n.stale && t("detail.node.stale", { at: ago(ctx, n.answered_at) })].filter(Boolean).join(", "))
     .join("\n");
   return (
-    <span title={title} className={`inline-flex items-center gap-2 whitespace-nowrap ${state === "down" ? "text-bad" : state === "firing" ? "text-warn" : "text-ink-2"}`}>
+    // A line high also where only the light is: it stood over the middle of its row.
+    <span title={title} className={`flex h-5 w-fit items-center gap-2 whitespace-nowrap ${state === "down" ? "text-bad" : state === "firing" ? "text-warn" : "text-ink-2"}`}>
       <NodeDot state={state} />
       <span className="hidden min-[1480px]:inline" aria-hidden="true">
         {t(`node.state.${state}`)}

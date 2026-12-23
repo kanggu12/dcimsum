@@ -17,10 +17,11 @@ const SHEET = 304;
 
 // sheetUnitFor is how high a unit is there: the lowest units are where new devices go first, and
 // under the fold of a small laptop's window they were not seen. On a phone, where the rack comes
-// after the fields and is scrolled to, as high as the window of a desk would have it.
+// after the fields and is scrolled to, as high as the window of a desk would have it. Never so low that
+// the names of the devices are cut: a tall rack in a low window is scrolled for a little.
 export const sheetUnitFor = (window: { w: number; h: number }, units: number): number => {
   const room = window.w < 640 ? 588 : Math.min(588, window.h - SHEET);
-  return Math.max(8, Math.min(18, Math.floor(room / Math.max(1, units))));
+  return Math.max(12, Math.min(18, Math.floor(room / Math.max(1, units))));
 };
 
 export const useUnit = (units: number): number => useWindow(unitFor, units);

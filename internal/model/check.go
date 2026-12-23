@@ -46,11 +46,14 @@ type RackCheckItem struct {
 	Name      string `db:"name" json:"name"`
 	PositionU *int64 `db:"position_u" json:"position_u"`
 	HeightU   int64  `db:"height_u" json:"height_u"`
-	Model     string `db:"model" json:"model" doc:"added: the model as read on it."`
-	Serial    string `db:"serial" json:"serial" doc:"different and added: the serial as read from its label."`
-	Note      string `db:"note" json:"note"`
-	PhotoID   *int64 `db:"photo_id" json:"photo_id" doc:"A photo of what was found, one of the photos of the device or the rack."`
-	MarkedBy  string `db:"marked_by" json:"marked_by"`
+	// Bays and Bay are the device's on record now, for telling apart those that share their units.
+	Bays     int64  `db:"-" json:"bays" doc:"Into how many bays its units are split across, as the record has it now; 1 for a device as wide as the rack and one that is on no record."`
+	Bay      int64  `db:"-" json:"bay" doc:"Which of those bays it is in, 1 the leftmost seen from the front."`
+	Model    string `db:"model" json:"model" doc:"added: the model as read on it."`
+	Serial   string `db:"serial" json:"serial" doc:"different and added: the serial as read from its label."`
+	Note     string `db:"note" json:"note"`
+	PhotoID  *int64 `db:"photo_id" json:"photo_id" doc:"A photo of what was found, one of the photos of the device or the rack."`
+	MarkedBy string `db:"marked_by" json:"marked_by"`
 	// SettledAt is when the finding was put right in the records, or left as it is.
 	SettledAt  *Millis `db:"settled_at" json:"settled_at"`
 	SettledBy  string  `db:"settled_by" json:"settled_by"`
@@ -87,6 +90,8 @@ type CheckDevice struct {
 	Name      string `json:"name"`
 	PositionU *int64 `json:"position_u"`
 	HeightU   int64  `json:"height_u"`
+	Bays      int64  `json:"bays" doc:"Into how many bays its units are split across; 1 for a device as wide as the rack."`
+	Bay       int64  `json:"bay" doc:"Which of those bays it is in, 1 the leftmost seen from the front."`
 	Face      string `json:"face"`
 	Kind      string `json:"kind"`
 	Model     string `json:"model" doc:"The model on record."`

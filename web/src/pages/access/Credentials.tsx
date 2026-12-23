@@ -83,7 +83,7 @@ export function Credentials({ me, list, adding, onAdd, onAdded }: { me: S["Me"];
                   <td>
                     <span className="flex items-center gap-2">
                       <span className="font-medium">{c.name}</span>
-                      {!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t("access.no_secret")}</span>}
+                      {!c.has_secret && !(c.kind === "snmp_v3" && !c.auth_protocol) && <span className="tag tag-warn">{t(c.kind === "ssh_key" ? "access.no_key" : "access.no_secret")}</span>}
                     </span>
                   </td>
                   <td className="text-ink-2">{t(`access.kind.${c.kind}`)}</td>

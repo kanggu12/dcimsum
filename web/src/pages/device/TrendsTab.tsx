@@ -3,7 +3,7 @@
 // What kind of graph each has follows from what is measured.
 import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
@@ -289,7 +289,7 @@ export function TrendsTab() {
             limits={rated ? [{ value: rated, level: "critical", always: true, label: t("trends.limit.rated", { value: withUnit(locale, rated, "watts") }) + ofRated }] : []} />,
         },
         // Many of a kind, told apart by which draws more and when one stopped: a strip for each.
-        outlets.length > 0 && { full: true, node: <Rows key="outlets" {...common} title={t("trends.outlets")} raw={outlets} name={outletName} names={heatNames} format={watts} shade={(v) => shadeOf("watt", v / outletMost)} of={String(outletMost)} span={[0, outletMost]} /> },
+        outlets.length > 0 && { full: true, strips: true, node: <Rows key="outlets" {...common} title={t("trends.outlets")} raw={outlets} name={outletName} names={heatNames} format={watts} shade={(v) => shadeOf("watt", v / outletMost)} of={String(outletMost)} span={[0, outletMost]} /> },
         airLines.length > 0 && {
           node: <Many key="air" {...common} beforeOf={beforeOf} marks={marksOf("inlet")} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("inlet_warning_c", "inlet_critical_c", "celsius")} />,
         },
@@ -303,6 +303,7 @@ export function TrendsTab() {
         },
         heatLines.length > 1 && {
           full: true,
+          strips: true,
           node: (
             <Rows key="temp" {...common} title={t("trends.temperature")} raw={heatLines} names={heatNames} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} shade={(v, r) => heatOf(v, r ? warmthOf(r) : insideWarmth)} of={JSON.stringify([...told])} span={[insideWarmth.low, insideWarmth.top!]} />
           ),
@@ -356,7 +357,9 @@ export function TrendsTab() {
               <div className="grid gap-x-10 px-4 pb-5 sm:px-5 lg:grid-cols-2">
                 {paired(list as Shown[]).map(({ node, full, beside }, i) => (
                   <div key={i} className={`row-span-2 mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-2 ${full ? "lg:col-span-2" : ""}`}>
-                    <Beside value={!!beside}>{node}</Beside>
+                    <Beside value={!!beside}>
+                      <Lead value={key === "heat" && full && (list as Shown[]).some((s) => s.strips) ? Math.min(150, heatNames) + 12 : 0}>{node}</Lead>
+                    </Beside>
                   </div>
                 ))}
               </div>
@@ -369,8 +372,12 @@ export function TrendsTab() {
 
 // Shown is a graph of a section; full takes the whole width. graph is one that stands among strips, and
 // beside a strip with one next to it: the two are then of one height, and begin and end at one line.
-type Shown = { node: ReactNode; full?: boolean; graph?: boolean; beside?: boolean };
+// strips are the strips over the whole width, whose names stand left of their plots.
+type Shown = { node: ReactNode; full?: boolean; graph?: boolean; beside?: boolean; strips?: boolean };
 const Beside = createContext(false);
+// Lead is how far in from the left a graph begins, to stand over the plots of the strips under it: the
+// times of the two are read down one line.
+const Lead = createContext(0);
 
 // paired lets a graph with none beside it take the whole row.
 function paired(list: Shown[]): Shown[] {
@@ -396,6 +403,7 @@ type Common = Pick<Ranged, "onSpan" | "onBack"> & { before?: Before; marks?: Mar
 function Graph({ title, lines, extra, names = true, limitNames = true, asTable, ...p }: Common & { lines: Line[]; extra?: ReactNode; names?: boolean; limitNames?: boolean }) {
   const { t } = useT();
   const any = lines.some((l) => l.avg.some((v) => v !== null));
+  const lead = useContext(Lead);
   return (
     <>
       <div className="flex min-h-7 flex-wrap content-start items-center gap-x-5 gap-y-1">
@@ -412,7 +420,9 @@ function Graph({ title, lines, extra, names = true, limitNames = true, asTable, 
       ) : asTable ? (
         <Stats lines={lines} format={(v) => p.format(v)} />
       ) : (
-        <Chart title={title} lines={lines} {...p} />
+        <div className="min-w-0 sm:pl-[var(--lead)]" style={{ "--lead": `${lead}px` } as CSSProperties}>
+          <Chart title={title} lines={lines} {...p} />
+        </div>
       )}
     </>
   );

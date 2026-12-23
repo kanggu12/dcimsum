@@ -62,6 +62,8 @@ export const objectSizes: Record<ObjectKind, Size> = {
 // tile is the floor itself, a tray runs overhead and a sensor hangs on something.
 const solids = ["cooling", "ups", "column", "wall", "other", "panel", "fan", "ramp"];
 export const solid = (i: { rack?: unknown; obj?: { kind: string } }) => !!i.rack || (!!i.obj && solids.includes(i.obj.kind));
+// machine is whether a thing of the floor is one that takes its place alone, as a rack does.
+export const machine = (i: { obj?: { kind: string } }) => !!i.obj && ["cooling", "ups", "panel"].includes(i.obj.kind);
 // kept is whether nothing new is put there: what is solid, and the floor a door swings over. A rack
 // may be moved onto that floor, but a row that is drawn or copied leaves it free.
 export const kept = (i: { rack?: unknown; obj?: { kind: string } }) => solid(i) || i.obj?.kind === "door";

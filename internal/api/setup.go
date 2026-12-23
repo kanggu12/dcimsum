@@ -300,13 +300,22 @@ func (s *Server) registerSetup(api huma.API) {
 			Start string `json:"start" enum:"empty,example" doc:"Start empty, or with the example data to look around in."`
 		}
 	}
-	huma.Register(api, op("setupFinish", http.MethodPost, "/setup/finish", admin, "Finish the first run", "Setup"),
+	finish := op("setupFinish", http.MethodPost, "/setup/finish", admin, "Finish the first run", "Setup")
+	finish.Description += " Begun empty, the example can still be asked for while there is no site and no device."
+	huma.Register(api, finish,
 		func(ctx context.Context, in *FinishInput) (*struct{ Body SetupState }, error) {
 			st, err := s.step(ctx, s.store.Read())
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			if st == "done" {
+			// Begun empty, and gone back from the first room to look at the example after all.
+			back := false
+			if st == "done" && in.Body.Start == "example" {
+				if back, err = s.store.Bare(ctx, s.store.Read()); err != nil {
+					return nil, s.fail(ctx, err)
+				}
+			}
+			if st == "done" && !back {
 				return nil, problem(http.StatusGone, "setup_done", "Setup is already finished.")
 			}
 			if in.Body.Start == "example" {

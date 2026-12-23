@@ -42,6 +42,12 @@ func (s *Store) CountUsers(ctx context.Context, q querier) (int64, error) {
 	return n, err
 }
 
+// Bare is whether the installation has nothing of a server room in it yet: no site and no device.
+func (s *Store) Bare(ctx context.Context, q querier) (bare bool, err error) {
+	err = q.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM sites) + (SELECT count(*) FROM devices) = 0").Scan(&bare)
+	return bare, err
+}
+
 // CountAdmins counts the admins who can sign in with a password here, so that the last one cannot
 // be removed. Those of an identity provider do not count: with that one gone nobody could sign in.
 func (s *Store) CountAdmins(ctx context.Context, q querier) (int64, error) {

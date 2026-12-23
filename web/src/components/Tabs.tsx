@@ -23,7 +23,7 @@ export function Tabs({ items, label, pairs }: { items: Tab[]; label: string; pai
               className={({ isActive }) =>
                 // On a phone each tab draws the line under its own row.
                 `relative flex h-9 min-w-0 items-center justify-center gap-1 border-b border-line whitespace-nowrap transition-colors duration-150 sm:justify-start sm:gap-1.5 sm:border-b-0 ${
-                  isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
+                  isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--accent)]" : "text-ink-2 hover:text-ink"
                 }`
               }
             >
@@ -48,7 +48,7 @@ export function Tabs({ items, label, pairs }: { items: Tab[]; label: string; pai
             end={i.end}
             className={({ isActive }) =>
               `relative flex h-9 items-center gap-1 whitespace-nowrap sm:gap-1.5 transition-colors duration-150 ${
-                isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--ink)]" : "text-ink-2 hover:text-ink"
+                isActive ? "text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:bg-[var(--accent)]" : "text-ink-2 hover:text-ink"
               }`
             }
           >

@@ -8,18 +8,21 @@ import { useProblemText } from "../../components/Bits";
 import { useToast } from "../../components/Layer";
 import { ago, formatTime, useT } from "../../i18n";
 
-// units is where a device is, as a rack's labels say it: U17, U17-U18, or none.
-export function units(t: (k: string) => string, pos: number | null | undefined, height: number | null | undefined): string {
+// Bays is which part of the width of its units a device takes, of how many.
+type Bays = { bays?: number; bay?: number };
+
+// units is where a device is, as a rack's labels say it: U17, U17-U18, or none; with the bay of one that
+// shares its units, as the rack's page has it: four nodes of a chassis were four times the same place.
+export function units(t: (k: string) => string, pos: number | null | undefined, height: number | null | undefined, { bays = 1, bay = 1 }: Bays = {}): string {
   if (pos == null) return t("check.no_unit");
   const top = pos + Math.max(1, height ?? 1) - 1;
-  return top > pos ? `U${pos}-U${top}` : `U${pos}`;
+  return `${top > pos ? `U${pos}-U${top}` : `U${pos}`}${bays > 1 ? ` ${bay}/${bays}` : ""}`;
 }
 
-// Where is a device's place in its rack: units in the face of machine names, as the rack's labels
-// are; no unit in words, which that face spaced apart.
-export function Where({ pos, height }: { pos: number | null | undefined; height: number | null | undefined }) {
+// Where is a device's place in its rack, in the face of machine names, as the rack's labels are.
+export function Where({ pos, height, bays, bay }: { pos: number | null | undefined; height: number | null | undefined } & Bays) {
   const { t } = useT();
-  return <span className={pos == null ? "" : "mono"}>{units(t, pos, height)}</span>;
+  return <span className="mono">{units(t, pos, height, { bays, bay })}</span>;
 }
 
 // ReadSerial is the serial read off a device, and the one on record when it is another: the

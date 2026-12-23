@@ -10,7 +10,7 @@ import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { CableForm, CableStatus, WireKind, cableKinds, type CableKind } from "../components/CableForm";
 import { LinksButton } from "../components/CableLinks";
 import { DevicePicker } from "../components/DevicePicker";
-import { Combo, useDebounced } from "../components/Fields";
+import { Combo, Toggle, useDebounced } from "../components/Fields";
 import { can } from "../components/Header";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { FollowButton, TraceSheet } from "../components/Trace";
@@ -143,13 +143,11 @@ function CableList({ me }: { me: S["Me"] }) {
           <input className="field pl-8" placeholder={t("cables.search")} value={text} onChange={(e) => setText(e.target.value)} aria-label={t("cables.search")} />
         </div>
         {/* On a phone the two pickers share a row; from sm up each has its own width. */}
-        <DevicePicker className="min-w-0 flex-1 sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.any_device")} clearable />
+        <DevicePicker className="min-w-0 flex-1 sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.any_device")} filter clearable />
         <div className="min-w-0 flex-1 sm:w-[150px] sm:flex-none">
           <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))]} />
         </div>
-        <button className="btn" aria-pressed={open} onClick={() => update({ open: open ? null : 1 })}>
-          {t("cables.only_open")}
-        </button>
+        <Toggle checked={open} onChange={(v) => update({ open: v ? 1 : null })} label={t("cables.only_open")} />
         {filtered && (
           <button
             className="btn btn-quiet"
@@ -244,7 +242,7 @@ function CableList({ me }: { me: S["Me"] }) {
       )}
 
       {follow > 0 && <TraceSheet of={{ cable: follow }} onClose={() => setFollow(0)} />}
-      {editing && <CableForm cable={editing === "new" ? undefined : editing} from={device ? { a: { device_id: device, port: "" } } : undefined} onClose={() => setEditing(null)} />}
+      {editing && <CableForm show cable={editing === "new" ? undefined : editing} from={device ? { a: { device_id: device, port: "" } } : undefined} onClose={() => setEditing(null)} />}
     </>
   );
 }

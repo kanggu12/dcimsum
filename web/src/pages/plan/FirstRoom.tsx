@@ -136,9 +136,15 @@ export function FirstRoom({ sites, also, onMade }: { sites: S["Site"][]; also?: 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<unknown>(null);
   const newSite = siteId === 0;
-  const ok = (!newSite || !!siteName.trim()) && !!name.trim() && (w ?? 0) >= 1 && (d ?? 0) >= 1 && (tile ?? 0) >= 100;
+  const fits = (m: number | null) => m !== null && m >= 1 && m <= 1000;
+  const wrong = { w: w !== null && !fits(w), d: d !== null && !fits(d), tile: tile !== null && !(tile >= 100 && tile <= 5000) };
+  const ok = (!newSite || !!siteName.trim()) && !!name.trim() && fits(w) && fits(d) && tile !== null && !wrong.tile;
   const room = useMemo(
-    () => ({ width_mm: Math.max(1000, Math.round((w ?? 1) * 1000)), depth_mm: Math.max(1000, Math.round((d ?? 1) * 1000)), tile_mm: Math.max(100, tile ?? 600) }),
+    // Twelve thousand metres typed for millimetres are not drawn: a floor of a hundred million tiles.
+    () => {
+      const side = (m: number | null) => Math.round(Math.min(1000, Math.max(1, m ?? 1)) * 1000);
+      return { width_mm: side(w), depth_mm: side(d), tile_mm: Math.min(5000, Math.max(100, tile ?? 600)) };
+    },
     [w, d, tile],
   );
   const make = async () => {
@@ -146,7 +152,12 @@ export function FirstRoom({ sites, also, onMade }: { sites: S["Site"][]; also?: 
     setErr(null);
     try {
       let site = siteId;
-      if (newSite) site = (await call(api.POST("/sites", { body: { name: siteName.trim() } }))).id;
+      if (newSite) {
+        const made = await call(api.POST("/sites", { body: { name: siteName.trim() } }));
+        // Kept when the room then fails: it is the one chosen in the form from now on.
+        qc.setQueryData<{ items: S["Site"][] }>(["sites"], (l) => l && { ...l, items: [...l.items, made] });
+        setSiteId((site = made.id));
+      }
       const r = await call(
         api.POST("/rooms", { body: { site_id: site, name: name.trim(), width_mm: Math.round(w! * 1000), depth_mm: Math.round(d! * 1000), tile_mm: tile! } }),
       );
@@ -155,7 +166,6 @@ export function FirstRoom({ sites, also, onMade }: { sites: S["Site"][]; also?: 
       toast(t("plan.room.created", { name: r.name }));
       onMade(r.id);
     } catch (e) {
-      // A site made before the room failed is kept: it is chosen in the form from now on.
       qc.invalidateQueries({ queryKey: ["sites"] });
       setErr(e);
     } finally {
@@ -206,7 +216,7 @@ export function FirstRoom({ sites, also, onMade }: { sites: S["Site"][]; also?: 
           {(id) => <input id={id} className="field" autoFocus={!newSite} value={name} placeholder={t("plan.room.name.example")} onChange={(e) => setName(e.target.value)} />}
         </Field>
         <div className="grid grid-cols-3 gap-3">
-          <Field label={t("plan.room.width")}>
+          <Field label={t("plan.room.width")} error={wrong.w ? t("plan.error.room_size") : undefined}>
             {(id) => (
               <div className="with-unit">
                 <input id={id} className="field" type="number" min={1} step={0.1} value={w ?? ""} onChange={(e) => setW(e.target.value === "" ? null : Number(e.target.value))} />
@@ -214,7 +224,7 @@ export function FirstRoom({ sites, also, onMade }: { sites: S["Site"][]; also?: 
               </div>
             )}
           </Field>
-          <Field label={t("plan.room.depth")}>
+          <Field label={t("plan.room.depth")} error={wrong.d ? t("plan.error.room_size") : undefined}>
             {(id) => (
               <div className="with-unit">
                 <input id={id} className="field" type="number" min={1} step={0.1} value={d ?? ""} onChange={(e) => setD(e.target.value === "" ? null : Number(e.target.value))} />
@@ -222,7 +232,7 @@ export function FirstRoom({ sites, also, onMade }: { sites: S["Site"][]; also?: 
               </div>
             )}
           </Field>
-          <Field label={t("plan.room.tile")}>
+          <Field label={t("plan.room.tile")} error={wrong.tile ? t("field.range", { min: 100, max: 5000 }) : undefined}>
             {(id) => (
               <div className="with-unit">
                 <input id={id} className="field" type="number" min={100} step={10} value={tile ?? ""} onChange={(e) => setTile(e.target.value === "" ? null : Number(e.target.value))} />

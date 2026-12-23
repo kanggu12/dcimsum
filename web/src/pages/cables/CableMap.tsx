@@ -148,7 +148,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
             options={[...(device ? [{ value: 0, label: t("cables.map.any_room") }] : []), ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, hint: r.site_name }))]}
           />
         </div>
-        <DevicePicker className="min-w-0 flex-[1_1_140px] sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.map.one_device")} clearable />
+        <DevicePicker filter className="min-w-0 flex-[1_1_140px] sm:w-[200px] sm:flex-none" value={device || null} onChange={(id) => update({ device: id })} placeholder={t("cables.map.one_device")} clearable />
         <div className="min-w-0 flex-[1_1_140px] sm:w-[150px] sm:flex-none">
           <Combo value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as CableKind | "", label: t("cables.any_kind") }, ...cableKinds.map((k) => ({ value: k as CableKind | "", label: <WireKind kind={k} />, text: t(`cables.kind.${k}`) }))]} />
         </div>

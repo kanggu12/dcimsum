@@ -382,10 +382,10 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 			// A machine that is off keeps the link of its ports on standby power, as servers do
 			// for waking over the network; nothing of it is learned on them (switchInventory).
 			if !wired && (m.name != managementSwitch || w.behind[name] == nil) || w.down(m, name) {
-				port(i, name, "down", "physical", nil, []any{})
+				port(i, name, "down", "", nil, []any{})
 				return
 			}
-			port(i, name, "up", "physical", s, []any{})
+			port(i, name, "up", "", s, []any{})
 			// What is plugged in one port over is not in this one.
 			if _, quiet := unrecorded[to]; wired && !quiet && to.device != wrongCable {
 				neighbor(name, to)
@@ -408,8 +408,8 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 		if m.name == deadPort {
 			state, speed = "down", nil
 		}
-		port(0, "eth0", state, "physical", speed, address)
-		port(1, "eth1", "up", "physical", 1000, []any{})
+		port(0, "eth0", state, "", speed, address)
+		port(1, "eth1", "up", "", 1000, []any{})
 		if to, ok := w.peers[m.name]["eth0"]; ok && state == "up" && unrecorded[end{m.name, "eth0"}] != to {
 			neighbor("eth0", to)
 		}

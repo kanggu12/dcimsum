@@ -14,6 +14,20 @@ import (
 	"github.com/kanggu12/dcimsum/examples"
 )
 
+// Someone who began with an empty room goes back and takes the example after all, and only while there
+// is nothing yet that it would come among.
+func TestExampleAfterAnEmptyStart(t *testing.T) {
+	e := newEnv(t)
+	e.srv.cfg.Example = examples.Example
+	a := e.setup()
+	a.do("POST", "/setup/finish", map[string]any{"start": "empty"}).want(t, 410, "setup_done")
+	a.do("POST", "/setup/finish", map[string]any{"start": "example"}).want(t, 200)
+	if n := len(a.do("GET", "/sites", nil).want(t, 200).body["items"].([]any)); n == 0 {
+		t.Fatal("the example did not go in")
+	}
+	a.do("POST", "/setup/finish", map[string]any{"start": "example"}).want(t, 410, "setup_done")
+}
+
 // The first run can start with the example, and its export goes whole into another
 // installation, secrets set there by an admin and never echoed back.
 func TestExampleExportImport(t *testing.T) {

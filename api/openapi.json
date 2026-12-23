@@ -2354,6 +2354,16 @@
           "asset_tag": {
             "type": "string"
           },
+          "bay": {
+            "description": "Which of those bays it is in, 1 the leftmost seen from the front.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "bays": {
+            "description": "Into how many bays its units are split across; 1 for a device as wide as the rack.",
+            "format": "int64",
+            "type": "integer"
+          },
           "face": {
             "type": "string"
           },
@@ -2392,6 +2402,8 @@
           "name",
           "position_u",
           "height_u",
+          "bays",
+          "bay",
           "face",
           "kind",
           "model",
@@ -7776,7 +7788,7 @@
             "type": "string"
           },
           "value": {
-            "description": "The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice.",
+            "description": "The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice; of an overlap what stands in the way.",
             "type": "string"
           }
         },
@@ -13045,6 +13057,11 @@
           },
           "updated_by": {
             "type": "string"
+          },
+          "version": {
+            "description": "For If-Match of a change of them. A room or a device with none of its own, which is not listed, is at 1.",
+            "format": "int64",
+            "type": "integer"
           }
         },
         "required": [
@@ -13054,7 +13071,8 @@
           "place",
           "limits",
           "updated_by",
-          "updated_at"
+          "updated_at",
+          "version"
         ],
         "type": "object"
       },
@@ -15539,6 +15557,16 @@
       "RackCheckItem": {
         "additionalProperties": false,
         "properties": {
+          "bay": {
+            "description": "Which of those bays it is in, 1 the leftmost seen from the front.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "bays": {
+            "description": "Into how many bays its units are split across, as the record has it now; 1 for a device as wide as the rack and one that is on no record.",
+            "format": "int64",
+            "type": "integer"
+          },
           "created_at": {
             "format": "date-time",
             "type": "string"
@@ -15644,6 +15672,8 @@
           "name",
           "position_u",
           "height_u",
+          "bays",
+          "bay",
           "model",
           "serial",
           "note",
@@ -31727,6 +31757,15 @@
               "minimum": 1,
               "type": "integer"
             }
+          },
+          {
+            "description": "The version of the limits the change is made from, 1 for a place that had none of its own. Left out, they are changed whatever they are.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version of the limits the change is made from, 1 for a place that had none of its own. Left out, they are changed whatever they are.",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -39788,7 +39827,7 @@
     },
     "/setup/finish": {
       "post": {
-        "description": "Needs the admin role.",
+        "description": "Needs the admin role. Begun empty, the example can still be asked for while there is no site and no device.",
         "operationId": "setupFinish",
         "requestBody": {
           "content": {

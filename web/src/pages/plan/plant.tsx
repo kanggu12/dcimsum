@@ -181,8 +181,11 @@ function TieField({ obj, unit }: { obj: S["RoomObject"]; unit: Unit | undefined 
     } catch (e) {
       toast(problem(e), "bad");
     } finally {
+      // The next change is made from the version this one made: let go before it is there, a second one
+      // over a slow line was refused as if somebody else had changed it.
+      void qc.invalidateQueries({ queryKey: ["plant", obj.room_id] });
+      await qc.invalidateQueries({ queryKey: ["room-objects", obj.room_id] });
       setBusy(false);
-      await Promise.all([qc.invalidateQueries({ queryKey: ["room-objects", obj.room_id] }), qc.invalidateQueries({ queryKey: ["plant", obj.room_id] })]);
     }
   };
   const options = [{ value: null as number | null, label: t("unit.none") }, ...(devs.data?.items ?? []).map((d) => ({ value: d.id as number | null, label: d.name }))];

@@ -236,7 +236,7 @@ export function Checks({ me }: { me: S["Me"] }) {
                               )}
                               {/* Units in one piece: in a narrow column "U1-U4" broke after its dash. */}
                               <span className="text-xs leading-4 whitespace-nowrap text-ink-3">
-                                <Where pos={i.position_u} height={i.height_u} />
+                                <Where pos={i.position_u} height={i.height_u} bays={i.bays} bay={i.bay} />
                               </span>
                             </span>
                           </td>

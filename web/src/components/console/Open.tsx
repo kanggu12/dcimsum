@@ -35,9 +35,9 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
   const screen = useScreen(d);
   const on = !!consoles && !d.reach_unconfirmed;
   const there = useOpenOn(d.id, on);
-  // Who made the BMC says whether its serial port can be opened over SSH. Read as the menu opens, where
-  // it matters.
-  const facts = useFacts(d.id, asked && hasWay(d, "bmc"));
+  // Who made the BMC says whether its serial port can be opened over SSH, and how it shows its screen. Read
+  // as the menu or the question about the screen opens, where it matters.
+  const facts = useFacts(d.id, (asked || screen.asking) && hasWay(d, "bmc"));
   if (!on) return null;
   const maker = deviceMaker(d, facts.data?.facts.find((f) => f.key === "bmc.vendor")?.value);
   const kinds = kindsOf(d);
@@ -59,7 +59,7 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
     ...(maker || behind ? [{ label: t("console.menu.serial.ssh"), hint: shut ? t("console.menu.serial.unknown") : undefined, disabled: shut, icon: kindIcon.serial, run: () => go("serial", "ssh") }] : []),
   ];
   const actions: Action[] = [
-    ...there.filter((c) => c.shared || c.opened_by_id === me.user.id).map((c) => ({ label: t("console.opened", { kind: t(`console.kind.${c.kind}`), who: c.opened_by }), icon: Eye, run: () => consoles.join(c) })),
+    ...there.filter((c) => c.shared || c.opened_by_id === me.user.id).map((c) => ({ label: c.opened_by_id ? t("console.opened", { kind: t(`console.kind.${c.kind}`), who: c.opened_by }) : `${t(`console.kind.${c.kind}`)}, ${t("serial.on")}`, icon: Eye, run: () => consoles.join(c) })),
     ...kinds.flatMap((k): Action[] => (k === "serial" ? serial : [{ label: t(`console.menu.${k}`), icon: kindIcon[k], run: () => go(k) }])).map((a, i) => ({ ...a, rule: i === 0 && there.length > 0 })),
     ...(hasWay(d, "bmc") ? [{ label: t("screen.menu"), icon: Monitor, rule: true, run: () => go("screen") }] : []),
     ...(hasWay(d, "bmc") && screen.known ? [{ label: t("screen.menu.other"), icon: MonitorCog, run: screen.ask }] : []),

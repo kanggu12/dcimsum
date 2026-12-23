@@ -244,7 +244,7 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
   const qc = useQueryClient();
   const rest = useRest();
   // How it is begun, as it is being chosen: the list of steps follows the choice at once.
-  const [choice, setChoice] = useState<Choice>("new");
+  const [choice, setChoice] = useState<Choice>(rest?.begun ?? "new");
   // The name and the time zone once more, for someone who went back to them.
   const [again, setAgain] = useState(false);
   // Reading everything again takes the app past the first run: the server says it is done. The
@@ -254,8 +254,9 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
     setRest(null);
     void qc.invalidateQueries();
   };
-  const at: Step = rest ? rest.step : state.step === "done" ? "start" : state.step === "start" && again ? "install" : state.step;
-  const list = steps[rest ? rest.begun : choice];
+  const beginning = rest?.step === "start";
+  const at: Step = rest && !beginning ? rest.step : again && (beginning || state.step === "start") ? "install" : beginning || state.step === "done" ? "start" : state.step;
+  const list = steps[rest && !beginning ? rest.begun : choice];
   return (
     <Card
       // On a phone the step's short name: the longer title wrapped beside the language.
@@ -284,10 +285,12 @@ function SetupCard({ state, me, locale, onLocale }: { state: S["SetupState"]; me
       {at === "admin" && <AdminStep />}
       {at === "install" && me && <InstallStep done={() => setAgain(false)} again={again} />}
       {at === "start" && me && (
-        <StartStep example={state.example_available} choice={choice} onChoice={setChoice} back={() => setAgain(true)} onDone={() => (choice === "example" ? open() : setRest(choice === "new" ? "room" : "collect", choice))} />
+        <StartStep begun={beginning} example={state.example_available} choice={choice} onChoice={setChoice} back={() => setAgain(true)} onDone={() => (choice === "example" ? open() : setRest(choice === "new" ? "room" : "collect", choice))} />
       )}
-      {rest?.step === "room" && <RoomStep next={() => setRest("collect", rest.begun)} />}
-      {rest?.step === "collect" && <CollectStep next={() => setRest("ready", rest.begun)} back={rest.begun === "new" ? () => setRest("room", rest.begun) : undefined} />}
+      {rest?.step === "room" && <RoomStep next={() => setRest("collect", rest.begun)} back={() => (setChoice(rest.begun), setRest("start", rest.begun))} />}
+      {rest?.step === "collect" && (
+        <CollectStep next={() => setRest("ready", rest.begun)} back={() => (rest.begun === "new" ? setRest("room", rest.begun) : (setChoice(rest.begun), setRest("start", rest.begun)))} />
+      )}
       {rest?.step === "ready" && <ReadyStep begun={rest.begun} open={open} back={() => setRest("collect", rest.begun)} />}
     </Card>
   );
@@ -439,12 +442,14 @@ function InstallStep({ done, again }: { done: () => void; again: boolean }) {
 // StartStep is how the installation is begun. The server is set up once it is chosen: an
 // installation started with the example opens at once, as its devices are made up and there is
 // nothing to sign in to.
-function StartStep({ example, choice, onChoice, back, onDone }: { example: boolean; choice: Choice; onChoice: (c: Choice) => void; back: () => void; onDone: () => void }) {
+// begun is set for someone who went back here: only the example is then still to be asked for.
+function StartStep({ begun, example, choice, onChoice, back, onDone }: { begun: boolean; example: boolean; choice: Choice; onChoice: (c: Choice) => void; back: () => void; onDone: () => void }) {
   const { t } = useT();
   const problem = useProblemText();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const finish = async () => {
+    if (begun && choice !== "example") return onDone();
     setBusy(true);
     setError("");
     try {

@@ -5,7 +5,8 @@
 // the app past them without a word.
 import { useSyncExternalStore } from "react";
 
-export const REST = ["room", "collect", "ready"] as const;
+// start is how to begin once more, for someone who went back from the first room to choose otherwise.
+export const REST = ["start", "room", "collect", "ready"] as const;
 export type Rest = (typeof REST)[number];
 // How the installation was begun: with a room to draw, or with a file to take in.
 export type Begun = "new" | "file";

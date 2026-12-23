@@ -19,7 +19,7 @@ import { useT } from "../i18n";
 import { kwTenths } from "../lib/facts";
 import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
-import { LoadCells, LoadWords, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
+import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
 import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row } from "./chain/tree";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
@@ -274,39 +274,41 @@ function Tree({
   return (
     <section className="panel mb-4 overflow-hidden">
       <div className="overflow-x-auto">
-        <table className="table">
-          <thead>
-            <tr>
-              {/* Over the words of the first level, which stand past the places of the sign for folding and
-                  of the dot. */}
-              <th>
-                <span className={`flex gap-2 ${tree.folds ? "max-sm:gap-1" : ""}`}>
-                  {tree.folds && <span className="w-4 flex-none" />}
-                  <span className="w-2 flex-none" />
-                  {t("chain.col.name")}
-                </span>
-              </th>
-              <th className={cols.side}>{t("chain.col.side")}</th>
-              <th className={cols.where}>{t("chain.col.where")}</th>
-              {/* The load is three cells: its bar, its words and its share, each lined up down the tree. */}
-              <th className={cols.load} colSpan={3}>
-                {t("chain.col.load")}
-              </th>
-              <th className={cols.worst}>{t("chain.col.worst")}</th>
-              <th className={`${cols.devices} text-right`}>{t("chain.col.devices")}</th>
-              {/* The word over the buttons that say what a failure does: the sign alone said nothing, least
-                  on a phone, which has no words on hover. */}
-              <th className="w-0 text-right whitespace-nowrap">{t("chain.fail")}</th>
-              {operator && <th className="w-0" />}
-            </tr>
-          </thead>
-          <tbody className={arrive}>
-            {!data && <SkeletonRows rows={8} cols={["", cols.side, cols.where, cols.load, cols.load, cols.load, cols.worst, cols.devices, { w: 0 }, ...(operator ? [{ w: 0 }] : [])]} />}
-            {lines(tree.rows)}
-            {group(t("chain.no_source"), tree.loosePanels)}
-            {group(t("chain.unplugged.group"), tree.loosePDUs)}
-          </tbody>
-        </table>
+        <Reach value={reachOf((data?.nodes ?? []).map((n) => ({ load: loadOf(n), rated: n.rated_w, worst: n.worst_w })))}>
+          <table className="table">
+            <thead>
+              <tr>
+                {/* Over the words of the first level, which stand past the places of the sign for folding and
+                    of the dot. */}
+                <th>
+                  <span className={`flex gap-2 ${tree.folds ? "max-sm:gap-1" : ""}`}>
+                    {tree.folds && <span className="w-4 flex-none" />}
+                    <span className="w-2 flex-none" />
+                    {t("chain.col.name")}
+                  </span>
+                </th>
+                <th className={cols.side}>{t("chain.col.side")}</th>
+                <th className={cols.where}>{t("chain.col.where")}</th>
+                {/* The load is three cells: its bar, its words and its share, each lined up down the tree. */}
+                <th className={cols.load} colSpan={3}>
+                  {t("chain.col.load")}
+                </th>
+                <th className={cols.worst}>{t("chain.col.worst")}</th>
+                <th className={`${cols.devices} text-right`}>{t("chain.col.devices")}</th>
+                {/* The word over the buttons that say what a failure does: the sign alone said nothing, least
+                    on a phone, which has no words on hover. */}
+                <th className="w-0 text-right whitespace-nowrap">{t("chain.fail")}</th>
+                {operator && <th className="w-0" />}
+              </tr>
+            </thead>
+            <tbody className={arrive}>
+              {!data && <SkeletonRows rows={8} cols={["", cols.side, cols.where, cols.load, cols.load, cols.load, cols.worst, cols.devices, { w: 0 }, ...(operator ? [{ w: 0 }] : [])]} />}
+              {lines(tree.rows)}
+              {group(t("chain.no_source"), tree.loosePanels)}
+              {group(t("chain.unplugged.group"), tree.loosePDUs)}
+            </tbody>
+          </table>
+        </Reach>
       </div>
       {all > most && <MoreRows n={all - most} onMore={() => setMost(most + STEP)} />}
       {only && data && all === 0 ? <p className="px-4 py-8 text-center text-ink-2 sm:px-5">{t("chain.trouble.none")}</p> : empty && <p className="px-4 py-8 text-center text-ink-2 sm:px-5">{t("chain.none.room")}</p>}
@@ -485,43 +487,45 @@ function Racks({ data, many }: { data?: S["PowerChain"]; many: boolean }) {
         <h2>{t("chain.racks")}</h2>
       </div>
       <div className="max-h-[560px] overflow-auto border-t border-line">
-        <table className="table table-in">
-          <thead>
-            <tr>
-              <th>{t("chain.racks.col.rack")}</th>
-              {many && <th className="hidden md:table-cell">{t("chain.room")}</th>}
-              <th className="hidden sm:table-cell" colSpan={3}>
-                {t("chain.racks.col.use")}
-              </th>
-              <th className="text-right">{t("chain.racks.col.left")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!data && <SkeletonRows rows={4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", "num"]} />}
-            {racks.slice(0, most).map((r) => (
-              <tr key={r.rack_id}>
-                <td>
-                  <Link to={`/racks/${r.rack_id}`} className="mono hover:underline">
-                    {r.rack_name}
-                  </Link>
-                </td>
-                {many && <td className="hidden text-ink-2 md:table-cell">{r.room_name}</td>}
-                <LoadCells load={r.load_w ?? null} rated={r.budget_w} className="hidden sm:table-cell" title={t("chain.racks.read", { n: r.read })} none={t("chain.racks.no_budget")} note={r.load_w == null ? t("chain.racks.unread") : undefined} />
-                {/* As wide as it is, as the load's cells are: the room to spare goes to the rack's name,
-                    and the numbers stand together at the right. */}
-                <td className={`w-[1%] text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "text-bad" : ""}`}>
-                  {r.left_w == null ? (
-                    <span className="text-ink-3">{r.budget_w == null ? t("chain.racks.no_budget") : "-"}</span>
-                  ) : r.left_w < 0 ? (
-                    t("chain.racks.over", { kw: kwTenths(locale, -r.left_w) })
-                  ) : (
-                    t("chain.racks.left", { kw: kwTenths(locale, r.left_w) })
-                  )}
-                </td>
+        <Reach value={reachOf(racks.map((r) => ({ load: r.load_w, rated: r.budget_w })))}>
+          <table className="table table-in">
+            <thead>
+              <tr>
+                {/* As wide as they are: the room to spare is the bar's. On a phone there is none, and the name has it. */}
+                <th className="sm:w-[1%]">{t("chain.racks.col.rack")}</th>
+                {many && <th className="hidden md:table-cell md:w-[1%]">{t("chain.room")}</th>}
+                <th className="hidden sm:table-cell" colSpan={3}>
+                  {t("chain.racks.col.use")}
+                </th>
+                <th className="text-right">{t("chain.racks.col.left")}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {!data && <SkeletonRows rows={4} cols={["", ...(many ? ["hidden md:table-cell"] : []), "hidden sm:table-cell", "hidden sm:table-cell", "hidden sm:table-cell", "num"]} />}
+              {racks.slice(0, most).map((r) => (
+                <tr key={r.rack_id}>
+                  <td>
+                    <Link to={`/racks/${r.rack_id}`} className="mono hover:underline">
+                      {r.rack_name}
+                    </Link>
+                  </td>
+                  {many && <td className="hidden whitespace-nowrap text-ink-2 md:table-cell">{r.room_name}</td>}
+                  <LoadCells wide load={r.load_w ?? null} rated={r.budget_w} className="hidden sm:table-cell" title={t("chain.racks.read", { n: r.read })} none={t("chain.racks.no_budget")} note={r.load_w == null ? t("chain.racks.unread") : undefined} />
+                  {/* As wide as it is, as the load's figures are: they stand together at the right. */}
+                  <td className={`w-[1%] text-right tabular-nums ${r.left_w != null && r.left_w < 0 ? "text-bad" : ""}`}>
+                    {r.left_w == null ? (
+                      <span className="text-ink-3">{r.budget_w == null ? t("chain.racks.no_budget") : "-"}</span>
+                    ) : r.left_w < 0 ? (
+                      t("chain.racks.over", { kw: kwTenths(locale, -r.left_w) })
+                    ) : (
+                      t("chain.racks.left", { kw: kwTenths(locale, r.left_w) })
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Reach>
         {racks.length > most && <MoreRows n={racks.length - most} onMore={() => setMost(most + STEP)} />}
       </div>
     </section>

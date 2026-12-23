@@ -2,7 +2,7 @@
 // rating, the tree the chain is drawn as, and the lines that name where a rack's, a PDU's or a
 // device's power comes from.
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote, ProblemLine } from "../../components/Bits";
@@ -27,21 +27,30 @@ export const share = (w: number | null | undefined, rated: number | null | undef
 // tone is the colour of the words of a share: over the rating is bad, past 80 % is a warning.
 export const tone = (pct: number | null) => (pct == null ? "" : pct > 100 ? "text-bad" : pct > 80 ? "text-warn" : "");
 
+// Reach is how many times its rating the bars of a table go, 0 outside of one, and reachOf what a list
+// needs: a quarter past the rating at least, and no more than twice, where the figures say the rest.
+export const Reach = createContext(0);
+export const reachOf = (list: { load?: number | null; rated?: number | null; worst?: number | null }[]) =>
+  Math.min(2, list.reduce((most, n) => (n.rated ? Math.max(most, (n.load ?? 0) / n.rated, (n.worst ?? 0) / n.rated) : most), 1.25));
+
 // Carry is a load against its rating: the load filled in the colour of power, the part past the
 // rating in red, what it would carry if another part failed as a hollow stretch after it, and the
-// rating as a tick. The bar is a quarter longer than the rating, so that the ticks of a column of
-// them stand in one line and a load past its rating still has room.
+// rating as a tick. The bar is a quarter longer than the rating, or as long as the farthest load of
+// its table takes (Reach): the ticks of a column stand in one line, and of two racks past their
+// budgets the one that is farther past has the longer bar.
 export function Carry({ load, rated, worst }: { load: number; rated: number; worst?: number | null }) {
-  const top = Math.max(rated * 1.25, load, worst ?? 0);
-  const at = (w: number) => `${(100 * Math.max(0, w)) / top}%`;
+  const reach = useContext(Reach) || reachOf([{ load, rated, worst }]);
+  const x = (w: number) => Math.min(100, (100 * Math.max(0, w)) / (rated * reach));
+  const at = (w: number) => `${x(w)}%`;
+  const from = (a: number, b: number) => ({ left: at(a), width: `${x(b) - x(a)}%` });
   const over = (w: number) => w > rated;
   return (
     <span data-drawing aria-hidden="true" className="relative block h-2.5 w-full">
       <span className="track absolute inset-0" />
       <span className="absolute inset-y-0 left-0 origin-left [animation:grow_500ms_ease-out]" style={{ width: at(Math.min(load, rated)), background: "var(--watt)" }} />
-      {over(load) && <span className="absolute inset-y-0" style={{ left: at(rated), width: at(load - rated), background: "var(--bad-dot)" }} />}
+      {over(load) && <span className="absolute inset-y-0" style={{ ...from(rated, load), background: "var(--bad-dot)" }} />}
       {worst != null && worst > load && (
-        <span className="absolute inset-y-0 border border-dashed" style={{ left: at(load), width: at(worst - load), borderColor: over(worst) ? "var(--bad-dot)" : "var(--watt)" }} />
+        <span className="absolute inset-y-0 border border-dashed" style={{ ...from(load, worst), borderColor: over(worst) ? "var(--bad-dot)" : "var(--watt)" }} />
       )}
       <span className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[var(--ink)]" style={{ left: `calc(${at(rated)} - 1px)` }} />
     </span>
@@ -82,16 +91,17 @@ export function LoadWords({ load, rated }: { load: number | null; rated: number 
 // LoadCells are a load in the three cells of a column of loads: the bar, the load against its
 // rating and the share, each a cell of its own, the figures at the right, so that the shares of
 // every row stand in one column however wide the words before them are. note goes under the load,
-// for what a hover would otherwise be the only way to read.
-export function LoadCells({ load, rated, worst, className, title, note, none }: { load: number | null; rated: number | null | undefined; worst?: number | null; className: string; title?: string; note?: string; none?: string }) {
+// for what a hover would otherwise be the only way to read. With wide the bar takes what the table has to
+// spare, where there is little else in a row: from the name to its figures the eye follows the bar.
+export function LoadCells({ load, rated, worst, className, title, note, none, wide }: { load: number | null; rated: number | null | undefined; worst?: number | null; className: string; title?: string; note?: string; none?: string; wide?: boolean }) {
   const { t } = useT();
   const text = useLoadText();
   // Each as wide as what it holds (w-[1%]): the room the table has to spare goes to the names, and
   // left a wide gap between the bar and its kilowatts.
   return (
     <>
-      <td className={`${className} w-[1%]`} title={title}>
-        <span className="block w-[120px]">{rated ? <Carry load={load ?? 0} rated={rated} worst={worst} /> : <span className="text-xs text-ink-3">{none ?? t("chain.rated.none")}</span>}</span>
+      <td className={`${className} ${wide ? "" : "w-[1%]"}`} title={title}>
+        <span className={wide ? "block" : "block w-[120px]"}>{rated ? <Carry load={load ?? 0} rated={rated} worst={worst} /> : <span className="text-xs text-ink-3">{none ?? t("chain.rated.none")}</span>}</span>
       </td>
       <td className={`${className} w-[1%] text-right tabular-nums ${note ? "py-1.5" : ""}`} title={title}>
         {text(load, rated)}

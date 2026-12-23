@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -13,12 +14,16 @@ const (
 	fillingRounds = 360
 	// fillingLeast is how many are looked at in a turn at least, so that a small installation is done in minutes.
 	fillingLeast = 50
+	// fillingPause is how long a round rests between its turns after the days of the setting were changed:
+	// whoever changed them looks at the list.
+	fillingPause = 250 * time.Millisecond
 )
 
 // checkFilling looks for the file systems that will be full soon, a few devices at a time, until ctx ends.
 func checkFilling(ctx context.Context, st *store.Store, ev *events.Broker, log *slog.Logger) {
 	var after int64
 	limit := -1.0
+	quick := false
 	tell := func(changed []int64) {
 		ev.ChangedAll("device", changed)
 		if len(changed) > 0 {
@@ -33,7 +38,8 @@ func checkFilling(ctx context.Context, st *store.Store, ev *events.Broker, log *
 				log.Warn("looking for file systems that will be full soon", "error", err)
 			}
 			if err == nil {
-				after, limit = 0, l.DiskFullDays
+				// Not the first one after a start, when everything else begins as well.
+				after, limit, quick = 0, l.DiskFullDays, limit >= 0
 				tell(changed)
 			}
 		}
@@ -47,10 +53,14 @@ func checkFilling(ctx context.Context, st *store.Store, ev *events.Broker, log *
 				log.Warn("looking for file systems that will be full soon", "error", err)
 			}
 		} else {
-			after = last
+			after, quick = last, quick && last != 0
 			tell(changed)
 		}
-		if !pause(ctx, watchEvery) {
+		rest := watchEvery
+		if quick && err == nil {
+			rest = fillingPause
+		}
+		if !pause(ctx, rest) {
 			return
 		}
 	}

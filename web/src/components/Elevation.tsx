@@ -559,7 +559,7 @@ export function Elevation({
             const low = tall && r.h < 36;
             // A single unit of a low window has 13 pixels inside its edges: letters of 11 fit in them
             // whole, and those of 13 lost their feet.
-            const snug = !compact && !tall && r.h < 18;
+            const snug = !tall && r.h < 18;
             const line = snug ? "leading-[13px]" : "leading-4";
             const named = !compact || r.h >= 11;
             const behind = !from.mounted;

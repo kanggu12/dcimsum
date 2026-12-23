@@ -125,7 +125,7 @@ import { linksOf } from "./links";
 import { SidePanel, type Acts } from "./Panel";
 import { unitsByObject, usePlant } from "./plant";
 import { Rail, ToolPanel, toolWord } from "./Rail";
-import { choicesFor, drawRacks, drawThing, firstName, kept as keptFree, objectKinds, racksRun, runs, solid, thingLabel, things, tools, turnChoices, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
+import { choicesFor, drawRacks, drawThing, firstName, kept as keptFree, objectKinds, racksRun, machine, runs, solid, thingLabel, things, tools, turnChoices, type Choices, type Floor, type ObjectKind, type ToolId } from "./tools";
 import { useLeaveGuard } from "../../components/Leave";
 import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../components/Skeleton";
 
@@ -800,7 +800,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const copySelection = () => layDown(picked.map(asAdded), null);
 
   // What stands where something else does, with the keys of what is in its way: a rack on another
-  // one or on a solid floor object. The drawing hatches the floor they share, the panel names them.
+  // one or on a solid floor object, or a machine of the floor on another. The drawing hatches the floor they share, the panel names them.
   const clashes = useMemo(() => {
     // From left to right, each against those that begin before it ends: in a hall of thousands
     // every one against every other took a second at each move.
@@ -819,7 +819,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       for (let b = a + 1; b < firm.length; b++) {
         const B = firm[b]!;
         if (B.b.x >= A.b.x + A.b.w) break;
-        if (!A.i.rack && !B.i.rack) continue;
+        if (!A.i.rack && !B.i.rack && !(machine(A.i) && machine(B.i))) continue;
         if (overlaps(A.b, B.b)) {
           meets(A.i.key, B.i.key);
           meets(B.i.key, A.i.key);

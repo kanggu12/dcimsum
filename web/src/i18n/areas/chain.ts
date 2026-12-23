@@ -112,7 +112,7 @@ export default {
     "chain.racks.read": "{n} devices read",
     "chain.racks.read_one": "1 device read",
 
-    "chain.none": "No power chain on record",
+    "chain.none": "No power chain on record.",
     "chain.none.body": "Add the UPSes or utility feeds first, then the panels they feed and the circuits of each panel, and plug each PDU into its circuit.",
     "chain.none.viewer": "An operator records the UPSes, panels and circuits here.",
     "chain.none.room": "No panel in this server room.",
@@ -328,7 +328,7 @@ export default {
     "chain.racks.unread": "읽은 값 없음",
     "chain.racks.read": "장비 {n}대 읽음",
 
-    "chain.none": "등록된 전력 계통이 없습니다",
+    "chain.none": "등록된 전력 계통이 없습니다.",
     "chain.none.body": "UPS나 상용 전원을 먼저 추가하고, 그 전원을 받는 분전반과 분전반의 회로를 추가한 뒤 PDU마다 회로를 연결하세요.",
     "chain.none.viewer": "운영자가 UPS, 분전반, 회로를 등록하면 여기에 나타납니다.",
     "chain.none.room": "이 서버룸에는 분전반이 없습니다.",

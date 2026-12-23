@@ -343,7 +343,7 @@ export function DeviceForm({
   const heavier = !device || device.rack_id !== f.rack_id || (device.weight_kg ?? 0) < (f.weight_kg ?? 0);
   const weight = (
     <>
-      <Field label={t("device.weight")} optional error={fe("weight_kg")}>
+      <Field label={t("device.weight")} error={fe("weight_kg")}>
         {(id) => (
           <div className="with-unit">
             <input id={id} className="field mono" type="number" min={0} step="any" value={f.weight_kg ?? ""} onChange={num("weight_kg")} aria-invalid={!!fe("weight_kg")} />
@@ -581,7 +581,7 @@ export function DeviceForm({
 
       {f.kind === "patch_panel" && (
         <Section title={t("device.section.panel")}>
-          <Field label={t("device.panel_ports")} optional hint={t("device.panel_ports.hint")} error={fe("panel_ports")}>
+          <Field label={t("device.panel_ports")} hint={t("device.panel_ports.hint")} error={fe("panel_ports")}>
             {(id) => <input id={id} className="field mono" type="number" min={1} max={512} value={f.panel_ports ?? ""} onChange={num("panel_ports")} aria-invalid={!!fe("panel_ports")} />}
           </Field>
         </Section>
@@ -685,16 +685,16 @@ export function DeviceForm({
       {/* When it was bought and how long it is looked after: the days are written 2027-03-31
           whatever the browser's language, as the pages write them (DateField). */}
       <Section title={t("life.section")}>
-        <Field label={t("life.bought")} optional error={fe("bought_on")}>
+        <Field label={t("life.bought")} error={fe("bought_on")}>
           {(id) => <DateField id={id} value={f.bought_on ?? ""} onChange={(v) => set("bought_on", v.trim() || null)} invalid={!!fe("bought_on")} />}
         </Field>
-        <Field label={t("life.warranty")} optional error={fe("warranty_ends")}>
+        <Field label={t("life.warranty")} error={fe("warranty_ends")}>
           {(id) => <DateField id={id} value={f.warranty_ends ?? ""} onChange={(v) => set("warranty_ends", v.trim() || null)} invalid={!!fe("warranty_ends")} />}
         </Field>
-        <Field label={t("life.contract")} optional error={fe("support_contract")}>
+        <Field label={t("life.contract")} error={fe("support_contract")}>
           {(id) => <input id={id} className="field" value={f.support_contract ?? ""} onChange={text("support_contract")} aria-invalid={!!fe("support_contract")} />}
         </Field>
-        <Field label={t("life.contract_number")} optional error={fe("support_number")}>
+        <Field label={t("life.contract_number")} error={fe("support_number")}>
           {(id) => <input id={id} className="field mono" value={f.support_number ?? ""} onChange={text("support_number")} aria-invalid={!!fe("support_number")} />}
         </Field>
       </Section>

@@ -4,6 +4,7 @@
 // its message under the field.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import { Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, Status } from "../../components/Bits";
@@ -147,8 +148,8 @@ function FormSheet({
       footer={
         <>
           {onDelete && (
-            <button className="btn btn-danger" onClick={onDelete}>
-              {t("action.delete")}
+            <button className="btn btn-quiet btn-danger" onClick={onDelete}>
+              <Trash2 size={14} /> {t("action.delete")}
             </button>
           )}
           <span className="flex-1" />
@@ -662,7 +663,7 @@ export function RackForm({
         <Field label={t("plan.rack.max_weight")} optional hint={t("plan.rack.max_weight.hint")} error={fe("max_weight_kg")}>
           {(id) => <NumberIn id={id} unit="kg" min={0} step={10} value={f.max_weight_kg ?? null} onChange={(v) => set("max_weight_kg", v)} invalid={!!fe("max_weight_kg")} />}
         </Field>
-        <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")} className="col-span-2">
+        <Field label={t("device.tags")} optional hint={t("device.tags.hint")} error={fe("tags")} className="col-span-2">
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>
         <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">

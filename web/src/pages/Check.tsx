@@ -31,16 +31,16 @@ const touched = ["rack-check", "rack-checks", "racks-checked", "issues"];
 // Row is a line of the rack as the check goes through it: a device on record, marked or not, or
 // one that was added. key is what the address names it by: a device keeps its own when it is
 // marked, by whoever, and when a mark is taken back.
-type Row = { key: string; device?: number; name: string; pos: number | null; height: number; item?: Item; recorded?: Device };
+type Row = { key: string; device?: number; name: string; pos: number | null; height: number; bays: number; bay: number; item?: Item; recorded?: Device };
 
 // rowsOf are the rack's devices and what was added, top to bottom, those in no unit last.
 function rowsOf(c: Check): Row[] {
   const rows: Row[] = [
-    ...(c.items ?? []).map((i) => ({ key: i.device_id ? `d${i.device_id}` : `i${i.id}`, device: i.device_id ?? undefined, name: i.name, pos: i.position_u ?? null, height: i.height_u, item: i })),
-    ...(c.to_check ?? []).map((d) => ({ key: `d${d.id}`, device: d.id, name: d.name, pos: d.position_u ?? null, height: d.height_u, recorded: d })),
+    ...(c.items ?? []).map((i) => ({ key: i.device_id ? `d${i.device_id}` : `i${i.id}`, device: i.device_id ?? undefined, name: i.name, pos: i.position_u ?? null, height: i.height_u, bays: i.bays, bay: i.bay, item: i })),
+    ...(c.to_check ?? []).map((d) => ({ key: `d${d.id}`, device: d.id, name: d.name, pos: d.position_u ?? null, height: d.height_u, bays: d.bays, bay: d.bay, recorded: d })),
   ];
   const top = (r: Row) => (r.pos == null ? -1 : r.pos + Math.max(1, r.height) - 1);
-  return rows.sort((a, b) => top(b) - top(a) || (b.pos ?? -1) - (a.pos ?? -1) || a.name.localeCompare(b.name));
+  return rows.sort((a, b) => top(b) - top(a) || (b.pos ?? -1) - (a.pos ?? -1) || a.bay - b.bay || a.name.localeCompare(b.name));
 }
 
 // useCheckProblem is why something of a check was refused, in words. Somebody else may have ended it
@@ -56,8 +56,12 @@ function useCheck(id: number) {
 }
 
 export default function CheckPage({ me }: { me: S["Me"] }) {
-  const { id: raw } = useParams();
-  const id = Number(raw);
+  const { id } = useParams();
+  // Another check is another page: nothing that is open on one of them stays over the next.
+  return <Check key={id} id={Number(id)} me={me} />;
+}
+
+function Check({ id, me }: { id: number; me: S["Me"] }) {
   const ctx = useT();
   const { t } = ctx;
   const q = useCheck(id);
@@ -195,7 +199,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       {open && row && (
         <section className="panel px-4 pt-4 pb-3.5 sm:px-5 sm:pb-4" aria-live="polite">
           <div className="text-ink-2">
-            <Where pos={row.pos} height={row.height} />
+            <Where pos={row.pos} height={row.height} bays={row.bays} bay={row.bay} />
           </div>
           <div className="mt-1 text-lg font-semibold [overflow-wrap:anywhere]">{row.name || t("check.verdict.added")}</div>
           <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5">
@@ -273,7 +277,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
             {rows.map((r) => (
               <tr key={r.key} className={open ? "cursor-pointer" : ""} aria-current={open && r.key === row?.key ? "true" : undefined} onClick={open ? () => goTo(r) : undefined}>
                 <td className="pt-2 pb-[7px] align-top text-ink-2">
-                  <Where pos={r.pos} height={r.height} />
+                  <Where pos={r.pos} height={r.height} bays={r.bays} bay={r.bay} />
                 </td>
                 <td className="pt-2 pb-[7px] align-top !whitespace-normal [overflow-wrap:anywhere]">
                   {open ? (
@@ -348,7 +352,7 @@ export default function CheckPage({ me }: { me: S["Me"] }) {
       {unmarking && (
         <Confirm
           title={t("check.unmark")}
-          body={`${unmarking.name || unmarking.model || t("check.verdict.added")}, ${units(t, unmarking.position_u, unmarking.height_u)}: ${t(`check.verdict.${unmarking.verdict}`)}`}
+          body={`${unmarking.name || unmarking.model || t("check.verdict.added")}, ${units(t, unmarking.position_u, unmarking.height_u, unmarking)}: ${t(`check.verdict.${unmarking.verdict}`)}`}
           action={t("check.unmark")}
           danger={false}
           onClose={() => setUnmarking(null)}
@@ -528,7 +532,7 @@ function Different({ row, onClose, onSave }: { row: Row; onClose: () => void; on
   return (
     <Sheet
       title={t("check.different.title", { name: row.name })}
-      subtitle={units(t, row.pos, row.height)}
+      subtitle={units(t, row.pos, row.height, row)}
       onClose={leave}
       hold={hold}
       width={420}

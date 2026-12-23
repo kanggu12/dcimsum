@@ -278,9 +278,10 @@ func hasChannel(list []model.AlertChannel, id int64) bool {
 func (e *Engine) ripe(channel int64, n *store.AlertNews, last, now time.Time) bool {
 	before := e.seen[channel]
 	seen := make(map[news]time.Time, n.Len())
-	// What the faults are of, each device and each rack once: a rack's own fault (check.overdue) has
-	// no device, and twenty racks overdue at once are a wave as twenty devices are.
-	type thing struct{ device, rack int64 }
+	// What the faults are of, each device, each rack and each room once: a rack's own fault (check.overdue)
+	// has no device, and twenty racks overdue at once are a wave as twenty devices are. One of the
+	// installation is of none of them.
+	type thing struct{ device, rack, room int64 }
 	things := map[thing]bool{}
 	var first, newest time.Time
 	note := func(i *model.Issue, what string) {
@@ -295,6 +296,8 @@ func (e *Engine) ripe(channel int64, n *store.AlertNews, last, now time.Time) bo
 		of := thing{device: i.DeviceID}
 		if i.DeviceID == 0 && i.RackID != nil {
 			of = thing{rack: *i.RackID}
+		} else if i.DeviceID == 0 && i.RoomID != nil {
+			of = thing{room: *i.RoomID}
 		}
 		things[of] = true
 		if first.IsZero() || at.Before(first) {
