@@ -153,6 +153,9 @@ const RAIL = 192;
 // Pen is where a tool is: over a point of the floor, or drawn from one to another. What it would
 // put down is worked out from it, so that a turn or another size shows under a resting pointer.
 type Pen = { from: Point; to: Point; dragged: boolean; free: boolean };
+// Step is what a move of the pointer says, also of one that is taken again at its release.
+type Step = Pick<React.PointerEvent, "clientX" | "clientY" | "pointerId" | "pointerType" | "buttons" | "altKey" | "shiftKey">;
+const stepOf = ({ clientX, clientY, pointerId, pointerType, buttons, altKey, shiftKey }: Step): Step => ({ clientX, clientY, pointerId, pointerType, buttons, altKey, shiftKey });
 
 // What was copied last, kept over the rooms: a row of one hall can be put down in another.
 let clip: Added[] = [];
@@ -1096,6 +1099,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     // under the browser's menu.
     if (!view || e.button > 1) return;
     const p = local(e);
+    stepped.current = null;
     pointers.current.set(e.pointerId, p);
     e.currentTarget.setPointerCapture(e.pointerId);
     // Two fingers: pinch to zoom. A third one changes nothing: it drew a rack of its own.
@@ -1185,7 +1189,10 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     const on = at && at.x >= 0 && at.y >= 0 && at.x < room.width_mm && at.y < room.depth_mm;
     spot.current.textContent = on ? `${(at.x / 1000).toFixed(2)}, ${(at.y / 1000).toFixed(2)} m  ${tileName(Math.floor(at.x / tile))}${Math.floor(at.y / tile) + 1}` : "";
   };
-  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  // stepped is the last step of the pointer since the press.
+  const stepped = useRef<Step | null>(null);
+  const onPointerMove = (e: Step) => {
+    stepped.current = stepOf(e);
     const p = local(e);
     tell(p);
     // A button let go where the page could not hear it: nothing is held any more.
@@ -1299,6 +1306,17 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (gesture.current && gesture.current.kind !== "pinch" && pointers.current.has(e.pointerId)) {
+      // What is held is put down where the button is let go. The last steps of a quick or a busy hand are not drawn
+      // by then, and a rack stood short of where it had been dragged. A step to the same place is taken as it was, as
+      // a key held for it may be up again.
+      const was = stepped.current;
+      const there = was && Math.abs(was.clientX - e.clientX) < 1 && Math.abs(was.clientY - e.clientY) < 1;
+      flushSync(() => onPointerMove({ ...stepOf(there ? was : e), buttons: 1 }));
+    }
+    putDown.current(e);
+  };
+  const release = (e: React.PointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
     if (!g) return;
@@ -1348,6 +1366,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
       setMarquee(null);
     }
   };
+
+  const putDown = useRef(release);
+  putDown.current = release;
 
   // A touch the system takes back (a swipe from the edge, a call) was not a press: what it held
   // goes back to where it was.

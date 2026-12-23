@@ -233,3 +233,21 @@ export async function still(locator, ms = 4000) {
     return same && box;
   }, ms);
 }
+
+// flick drags from one point to another and lets go in the same breath as the last step, as a quick hand does on a
+// busy machine: nothing is drawn in between, and what is held has to end where the hand did all the same.
+export async function flick(page, from, to) {
+  await page.evaluate(() => addEventListener("pointerdown", (e) => (window.heldBy = [e.target, e.pointerId]), { capture: true, once: true }));
+  await page.mouse.move(...from);
+  await page.mouse.down();
+  await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 4 });
+  await sleep(100);
+  await page.evaluate(([clientX, clientY]) => {
+    const [el, pointerId] = window.heldBy;
+    const at = { pointerId, pointerType: "mouse", isPrimary: true, bubbles: true, cancelable: true, clientX, clientY };
+    el.dispatchEvent(new PointerEvent("pointermove", { ...at, buttons: 1 }));
+    el.dispatchEvent(new PointerEvent("pointerup", at));
+  }, to);
+  await page.mouse.move(...to);
+  await page.mouse.up();
+}

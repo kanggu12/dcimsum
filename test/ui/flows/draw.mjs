@@ -1,7 +1,7 @@
 // Drawing the plan, as someone does with an empty room: rows of racks in one drag, a wall, an
 // area and the rest; then what is drawn is sized, copied, lined up, named, taken back and saved.
 // The server is read beside the page, so that what is checked is what was stored.
-import { device, place, sleep, waitFor } from "./lib.mjs";
+import { device, flick, place, sleep, waitFor } from "./lib.mjs";
 
 const W = 18000;
 const D = 12000;
@@ -97,6 +97,36 @@ export default async function (t) {
     await t.check("draw: a click puts down one of the size chosen, numbered", one("cooling").length === 2 && new Set(one("cooling").map((x) => x.label)).size === 2, one("cooling").map((x) => x.label).join(", "));
     const door = one("door")[0];
     await t.check("draw: a door put down by a wall stands in it, as deep as it is wide", door && door.w_mm === door.d_mm && door.y_mm + door.d_mm === D && (door.rotation ?? 0) === 0, note(door && [door.x_mm, door.y_mm, door.w_mm, door.d_mm]));
+  });
+
+  await t.step("let go in the same breath", async () => {
+    // An area by a slow hand, and the same by a quick one; then a unit carried by both.
+    const zones = async () => (await objects()).filter((x) => x.kind === "zone").map((x) => [x.x_mm, x.y_mm, x.w_mm, x.d_mm]);
+    const units = async () => (await objects()).filter((x) => x.kind === "cooling").map((x) => [x.x_mm, x.y_mm]);
+    const [from, to] = [[9100, 1250], [13300, 3650]];
+    const drawn = [];
+    for (const hand of [drag, async (a, b) => flick(page, await at(...a), await at(...b))]) {
+      const had = (await zones()).length;
+      await page.keyboard.press("3");
+      await hand(from, to);
+      await page.keyboard.press("Escape");
+      await save();
+      drawn.push((await zones()).slice(had));
+      await page.keyboard.press("Control+z");
+      await save();
+    }
+    await t.check("draw: an area ends where the button is let go, also of a quick hand", drawn[0].length === 1 && JSON.stringify(drawn[0]) === JSON.stringify(drawn[1]), JSON.stringify(drawn));
+    const carried = [];
+    for (const hand of [drag, async (a, b) => flick(page, await at(...a), await at(...b))]) {
+      const was = JSON.stringify(await units());
+      await hand([15000, 6000], [12600, 9000]);
+      await save();
+      carried.push(JSON.stringify(await units()));
+      if (carried.at(-1) === was) carried.push("nothing moved");
+      await page.keyboard.press("Control+z");
+      await save();
+    }
+    await t.check("draw: and so does a thing that is carried", carried.length === 2 && carried[0] === carried[1], carried.join(" "));
   });
 
   await t.step("a door by the keyboard", async () => {

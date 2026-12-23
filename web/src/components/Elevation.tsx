@@ -239,12 +239,18 @@ export function Elevation({
     [],
   );
 
+  // swept is the newest sweep: a release comes in the same breath as the last step, before that is drawn.
+  const swept = useRef(sweep);
+  const sweepTo = (s: typeof sweep) => {
+    swept.current = s;
+    setSweep(s);
+  };
   const letGo = () => {
     window.clearTimeout(held.current?.timer);
     cancelAnimationFrame(held.current?.frame ?? 0);
     held.current = null;
     setLifted(null);
-    setSweep(null);
+    sweepTo(null);
   };
   const press = (e: ReactPointerEvent, what: { plate?: Plate; spot?: Spot }) => {
     if (e.button !== 0 || held.current) return;
@@ -262,7 +268,7 @@ export function Elevation({
         if (held.current !== now) return;
         now.up = true;
         setLifted(p?.id ?? null);
-        if (now.spot) setSweep({ from: now.spot.position_u, to: now.spot.position_u });
+        if (now.spot) sweepTo({ from: now.spot.position_u, to: now.spot.position_u });
         // A short buzz where the phone has one: the finger covers what it picked up.
         navigator.vibrate?.(12);
       }, HOLD);
@@ -314,7 +320,7 @@ export function Elevation({
       const want = Math.min(height, Math.max(1, at));
       let to = from;
       while (to !== want && free.has(to + Math.sign(want - to)) && !folded(to + Math.sign(want - to))) to += Math.sign(want - to);
-      setSweep({ from, to });
+      sweepTo({ from, to });
       return;
     }
     const p = now.plate!;
@@ -334,12 +340,17 @@ export function Elevation({
   creepOn.current = creep;
   const release = (e: ReactPointerEvent) => {
     const now = held.current;
-    const swept = sweep;
+    if (now?.moved && (now.at.x !== e.clientX || now.at.y !== e.clientY)) {
+      // Where it is let go, also when no step was heard of there.
+      now.at = { x: e.clientX, y: e.clientY };
+      follow.current();
+    }
+    const last = swept.current;
     letGo();
     if (!now) return;
     if (now.spot) {
-      const [a, b] = swept ? [swept.from, swept.to] : [now.spot.position_u, now.spot.position_u];
-      onAdd?.(swept ? { ...now.spot, position_u: Math.min(a, b), height_u: Math.abs(a - b) + 1 } : now.spot);
+      const [a, b] = last ? [last.from, last.to] : [now.spot.position_u, now.spot.position_u];
+      onAdd?.(last ? { ...now.spot, position_u: Math.min(a, b), height_u: Math.abs(a - b) + 1 } : now.spot);
       return;
     }
     const d = devices.get(now.plate!.id);

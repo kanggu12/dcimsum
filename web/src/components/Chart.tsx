@@ -153,7 +153,8 @@ export function useSweep({ frame, slot, at, onAt, onSpan, onBack, onTap, onHere 
 }) {
   const { from, step, count } = frame;
   const [sweep, setSweep] = useState<[number, number] | null>(null);
-  const begun = useRef<{ x: number; i: number } | null>(null);
+  // to is how far a sweep has come, which a release needs before it is drawn.
+  const begun = useRef<{ x: number; i: number; to?: number } | null>(null);
   const place = (clientX: number, el: Element) => Math.floor((clientX - el.getBoundingClientRect().left) / slot);
   const inside = (i: number) => Math.max(0, Math.min(count - 1, i));
   const read = (i: number) => (onHere?.(true), onAt(i < 0 || i >= count ? null : i));
@@ -178,17 +179,19 @@ export function useSweep({ frame, slot, at, onAt, onSpan, onBack, onTap, onHere 
       onPointerMove: (e: React.PointerEvent) => {
         const i = place(e.clientX, e.currentTarget);
         const b = begun.current;
-        if (!b || !onSpan || (!sweep && Math.abs(e.clientX - b.x) < 6)) return b ? undefined : read(i);
+        if (!b || !onSpan || (b.to === undefined && Math.abs(e.clientX - b.x) < 6)) return b ? undefined : read(i);
         // Held on to once it is a drag, so that it goes on past the edge of the plot. Taken at the
         // press, it kept a link under the pointer from being one.
-        if (!sweep) e.currentTarget.setPointerCapture(e.pointerId);
-        setSweep([b.i, inside(i)]);
+        if (b.to === undefined) e.currentTarget.setPointerCapture(e.pointerId);
+        b.to = inside(i);
+        setSweep([b.i, b.to]);
         read(inside(i));
       },
       onPointerUp: (e: React.PointerEvent) => {
         const b = begun.current;
         begun.current = null;
-        if (sweep) give(sweep);
+        if (b?.to !== undefined) give([b.i, inside(place(e.clientX, e.currentTarget))]);
+        else if (sweep) give(sweep);
         else if (b && onTap) onTap(b.i, e.clientY - e.currentTarget.getBoundingClientRect().top);
       },
       onPointerCancel: () => ((begun.current = null), setSweep(null)),

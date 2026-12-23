@@ -1,7 +1,7 @@
 // What a person does on a rack's page and the list of racks: moving devices by the pointer and by
 // the keys, over what is in the way and back again; adding one, several or one that waits outside;
 // sending them to another rack; doing one thing with those picked; finding, viewing and copying.
-import { device, place, sleep, user, waitFor } from "./lib.mjs";
+import { device, flick, place, sleep, user, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -146,6 +146,13 @@ export default async function (t) {
   await t.step("sweep", async () => {
     const page = await openRack("admin", adds);
     const from = await faceOf(page).getByRole("button", { name: "Add a device at U3" }).boundingBox();
+    // Let go before the last step is drawn, the sweep is as long as the hand went.
+    await flick(page, [from.x + 40, from.y + from.height / 2], [from.x + 40, from.y + from.height / 2 - 44]);
+    await sheet(page).waitFor();
+    const quick = await sheet(page).getByLabel("Height").inputValue();
+    await t.check("rack: a quick sweep is as long as the hand went", quick === "3", `${quick} high`);
+    await page.keyboard.press("Escape");
+    await sheet(page).waitFor({ state: "detached" });
     await page.mouse.move(from.x + 40, from.y + from.height / 2);
     await page.mouse.down();
     await page.mouse.move(from.x + 40, from.y + from.height / 2 - 44, { steps: 8 });
