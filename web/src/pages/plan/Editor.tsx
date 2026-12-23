@@ -279,6 +279,13 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   const frame = useRef<HTMLDivElement>(null);
   // surface is what of the drawing takes the presses: as large as the area.
   const surface = useRef<HTMLDivElement>(null);
+  // The same for what has to be done as it comes and goes: it is there once everything of the room has come,
+  // and another one after the 3D view.
+  const [laidOut, setLaidOut] = useState<HTMLDivElement | null>(null);
+  const onSurface = useCallback((el: HTMLDivElement | null) => {
+    surface.current = el;
+    setLaidOut(el);
+  }, []);
   const [size, setSize] = useState({ w: 0, h: 0 });
   // Where the floating toolbar ends, measured: the room is fitted under it, in 2D and 3D. It
   // wraps to two lines on a phone, and its buttons differ while editing.
@@ -1415,7 +1422,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
   // listener, as React's is passive.
   const pad = useRef(false);
   useEffect(() => {
-    const el = surface.current;
+    const el = laidOut;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -1427,9 +1434,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-    // The drawing appears once the view is known, and again after the 3D view, so the listener
-    // waits for it and moves to the new one.
-  }, [room, size.w, view === null, in3d, !failed]);
+  }, [laidOut, look]);
 
   const zoomBy = (f: number) => look((v) => (v ? zoomAt(v, f, size.w / 2, size.h / 2) : v));
   // The 3D view zooms from a third of the fitted room to as close as the drawing goes (0.6 px a
@@ -2369,7 +2374,7 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
                 )
               }
               edge={{ right: 0, foot: narrow ? 0 : 36 }}
-              surface={surface}
+              surface={onSurface}
               handlers={{ onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onPointerLeave: () => (tell(null), !gesture.current && setPen(null)), onDoubleClick, onContextMenu }}
             />
           </div>

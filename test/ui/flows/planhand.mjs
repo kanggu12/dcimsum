@@ -98,6 +98,22 @@ export default async function (t) {
     await t.check("trackpad: the wheel of a mouse zooms after it", (await paper(page)).width >= d.width && d.width > c.width * 1.3, `${c.width} to ${d.width}`);
   });
 
+  // What stands on the floor beside the racks may come last on a slow line, and the drawing with it: it moves by
+  // the wheel all the same.
+  await t.step("the wheel on a slow line", async () => {
+    const { page } = await t.open("admin", "/plan");
+    let held = 0;
+    await page.route(/\/api\/v1\/room-objects\?/, async (r) => (held++, await sleep(900), r.continue()));
+    await page.goto(`${t.base}/plan/${room.id}`);
+    await drawn(page, racks.A01).waitFor();
+    await sleep(600);
+    const before = (await paper(page)).width;
+    await page.mouse.move(640, 420);
+    await page.mouse.wheel(0, -240);
+    const after = await waitFor(async () => { const w = (await paper(page)).width; return w > before * 1.1 && w; });
+    await t.check("slow line: the wheel zooms a plan that came late", held > 0 && !!after, `${held} held, ${before} to ${after}`);
+  });
+
   const scene = (page) => page.getByRole("img", { name: "3D view of Hall" });
   const tagOf = (page, key) => page.locator(`[data-drawing] [data-key="${key}"]`);
   await t.step("the wheel in 3D", async () => {
