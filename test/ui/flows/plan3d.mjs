@@ -3,6 +3,27 @@
 // editing goes back to the drawing.
 import { place, sleep, waitFor } from "./lib.mjs";
 
+// colouring counts the colours of a photo of the room, with the names over it hidden.
+async function colouring(page, scene) {
+  const names = (shown) => scene.evaluate((s, v) => s.querySelectorAll("[data-key]").forEach((e) => (e.style.visibility = v)), shown);
+  await names("hidden");
+  const photo = (await scene.locator("canvas").first().screenshot()).toString("base64");
+  await names("");
+  return page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [img.width, img.height];
+    const x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    const seen = new Set();
+    for (let i = 0; i < d.length; i += 4 * 97) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]}`);
+    return seen.size;
+  }, photo);
+}
+
 export default async function (t) {
   const { api } = t;
   const { room, rack } = await place(api);
@@ -37,8 +58,9 @@ export default async function (t) {
       for (let i = 0; i < d.length; i += 4 * 97) seen.add(`${d[i]},${d[i + 1]},${d[i + 2]},${d[i + 3]}`);
       return seen.size;
     });
-    const byCard = t.kind === "webkit";
-    await t.check("plan 3D: the room is drawn", colours > 5 || byCard, `${colours} colours`);
+    // There it is a photo of the room that is looked at, without the names over it.
+    const byCard = t.kind === "webkit" ? await colouring(page, scene) : 0;
+    await t.check("plan 3D: the room is drawn", colours > 5 || byCard > 200, `${colours} colours, ${byCard} in the photo`);
     const svgGone = (await page.locator("main svg[aria-label^='Floor plan'], svg [data-key^='rack:']").count()) === 0;
     await t.check("plan 3D: the drawing gives way to the 3D view", svgGone, `drawing still there: ${!svgGone}`);
     const pressed = await page.getByRole("button", { name: "3D", exact: true }).getAttribute("aria-pressed");

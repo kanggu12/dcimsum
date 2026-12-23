@@ -1,7 +1,7 @@
 // Rows of racks put down one after the other by the button and by copying: they stand in columns, in
 // the order of their names, and face each other unless that is turned off. And the plan turned by
 // quarters, where what is drawn and dragged is stored where it stands in the room.
-import { place, sleep, waitFor } from "./lib.mjs";
+import { place, sleep, still, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -88,7 +88,7 @@ export default async function (t) {
     await page.keyboard.press("e");
     await page.getByRole("group", { name: "Drawing tools" }).waitFor();
     await sleep(700);
-    const c = await drawn.boundingBox();
+    const c = await still(drawn);
     const k = (await paper()).width / 24250;
     const [x, y] = [c.x + c.width / 2, c.y + c.height / 2];
     await page.mouse.move(x, y);

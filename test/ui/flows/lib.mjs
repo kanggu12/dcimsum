@@ -221,3 +221,15 @@ export async function waitFor(fn, ms = 4000) {
   } while (Date.now() < end);
   return v;
 }
+
+// still is where a thing stands once it stands: the same place at two looks one after the other.
+export async function still(locator, ms = 4000) {
+  let was = "";
+  return waitFor(async () => {
+    const box = await locator.boundingBox();
+    const now = JSON.stringify(box);
+    const same = box && now === was;
+    was = now;
+    return same && box;
+  }, ms);
+}
