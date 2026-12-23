@@ -123,7 +123,10 @@ func TestTheTimeForABodyEndsNothingElse(t *testing.T) {
 func TestATooLargeFileIsAnswered(t *testing.T) {
 	ts := httptest.NewUnstartedServer(nil)
 	ts.Config = newServer(slog.New(slog.DiscardHandler), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20)); err != nil {
+		_, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		// As huma does before it writes the refusal: nothing more is read of a closed body.
+		r.Body.Close()
+		if err != nil {
 			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
 		}
 	}))

@@ -34,9 +34,9 @@ func (c *client) slowly(t *testing.T, path, body string, pause time.Duration) in
 // take longer: a spreadsheet had the same few seconds as a name, and did not get through a slow
 // line.
 func TestSlowBodies(t *testing.T) {
-	ordinary, upload := BodyTime, uploadTime
-	t.Cleanup(func() { BodyTime, uploadTime = ordinary, upload })
-	BodyTime, uploadTime = 200*time.Millisecond, time.Minute
+	ordinary, upload := BodyTime, UploadTime
+	t.Cleanup(func() { BodyTime, UploadTime = ordinary, upload })
+	BodyTime, UploadTime = 200*time.Millisecond, time.Minute
 	e := newEnv(t)
 	a := e.setup()
 	if st := a.slowly(t, "/sites", `{"name": "Main"}`, 3*BodyTime); st != http.StatusRequestTimeout {
@@ -59,7 +59,7 @@ func TestEveryBodyHasItsTime(t *testing.T) {
 			}
 			want := BodyTime
 			if o.MaxBodyBytes > 1<<20 {
-				want = uploadTime
+				want = UploadTime
 				large++
 			}
 			if o.BodyReadTimeout != want {

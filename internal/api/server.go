@@ -558,15 +558,15 @@ var (
 	// BodyTime is for every request; the server sets it also for those that no operation reads the
 	// body of. It is for a megabyte at most, which a slow line carries in that time.
 	BodyTime = 30 * time.Second
-	// uploadTime is for the operations that take files and whole plans: 64 MiB over a line of
+	// UploadTime is for the operations that take files and whole plans: 64 MiB over a line of
 	// 2 Mbit/s.
-	uploadTime = 5 * time.Minute
+	UploadTime = 5 * time.Minute
 )
 
 // takesUpTo lets an operation take a body larger than the megabyte the others take, and gives it
 // the time that takes to arrive.
 func takesUpTo(o *huma.Operation, bytes int64) {
-	o.MaxBodyBytes, o.BodyReadTimeout = bytes, uploadTime
+	o.MaxBodyBytes, o.BodyReadTimeout = bytes, UploadTime
 }
 
 // op declares an operation with the role it requires.
