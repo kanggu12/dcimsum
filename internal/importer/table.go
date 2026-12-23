@@ -40,7 +40,8 @@ type Table struct {
 const (
 	// MaxRows is the most rows a sheet may have: past it the file is more likely the wrong file
 	// than a device list. An import holds the one writer of the database for about half a
-	// millisecond a row, so this is also the longest everything else waits for one: 10 seconds.
+	// millisecond a row, so this is also how long everything else waits for one: 10 seconds, and
+	// twice that where every row takes the place of the next one.
 	MaxRows = 20000
 	// MaxColumns is the most columns read. A device list has a few dozen; a value further right
 	// is refused with its place, not dropped.

@@ -272,10 +272,6 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 	}
 	where, args := f.where()
 	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id"
-	var total int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
 	query := "SELECT " + deviceColumns() + from + where + " ORDER BY " + orderBy(f.Sort) + ", d.id"
 	if f.Limit > 0 {
 		query += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, max(f.Offset, 0))
@@ -284,7 +280,22 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 	if err != nil {
 		return nil, 0, err
 	}
+	total, ok := counted(len(out), f.Limit, f.Offset)
+	if !ok {
+		if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+	}
 	return out, total, fillDevices(ctx, q, out)
+}
+
+// counted is how many there are in all, where a page of them says it: one that is not full is the last. To find
+// what a word is in takes as long again for the count as for the page.
+func counted(n, limit, offset int) (int64, bool) {
+	if limit <= 0 {
+		return int64(n), true
+	}
+	return int64(max(offset, 0) + n), n < limit && (n > 0 || offset <= 0)
 }
 
 // GetDevice is one device.
@@ -877,8 +888,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if _, err := tx.ExecContext(ctx, "UPDATE ip_reservations SET device_id = NULL, version = version + 1, updated_at = ? WHERE device_id = ?", model.Now(), id); err != nil {
 		return err
 	}
-	// Its own quiet times go with it.
-	if err := s.keepWorkTimes(ctx, tx, "t.device_id = ?", id); err != nil {
+	if err := s.endQuietOf(ctx, tx, "device_id", id); err != nil {
 		return err
 	}
 	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, tx, id) }); err != nil {

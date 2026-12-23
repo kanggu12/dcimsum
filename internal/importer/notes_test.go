@@ -9,6 +9,29 @@ import (
 	"testing"
 )
 
+// The page has a name for each field that a column of a sheet can be, in both languages: one that had
+// none stood in the list of them as "transfer.field.stand_side".
+func TestFieldsHaveThePagesWords(t *testing.T) {
+	files, _ := filepath.Glob("../../web/src/i18n/areas/*.ts")
+	words := map[string]string{}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		en, ko, _ := strings.Cut(string(b), "\n  ko: {")
+		words["English"] += en
+		words["Korean"] += ko
+	}
+	for _, f := range TableFields {
+		for lang, part := range words {
+			if !strings.Contains(part, `"transfer.field.`+f.Name+`": "`) {
+				t.Errorf("%s has no %s name on the page", f.Name, lang)
+			}
+		}
+	}
+}
+
 // The page says each note in its own words, in English and Korean: every code of a note has them, and
 // they ask for no value that the note does not carry.
 func TestNotesHaveThePagesWords(t *testing.T) {

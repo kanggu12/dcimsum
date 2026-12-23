@@ -52,7 +52,7 @@ type Problem struct {
 	Message string `json:"message"`
 	// Value is the wrong value itself, for a problem about one: the page shows it beside its own
 	// words, as the message's words are the schema's and do not say which value it was.
-	Value string `json:"value,omitempty" doc:"The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice."`
+	Value string `json:"value,omitempty" doc:"The value that is not right, as the file or sheet had it: one refused, or a name that is not there or given twice; of an overlap what stands in the way."`
 }
 
 // Result is what an import did, or with DryRun what it would do.
@@ -175,6 +175,8 @@ type applier struct {
 	// its cables are still in the ports as its source named them before, and of a followed source a
 	// rack made lower than the devices in it are now, which the run may move down.
 	later []func() error
+	// turns are kept while things that stand in each other's way are taken in together.
+	turns turns
 	// f is set when a source is followed.
 	f *follower
 }
@@ -207,6 +209,12 @@ func (a *applier) fail(entity, key string, err error) error {
 	switch {
 	case errors.As(err, &fe):
 		a.problem(entity, key, fe.Field, fe.Code, fe.Detail)
+		if names := make([]string, 0, len(fe.Blockers)); len(fe.Blockers) > 0 {
+			for _, b := range fe.Blockers {
+				names = append(names, b.Name)
+			}
+			a.res.Problems[len(a.res.Problems)-1].Value = strings.Join(names, ", ")
+		}
 	case errors.As(err, &iu):
 		a.problem(entity, key, "", "in_use", iu.Error())
 	case errors.Is(err, store.ErrNotFound):
@@ -288,9 +296,9 @@ func (a *applier) put(entity, key string, src source, find func() (int64, error)
 		if a.f != nil {
 			// Until it is there, what is part of it hears that it could not be taken in.
 			a.f.know(entity, key, 0)
-			if a.f.moving {
-				return 0, "", nil
-			}
+		}
+		if a.turns.moving {
+			return 0, "", nil
 		}
 		if !a.valid(entity, key, input) {
 			return 0, "", nil
@@ -322,6 +330,11 @@ func (a *applier) put(entity, key string, src source, find func() (int64, error)
 	version, before, err := current(id)
 	if err != nil {
 		return 0, "", a.fail(entity, key, err)
+	}
+	if x, ok := a.asideOnce(entity); ok {
+		before = x.was
+	} else if a.turns.moving {
+		return id, "", a.giveWay(entity, id, version, before, input)
 	}
 	if same(before, input) {
 		a.count(entity).Unchanged++
@@ -664,7 +677,7 @@ func (a *applier) racks(d *Document) error {
 		stored, err := find()
 		switch {
 		case err == nil:
-			v, err := a.st.GetRack(a.ctx, a.tx, stored)
+			v, err := a.st.GetStoredRack(a.ctx, a.tx, stored)
 			if err != nil {
 				return err
 			}
@@ -712,7 +725,7 @@ func (a *applier) racks(d *Document) error {
 		_, _, err = a.put("rack", key, src, find,
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
-				v, err := a.st.GetRack(a.ctx, a.tx, id)
+				v, err := a.st.GetStoredRack(a.ctx, a.tx, id)
 				if err != nil {
 					return 0, nil, err
 				}
@@ -1190,13 +1203,15 @@ func (a *applier) device(v Device) error {
 		if before, err = a.st.GetStoredDevice(a.ctx, a.tx, id); err != nil {
 			return err
 		}
-		in = before.DeviceInput
-		if a.f != nil {
-			if x, ok := a.f.aside[v.Ref]; ok {
-				in = x.was.(model.DeviceInput)
+		if x, ok := a.asideOnce("device"); ok {
+			before.DeviceInput = x.was.(model.DeviceInput)
+		} else if a.f != nil {
+			if x, ok := a.turns.aside[v.Ref]; ok {
+				before.DeviceInput = x.was.(model.DeviceInput)
 			}
 		}
-	} else if a.f != nil && a.f.moving {
+		in = before.DeviceInput
+	} else if a.turns.moving {
 		return nil
 	}
 	has := func(field string) bool { return v.Has == nil || v.Has[field] }
@@ -1364,6 +1379,9 @@ func (a *applier) device(v Device) error {
 	}
 	if !ok || !a.valid("device", key, &in) {
 		return nil
+	}
+	if a.turns.moving {
+		return a.giveWay("device", id, before.Version, before.DeviceInput, in)
 	}
 	// The device's own credentials are a change of their own: a file can change only those.
 	credsChanged := false
@@ -1591,6 +1609,22 @@ func (a *applier) cableAt(da int64, c Cable, in *model.CableInput) (int64, error
 	// The other end under the source's name, when the first end's port has no cable here at all.
 	if c.BWas != "" && in.B != nil {
 		return a.st.CableIDByEnd(a.ctx, a.tx, in.B.DeviceID, c.BWas)
+	}
+	// Plugged into another port of the same device: the cable at its other end is this one, and stood in
+	// its own way as one of its own.
+	if a.f == nil && a.opts.Mode == "update" && in.B != nil {
+		other, err := a.st.CableIDByEnd(a.ctx, a.tx, in.B.DeviceID, in.B.Port)
+		if err != nil {
+			return 0, err
+		}
+		v, err := a.st.GetCable(a.ctx, a.tx, other)
+		if err != nil {
+			return 0, err
+		}
+		if v.A.DeviceID == da || v.B != nil && v.B.DeviceID == da {
+			return other, nil
+		}
+		return 0, store.ErrNotFound
 	}
 	return id, err
 }

@@ -80,6 +80,10 @@ function useProblemWords() {
         if (!p.field) return { text: t("error.invalid"), said: p.message };
         // A text refused without its value (too long, say) keeps the server's words.
         return { text: t(`transfer.problem.invalid.${fieldKind(p.field)}`), value: p.value || undefined, said: p.value ? undefined : p.message };
+      case "overlap":
+        // What stands in the place, by name.
+        if (p.value) return { text: t("transfer.problem.overlap"), value: p.value };
+        return { text: t("error.overlap") };
       default: {
         // A code with no words of its own is still said in the page's language; the server's
         // English goes under it, as for a value that is not right.

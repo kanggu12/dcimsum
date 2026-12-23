@@ -432,6 +432,13 @@ func (s *Store) RollQuietTimes(ctx context.Context, tx *sql.Tx, now model.Millis
 			if err := fillTargets(ctx, tx, v); err != nil {
 				return 0, err
 			}
+			// What it was for is gone, by a version before that left it there.
+			if len(v.Targets) == 0 {
+				if _, err := tx.ExecContext(ctx, "UPDATE quiet_times SET weekdays = '[]' WHERE id = ?", v.ID); err != nil {
+					return 0, err
+				}
+				continue
+			}
 		}
 		next := quietRow{QuietTimeInput: v.QuietTimeInput, By: v.By, Many: v.Many, Weekly: v.Weekly}
 		next.StartsAt, next.EndsAt = nextQuiet(v.StartsAt, v.Weekly, v.Weekdays, zone, now, false)
@@ -507,6 +514,28 @@ func (s *Store) EndQuietTime(ctx context.Context, tx *sql.Tx, id int64) error {
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE quiet_times SET ends_at = ?, version = version + 1, updated_at = ? WHERE id = ? AND ends_at > ?", now, now, id, now)
 	return err
+}
+
+// endQuietOf ends the quiet times that would be for nothing once a room, a rack or a device (by its column) is
+// gone: its own, which the database takes with it, and those for several of which it is the last one left.
+func (s *Store) endQuietOf(ctx context.Context, tx *sql.Tx, column string, id int64) error {
+	if err := s.keepWorkTimes(ctx, tx, "t."+column+" = ?", id); err != nil {
+		return err
+	}
+	gone, err := ids(ctx, tx, `SELECT t.id FROM quiet_times t WHERE t.many = 1 AND EXISTS (SELECT 1 FROM quiet_targets g WHERE g.quiet_time_id = t.id AND g.`+column+` = ?)
+		AND NOT EXISTS (SELECT 1 FROM quiet_targets g WHERE g.quiet_time_id = t.id AND (g.`+column+` IS NULL OR g.`+column+` <> ?)) ORDER BY t.id`, id, id)
+	if err != nil {
+		return err
+	}
+	for _, q := range gone {
+		if err := s.keepWorkTimes(ctx, tx, "t.id = ?", q); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM quiet_times WHERE id = ?", q); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteQuietTime deletes a quiet time; what it held back is told then, if it is still wrong. Its

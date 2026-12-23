@@ -173,8 +173,7 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 		inUse{channels, "alert channels name this room"}, inUse{spares, "the room still keeps spare parts"}); err != nil {
 		return err
 	}
-	// Its own quiet times go with it.
-	if err := s.keepWorkTimes(ctx, tx, "t.room_id = ?", id); err != nil {
+	if err := s.endQuietOf(ctx, tx, "room_id", id); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })
@@ -250,6 +249,14 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if len(racks) == 1 {
 		one = racks[0].ID
 		only, args = " AND rack_id = ?", []any{one}
+	} else if len(racks) <= fewRacks {
+		// The search asks for the first few with each letter typed: 165 ms of each, with 20,000 devices.
+		for i := range racks {
+			if err := fillRacks(ctx, q, racks[i:i+1]); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	draws, err := rackDraws(ctx, q, one, answering)
 	if err != nil {
@@ -294,6 +301,9 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	}
 	return nil
 }
+
+// fewRacks is up to how many racks are read one by one, each its own devices, and not all devices for all.
+const fewRacks = 12
 
 // rackWeight is what the devices of a rack weigh together, nil when no weight is recorded, and how
 // many of them have none.
@@ -375,10 +385,15 @@ func worstStatuses(ctx context.Context, q querier, only string, args ...any) (ma
 // critical for one recorded as failed, as everywhere else (see isCritical), and with nothing wrong
 // ok or unknown, by whether anything was read of any: a rack nobody collects from is not well.
 func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
+	// Of one rack, each of its devices is looked up, and not every one that was read.
+	read := "id IN (" + known + ")"
+	if only != "" {
+		read = "EXISTS (" + known + " AND device_id = devices.id)"
+	}
 	rows, err := q.QueryContext(ctx, `SELECT DISTINCT d.rack_id, i.level FROM issues i JOIN (SELECT id, rack_id FROM devices WHERE rack_id IS NOT NULL`+only+`) d ON d.id = i.device_id
 		WHERE i.closed_at IS NULL AND i.acked_at IS NULL AND i.level IN ('critical', 'warning')
 		UNION SELECT rack_id, 'critical' FROM devices WHERE rack_id IS NOT NULL AND status = 'failed'`+only+`
-		UNION SELECT rack_id, CASE WHEN id IN (`+known+`) THEN 'ok' ELSE 'unknown' END FROM devices WHERE rack_id IS NOT NULL`+only,
+		UNION SELECT rack_id, CASE WHEN `+read+` THEN 'ok' ELSE 'unknown' END FROM devices WHERE rack_id IS NOT NULL`+only,
 		slices.Concat(args, args, []any{seenSince()}, args)...)
 	if err != nil {
 		return nil, err
@@ -475,6 +490,12 @@ func (s *Store) GetRack(ctx context.Context, q querier, id int64) (*model.Rack, 
 	return &one[0], err
 }
 
+// GetStoredRack is a rack as it is stored, without what GetRack adds of its devices: for comparing it with what a
+// file says, which holds the write.
+func (s *Store) GetStoredRack(ctx context.Context, q querier, id int64) (*model.Rack, error) {
+	return queryOne[model.Rack](ctx, q, rackQuery+" WHERE id = ?", id)
+}
+
 // CreateRack adds a rack to a room.
 func (s *Store) CreateRack(ctx context.Context, tx *sql.Tx, in *model.RackInput) (int64, error) {
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
@@ -551,8 +572,7 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if len(blockers) > 0 {
 		return &InUseError{Detail: "devices are still mounted in the rack", Blockers: blockers}
 	}
-	// Its own quiet times go with it.
-	if err := s.keepWorkTimes(ctx, tx, "t.rack_id = ?", id); err != nil {
+	if err := s.endQuietOf(ctx, tx, "rack_id", id); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, tx, id) })

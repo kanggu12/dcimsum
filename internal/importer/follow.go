@@ -160,19 +160,46 @@ type follower struct {
 	deleted map[string]bool
 	// at is the ref of the thing that is being taken in.
 	at string
-	// moving is set while things that stand in each other's way are only moved out of it, and aside
-	// are those that were, by ref, as they were before.
+}
+
+// turns is what is kept while things that stand in each other's way are taken in together
+// (tryTogether). A thing is known by its ref in a source that is followed, and by its place in the list
+// (at) in a file that is taken in once.
+type turns struct {
+	at string
+	// moving is set while they are only moved out of each other's way, and aside are those that were, as
+	// they were before.
 	moving bool
 	aside  map[string]aside
-	// gives and wants are what each thing that is set aside gives up and takes, by ref, as claims
-	// has them.
+	// gives and wants are what each thing that is set aside gives up and takes, as claims has them.
 	gives, wants map[string][]string
 }
 
 // aside is a thing that gave up its name, its place or its ports for the time, as it was before.
 type aside struct {
+	entity      string
 	id, version int64
 	was         any
+}
+
+// asideOnce is a thing of a file taken in once that was set aside in this turn.
+func (a *applier) asideOnce(entity string) (aside, bool) {
+	x, ok := a.turns.aside[a.turns.at]
+	return x, ok && a.f == nil && x.entity == entity
+}
+
+// giveWay has a thing of a file taken in once give up what the file has otherwise.
+func (a *applier) giveWay(entity string, id, version int64, before, in any) error {
+	was, now := fieldsOf(before), fieldsOf(in)
+	var changes []NetBoxFieldChange
+	for _, g := range groups[entity] {
+		if g.pick(was) != g.pick(now) {
+			changes = append(changes, NetBoxFieldChange{Field: g.name})
+		}
+	}
+	at := a.turns.at
+	a.turns.gives[at], a.turns.wants[at] = claims(entity, was, changes), claims(entity, now, changes)
+	return a.setAside(entity, at, id, version, before, changes)
 }
 
 func newFollower(f *Follow) *follower {
@@ -337,9 +364,13 @@ var errDeletedHere = errors.New("it was deleted here")
 // lookup finds the thing that one of the source's is: the one it was the last time, else by its name.
 func (a *applier) lookup(entity, key, ref string, byName func() (int64, error)) (int64, error) {
 	if a.f == nil {
+		// A cable is found by its first end, which one that was set aside has no more.
+		if x, ok := a.asideOnce(entity); ok {
+			return x.id, nil
+		}
 		return byName()
 	}
-	if x, ok := a.f.aside[ref]; ok {
+	if x, ok := a.turns.aside[ref]; ok {
 		return x.id, nil
 	}
 	it := a.item(entity, key, ref)
@@ -426,9 +457,9 @@ type held struct {
 
 // each takes in the things of a list, but for those that settled says are as they were.
 //
-// Of a followed source, one that is refused because something is in its way gets another turn once
-// the others are in: when a rack is put in order again in NetBox, the place of one device is free
-// only after the next one has moved, and two that change places are each in the other's way.
+// One that is refused because something is in its way gets another turn once the others are in: when a
+// rack is put in order again in NetBox, or in a sheet, the place of one device is free only after the
+// next one has moved, and two that change places are each in the other's way.
 func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(T) error) error {
 	var waiting []held
 	for i, v := range list {
@@ -446,11 +477,11 @@ func each[T any](a *applier, list []T, settled func(T) (bool, error), take func(
 		}
 		panel := slices.ContainsFunc(a.res.Problems[n:], func(p Problem) bool { return p.Entity == "device" && p.Field == "panel_ports" })
 		switch {
-		case a.f == nil && !panel:
-			// Of an import made once, a problem stays: with any, nothing is stored.
-		case a.f != nil && is("taken", "overlap"):
+		case (a.f != nil || a.opts.Mode == "update") && is("taken", "overlap"):
 			waiting = append(waiting, held{i, slices.Clone(a.res.Problems[n:])})
 			a.res.Problems = a.res.Problems[:n]
+		case a.f == nil && !panel:
+			// Of an import made once, any other problem stays: with one, nothing is stored.
 		case panel:
 			// A panel that has pairs now while its cables are still in the ports as NetBox named them
 			// before: the cables come over in the ports of the pairs, and then it can have them. An
@@ -516,28 +547,38 @@ func rearrange[T any](a *applier, list []T, waiting []held, settled func(T) (boo
 // tryTogether is one turn of rearrange: it gives the places in the list of those that are still
 // refused, and leaves everything as it was when there are any.
 func tryTogether[T any](a *applier, list []T, waiting []held, settled func(T) (bool, error), take func(T) error) (map[int]bool, error) {
-	f, ctx, before := a.f, a.ctx, a.state()
-	items, changed, ids, deleted, dropped := maps.Clone(f.Items), maps.Clone(f.Changed), maps.Clone(f.ids), maps.Clone(f.deleted), len(f.Dropped)
-	owner := map[string]map[int64]*store.SourceItem{}
-	for k, m := range f.owner {
-		owner[k] = maps.Clone(m)
+	ctx, before, forget := a.ctx, a.state(), func() {}
+	if f := a.f; f != nil {
+		items, changed, ids, deleted, dropped := maps.Clone(f.Items), maps.Clone(f.Changed), maps.Clone(f.ids), maps.Clone(f.deleted), len(f.Dropped)
+		owner := map[string]map[int64]*store.SourceItem{}
+		for k, m := range f.owner {
+			owner[k] = maps.Clone(m)
+		}
+		forget = func() {
+			f.Items, f.Changed, f.ids, f.deleted, f.owner, f.Dropped = items, changed, ids, deleted, owner, f.Dropped[:dropped]
+		}
 	}
 	stuck, refs := map[int]bool{}, map[int]string{}
-	defer func() { a.ctx, f.moving, f.aside, f.gives, f.wants = ctx, false, nil, nil, nil }()
-	f.aside, f.gives, f.wants = map[string]aside{}, map[string][]string{}, map[string][]string{}
+	defer func() { a.ctx, a.turns = ctx, turns{} }()
+	a.turns = turns{aside: map[string]aside{}, gives: map[string][]string{}, wants: map[string][]string{}}
 	err := a.st.Rearrange(ctx, a.tx, func(ctx context.Context) (bool, error) {
 		a.ctx = ctx
-		for _, f.moving = range []bool{true, false} {
+		for _, a.turns.moving = range []bool{true, false} {
 			for _, h := range waiting {
 				if stuck[h.at] {
 					continue
 				}
-				// What is taken in is known by its ref, which settled notes.
-				f.at = ""
-				if _, err := settled(list[h.at]); err != nil {
-					return false, err
+				if a.f != nil {
+					// What is taken in is known by its ref, which settled notes.
+					a.f.at = ""
+					if _, err := settled(list[h.at]); err != nil {
+						return false, err
+					}
+					refs[h.at] = a.f.at
+				} else {
+					refs[h.at] = strconv.Itoa(h.at)
+					a.turns.at = refs[h.at]
 				}
-				refs[h.at] = f.at
 				n := len(a.res.Problems)
 				if err := a.whole(func() error { return take(list[h.at]) }); err != nil {
 					return false, err
@@ -558,19 +599,19 @@ func tryTogether[T any](a *applier, list []T, waiting []held, settled func(T) (b
 		more = false
 		held := map[string]bool{}
 		for at := range stuck {
-			for _, k := range f.gives[refs[at]] {
+			for _, k := range a.turns.gives[refs[at]] {
 				held[k] = true
 			}
 		}
 		for _, h := range waiting {
-			if !stuck[h.at] && slices.ContainsFunc(f.wants[refs[h.at]], func(k string) bool { return held[k] }) {
+			if !stuck[h.at] && slices.ContainsFunc(a.turns.wants[refs[h.at]], func(k string) bool { return held[k] }) {
 				stuck[h.at], more = true, true
 			}
 		}
 	}
 	if len(stuck) > 0 {
 		a.backTo(before)
-		f.Items, f.Changed, f.ids, f.deleted, f.owner, f.Dropped = items, changed, ids, deleted, owner, f.Dropped[:dropped]
+		forget()
 	}
 	return stuck, nil
 }
@@ -653,7 +694,7 @@ func claims(entity string, fields map[string]json.RawMessage, changes []NetBoxFi
 
 // setAside has a thing give up what the changes to come take from it, and keeps how it was.
 func (a *applier) setAside(entity, ref string, id, version int64, was any, changes []NetBoxFieldChange) error {
-	a.f.aside[ref] = aside{id, version, was}
+	a.turns.aside[ref] = aside{entity, id, version, was}
 	for _, c := range changes {
 		if column := alone[entity][c.Field]; column != "" {
 			if err := a.st.SetAside(a.ctx, a.tx, tables[entity], column, id); err != nil {
@@ -666,7 +707,7 @@ func (a *applier) setAside(entity, ref string, id, version int64, was any, chang
 
 // stored is a thing as the run found it, also while it is set aside.
 func (a *applier) stored(ref string, id int64, current func(id int64) (int64, any, error)) (int64, any, error) {
-	if x, ok := a.f.aside[ref]; ok {
+	if x, ok := a.turns.aside[ref]; ok {
 		return x.version, x.was, nil
 	}
 	return current(id)
@@ -846,8 +887,8 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 	if err != nil {
 		return 0, "", err
 	}
-	if a.f.moving {
-		a.f.gives[src.ref], a.f.wants[src.ref] = claims(entity, fieldsOf(before), changes), claims(entity, fieldsOf(in), changes)
+	if a.turns.moving {
+		a.turns.gives[src.ref], a.turns.wants[src.ref] = claims(entity, fieldsOf(before), changes), claims(entity, fieldsOf(in), changes)
 		return id, "", a.setAside(entity, src.ref, id, version, before, changes)
 	}
 	did := unchanged

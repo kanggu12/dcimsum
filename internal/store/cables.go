@@ -67,10 +67,6 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 	if len(conds) > 0 {
 		where = " WHERE " + strings.Join(conds, " AND ")
 	}
-	var total int64
-	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM cables c"+where, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
 	cols := []string{}
 	for _, c := range columnsOf(typeFor[model.Cable]()) {
 		cols = append(cols, "c."+c.name)
@@ -82,6 +78,12 @@ func (s *Store) ListCables(ctx context.Context, q querier, f CableFilter) ([]mod
 	out, err := queryAll[model.Cable](ctx, q, query, args...)
 	if err != nil {
 		return nil, 0, err
+	}
+	total, ok := counted(len(out), f.Limit, f.Offset)
+	if !ok {
+		if err := q.QueryRowContext(ctx, "SELECT count(*) FROM cables c"+where, args...).Scan(&total); err != nil {
+			return nil, 0, err
+		}
 	}
 	return out, total, fillCables(ctx, q, out)
 }
