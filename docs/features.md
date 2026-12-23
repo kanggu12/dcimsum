@@ -53,7 +53,7 @@ its page.
 The racks of a row stand side by side as they do on the plan, from the front or from the rear, and a device is dragged
 from one to a free unit of another. They take the whole width of the window, or are drawn narrow for a row of twenty.
 Racks of different rows and rooms are picked on the plan or in the list of racks and shown the same way. Vertical PDUs
-are drawn along the rear.
+are drawn along the rear, on the side on record or the one their names say.
 
 <p>
   <img alt="Racks A03 to A07 of row A side by side from the front: in each its devices with name, model, power light and unit, and above it the units and the weight taken." src="assets/screen-row-dark.png" width="100%">
@@ -183,8 +183,10 @@ fits it. A GPU server has a strip of time for each card, of its work, heat, memo
 the clock down: its power limit, heat or a brake from outside. A port has the share of its speed that goes through it,
 and columns for when it counted errors. A strip over all of them says when the device answered, when it failed and when
 it was off, and what was wrong with it. A disk that fills up says when it is full, going on as it did over the last
-seven days. A UPS shows its charge, its load and how long its battery lasts, with the times it ran on it, and a cooling
-unit the air it gives and takes back, its fans and the heat it takes away.
+seven days, and one that will be within a week is an issue already: the list of issues shows those of all devices, and
+alerts tell of them. A PDU that measures its outlets has a strip for each, by the device in it. A UPS shows its charge,
+its load and how long its battery lasts, with the times it ran on it, and a cooling unit the air it gives and takes
+back, its fans and the heat it takes away.
 
 A stretch dragged out in any graph, or chosen by its two ends, by "last night" or by a step back, is what the page
 shows then. The day or the week before lies behind the graphs as a thin line. The time is in the address, so that what
@@ -265,6 +267,11 @@ characters, for which firmware draws, or in 100 by 31, or as large as the window
 buttons, also as Escape and a number for firmware set to VT100+. When the BMC stops answering, as while it restarts, the
 console waits for it for five minutes and goes on, with what was printed before still there. A port that another program
 takes is left to it, and the page says from which address where the BMC tells.
+
+What a serial port prints can be kept while nobody looks. A machine that went down at night has said why there: with
+**Start recording** on its BMC tab, or `dcimsum set NAME --serial-log on` for many, the lines are kept with their times,
+and can be searched and downloaded. A console opened on such a device is the same one, with the keyboard for whoever
+comes. The BMC then has its serial port in use for every other program.
 
 The screen of a BMC's KVM opens in the browser on a page of its own, is its opener's alone, and ends when that page
 closes. `dcimsum screen NAME` passes it to a VNC viewer on your own machine, which signs in with a password that it

@@ -21,7 +21,7 @@ Every connection goes out from the dcimsum server. Nothing connects back to it.
 | Linux servers, switches with a Linux shell | 22/tcp | everything about the system, and a shell in the browser |
 | BMCs with Redfish | 443/tcp | power, health, parts, firmware, event log, power orders |
 | BMCs with IPMI | 623/udp | the same where there is no Redfish, and the serial console of every BMC |
-| BMCs | 22/tcp, 2200/tcp for OpenBMC | their command line, and the serial console of one behind a jump host |
+| BMCs | 22/tcp, 2200/tcp for OpenBMC, or the device's own | their command line, and the serial console of one behind a jump host |
 | BMCs with a VNC server | 5900/tcp, 5901/tcp for iDRAC | the screen in the browser |
 | Switches, PDUs, UPSes, cooling units | 161/udp | ports, neighbors and MAC tables, power, battery, air |
 

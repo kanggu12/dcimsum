@@ -37,7 +37,8 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
 deletes the history of collected values after 365 days, the record of collection runs after 90 (but for the last run
-of each device over SSH, its BMC and SNMP), the log of alerts after 90 and the audit log after 730. Of the daily
+of each device over SSH, its BMC and SNMP), the log of alerts after 90, what serial ports printed after 30 and the audit
+log after 730. Of the daily
 backups it keeps the last 7; a backup made by hand stays in `backups/` until someone deletes it.
 
 ## The database
@@ -321,9 +322,12 @@ These are for a server read over SSH and its BMC every 5 minutes, with the data 
 about twice as much. So 1,000 servers come to about 2.8 GiB and 20,000 to 55 GiB. PostgreSQL takes about a quarter more,
 and MySQL three quarters.
 
+Where what a serial port prints is kept, it takes what the machine prints, and never more than 16 MiB of one device: the
+oldest of it goes first, whatever the days say.
+
 A daily backup is as large as the data, and 7 are kept: with 1,000 servers plan for 25 GiB. Nearly all of it are the
-readings, and the setting `backup.readings` leaves them out: a backup without them has everything but the graphs, and
-takes about a tenth.
+readings, and the setting `backup.readings` leaves them out, and the output of serial ports with them: a backup without
+them has everything else, and takes about a tenth.
 
 What is deleted from an SQLite file is used again by what comes next. When more than a quarter of the file is free, as
 after a time was made shorter, the disk gets it back by itself. A file that was made before dcimsum 0.6.0 has to be

@@ -424,7 +424,8 @@ console's menu, with `--over ssh` of `dcimsum console --serial`, or `way` of the
 This was written to the makers' guides and tried against pretend BMCs, not on real ones. The maker is told from what
 the BMC and the machine said when they were collected, or else from the manufacturer on record. For other makers the
 BMC's command line opens, and the order for the port can be typed there. dcimsum sends the keys that leave the port when
-the console ends. SSH has to be turned on in the BMC, at the port in the table.
+the console ends. SSH has to be turned on in the BMC, at the port in the table or at the one in **BMC SSH port** of the
+device, for a BMC whose SSH was moved or is behind a forwarded port.
 
 ## Graphical consoles
 

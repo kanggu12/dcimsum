@@ -5,6 +5,40 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.7.0] - Unreleased
+
+What a machine prints on its serial port can be kept while nobody looks, a disk that will be full within days is an issue
+before it is, and each outlet of a PDU has its power over time.
+
+### Added
+
+- The output of a serial port, kept with the time of each line: on the BMC tab with a search and a file, with `dcimsum
+  console NAME --log`, over the API and for MCP clients. It is turned on for each device, kept for 30 days and at most
+  16 MiB of each, and a console opened there is the same one ([What the data
+  takes](https://github.com/kanggu12/dcimsum/blob/v0.7.0/docs/running.md#what-the-data-takes)).
+- An issue for a disk that will be full within 7 days, going on as over the last week, for every device in the list of
+  issues and in alerts. The setting `health.disk_full_days` has the days. A channel from before that tells of every kind
+  leaves it out until it is taken in.
+- The power of each outlet over time, for PDUs that measure them, with the device in it.
+- The port of a BMC's SSH, for each device whose BMC has it elsewhere than at 22, or at 2200 for the serial port of
+  OpenBMC. An admin confirms it like the other ways to a device.
+- Which side of the rack a vertical PDU stands on. Without it its name says it, as before.
+- Imports, exports, `dcimsum set` and MCP clients take the new fields of a device.
+
+### Changed
+
+- In a wide window the addresses of a network go on beside each other, in two or three columns.
+
+### Fixed
+
+- In English the list of devices was wider than its pane at most widths, and the list of racks at 1024 px. Their last
+  columns were seen only by who moved them sideways.
+- The history of a device named a change of the BMC's access path as one of the device's own.
+- A serial console that was open when the BMC's address of its device was changed was given to who opened one after
+  that: it was the port of the machine at the old address. It ends now, and says why.
+- A BMC behind a jump host that refused to open its serial port left the console at the BMC's own prompt. It says now
+  what the BMC said.
+
 ## [0.6.1] - 2026-12-23
 
 A fix for the form of a new spare part on a slow line.
