@@ -19,7 +19,7 @@ type Metric struct {
 	Key  string `json:"key"`
 	Unit string `json:"unit,omitempty"`
 	// Group is the graph it belongs on.
-	Group string `json:"group" enum:"cpu,load,memory,filesystem,network,port_errors,disk,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,temperature,fan,battery,ups,cooling"`
+	Group string `json:"group" enum:"cpu,load,memory,filesystem,network,port_errors,disk,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,outlet,temperature,fan,battery,ups,cooling"`
 	// PerPart says that a device has several, told apart by a label: a port, a mount, a sensor.
 	PerPart bool `json:"per_part,omitempty"`
 	// Counted is a metric whose readings are how many there were since the reading before: a graph
@@ -61,6 +61,8 @@ var All = []Metric{
 	{Key: "gpu.clock", Unit: "mhz", Group: "gpu_clock", PerPart: true},
 	{Key: "gpu.limit", Group: "gpu_limit", PerPart: true, States: []string{"none", "power", "heat", "hardware"}},
 	{Key: "power.draw", Unit: "watts", Group: "power"},
+	// What each outlet of a PDU gives, where the PDU measures them one by one.
+	{Key: "outlet.power", Unit: "watts", Group: "outlet", PerPart: true},
 	{Key: "temp.inlet", Unit: "celsius", Group: "temperature"},
 	{Key: "temp.cpu", Unit: "celsius", Group: "temperature"},
 	{Key: "temp.sensor", Unit: "celsius", Group: "temperature", PerPart: true},
@@ -162,6 +164,11 @@ func From(facts map[string]any) []Reading {
 	}
 	one("power.draw", "bmc.power_watts")
 	one("power.draw", "pdu.power_watts")
+	for _, o := range rows(facts["pdu.outlets"]) {
+		if w, ok := number(o["power_watts"]); ok {
+			add("outlet.power", text(o["outlet"]), w)
+		}
+	}
 	one("temp.inlet", "bmc.inlet_temp_c")
 	one("temp.cpu", "cpu.temperature_c")
 	one("ups.charge", "ups.charge_pct")

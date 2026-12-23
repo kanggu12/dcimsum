@@ -115,6 +115,9 @@ export async function run({ page: other, theme, locale, shot }) {
   // A PDU's outlets, one of them off, each with its switch; and the window of one.
   await go(`/devices/${at["pdu-a01-a"]}`, "main td button");
   await take("outlets-pdu", true);
+  await go(`/devices/${at["pdu-a01-a"]}/trends`, "#trend-heat h3");
+  await take("outlets-trends", true);
+  await go(`/devices/${at["pdu-a01-a"]}`, "main td button");
   const row = (name) => page.locator("main tr", { has: page.getByRole("link", { name, exact: true }) });
   // outlet opens the window of an item of an outlet's menu, once what it reads is in.
   const outlet = async (name, item, ready) => {

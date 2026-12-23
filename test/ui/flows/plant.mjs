@@ -99,4 +99,19 @@ export default async function (t) {
     const { page } = await t.open("vera", `/devices/${id("crah-2")}`);
     await t.check("faults: the cooling unit's alarm is a fault on its page", await waitFor(() => page.getByText("Cooling unit alarm").first().isVisible(), 8000), "");
   });
+
+  // Of a PDU that measures its outlets each has a strip over time, by the device in it, and a free one none.
+  await t.step("outlets over time", async () => {
+    const pdu = id("pdu-a01-a");
+    const load = await api.get(`/devices/${pdu}/pdu`);
+    const used = load.outlets.filter((o) => o.measured_w > 0);
+    const { page } = await t.open("vera", `/devices/${pdu}/trends`);
+    const heat = page.locator("#trend-heat");
+    await heat.getByRole("heading", { name: "Power by outlet" }).waitFor();
+    const said = await heat.innerText();
+    const missing = used.filter((o) => !said.includes(o.device_name)).map((o) => o.device_name);
+    await t.check("outlets: each one in use has its strip, named by its device", used.length > 3 && missing.length === 0, `${used.length} in use, without a strip: ${missing.join(", ")}`);
+    const graph = await api.get(`/devices/${pdu}/graph?hours=24&metric=outlet.power`);
+    await t.check("outlets: the readings of all of them are kept", graph.lines.length === 24 && graph.lines.every((l) => l.metric === "outlet.power"), `${graph.lines.length} lines`);
+  });
 }

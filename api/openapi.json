@@ -4227,6 +4227,16 @@
             ],
             "type": "string"
           },
+          "bmc_ssh_port": {
+            "description": "The port the BMC has its command line at over SSH, for the BMC console and the serial port over SSH; null for the usual one: 22, and 2200 for the serial port of OpenBMC.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "bmc_tls": {
             "default": "pin",
             "enum": [
@@ -4496,6 +4506,16 @@
             "minimum": 1,
             "type": "integer"
           },
+          "stand_side": {
+            "default": "auto",
+            "description": "For a device of no height, as a vertical PDU: which side of the rack it stands along, seen from the rear. auto goes by its name (one that ends in -l or -right is on that side) and then to the side with fewer.",
+            "enum": [
+              "auto",
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
           "status": {
             "default": "active",
             "enum": [
@@ -4691,6 +4711,16 @@
             ],
             "type": "string"
           },
+          "bmc_ssh_port": {
+            "description": "The port the BMC has its command line at over SSH, for the BMC console and the serial port over SSH; null for the usual one: 22, and 2200 for the serial port of OpenBMC.",
+            "format": "int64",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "bmc_tls": {
             "default": "pin",
             "enum": [
@@ -4881,6 +4911,16 @@
             "maximum": 65535,
             "minimum": 1,
             "type": "integer"
+          },
+          "stand_side": {
+            "default": "auto",
+            "description": "For a device of no height, as a vertical PDU: which side of the rack it stands along, seen from the rear. auto goes by its name (one that ends in -l or -right is on that side) and then to the side with fewer.",
+            "enum": [
+              "auto",
+              "left",
+              "right"
+            ],
+            "type": "string"
           },
           "status": {
             "default": "active",
@@ -6983,6 +7023,11 @@
           "bmc_protocol": {
             "type": "string"
           },
+          "bmc_ssh_port": {
+            "description": "Left out for the usual port.",
+            "format": "int64",
+            "type": "integer"
+          },
           "bmc_tls": {
             "type": "string"
           },
@@ -7087,6 +7132,10 @@
           "ssh_port": {
             "format": "int64",
             "type": "integer"
+          },
+          "stand_side": {
+            "description": "For a device of no height: the side of the rack it stands along, left or right seen from the rear; left out, its name says.",
+            "type": "string"
           },
           "status": {
             "type": "string"
@@ -9379,6 +9428,7 @@
               "gpu_clock",
               "gpu_limit",
               "power",
+              "outlet",
               "temperature",
               "fan",
               "battery",

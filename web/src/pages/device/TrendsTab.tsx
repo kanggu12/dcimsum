@@ -27,12 +27,13 @@ import { heatOf, shadeOf, type Hue, type Shade, type Warmth } from "../../lib/hu
 import { inOrder } from "../../lib/text";
 import { SkeletonSections } from "../../components/Skeleton";
 import { useForecast, useRanged, useTimeline } from "./Now";
+import { outletNumber } from "./Outlets";
 import { useDevice, useFacts } from "./parts";
 
 // Every metric with a graph here, for the one question that fetches them all.
 const metrics = [
   "cpu.busy", "cpu.iowait", "load.1m", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "net.errors", "net.drops", "disk.read", "disk.write",
-  "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power", "gpu.clock", "gpu.limit", "power.draw", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
+  "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power", "gpu.clock", "gpu.limit", "power.draw", "outlet.power", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
 ] as const;
 // A UPS and a cooling unit have readings of their own and none of those, but what a card in them says.
 const plantMetrics = [
@@ -160,8 +161,14 @@ export function TrendsTab() {
   const told = new Map((Array.isArray(table) ? (table as Record<string, unknown>[]) : []).map((x) => [x.name, { warm: positive(x.upper_warning), hot: positive(x.upper_critical) }]));
   const warmthOf = (r: Raw): Warmth => ({ ...insideWarmth, ...told.get(r.label) });
   const fanMost = Math.max(1, ...(by.get("fan.speed") ?? []).flatMap((r) => r.avg.map((v) => v ?? 0)));
-  // The fans and the temperatures stand one under the other.
-  const heatNames = nameW([...[...(by.get("fan.speed") ?? []), ...(by.get("fan.duty") ?? [])].map((r) => r.label), ...heatLines.map((r) => r.label || t(`trends.line.${r.metric}`))]);
+  // The outlets that gave something in this time, each with the device in it: a row for every free
+  // one said nothing, 24 times.
+  const outlets = (by.get("outlet.power") ?? []).filter((r) => r.max.some((v) => (v ?? 0) > 0));
+  const plugged = new Map((pdu?.outlets ?? []).map((o) => [outletNumber(o.port) || o.port, o.device_name]));
+  const outletName = (r: Raw) => [r.label, plugged.get(outletNumber(r.label) || r.label)].filter(Boolean).join("  ");
+  const outletMost = Math.max(1, ...outlets.flatMap((r) => r.avg.map((v) => v ?? 0)));
+  // The fans, the outlets and the temperatures stand one under the other, and under the strip of the states.
+  const heatNames = nameW([...outlets.map(outletName), ...[...(by.get("fan.speed") ?? []), ...(by.get("fan.duty") ?? [])].map((r) => r.label), ...heatLines.map((r) => r.label || t(`trends.line.${r.metric}`))]);
   const gpuRow = { name: (r: Raw) => gpuName(r.label), picked: oneGpu, onPick: setGpu };
   // The most a card may do, as it says itself, for the scales of its power and its clock.
   const cards = facts.data?.facts.find((f) => f.key === "gpu.state")?.value;
@@ -281,6 +288,8 @@ export function TrendsTab() {
           node: <Graph key="power" {...common} title={t("trends.power")} form="columns" hue="watt" lines={one("power.draw", "main")} peak={by.get("power.draw")![0]!.max} before={beforeOf("power.draw")} marks={marksOf("power")} format={watts} from0
             limits={rated ? [{ value: rated, level: "critical", always: true, label: t("trends.limit.rated", { value: withUnit(locale, rated, "watts") }) + ofRated }] : []} />,
         },
+        // Many of a kind, told apart by which draws more and when one stopped: a strip for each.
+        outlets.length > 0 && { full: true, node: <Rows key="outlets" {...common} title={t("trends.outlets")} raw={outlets} name={outletName} names={heatNames} format={watts} shade={(v) => shadeOf("watt", v / outletMost)} of={String(outletMost)} span={[0, outletMost]} /> },
         airLines.length > 0 && {
           node: <Many key="air" {...common} beforeOf={beforeOf} marks={marksOf("inlet")} title={t("trends.inlet")} form="line" hue="heat" warmth={inletWarmth} raw={airLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} limits={limitsOf("inlet_warning_c", "inlet_critical_c", "celsius")} />,
         },

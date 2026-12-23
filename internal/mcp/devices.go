@@ -348,7 +348,7 @@ func runRows(runs []run) []runRow {
 
 type metricsInput struct {
 	Scope
-	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, net.errors, net.drops, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, gpu.clock, gpu.limit (what holds the clock down), power.draw, temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty; of a UPS ups.charge, ups.runtime, ups.battery, ups.load, ups.output; of a cooling unit cooling.supply, cooling.return, cooling.inlet, cooling.fan, cooling.output."`
+	Metrics []string `json:"metrics,omitempty" maxItems:"30" doc:"For a device: cpu.busy, cpu.iowait, load.1m, memory.used, memory.swap, filesystem.used, net.rx, net.tx, net.errors, net.drops, disk.read, disk.write, gpu.busy, gpu.memory, gpu.temp, gpu.power, gpu.clock, gpu.limit (what holds the clock down), power.draw, outlet.power (each outlet of a PDU), temp.inlet, temp.cpu, temp.sensor, fan.speed, fan.duty; of a UPS ups.charge, ups.runtime, ups.battery, ups.load, ups.output; of a cooling unit cooling.supply, cooling.return, cooling.inlet, cooling.fan, cooling.output."`
 	Each    string   `json:"each_device,omitempty" enum:"inlet,power" doc:"With a rack: this of each of its devices, instead of the rack as one."`
 	Span
 	Points int `json:"points,omitempty" minimum:"1" maximum:"500" default:"48" doc:"How many points a line has at most; the readings between are averaged."`
@@ -588,6 +588,7 @@ type DeviceFields struct {
 	AccessPath   *string  `json:"access_path,omitempty" doc:"The hosts to go through to host_ip, by the path's name or id."`
 	BMCAddress   *string  `json:"bmc_address,omitempty" doc:"The BMC's address: an IP or a name, with :port for an unusual one."`
 	BMCProtocol  *string  `json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none"`
+	BMCSSHPort   *int64   `json:"bmc_ssh_port,omitempty" minimum:"0" maximum:"65535" doc:"The port of the BMC's command line over SSH; 0 for the usual one."`
 	SNMPEnabled  *bool    `json:"snmp_enabled,omitempty" doc:"Read it over SNMP, as switches and PDUs are."`
 	SNMPAddress  *string  `json:"snmp_address,omitempty" doc:"Where it answers SNMP when that is not host_ip."`
 	Hostname     *string  `json:"hostname,omitempty"`
@@ -598,6 +599,7 @@ type DeviceFields struct {
 	Description  *string  `json:"description,omitempty"`
 	HeightU      *int64   `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"How many units it is high; 0 for a PDU along the side."`
 	FullDepth    *bool    `json:"full_depth,omitempty" doc:"Whether it takes its units on both faces of the rack."`
+	StandSide    *string  `json:"stand_side,omitempty" enum:"auto,left,right" doc:"For a device of no height: the side of the rack it stands along, seen from the rear; auto goes by its name."`
 	WeightKG     *float64 `json:"weight_kg,omitempty" minimum:"0" doc:"What it weighs, in kilograms; 0 for none on record."`
 	Collect      *bool    `json:"collect_enabled,omitempty" doc:"Whether it is collected from on the schedule."`
 	PDUVolts     *int64   `json:"pdu_volts,omitempty" minimum:"1" doc:"For a PDU."`
@@ -613,7 +615,7 @@ type DeviceFields struct {
 // path by name takes the API, so it can fail; where is what stands before a field's name there.
 func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, where string) error {
 	for name, v := range map[string]*string{
-		"status": f.Status, "bmc_protocol": f.BMCProtocol, "recorded_hostname": f.Hostname, "recorded_manufacturer": f.Manufacturer,
+		"status": f.Status, "bmc_protocol": f.BMCProtocol, "stand_side": f.StandSide, "recorded_hostname": f.Hostname, "recorded_manufacturer": f.Manufacturer,
 		"recorded_model": f.Model, "recorded_serial": f.Serial, "asset_tag": f.AssetTag, "description": f.Description,
 	} {
 		if v != nil {
@@ -640,6 +642,12 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 		record["weight_kg"] = *f.WeightKG
 		if *f.WeightKG == 0 {
 			record["weight_kg"] = nil
+		}
+	}
+	if f.BMCSSHPort != nil {
+		record["bmc_ssh_port"] = *f.BMCSSHPort
+		if *f.BMCSSHPort == 0 {
+			record["bmc_ssh_port"] = nil
 		}
 	}
 	if f.PanelPorts != nil {
