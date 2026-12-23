@@ -53,7 +53,7 @@ func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float6
 			return roleColour(roles, *d.RoleID)
 		}
 	case "power":
-		if o.PowerState != "off" && o.PowerWatts != nil && !o.PowerStale {
+		if o.PowerState != "off" && o.PowerWatts != nil {
 			share := *o.PowerWatts / float64(max(1, d.HeightU)) / math.Max(1, most)
 			return mix(wattLow, wattHigh, math.Max(0, math.Min(1, share)))
 		}
@@ -99,9 +99,7 @@ func densest(paint string, devices []model.Device) float64 {
 		d := &devices[i]
 		v := d.WeightKG
 		if paint != "weight" {
-			if v = d.Observed.PowerWatts; d.Observed.PowerStale {
-				v = nil
-			}
+			v = d.Observed.PowerWatts
 		}
 		if v != nil && d.HeightU > 0 {
 			most = math.Max(most, *v/float64(d.HeightU))

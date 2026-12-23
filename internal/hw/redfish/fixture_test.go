@@ -133,6 +133,18 @@ func (f *fixture) requested(prefix string) bool {
 	return false
 }
 
+// askedFor says whether a request URI with a part in it was asked for.
+func (f *fixture) askedFor(part string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, r := range f.requests {
+		if strings.Contains(r, part) {
+			return true
+		}
+	}
+	return false
+}
+
 // done checks what every read must leave behind: no session open, no request for an answer
 // that was not recorded (the reader asked for something the real service was not asked for).
 func (f *fixture) done() {

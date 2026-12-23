@@ -43,7 +43,7 @@ func (s *Store) GetWall(ctx context.Context, q querier, roomID int64) ([]WallDev
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.rack_id, d.position_u, d.height_u, d.face = 'rear', d.full_depth = 0, d.bays, d.bay, d.kind, d.status,
 		CASE WHEN d.status = 'failed' OR i.level = 1 THEN 'critical' WHEN i.level = 0 THEN 'warning' ELSE iif(max(ifnull(n.ssh_seen_at, 0), ifnull(n.bmc_seen_at, 0), ifnull(n.snmp_seen_at, 0)) >= ?, 'ok', 'unknown') END,
 		iif(n.bmc_ok = 1 AND n.bmc_seen_at >= ?, (SELECT f.value FROM facts f WHERE f.device_id = d.id AND f.key = 'bmc.power_state'), NULL),
-		iif(n.bmc_ok = 1 AND n.bmc_seen_at >= ?, n.power_watts, NULL), iif(n.bmc_ok = 1 AND n.bmc_seen_at >= ?, n.inlet_temp, NULL),
+		iif(n.power_ok = 1 AND n.power_seen_at >= ?, n.power_watts, NULL), iif(n.bmc_ok = 1 AND n.bmc_seen_at >= ?, n.inlet_temp, NULL),
 		iif(n.ssh_ok = 1 AND n.ssh_seen_at >= ?, ifnull(n.gpu_busy, n.cpu_busy), NULL)
 		FROM devices d JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id
 		LEFT JOIN (SELECT device_id, max(iif(level = 'critical', 1, 0)) AS level FROM issues WHERE closed_at IS NULL AND acked_at IS NULL GROUP BY device_id) i ON i.device_id = d.id

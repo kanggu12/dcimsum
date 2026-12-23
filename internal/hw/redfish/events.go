@@ -61,7 +61,7 @@ func (rd *reading) events() error {
 		// No log service: the fact stays missing as unsupported.
 		return nil
 	}
-	entries, err := rd.readEntries(uri)
+	entries, err := rd.readEntries(uri, maxEvents)
 	if err := rd.soft(err, "reading the event log", "bmc.sel"); err != nil {
 		return err
 	}
@@ -72,6 +72,7 @@ func (rd *reading) events() error {
 	if entries != nil {
 		// An empty log is a fact too: no events.
 		rd.res.Facts["bmc.sel"] = rows
+		rd.res.Events = bmc.Handed(entries, rd.ahead)
 	}
 	return nil
 }
@@ -127,10 +128,10 @@ func entriesOf(ls *schemas.LogService) string {
 	return strings.TrimSuffix(ls.ODataID, "/") + "/Entries"
 }
 
-// readEntries reads the newest maxEvents entries of a log, newest first. Logs are kept
+// readEntries reads the newest most entries of a log, newest first. Logs are kept
 // oldest first by some BMCs and newest first by others; where a long log is oldest first and
 // the service can skip, the read jumps to its end instead of reading every page.
-func (rd *reading) readEntries(uri string) ([]bmc.Event, error) {
+func (rd *reading) readEntries(uri string, most int) ([]bmc.Event, error) {
 	var all []logEntry
 	seenPage := map[string]bool{}
 	seenEntry := map[string]bool{}
@@ -176,14 +177,14 @@ func (rd *reading) readEntries(uri string) ([]bmc.Event, error) {
 		order := orderOf(got)
 		if first {
 			first = false
-			if page.Count != nil && *page.Count > maxEvents && order >= 0 && rd.c.root.ProtocolFeaturesSupported.TopSkipQuery {
+			if page.Count != nil && *page.Count > most && order >= 0 && rd.c.root.ProtocolFeaturesSupported.TopSkipQuery {
 				// Oldest first and long: start again at the newest end.
-				next = withQuery(uri, fmt.Sprintf("$skip=%d", *page.Count-maxEvents))
+				next = withQuery(uri, fmt.Sprintf("$skip=%d", *page.Count-most))
 				all, seenEntry = nil, map[string]bool{}
 				continue
 			}
 		}
-		if order < 0 && len(all) >= maxEvents {
+		if order < 0 && len(all) >= most {
 			// Newest first: the rest is older.
 			break
 		}
@@ -200,8 +201,8 @@ func (rd *reading) readEntries(uri string) ([]bmc.Event, error) {
 	sort.SliceStable(events, func(i, j int) bool {
 		return events[i].Time.After(events[j].Time)
 	})
-	if len(events) > maxEvents {
-		events = events[:maxEvents]
+	if len(events) > most {
+		events = events[:most]
 	}
 	return events, nil
 }

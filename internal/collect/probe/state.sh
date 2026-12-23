@@ -2,20 +2,40 @@
 # is broken. The full probe runs them once every few hours with everything else, and the status
 # probe runs them every few minutes by themselves, so they stay cheap and need no root.
 
-# Counters of the processors, the network and the disks, read twice a second apart. A counter
-# says nothing by itself: the server takes the difference from the reading before this one, and
-# from this second when there was none. Each part starts with a line naming it.
-sec rates sh -c 'r() { echo "@uptime"; cat /proc/uptime; echo "@cpu"; head -n 1 /proc/stat; echo "@net"; cat /proc/net/dev; echo "@disk"; cat /proc/diskstats 2>/dev/null; }; r; sleep 1; echo "@again"; r'
-
-# The processor's own temperature, for machines whose BMC does not say: the name of each chip the
-# kernel has a driver for, and what it reads, in thousandths of a degree.
-sec hwmon sh -c 'for d in /sys/class/hwmon/hwmon*; do [ -r "$d/name" ] || continue; read -r n < "$d/name"; case $n in coretemp|k10temp|zenpower|cpu_thermal) ;; *) continue ;; esac; for t in "$d"/temp*_input; do [ -r "$t" ] && read -r v < "$t" 2>/dev/null && echo "$n $v"; done; done; exit 0'
+# What the kernel says of itself in small files of /proc and /sys, all read by two commands: one command for
+# each file was half of what this costs the machine. What is in which file the server knows.
+#
+# They are the uptime, the load, the memory, software RAID, how long something waited for a processor, memory
+# or a disk, the temperatures of the processors, what the machine draws where its firmware tells the kernel,
+# and what the hardware counted itself, which is also what a BMC writes in its log: errors of each memory
+# module and how often each processor was slowed down for its heat. A machine without such counters has no
+# such files.
+#
+# Then the counters of the network and the disks. A counter says nothing by itself: the server takes the
+# difference from the reading before this one. Where it has none (DCIMSUM_TWICE) they are read again a second
+# later.
+_p=/proc _s=/sys/devices/system
+sec files grep -s -H "" $_p/uptime $_p/loadavg $_p/meminfo $_p/mdstat $_p/pressure/cpu $_p/pressure/memory $_p/pressure/io \
+	/sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp*_input /sys/class/hwmon/hwmon*/power1_average /sys/class/hwmon/hwmon*/device/power1_average \
+	$_s/edac/mc/mc*/ce_count $_s/edac/mc/mc*/ue_count $_s/edac/mc/mc*/*/dimm_label $_s/edac/mc/mc*/*/dimm_ce_count $_s/edac/mc/mc*/*/dimm_ue_count \
+	$_s/cpu/cpu[0-9]*/thermal_throttle/package_throttle_count $_s/cpu/cpu[0-9]*/topology/physical_package_id \
+	$_p/net/dev $_p/diskstats
+# Of these files only the lines that say something: the first of the processors' time, how many processes were
+# killed because the memory was all taken, and the PCI devices whose link had an error.
+sec lines grep -s -H -E "^(cpu |oom_kill |TOTAL_ERR_[A-Z]+ [1-9])" $_p/stat $_p/vmstat /sys/bus/pci/devices/*/aer_dev_*
+if [ "${DCIMSUM_TWICE:-1}" = 1 ]; then
+	sleep 1
+	sec files-again grep -s -H "" $_p/uptime $_p/pressure/cpu $_p/pressure/memory $_p/pressure/io $_p/net/dev $_p/diskstats
+	sec lines-again grep -s -H -E "^(cpu |oom_kill )" $_p/stat $_p/vmstat
+fi
 
 # What each NVIDIA GPU is doing. Apart from the list of the GPUs: these fields move by the
 # second, and the list keeps a history of what changed. What holds the clocks down has two names, the
 # older of which new drivers take as well; nvidia-smi answers nothing at all when it is asked for a
 # field it does not know, so a refusal is asked again by the other name, and then without it.
-if have nvidia-smi; then
+if stuck nvidia-smi; then
+	hdr nvidia-state stuck
+elif have nvidia-smi; then
 	sec nvidia-state sh -c 'q=index,uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,pcie.link.gen.current,pcie.link.width.current,pcie.link.width.max,ecc.errors.uncorrected.volatile.total,power.limit; for w in throttle event; do o=$(nvidia-smi --query-gpu=$q,clocks.current.sm,clocks.max.sm,clocks_${w}_reasons.active --format=csv,nounits); r=$?; case $o in *"not a valid field"*) ;; *) printf "%s\n" "$o"; exit $r ;; esac; done; exec nvidia-smi --query-gpu=$q --format=csv,nounits'
 else
 	sec nvidia-state nvidia-smi
@@ -27,9 +47,6 @@ sec services-failed systemctl list-units --type=service --state=failed --no-page
 # How far off the clock is, where chrony keeps it: munge and Kerberos refuse a machine that is minutes off, and
 # between two full reads nobody would know. Not timedatectl, which starts a service each time.
 sec chrony chronyc -n tracking
-
-# Software RAID: which arrays there are, and whether each has all its disks.
-sec mdstat cat /proc/mdstat
 
 # Who is signed in: people look before they restart a machine. logind knows every session, also the
 # ones without a terminal, and systems of today no longer keep the list that who reads. The session

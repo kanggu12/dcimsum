@@ -28,6 +28,22 @@ if command -v timeout >/dev/null 2>&1; then
 	done
 fi
 
+# The commands that an earlier run started and that the kernel has not let go of: df on a dead NFS server, a
+# tool of a driver that hangs. No signal ends such a process, and one more of them every few minutes would
+# pile up on a machine that is in trouble already. The server asks for it (DCIMSUM_CAREFUL) when the run before
+# did not end: they are looked for once, among this account's processes that wait in the kernel for half a
+# minute already.
+STUCK=' '
+if [ "${DCIMSUM_CAREFUL:-0}" = 1 ]; then
+	STUCK=" $(ps -U "$(id -u)" -o state=,etimes=,comm= 2>/dev/null | while read -r _a _b _c; do [ "$_a" = D ] && [ "$_b" -ge 30 ] && printf '%s ' "$_c"; done)"
+fi
+
+# stuck tells whether such a process of a command is there.
+stuck() {
+	case $STUCK in *" $1 "*) return 0 ;; esac
+	return 1
+}
+
 # have tells whether a command is installed.
 have() {
 	command -v "$1" >/dev/null 2>&1

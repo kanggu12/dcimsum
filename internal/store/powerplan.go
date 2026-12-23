@@ -451,9 +451,9 @@ func readUsers(ctx context.Context, q querier, pl *powerPlan, answers answer) er
 		return nil
 	}
 	// All the devices with a power cable in one reading, and not some hundred at a time. What a
-	// machine draws is in the one row it has of how it is now, while its BMC answers.
+	// machine draws is in the one row it has of how it is now, while whoever says it answers.
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, d.rack_id, ifnull(r.name, ''), r.room_id, n.power_watts
-		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND `+counts("bmc"), seenSince(), answers)
+		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id AND `+counts("power"), seenSince(), answers)
 	if err != nil {
 		return err
 	}
@@ -1050,7 +1050,7 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 		return out, nil
 	}
 	// Whether it draws power says which cords count when every supply has a fault (live).
-	err = q.QueryRowContext(ctx, "SELECT power_watts FROM device_now WHERE device_id = ? AND bmc_ok = 1 AND bmc_seen_at >= ?", id, seenSince()).Scan(&u.watts)
+	err = q.QueryRowContext(ctx, "SELECT power_watts FROM device_now WHERE device_id = ? AND power_ok = 1 AND power_seen_at >= ?", id, seenSince()).Scan(&u.watts)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}

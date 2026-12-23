@@ -145,6 +145,10 @@ type Manager struct {
 	// next. After a start there are none: the first run over SSH works with the second it takes
 	// itself, and the first over SNMP has no rates.
 	counters map[runKey]*Counters
+	// countedAt is when those were read, by the clock here, and finished whether the last run came to its end:
+	// one that did not may have left a command hanging on the device, and the next one looks for it.
+	countedAt map[runKey]time.Time
+	finished  map[runKey]bool
 	// nextStart is when the next machine may be turned on or restarted.
 	nextStart time.Time
 	// ended counts the runs since the start by source and outcome, for /metrics.
@@ -176,7 +180,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait, powerTimes: defaultPowerTimes,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, ended: map[[2]string]int64{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, ended: map[[2]string]int64{},
 	}
 }
 
@@ -894,7 +898,11 @@ func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64,
 	if rerr != nil {
 		return m.finish(ctx, runID, d.ID, SourceSSH, nil, OutcomeFailed, rerr, start, nil)
 	}
+	k := runKey{d.ID, SourceSSH}
 	t.target.Scope = scope
+	t.target.Once, t.target.Careful = m.known(k)
+	// Its own BMC is asked from inside where nothing reads it over the network.
+	t.target.OwnBMC = !hasWay(d, SourceBMC) || d.Observed.LastBMC == OutcomeFailed
 	rctx, cancel := m.budget(ctx)
 	var res *Result
 	cerr := m.guard(d.ID, func() (err error) {
@@ -902,7 +910,10 @@ func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64,
 		return err
 	})
 	cancel()
-	m.rates(runKey{d.ID, SourceSSH}, res)
+	m.mu.Lock()
+	m.finished[k] = cerr == nil && res != nil && !res.Partial
+	m.mu.Unlock()
+	m.rates(k, res)
 	outcome, obs := Judge(res, cerr, SourceSSH, scope == Status)
 	signedIn := res != nil
 	var used []int64
@@ -957,6 +968,16 @@ func (m *Manager) runSNMP(ctx context.Context, w *way, scope Scope, jobID *int64
 	return m.finish(ctx, runID, d.ID, SourceSNMP, obs, outcome, cerr, start, used)
 }
 
+// known tells what is known of a device from its last run: whether its counters are, not too long ago for a
+// rate and with time to spare for this run, and whether the run did not come to its end. Of a device not read
+// since the start of the server nothing is.
+func (m *Manager) known(k runKey) (counters, unfinished bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	age := m.now().Sub(m.countedAt[k])
+	return m.counters[k] != nil && age >= minRateSpan && age < maxRateSpan-5*time.Minute, !m.finished[k]
+}
+
 // rates works out how busy a device was since the run before this one, in place of the one second
 // the run itself could watch, and keeps its counters for the next.
 func (m *Manager) rates(device runKey, res *Result) {
@@ -965,14 +986,42 @@ func (m *Manager) rates(device runKey, res *Result) {
 	}
 	m.mu.Lock()
 	last := m.counters[device]
-	m.counters[device] = res.Counters
+	m.counters[device], m.countedAt[device] = res.Counters, m.now()
 	m.mu.Unlock()
 	if last == nil {
 		return
 	}
+	// Read a single time, the run itself has no rates: without the ones made here there are none, and what they
+	// were before is not what they are.
+	defer func() {
+		if _, ok := res.Facts["cpu.busy_percent"]; ok || device.source != SourceSSH {
+			return
+		}
+		for _, key := range RateKeys {
+			if _, ok := res.Facts[key]; !ok && res.Missing[key] == "" && res.Missing != nil {
+				res.Missing[key] = "error"
+			}
+		}
+	}()
+	if res.Counters.Uptime < last.Uptime {
+		// It started again since. How busy it was from then on is the best there is, while that is not long ago.
+		if res.Counters.Uptime >= minRateSpan.Seconds() && res.Counters.Uptime <= maxRateSpan.Seconds() {
+			maps.Copy(res.Facts, Rates(res.Counters.atStart(), res.Counters))
+		}
+		return
+	}
 	// By the machine's own clock; after a restart of the machine it went back.
 	span := time.Duration((res.Counters.Uptime - last.Uptime) * float64(time.Second))
+	if span <= 0 {
+		return
+	}
 	if span < minRateSpan || span > maxRateSpan {
+		// What was counted is as true over a minute as over a day: a memory error is not to be passed over
+		// because the machine was not read for an hour.
+		maps.Copy(res.Facts, Counts(last, res.Counters))
+		if last.OOM != nil && res.Counters.OOM != nil {
+			res.Facts["memory.new_oom_kills"] = since(*last.OOM, *res.Counters.OOM)
+		}
 		return
 	}
 	maps.Copy(res.Facts, Rates(last, res.Counters))

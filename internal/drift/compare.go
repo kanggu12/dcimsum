@@ -71,8 +71,9 @@ var CompareRecord = []struct {
 var compareGroups = []string{"system", "power", "cooling", "cpu", "memory", "storage", "gpu", "infiniband", "network", "software", "bmc"}
 
 // compareLeft are the facts left out: the readings of sensors, which move all the time while the
-// table itself is not marked as moving, and how dcimsum got in, which says nothing of the machine.
-var compareLeft = []string{"bmc.sensors", "snmp.sensors", "ssh.sudo"}
+// table itself is not marked as moving, what the hardware counted since each machine started, and how
+// dcimsum got in, which says nothing of the machine.
+var compareLeft = []string{"bmc.sensors", "snmp.sensors", "ssh.sudo", "memory.errors", "cpu.throttling", "pci.errors"}
 
 // compareTwins are the facts of a BMC that say what the operating system says too, by the latter.
 // One line has both, with the operating system's word where there is one.
@@ -87,7 +88,7 @@ var compareTwins = map[string]string{
 // addresses and what it is plugged in to.
 var ownFacts = []string{
 	"system.serial", "system.uuid", "baseboard.serial", "chassis.serial", "chassis.asset_tag", "bmc.system.asset_tag",
-	"os.hostname", "os.fqdn", "bmc.ip", "bmc.mac", "snmp.location", "lldp.neighbors", "ib.neighbors", "net.routes",
+	"os.hostname", "os.fqdn", "bmc.ip", "bmc.mac", "system.bmc_ip", "system.bmc_mac", "snmp.location", "lldp.neighbors", "ib.neighbors", "net.routes",
 }
 
 // ownColumns are the columns of parts that every part has of its own. They are left out.

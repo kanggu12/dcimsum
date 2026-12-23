@@ -129,7 +129,7 @@ func rackDraws(ctx context.Context, q querier, only int64, answers answer) (map[
 		return out[rack]
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.rack_id, count(n.power_watts), sum(n.power_watts) FROM devices d JOIN device_now n ON n.device_id = d.id
-		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND `+counts("bmc")+where+" GROUP BY d.rack_id", args...)
+		WHERE d.rack_id IS NOT NULL AND n.power_watts IS NOT NULL AND `+counts("power")+where+" GROUP BY d.rack_id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -275,7 +275,7 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 	}
 	out := &model.PDULoad{Outlets: []model.PDUOutlet{}, RatedW: ratedWatts(&d.DeviceInput), Count: d.PDUOutlets}
 	rows, err := q.QueryContext(ctx, `SELECT e.port, e.cable_id, c.label, o.port, p.id, p.name, p.kind,
-		(SELECT value FROM facts f WHERE f.device_id = p.id AND f.key = 'bmc.power_watts' AND p.id IN (`+powerKnown+`)),
+		(SELECT power_watts FROM device_now n WHERE n.device_id = p.id AND n.power_ok = 1 AND n.power_seen_at >= ?),
 		(SELECT count(*) FROM cable_ends x JOIN cables y ON y.id = x.cable_id WHERE x.device_id = p.id AND y.kind = 'power')
 		FROM cable_ends e JOIN cables c ON c.id = e.cable_id JOIN cable_ends o ON o.cable_id = e.cable_id AND o.side <> e.side
 		JOIN devices p ON p.id = o.device_id WHERE e.device_id = ? AND c.kind = 'power'`, seenSince(), id)
@@ -284,13 +284,9 @@ func (s *Store) PDULoad(ctx context.Context, q querier, id int64) (*model.PDULoa
 	}
 	for rows.Next() {
 		var v model.PDUOutlet
-		var watts sql.NullString
-		if err := rows.Scan(&v.Port, &v.CableID, &v.Label, &v.DevicePort, &v.DeviceID, &v.DeviceName, &v.DeviceKind, &watts, &v.Cords); err != nil {
+		if err := rows.Scan(&v.Port, &v.CableID, &v.Label, &v.DevicePort, &v.DeviceID, &v.DeviceName, &v.DeviceKind, &v.PowerW, &v.Cords); err != nil {
 			rows.Close()
 			return nil, err
-		}
-		if watts.Valid {
-			json.Unmarshal([]byte(watts.String), &v.PowerW)
 		}
 		if v.PowerW != nil {
 			out.Read++

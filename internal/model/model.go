@@ -498,10 +498,11 @@ type Glance struct {
 	CPU          string   `json:"cpu"`
 	MemoryBytes  int64    `json:"memory_bytes"`
 	PowerState   string   `json:"power_state" doc:"on, off or empty when no BMC has said."`
-	PowerWatts   *float64 `json:"power_watts"`
+	PowerWatts   *float64 `json:"power_watts" doc:"What it draws now, as its BMC says or, where that gives none or does not answer, its own system; null where neither does."`
+	PowerFrom    string   `json:"power_from" enum:",bmc,ssh" doc:"Who says what it draws: its BMC, or its own system over SSH."`
 	InletC       *float64 `json:"inlet_c"`
-	// PowerStale says that the BMC no longer answers: the power state, the watts and the
-	// temperature are what it said last, not what they are.
+	// PowerStale says that the BMC no longer answers: the power state and the temperature are what it
+	// said last, not what they are.
 	PowerStale bool `json:"power_stale"`
 	// ReadingStale says the same of SSH: the load, the memory, the disks and the GPUs are what they
 	// were when the device last answered.

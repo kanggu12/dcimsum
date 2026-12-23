@@ -57,7 +57,6 @@ case $_r in
 *) sec lscpu-text lscpu ;;
 esac
 sec cpuinfo cat /proc/cpuinfo
-sec meminfo cat /proc/meminfo
 # The firmware's names as the kernel shows them, one file per line as "file:value". The serial
 # numbers and the UUID are root's; grep -s skips what it may not read.
 sec dmi-id sh -c 'cd /sys/class/dmi/id 2>/dev/null && grep -s -H . bios_date bios_vendor bios_version board_asset_tag board_name board_serial board_vendor board_version chassis_asset_tag chassis_serial chassis_type chassis_vendor chassis_version product_family product_name product_serial product_sku product_uuid product_version sys_vendor'
@@ -70,7 +69,7 @@ root)
 	;;
 sudo)
 	# The root shell reads its script on stdin too, so nothing of it shows in ps.
-	printf '%s\n' "N=$N" "AS_ROOT=1" "$DCIMSUM_LIB" "$DCIMSUM_ROOT" | sudo -n sh -s
+	printf '%s\n' "N=$N" "AS_ROOT=1" "DCIMSUM_CAREFUL=${DCIMSUM_CAREFUL:-0}" "DCIMSUM_OWN_BMC=${DCIMSUM_OWN_BMC:-0}" "$DCIMSUM_LIB" "$DCIMSUM_ROOT" | sudo -n sh -s
 	;;
 *)
 	AS_ROOT=0
@@ -96,11 +95,15 @@ absent) sec partitions cat /proc/partitions ;;
 esac
 
 # Filesystems with sizes. busybox df may lack -T; then the plain form, without types.
-sec df df -P -T -k
-case $_r in
-0 | absent) ;;
-*) sec df-plain df -P -k ;;
-esac
+if stuck df; then
+	hdr df stuck
+else
+	sec df df -P -T -k
+	case $_r in
+	0 | absent) ;;
+	*) sec df-plain df -P -k ;;
+	esac
+fi
 
 # Interfaces and addresses. ip -j is iproute2 4.13 and later; -d adds the kind (vlan, bond,
 # bridge), the bond's master and the PCI address behind each port.
@@ -122,15 +125,25 @@ case $_r in
 *) sec lspci-mm lspci -mm -nn ;;
 esac
 
+# How wide and how fast the link of each PCI device is and could be, and what each is plugged into: a card
+# that came up with half of its lanes works, at half its speed, and nothing else tells of it.
+sec pci-links sh -c 'cd /sys/bus/pci/devices 2>/dev/null || exit 0; grep -s -H . */current_link_width */max_link_width */current_link_speed */max_link_speed; ls -ld ./* 2>/dev/null; exit 0'
+# The BMC as the machine itself sees it, over the wires between the two and not over the network.
+sec ipmi-sys sh -c 'grep -s -H . /sys/class/ipmi/ipmi*/device/bmc/firmware_revision /sys/class/ipmi/ipmi*/device/bmc/manufacturer_id /sys/class/ipmi/ipmi*/device/bmc/guid; exit 0'
+
 # NVIDIA GPUs. The header line names the columns, so a field an old driver lacks cannot shift
 # the others. Only fields that do not change by the minute: the history keeps what changed.
-sec nvidia nvidia-smi --query-gpu=index,name,uuid,serial,pci.bus_id,memory.total,driver_version,vbios_version,power.limit,persistence_mode,pcie.link.gen.max,pcie.link.width.max --format=csv,nounits
+if stuck nvidia-smi; then
+	hdr nvidia stuck
+else
+	sec nvidia nvidia-smi --query-gpu=index,name,uuid,serial,pci.bus_id,memory.total,driver_version,vbios_version,power.limit,persistence_mode,pcie.link.gen.max,pcie.link.width.max --format=csv,nounits
+fi
 # The CUDA version the driver runs programs of, which no field of the query gives. --version came
 # with the 550 drivers and asks no GPU; before them it is in the heading of the plain form.
-sec cuda nvidia-smi --version
+stuck nvidia-smi || sec cuda nvidia-smi --version
 case $_r in
 0 | absent) ;;
-*) sec cuda-smi nvidia-smi ;;
+*) stuck nvidia-smi || sec cuda-smi nvidia-smi ;;
 esac
 # The CUDA toolkits installed: the version file in the folder of each, and the compiler of a
 # distribution's own package.
@@ -189,8 +202,7 @@ else
 	sec ps-busybox ps -o pid,user,rss,time,etime,args
 fi
 
-# Uptime and load, the kernel's command line, and the security modules.
-sec uptime cat /proc/uptime /proc/loadavg
+# The kernel's command line, and the security modules.
 sec cmdline cat /proc/cmdline
 sec security sh -c 'grep -s -H . /sys/fs/selinux/enforce /sys/module/apparmor/parameters/enabled /sys/kernel/security/lsm /etc/selinux/config; exit 0'
 

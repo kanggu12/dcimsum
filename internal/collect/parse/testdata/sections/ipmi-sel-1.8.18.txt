@@ -1,0 +1,7 @@
+   7 | 12/12/2026 | 21:05:51 | Voltage 12V | Lower Critical going low  | Asserted | Reading 10.74 < Threshold 10.80 Volts
+   6 | 12/10/2026 | 06:30:12 | Power Supply #0x0b | Failure detected | Asserted
+   5 | 12/09/2026 | 11:45:00 | Memory #0x0a | Correctable ECC | Asserted
+   4 | 12/07/2026 | 02:12:33 | Fan FAN2 | Lower Non-critical going low  | Asserted | Reading 1200 < Threshold 1500 RPM
+   3 | 12/03/2026 | 14:31:40 | Temperature Inlet Temp | Upper Non-critical going high | Deasserted | Reading 37 > Threshold 38 degrees C
+   2 | 12/03/2026 | 14:20:05 | Temperature Inlet Temp | Upper Non-critical going high | Asserted | Reading 39 > Threshold 38 degrees C
+   1 | 12/01/2026 | 08:00:00 | System Boot Initiated #0x09 | Initiated by power up | Asserted

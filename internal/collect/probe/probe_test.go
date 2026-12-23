@@ -139,10 +139,10 @@ func TestRunScript(t *testing.T) {
 		}
 		// Every section of the script is there, in one of its forms.
 		for _, want := range [][]string{
-			{"probe"}, {"hostname"}, {"os-release"}, {"uname"}, {"lscpu", "lscpu-text"}, {"cpuinfo"}, {"meminfo"},
+			{"probe"}, {"hostname"}, {"os-release"}, {"uname"}, {"lscpu", "lscpu-text"}, {"cpuinfo"}, {"files"}, {"lines"},
 			{"dmi-id"}, {"dmidecode"}, {"lldp"}, {"ports", "ports-netstat"}, {"cron"}, {"lsblk", "lsblk-pairs", "partitions"},
 			{"df", "df-plain"}, {"ip-addr", "ip-addr-text"}, {"net-sys"}, {"lspci", "lspci-mm"}, {"nvidia"},
-			{"ibstat", "ib-sys"}, {"ofed"}, {"sminfo"}, {"services"}, {"ps-cpu", "ps-busybox"}, {"uptime"}, {"cmdline"}, {"security"},
+			{"ibstat", "ib-sys"}, {"ofed"}, {"sminfo"}, {"services"}, {"ps-cpu", "ps-busybox"}, {"cmdline"}, {"security"},
 			{"timedatectl", "timedatectl-status"}, {"chrony"}, {"fqdn"},
 			{"cuda"}, {"cuda-toolkit"}, {"ib-neighbors"}, {"raid"}, {"who", "sessions"},
 		} {

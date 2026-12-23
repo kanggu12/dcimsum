@@ -12,7 +12,9 @@ import (
 	"iter"
 	"log/slog"
 	"net"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bougou/go-ipmi/pkg/client"
@@ -54,9 +56,12 @@ func suitesFor(t collect.BMCTarget) []types.CipherSuiteID {
 	return suites[:2]
 }
 
-// Reader reads BMCs over IPMI. It holds no state between reads and is safe to share.
+// Reader reads BMCs over IPMI. Between reads it remembers only how far it read each event log, and it is safe
+// to share.
 type Reader struct {
 	log *slog.Logger
+	// marks are what is remembered of each BMC's event log, so that a short read asks for what is new.
+	marks logMarks
 	// Record, when set, gets what each read got from the BMC before it is turned into facts.
 	// The tool that records test fixtures uses it.
 	Record func(*Snapshot)
@@ -118,7 +123,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
 		}
 	}()
-	s := &session{c: c, sdr: c, log: r.log, name: t.Name, snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
+	s := &session{c: c, sdr: c, log: r.log, name: t.Name, marks: &r.marks, key: net.JoinHostPort(host, strconv.Itoa(port)), snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
 	if err := s.read(ctx, scope); err != nil {
 		return nil, err
 	}
@@ -248,6 +253,9 @@ type session struct {
 	log  *slog.Logger
 	name string
 	snap *Snapshot
+	// marks are the reader's, and key is this BMC's in them.
+	marks *logMarks
+	key   string
 }
 
 // soft takes a failure to read one part: a stopped read or a silent BMC ends the read, any
@@ -309,9 +317,106 @@ func (s *session) read(ctx context.Context, scope collect.Scope) error {
 		return &collect.Error{Class: collect.Timeout, Detail: "reading the power draw: no answer in time", Err: ctx.Err()}
 	}
 	if scope != collect.Full {
-		return nil
+		return s.recent(ctx)
 	}
 	return s.inventory(ctx)
+}
+
+// logMark is what is remembered of a BMC's event log from one read to the next: how it was, and the last
+// record of it that was read.
+type logMark struct {
+	entries       uint16
+	added, erased time.Time
+	last          uint16
+}
+
+// recent reads the entries that were added to the event log since the last read. Asking how the log is takes one
+// question; only one that changed is read, from the last record on that is known.
+func (s *session) recent(ctx context.Context) error {
+	quietly := func(err error) error {
+		if ctx.Err() != nil {
+			return &collect.Error{Class: collect.Timeout, Detail: "reading the event log: no answer in time", Err: ctx.Err()}
+		}
+		// The state of the machine is what a short read is for: a log that cannot be read is said by the full one.
+		return nil
+	}
+	info, err := s.c.GetSELInfo(ctx)
+	if err != nil {
+		return quietly(err)
+	}
+	was, known := s.marks.get(s.key)
+	now := logMark{entries: info.Entries, added: info.RecentAdditionTime, erased: info.RecentEraseTime, last: was.last}
+	if known && now == was {
+		return nil
+	}
+	if !known || now.erased != was.erased || now.entries < was.entries {
+		// Cleared since: the numbers of the records begin again.
+		now.last = 0
+	}
+	if t, err := s.c.GetSELTime(ctx); err == nil {
+		s.snap.Clock, s.snap.Read = &t.Time, time.Now()
+	}
+	list, err := s.walk(ctx, now.last)
+	if err != nil && now.last != 0 {
+		// A log that is full drops its oldest record for each new one, and the last one known may be gone.
+		list, err = s.walk(ctx, 0)
+	}
+	if err != nil {
+		return quietly(err)
+	}
+	if len(list) > 0 {
+		now.last = list[len(list)-1].RecordID
+	}
+	s.snap.Recent = list
+	s.marks.set(s.key, now)
+	return nil
+}
+
+// walk reads the event log from a record on, or all of it from 0, at most maxSELWalk records.
+func (s *session) walk(ctx context.Context, from uint16) ([]*types.SEL, error) {
+	var list []*types.SEL
+	seen := map[uint16]bool{}
+	for item := range s.c.GetSELEntriesStream(ctx, from) {
+		if item.Err != nil {
+			if re, ok := types.IsResponseError(item.Err); ok && re.CompletionCode() == types.CodeRequestedDataNotPresent && len(list) == 0 && from == 0 {
+				// An empty log answers "not present" to the first read.
+				return nil, nil
+			}
+			return list, item.Err
+		}
+		if seen[item.Ok.RecordID] {
+			// A next record id that points back; the walk would never end.
+			break
+		}
+		seen[item.Ok.RecordID] = true
+		list = append(list, item.Ok)
+		if len(list) >= maxSELWalk {
+			break
+		}
+	}
+	return list, nil
+}
+
+// logMarks are the marks of all BMCs a reader has read, by address.
+type logMarks struct {
+	mu sync.Mutex
+	at map[string]logMark
+}
+
+func (m *logMarks) get(bmc string) (logMark, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	l, ok := m.at[bmc]
+	return l, ok
+}
+
+func (m *logMarks) set(bmc string, l logMark) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.at == nil {
+		m.at = map[string]logMark{}
+	}
+	m.at[bmc] = l
 }
 
 // sensors reads the sensors one by one from the SDR repository. One sensor that cannot be read
@@ -456,35 +561,20 @@ func (s *session) lan(ctx context.Context) error {
 	return nil
 }
 
-// sel walks the event log. It can only be read from the oldest end; the result keeps the
-// newest entries.
+// sel reads the whole event log. It can only be read from the oldest end; the result keeps the newest entries.
 func (s *session) sel(ctx context.Context) error {
-	seen := map[uint16]bool{}
-	for item := range s.c.GetSELEntriesStream(ctx, 0) {
-		if item.Err != nil {
-			if re, ok := types.IsResponseError(item.Err); ok && re.CompletionCode() == types.CodeRequestedDataNotPresent && len(s.snap.SEL) == 0 {
-				// An empty log answers "not present" to the first read.
-				break
-			}
-			if err := s.soft(ctx, item.Err, "reading the event log"); err != nil {
-				return err
-			}
-			if len(s.snap.SEL) == 0 {
-				// Nothing read at all: the log is not known, not empty.
-				s.snap.Missing["bmc.sel"] = "error"
-				return nil
-			}
-			break
-		}
-		if seen[item.Ok.RecordID] {
-			// A next record id that points back; the walk would never end.
-			break
-		}
-		seen[item.Ok.RecordID] = true
-		s.snap.SEL = append(s.snap.SEL, item.Ok)
-		if len(s.snap.SEL) >= maxSELWalk {
-			break
-		}
+	if t, err := s.c.GetSELTime(ctx); err == nil {
+		s.snap.Clock, s.snap.Read = &t.Time, time.Now()
+	}
+	list, err := s.walk(ctx, 0)
+	if err := s.soft(ctx, err, "reading the event log"); err != nil {
+		return err
+	}
+	s.snap.SEL = list
+	if err != nil && len(list) == 0 {
+		// Nothing read at all: the log is not known, not empty.
+		s.snap.Missing["bmc.sel"] = "error"
+		return nil
 	}
 	s.snap.SELRead = true
 	return nil

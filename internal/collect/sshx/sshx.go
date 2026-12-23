@@ -146,7 +146,7 @@ func (c *Collector) Run(ctx context.Context, t collect.SSHTarget, keys collect.H
 	out := &capWriter{max: most, onCut: func() { sess.Close() }}
 	stderr := &capWriter{max: maxStderr}
 	sess.Stdin, sess.Stdout, sess.Stderr = strings.NewReader(script), out, stderr
-	err = sess.Run("sh -s")
+	err = sess.Run(probe.Command)
 	raw, cut := out.bytes()
 	var exit *ssh.ExitError
 	switch {
@@ -366,11 +366,11 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 	// Sudo with a password needs the account's password; a key-only credential has none,
 	// and sudo is then tried without one and found refused.
 	n := nonce()
-	script := text(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status})
+	script := text(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status, Once: t.Once, Careful: t.Careful, OwnBMC: t.OwnBMC})
 	sess.Stdin = bytes.NewReader(script)
 	sess.Stdout = out
 	sess.Stderr = stderr
-	runErr := sess.Run("sh -s")
+	runErr := sess.Run(probe.Command)
 	stop()
 	raw, cut := out.bytes()
 	// Only headers with this run's nonce cut the output: what a login script prints before the

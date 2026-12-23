@@ -310,8 +310,8 @@ export function Now() {
       ),
     });
   }
-  if (o.power_watts != null && !o.power_stale) {
-    const off = o.power_state === "off";
+  if (o.power_watts != null) {
+    const off = o.power_state === "off" && !o.power_stale;
     cells.push({
       key: "power", to: "heat", label: t("now.power"), level: worst("psu", "power_off"), value: off ? <span className="readout block pt-[3px] pb-[5px] text-[26px] leading-8">{t("now.off")}</span> : <Figure value={Math.round(o.power_watts)} unit="W" />,
       more: !off && peak(line("power.draw"), watts),

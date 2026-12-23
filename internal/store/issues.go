@@ -656,12 +656,25 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 		return err
 	}
 	if !ok {
-		return nil
+		// What this side said that the device draws is what it was.
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_ok = 0 WHERE device_id = ? AND power_from = ?", deviceID, source)
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE device_now SET "+source+"_seen_at = ? WHERE device_id = ?", now, deviceID); err != nil {
 		return err
 	}
 	list := metrics.From(obs.Facts)
+	if source == "ssh" {
+		// One number for what the machine draws: its BMC's, which measures the whole of it, where that is
+		// read, and else what its firmware told the system.
+		var fromBMC bool
+		if err := tx.QueryRowContext(ctx, "SELECT power_from = 'bmc' AND power_ok = 1 FROM device_now WHERE device_id = ?", deviceID).Scan(&fromBMC); err != nil {
+			return err
+		}
+		if fromBMC {
+			list = slices.DeleteFunc(list, func(r metrics.Reading) bool { return r.Metric == "power.draw" })
+		}
+	}
 	if err := s.AddSamples(ctx, tx, deviceID, source, now, list); err != nil {
 		return err
 	}
@@ -683,14 +696,17 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 				inlet = &v
 			}
 		}
-		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, power_watts) END, inlet_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, inlet_temp) END WHERE device_id = ?",
-			gone("bmc.power_watts"), watts, gone("bmc.inlet_temp_c"), inlet, deviceID)
+		if err := noteWatts(ctx, tx, deviceID, "bmc", watts, gone("bmc.power_watts"), now); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET inlet_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, inlet_temp) END WHERE device_id = ?", gone("bmc.inlet_temp_c"), inlet, deviceID)
 		return err
 	}
 	// One number for what there may be several of: the fullest disk, the hottest GPU, and the
 	// GPUs' work averaged.
 	var n model.Reading
 	var gpus, gpuBusy, gpuMem float64
+	var watts *float64
 	top := func(p **float64, v float64) bool {
 		if *p == nil || v > **p {
 			*p = &v
@@ -713,6 +729,8 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 			}
 		case "temp.cpu":
 			n.CPUTemp = &v
+		case "power.draw":
+			watts = &v
 		case "gpu.busy":
 			gpus++
 			gpuBusy += v
@@ -731,6 +749,9 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 			return err
 		}
 	}
+	if err := noteWatts(ctx, tx, deviceID, "ssh", watts, gone("system.power_watts"), now); err != nil {
+		return err
+	}
 	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, cpu_busy) END, load_1m = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, load_1m) END,
 		memory_used = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, memory_used) END, disk_used = ifnull(?, disk_used), cpu_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, cpu_temp) END,
 		gpu_busy = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, gpu_busy) END, gpu_memory = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, gpu_memory) END, gpu_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, gpu_temp) END
@@ -740,14 +761,31 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 	return err
 }
 
+// noteWatts keeps what a side says that a device draws. The BMC measures the whole machine and comes first; its
+// own system says it where the BMC gives none or does not answer. gone says that the side looked and found
+// nothing: what it said before is then no longer so.
+func noteWatts(ctx context.Context, tx *sql.Tx, deviceID int64, side string, watts *float64, gone bool, now model.Millis) error {
+	if watts != nil {
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = ?, power_from = ?, power_ok = 1, power_seen_at = ? WHERE device_id = ?", watts, side, now, deviceID)
+		return err
+	}
+	if gone {
+		_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_watts = NULL, power_from = '', power_ok = 0, power_seen_at = NULL WHERE device_id = ? AND power_from = ?", deviceID, side)
+		return err
+	}
+	// It answered and did not come to that: what it said last is still its word.
+	_, err := tx.ExecContext(ctx, "UPDATE device_now SET power_ok = 1, power_seen_at = ? WHERE device_id = ? AND power_from = ?", now, deviceID, side)
+	return err
+}
+
 // fillNow adds how each device is doing: the numbers the lists show, its faults, and the state
 // they make. pos is where each device is in devs, and in and ids the devices as SQL.
 func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]int, in string, ids []any) error {
 	for i := range devs {
 		devs[i].Issues = []model.DeviceIssue{}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT device_id, ssh_seen_at, bmc_seen_at, snmp_seen_at, ssh_ok, bmc_ok, snmp_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
-		turned_off_at, turned_off_by FROM device_now WHERE device_id IN `+in, ids...)
+	rows, err := q.QueryContext(ctx, `SELECT device_id, power_from, iif(power_ok = 1 AND power_seen_at >= ?, power_watts, NULL), ssh_seen_at, bmc_seen_at, snmp_seen_at, ssh_ok, bmc_ok, snmp_ok, cpu_busy, load_1m, memory_used, disk_used, disk_mount, cpu_temp, gpu_busy, gpu_memory, gpu_temp,
+		turned_off_at, turned_off_by FROM device_now WHERE device_id IN `+in, append([]any{seenSince()}, ids...)...)
 	if err != nil {
 		return err
 	}
@@ -759,13 +797,18 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 		var sshOK, bmcOK, snmpOK bool
 		var offAt *model.Millis
 		var offBy string
-		if err := rows.Scan(&id, &n.SSHSeenAt, &n.BMCSeenAt, &n.SNMPSeenAt, &sshOK, &bmcOK, &snmpOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
+		var from string
+		var watts *float64
+		if err := rows.Scan(&id, &from, &watts, &n.SSHSeenAt, &n.BMCSeenAt, &n.SNMPSeenAt, &sshOK, &bmcOK, &snmpOK, &n.CPUBusy, &n.Load, &n.MemoryUsed, &n.DiskUsed, &n.DiskMount, &n.CPUTemp, &n.GPUBusy, &n.GPUMemory, &n.GPUTemp,
 			&offAt, &offBy); err != nil {
 			rows.Close()
 			return err
 		}
 		g := &devs[pos[id]].Observed
 		g.Reading = n
+		if g.PowerWatts = watts; watts != nil {
+			g.PowerFrom = from
+		}
 		g.TurnedOffAt, g.TurnedOffBy = offAt, offBy
 		for _, at := range []*model.Millis{n.SSHSeenAt, n.BMCSeenAt, n.SNMPSeenAt} {
 			if at != nil {

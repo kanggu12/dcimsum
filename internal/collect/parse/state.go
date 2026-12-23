@@ -3,6 +3,7 @@ package parse
 import (
 	"cmp"
 	"encoding/json"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,10 +15,11 @@ import (
 
 // statusParsers read the status probe's output: how the machine is doing, and nothing else. A
 // parser of a section that probe does not print would report its facts as missing.
-var statusParsers = []func(*run){parseMeminfo, parseUptime, parseRates, parseHwmon, parseGPUState, parseFailedServices, parseArrays, parseFilesystems, parseSessions, parseOffset}
+var statusParsers = []func(*run){parseStuck, parseMeminfo, parseUptime, parseRates, parseCounts, parseHwmon, parsePowerMeter, parseGPUState, parseFailedServices, parseArrays, parseFilesystems, parseSessions, parseOffset}
 
 // ParseStatus reads the status probe's output, cut into sections.
 func ParseStatus(out *probe.Output, raw []byte) *collect.Result {
+	splitFiles(out)
 	r := newRun(out)
 	r.res.Raw = raw
 	for _, p := range statusParsers {
@@ -88,6 +90,21 @@ func countersOf(text string) *collect.Counters {
 			}
 			// The kernel counts in sectors of 512 bytes here, whatever the disk's own are.
 			c.Disk[f[2]] = collect.DiskCount{ReadBytes: atof(f[5]) * 512, WriteBytes: atof(f[9]) * 512, BusyMS: atof(f[12])}
+		case "@stall":
+			// /proc/pressure/memory:some avg10=0.00 avg60=0.00 avg300=0.00 total=1234
+			file, rest, ok := strings.Cut(line, ":")
+			_, total, ok2 := strings.Cut(rest, " total=")
+			if ok && ok2 && isInt(total) {
+				if c.Stall == nil {
+					c.Stall = map[string]float64{}
+				}
+				c.Stall[path.Base(file)] = atof(total)
+			}
+		case "@oom":
+			if len(f) == 2 && isInt(f[1]) {
+				n := atof(f[1])
+				c.OOM = &n
+			}
 		}
 	}
 	return c
@@ -103,7 +120,8 @@ func parseRates(r *run) {
 	}
 	first, second, two := strings.Cut(string(s.Out), "\n@again\n")
 	if !two {
-		r.miss(Failed, true, collect.RateKeys...)
+		// Read once: the manager has the reading before this one, and says what there is to say.
+		r.res.Counters = countersOf(string(s.Out))
 		return
 	}
 	a, b := countersOf(first), countersOf(second)
@@ -123,7 +141,7 @@ func parseHwmon(r *run) {
 		return
 	}
 	hot := 0.0
-	for _, line := range lines(s.Out) {
+	for _, line := range hwmonLines(s.Out, "coretemp", "k10temp", "zenpower", "cpu_thermal") {
 		if _, v, ok := strings.Cut(line, " "); ok && isInt(v) {
 			// 0 and below, or 150 and above, is a sensor that is not there.
 			if c := atof(v) / 1000; c > 0 && c < 150 {

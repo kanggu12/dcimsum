@@ -143,7 +143,7 @@ func statsOf(devices []model.Device) map[int64]*stats {
 			s.off++
 		}
 		// What a BMC said before it stopped answering is not what is drawn now.
-		if w := d.Observed.PowerWatts; w != nil && !d.Observed.PowerStale {
+		if w := d.Observed.PowerWatts; w != nil {
 			sum := *w
 			if s.watts != nil {
 				sum += *s.watts

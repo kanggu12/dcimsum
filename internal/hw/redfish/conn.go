@@ -112,7 +112,7 @@ type link struct {
 }
 
 // newConn sets up the transport for one read. Nothing is sent yet.
-func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper) http.RoundTripper) (*conn, error) {
+func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper) http.RoundTripper, tickets tls.ClientSessionCache) (*conn, error) {
 	addr, err := bmc.ParseAddress(t.Address)
 	if err != nil {
 		// A bad address is a setting to fix, not a device fault.
@@ -139,6 +139,7 @@ func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper)
 	if err != nil {
 		return nil, err
 	}
+	tlsConf.ClientSessionCache = tickets
 	tr := &http.Transport{
 		// Never through an HTTP proxy from the environment: the BMC network is not the
 		// internet, and a proxy would also see the session token.

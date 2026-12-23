@@ -37,6 +37,15 @@ type Options struct {
 	Sudo string
 	// Password is the account's password, for Sudo password.
 	Password string
+	// Once has the counters read a single time: the reading before them is known here, and there is no need
+	// to wait a second on the machine for another.
+	Once bool
+	// Careful has the probe look for commands of an earlier run that hang in the kernel, and leave those out.
+	// It is for a machine whose last run did not come to its end; looking costs a list of all processes.
+	Careful bool
+	// OwnBMC has the machine ask its own BMC, over the wires between the two, where nothing else does. A BMC
+	// takes a while for each question, and so does the kernel that waits for it.
+	OwnBMC bool
 	// Status asks for the short script that reads only how the machine is doing. It never uses
 	// sudo, whatever the settings above say.
 	Status bool
@@ -60,6 +69,7 @@ func Script(o Options) []byte {
 		// Neither sudo nor the password: the short script has no use for them, and what is not
 		// sent cannot leak.
 		b.WriteString("DCIMSUM_NONCE=" + plainWord(o.Nonce) + "\n")
+		choices(&b, o)
 		b.WriteString("DCIMSUM_LIB=" + quote(libScript) + "\n")
 		b.WriteString("DCIMSUM_STATE=" + quote(stateScript) + "\n")
 		b.WriteString(statusScript)
@@ -73,6 +83,25 @@ func Script(o Options) []byte {
 	return b.Bytes()
 }
 
+// choices writes what the script does or leaves out.
+func choices(b *bytes.Buffer, o Options) {
+	for _, c := range []struct {
+		name string
+		on   bool
+	}{{"TWICE", !o.Once}, {"CAREFUL", o.Careful}, {"OWN_BMC", o.OwnBMC}} {
+		v := "0"
+		if c.on {
+			v = "1"
+		}
+		b.WriteString("DCIMSUM_" + c.name + "=" + v + "\n")
+	}
+}
+
+// Command is what runs the script: a shell that gives way to the machine's own work, with the lowest priority
+// for the processors and the disks, and one as it is where the tools for that are missing. exec leaves no
+// process behind it. The quotes are the same to every shell an account may have.
+const Command = `sh -c 'command -v ionice >/dev/null 2>&1 && exec nice -n 19 ionice -c 2 -n 7 sh -s; exec sh -s'`
+
 // settings writes the lines a script that may use root starts with.
 func settings(b *bytes.Buffer, o Options) {
 	sudo := o.Sudo
@@ -85,6 +114,7 @@ func settings(b *bytes.Buffer, o Options) {
 	// The nonce is checked to be a plain word, as it goes into the script unquoted.
 	b.WriteString("DCIMSUM_NONCE=" + plainWord(o.Nonce) + "\n")
 	b.WriteString("DCIMSUM_SUDO=" + sudo + "\n")
+	choices(b, o)
 	// sudo -S reads one line: a password with a line break in it could never work, and is not
 	// sent at all.
 	if sudo == "password" && o.Password != "" && !strings.ContainsAny(o.Password, "\n\r\x00") {
@@ -122,6 +152,8 @@ const (
 	Absent = "absent"
 	// NoRoot: the section needs root and the probe had none.
 	NoRoot = "noroot"
+	// Stuck: the command was not run, as one of an earlier run hangs in the kernel still.
+	Stuck = "stuck"
 	// Cut: the output reached 1 MiB and was cut; the exit code is not known.
 	Cut = "cut"
 )

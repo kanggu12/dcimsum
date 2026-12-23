@@ -132,9 +132,17 @@ func TestReadMockups(t *testing.T) {
 			if res.Partial {
 				t.Errorf("partial: %v", res.Missing)
 			}
-			// A status read asks for nothing that only the inventory needs.
-			for _, p := range []string{"GET /redfish/v1/Managers", "GET /redfish/v1/Systems/437XR1138R2/LogServices", "GET /redfish/v1/Systems/1/LogServices"} {
-				if f.requested(p) {
+			// It gives the event log's newest entries, and the same as the full read does.
+			var recent []string
+			for _, e := range res.Events {
+				recent = append(recent, e.ID)
+			}
+			if strings.Join(recent, ",") != strings.Join(c.events, ",") {
+				t.Errorf("newest entries %v, want %v", recent, c.events)
+			}
+			// It asks for nothing that only the inventory needs.
+			for _, p := range []string{"/Memory", "/Processors", "/Storage", "/EthernetInterfaces"} {
+				if f.askedFor(p) {
 					t.Errorf("a status read asked for %s", p)
 				}
 			}

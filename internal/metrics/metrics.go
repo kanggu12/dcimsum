@@ -19,7 +19,7 @@ type Metric struct {
 	Key  string `json:"key"`
 	Unit string `json:"unit,omitempty"`
 	// Group is the graph it belongs on.
-	Group string `json:"group" enum:"cpu,load,memory,filesystem,network,port_errors,disk,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,outlet,temperature,fan,battery,ups,cooling"`
+	Group string `json:"group" enum:"cpu,load,pressure,cpu_throttle,memory,memory_errors,oom,filesystem,network,port_errors,disk,pci_errors,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,outlet,temperature,fan,battery,ups,cooling"`
 	// PerPart says that a device has several, told apart by a label: a port, a mount, a sensor.
 	PerPart bool `json:"per_part,omitempty"`
 	// Counted is a metric whose readings are how many there were since the reading before: a graph
@@ -44,8 +44,18 @@ var All = []Metric{
 	{Key: "cpu.busy", Unit: "percent", Group: "cpu"},
 	{Key: "cpu.iowait", Unit: "percent", Group: "cpu"},
 	{Key: "load.1m", Group: "load"},
+	// How much of the time something waited for a processor, for memory or for a disk.
+	{Key: "pressure.cpu", Unit: "percent", Group: "pressure"},
+	{Key: "pressure.memory", Unit: "percent", Group: "pressure"},
+	{Key: "pressure.io", Unit: "percent", Group: "pressure"},
+	// How often a processor was slowed down for its heat.
+	{Key: "cpu.throttled", Group: "cpu_throttle", PerPart: true, Counted: true},
 	{Key: "memory.used", Unit: "percent", Group: "memory"},
 	{Key: "memory.swap", Unit: "percent", Group: "memory"},
+	// Errors of the memory, by module, and the processes killed because it was all taken.
+	{Key: "memory.corrected", Group: "memory_errors", PerPart: true, Counted: true},
+	{Key: "memory.uncorrected", Group: "memory_errors", PerPart: true, Counted: true},
+	{Key: "memory.oom", Group: "oom", Counted: true},
 	{Key: "filesystem.used", Unit: "percent", Group: "filesystem", PerPart: true},
 	{Key: "net.rx", Unit: "bytes_per_sec", Group: "network", PerPart: true},
 	{Key: "net.tx", Unit: "bytes_per_sec", Group: "network", PerPart: true},
@@ -54,6 +64,8 @@ var All = []Metric{
 	{Key: "net.drops", Group: "port_errors", PerPart: true, Counted: true},
 	{Key: "disk.read", Unit: "bytes_per_sec", Group: "disk", PerPart: true},
 	{Key: "disk.write", Unit: "bytes_per_sec", Group: "disk", PerPart: true},
+	// Errors on the way to a PCI device, of either kind.
+	{Key: "pci.errors", Group: "pci_errors", PerPart: true, Counted: true},
 	{Key: "gpu.busy", Unit: "percent", Group: "gpu", PerPart: true},
 	{Key: "gpu.memory", Unit: "percent", Group: "gpu_memory", PerPart: true},
 	{Key: "gpu.temp", Unit: "celsius", Group: "gpu_temp", PerPart: true},
@@ -134,6 +146,28 @@ func From(facts map[string]any) []Reading {
 	one("cpu.busy", "cpu.busy_percent")
 	one("cpu.iowait", "cpu.iowait_percent")
 	one("load.1m", "load.avg_1m")
+	one("pressure.cpu", "pressure.cpu_percent")
+	one("pressure.memory", "pressure.memory_percent")
+	one("pressure.io", "pressure.io_percent")
+	// Counts take room only where there were some, as those of the ports do.
+	some := func(metric, label string, v any) {
+		if n, _ := number(v); n > 0 {
+			add(metric, label, n)
+		}
+	}
+	for _, p := range rows(facts["cpu.throttling"]) {
+		some("cpu.throttled", text(p["package"]), p["new_times"])
+	}
+	for _, m := range rows(facts["memory.errors"]) {
+		some("memory.corrected", text(m["module"]), m["new_corrected"])
+		some("memory.uncorrected", text(m["module"]), m["new_uncorrected"])
+	}
+	some("memory.oom", "", facts["memory.new_oom_kills"])
+	for _, p := range rows(facts["pci.errors"]) {
+		corrected, _ := number(p["new_corrected"])
+		others, _ := number(p["new_uncorrected"])
+		some("pci.errors", text(p["slot"]), corrected+others)
+	}
 	share("memory.used", "", facts["memory.used_bytes"], facts["memory.total_bytes"])
 	share("memory.swap", "", facts["memory.swap_used_bytes"], facts["memory.swap_bytes"])
 	for _, f := range rows(facts["storage.filesystems"]) {
@@ -163,6 +197,8 @@ func From(facts map[string]any) []Reading {
 		}
 	}
 	one("power.draw", "bmc.power_watts")
+	// What the machine says of itself: the store leaves it out for one whose BMC says it.
+	one("power.draw", "system.power_watts")
 	one("power.draw", "pdu.power_watts")
 	for _, o := range rows(facts["pdu.outlets"]) {
 		if w, ok := number(o["power_watts"]); ok {

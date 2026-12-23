@@ -79,7 +79,7 @@ var sortColumns = map[string][]string{
 	"memory": {"iif(n.ssh_ok = 1, n.memory_used, NULL)"},
 	"disk":   {"iif(n.ssh_ok = 1, n.disk_used, NULL)"},
 	"gpu":    {"iif(n.ssh_ok = 1, n.gpu_busy, NULL)"},
-	"power":  {"iif(n.bmc_ok = 1, n.power_watts, NULL)"},
+	"power":  {"iif(n.power_ok = 1, n.power_watts, NULL)"},
 	"inlet":  {"iif(n.bmc_ok = 1, n.inlet_temp, NULL)"},
 	// What is wrong with it, the worst first with "-". One that has nothing wrong, or nothing that
 	// is not acknowledged, comes last either way.
@@ -473,7 +473,6 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 			g.MemoryBytes = factInt(f, "bmc.memory_total_bytes")
 		}
 		g.PowerState = factString(f, "bmc.power_state")
-		g.PowerWatts = factFloat(f, "bmc.power_watts")
 		g.InletC = factFloat(f, "bmc.inlet_temp_c")
 	}
 	// The last run of each way: SSH, SNMP, and the BMC's (Redfish or IPMI, whichever ran last),

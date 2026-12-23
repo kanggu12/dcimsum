@@ -43,6 +43,8 @@ func init() {
 		Fact{Key: "bmc.graphical_console", Type: String, Source: "bmc", Group: "bmc"},
 		// The RMCP+ cipher suite the BMC accepted: the earlier tool could not read BMCs that
 		// refuse suite 1, and seeing which one works helps when a BMC stops answering.
+		// By how many seconds the clock of the BMC is ahead: its log is written by it.
+		Fact{Key: "bmc.clock_offset_seconds", Type: Number, Unit: "seconds", Source: "bmc", Group: "bmc", Volatile: true},
 		Fact{Key: "bmc.ipmi_cipher_suite", Type: Integer, Source: "bmc", Group: "bmc"},
 		// The newest 200 entries of the BMC's event log, newest first.
 		Fact{Key: "bmc.sel", Type: Table, Source: "bmc", Group: "bmc", Identity: "id", Volatile: true, Columns: []Column{
@@ -75,6 +77,25 @@ func init() {
 		}},
 		// The machine's network ports as the BMC lists them, for matching against cables and
 		// what SSH saw.
+		// The memory modules and the GPUs the BMC sees. state is the BMC's word for whether it uses one.
+		Fact{Key: "bmc.dimms", Type: Table, Source: "bmc", Group: "memory", Identity: "name", Columns: []Column{
+			{Key: "name", Type: String},
+			{Key: "size_bytes", Type: Integer, Unit: "bytes"},
+			{Key: "type", Type: String},
+			{Key: "manufacturer", Type: String},
+			{Key: "part_number", Type: String},
+			{Key: "serial", Type: String},
+			{Key: "health", Type: String},
+			{Key: "state", Type: String},
+		}},
+		Fact{Key: "bmc.gpus", Type: Table, Source: "bmc", Group: "gpu", Identity: "name", Columns: []Column{
+			{Key: "name", Type: String},
+			{Key: "model", Type: String},
+			{Key: "manufacturer", Type: String},
+			{Key: "serial", Type: String},
+			{Key: "health", Type: String},
+			{Key: "state", Type: String},
+		}},
 		Fact{Key: "bmc.nics", Type: Table, Source: "bmc", Group: "network", Identity: "mac", Columns: []Column{
 			{Key: "name", Type: String},
 			{Key: "mac", Type: String},

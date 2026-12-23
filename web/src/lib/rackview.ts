@@ -48,7 +48,8 @@ export function sumUp(devices: Device[]): RackSum {
   const s: RackSum = { watts: null, read: 0, inlet: null, drift: 0, critical: 0, warning: 0, most: 0, kg: null, unweighed: 0, heaviest: 0 };
   for (const d of devices) {
     // What a BMC said before it stopped answering is not what is now.
-    const { power_watts: w, inlet_c: c } = d.observed.power_stale ? { power_watts: null, inlet_c: null } : d.observed;
+    const { power_watts: w } = d.observed;
+    const c = d.observed.power_stale ? null : d.observed.inlet_c;
     if (w != null) {
       s.watts = (s.watts ?? 0) + w;
       s.read++;
@@ -104,9 +105,8 @@ export function said(view: View, d: Device, sum: RackSum, t: (key: string, vars?
       return busy != null ? { text: `${gpu ? "GPU" : "CPU"} ${Math.round(busy)}%`, measure: true, share: busy / 100, colour: "var(--load)" } : { text: "", measure: true };
     }
     case "power":
-      if (o.power_stale) return { text: "", measure: true };
       if (o.power_watts != null) return { text: wattsOf(o.power_watts), measure: true, share: sum.most > 0 ? o.power_watts / sum.most : 0, colour: "var(--watt)" };
-      return { text: o.power_state === "off" ? t("power.off") : "", measure: true };
+      return { text: o.power_state === "off" && !o.power_stale ? t("power.off") : "", measure: true };
     case "temp":
       if (o.inlet_c == null || o.power_stale) return { text: "", measure: true };
       return { text: `${Math.round(o.inlet_c)} °C`, measure: true, tone: toneOf(o.inlet_c, heat), share: Math.min(1, Math.max(0.02, (o.inlet_c - COLD) / (heat.hot + 5 - COLD))), colour: heatOf(o.inlet_c, { low: COLD, ...heat }).css };

@@ -7,6 +7,7 @@ package redfish
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/hw/bmc"
@@ -21,12 +24,25 @@ import (
 	"github.com/stmcginnis/gofish/schemas"
 )
 
-// Reader reads BMCs over Redfish. It holds no state between reads and is safe to share.
+// Reader reads BMCs over Redfish. Between reads it remembers only how far it read each event log, and it is
+// safe to share.
 type Reader struct {
 	log *slog.Logger
 	// Wrap, when set, wraps the HTTP transport of every read. Tests use it to watch and
 	// record the requests.
 	Wrap func(http.RoundTripper) http.RoundTripper
+	// marks are what is remembered of each BMC's event log, so that a short read asks for what is new.
+	marks logMarks
+	// tickets are what each BMC gave to go on with its TLS session, by device and address. Signing for a new one is
+	// the hardest work a BMC's small processor does for a read, and it is asked for one every few minutes.
+	tickets sync.Map
+}
+
+// ticketsOf are the tickets of one BMC. The certificate that came with them is held against the one trusted each
+// time, as that of a new session is.
+func (r *Reader) ticketsOf(t collect.BMCTarget) tls.ClientSessionCache {
+	c, _ := r.tickets.LoadOrStore(fmt.Sprintf("%d %s %s", t.DeviceID, t.Address, t.TLS), tls.NewLRUClientSessionCache(2))
+	return c.(tls.ClientSessionCache)
 }
 
 // New makes a reader that logs to log.
@@ -40,7 +56,7 @@ func New(log *slog.Logger) *Reader {
 // Read reads a BMC. A failure is an *collect.Error; one that wraps ErrNoService means no
 // Redfish service is at the address.
 func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Scope) (*collect.Result, error) {
-	c, err := newConn(t, r.log, r.Wrap)
+	c, err := newConn(t, r.log, r.Wrap, r.ticketsOf(t))
 	if err != nil {
 		return nil, err
 	}
@@ -73,6 +89,8 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 		if err := rd.inventory(); err != nil {
 			return nil, err
 		}
+	} else if err := rd.recent(&r.marks); err != nil {
+		return nil, err
 	}
 	bmc.Finish(rd.res, scope)
 	rd.res.Raw = c.raw.bytes()
@@ -104,14 +122,18 @@ func (c *conn) connect(ctx context.Context) (*gofish.APIClient, error) {
 
 // reading is the state of one read while it goes through the BMC's resources.
 type reading struct {
-	c       *conn
-	api     *gofish.APIClient
-	res     *collect.Result
+	c   *conn
+	api *gofish.APIClient
+	res *collect.Result
+	// systems are all the BMC has, and system the machine itself among them.
+	systems []*schemas.ComputerSystem
 	system  *schemas.ComputerSystem
 	chassis *schemas.Chassis
 	links   chassisLinks
 	manager *schemas.Manager
 	sensors []sensor
+	// ahead is by how much the BMC's clock is ahead of the one here.
+	ahead time.Duration
 	// power is the older Power resource, read at most once.
 	power     *oldPower
 	powerRead bool
@@ -192,7 +214,7 @@ func (rd *reading) state() error {
 	if err := rd.soft(err, "reading the systems", "bmc.power_state", "bmc.health"); err != nil {
 		return err
 	}
-	rd.system = pickSystem(systems)
+	rd.systems, rd.system = systems, pickSystem(systems)
 	if rd.system != nil {
 		// The chassis the system is in holds its sensors.
 		list, err := safely(rd.system.Chassis)

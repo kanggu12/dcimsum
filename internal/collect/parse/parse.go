@@ -35,6 +35,7 @@ func Parse(raw []byte) *collect.Result {
 
 // ParseSections reads output already cut into sections; raw is kept as the result's raw output.
 func ParseSections(out *probe.Output, raw []byte) *collect.Result {
+	splitFiles(out)
 	r := newRun(out)
 	// The files the probe prints may hold a password, and operators can open the raw output.
 	r.res.Raw = reSecret.ReplaceAll(raw, []byte("${1}[hidden]"))
@@ -53,6 +54,7 @@ func ParseSections(out *probe.Output, raw []byte) *collect.Result {
 // after lscpu, dmidecode after the sysfs names).
 var parsers = []func(*run){
 	parseMeta,
+	parseStuck,
 	parseHostname,
 	parseOSRelease,
 	parseUname,
@@ -68,6 +70,8 @@ var parsers = []func(*run){
 	parseFilesystems,
 	parseInterfaces,
 	parsePCI,
+	parseLinks,
+	parseOwnBMC,
 	parseRAID,
 	parseGPU,
 	parseCUDA,
@@ -80,7 +84,9 @@ var parsers = []func(*run){
 	parseContainers,
 	parseUptime,
 	parseRates,
+	parseCounts,
 	parseHwmon,
+	parsePowerMeter,
 	parseGPUState,
 	parseArrays,
 	parseSMART,
@@ -192,7 +198,7 @@ func (r *run) sectionWhy(s probe.Section) (string, bool) {
 		return NotInstalled, false
 	case probe.NoRoot:
 		return NeedsRoot, false
-	case probe.Cut:
+	case probe.Cut, probe.Stuck:
 		return Failed, true
 	}
 	if code, ok := s.ExitCode(); ok && timeoutCodes[code] && r.meta["timeout"] != "" {

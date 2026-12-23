@@ -18,6 +18,8 @@ func init() {
 		// worked, "refused" when sudo was set up for the credential and the device refused it,
 		// "none" when the credential has no sudo. A page shows why root facts are missing.
 		Fact{Key: "ssh.sudo", Type: String, Source: "ssh", Group: "system"},
+		// Commands that a read started and that the kernel has not let go of: what they ask does not answer.
+		Fact{Key: "system.stuck", Type: List, Source: "ssh", Group: "system"},
 
 		// The machine, as its firmware tables say. Serial numbers and the UUID are only readable
 		// by root on most systems.
@@ -33,6 +35,12 @@ func init() {
 		Fact{Key: "chassis.manufacturer", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "chassis.serial", Type: String, Source: "ssh", Group: "system", Root: true},
 		Fact{Key: "chassis.asset_tag", Type: String, Source: "ssh", Group: "system"},
+		// The BMC as the machine sees it from inside, to hold against the one recorded and to find one that is not.
+		Fact{Key: "system.bmc_ip", Type: String, Source: "ssh", Group: "system", Root: true},
+		Fact{Key: "system.bmc_mac", Type: String, Source: "ssh", Group: "system", Root: true},
+		Fact{Key: "system.bmc_firmware", Type: String, Source: "ssh", Group: "system"},
+		// What its firmware tells the kernel that it draws.
+		Fact{Key: "system.power_watts", Type: Number, Unit: "watts", Source: "ssh", Group: "system", Volatile: true},
 		Fact{Key: "bios.vendor", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "bios.version", Type: String, Source: "ssh", Group: "system"},
 		Fact{Key: "bios.date", Type: String, Source: "ssh", Group: "system"},
@@ -49,6 +57,14 @@ func init() {
 		Fact{Key: "cpu.iowait_percent", Type: Number, Unit: "percent", Source: "ssh", Group: "cpu", Volatile: true},
 		// The hottest of the processors' own sensors, from the operating system.
 		Fact{Key: "cpu.temperature_c", Type: Number, Unit: "celsius", Source: "ssh", Group: "cpu", Volatile: true},
+		// How much of the time something waited for a processor, for memory or for a disk.
+		Fact{Key: "pressure.cpu_percent", Type: Number, Unit: "percent", Source: "ssh", Group: "cpu", Volatile: true},
+		Fact{Key: "pressure.memory_percent", Type: Number, Unit: "percent", Source: "ssh", Group: "memory", Volatile: true},
+		Fact{Key: "pressure.io_percent", Type: Number, Unit: "percent", Source: "ssh", Group: "storage", Volatile: true},
+		// How often each processor was slowed down for its heat since the machine started, and since the read before.
+		Fact{Key: "cpu.throttling", Type: Table, Source: "ssh", Group: "cpu", Identity: "package", Columns: []Column{
+			str("package"), moving("times", Integer, ""), moving("new_times", Integer, ""),
+		}},
 
 		// Time keeping: a clock that drifts breaks logs, Kerberos and TLS long before anyone
 		// looks at it.
@@ -65,8 +81,17 @@ func init() {
 			str("slot"), str("class"), str("class_id"), str("vendor"), str("vendor_id"), str("device"), str("device_id"),
 			str("subsystem_vendor"), str("subsystem_device"), str("revision"), str("driver"),
 		}},
+		// How many lanes the link of each has and could have in its slot, and its speed, which falls while it rests.
+		Fact{Key: "pci.links", Type: Table, Source: "ssh", Group: "system", Identity: "slot", Columns: []Column{
+			str("slot"), num("width"), num("width_max"), moving("speed", String, ""), str("speed_max"),
+		}},
 
 		// The operating system.
+		// The PCI devices whose link had errors since the machine started.
+		Fact{Key: "pci.errors", Type: Table, Source: "ssh", Group: "system", Identity: "slot", Columns: []Column{
+			str("slot"), moving("corrected", Integer, ""), num("nonfatal"), num("fatal"), moving("new_corrected", Integer, ""), moving("new_uncorrected", Integer, ""),
+		}},
+
 		Fact{Key: "os.id", Type: String, Source: "ssh", Group: "software"},
 		Fact{Key: "os.version", Type: String, Source: "ssh", Group: "software"},
 		Fact{Key: "kernel.release", Type: String, Source: "ssh", Group: "software"},
@@ -149,6 +174,12 @@ func init() {
 		Fact{Key: "memory.used_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Volatile: true},
 		Fact{Key: "memory.swap_used_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Volatile: true},
 		Fact{Key: "memory.installed_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Root: true},
+		// What the memory controllers counted of each module. Of the errors that were corrected the history keeps
+		// nothing, as they come by the hour; one that was not is worth a line in it.
+		Fact{Key: "memory.errors", Type: Table, Source: "ssh", Group: "memory", Identity: "module", Columns: []Column{
+			str("module"), moving("corrected", Integer, ""), num("uncorrected"), moving("new_corrected", Integer, ""), moving("new_uncorrected", Integer, ""),
+		}},
+		Fact{Key: "memory.new_oom_kills", Type: Integer, Source: "ssh", Group: "memory", Volatile: true},
 		Fact{Key: "memory.max_bytes", Type: Integer, Unit: "bytes", Source: "ssh", Group: "memory", Root: true},
 		Fact{Key: "memory.slots_total", Type: Integer, Source: "ssh", Group: "memory", Root: true},
 		Fact{Key: "memory.slots_used", Type: Integer, Source: "ssh", Group: "memory", Root: true},

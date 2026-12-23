@@ -34,7 +34,7 @@ func (s *seeing) Check(_ context.Context, _ string, _ int, cert *x509.Certificat
 func (r *Reader) Look(ctx context.Context, address string, dial collect.Dialer) (*Service, error) {
 	seen := &seeing{}
 	// The username is never sent, as nothing here signs in; a read without one is refused.
-	c, err := newConn(collect.BMCTarget{Name: address, Address: address, TLS: "pin", Username: "nobody", Dial: dial, Pins: seen}, r.log, r.Wrap)
+	c, err := newConn(collect.BMCTarget{Name: address, Address: address, TLS: "pin", Username: "nobody", Dial: dial, Pins: seen}, r.log, r.Wrap, nil)
 	if err != nil {
 		return nil, err
 	}

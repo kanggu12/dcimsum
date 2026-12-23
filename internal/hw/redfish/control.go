@@ -93,7 +93,7 @@ var bootTargets = map[string][]string{
 // Open signs in to a BMC for orders and finds its computer system. A failure is an
 // *collect.Error; one that wraps ErrNoService means no Redfish service is at the address.
 func (r *Reader) Open(ctx context.Context, t collect.BMCTarget) (*Session, error) {
-	c, err := newConn(t, r.log, r.Wrap)
+	c, err := newConn(t, r.log, r.Wrap, r.ticketsOf(t))
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +116,7 @@ func (r *Reader) Open(ctx context.Context, t collect.BMCTarget) (*Session, error
 
 // Answers tells whether a Redfish service answers, without signing in.
 func (r *Reader) Answers(ctx context.Context, t collect.BMCTarget) bool {
-	c, err := newConn(t, r.log, r.Wrap)
+	c, err := newConn(t, r.log, r.Wrap, r.ticketsOf(t))
 	if err != nil {
 		return false
 	}

@@ -20,7 +20,7 @@ describe("the sums of a rack", () => {
   });
 
   it("does not add up what a BMC said before it stopped answering", () => {
-    expect(sumUp([dev({}, { power_watts: 300, inlet_c: 24, power_stale: true })]).watts).toBeNull();
+    expect(sumUp([dev({}, { power_watts: null, inlet_c: 24, power_stale: true })]).watts).toBeNull();
   });
 });
 

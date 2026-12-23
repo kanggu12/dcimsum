@@ -6,6 +6,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/hw/bmc"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -43,7 +44,15 @@ func (rd *reading) inventory() error {
 	if err := rd.drives(); err != nil {
 		return err
 	}
-	return rd.events()
+	if err := rd.events(); err != nil {
+		return err
+	}
+	// Last, as they are many requests on a BMC that cannot give a list in one: if the time runs out, what is
+	// above made it.
+	if err := rd.dimms(); err != nil {
+		return err
+	}
+	return rd.gpus()
 }
 
 // systemFacts reads what the machine is from its ComputerSystem.
@@ -113,6 +122,15 @@ func (rd *reading) systemFacts() error {
 	return nil
 }
 
+// clockOf is by how much the BMC's clock is ahead of the one here: its log is written by it.
+func clockOf(m *schemas.Manager) (time.Duration, bool) {
+	at, err := time.Parse(time.RFC3339, m.DateTime)
+	if err != nil {
+		return 0, false
+	}
+	return time.Until(at).Round(time.Second), true
+}
+
 // managerFacts reads the BMC itself: firmware, model, and its own network port.
 func (rd *reading) managerFacts() error {
 	var mgrs []*schemas.Manager
@@ -151,6 +169,10 @@ func (rd *reading) managerFacts() error {
 		bmc.SetString(f, "bmc.vendor", m.Manufacturer)
 	}
 	bmc.SetString(f, "bmc.firmware", m.FirmwareVersion)
+	if ahead, ok := clockOf(m); ok {
+		rd.ahead = ahead
+		f["bmc.clock_offset_seconds"] = ahead.Seconds()
+	}
 	bmc.SetString(f, "bmc.model", m.Model)
 	if g := m.GraphicalConsole; g.ServiceEnabled {
 		// The ways the BMC's own graphical console is reached, as Redfish names them (KVMIP, OEM,

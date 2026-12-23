@@ -31,6 +31,11 @@ type Snapshot struct {
 	SEL       []*types.SEL
 	// SELRead says the event log was read to its end (an empty log is then a fact too).
 	SELRead bool
+	// Recent are the entries a short read found that were added since the read before it.
+	Recent []*types.SEL
+	// Clock is what the BMC's clock said, for its log is written by it, and Read when it was asked.
+	Clock   *time.Time
+	Read    time.Time
 	Partial bool
 	Missing map[string]string
 }
@@ -117,6 +122,13 @@ func (s *Snapshot) Result(scope collect.Scope) *collect.Result {
 	if scope != collect.Status {
 		s.inventory(res)
 	}
+	var ahead time.Duration
+	if s.Clock != nil {
+		if ahead = s.Clock.Sub(s.Read).Round(time.Second); scope != collect.Status {
+			f["bmc.clock_offset_seconds"] = ahead.Seconds()
+		}
+	}
+	res.Events = bmc.Handed(selEvents(append(slices.Clone(s.SEL), s.Recent...), s.Sensors), ahead)
 	bmc.Finish(res, scope)
 	return res
 }
@@ -346,6 +358,16 @@ const preInit = 0x20000000
 
 // selRows turns the event log into rows, newest first, the newest maxRows kept.
 func selRows(list []*types.SEL, sensors []*types.Sensor) []map[string]any {
+	events := selEvents(list, sensors)
+	rows := make([]map[string]any, 0, len(events))
+	for _, e := range events {
+		rows = append(rows, e.Row())
+	}
+	return rows
+}
+
+// selEvents are the newest entries of a log that was read from its oldest end, the newest first.
+func selEvents(list []*types.SEL, sensors []*types.Sensor) []bmc.Event {
 	// Sensor names by number, for the sensor column; the log has only the number.
 	names := map[uint8]string{}
 	for _, s := range sensors {
@@ -366,11 +388,7 @@ func selRows(list []*types.SEL, sensors []*types.Sensor) []map[string]any {
 	if len(events) > maxRows {
 		events = events[:maxRows]
 	}
-	rows := make([]map[string]any, 0, len(events))
-	for _, e := range events {
-		rows = append(rows, e.Row())
-	}
-	return rows
+	return events
 }
 
 // maxRows is how many log entries a full read keeps.

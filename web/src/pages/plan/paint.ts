@@ -100,7 +100,7 @@ export function rackStats(devices: S["Device"][], racks: S["Rack"][] = []): Map<
     if (d.observed.power_state === "on") s.on++;
     if (d.observed.power_state === "off") s.off++;
     // What a BMC said before it stopped answering is not what is drawn now.
-    if (d.observed.power_watts != null && !d.observed.power_stale) s.watts = (s.watts ?? 0) + d.observed.power_watts;
+    if (d.observed.power_watts != null) s.watts = (s.watts ?? 0) + d.observed.power_watts;
     if (d.observed.inlet_c != null && !d.observed.power_stale) s.inlet = Math.max(s.inlet ?? -Infinity, d.observed.inlet_c);
     if (d.weight_kg == null) s.unweighed++;
     else s.kg = kilos((s.kg ?? 0) + d.weight_kg);
@@ -432,7 +432,7 @@ export function deviceTint(paint: Paint, d: S["Device"], roles: S["DeviceRole"][
     case "role":
       return d.role_id != null ? roleColour(roles, d.role_id) : grey;
     case "power":
-      if (o.power_state === "off" || o.power_watts == null || o.power_stale) return grey;
+      if ((o.power_state === "off" && !o.power_stale) || o.power_watts == null) return grey;
       return shadeOf("watt", o.power_watts / Math.max(1, d.height_u) / Math.max(1, most)).css;
     case "weight":
       return d.weight_kg == null || most <= 0 ? grey : shadeOf("steel", d.weight_kg / Math.max(1, d.height_u) / most).css;
@@ -463,8 +463,8 @@ export function degrees(v: number, heat: Heat): string {
 function ownShare(paint: Paint, d: S["Device"], heat: Heat): string | undefined {
   const o = d.observed;
   if (paint === "weight") return d.weight_kg == null ? undefined : kgNote(d.weight_kg);
+  if (paint === "power") return o.power_watts != null ? `${Math.round(o.power_watts)} W` : undefined;
   if (o.power_stale) return undefined;
-  if (paint === "power" && o.power_watts != null) return `${Math.round(o.power_watts)} W`;
   return paint === "temp" && o.inlet_c != null ? `${degrees(o.inlet_c, heat)} °C` : undefined;
 }
 
@@ -488,6 +488,6 @@ export function slatsOf(paint: Paint, height: number, devices: S["Device"][], ro
 // has for each when racks are painted by weight.
 export const densest = (paint: Paint, devices: readonly S["Device"][]): number =>
   devices.reduce((most, d) => {
-    const v = paint === "weight" ? d.weight_kg : d.observed.power_stale ? null : d.observed.power_watts;
+    const v = paint === "weight" ? d.weight_kg : d.observed.power_watts;
     return v != null && d.height_u > 0 ? Math.max(most, v / d.height_u) : most;
   }, 0);

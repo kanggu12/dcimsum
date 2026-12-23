@@ -93,6 +93,12 @@ func TestLabRecordFixtures(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 		_, err := rr.Read(ctx, tg, collect.Full)
+		// Twice in short: the second asks only whether the event log changed.
+		for range 2 {
+			if err == nil {
+				_, err = rr.Read(ctx, tg, collect.Status)
+			}
+		}
 		cancel()
 		if err != nil {
 			t.Fatalf("%s: %v", m.mockup, err)

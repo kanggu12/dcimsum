@@ -11,6 +11,18 @@ else
 	hdr dmidecode noroot
 fi
 
+# The address and the MAC of the machine's own BMC, asked over the wires between the two: that is how a BMC
+# nobody has recorded is found, and how one recorded for another machine is noticed. Of its log only the last
+# entries, and only where nobody else reads it (DCIMSUM_OWN_BMC): each is a question that a slow BMC takes its
+# time for, with the kernel waiting. list and not elist, which reads every sensor of the machine first.
+if [ "${AS_ROOT:-0}" = 1 ] && [ -e /dev/ipmi0 ]; then
+	sec ipmi-lan ipmitool lan print
+	if [ "${DCIMSUM_OWN_BMC:-0}" = 1 ] && have ipmitool; then
+		# In UTC, as some versions write the time in the zone of the machine and say so, and others do not.
+		sec ipmi-sel env TZ=UTC0 ipmitool sel list last 20
+	fi
+fi
+
 # lldpd's socket is only open to root and the _lldpd group on most systems. json0 keeps one
 # shape: plain json turns a list of one into an object, and a page with one neighbor would read
 # differently from a page with two. lldpd before 0.9 only has json.
@@ -58,7 +70,9 @@ sec cron sh -c 'for f in /etc/crontab /etc/cron.d/* /var/spool/cron/* /var/spool
 # What each disk says of its own health. -n standby leaves a sleeping disk asleep. smartctl's exit
 # code is a set of flags, not a failure, and the loop's is always 0.
 if [ "${AS_ROOT:-0}" = 1 ]; then
-	if have smartctl; then
+	if stuck smartctl; then
+		hdr smart stuck
+	elif have smartctl; then
 		sec smart sh -c 'for d in /sys/block/sd* /sys/block/nvme*n*; do [ -e "$d" ] || continue; n=${d##*/}; printf "==> %s <==\n" "$n"; smartctl -n standby -H -A "/dev/$n"; done; exit 0'
 	else
 		hdr smart absent

@@ -53,9 +53,9 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 		return nil, err
 	}
 	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(s.name, ''), ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
-		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, n.cpu_temp, n.gpu_busy, n.gpu_memory, n.gpu_temp, n.power_watts, n.inlet_temp
+		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, n.cpu_temp, n.gpu_busy, n.gpu_memory, n.gpu_temp, iif(n.power_ok = 1 AND n.power_seen_at >= ?, n.power_watts, NULL), n.inlet_temp
 		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = `+roomOf+`
-		LEFT JOIN sites s ON s.id = m.site_id ORDER BY d.name`)
+		LEFT JOIN sites s ON s.id = m.site_id ORDER BY d.name`, seenSince())
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 			d.CPUBusy, d.Load, d.Memory, d.Disk, d.CPUTemp, d.GPUBusy, d.GPUMemory, d.GPUTemp = nil, nil, nil, nil, nil, nil, nil, nil
 		}
 		if !bmc || !recent(d.BMCSeenAt) {
-			d.Watts, d.InletC = nil, nil
+			d.InletC = nil
 		}
 		f := found[d.ID]
 		d.Issues = f.open

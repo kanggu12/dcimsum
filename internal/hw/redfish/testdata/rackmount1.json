@@ -2341,6 +2341,342 @@
     "Name": "Log Service Collection"
    }
   },
+  "/redfish/v1/Systems/437XR1138R2/Memory?$expand=.": {
+   "status": 200,
+   "body": {
+    "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory",
+    "@odata.type": "#MemoryCollection.MemoryCollection",
+    "Members": [
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM1",
+      "@odata.type": "#Memory.v1_24_0.Memory",
+      "BaseModuleType": "RDIMM",
+      "BusWidthBits": 72,
+      "CapacityMiB": 32768,
+      "DataWidthBits": 64,
+      "EnvironmentMetrics": {
+       "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM1/EnvironmentMetrics"
+      },
+      "ErrorCorrection": "MultiBitECC",
+      "Id": "DIMM1",
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 0,
+        "LocationType": "Slot",
+        "ServiceLabel": "DIMM 1"
+       }
+      },
+      "MaxTDPMilliWatts": [
+       12000
+      ],
+      "MemoryDeviceType": "DDR4",
+      "MemoryLocation": {
+       "Channel": 1,
+       "MemoryController": 1,
+       "Slot": 1,
+       "Socket": 1
+      },
+      "MemoryMedia": [
+       "DRAM"
+      ],
+      "MemoryType": "DRAM",
+      "Name": "DIMM Slot 1",
+      "RankCount": 2,
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM2",
+      "@odata.type": "#Memory.v1_24_0.Memory",
+      "BaseModuleType": "RDIMM",
+      "BusWidthBits": 72,
+      "CapacityMiB": 32768,
+      "DataWidthBits": 64,
+      "EnvironmentMetrics": {
+       "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM2/EnvironmentMetrics"
+      },
+      "ErrorCorrection": "MultiBitECC",
+      "Id": "DIMM2",
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 1,
+        "LocationType": "Slot",
+        "ServiceLabel": "DIMM 2"
+       }
+      },
+      "MaxTDPMilliWatts": [
+       12000
+      ],
+      "MemoryDeviceType": "DDR4",
+      "MemoryLocation": {
+       "Channel": 1,
+       "MemoryController": 1,
+       "Slot": 2,
+       "Socket": 1
+      },
+      "MemoryMedia": [
+       "DRAM"
+      ],
+      "MemoryType": "DRAM",
+      "Name": "DIMM Slot 2",
+      "RankCount": 2,
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM3",
+      "@odata.type": "#Memory.v1_24_0.Memory",
+      "BaseModuleType": "RDIMM",
+      "BusWidthBits": 72,
+      "CapacityMiB": 32768,
+      "DataWidthBits": 64,
+      "EnvironmentMetrics": {
+       "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM3/EnvironmentMetrics"
+      },
+      "ErrorCorrection": "MultiBitECC",
+      "Id": "DIMM3",
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 2,
+        "LocationType": "Slot",
+        "ServiceLabel": "DIMM 3"
+       }
+      },
+      "MaxTDPMilliWatts": [
+       12000
+      ],
+      "MemoryDeviceType": "DDR4",
+      "MemoryLocation": {
+       "Channel": 1,
+       "MemoryController": 2,
+       "Slot": 3,
+       "Socket": 2
+      },
+      "MemoryMedia": [
+       "DRAM"
+      ],
+      "MemoryType": "DRAM",
+      "Name": "DIMM Slot 3",
+      "RankCount": 2,
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Memory/DIMM4",
+      "@odata.type": "#Memory.v1_24_0.Memory",
+      "Id": "DIMM4",
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 3,
+        "LocationType": "Slot",
+        "ServiceLabel": "DIMM 4"
+       }
+      },
+      "MemoryLocation": {
+       "Channel": 1,
+       "MemoryController": 2,
+       "Slot": 4,
+       "Socket": 2
+      },
+      "Name": "DIMM Slot 4",
+      "Status": {
+       "State": "Absent"
+      }
+     }
+    ],
+    "Members@odata.count": 4,
+    "Name": "Memory Module Collection"
+   }
+  },
+  "/redfish/v1/Systems/437XR1138R2/Processors?$expand=.": {
+   "status": 200,
+   "body": {
+    "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors",
+    "@odata.type": "#ProcessorCollection.ProcessorCollection",
+    "Members": [
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/CPU1",
+      "@odata.type": "#Processor.v1_24_0.Processor",
+      "AdditionalFirmwareVersions": {
+       "Microcode": "0x46"
+      },
+      "EnvironmentMetrics": {
+       "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/CPU1/EnvironmentMetrics"
+      },
+      "Id": "CPU1",
+      "InstructionSet": "x86-64",
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 0,
+        "LocationType": "Socket",
+        "ServiceLabel": "CPU 1"
+       }
+      },
+      "Manufacturer": "Intel(R) Corporation",
+      "MaxSpeedMHz": 3700,
+      "Model": "Multi-Core Intel(R) Xeon(R) processor 7xxx Series",
+      "Name": "Processor",
+      "OperatingSpeedMHz": 2333,
+      "OperatingSpeedRangeMHz": {
+       "AllowableMax": 3700,
+       "AllowableMin": 1200,
+       "ControlMode": "Automatic",
+       "DataSourceUri": "/redfish/v1/Chassis/1U/Controls/CPU1Freq",
+       "SettingMax": 2400,
+       "SettingMin": 2000
+      },
+      "ProcessorArchitecture": "x86",
+      "ProcessorId": {
+       "EffectiveFamily": "0x42",
+       "EffectiveModel": "0x61",
+       "IdentificationRegisters": "0x34AC34DC8901274A",
+       "MicrocodeInfo": "0x429943",
+       "Step": "0x1",
+       "VendorId": "GenuineIntel"
+      },
+      "ProcessorType": "CPU",
+      "Socket": "CPU 1",
+      "Status": {
+       "Conditions": [
+        {
+         "Message": "Sensor 'CPU1 Temp' reading of 44 (Cel) is above the 42 upper caution threshold.",
+         "MessageArgs": [
+          "CPU1 Temp",
+          "44",
+          "Cel",
+          "42"
+         ],
+         "MessageId": "Sensor.1.0.ReadingAboveUpperCautionThreshold",
+         "OriginOfCondition": {
+          "@odata.id": "/redfish/v1/Chassis/1U/Sensors/CPU1Temp"
+         },
+         "Severity": "Warning",
+         "Timestamp": "2024-08-12T12:25:00-05:00"
+        }
+       ],
+       "Health": "OK",
+       "HealthRollup": "Warning",
+       "State": "Enabled"
+      },
+      "TotalCores": 8,
+      "TotalThreads": 16
+     },
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/CPU2",
+      "@odata.type": "#Processor.v1_24_0.Processor",
+      "Id": "CPU2",
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 1,
+        "LocationType": "Socket",
+        "ServiceLabel": "CPU 2"
+       }
+      },
+      "Name": "Processor",
+      "ProcessorType": "CPU",
+      "Socket": "CPU 2",
+      "Status": {
+       "State": "Absent"
+      }
+     },
+     {
+      "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/FPGA1",
+      "@odata.type": "#Processor.v1_24_0.Processor",
+      "AccelerationFunctions": {
+       "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/FPGA1/AccelerationFunctions"
+      },
+      "Actions": {
+       "#Processor.Reset": {
+        "target": "/redfish/v1/Systems/437XR1138R2/Processors/FPGA1/Actions/Processor.Reset"
+       }
+      },
+      "FPGA": {
+       "ExternalInterfaces": [
+        {
+         "Ethernet": {
+          "MaxLanes": 4,
+          "MaxSpeedMbps": 10240
+         },
+         "InterfaceType": "Ethernet"
+        }
+       ],
+       "FirmwareId": "0x6400002fc614bb9",
+       "FirmwareManufacturer": "Intel(R) Corporation",
+       "FirmwareVersion": "Blue v.1.00.86",
+       "FpgaType": "Discrete",
+       "HostInterface": {
+        "InterfaceType": "PCIe",
+        "PCIe": {
+         "MaxLanes": 8,
+         "MaxPCIeType": "Gen4"
+        }
+       },
+       "Model": "Stratix10",
+       "PCIeVirtualFunctions": 1,
+       "ProgrammableFromHost": true,
+       "ReconfigurationSlots": [
+        {
+         "AccelerationFunction": {
+          "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/FPGA1/AccelerationFunctions/Compression"
+         },
+         "ProgrammableFromHost": true,
+         "SlotId": "AFU0",
+         "UUID": "00000000-0000-0000-0000-000000000000"
+        }
+       ]
+      },
+      "Id": "FPGA1",
+      "InstructionSet": "OEM",
+      "Links": {
+       "ConnectedProcessors": [
+        {
+         "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/CPU1"
+        }
+       ],
+       "Endpoints": []
+      },
+      "Location": {
+       "PartLocation": {
+        "LocationOrdinalValue": 0,
+        "LocationType": "Embedded",
+        "ServiceLabel": "U168"
+       }
+      },
+      "Manufacturer": "Intel(R) Corporation",
+      "MaxTDPWatts": 150,
+      "Metrics": {
+       "@odata.id": "/redfish/v1/Systems/437XR1138R2/Processors/FPGA1/ProcessorMetrics"
+      },
+      "Model": "Stratix 10",
+      "Name": "FPGA",
+      "ProcessorArchitecture": "OEM",
+      "ProcessorMemory": [
+       {
+        "CapacityMiB": 512,
+        "IntegratedMemory": true,
+        "MemoryType": "HBM2",
+        "SpeedMHz": 1066
+       }
+      ],
+      "ProcessorType": "FPGA",
+      "Status": {
+       "Health": "OK",
+       "State": "Enabled"
+      },
+      "TDPWatts": 120,
+      "UUID": "00000000-0000-0000-0000-000000000000"
+     }
+    ],
+    "Members@odata.count": 3,
+    "Name": "Processors Collection"
+   }
+  },
   "/redfish/v1/Systems/437XR1138R2/SimpleStorage?$expand=.": {
    "status": 200,
    "body": {

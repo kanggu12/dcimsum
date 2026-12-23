@@ -167,6 +167,24 @@ type Event struct {
 	Sensor   string
 }
 
+// Handed are entries of a log as a run hands them on. ahead is by how much the BMC's clock, which their times are
+// of, is ahead of the clock here.
+func Handed(entries []Event, ahead time.Duration) []collect.Event {
+	if ahead.Abs() < 5*time.Second {
+		// The way there and back; every BMC would be a second or two off.
+		ahead = 0
+	}
+	out := make([]collect.Event, 0, len(entries))
+	for _, e := range entries {
+		h := collect.Event{ID: e.ID, Severity: e.Severity, Sensor: e.Sensor, Message: e.Message, Ref: e.ID + " " + strconv.FormatInt(e.Time.Unix(), 10) + " " + e.Message}
+		if !e.Time.IsZero() {
+			h.At = e.Time.Add(-ahead)
+		}
+		out = append(out, h)
+	}
+	return out
+}
+
 // Row is the event as a table row.
 func (e Event) Row() map[string]any {
 	t := ""

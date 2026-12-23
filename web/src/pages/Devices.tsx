@@ -649,7 +649,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                       <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className="hidden xl:table-cell" />
                       <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className="hidden 2xl:table-cell" />
-                      <Read v={d.observed.power_stale ? null : d.observed.power_watts} unit="watts" className={wattsAt} />
+                      <Read v={d.observed.power_watts} unit="watts" className={wattsAt} />
                       <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className="hidden 2xl:table-cell" />
                       <td className="text-center">
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed

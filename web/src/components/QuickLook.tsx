@@ -52,7 +52,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
   if (live && o.gpu_temp != null) now.push({ key: "gpu_temp", label: t("trends.gpu_temp"), share: o.gpu_temp / 100, colour: tone("gpu_temp", "var(--load)"), value: withUnit(locale, o.gpu_temp, "celsius") });
   if (o.inlet_c != null && !o.power_stale)
     now.push({ key: "inlet", label: t("device.inlet"), share: Math.max(0, Math.min(1, (o.inlet_c - 15) / (heat.hot + 5 - 15))), colour: heatOf(o.inlet_c, { low: 15, warm: heat.warm, hot: heat.hot }).css, value: withUnit(locale, o.inlet_c, "celsius") });
-  if (o.power_watts != null && !o.power_stale) now.push({ key: "watts", label: t("device.watts"), value: withUnit(locale, o.power_watts, "watts") });
+  if (o.power_watts != null) now.push({ key: "watts", label: t("device.watts"), value: withUnit(locale, o.power_watts, "watts") });
   const rows: [string, ReactNode][] = [
     [t("health"), <HealthWord state={d.health} />],
     [t("device.status"), <Status status={d.status} />],

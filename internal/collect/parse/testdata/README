@@ -149,3 +149,8 @@ hardware no container has: ibstat (the layout infiniband-diags' ibstat.c prints)
 files of /sys/class/infiniband (the kernel's sysfs ABI for InfiniBand), nvidia-smi with
 several GPUs (the CSV form of --query-gpu, as nvidia-smi --help-query-gpu documents it),
 and ls -ld lines for a PCI network card. Each such test says so.
+
+  ipmi-lan.txt, ipmi-sel-1.8.18.txt, ipmi-sel-1.8.19.txt
+      ipmitool lan print and ipmitool sel elist, of the versions in rockylinux:9 (1.8.18) and
+      debian:12 (1.8.19), asked of the pretend BMC of lab/bmc. The two versions write the day in
+      forms of their own. The addresses are generic ones.

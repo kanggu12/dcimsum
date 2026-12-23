@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
+	"github.com/kanggu12/dcimsum/internal/collect/probe"
 )
 
 // ctx is a context for one test step.
@@ -53,7 +54,7 @@ func TestStraight(t *testing.T) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.commands) != 1 || s.commands[0] != "sh -s" {
+	if len(s.commands) != 1 || s.commands[0] != probe.Command {
 		t.Fatalf("commands %q", s.commands)
 	}
 	// The password for sudo goes on stdin, quoted, and the nonce is random.

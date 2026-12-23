@@ -10,15 +10,16 @@ hdr probe 0
 printf 'version=1\nscope=status\nuid=%s\nroot=%s\ntimeout=%s\ntime=%s\n' \
 	"$(id -u 2>/dev/null)" none "$T" "$(date -u +%s 2>/dev/null)"
 
-# The most useful first: if the time runs out, these made it.
-sec uptime cat /proc/uptime /proc/loadavg
-sec meminfo cat /proc/meminfo
 eval "$DCIMSUM_STATE"
 # Last, as a dead NFS server holds df for the full 10 seconds. busybox df may lack -T.
-sec df df -P -T -k
-case $_r in
-0 | absent) ;;
-*) sec df-plain df -P -k ;;
-esac
+if stuck df; then
+	hdr df stuck
+else
+	sec df df -P -T -k
+	case $_r in
+	0 | absent) ;;
+	*) sec df-plain df -P -k ;;
+	esac
+fi
 
 hdr end 0

@@ -134,9 +134,28 @@ type Result struct {
 	SudoUsed bool
 	// Counters are the device's counters at the end of the run, for the rates of the next.
 	Counters *Counters
+	// Events are entries of the BMC's log, the new ones of a short read and all that is kept in a full one, and
+	// BMCEvents those the machine itself read out of its BMC, from inside. Store them once (Event.ID and At).
+	Events, BMCEvents []Event
 	// Hostname is what a BMC says its machine's operating system is called, read with scope Who
 	// only. It is no fact: firmware keeps the name of whatever was installed there last.
 	Hostname string
+}
+
+// Event is an entry of a BMC's log of what happened to the hardware.
+type Event struct {
+	// ID is the log's own number of it, which begins again when the log is cleared.
+	ID string
+	// At is when, by the clock of this server: the BMC's own time, less by how far its clock is ahead. It is zero
+	// when it did not know the time.
+	At time.Time
+	// Ref tells it from every other entry of the same log, also of one that was cleared and has the number again.
+	Ref string
+	// Severity is info, warning or critical as the BMC puts it, or empty.
+	Severity string
+	// Sensor is what it is of, as the BMC names it, and Message what happened.
+	Sensor  string
+	Message string
 }
 
 // Auth is how to sign in: a username with a password, a private key, or both.
@@ -168,6 +187,10 @@ type SSHTarget struct {
 	Sudo string
 	// Scope is how much to read: everything, or only how the machine is doing.
 	Scope Scope
+	// Once, Careful and OwnBMC are what the probe does or leaves out (probe.Options): Once where the counters
+	// of an earlier run are known, Careful after a run that did not come to its end, OwnBMC where the BMC is
+	// not read over the network.
+	Once, Careful, OwnBMC bool
 }
 
 // HostKeys checks SSH host keys: the first key seen for an address and port is trusted and

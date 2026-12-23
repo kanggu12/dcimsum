@@ -121,7 +121,7 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM ("+known+") k", seenSince()).Scan(&seen); err != nil {
 		return nil, err
 	}
-	if err := q.QueryRowContext(ctx, "SELECT count(power_watts), ifnull(sum(power_watts), 0.0) FROM device_now WHERE bmc_ok = 1 AND bmc_seen_at >= ?", seenSince()).Scan(&o.PowerRead, &o.Watts); err != nil {
+	if err := q.QueryRowContext(ctx, "SELECT count(power_watts), ifnull(sum(power_watts), 0.0) FROM device_now WHERE power_ok = 1 AND power_seen_at >= ?", seenSince()).Scan(&o.PowerRead, &o.Watts); err != nil {
 		return nil, err
 	}
 	if err := q.QueryRowContext(ctx, `SELECT d.name, n.inlet_temp FROM device_now n JOIN devices d ON d.id = n.device_id
