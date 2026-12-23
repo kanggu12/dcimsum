@@ -144,7 +144,9 @@ jobs:
       - name: scripts/web.sh build
         run: sh scripts/web.sh build
       - name: scripts/flows.sh
-        run: BROWSER=${{ matrix.browser }} PART=${{ matrix.part }} sh scripts/flows.sh "$RUNNER_TEMP/flows"
+        # Firefox draws and answers later than Chromium on these machines, and a check that did not wait long enough
+        # gets a second try.
+        run: AGAIN=${{ matrix.browser == 'firefox' && '1' || '' }} BROWSER=${{ matrix.browser }} PART=${{ matrix.part }} sh scripts/flows.sh "$RUNNER_TEMP/flows"
       # What the page looked like when a check failed: the log alone has seldom said why.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()

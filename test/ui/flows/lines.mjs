@@ -29,8 +29,12 @@ export default async function (t) {
     const over = page.locator("main section").filter({ hasText: "Racks closest to their weight limit" }).last();
     await over.waitFor();
     // Nothing is collected here, so the clusters of the example have said nothing of their nodes.
-    const line = await Promise.all(["Power state (from BMCs)", "Racks closest to their power budget", "Racks closest to their weight limit"].map((name) => top(page.locator("main section").getByText(name, { exact: true }).last())));
-    await t.check("overview: clusters without nodes have no part, and what the racks have at their foot shares its line", (await page.getByText("Cluster nodes", { exact: true }).count()) === 0 && Math.max(...line) - Math.min(...line) <= 1, JSON.stringify(line));
+    let line;
+    const one = await waitFor(async () => {
+      line = await Promise.all(["Power state (from BMCs)", "Racks closest to their power budget", "Racks closest to their weight limit"].map((name) => top(page.locator("main section").getByText(name, { exact: true }).last())));
+      return Math.max(...line) - Math.min(...line) <= 1;
+    });
+    await t.check("overview: clusters without nodes have no part, and what the racks have at their foot shares its line", (await page.getByText("Cluster nodes", { exact: true }).count()) === 0 && one, JSON.stringify(line));
     // As it is once they were read.
     await page.route("**/api/v1/overview", async (route) => {
       const answer = await route.fetch();

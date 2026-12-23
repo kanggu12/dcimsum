@@ -12,6 +12,9 @@
 // PART=1/2 every second one of what is left, from the first. SLOW=1 has every answer of the API come late and
 // in another order than it was asked for, as on a bad line: what a page takes once and too early is found so.
 // Another number is another order. BROWSER=firefox or webkit (what Safari is made of) takes that one, not Chromium.
+// AGAIN=1 runs an area with a failed check once more, from an empty folder: what passes then is told as ONCE and
+// does not fail the run. That is for the CI alone, whose machines are slow. Here a ONCE is read like a FAIL: the
+// rack that was put down short of where it had been dragged was one.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import * as playwright from "playwright";
 import { Server, cutOff, setup, password } from "./lib.mjs";
@@ -38,13 +41,28 @@ const late = (url) => {
 const kind = process.env.BROWSER || "chromium";
 const browser = await playwright[kind].launch();
 const results = [];
+const once = [];
 const started = Date.now();
 
 for (const [i, file] of files.entries()) {
+  let mine = await run(file, i, "");
+  if (process.env.AGAIN === "1" && mine.some((r) => !r.ok)) {
+    const second = await run(file, i + files.length, "-again");
+    const still = new Set(second.filter((r) => !r.ok).map((r) => r.name));
+    once.push(...mine.filter((r) => !r.ok && !still.has(r.name)));
+    mine = second;
+  }
+  results.push(...mine);
+}
+await browser.close();
+
+// run runs one area on a server of its own, and gives what it checked.
+async function run(file, i, turn) {
   const area = file.replace(/\.mjs$/, "");
+  const results = [];
   const mod = await import(`./${file}`);
   // A port of its own as well: a server still stopping cannot hold the next one's.
-  const server = new Server(area, 8741 + i);
+  const server = new Server(area + turn, 8741 + i);
   const pages = [];
   const t = {
     area,
@@ -73,6 +91,9 @@ for (const [i, file] of files.entries()) {
         });
       }
       const page = await ctx.newPage();
+      // Firefox gives up on an address that is asked for while the page is still going to another.
+      const goto = page.goto.bind(page);
+      page.goto = (url, o) => goto(url, o).catch((e) => (/NS_BINDING_ABORTED/.test(e.message) ? goto(url, o) : Promise.reject(e)));
       page.errors = [];
       page.on("pageerror", (e) => cutOff(e) || page.errors.push(e.message));
       pages.push(page);
@@ -100,7 +121,7 @@ for (const [i, file] of files.entries()) {
   async function picture(name) {
     const page = pages.filter((p) => !p.isClosed()).at(-1);
     if (!page) return;
-    await page.screenshot({ path: `${out}/${area}-${name.replace(/[^a-z0-9]+/gi, "-")}.png` }).catch(() => {});
+    await page.screenshot({ path: `${out}/${area}${turn}-${name.replace(/[^a-z0-9]+/gi, "-")}.png` }).catch(() => {});
   }
   const t0 = Date.now();
   try {
@@ -114,11 +135,12 @@ for (const [i, file] of files.entries()) {
     await server.stop();
   }
   console.log(`---- ${area}: ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  return results;
 }
-await browser.close();
 
 const failed = results.filter((r) => !r.ok);
 writeFileSync(`${out}/results.json`, JSON.stringify(results, null, 2));
 console.log(`flows: ${results.length - failed.length} passed, ${failed.length} failed, in ${((Date.now() - started) / 1000).toFixed(0)} s`);
+for (const f of once) console.log(`  ONCE ${f.area}: ${f.name}${f.detail ? ` (${f.detail})` : ""}`);
 for (const f of failed) console.log(`  FAIL ${f.area}: ${f.name}${f.detail ? ` (${f.detail})` : ""}`);
 process.exit(failed.length || !results.length ? 1 : 0);

@@ -279,7 +279,7 @@ export default async function (t) {
   await t.step("find and views", async () => {
     const page = await openRack("admin", moves, "?view=role");
     await t.check("rack: the view is taken from the address", (await page.getByRole("radio", { name: "Role" }).getAttribute("aria-checked")) === "true");
-    await t.check("rack: a view with nothing to show says so", await page.getByText("No device has a role.").isVisible());
+    await t.check("rack: a view with nothing to show says so", await waitFor(() => page.getByText("No device has a role.").isVisible()));
     await page.getByRole("radio", { name: "Power" }).click();
     await t.check("rack: and is put into it", await waitFor(() => page.url().includes("view=power")), page.url());
     await page.getByLabel("Find in this rack").fill("tw");
