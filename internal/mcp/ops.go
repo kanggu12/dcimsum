@@ -9,7 +9,7 @@ import (
 
 // nodeOptions are what set_power does besides the order.
 type nodeOptions struct {
-	Drain        bool `json:"drain,omitempty" doc:"For shutdown, restart, force_off and force_restart: first take the devices' nodes out of work in the clusters that let dcimsum do so, and switch a device only once they run nothing more. A device whose nodes still run work after drain_wait_min is not switched (not_empty)."`
+	Drain        bool `json:"drain,omitempty" doc:"For shutdown, restart, force_off and force_restart: first take the devices' nodes out of work in the clusters that let dcimsum do so, and switch a device only once they run nothing more. A device whose nodes still run work after drain_wait_min is not switched (not_empty), nor is one whose nodes its cluster does not let go (not_drained)."`
 	DrainWaitMin int  `json:"drain_wait_min,omitempty" minimum:"1" maximum:"1440" doc:"With drain: how many minutes to wait for the nodes to empty; 60 when left out."`
 	PutBack      bool `json:"put_back,omitempty" doc:"For on, restart and force_restart: put the nodes that dcimsum took out of work back once the device is on again."`
 }
