@@ -1,8 +1,7 @@
 // Words on the pages, in English and Korean. Each area of the app has its own file in areas/
 // with both languages side by side, so a word is never added to one language only (a test
 // checks that both have the same keys).
-import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { areas } from "./areas";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { recall } from "../lib/keep";
 import { agoWriter, numberWriter, timeWriter } from "../lib/writers";
 
@@ -10,9 +9,60 @@ export type Locale = "en" | "ko";
 type Dict = Record<string, string>;
 
 const dicts: Record<Locale, Dict> = { en: {}, ko: {} };
-for (const a of areas) {
-  Object.assign(dicts.en, a.en);
-  Object.assign(dicts.ko, a.ko);
+const here: Record<Locale, boolean> = { en: false, ko: false };
+const asked: Partial<Record<Locale, Promise<void>>> = {};
+// How often in a row the words of each did not come.
+const missed: Record<Locale, number> = { en: 0, ko: 0 };
+
+// wordsOf asks for the file of a language. A browser keeps the answer that a script did not come for as
+// long as the page is open: another time it is asked for at another address, as index.html names it.
+function wordsOf(locale: Locale): Promise<{ default: Dict }> {
+  const file = missed[locale] > 0 && document.querySelector<HTMLElement>("script[data-en]")?.dataset[locale];
+  if (file) return import(/* @vite-ignore */ `${new URL(file, window.location.href)}?again=${missed[locale]}`);
+  return locale === "ko" ? import("virtual:words/ko") : import("virtual:words/en");
+}
+
+// Each language is a file of its own (words() in vite.config.ts makes them from areas/), and only the
+// one that is read is fetched: together they are 40% of what the first page takes on a slow line.
+export function loadWords(locale: Locale): Promise<void> {
+  return (asked[locale] ??= wordsOf(locale).then(
+    (m) => {
+      Object.assign(dicts[locale], m.default);
+      here[locale] = true;
+      missed[locale] = 0;
+    },
+    (e) => {
+      // Asked for again the next time, not refused for good.
+      delete asked[locale];
+      missed[locale]++;
+      throw e;
+    },
+  ));
+}
+
+// The language to write in: the one wanted once its words are here, and until then the one before of the
+// same person (who). Somebody whose account is in another language than the browser would see the whole app
+// in that one first. lost is asked when they did not come twice: the server was upgraded since, most
+// likely, and has files of other names.
+export function useWords(locale: Locale, who: number | undefined = 0, lost?: (here: () => boolean) => Promise<boolean>): Locale | undefined {
+  const [, again] = useState(0);
+  const last = useRef<{ locale: Locale; who: number | undefined }>(undefined);
+  useEffect(() => {
+    if (here[locale]) return;
+    let on = true;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const next = () => on && again((n) => n + 1);
+    loadWords(locale).then(next, async () => {
+      if (on && missed[locale] === 2 && (await lost?.(() => on))) return;
+      if (on) retry = setTimeout(next, missed[locale] < 2 ? 300 : 3000);
+    });
+    return () => {
+      on = false;
+      clearTimeout(retry);
+    };
+  });
+  if (here[locale]) last.current = { locale, who };
+  return last.current?.who === who ? last.current?.locale : undefined;
 }
 
 export type Vars = Record<string, string | number>;
@@ -47,7 +97,9 @@ export function browserLocale(): Locale {
 type Ctx = { locale: Locale; t: (key: string, vars?: Vars) => string; tz: string };
 const I18n = createContext<Ctx>({ locale: "en", t: (k) => k, tz: "UTC" });
 
-export function I18nProvider({ locale, tz, children }: { locale: Locale; tz: string; children: ReactNode }) {
+export function I18nProvider({ locale: wanted, tz, children }: { locale: Locale; tz: string; children: ReactNode }) {
+  // The first language is here before anything is drawn (App.tsx).
+  const locale = useWords(wanted) ?? wanted;
   const value = useMemo<Ctx>(() => ({ locale, tz, t: (k, v) => translate(locale, k, v) }), [locale, tz]);
   document.documentElement.lang = locale;
   return <I18n.Provider value={value}>{children}</I18n.Provider>;

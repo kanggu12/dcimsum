@@ -381,7 +381,7 @@ func setupCode(ctx context.Context, st *store.Store, v *vault.Vault, data string
 
 // maintain does the housekeeping: expired sessions every hour, old history once a day by the
 // retention settings. last is when something was last stored before this start.
-func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last time.Time, log *slog.Logger) {
+func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *settings.Cache, last time.Time, log *slog.Logger) {
 	started := time.Now()
 	hourly := time.NewTicker(time.Hour)
 	defer hourly.Stop()
@@ -391,10 +391,16 @@ func maintain(ctx context.Context, st *store.Store, sc *settings.Cache, last tim
 	lifeDay := ""
 	for {
 		if day, err := st.Today(ctx); err == nil && day != lifeDay {
-			if _, err := st.RecheckLife(ctx); err != nil && ctx.Err() == nil {
+			changed, err := st.RecheckLife(ctx)
+			if err != nil && ctx.Err() == nil {
 				log.Warn("finding the issues of warranties and models", "error", err)
 			} else {
 				lifeDay = day
+			}
+			// A page that stays open over the night has them too.
+			ev.ChangedAll("device", changed)
+			if len(changed) > 0 {
+				ev.Changed("issue", 0)
 			}
 		}
 		if err := st.Write(ctx, func(tx *sql.Tx) error { return st.DeleteExpiredSessions(ctx, tx) }); err != nil && ctx.Err() == nil {
@@ -482,7 +488,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 	var turnedAway, lastNote atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		rec := &statusRecorder{ResponseWriter: w, status: 200}
+		rec := &statusRecorder{ResponseWriter: w, status: 200, start: start}
 		next.ServeHTTP(rec, r)
 		if rec.status == http.StatusServiceUnavailable && w.Header().Get("Retry-After") != "" {
 			turnedAway.Add(1)
@@ -505,10 +511,13 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
+	start  time.Time
 }
 
 func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
+	// How long this server worked on it: a page tells the line's share of the time by it.
+	r.Header().Set("Server-Timing", fmt.Sprintf("app;dur=%.1f", float64(time.Since(r.start).Microseconds())/1000))
 	r.ResponseWriter.WriteHeader(code)
 }
 

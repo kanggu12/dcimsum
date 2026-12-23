@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { createBrowserRouter, Navigate, Route, RouterProvider, Routes, useLocation, useNavigate } from "react-router";
 import { Logo } from "./components/Logo";
 import { later, type LaterPage } from "./components/Later";
-import { Broken } from "./components/Broken";
+import { Broken, readAgain } from "./components/Broken";
 import { ErrorNote } from "./components/Bits";
 import { ConsolesProvider } from "./components/console/Dock";
 import { Desk } from "./components/Desk";
@@ -14,7 +14,7 @@ import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
 import { SearchPalette } from "./components/Search";
 import { Shortcuts } from "./components/Shortcuts";
-import { I18nProvider, browserLocale, useT, type Locale } from "./i18n";
+import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
 import { storedTheme, useTheme, type Theme } from "./lib/theme";
@@ -98,13 +98,16 @@ export function App() {
   const info = useInfo();
   const me = useMe();
   const setupNeeded = info.data ? !info.data.setup_done : false;
-  const setup = useSetup(setupNeeded);
   const rest = useRest();
+  const setup = useSetup(setupNeeded || !!rest);
   const user = me.data?.user;
-  const locale: Locale = (user?.locale as Locale) || browserLocale();
+  // Of the person signed in, or before that of the browser.
+  const locale = useWords((user?.locale as Locale) || browserLocale(), user?.id, readAgain);
   const theme: Theme = user ? (user.theme as Theme) : storedTheme();
   useTheme(theme);
 
+  // The words come beside the first answers (main.tsx); after signing in, those of the account.
+  if (!locale) return <Splash />;
   let body;
   // An answer that fails while the app is open leaves it open, with what is being written in it: the
   // connection notice says the rest.
@@ -114,7 +117,7 @@ export function App() {
         <ErrorNote error={info.error || me.error} retry={() => (info.refetch(), me.refetch())} />
       </div>
     );
-  } else if (!info.data || me.data === undefined || (setupNeeded && !setup.data)) {
+  } else if (!info.data || me.data === undefined || ((setupNeeded || rest) && !setup.data && !setup.error)) {
     body = <Splash />;
   } else if (setupNeeded && setup.data && (setup.data.step === "admin" || me.data)) {
     body = <Setup state={setup.data} me={me.data} />;

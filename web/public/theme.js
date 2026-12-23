@@ -11,3 +11,16 @@
   var dark = chosen === "dark" || (chosen !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
 })();
+
+// The words of the language that will be shown, asked for at once: the app's script would come to it last.
+(function () {
+  var at = document.currentScript.dataset, l;
+  try { l = localStorage.getItem("dcimsum.locale"); } catch (e) {}
+  if (l !== "en" && l !== "ko") l = navigator.language.toLowerCase().indexOf("ko") === 0 ? "ko" : "en";
+  if (!at[l]) return;
+  var link = document.createElement("link");
+  link.rel = "modulepreload";
+  link.crossOrigin = "";
+  link.href = at[l];
+  document.head.appendChild(link);
+})();

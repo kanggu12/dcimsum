@@ -6,7 +6,8 @@
 // fetch took if that is longer. A page left open while collection changes devices many times a
 // second then costs the server a few percent of a core whatever it shows. Fetching everything
 // again every 250 ms made one open drift page take 2.3 cores of the server and 393 MB in 20 s,
-// at 30 changes a second; a large site's collection makes more than that.
+// at 30 changes a second; a large site's collection makes more than that. The way to the server and
+// back is no cost: over a slow line what others change is seen as soon as over a quick one.
 //
 // Only a tab that can be seen listens. Over plain HTTP a browser holds six connections to a
 // server at a time, for all of its tabs, and the events of each tab keep one: with six tabs of
@@ -16,6 +17,7 @@ import { useEffect } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 import { affects } from "../api/queries";
 import { at } from "./base";
+import { onTheWay } from "./line";
 
 type Event = { type: "changed" | "job" | "resync" | "ping"; entity?: string; id?: number; job?: unknown };
 
@@ -79,7 +81,8 @@ export function startLive(qc: QueryClient, onConnection: (up: boolean) => void):
       const t0 = started.get(e.query.queryHash);
       if (t0 === undefined) return;
       started.delete(e.query.queryHash);
-      const now = performance.now() - t0;
+      const end = performance.now();
+      const now = end - t0 - onTheWay(t0, end);
       const least = Math.min(now, took.get(e.query.queryHash) ?? now);
       took.set(e.query.queryHash, now);
       // The dearest query of a kind sets its pace; an old cost fades as cheaper fetches come.

@@ -1,6 +1,7 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startLive } from "./live";
+import { noteAnswer } from "./line";
 
 // A stand-in for the browser's EventSource: the test sends the server's events through it.
 class FakeSource {
@@ -77,6 +78,30 @@ describe("live updates", () => {
     FakeSource.last!.send({ type: "changed", entity: "audit", id: 0 });
     await vi.advanceTimersByTimeAsync(1000);
     expect(audit.fetches - first.audit).toBe(1);
+    stop();
+  });
+
+  // Over a line that takes 600 ms, an answer the server made in 20 is as cheap as over a quick one.
+  it("does not take a slow line for a dear page", async () => {
+    const qc = new QueryClient();
+    let fetches = 0;
+    const queryFn = async () => {
+      const from = performance.now();
+      fetches++;
+      await new Promise((r) => setTimeout(r, 620));
+      noteAnswer(from, performance.now(), "app;dur=20.0");
+      return fetches;
+    };
+    new QueryObserver(qc, { queryKey: ["devices", {}], queryFn, staleTime: Infinity }).subscribe(() => {});
+    const stop = startLive(qc, () => {});
+    FakeSource.last!.onopen!();
+    await vi.advanceTimersByTimeAsync(2000);
+    const before = fetches;
+    for (let i = 0; i < 5; i++) {
+      FakeSource.last!.send({ type: "changed", entity: "device", id: 1 });
+      await vi.advanceTimersByTimeAsync(2000);
+    }
+    expect(fetches - before).toBe(5);
     stop();
   });
 

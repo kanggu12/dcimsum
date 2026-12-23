@@ -135,7 +135,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	}
 	deps.NetBoxes = boxes
 	k := b.serve(term, deps, world)
-	go maintain(ctx, st, sc, last, log)
+	go maintain(ctx, st, ev, sc, last, log)
 	go rollPlaces(ctx, st, log)
 	// Waited for at the end too: the last that the serial ports printed is stored then.
 	serial := make(chan struct{})
