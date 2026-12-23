@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.7.2] - unreleased
+## [0.7.2] - 2026-12-23
 
 Fixes from a review of all of it: imports in which devices change places, work orders whose steps could not be done, forms
 that two people have open, and pages on a slow line. An import of racks no longer holds up what everybody else saves.
@@ -16,7 +16,7 @@ that two people have open, and pages on a slow line. An import of racks no longe
   a delay of 150 ms the overview is there after 3.9 seconds in place of 4.9.
 - What others change is on an open page within a second or two over a slow line as well. The delay of the line was taken
   for work of the server, and the page waited up to 14 seconds before it asked again.
-- The search finds racks, devices and cables in half the time or less in an installation of 20,000 devices.
+- The search answers in half the time in an installation of 20,000 devices.
 - The sheet of warning and critical limits has a warning beside its critical one, in two columns.
 - A check at the rack says the bay of each node of a chassis.
 - The setup wizard goes back from the first room to how to begin, and the example can still be taken there.
