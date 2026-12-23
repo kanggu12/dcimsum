@@ -5,6 +5,43 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.7.4] - 2026-12-24
+
+Fixes from a cluster of seven virtual machines, each with a BMC of its own, that ran a real Slurm and a real Kubernetes
+beside the firmware of an OpenBMC, and from the pages in Firefox and in the engine of Safari. What people save outlives a
+power cut of the server, and commands on the pages can be copied.
+
+### Changed
+
+- Commands on the pages stand in a block of code with a button that copies them, as under the sign-in form, for a backup
+  that is put back and for the API. Names of files, options and settings are set as code within the text.
+- An order that fails because a node could not be taken out of work has a reason of its own, `not_drained`, in the API as
+  well.
+- The example goes into a database across the network with a tenth of the statements. Over a line of a few milliseconds
+  it held all other saves for minutes.
+
+### Fixed
+
+- When the server itself lost its power, what people had saved in the last half a minute could be gone, though the page
+  had said that it was saved. It is on the disk now before the page says so. This was of the database in a file; one on a
+  server was not concerned.
+- A node of a Slurm could not be taken out of work by an account set up as the guide said: Slurm asks for the admin level
+  `admin` for that, and the guide said `operator`.
+- An OpenBMC was not known as one by what its own firmware says of itself. Its serial port could not be opened through a
+  jump host, and its screen was asked for as VNC.
+- A device that is off and was told to start was reported as resolved at once, and as a new issue ten minutes later when
+  it had not started. It stays an issue until it is on.
+- An order whose node could not be taken out of work said that the BMC account had no permission.
+- The containers of a Kubernetes node had the ids of their images in place of their names.
+- The outside connections of a rack gave the hardware address of a far port where the host had sent its name as well.
+- A sensor that could not be read had limits of 0, a board without a UUID had one that said "Not Settable", and a failed
+  service without a description was named twice.
+- In Firefox and Safari a file that is too large to upload was said to be a server that does not respond.
+- In Firefox a person who closed or reloaded a floor plan stayed on it for the others for up to 90 seconds.
+- In Safari the keys above the phone's console, such as Ctrl and Tab, did nothing.
+- On a tablet the figures of a device's BMC stood 20 px off one line.
+- In a window narrower than 1280 px the button that stops a job could be past the side of the list.
+
 ## [0.7.3] - 2026-12-23
 
 Fixes from a review of all of it: imports in which devices change places, work orders whose steps could not be done, forms
