@@ -17,7 +17,7 @@
 // rack that was put down short of where it had been dragged was one.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import * as playwright from "playwright";
-import { Server, cutOff, setup, password } from "./lib.mjs";
+import { Server, cutOff, setup, sleep, password } from "./lib.mjs";
 
 const out = "/w/out";
 mkdirSync(out, { recursive: true });
@@ -93,7 +93,16 @@ async function run(file, i, turn) {
       const page = await ctx.newPage();
       // Firefox gives up on an address that is asked for while the page is still going to another.
       const goto = page.goto.bind(page);
-      page.goto = (url, o) => goto(url, o).catch((e) => (/NS_BINDING_ABORTED/.test(e.message) ? goto(url, o) : Promise.reject(e)));
+      page.goto = async (url, o) => {
+        for (let left = 3; ; left--) {
+          try {
+            return await goto(url, o);
+          } catch (e) {
+            if (!left || !/NS_BINDING_ABORTED|NS_ERROR_FAILURE/.test(e.message)) throw e;
+            await sleep(300);
+          }
+        }
+      };
       page.errors = [];
       page.on("pageerror", (e) => cutOff(e) || page.errors.push(e.message));
       pages.push(page);
