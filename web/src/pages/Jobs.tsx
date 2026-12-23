@@ -137,11 +137,11 @@ function JobList({ me }: { me: S["Me"] }) {
                     {/* Below 1280 px the yellow of the bar and the state say that some wait: with a long state and a
                         long duration beside this column, Stop was past the side. */}
                     {anyHeld && <th className="num hidden xl:table-cell">{t("jobs.col.held")}</th>}
-                    <th className="hidden md:table-cell">{t("jobs.col.by")}</th>
+                    <th className="hidden lg:table-cell">{t("jobs.col.by")}</th>
                     <th className="hidden lg:table-cell">{t("jobs.col.started")}</th>
                     {/* The start and the duration say it too: below 1280 px Stop was past the side. */}
                     <th className="hidden xl:table-cell">{t("jobs.col.ended")}</th>
-                    <th className="num hidden sm:table-cell">{t("jobs.col.took")}</th>
+                    <th className="num hidden md:table-cell">{t("jobs.col.took")}</th>
                     {operator && <th className="hidden w-[60px] sm:table-cell" />}
                   </tr>
                 </thead>
@@ -149,7 +149,7 @@ function JobList({ me }: { me: S["Me"] }) {
                   {!jobs.data && (
                     <SkeletonRows
                       rows={12}
-                      cols={["", "", "hidden sm:table-cell", "num hidden sm:table-cell", "hidden md:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "num hidden sm:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
+                      cols={["", "", "hidden sm:table-cell", "num hidden sm:table-cell", "hidden lg:table-cell", "hidden lg:table-cell", "hidden xl:table-cell", "num hidden md:table-cell", ...(operator ? [{ cls: "hidden sm:table-cell", w: 0 }] : [])]}
                     />
                   )}
                   {/* The whole row opens the job; the link in it is the way there by keyboard. A
@@ -157,14 +157,15 @@ function JobList({ me }: { me: S["Me"] }) {
                       then had two entries to go through. */}
                   {items.map((j) => (
                     <tr key={j.id} className="cursor-default" onClick={() => nav(`/jobs/${j.id}`)}>
-                      <td>
+                      {/* The words of these two go on a second line before Stop goes past the side. */}
+                      <td className="py-[7px] whitespace-normal max-sm:wrap-anywhere">
                         <Link to={`/jobs/${j.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
                           {title(j)}
                         </Link>
                         <span className="mono ml-2 text-ink-3">#{j.id}</span>
                       </td>
                       {/* 10 px above and below the two lines on a phone, where the row grew to hold them. */}
-                      <td className="max-sm:py-2.5">
+                      <td className="py-[7px] whitespace-normal max-sm:py-2.5">
                         <JobState job={j} />
                         <div className="mt-1.5 sm:hidden">
                           <JobProgress job={j} />
@@ -175,10 +176,10 @@ function JobList({ me }: { me: S["Me"] }) {
                       </td>
                       <td className={`num hidden tabular-nums sm:table-cell ${realFailed(j) > 0 ? "text-bad" : "text-ink-3"}`}>{realFailed(j)}</td>
                       {anyHeld && <td className={`num hidden tabular-nums xl:table-cell ${j.held > 0 ? "text-warn" : "text-ink-3"}`}>{j.held}</td>}
-                      <td className="hidden text-ink-2 md:table-cell">{j.actor || t("jobs.by_server")}</td>
+                      <td className="hidden text-ink-2 lg:table-cell">{j.actor || t("jobs.by_server")}</td>
                       <td className="hidden tabular-nums lg:table-cell">{formatTime(ctx, j.started_at || j.created_at)}</td>
                       <td className="hidden tabular-nums xl:table-cell">{formatTime(ctx, j.finished_at)}</td>
-                      <td className="num hidden tabular-nums sm:table-cell">{took(locale, j)}</td>
+                      <td className="num hidden tabular-nums md:table-cell">{took(locale, j)}</td>
                       {operator && (
                         <td className="hidden text-right sm:table-cell">
                           {!jobEnded(j.state) && mayStop(me, j) && (
