@@ -199,9 +199,12 @@ func sensorRow(s *types.Sensor) (bmc.Sensor, bool) {
 		row.Value = bmc.Float(bmc.Round(s.Value))
 		row.Status = thresholdStatus(string(s.Threshold.ThresholdStatus))
 	}
-	// Each threshold only where the BMC says it can be read.
+	// Each threshold only where the BMC says it can be read, and none where they were not: those of a sensor
+	// that is not scanned, as when the machine is off, are not asked for, and all of them are 0 then.
+	l := &s.Threshold
+	read := l.LNR != 0 || l.LCR != 0 || l.LNC != 0 || l.UNC != 0 || l.UCR != 0 || l.UNR != 0
 	at := func(t types.SensorThresholdType, v float64) *float64 {
-		if s.IsThresholdReadable(t) {
+		if read && s.IsThresholdReadable(t) {
 			return bmc.Float(bmc.Round(v))
 		}
 		return nil

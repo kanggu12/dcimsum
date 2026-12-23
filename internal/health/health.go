@@ -305,6 +305,14 @@ func (c *checker) reach() {
 	if !c.in.Collected || !c.inUse() {
 		return
 	}
+	var state string
+	c.read("bmc.power_state", &state)
+	// A machine that was told to start or to restart is off and silent for a while, and that is no fault. One that
+	// was a fault before stays one until its BMC says that it is on: over as soon as someone tried, it was told as
+	// resolved, and the machine that did not start was a new fault ten minutes later.
+	starting := func(code string) bool {
+		return c.in.Starting && (state != "off" || c.in.Open[Issue{Code: code}.Key()] == "")
+	}
 	for _, w := range []struct {
 		code string
 		run  *Run
@@ -314,7 +322,7 @@ func (c *checker) reach() {
 			continue
 		}
 		silent := w.run.Silent()
-		if silent && (w.code != NoBMC && (c.in.TurnedOff || c.in.Starting) || w.code == NoBMC && c.in.BMCRestarting) {
+		if silent && (w.code != NoBMC && (c.in.TurnedOff || starting(w.code)) || w.code == NoBMC && c.in.BMCRestarting) {
 			continue
 		}
 		i := Issue{Code: w.code, Level: Warning, Detail: w.run.Class}
@@ -327,8 +335,7 @@ func (c *checker) reach() {
 		}
 		c.add(i)
 	}
-	var state string
-	if c.in.Status == "active" && !c.in.TurnedOff && !c.in.Starting && c.read("bmc.power_state", &state) && state == "off" {
+	if c.in.Status == "active" && !c.in.TurnedOff && !starting(PoweredOff) && state == "off" {
 		c.add(Issue{Code: PoweredOff, Level: Critical})
 	}
 }
@@ -661,7 +668,12 @@ func (c *checker) ports() {
 // system is the operating system's own troubles.
 func (c *checker) system() {
 	for _, s := range c.rows("services.failed") {
-		c.add(Issue{Code: Service, Subject: text(s, "name"), Level: Warning, Detail: text(s, "description")})
+		i := Issue{Code: Service, Subject: text(s, "name"), Level: Warning, Detail: text(s, "description")}
+		// systemd gives a service without a description its name as one.
+		if i.Detail == i.Subject {
+			i.Detail = ""
+		}
+		c.add(i)
 	}
 	for _, t := range c.rows("tls.certificates") {
 		from, e1 := time.Parse(time.RFC3339, text(t, "issued"))

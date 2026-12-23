@@ -365,6 +365,7 @@ func fill(where, file string) error {
 	total := 0
 	for batch := range chunks(done, 400) {
 		if err := st.Write(ctx, func(tx *sql.Tx) error {
+			ids := map[metrics.Series]uint64{}
 			for _, s := range batch {
 				var each iter.Seq2[model.Millis, []metrics.Reading] = func(yield func(model.Millis, []metrics.Reading) bool) {
 					for i := range s.past {
@@ -373,7 +374,7 @@ func fill(where, file string) error {
 						}
 					}
 				}
-				if err := st.FillSamples(ctx, tx, s.d.ID, s.source, model.Millis(now.Add(-25*time.Hour).UnixMilli()), each); err != nil {
+				if err := st.FillSamples(ctx, tx, s.d.ID, s.source, model.Millis(now.Add(-25*time.Hour).UnixMilli()), ids, each); err != nil {
 					return err
 				}
 				id, err := st.StartRun(ctx, tx, s.d.ID, collect.RunSource(s.source), collect.Full.String(), nil)

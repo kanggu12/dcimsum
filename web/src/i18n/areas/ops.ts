@@ -23,7 +23,7 @@ export default {
     "ops.put_back": "Put the nodes back into work once the device is on",
 
     "ops.form.drain": "Take nodes out of work before their devices are turned off",
-    "ops.form.drain.hint.slurm": "dcimsum drains the node with `scontrol` and resumes it afterwards. The account needs to be root, the `SlurmUser` or a Slurm operator.",
+    "ops.form.drain.hint.slurm": "dcimsum drains the node with `scontrol` and resumes it afterwards. The account needs to be root, the `SlurmUser` or a user with the Slurm admin level `Administrator`.",
     "ops.form.drain.hint.kubernetes": "dcimsum cordons the node, evicts its pods and uncordons it afterwards. The token needs the rights given in the installation guide.",
 
     "ops.section": "Cluster nodes",
@@ -69,6 +69,7 @@ export default {
     "outlets.to_device": "Continue with {name}",
     "outlets.to_device.body": "Taking the nodes out of work first takes an order to {name} itself, through its BMC or all of its power cables, not to this outlet alone.",
 
+    "power.why.not_drained": "its node could not be taken out of work, so the power was left as it was",
     "power.why.not_empty": "the nodes still had jobs or pods when the time was up, so the power was left as it was",
     "power.why.half_switched": "only some of its outlets were turned on or off",
     "job.kind.put_back": "Back into work",
@@ -147,7 +148,7 @@ export default {
     "ops.put_back": "장비가 켜지면 노드를 스케줄링에 복귀",
 
     "ops.form.drain": "장비를 끄기 전에 노드를 스케줄링에서 제외",
-    "ops.form.drain.hint.slurm": "dcimsum이 `scontrol`로 노드를 드레인하고, 나중에 다시 resume합니다. 계정은 root, `SlurmUser`, Slurm operator 중 하나여야 합니다.",
+    "ops.form.drain.hint.slurm": "dcimsum이 `scontrol`로 노드를 드레인하고, 나중에 다시 resume합니다. 계정은 root나 `SlurmUser`, 또는 Slurm 관리 등급이 `Administrator`인 사용자여야 합니다.",
     "ops.form.drain.hint.kubernetes": "dcimsum이 노드를 코든하고 파드를 내보낸 뒤, 나중에 코든을 풉니다. 토큰에는 설치 안내서에 적힌 권한이 있어야 합니다.",
 
     "ops.section": "클러스터 노드",
@@ -190,6 +191,7 @@ export default {
     "outlets.to_device": "{name} 장비로 계속",
     "outlets.to_device.body": "노드를 먼저 스케줄링에서 제외하려면 이 아울렛만이 아니라 {name} 장비 전체에 BMC나 모든 전원 케이블로 명령을 보내야 합니다.",
 
+    "power.why.not_drained": "노드를 스케줄링에서 제외하지 못해 전원을 그대로 둠",
     "power.why.not_empty": "기다린 시간 안에 노드가 비지 않아 전원을 그대로 둠",
     "power.why.half_switched": "일부 아울렛만 켜지거나 꺼진 채 남음",
     "job.kind.put_back": "스케줄링 복귀",

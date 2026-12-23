@@ -24,9 +24,13 @@ export function makerOf(...names: unknown[]): Maker | undefined {
 
 type Known = Pick<S["Device"], "observed" | "recorded_manufacturer">;
 
+// ofBMC is what a BMC said of itself, its model before its maker: OpenBMC names itself in its model alone,
+// and names no maker or that of the machine it runs on.
+export const ofBMC = (fact: (key: string) => unknown) => [fact("bmc.model"), fact("bmc.vendor")];
+
 // deviceMaker is who made the BMC of a device: what the BMC said, when that is at hand, what the
 // machine did, and what is on record.
-export const deviceMaker = (d: Known, vendor?: unknown) => makerOf(vendor, d.observed.manufacturer, d.recorded_manufacturer);
+export const deviceMaker = (d: Known, said: unknown[] = []) => makerOf(...said, d.observed.manufacturer, d.recorded_manufacturer);
 
 // behindHosts tells whether a device's BMC is reached through jump hosts. A browser goes through none,
 // and IPMI, which is UDP, does not either.

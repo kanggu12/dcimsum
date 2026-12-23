@@ -44,6 +44,9 @@ backups it keeps the last 7; a backup made by hand stays in `backups/` until som
 ## The database
 
 By default the data is in `dcimsum.db`, an SQLite file in the data folder: there is nothing to install beside dcimsum.
+What someone saves is on the disk before the page says so, and a server that loses its power still has it; only readings
+of the last half a minute can be missing.
+
 It can be on a database server instead, for one that you run and back up already, or for
 [several servers](#several-servers):
 

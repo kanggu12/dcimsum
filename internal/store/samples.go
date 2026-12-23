@@ -123,18 +123,16 @@ func (s *Store) AddSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sour
 
 // FillSamples keeps the readings of a time before now, as the example does for the weeks it makes
 // up: those from since on one by one as well, and all of them in their hours. Nothing else may have
-// kept readings of the device at those times.
-func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, since model.Millis, readings iter.Seq2[model.Millis, []metrics.Reading]) error {
+// kept readings of the device at those times. ids are the series looked up before in the same write, for
+// one device after another: each is looked up once.
+//
+// The rows go many at a time. A row and its answer cross the network to a database on a server, and the
+// quarter of a million of the example took minutes there, with everybody else's writes behind them.
+func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, source string, since model.Millis, ids map[metrics.Series]uint64, readings iter.Seq2[model.Millis, []metrics.Reading]) error {
 	if err := s.forgetPlaces(ctx, tx); err != nil {
 		return err
 	}
-	one, err := tx.PrepareContext(ctx, "INSERT INTO samples (device_id, source, at, data) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-	if err != nil {
-		return err
-	}
-	defer one.Close()
-	// The device's own series, so that each is looked up once.
-	ids := map[metrics.Series]uint64{}
+	one := batch{tx: tx, into: "INSERT INTO samples (device_id, source, at, data)", after: " ON CONFLICT DO NOTHING"}
 	hours := map[int64]metrics.Spans{}
 	for at, list := range readings {
 		vals := make(metrics.Values, len(list))
@@ -161,22 +159,21 @@ func (s *Store) FillSamples(ctx context.Context, tx *sql.Tx, deviceID int64, sou
 			hours[hour][id] = hours[hour][id].Add(v)
 		}
 		if at >= since {
-			if _, err := one.ExecContext(ctx, deviceID, source, at, metrics.Pack(vals)); err != nil {
+			if err := one.add(ctx, deviceID, source, at, metrics.Pack(vals)); err != nil {
 				return err
 			}
 		}
 	}
-	hourly, err := tx.PrepareContext(ctx, "INSERT INTO sample_hours (device_id, source, hour, data) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING")
-	if err != nil {
+	if err := one.write(ctx); err != nil {
 		return err
 	}
-	defer hourly.Close()
+	hourly := batch{tx: tx, into: "INSERT INTO sample_hours (device_id, source, hour, data)", after: " ON CONFLICT DO NOTHING"}
 	for hour, spans := range hours {
-		if _, err := hourly.ExecContext(ctx, deviceID, source, hour, metrics.PackSpans(spans)); err != nil {
+		if err := hourly.add(ctx, deviceID, source, hour, metrics.PackSpans(spans)); err != nil {
 			return err
 		}
 	}
-	return nil
+	return hourly.write(ctx)
 }
 
 // keepSeries remembers the series the store has, at start and after a write that may have added

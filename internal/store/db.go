@@ -109,8 +109,10 @@ func dsn(path string, readOnly, fresh bool) string {
 	}
 	// WAL lets reads go on while a write is in progress.
 	q.Add("_pragma", "journal_mode(WAL)")
-	// NORMAL in WAL mode loses at most the last commits on a power cut, never the file.
-	q.Add("_pragma", "synchronous(NORMAL)")
+	// FULL has a commit on the disk before anybody is told that it was saved. NORMAL in WAL mode would leave the last
+	// half a minute to the operating system: when the server's own power was cut, what people had saved in it was
+	// gone. A write that may be lost says so (MayBeLost).
+	q.Add("_pragma", "synchronous(FULL)")
 	// The WAL file grows to hold the largest write since it last started over, and without a
 	// limit it kept that size: 80 MB after the daily clean-up of a large site, 100 MB after an
 	// import. With one it goes back to this size each time it starts over, after a checkpoint.
@@ -232,6 +234,44 @@ func (s *Store) Shown() string { return s.shown }
 // ServerVersion is the version of the database's server, and empty for a file.
 func (s *Store) ServerVersion() string { return s.version }
 
+type mayBeLost struct{}
+
+// MayBeLost marks the writes of what is read again anyway: how a device is, every few minutes, of thousands of them.
+// They do not wait for the disk, and a power cut can take back those of the last half a minute. That is of a file
+// only; a database on a server is asked for what it is set to.
+func MayBeLost(ctx context.Context) context.Context { return context.WithValue(ctx, mayBeLost{}, true) }
+
+// beginFile starts a write in the file, and gives what is to be done when it has ended.
+func (s *Store) beginFile(ctx context.Context) (*sql.Tx, func(), error) {
+	if ctx.Value(mayBeLost{}) == nil {
+		tx, err := s.w.BeginTx(ctx, nil)
+		return tx, func() {}, err
+	}
+	// The setting is the connection's, and takes no change within a transaction. There is one connection that
+	// writes, and it is as it was before anyone else has it.
+	c, err := s.w.Conn(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	end := func() {
+		if _, err := c.ExecContext(context.WithoutCancel(ctx), "PRAGMA synchronous = FULL"); err != nil {
+			// Not to be used again as it is: the next write opens another.
+			_ = c.Raw(func(any) error { return driver.ErrBadConn })
+		}
+		c.Close()
+	}
+	if _, err := c.ExecContext(ctx, "PRAGMA synchronous = NORMAL"); err != nil {
+		end()
+		return nil, nil, err
+	}
+	tx, err := c.BeginTx(ctx, nil)
+	if err != nil {
+		end()
+		return nil, nil, err
+	}
+	return tx, end, nil
+}
+
 // Write runs fn in one transaction. It commits when fn returns nil and rolls back otherwise.
 //
 // Writes go one after the other, whichever program of dcimsum makes them, and each reads what the
@@ -239,10 +279,25 @@ func (s *Store) ServerVersion() string { return s.version }
 // IMMEDIATE sees to that. On a server the first thing is to change one row that is there for this
 // alone, at the isolation at which what is read afterwards is what is there by then (see turn).
 func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	if err := s.write(ctx, fn); err != nil {
+		return err
+	}
+	if s.newSeries.Swap(false) {
+		// Not a failure of the write: they are looked up one by one until this works.
+		_ = s.keepSeries(ctx)
+	}
+	return nil
+}
+
+func (s *Store) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	var tx *sql.Tx
 	var err error
 	if s.d == nil {
-		tx, err = s.w.BeginTx(ctx, nil)
+		var end func()
+		if tx, end, err = s.beginFile(ctx); err == nil {
+			// After the Rollback below, which is deferred later.
+			defer end()
+		}
 	} else {
 		tx, err = s.turn(ctx)
 	}
@@ -257,14 +312,7 @@ func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if err := fn(tx); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	if s.newSeries.Swap(false) {
-		// Not a failure of the write: they are looked up one by one until this works.
-		_ = s.keepSeries(ctx)
-	}
-	return nil
+	return tx.Commit()
 }
 
 // Try runs a part of a write that may be refused without the whole write being so, as a row of many

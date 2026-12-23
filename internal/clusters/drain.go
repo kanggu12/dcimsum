@@ -112,9 +112,10 @@ func slurmUpdate(ctx context.Context, src *Source, args ...string) error {
 	}
 	said := short(string(says), maxText)
 	switch {
-	// Slurm 24 says the first to an account that is neither root, SlurmUser nor an operator.
+	// Slurm 24 says the first to an account that is neither root, SlurmUser nor an administrator: an operator
+	// may change jobs and reservations, and no node.
 	case strings.Contains(said, "Invalid user id"), strings.Contains(said, "denied"):
-		return collect.Errorf(collect.Permission, "scontrol: %s; the account needs to be root, the SlurmUser or an operator of the cluster", said)
+		return collect.Errorf(collect.Permission, "scontrol: %s; the account needs to be root, the SlurmUser or a user with the admin level Administrator", said)
 	case strings.Contains(said, "Invalid node name"):
 		return collect.Errorf(collect.NotConfigured, "scontrol: %s", said)
 	case strings.Contains(said, "Unable to contact slurm controller"):

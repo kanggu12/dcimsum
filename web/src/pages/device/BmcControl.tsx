@@ -9,7 +9,7 @@ import { api, call, collectsNothing, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
 import { NoBmcPage } from "../../components/BmcPage";
 import { ScreenOpen, useScreen } from "../../components/console/ScreenOpen";
-import { behindHosts, deviceMaker, makerOf, webPage } from "../../lib/bmc";
+import { behindHosts, deviceMaker, makerOf, ofBMC, webPage } from "../../lib/bmc";
 import { Combo, Field, Toggle } from "../../components/Fields";
 import { Confirm, useToast } from "../../components/Layer";
 import { PowerConfirm, useGive, useOpenOrder } from "../../components/Power";
@@ -27,7 +27,7 @@ const LAST = 5;
 
 // consolePage is the BMC's own page of its graphical console: OpenBMC's web interface has one of
 // its own, other BMCs open theirs from their first page.
-export const consolePage = (d: S["Device"], vendor: unknown) => webPage(d) + (makerOf(vendor) === "openbmc" ? "/#/operations/kvm" : "");
+export const consolePage = (d: S["Device"], said: unknown[]) => webPage(d) + (makerOf(...said) === "openbmc" ? "/#/operations/kvm" : "");
 
 export function BmcControl() {
   const { device: d, me, operator } = useDevice();
@@ -178,7 +178,7 @@ function Control({ live }: { live: boolean }) {
         {(graphical || mayScreen) && (
           <Row label={t("bmcctl.screen")}>
             {graphical && !behindHosts(d) && (
-              <a href={consolePage(d, fact("bmc.vendor"))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
+              <a href={consolePage(d, ofBMC(fact))} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]">
                 {t("bmcctl.screen.bmc")} <ExternalLink size={14} className="shrink-0 text-ink-3" />
               </a>
             )}
@@ -195,7 +195,7 @@ function Control({ live }: { live: boolean }) {
           </Row>
         )}
       </dl>
-      {screen.asking && <ScreenOpen device={d} vendor={deviceMaker(d, fact("bmc.vendor"))} error={screen.error} onClose={screen.close} />}
+      {screen.asking && <ScreenOpen device={d} vendor={deviceMaker(d, ofBMC(fact))} error={screen.error} onClose={screen.close} />}
       {booting && s && <BootDialog state={s} onClose={() => setBooting(false)} />}
       {restarting && <PowerConfirm devices={[d]} action="bmc_restart" onClose={() => setRestarting(false)} />}
     </Section>

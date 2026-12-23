@@ -1,11 +1,14 @@
 import { expect, test } from "vitest";
-import { behindHosts, deviceMaker, makerOf, vncPort, webPage } from "./bmc";
+import { behindHosts, deviceMaker, makerOf, ofBMC, vncPort, webPage } from "./bmc";
 
 test("a BMC's maker is told from what it says, and from the record when it says nothing", () => {
   expect([makerOf("Dell Inc."), makerOf("HPE"), makerOf("Hewlett Packard Enterprise"), makerOf("LENOVO"), makerOf("OpenBMC")]).toEqual(["dell", "hpe", "hpe", "lenovo", "openbmc"]);
   expect([makerOf(undefined, "", "Dell"), makerOf("OpenBMC", "Lenovo"), makerOf("Supermicro"), makerOf("Sharp"), makerOf()]).toEqual(["dell", "openbmc", undefined, undefined, undefined]);
   const d = { observed: { manufacturer: "" }, recorded_manufacturer: "Lenovo" } as Parameters<typeof deviceMaker>[0];
-  expect([deviceMaker(d), deviceMaker(d, "OpenBMC")]).toEqual(["lenovo", "openbmc"]);
+  expect([deviceMaker(d), deviceMaker(d, ["OpenBMC"])]).toEqual(["lenovo", "openbmc"]);
+  // OpenBMC as its own firmware says it, on a machine whose maker it names or not.
+  const said = (facts: Record<string, string>) => deviceMaker(d, ofBMC((k) => facts[k]));
+  expect([said({ "bmc.model": "OpenBmc" }), said({ "bmc.model": "OpenBmc", "bmc.vendor": "Lenovo" }), said({ "bmc.model": "16G Monolithic", "bmc.vendor": "Dell" })]).toEqual(["openbmc", "openbmc", "dell"]);
 });
 
 test("VNC is where the maker has it", () => {

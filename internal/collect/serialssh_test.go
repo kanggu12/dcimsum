@@ -143,14 +143,19 @@ func TestSerialOverSSH(t *testing.T) {
 		cli              func() *cli
 		port             int
 		start            string
+		// model is what the BMC says that it is.
+		model string
 	}{
-		{"Dell", "", func() *cli { return newCLI("racadm>>", "console com2", "\x1bt") }, 22, "console com2"},
-		{"HPE", "Dell Inc.", func() *cli { return newCLI("hpiLO-> ", "start /system1/oemHPE_vsp1", "\x1b(") }, 22, "vsp1"},
+		{"Dell", "", func() *cli { return newCLI("racadm>>", "console com2", "\x1bt") }, 22, "console com2", "16G Monolithic"},
+		{"HPE", "Dell Inc.", func() *cli { return newCLI("hpiLO-> ", "start /system1/oemHPE_vsp1", "\x1b(") }, 22, "vsp1", "iLO 5"},
 		// Nothing was read from it yet: the record says who made it.
-		{"", "Lenovo", func() *cli { return newCLI("system> ", "console 1", "\x1b(") }, 22, "console 1"},
-		{"OpenBMC", "Lenovo", func() *cli { return newCLI("n1 login: ", "", "") }, 2200, ""},
+		{"", "Lenovo", func() *cli { return newCLI("system> ", "console 1", "\x1b(") }, 22, "console 1", ""},
+		{"OpenBMC", "Lenovo", func() *cli { return newCLI("n1 login: ", "", "") }, 2200, "", ""},
+		// OpenBMC's own firmware names no maker, and that of a machine's maker names the maker.
+		{"", "", func() *cli { return newCLI("n1 login: ", "", "") }, 2200, "", "OpenBmc"},
+		{"Lenovo", "", func() *cli { return newCLI("n1 login: ", "", "") }, 2200, "", "OpenBmc"},
 	} {
-		t.Run(c.vendor+c.recorded, func(t *testing.T) {
+		t.Run(c.vendor+c.recorded+c.model, func(t *testing.T) {
 			e, sh, se := newConsoleEnv(t)
 			side := &clis{shells: sh, next: c.cli}
 			e.m.ssh = side
@@ -159,9 +164,12 @@ func TestSerialOverSSH(t *testing.T) {
 				d.BMCAddress, d.BMCProtocol, d.BMCAccessPathID, d.RecordedManufacturer = ptr("192.0.2.20"), "auto", &path, c.recorded
 			})
 			e.give(dev, "bmc", e.cred("bmc", "bmc", "ops", "none", vault.Secret{Secret: "b4"}))
-			if c.vendor != "" {
+			for key, v := range map[string]string{"bmc.vendor": c.vendor, "bmc.model": c.model} {
+				if v == "" {
+					continue
+				}
 				e.sql("INSERT INTO runs (device_id, source, started_at, finished_at, outcome, duration_ms) VALUES (?, 'redfish', 1, 2, 'ok', 1)", dev)
-				e.sql("INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) SELECT device_id, 'bmc.vendor', ?, 'redfish', id, 1, 1 FROM runs", `"`+c.vendor+`"`)
+				e.sql("INSERT INTO facts (device_id, key, value, source, run_id, observed_at, changed_at) SELECT device_id, ?, ?, 'redfish', max(id), 1, 1 FROM runs GROUP BY device_id", key, `"`+v+`"`)
 			}
 			term, account, err := e.m.Console(e.ctx, ConsoleAsk{Device: dev, Kind: ConsoleSerial, Size: Size{Cols: 80, Rows: 25}})
 			if err != nil {

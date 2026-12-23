@@ -89,6 +89,14 @@ func TestCheck(t *testing.T) {
 			i.TurnedOff, i.BMC = true, &Run{"failed", "timeout"}
 		}), "warning bmc (timeout)"},
 		{"turned off from here, and refused", with(in(), func(i *Input) { i.TurnedOff, i.SSH = true, &Run{"failed", "auth"} }), "warning ssh (auth)"},
+		{"starting, and a fault before", with(in("bmc.power_state", `"off"`), func(i *Input) {
+			i.Starting, i.SSH = true, &Run{"failed", "timeout"}
+			i.Open = map[string]string{Issue{Code: PoweredOff}.Key(): Critical, Issue{Code: NoSSH}.Key(): Critical}
+		}), "critical ssh (timeout); critical power_off"},
+		{"started after a fault", with(in("bmc.power_state", `"on"`), func(i *Input) {
+			i.Starting, i.SSH = true, &Run{"failed", "timeout"}
+			i.Open = map[string]string{Issue{Code: PoweredOff}.Key(): Critical, Issue{Code: NoSSH}.Key(): Critical}
+		}), ""},
 		{"starting", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Starting, i.SSH = true, &Run{"failed", "timeout"} }), ""},
 		{"its BMC is restarting", with(in(), func(i *Input) { i.BMCRestarting, i.BMC = true, &Run{"failed", "unreachable"} }), ""},
 		{"off and recorded as offline", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Status = "offline" }), ""},
@@ -145,6 +153,7 @@ func TestCheck(t *testing.T) {
 		{"a cabled port that is down", with(in("net.interfaces", `[{"name":"eno1","state":"UP"},{"name":"eno2","state":"DOWN"},{"name":"eno3","state":"DOWN"}]`), func(i *Input) { i.Wired = []string{"eno2"} }), "warning link eno2"},
 		{"InfiniBand with no subnet manager", in("ib.ports", `[{"port":"mlx5_0/1","state":"Initialize","physical_state":"LinkUp","link_layer":"InfiniBand"},{"port":"mlx5_1/1","state":"Down","physical_state":"Polling","link_layer":"InfiniBand"}]`), "warning ib_port mlx5_0/1 (Initialize)"},
 		{"services", in("services.failed", `[{"name":"nfs-server.service","description":"NFS server"}]`), "warning service nfs-server.service (NFS server)"},
+		{"a service without a description", in("services.failed", `[{"name":"backup.service","description":"backup.service"}]`), "warning service backup.service"},
 		{"a certificate about to run out", with(in("tls.certificates", `[{"endpoint":"*:443","issued":"2026-01-01T00:00:00Z","expires":"2027-01-01T00:00:00Z"},{"endpoint":"*:8443","issued":"2026-01-01T00:00:00Z","expires":"2027-06-01T00:00:00Z"}]`), at("2026-12-27T12:00:00Z")), "warning certificate *:443 5 (soon)"},
 		{"a certificate that has run out", with(in("tls.certificates", `[{"endpoint":"*:443","issued":"2026-01-01T00:00:00Z","expires":"2027-01-01T00:00:00Z"}]`), at("2027-01-01T00:00:00Z")), "warning certificate *:443 (expired)"},
 		{"a certificate made for a week", with(in("tls.certificates", `[{"endpoint":"*:443","issued":"2026-12-01T00:00:00Z","expires":"2026-12-07T00:00:00Z"}]`), at("2026-12-04T00:00:00Z")), ""},
