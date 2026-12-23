@@ -37,7 +37,7 @@ const ALLOW = [
   // The dock of the consoles stands over the foot of the window, and the page scrolls on above it: what
   // is cut by its edge is read by scrolling, as at the foot of any window.
   { check: "layer", shot: /^console-/, what: /section\.dock/ },
-  { check: "covered", shot: /^console-/, what: /section\.dock|dock-tab/ },
+  { check: "covered", shot: /^console-/, what: /section\.dock|dock-tab|\[role=tab\] > span\.truncate/ },
   // On a phone the button to change a cable stands under the port that is seen, a line lower than the
   // sign beside it, which stands on the line of the port on record. Neither has an edge.
   { check: "level", shot: /-360-/, what: /btn-quiet\.btn-icon.*(Edit cable|케이블 편집)/ },
@@ -45,6 +45,13 @@ const ALLOW = [
   { check: "scroll-x", shot: /^console-/, what: /dock-tabs/ },
   // The tab that is on is open to its console: the line between the two is not drawn under it.
   { check: "near", shot: /^console-two/, what: /dock-tab.*foot.*section\.dock/ },
+  // The day of what a serial port printed stays at the top of its lines while they go by under it, and the
+  // lines are cut there as at the edge of any window.
+  { check: "pad", shot: /^console-kept/, what: /\[role=log\].*\(top set by span\.sticky/ },
+  { check: "near", shot: /^console-kept/, what: /span\.sticky.*span\.sticky/ },
+  { check: "spill", shot: /^console-kept/, what: /span\.sticky/ },
+  // The sign of a critical device is a diamond, whose points reach a pixel past the circles in line with it.
+  { check: "pad", shot: /^overview/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
   // The terminal draws its scrollbar at its side, as every window does.
   { check: "near", shot: /^console-/, what: /scrollbar.*slider/ },
 ];
