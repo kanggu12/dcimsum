@@ -39,6 +39,9 @@ power cut of the server, and commands on the pages can be copied.
 - The outside connections of a rack gave the hardware address of a far port where the host had sent its name as well.
 - A sensor that could not be read had limits of 0, a board without a UUID had one that said "Not Settable", and a failed
   service without a description was named twice.
+- What is dragged on the floor plan and let go quickly was stored short of where it had been put, on a busy machine: the
+  last steps of the pointer were not counted. So it was with units swept in a rack and with a stretch of time in a graph.
+- Deleting a photo could close it as one that somebody else had deleted, in place of going on to the next.
 - In Firefox and Safari a file that is too large to upload was said to be a server that does not respond. Its size is looked
   at before it is sent now, in every browser.
 - In Firefox a person who closed or reloaded a floor plan stayed on it for the others for up to 90 seconds.
