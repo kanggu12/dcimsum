@@ -118,7 +118,12 @@ export default async function (t) {
             data.items.add(new File([blob], name, { type: "image/jpeg" }));
           }
           if (kind === "text") data.items.add(new File(["words"], "notes.txt", { type: "text/plain" }));
-          if (kind === "paste") return void document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+          if (kind === "paste") {
+            const e = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+            // Firefox leaves the files out of an event that is made up.
+            if (!e.clipboardData?.files.length) Object.defineProperty(e, "clipboardData", { value: data });
+            return void document.body.dispatchEvent(e);
+          }
           document.body.dispatchEvent(new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true }));
           await new Promise((r) => setTimeout(r, 60));
           window.said = document.body.innerText.includes("Drop to add photos to one");

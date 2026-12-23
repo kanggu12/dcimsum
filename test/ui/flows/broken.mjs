@@ -1,6 +1,6 @@
 // When something is missing: a page's script that cannot be fetched, a server that answers with
 // an error, and a browser that keeps nothing for the site. The page says so and the rest goes on.
-import { device, sleep, waitFor } from "./lib.mjs";
+import { cutOff, device, sleep, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const { api } = t;
@@ -68,7 +68,7 @@ export default async function (t) {
     await ctx.request.post(t.base + "/api/v1/auth/login", { data: { username: "admin", password: t.password } });
     const page = await ctx.newPage();
     const errors = [];
-    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("pageerror", (e) => cutOff(e) || errors.push(e.message));
     for (const path of ["/", "/devices", "/plan", "/jobs"]) {
       await page.goto(t.base + path);
       await page.locator("main h1").first().waitFor();

@@ -3,7 +3,7 @@
 // the path: what is not goes to the other program, which is here to notice.
 import { readFileSync } from "node:fs";
 import http from "node:http";
-import { device, place, sleep, waitFor } from "./lib.mjs";
+import { cutOff, device, place, sleep, waitFor } from "./lib.mjs";
 
 // proxy leads what is under /dcim to the server, as nginx does with and without a path in
 // proxy_pass, and answers everything else itself. strays are the paths that came to it.
@@ -43,7 +43,7 @@ export default async function (t) {
       const ctx = await t.browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
       const page = await ctx.newPage();
       const wrong = [];
-      page.on("pageerror", (e) => wrong.push(e.message));
+      page.on("pageerror", (e) => cutOff(e) || wrong.push(e.message));
       page.on("response", (r) => r.status() >= 400 && r.status() !== 401 && wrong.push(`${r.status()} ${r.url()}`));
       const at = `http://127.0.0.1:${port}/dcim`;
 

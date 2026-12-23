@@ -66,7 +66,8 @@ export default async function (t) {
     const one = await api.post("/racks", { room_id: room.id, name: "A01", x_mm: 600, y_mm: 1200, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
     await api.post("/room-objects", { room_id: room.id, kind: "door", label: "Door", x_mm: 4200, y_mm: 23350, w_mm: 900, d_mm: 900, rotation: 0 });
     const { page } = await t.open("admin", `/plan/${room.id}`);
-    const drawn = page.locator(`svg [data-key="rack:${one.id}"]`).first();
+    // The rack's own face: Firefox counts what is hidden in the group round it as well.
+    const drawn = page.locator(`svg [data-key="rack:${one.id}"] rect`).first();
     const paper = () => page.locator("[data-paper]").boundingBox();
     await drawn.waitFor();
     await sleep(500);

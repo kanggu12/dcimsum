@@ -8,7 +8,7 @@
 #   scripts/shots.sh OUT_DIR [filter]     filter is a substring of the shot names to keep
 #
 # AREAS=plan,rack takes only the pages of those files in test/ui/pages; WIDTHS=360,1280 only
-# those widths; THEMES=dark only that theme. SELFTEST=only runs the test of the checks and stops.
+# those widths; THEMES=dark only that theme; BROWSER=firefox or webkit that browser, not Chromium. SELFTEST=only runs the test of the checks and stops.
 #
 # Each picture is also measured (test/ui/measure.mjs, after a test of the checks on
 # test/ui/defects.html), and the findings come back in measure.json. The run fails on a finding
@@ -43,7 +43,7 @@ cp -R test/ui/pages "$work/pages"
 
 tar -c -C "$work" dcimsum shots.mjs measure.mjs defects.html netbox.mjs opendcim.mjs vault.mjs opendcim-answers.json opendcim-refusals.json pages | docker run --rm -i \
   --security-opt no-new-privileges --memory 4g --pids-limit 4096 --ipc=host \
-  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" -e AREAS="${AREAS-}" -e WIDTHS="${WIDTHS-}" -e THEMES="${THEMES-}" -e SELFTEST="${SELFTEST-}" \
+  -v dcimsum-npm-cache:/root/.npm -e DCIMSUM_THROWAWAY=1 -e FILTER="${2-}" -e AREAS="${AREAS-}" -e WIDTHS="${WIDTHS-}" -e THEMES="${THEMES-}" -e SELFTEST="${SELFTEST-}" -e BROWSER="${BROWSER-}" \
   mcr.microsoft.com/playwright:v1.60.0-noble sh -c '
     set -e
     mkdir /w && cd /w && tar -x

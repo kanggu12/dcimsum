@@ -12,6 +12,8 @@ export default async function (t) {
   const pick = async (page, label, name) => {
     await sheet(page).getByLabel(label).click();
     await page.keyboard.type(name);
+    // The list has come to rest: a row that moves up under the press is not taken.
+    await waitFor(async () => (await page.getByRole("option").count()) === 1);
     await page.getByRole("option", { name: new RegExp(name) }).first().click();
   };
 

@@ -11,10 +11,10 @@
 // Run by scripts/flows.sh; FLOWS=forms,layers runs only the files whose names contain those, and
 // PART=1/2 every second one of what is left, from the first. SLOW=1 has every answer of the API come late and
 // in another order than it was asked for, as on a bad line: what a page takes once and too early is found so.
-// Another number is another order.
+// Another number is another order. BROWSER=firefox or webkit (what Safari is made of) takes that one, not Chromium.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { chromium } from "playwright";
-import { Server, setup, password } from "./lib.mjs";
+import * as playwright from "playwright";
+import { Server, cutOff, setup, password } from "./lib.mjs";
 
 const out = "/w/out";
 mkdirSync(out, { recursive: true });
@@ -35,7 +35,8 @@ const late = (url) => {
   return (h >>> 0) % 700;
 };
 
-const browser = await chromium.launch();
+const kind = process.env.BROWSER || "chromium";
+const browser = await playwright[kind].launch();
 const results = [];
 const started = Date.now();
 
@@ -50,11 +51,15 @@ for (const [i, file] of files.entries()) {
     base: server.base,
     server,
     browser,
+    kind,
     password,
     api: null,
     // open signs a browser context in and opens path; the page's own errors are kept on it.
     async open(username, path = "/", opts = {}) {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "UTC", ...opts.ctx });
+      const asked = { viewport: { width: 1280, height: 800 }, locale: "en-US", colorScheme: "light", timezoneId: "UTC", ...opts.ctx };
+      // Firefox has no phone to pretend to be: there it is a small window with a touch screen.
+      if (kind === "firefox") delete asked.isMobile;
+      const ctx = await browser.newContext(asked);
       if (username) {
         const r = await ctx.request.post(server.base + "/api/v1/auth/login", { data: { username, password: opts.password ?? password } });
         if (!r.ok()) throw new Error(`browser login ${username}: ${r.status()}`);
@@ -69,7 +74,7 @@ for (const [i, file] of files.entries()) {
       }
       const page = await ctx.newPage();
       page.errors = [];
-      page.on("pageerror", (e) => page.errors.push(e.message));
+      page.on("pageerror", (e) => cutOff(e) || page.errors.push(e.message));
       pages.push(page);
       await page.goto(server.base + path);
       return { ctx, page };
@@ -83,6 +88,8 @@ for (const [i, file] of files.entries()) {
       try {
         await fn();
       } catch (e) {
+        // Fingers and paper are Playwright's in Chromium only.
+        if (kind !== "chromium" && /only (available|supported) (in|for) (Headless )?Chromium/.test(e.message)) return console.log(`SKIP ${area}: ${name}, which only Chromium can be told to do`);
         // With where it was, when it is a fault of the flow itself and not of the page.
         const at = /flows\/([a-z0-9]+\.mjs:\d+)/.exec(e.stack ?? "")?.[1];
         await t.check(name, false, `threw${at ? ` at ${at}` : ""}: ${String(e.message || e).split("\n")[0]}`);

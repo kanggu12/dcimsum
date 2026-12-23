@@ -382,7 +382,8 @@ export default async function (t) {
     await check("with one that has ended");
     // The letters are made to fit anew a moment after the lines over them have changed.
     let tall = "";
-    await waitFor(async () => { const was = tall; await sleep(400); tall = (await level())[0]; return tall === was; }, 6000);
+    let still = 0;
+    await waitFor(async () => { const was = tall; await sleep(400); tall = (await level())[0]; still = tall === was ? still + 1 : 0; return still === 3; }, 10000);
     await page.locator(".dock-pane:not(.hidden) .xterm").first().click();
     await sleep(300);
     await t.check("level: nothing moves when the other one is picked", (await level())[0] === tall, `${tall} | ${(await level())[0]}`);

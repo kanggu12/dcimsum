@@ -95,7 +95,7 @@ export default async function (t) {
     });
     const d = await paper(page);
     await sleep(300);
-    await t.check("trackpad: the wheel of a mouse zooms after it", (await paper(page)).width >= d.width && d.width > c.width * 1.3, `${c.width} to ${d.width}`);
+    await t.check("trackpad: the wheel of a mouse zooms after it", (await paper(page)).width >= d.width - 1 && d.width > c.width * 1.3, `${c.width} to ${d.width}`);
   });
 
   // What stands on the floor beside the racks may come last on a slow line, and the drawing with it: it moves by

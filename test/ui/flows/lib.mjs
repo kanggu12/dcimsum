@@ -6,6 +6,9 @@ import { spawn } from "node:child_process";
 import { mkdirSync, openSync, readFileSync } from "node:fs";
 
 export const password = "correct horse battery";
+// cutOff is what WebKit makes an error of the page and no other browser does: a request that the page was
+// left in the middle of.
+export const cutOff = (e) => / due to access control checks\.$/.test(e.message);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Server is one dcimsum with a data folder of its own, so that one file's data and sessions

@@ -3,7 +3,7 @@
 // at several widths, in both themes and both languages. The names and addresses are invented
 // (192.0.2.0/24 and 198.51.100.0/24 are the documentation ranges).
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { chromium } from "playwright";
+import * as playwright from "playwright";
 import { measure } from "./measure.mjs";
 
 const base = "http://127.0.0.1:8740";
@@ -49,7 +49,7 @@ const ALLOW = [
   { check: "near", shot: /^console-/, what: /scrollbar.*slider/ },
 ];
 
-const browser = await chromium.launch();
+const browser = await playwright[process.env.BROWSER || "chromium"].launch();
 let shots = 0;
 const measured = [];
 async function shot(page, name, full = false) {
