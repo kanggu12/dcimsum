@@ -191,6 +191,25 @@ func powerOrders(ctx context.Context, q querier, deviceID int64) (off, starting,
 	return off, starting, bmc, err
 }
 
+// Starting are the devices that are starting because of an order from here, as powerOrders has it.
+func (s *Store) Starting(ctx context.Context) (map[int64]bool, error) {
+	rows, err := s.Read().QueryContext(ctx, `SELECT DISTINCT device_id FROM power_actions WHERE action IN ('on', 'restart', 'force_restart')
+		AND (finished_at IS NULL AND sent_at IS NOT NULL OR state IN ('confirmed', 'sent') AND finished_at > ?)`, model.Now()-startGrace)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, closeRows(rows)
+}
+
 // PowerActionFilter selects orders.
 type PowerActionFilter struct {
 	DeviceID int64

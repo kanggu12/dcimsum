@@ -292,6 +292,19 @@ func (m *Manager) schedule(ctx context.Context) {
 	if err != nil && ctx.Err() == nil {
 		m.log.Error("reading when the BMCs' health changed", "error", err)
 	}
+	// Those that start because of an order from here, and that did not answer yet, are asked at each look: one
+	// that was up after twenty seconds was said not to answer until its turn five minutes later.
+	starting, err := m.store.Starting(ctx)
+	if err != nil && ctx.Err() == nil {
+		m.log.Error("reading which devices are starting", "error", err)
+	}
+	soon := func(d *model.Device, last string, minutes int) time.Duration {
+		every := time.Duration(minutes) * time.Minute
+		if starting[d.ID] && last == OutcomeFailed {
+			return min(every, m.tick)
+		}
+		return every
+	}
 	now := m.now()
 	news := m.newSecrets()
 	for i := range devs {
@@ -311,7 +324,7 @@ func (m *Manager) schedule(ctx context.Context) {
 			if m.fullDue(k, o.LastSSHFull, o.LastSSHFullAt, full, m.interval(d, SettingSSHInterval, DefaultSSHInterval), now) {
 				m.launch(ctx, d.ID, SourceSSH, Full, now)
 			} else if every := m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval); every > 0 && !needsPerson(last) && last != AuthFailed &&
-				m.due(k, o.LastSSHAt, time.Duration(every)*time.Minute, now) {
+				m.due(k, o.LastSSHAt, soon(d, o.LastSSH, every), now) {
 				m.launch(ctx, d.ID, SourceSSH, Status, now)
 			}
 		}
@@ -339,7 +352,7 @@ func (m *Manager) schedule(ctx context.Context) {
 			if m.fullDue(k, o.LastSNMPFull, o.LastSNMPFullAt, full, m.interval(d, SettingSNMPFullInterval, DefaultSNMPFullInterval), now) {
 				m.launch(ctx, d.ID, SourceSNMP, Full, now)
 			} else if every := m.setting(SettingSNMPStatusInterval, DefaultSNMPStatusInterval); every > 0 && !needsPerson(last) && last != AuthFailed &&
-				m.due(k, o.LastSNMPAt, time.Duration(every)*time.Minute, now) {
+				m.due(k, o.LastSNMPAt, soon(d, o.LastSNMP, every), now) {
 				m.launch(ctx, d.ID, SourceSNMP, Status, now)
 			}
 		}

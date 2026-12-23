@@ -17,6 +17,9 @@ power cut of the server, and commands on the pages can be copied.
   that is put back and for the API. Names of files, options and settings are set as code within the text.
 - An order that fails because a node could not be taken out of work has a reason of its own, `not_drained`, in the API as
   well.
+- A machine that was turned on or restarted from here is asked once a minute until it answers. One that was up after
+  twenty seconds was said not to answer until its turn, up to five minutes later.
+- How far off a machine's clock is, where chrony keeps it, is read every five minutes and not only every six hours.
 - The example goes into a database across the network with a tenth of the statements. Over a line of a few milliseconds
   it held all other saves for minutes.
 

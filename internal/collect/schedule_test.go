@@ -1,9 +1,12 @@
 package collect
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // A device read every five minutes is read every five, however long a read takes and though the
@@ -73,5 +76,46 @@ func TestFullReadWhenHealthChanges(t *testing.T) {
 	pass(3)
 	if n := full(); n != 2 {
 		t.Fatalf("%d full reads hours later", n)
+	}
+}
+
+// A machine that was started from here is asked at each look until it answers, and then as often as any other.
+func TestAStartingMachineIsAskedSooner(t *testing.T) {
+	e := newEnv(t)
+	e.m.tick = time.Minute
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	dev := e.sshDevice(nil)
+	up := false
+	e.ssh.fn = func(context.Context, SSHTarget) (*Result, error) {
+		if !up {
+			return nil, Errorf(Unreachable, "the connection failed")
+		}
+		return okResult("n"), nil
+	}
+	reads := func(minutes int) int {
+		before := len(e.ssh.calls())
+		for range minutes {
+			now = now.Add(time.Minute)
+			e.m.schedule(e.ctx)
+			e.m.wg.Wait()
+		}
+		return len(e.ssh.calls()) - before
+	}
+	reads(1)
+	if n := reads(10); n != 2 {
+		t.Fatalf("%d reads in ten minutes of a machine that does not answer, want 2", n)
+	}
+	e.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO power_actions (device_id, action, state, created_at, sent_at, finished_at) VALUES (?, 'on', 'confirmed', ?, ?, ?)", dev, model.Now(), model.Now(), model.Now())
+		return err
+	})
+	if n := reads(4); n != 4 {
+		t.Fatalf("%d reads in the four minutes after it was turned on, want one a minute", n)
+	}
+	up = true
+	reads(1)
+	if n := reads(10); n != 2 {
+		t.Fatalf("%d reads in the ten minutes after it answered, want 2", n)
 	}
 }
