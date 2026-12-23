@@ -140,6 +140,7 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	// A copy of a database opened to look at finds no faults, as it collects nothing.
 	if !c.NoCollect {
 		go checkPower(ctx, st, ev, log)
+		go checkFilling(ctx, st, ev, log)
 		go watchSite(ctx, c, st, keeper, ev, log)
 	}
 	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.

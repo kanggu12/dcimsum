@@ -277,14 +277,14 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 	}
 	in.Nodes = nodes[deviceID]
 	open := map[string]openIssue{}
-	// The faults of the chain of power are found from all of it at once (RecheckPower), and stay as
-	// they are here.
+	// The faults of the chain of power are found from all of it at once (RecheckPower), and a disk that will
+	// be full from a week of readings (RecheckFilling): they stay as they are here.
 	args = []any{deviceID}
-	for _, c := range health.ChainCodes {
+	for _, c := range health.ApartCodes {
 		args = append(args, c)
 	}
 	var gpusGone model.Millis
-	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ChainCodes))+")", args...)
+	rows, err = tx.QueryContext(ctx, "SELECT id, code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues WHERE device_id = ? AND closed_at IS NULL AND code NOT IN ("+marks(len(health.ApartCodes))+")", args...)
 	if err != nil {
 		return err
 	}

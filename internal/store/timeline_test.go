@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -187,7 +188,8 @@ func TestTimeline(t *testing.T) {
 func TestForecast(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
-	id, _ := watched(t, s, "n1")
+	id, run := watched(t, s, "n1")
+	run("ssh", "status", "ok", "", map[string]any{"load.avg_1m": 1.5})
 	now := model.Now() / hourMS * hourMS
 	write(t, s, func(tx *sql.Tx) error {
 		for h := model.Millis(0); h < 7*24; h++ {
@@ -252,5 +254,81 @@ func TestForecast(t *testing.T) {
 	}
 	if f := by["/still"]; f.FullAt != nil || f.PerDay == nil || *f.PerDay != 0 {
 		t.Errorf("/still: %s", text(t, f))
+	}
+
+	// Of these the one within a week is an issue, and one that does not fill up or has a month is not.
+	issues := func() map[string]float64 {
+		t.Helper()
+		out := map[string]float64{}
+		open, err := openPlaced(ctx, s.Read(), []string{health.FilesystemFilling})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range open[place{device: id}] {
+			out[o.subject] = o.value.Float64
+		}
+		return out
+	}
+	look := func(n int) {
+		t.Helper()
+		last, changed, err := s.RecheckFilling(ctx, 0, 50)
+		if err != nil || last != id || len(changed) != n {
+			t.Fatalf("looked up to %d, %v changed, %v", last, changed, err)
+		}
+	}
+	look(1)
+	if got := issues(); len(got) != 1 || got["/data"] < 5 || got["/data"] > 7 {
+		t.Errorf("the disks that will be full soon: %v", got)
+	}
+	// Looked at again nothing changes, and what is read of the device by itself leaves them open.
+	look(0)
+	write(t, s, func(tx *sql.Tx) error { return recomputeIssues(ctx, tx, id) })
+	if got := issues(); len(got) != 1 {
+		t.Errorf("after a reading of the device: %v", got)
+	}
+	// With fewer days than are left it stays while it is only a little past them, and goes with none.
+	set := func(days string) {
+		write(t, s, func(tx *sql.Tx) error { return s.SetSetting(ctx, tx, "health.disk_full_days", days, "ops") })
+	}
+	set("5")
+	look(1)
+	if got := issues(); len(got) != 1 {
+		t.Errorf("with 5 days: %v", got)
+	}
+	// A device that has not been read for a day has its issue still: nobody made room.
+	// Moved by more than there is of them and back, as no two of them may be at one hour in between.
+	back := func(minutes int, qs ...string) {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			for _, q := range append(qs, fmt.Sprintf("UPDATE device_now SET ssh_seen_at = %d", int64(model.Now())-int64(minutes)*60_000)) {
+				if _, err := tx.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	// The last reading was in the last minute of an hour that began more than 24 hours ago.
+	for _, minutes := range []int{23*60 + 59, 26 * 60} {
+		if minutes < 24*60 {
+			back(minutes, "UPDATE sample_hours SET hour = hour - 100000", "UPDATE sample_hours SET hour = hour + 99974")
+		} else {
+			back(minutes)
+		}
+		look(0)
+		if got := issues(); len(got) != 1 {
+			t.Errorf("of a device last read %d minutes ago: %v", minutes, got)
+		}
+	}
+	// Turned off, it goes at once, whichever devices have their turn.
+	set("0")
+	if changed, err := s.RecheckOpenFilling(ctx); err != nil || len(changed) != 1 {
+		t.Errorf("turned off: %v, %v", changed, err)
+	}
+	if got := issues(); len(got) != 0 {
+		t.Errorf("turned off: %v", got)
+	}
+	if last, _, err := s.RecheckFilling(ctx, id, 50); err != nil || last != 0 {
+		t.Errorf("past the last device: %d, %v", last, err)
 	}
 }

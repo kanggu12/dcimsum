@@ -17,7 +17,7 @@ import (
 // limitFields are the limits by the names of their settings, without "health.".
 func limitFields(l *health.Limits) map[string]*float64 {
 	return map[string]*float64{
-		"disk_warning_percent": &l.DiskWarning, "disk_critical_percent": &l.DiskCritical,
+		"disk_warning_percent": &l.DiskWarning, "disk_critical_percent": &l.DiskCritical, "disk_full_days": &l.DiskFullDays,
 		"memory_warning_percent": &l.MemoryWarning, "inlet_warning_c": &l.InletWarning, "inlet_critical_c": &l.InletCritical,
 		"gpu_warning_c": &l.GPUWarning, "gpu_critical_c": &l.GPUCritical, "ups_warning_percent": &l.UPSWarning, "ups_critical_percent": &l.UPSCritical,
 		"certificate_days": &l.CertificateDays, "warranty_days": &l.WarrantyDays,

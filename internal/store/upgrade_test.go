@@ -308,6 +308,10 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	if !slices.Equal(fresh, left) {
 		t.Errorf("left out %q, want %q", left, fresh)
 	}
+	// A channel of some kinds tells of those, and has nothing to leave out.
+	if c, err := s.GetAlertChannel(ctx, s.Read(), 2); err != nil || len(c.Except.Codes) != 0 {
+		t.Errorf("a channel of some kinds leaves out %+v, %v", c, err)
+	}
 	// Taken in, they are told of.
 	in := c.AlertChannelFields
 	in.Except.Codes = nil

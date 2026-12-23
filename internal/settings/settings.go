@@ -61,6 +61,7 @@ var Catalog = []Setting{
 	{Key: "console.idle_min", Type: "integer", Default: int64(60), Min: 0, Max: 1440, Doc: "Minutes after which a console ends when nothing is typed or printed in it. 0 keeps it."},
 	{Key: "health.disk_warning_percent", Type: "integer", Default: int64(90), Min: 1, Max: 100, Doc: "How full a filesystem may be, in percent, before it is a warning."},
 	{Key: "health.disk_critical_percent", Type: "integer", Default: int64(97), Min: 1, Max: 100, Doc: "How full a filesystem may be, in percent, before it is critical."},
+	{Key: "health.disk_full_days", Type: "integer", Default: int64(7), Min: 0, Max: 365, Doc: "A filesystem that will be full within this many days, going on as over the last week, is a warning already. 0 turns it off."},
 	{Key: "health.memory_warning_percent", Type: "integer", Default: int64(95), Min: 1, Max: 100, Doc: "How much of the memory may be in use, in percent, before it is a warning."},
 	{Key: "health.inlet_warning_c", Type: "integer", Default: int64(32), Min: 10, Max: 80, Doc: "The inlet temperature, in degrees Celsius, from which it is a warning."},
 	{Key: "health.inlet_critical_c", Type: "integer", Default: int64(40), Min: 10, Max: 80, Doc: "The inlet temperature, in degrees Celsius, from which it is critical."},

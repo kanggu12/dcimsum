@@ -1,4 +1,4 @@
--- The schema of sqlite/0012_ports_sides_outlets.sql for MySQL and MariaDB. What the columns are is said
+-- The schema of sqlite/0012_ports_sides_filling.sql for MySQL and MariaDB. What the columns are is said
 -- there, and how a column is added in 0008_ops.sql.
 
 SET @add_column = (SELECT if(count(*) = 0,
@@ -14,3 +14,6 @@ SET @add_column = (SELECT if(count(*) = 0,
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
+
+UPDATE alert_channels SET match_except = JSON_SET(match_except, '$.codes', JSON_ARRAY_APPEND(coalesce(JSON_EXTRACT(match_except, '$.codes'), JSON_ARRAY()), '$', 'filesystem.filling'))
+  WHERE codes = '[]' AND code_groups = '[]' AND match_except NOT LIKE '%filesystem.filling%';

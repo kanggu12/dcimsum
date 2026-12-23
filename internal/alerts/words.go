@@ -20,7 +20,7 @@ var faultNames = map[string]map[string]string{
 		"ssh": "SSH collection failed", "bmc": "BMC collection failed", "snmp": "No SNMP response", "power_off": "Powered off", "drive": "Disk fault",
 		"array": "RAID degraded", "raid_controller": "RAID controller fault", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
-		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "memory": "Low memory",
+		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "filesystem.filling": "Disk filling up", "memory": "Low memory",
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
 		"cluster_node": "Cluster node fault", "cluster_alert": "Prometheus alert",
 		// A fault of a rack, not of a device: it was not checked at the rack in time.
@@ -46,7 +46,7 @@ var faultNames = map[string]map[string]string{
 		"ssh": "SSH 수집 실패", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
 		"array": "RAID 이상", "raid_controller": "RAID 컨트롤러 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
-		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "memory": "메모리 부족",
+		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "filesystem.filling": "디스크 곧 가득 참", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
 		"cluster_node": "클러스터 노드 이상", "cluster_alert": "Prometheus 알림",
 		"check.overdue":        "랙 현장 점검 기한 지남",
@@ -87,9 +87,10 @@ var detailWords = map[string]map[string]string{
 		"power.single_source.n":     "all {n} power cables through it", "power.failover_over.if": "{value} when {part} fails",
 		"power.single_source.out": "{part} gives no power, the other {n} cables all through it", "power.single_source.out_one": "{part} gives no power, the other cable through it",
 		"power.on_battery.left": "{value} left", "power.battery_low.charge": "{value} charged", "power.battery_low.depleted": "depleted",
-		"limit":                 "{value} (limit {limit})",
-		"spare.low.n":           "{n} left, minimum {limit}",
-		"secret.old.n":          "changed {n} days ago",
+		"limit":                "{value} (limit {limit})",
+		"spare.low.n":          "{n} left, minimum {limit}",
+		"secret.old.n":         "changed {n} days ago",
+		"filesystem.filling.n": "full in about {n} days", "filesystem.filling.n_one": "full in about 1 day", "filesystem.filling.today": "full within a day",
 		"server.disk.backup":    "no room for the next backup",
 		"system.unreachable":    "connection failed",
 		"system.timeout":        "timed out",
@@ -131,6 +132,8 @@ var detailWords = map[string]map[string]string{
 		"limit":                             "{value} (한도 {limit})",
 		"spare.low.n":                       "{n}개 남음, 최소 {limit}개",
 		"secret.old.n":                      "{n}일 전 변경",
+		"filesystem.filling.n":              "약 {n}일 뒤 가득 참",
+		"filesystem.filling.today":          "하루 안에 가득 참",
 		"server.disk.backup":                "다음 백업을 저장할 공간 없음",
 		"system.unreachable":                "연결 실패",
 		"system.timeout":                    "응답 시간 초과",
@@ -329,6 +332,12 @@ func faultDetail(lang string, i *model.Issue) string {
 		return strings.Join(out, ", ")
 	case health.SpareLow:
 		return of("spare.low.n")
+	case health.FilesystemFilling:
+		// The value is the days left.
+		if n == 0 {
+			return of("filesystem.filling.today")
+		}
+		return of("filesystem.filling.n")
 	case health.SecretOld:
 		return of("secret.old.n")
 	case health.DataDisk:

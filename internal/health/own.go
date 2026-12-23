@@ -66,7 +66,7 @@ var Groups = []Group{
 	{"access", []string{NoSSH, NoBMC, NoSNMP, PoweredOff, Link, IBPort}},
 	{"hardware", []string{Drive, Array, RAIDController, PSU, GPULost, GPUECC, GPULink, Sensor, BMCHealth}},
 	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, RackPowerOver, CoolingAlarm, LeakDetected, Inlet, GPUTemp}},
-	{"capacity", []string{Filesystem, Memory, RackWeightOver, SpareLow}},
+	{"capacity", []string{Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow}},
 	{"software", []string{ClusterNode, ClusterAlert, Service, Certificate, Clock}},
 	{"warranty", []string{WarrantyEnding, EndOfSupport, model.CheckOverdue}},
 	{"dcimsum", []string{BackupFailed, DataDisk, ServerLost, AlertFailed, ClusterUnreachable, NetBoxFailed, SecretStoreError, SecretOld}},

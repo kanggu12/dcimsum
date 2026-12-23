@@ -46,9 +46,12 @@ const (
 	RAIDController = "raid_controller"
 	// Filesystem, Memory, Inlet and GPUTemp are readings past a limit of the settings.
 	Filesystem = "filesystem"
-	Memory     = "memory"
-	Inlet      = "inlet"
-	GPUTemp    = "gpu_temp"
+	// FilesystemFilling: a file system that will be full within the days of a setting, going on as it did over the
+	// last week. Subject is where it is mounted, Value the days left and Limit the setting.
+	FilesystemFilling = "filesystem.filling"
+	Memory            = "memory"
+	Inlet             = "inlet"
+	GPUTemp           = "gpu_temp"
 	// GPULost: the machine has the GPU on its bus and the driver no longer sees it.
 	GPULost = "gpu_lost"
 	GPUECC  = "gpu_ecc"
@@ -79,15 +82,21 @@ const (
 
 // Codes is every kind that a device can have, in the order a list shows faults of the same level. Those of a
 // rack, of a room and of the installation are in own.go.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.
 var ChainCodes = []string{PowerSingleSource, PowerFailoverOver, PowerOver}
 
+// ApartCodes are all those that a device's own check leaves as they are: the chain's, and what is found from a
+// week of readings and not from the last one.
+var ApartCodes = append(slices.Clone(ChainCodes), FilesystemFilling)
+
 // Limits are where a reading becomes a fault.
 type Limits struct {
-	DiskWarning, DiskCritical   float64
+	DiskWarning, DiskCritical float64
+	// DiskFullDays is within how many days a file system has to be full to be an issue already; 0 for never.
+	DiskFullDays                float64
 	MemoryWarning               float64
 	InletWarning, InletCritical float64
 	GPUWarning, GPUCritical     float64
@@ -104,7 +113,7 @@ type Limits struct {
 
 // DefaultLimits are the limits of an installation that set none. 32 degrees is the top of
 // ASHRAE's allowable range for class A1 equipment, 40 that of class A3.
-var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14, WarrantyDays: 90,
+var DefaultLimits = Limits{DiskWarning: 90, DiskCritical: 97, DiskFullDays: 7, MemoryWarning: 95, InletWarning: 32, InletCritical: 40, GPUWarning: 85, GPUCritical: 92, CertificateDays: 14, WarrantyDays: 90,
 	UPSWarning: 80, UPSCritical: 100, RecoverPercent: 2, RecoverC: 2}
 
 // Run is how the last run by one way ended.
