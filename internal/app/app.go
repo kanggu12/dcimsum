@@ -433,7 +433,7 @@ func maintain(ctx context.Context, st *store.Store, ev *events.Broker, sc *setti
 			began := time.Now()
 			gone, err := st.Prune(ctx, store.Ends{Changes: days("retention.fact_changes_days", 365), Runs: days("retention.runs_days", 90), Audit: days("retention.audit_days", 730),
 				Issues: days("retention.issues_days", 365), Alerts: days("retention.alerts_days", 90),
-				Serial: days("retention.serial_days", 30)})
+				Serial: days("retention.serial_days", 30), Events: days("retention.events_days", 365)})
 			if err == nil {
 				err = st.PruneSamples(ctx, days("retention.samples_days", 7), days("retention.sample_hours_days", 180))
 			}

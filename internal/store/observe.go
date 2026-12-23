@@ -196,6 +196,10 @@ type Observation struct {
 	RawScope string
 	// SudoUsed says sudo worked for the run.
 	SudoUsed bool
+	// Events are entries of the BMC's log, those read already among them. Storing the observation says in News
+	// what of all this was not known before.
+	Events []LogEntry
+	News   News
 }
 
 // FinishRun stores what a run saw and closes it, all in one write: the facts that changed get a
@@ -221,6 +225,9 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	}
 	if obs != nil {
 		if err := notePower(ctx, tx, runID, deviceID, obs, now); err != nil {
+			return err
+		}
+		if err := noteEvents(ctx, tx, deviceID, source, obs, now); err != nil {
 			return err
 		}
 	}
@@ -317,6 +324,9 @@ func (s *Store) saveObservation(ctx context.Context, tx *sql.Tx, runID, deviceID
 		var oldV any
 		if had {
 			oldV = prev
+			if k == "bmc.power_state" {
+				obs.News.Power, _ = obs.Facts[k].(string)
+			}
 		}
 		// The history keeps both sides of a change, for a year. A large table that is another at
 		// every run would fill the disk with them.

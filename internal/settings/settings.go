@@ -82,6 +82,7 @@ var Catalog = []Setting{
 	{Key: "retention.alerts_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of the alerts that were sent is kept, and quiet times that are over."},
 	{Key: "retention.short_runs_hours", Type: "integer", Default: int64(24), Min: 1, Max: 720, Doc: "Hours the record of short reads that went well is kept. There is one every few minutes from each device."},
 	{Key: "retention.runs_days", Type: "integer", Default: int64(90), Min: 7, Max: 3650, Doc: "Days the record of collection runs is kept."},
+	{Key: "retention.events_days", Type: "integer", Default: int64(365), Min: 7, Max: 3650, Doc: "Days what happened to the devices is kept: the entries of their BMCs' logs, the errors of their kernels, and when they were turned on, turned off and started. Never more than 3,000 of one device."},
 	{Key: "retention.serial_days", Type: "integer", Default: int64(30), Min: 1, Max: 3650, Doc: "Days what serial ports printed is kept, of the devices that are set to it, and never more than 16 MiB of one."},
 	{Key: "retention.audit_days", Type: "integer", Default: int64(730), Min: 30, Max: 3650, Doc: "Days the audit log is kept."},
 	{Key: "backup.enabled", Type: "bool", Default: true, Doc: "Make a backup of the database every day, in the backups folder of the data folder."},

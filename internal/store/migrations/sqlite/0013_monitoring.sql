@@ -1,10 +1,11 @@
--- One machine seen from two sides: by its operating system and by its BMC.
+-- What the BMC of a machine and its operating system tell, each of its own.
 
 -- What happened to a device and when, as its hardware and its system told it: entries of the BMC's log, errors
 -- of the kernel, that it was turned on or off or started again. source is which side told it. at is when it
 -- happened, by the clock of this server: a BMC whose clock is wrong is corrected by how wrong it is, and what
 -- came without a time has that of seen_at, when it was read. kind and part are what it is of, worked out from
--- the words of it, and level how bad it is. message is the device's own words. Those of a kernel can name what
+-- the words of it, and level how bad it is; fault is an error of the hardware itself, which a machine does not
+-- get over by being cooler. message is the device's own words. Those of a kernel can name what
 -- a machine is used for, so with private set only operators get them. ref tells entries of one side apart, so
 -- that one that is read again is kept once.
 CREATE TABLE device_events (
@@ -18,6 +19,7 @@ CREATE TABLE device_events (
   level     TEXT    NOT NULL CHECK (level IN ('info', 'warning', 'critical')),
   part      TEXT    NOT NULL DEFAULT '',
   message   TEXT    NOT NULL DEFAULT '',
+  fault     INTEGER NOT NULL DEFAULT 0 CHECK (fault IN (0, 1)),
   private   INTEGER NOT NULL DEFAULT 0 CHECK (private IN (0, 1))
 ) STRICT;
 CREATE UNIQUE INDEX device_events__ref ON device_events (device_id, source, ref);
@@ -34,7 +36,3 @@ ALTER TABLE device_now ADD COLUMN power_seen_at INTEGER;
 UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc_seen_at WHERE power_watts IS NOT NULL;
 -- When the machine started last, as its system said.
 ALTER TABLE device_now ADD COLUMN booted_at INTEGER;
-
--- The code of the issue of the same device that this one comes of: that a node is missing from its cluster
--- because the machine is off is one thing to see to and not two. Empty for one that stands by itself.
-ALTER TABLE issues ADD COLUMN follows TEXT NOT NULL DEFAULT '';

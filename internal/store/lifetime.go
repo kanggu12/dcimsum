@@ -17,8 +17,9 @@ import (
 type Ends struct {
 	// Changes are those of facts, Runs the collection runs and the jobs, ShortRuns the short reads that
 	// went well, Audit the audit log and the orders to BMCs and outlets, Issues the ones that are over, and
-	// Alerts what was sent and the maintenance windows. Serial is what serial ports printed.
-	Changes, Runs, ShortRuns, Audit, Issues, Alerts, Serial model.Millis
+	// Alerts what was sent and the maintenance windows. Serial is what serial ports printed, and Events what
+	// happened to the devices, as their logs tell it.
+	Changes, Runs, ShortRuns, Audit, Issues, Alerts, Serial, Events model.Millis
 }
 
 // old is one history: the rows of a table that are over, looked for with where and one time.
@@ -44,6 +45,7 @@ const lastOfWay = "EXISTS (SELECT 1 FROM runs n WHERE n.device_id = r.device_id 
 var (
 	oldChanges = old{"fact_changes", "at < ?", ""}
 	oldSerial  = old{"serial_log", "at < ?", ""}
+	oldEvents  = old{"device_events", "at < ?", ""}
 	oldRuns    = old{"runs", "finished_at IS NOT NULL AND finished_at < ?", lastOfWay}
 	oldJobs    = old{"jobs", "finished_at IS NOT NULL AND finished_at < ?", ""}
 	// There is a short read every few minutes from each device and each way, and nothing looks at it after
@@ -69,7 +71,7 @@ func (s *Store) Prune(ctx context.Context, e Ends) (int64, error) {
 		before model.Millis
 	}{
 		{oldShortRuns, e.ShortRuns}, {oldChanges, e.Changes}, {oldRuns, e.Runs}, {oldJobs, e.Runs}, {oldAudit, e.Audit},
-		{oldIssues, e.Issues}, {oldOrders, e.Audit}, {oldSteps, e.Audit}, {oldSends, e.Alerts}, {oldQuiet, e.Alerts}, {oldSerial, e.Serial},
+		{oldIssues, e.Issues}, {oldOrders, e.Audit}, {oldSteps, e.Audit}, {oldSends, e.Alerts}, {oldQuiet, e.Alerts}, {oldSerial, e.Serial}, {oldEvents, e.Events},
 	} {
 		if h.before <= 0 {
 			continue

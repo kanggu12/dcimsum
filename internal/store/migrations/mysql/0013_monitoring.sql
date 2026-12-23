@@ -1,4 +1,4 @@
--- The schema of sqlite/0013_two_views.sql for MySQL and MariaDB. What the tables and columns are is said there,
+-- The schema of sqlite/0013_monitoring.sql for MySQL and MariaDB. What the tables and columns are is said there,
 -- and how a column is added in 0008_ops.sql.
 
 CREATE TABLE IF NOT EXISTS device_events (
@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS device_events (
   level VARCHAR(32) NOT NULL CHECK (level IN ('info', 'warning', 'critical')),
   part VARCHAR(191) NOT NULL DEFAULT '',
   message LONGTEXT NOT NULL,
+  fault BIGINT NOT NULL DEFAULT 0 CHECK (fault IN (0, 1)),
   private BIGINT NOT NULL DEFAULT 0 CHECK (private IN (0, 1)),
   UNIQUE KEY device_events__ref (device_id, source, ref),
   KEY device_events_device (device_id, at),
@@ -46,13 +47,6 @@ UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc
 SET @add_column = (SELECT if(count(*) = 0,
   'ALTER TABLE device_now ADD COLUMN booted_at BIGINT',
   'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'booted_at');
-PREPARE add_column FROM @add_column;
-EXECUTE add_column;
-DEALLOCATE PREPARE add_column;
-
-SET @add_column = (SELECT if(count(*) = 0,
-  'ALTER TABLE issues ADD COLUMN follows VARCHAR(191) NOT NULL DEFAULT ''''',
-  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'issues' AND column_name = 'follows');
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
