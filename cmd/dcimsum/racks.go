@@ -780,6 +780,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	role := fs.String("role", "", "a role by its name, or none")
 	collect := fs.String("collect", "", "on or off: whether the schedule collects from them")
 	snmp := fs.String("snmp", "", "on or off: whether they are read over SNMP too")
+	serial := fs.String("serial-log", "", "on or off: whether what their serial ports print is kept")
 	weight := fs.Float64("weight", 0, "what each of them weighs, in kilograms; 0 takes the weight away")
 	var tag, untag wordsFlag
 	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
@@ -803,7 +804,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	if len(untag) > 0 {
 		set["tags_remove"] = []string(untag)
 	}
-	for _, f := range []struct{ name, value, key string }{{"--collect", *collect, "collect_enabled"}, {"--snmp", *snmp, "snmp_enabled"}} {
+	for _, f := range []struct{ name, value, key string }{{"--collect", *collect, "collect_enabled"}, {"--snmp", *snmp, "snmp_enabled"}, {"--serial-log", *serial, "serial_log"}} {
 		switch f.value {
 		case "":
 		case "on", "off":
@@ -822,7 +823,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	life(set)
 	if len(set) == 0 && *role == "" {
-		return errors.New("say what to change: --status, --role, --weight, --tag, --untag, --collect, --snmp, --bought, --warranty, --contract or --contract-number")
+		return errors.New("say what to change: --status, --role, --weight, --tag, --untag, --collect, --snmp, --serial-log, --bought, --warranty, --contract or --contract-number")
 	}
 	c, err := loadClient()
 	if err != nil {

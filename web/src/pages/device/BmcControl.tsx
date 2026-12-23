@@ -18,6 +18,7 @@ import { SkText } from "../../components/Skeleton";
 import { formatTime, useT } from "../../i18n";
 import { NodeWork } from "./NodeWork";
 import { Section, useDevice, useFacts } from "./parts";
+import { SerialLog } from "./SerialLog";
 
 type Boot = "none" | "network" | "disk" | "cd" | "bios";
 
@@ -29,12 +30,14 @@ const LAST = 5;
 export const consolePage = (d: S["Device"], vendor: unknown) => webPage(d) + (makerOf(vendor) === "openbmc" ? "/#/operations/kvm" : "");
 
 export function BmcControl() {
-  const { device: d, operator } = useDevice();
+  const { device: d, me, operator } = useDevice();
   if (!hasBMC(d)) return null;
   return (
     <>
       <Control key={d.id} live={operator && !d.reach_unconfirmed} />
       <NodeWork />
+      {/* For whoever may open the console it is read from. */}
+      {me.can_console && <SerialLog key={`serial-${d.id}`} />}
       <Last />
     </>
   );

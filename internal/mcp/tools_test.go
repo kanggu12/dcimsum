@@ -288,6 +288,10 @@ func TestTools(t *testing.T) {
 	l.fails(operator, "set_power", obj{"devices": []string{"cn001"}, "action": "on"}, `"status":403`, `admin role`)
 	do("update_settings", obj{"values": obj{"power.role": "operator"}}, `"power.role":"operator"`)
 	do("get_power", obj{"device": "cn001"}, `"power":"on"`, `"signed_in":{"people":`)
+	// So is who may open consoles, and read what a serial port printed.
+	l.fails(operator, "get_serial_log", obj{"device": "cn001"}, `"status":403`, `admin role`)
+	do("update_settings", obj{"values": obj{"console.role": "operator"}}, `"console.role":"operator"`)
+	do("get_serial_log", obj{"device": "cn001"}, `"kept":false`)
 	do("set_power", obj{"devices": []string{"cn001"}, "action": "force_off"}, `"action":"force_off"`, `"power_after":"off"`)
 	do("get_job", nil, `"order":"force_off","device":"cn001"`)
 	do("get_power", obj{"device": "cn001"}, `"power":"off"`, `"last_orders"`)

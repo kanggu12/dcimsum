@@ -25,12 +25,13 @@ var kindOfTable = map[string]string{
 	"alert_sends":  "alerts", "alert_told": "alerts", "quiet_times": "alerts", "quiet_targets": "alerts",
 	"audit": "audit", "power_actions": "audit", "power_steps": "audit",
 	"photos": "photos", "room_pictures": "photos",
+	"serial_log": "serial",
 }
 
 // KeptBy are the settings that say how long each kind is kept.
 var KeptBy = map[string]string{
 	"readings": "retention.samples_days", "hours": "retention.sample_hours_days", "runs": "retention.runs_days", "changes": "retention.fact_changes_days",
-	"issues": "retention.issues_days", "alerts": "retention.alerts_days", "audit": "retention.audit_days",
+	"issues": "retention.issues_days", "alerts": "retention.alerts_days", "audit": "retention.audit_days", "serial": "retention.serial_days",
 }
 
 // storageKept is for how many days the sizes of the past are kept.

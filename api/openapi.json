@@ -1866,6 +1866,10 @@
             "minimum": 0,
             "type": "integer"
           },
+          "serial_log": {
+            "description": "Whether what their serial ports print is kept.",
+            "type": "boolean"
+          },
           "snmp_enabled": {
             "description": "Whether they are read over SNMP too, with the credential the rules give them.",
             "type": "boolean"
@@ -3501,6 +3505,10 @@
             "format": "int64",
             "type": "integer"
           },
+          "recorded": {
+            "description": "What it prints is kept in the serial log of the device, and it stays open while nobody looks.",
+            "type": "boolean"
+          },
           "rows": {
             "format": "int64",
             "type": "integer"
@@ -3545,6 +3553,7 @@
           "watching",
           "typing",
           "waiting",
+          "recorded",
           "cols",
           "rows"
         ],
@@ -4487,6 +4496,10 @@
           "room_name": {
             "type": "string"
           },
+          "serial_log": {
+            "description": "Keep what its serial port prints, read through the BMC all the time. A BMC gives the port to one: other programs find it in use.",
+            "type": "boolean"
+          },
           "snmp_address": {
             "description": "Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip.",
             "maxLength": 255,
@@ -4892,6 +4905,10 @@
               "integer",
               "null"
             ]
+          },
+          "serial_log": {
+            "description": "Keep what its serial port prints, read through the BMC all the time. A BMC gives the port to one: other programs find it in use.",
+            "type": "boolean"
           },
           "snmp_address": {
             "description": "Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip.",
@@ -7119,6 +7136,10 @@
           },
           "serial": {
             "type": "string"
+          },
+          "serial_log": {
+            "description": "Keep what its serial port prints; left out, it is not.",
+            "type": "boolean"
           },
           "site": {
             "type": "string"
@@ -11013,6 +11034,48 @@
           "usual",
           "same",
           "of"
+        ],
+        "type": "object"
+      },
+      "OutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "description": "Give it as before for what was printed before this; 0 when this is the first of it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "bytes": {
+            "description": "How much is kept of it.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "from": {
+            "description": "When the first of what is there was printed; null when there is nothing.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "kept": {
+            "description": "The device is set to have it kept (its serial_log).",
+            "type": "boolean"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SerialLine"
+            },
+            "type": "array"
+          },
+          "record": {
+            "$ref": "#/components/schemas/Record",
+            "description": "How the keeping goes now; left out where it is not kept, or was only just set to be."
+          }
+        },
+        "required": [
+          "kept",
+          "from",
+          "bytes",
+          "lines",
+          "before"
         ],
         "type": "object"
       },
@@ -16083,6 +16146,34 @@
         ],
         "type": "object"
       },
+      "Record": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "error_class": {
+            "description": "Why it is not, as the class of a collection run; in_use when another program holds the port. Empty while it is, before the first try, and after somebody ended its console.",
+            "type": "string"
+          },
+          "on": {
+            "description": "What the port prints is being kept now. While it is not and no error is given, the port is being opened.",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "Since when it is so, on or off.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "since",
+          "error_class",
+          "error"
+        ],
+        "type": "object"
+      },
       "Ref": {
         "additionalProperties": false,
         "properties": {
@@ -17897,6 +17988,23 @@
           "resend_of",
           "created_by",
           "created_at"
+        ],
+        "type": "object"
+      },
+      "SerialLine": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "text"
         ],
         "type": "object"
       },
@@ -27836,6 +27944,129 @@
         "summary": "Collection runs of a device",
         "tags": [
           "Devices"
+        ]
+      }
+    },
+    "/devices/{id}/serial-log": {
+      "get": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). It is kept for a device with serial_log set, for the days of retention.serial_days and at most 16 MiB of each. Lines are as they were printed, without the control codes of a terminal, the last part of them first.",
+        "operationId": "getSerialLog",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "What was printed before this place, which the part after it gives as before.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "What was printed before this place, which the part after it gives as before.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only lines with these words, the last 1000 of all that is kept.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Only lines with these words, the last 1000 of all that is kept.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What the serial port of a device printed",
+        "tags": [
+          "Consoles"
+        ]
+      }
+    },
+    "/devices/{id}/serial-log/file": {
+      "get": {
+        "description": "Needs the operator role. Needs the role that the console.role setting names (admin unless it was changed). Each line has the time it was printed at before it.",
+        "operationId": "downloadSerialLog",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {}
+            },
+            "description": "The file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "All that is kept of a device's serial port, as a text file",
+        "tags": [
+          "Consoles"
         ]
       }
     },

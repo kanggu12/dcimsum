@@ -78,7 +78,7 @@ func recordOf(d *model.Device) map[string]any {
 		"kind": d.Kind, "status": d.Status, "role": d.RoleName, "manufacturer": d.RecordedManufacturer, "model": d.RecordedModel,
 		"serial": d.RecordedSerial, "asset_tag": d.AssetTag, "hostname": d.RecordedHostname, "height_u": d.HeightU, "tags": tags,
 		"access_path": d.AccessPathName, "bmc_protocol": d.BMCProtocol, "bmc_access_path": d.BMCAccessPathName,
-		"snmp_enabled": d.SNMPEnabled, "collect_enabled": d.CollectEnabled, "description": d.Description,
+		"snmp_enabled": d.SNMPEnabled, "collect_enabled": d.CollectEnabled, "serial_log": d.SerialLog, "description": d.Description,
 	}
 	r["support_contract"], r["support_number"] = d.SupportContract, d.SupportNumber
 	for key, v := range map[string]*string{"host_ip": d.HostIP, "bmc_address": d.BMCAddress, "bought_on": d.BoughtOn, "warranty_ends": d.WarrantyEnds} {

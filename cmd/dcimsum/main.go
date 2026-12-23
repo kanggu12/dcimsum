@@ -144,6 +144,9 @@ Devices and how they are doing:
                                         a shell on a device in this terminal, its serial port
                                         through the BMC, or the BMC's own command line
   dcimsum console --list | --join ID    the consoles that are open, or look at one of them
+  dcimsum console NAME --log [--find WORDS | --all]
+                                        what its serial port printed, for a device whose output is
+                                        kept (dcimsum set NAME --serial-log on)
   dcimsum screen NAME [--openbmc] [--port N] [--password] [--listen ADDR]
                                         a device's graphical console, for a VNC viewer on this
                                         machine; --list for the ones that are open
@@ -193,6 +196,7 @@ Rooms and racks:
   dcimsum delete NAME... [--with-cables] [--yes]
                                         delete devices, all of them or none, after asking
   dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off] [--snmp on|off]
+                    [--serial-log on|off]
                     [--bought DAY] [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
                                         change many devices at once
   dcimsum warranty [TEXT] [--warranty-within DAYS] [--warranty-month YYYY-MM] [--warranty-ended]

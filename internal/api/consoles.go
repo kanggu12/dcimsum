@@ -79,8 +79,9 @@ func (s *Server) newConsoles() *console.Manager {
 			Off:  s.settings.String("console.role") == "off",
 		}
 	}, func() { s.events.Changed("console", 0) }, func(i console.Info, why string) {
-		if why == console.ByPerson {
-			// Written with the request, which says who it was.
+		if why == console.ByPerson || i.OpenedByID == 0 {
+			// Written with the request, which says who it was. One that dcimsum opened to keep what it prints
+			// ends and begins by itself.
 			return
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -232,7 +233,14 @@ func (s *Server) registerConsoles(api huma.API) {
 				}
 			}
 		}
+		to := ""
+		if b.Kind == collect.ConsoleSerial {
+			if to, err = s.store.SerialTo(ctx, d.ID); err != nil {
+				return nil, s.fail(ctx, err)
+			}
+		}
 		sess, found, err := s.consoles.Open(ctx, console.Open{
+			To:   to,
 			Info: console.Info{DeviceID: d.ID, Device: d.Name, Kind: b.Kind, Way: way, Shared: ask.Account == nil, Cols: ask.Size.Cols, Rows: ask.Size.Rows},
 			By:   console.Person{ID: p.UserID, Name: p.Username},
 			Dial: func(ctx context.Context) (collect.Terminal, string, error) {

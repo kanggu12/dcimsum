@@ -236,8 +236,11 @@ func TestGiveBack(t *testing.T) {
 func TestBackupWithoutReadings(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
-	_, run := watched(t, s, "node-1")
+	id, run := watched(t, s, "node-1")
 	run("ssh", "status", "ok", "", map[string]any{"load.avg_1m": 1.5})
+	if err := s.AddSerial(ctx, id, 1, []byte("login: ")); err != nil {
+		t.Fatal(err)
+	}
 	write(t, s, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO place_hours (kind, place_id, hour, watts) VALUES ('all', 0, 1, 5)")
 		return err

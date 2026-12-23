@@ -438,6 +438,7 @@ type DeviceInput struct {
 	Tags                 Tags   `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 
 	CollectEnabled     bool   `db:"collect_enabled" json:"collect_enabled" required:"false" doc:"Collect from this device on the schedule. Left out, true."`
+	SerialLog          bool   `db:"serial_log" json:"serial_log" required:"false" doc:"Keep what its serial port prints, read through the BMC all the time. A BMC gives the port to one: other programs find it in use."`
 	CollectIntervalMin *int64 `db:"collect_interval_min" json:"collect_interval_min" required:"false" minimum:"5" maximum:"10080" doc:"Minutes between collections over SSH, a week at most; null for the setting of the installation."`
 
 	// What a PDU can give, from its label. Power in watts is volts times amps, times the square

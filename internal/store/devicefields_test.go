@@ -18,7 +18,7 @@ func TestEveryFieldOfADevice(t *testing.T) {
 	const which, reached, own = "says which machine it is", "is how it is reached, which is another for each", "is of this one device"
 	notCopied := map[string]string{
 		"status": "a copy is planned", "rack_id": "it is the copy's rack", "name": which, "description": own, "host_ip": reached, "access_path_id": reached,
-		"bmc_address": reached, "bmc_access_path_id": reached, "snmp_enabled": reached, "snmp_address": reached, "collect_enabled": reached, "collect_interval_min": reached,
+		"bmc_address": reached, "bmc_access_path_id": reached, "snmp_enabled": reached, "snmp_address": reached, "collect_enabled": reached, "collect_interval_min": reached, "serial_log": reached,
 		"recorded_serial": which, "recorded_hostname": which, "asset_tag": which, "bought_on": own, "warranty_ends": own, "support_contract": own, "support_number": own,
 	}
 	place := "is where it stands, which its page and the rack say"

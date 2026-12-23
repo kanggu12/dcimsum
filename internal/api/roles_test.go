@@ -69,6 +69,8 @@ var rolesNeeded = map[string]string{
 	"PUT /credential-rules/{id}":                 admin,
 	"DELETE /credential-rules/{id}":              admin,
 	"GET /consoles":                              operator,
+	"GET /devices/{id}/serial-log":               operator,
+	"GET /devices/{id}/serial-log/file":          operator,
 	"DELETE /consoles/{id}":                      operator,
 	"GET /consoles/{id}/stream":                  operator,
 	"POST /devices/{id}/consoles":                operator,

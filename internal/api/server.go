@@ -140,6 +140,8 @@ type Server struct {
 	accounts *auth.Limiter
 	// consoles are the consoles people have open on devices.
 	consoles *console.Manager
+	// recorder keeps what serial ports print (seriallog.go).
+	recorder *console.Recorder
 	// screens are the graphical consoles people have open on devices.
 	screens *kvm.Manager
 	// providers are the OpenID Connect providers as they were read not long ago.
@@ -257,7 +259,9 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerOps(api)
 	s.registerPowerChain(api)
 	s.consoles = s.newConsoles()
+	s.recorder = s.newRecorder()
 	s.registerConsoles(api)
+	s.registerSerialLog(api)
 	s.screens = s.newScreens()
 	s.registerKVM(api)
 	s.registerAlerts(api)

@@ -71,6 +71,8 @@ export default {
     "power.why.paused": "paused after repeated sign-in refusals, until a manual collection succeeds",
     "power.why.timeout": "timed out",
     "power.why.unreachable": "no response from the BMC",
+    "power.why.in_use": "in use by another program",
+    "power.why.not_running": "collection is off on this server",
     "power.why.auth": "sign-in refused",
 
     "power.boot.none": "None",
@@ -206,6 +208,8 @@ export default {
     "power.why.paused": "로그인 거부가 반복되어 중단됨, 수동 수집에 성공하면 해제",
     "power.why.timeout": "응답 시간 초과",
     "power.why.unreachable": "BMC 응답 없음",
+    "power.why.in_use": "다른 프로그램이 사용 중",
+    "power.why.not_running": "이 서버는 수집하지 않음",
     "power.why.auth": "로그인 거부",
 
     "power.boot.none": "없음",

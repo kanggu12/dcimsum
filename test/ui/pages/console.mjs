@@ -33,6 +33,9 @@ export async function seed() {
   await send("PUT", "/setup/install", { name: "Example", timezone: "Asia/Seoul" });
   await send("POST", "/setup/finish", { start: "example" });
   for (const d of (await (await send("GET", "/devices?limit=500")).json()).items) at[d.name] = d.id;
+  // One whose serial output is kept from the start, so that there is some by the time its picture is taken.
+  const kept = await (await send("GET", `/devices/${at.cn010}`)).json();
+  await send("POST", "/devices/bulk", { items: [{ id: kept.id, version: kept.version }], set: { serial_log: true } });
   // One behind a jump host, of a maker whose way to the serial port is not known.
   const c = await (await send("POST", "/credentials", { name: "jump", kind: "ssh_password", username: "jump", secret: "made up" })).json();
   const p = await (await send("POST", "/access-paths", { name: "OOB jump", hops: [{ host: "192.0.2.1", port: 22, credential_id: c.id }] })).json();
@@ -84,7 +87,7 @@ export async function run({ page: other, theme, locale, shot }) {
   await take("console-two");
   // One of the two has something to say, with the keys under both and the search open in the other.
   if (await two.count()) {
-    const serial = (await (await send("GET", "/consoles")).json()).items.find((c) => c.kind === "serial");
+    const serial = (await (await send("GET", "/consoles")).json()).items.find((c) => c.kind === "serial" && !c.recorded);
     await send("DELETE", `/consoles/${serial.id}`);
     await dock.getByRole("button", { name: ko ? "다시 열기" : "Open again" }).first().waitFor();
     await keys.click();
@@ -98,6 +101,10 @@ export async function run({ page: other, theme, locale, shot }) {
   }
 
   await dock.getByRole("button", { name: ko ? "최소화" : "Minimize" }).click();
+  // What a machine printed while nobody looked, on its BMC tab.
+  await page.goto(`${base}/devices/${at.cn010}/bmc`);
+  await page.getByRole("log", { name: ko ? "시리얼 출력" : "Serial output" }).getByText("cn010").first().waitFor();
+  await take("console-kept", true);
   await page.goto(`${base}/consoles`);
   await page.locator("main tbody tr").first().waitFor();
   await take("console-list");

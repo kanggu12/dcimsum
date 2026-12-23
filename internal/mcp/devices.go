@@ -33,6 +33,9 @@ func deviceTools() []*tool {
 		define("get_forecast", "When its disks are full",
 			"When the file systems of a device are full, filling up as they did over the last seven days, the first in front. One that goes up and down, or was read for less than two days, has no day.",
 			reads, viewer, getForecast),
+		define("get_serial_log", "What its serial port printed",
+			"The last lines that a device's serial port printed, with their times, or with words to look for the lines that have them: how a machine that went down said why. It is kept only of devices with serial_log set, and read by whoever may open consoles.",
+			reads, operator, getSerialLog),
 		define("add_devices", "Add devices",
 			"Adds devices to the record, all of them or none. With a model that others are recorded with, the height, depth and kind left out are theirs.",
 			0, operator, addDevices),
@@ -602,6 +605,7 @@ type DeviceFields struct {
 	StandSide    *string  `json:"stand_side,omitempty" enum:"auto,left,right" doc:"For a device of no height: the side of the rack it stands along, seen from the rear; auto goes by its name."`
 	WeightKG     *float64 `json:"weight_kg,omitempty" minimum:"0" doc:"What it weighs, in kilograms; 0 for none on record."`
 	Collect      *bool    `json:"collect_enabled,omitempty" doc:"Whether it is collected from on the schedule."`
+	SerialLog    *bool    `json:"serial_log,omitempty" doc:"Keep what its serial port prints. The BMC then has the port in use for every other program."`
 	PDUVolts     *int64   `json:"pdu_volts,omitempty" minimum:"1" doc:"For a PDU."`
 	PDUAmps      *int64   `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
 	PDUPhases    *int64   `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
@@ -657,7 +661,7 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 		}
 	}
 	f.LifeFields.put(record, false)
-	for name, v := range map[string]*bool{"snmp_enabled": f.SNMPEnabled, "full_depth": f.FullDepth, "collect_enabled": f.Collect} {
+	for name, v := range map[string]*bool{"snmp_enabled": f.SNMPEnabled, "full_depth": f.FullDepth, "collect_enabled": f.Collect, "serial_log": f.SerialLog} {
 		if v != nil {
 			record[name] = *v
 		}
@@ -791,7 +795,7 @@ type updateDevicesInput struct {
 }
 
 // together are the fields the API changes on many devices at once, all of them or none.
-var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number"}
+var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "serial_log", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number"}
 
 func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, error) {
 	set := map[string]any{}

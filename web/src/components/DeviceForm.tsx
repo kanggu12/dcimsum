@@ -52,6 +52,7 @@ export const blankDevice = (): In => ({
   snmp_enabled: false,
   snmp_address: null,
   collect_enabled: true,
+  serial_log: false,
   collect_interval_min: null,
   recorded_manufacturer: "",
   recorded_model: "",
@@ -630,6 +631,11 @@ export function DeviceForm({
           <Field label={t("device.bmc_tls")}>
             {(id) => <Combo id={id} value={f.bmc_tls} onChange={(v) => set("bmc_tls", v)} options={(["pin", "verify", "insecure"] as const).map((v) => ({ value: v, label: t(`device.bmc_tls.${v}`) }))} />}
           </Field>
+          {f.bmc_address && f.bmc_protocol !== "none" && (
+            <Field label={t("device.serial_log")} className="col-span-2">
+              {(id) => <Toggle id={id} checked={f.serial_log ?? false} onChange={(v) => set("serial_log", v)} />}
+            </Field>
+          )}
           <Field label={t("device.interval")} error={fe("collect_interval_min")}>
             {(id) => (
               <div className="with-unit with-word">

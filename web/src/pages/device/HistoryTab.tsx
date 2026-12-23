@@ -467,6 +467,7 @@ const fieldWords: Record<string, string> = {
   description: "device.description",
   tags: "device.tags",
   collect_enabled: "device.collect_enabled",
+  serial_log: "device.serial_log",
   collect_interval_min: "device.interval",
 };
 // An id is shown by the name that comes with it.

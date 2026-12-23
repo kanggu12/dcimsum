@@ -563,6 +563,33 @@ func TestLeadersWorkThroughAnother(t *testing.T) {
 		}
 	}
 
+	// What a serial port prints is kept by the one that leads, and read through any.
+	var other struct{ Items []struct{ ID, Version int64 } }
+	b.ask(t, c, "", "GET", "/devices?q=cn018&limit=1", "", &other)
+	if got := b.ask(t, c, csrf, "POST", "/devices/bulk", fmt.Sprintf(`{"items":[{"id":%d,"version":%d}],"set":{"serial_log":true}}`, other.Items[0].ID, other.Items[0].Version), nil); got >= 300 {
+		t.Fatal("turning the serial log on: ", got)
+	}
+	type serial struct {
+		Record *struct {
+			On    bool
+			Class string `json:"error_class"`
+		}
+		Lines []struct{ Text string }
+	}
+	kept := func(m *member, lines int) serial {
+		t.Helper()
+		for end := time.Now().Add(60 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+			var got serial
+			if m.ask(t, c, "", "GET", fmt.Sprintf("/devices/%d/serial-log", other.Items[0].ID), "", &got); got.Record != nil && got.Record.On && len(got.Lines) > lines {
+				return got
+			}
+			if time.Now().After(end) {
+				t.Fatalf("the serial log: %+v", got)
+			}
+		}
+	}
+	before := kept(b, 0)
+
 	// An order, given at one and followed at the other.
 	time.Sleep(1500 * time.Millisecond)
 	req, _ := http.NewRequest("GET", b.url+"/api/v1/events", nil)
@@ -628,5 +655,7 @@ func TestLeadersWorkThroughAnother(t *testing.T) {
 	if got := b.ask(t, c, csrf, "POST", "/collect", fmt.Sprintf(`{"device_ids":[%d]}`, device), nil); got >= 300 {
 		t.Error("collecting at the new leader: ", got)
 	}
+	// The new one goes on with the port, whose machine says anew who it is, and what was kept before is there.
+	kept(b, len(before.Lines))
 	b.end(t)
 }

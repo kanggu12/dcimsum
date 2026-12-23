@@ -123,6 +123,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"sample_series":       "read by seriesNames, written by seriesIDs",
 		"samples":             "packed readings, read by DeviceGraph",
 		"sample_hours":        "packed readings, read by DeviceGraph and GetPlaceGraph",
+		"serial_log":          "written by AddSerial and read by SerialLog, which makes lines of it",
 		"place_hours":         "sums of sample_hours, written by RollPlaces and read by hoursOfPlaces",
 		"rack_checks":         "read with its counts by ListChecks and GetCheck, written by StartCheck and EndCheck",
 		"rack_check_items":    "read with the device's serial by checkItems, written by MarkDevice, AddFound and SettleItem",

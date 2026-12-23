@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -38,6 +39,11 @@ const (
 	waitMost    = 5 * time.Minute
 	resumeEvery = 3 * time.Second
 	resumeTime  = 25 * time.Second
+	// unseen is how much of what was printed is held of a console that is kept (record.go) while nobody looks:
+	// there may be thousands of them, and what they printed is stored.
+	unseen = 64 << 10
+	// markEvery is how close to each other the times are that are noted of what is printed.
+	markEvery = 5 * time.Second
 	// steadyAfter is how long one that came back has to stay for that to count: a BMC that takes the
 	// sign-in and closes the line at once, each time, has not come back.
 	steadyAfter = 2 * time.Minute
@@ -69,6 +75,8 @@ const (
 	Taken = "taken"
 	// Refused: the BMC no longer took the account when the port was to be opened again.
 	Refused = "refused"
+	// Moved: the device has its BMC at another address now, and this was the port of what is at the old one.
+	Moved = "moved"
 )
 
 var (
@@ -101,8 +109,10 @@ type Info struct {
 	Watching   int          `json:"watching" doc:"How many pages and terminals show it now."`
 	Typing     string       `json:"typing" doc:"Who has the keyboard; empty when nobody does."`
 	Waiting    bool         `json:"waiting" doc:"The device has stopped answering, and the console waits for it: what is typed now goes nowhere."`
-	Cols       int          `json:"cols"`
-	Rows       int          `json:"rows"`
+	// Recorded holds the console open while nobody looks, and nothing is typed (record.go).
+	Recorded bool `json:"recorded" doc:"What it prints is kept in the serial log of the device, and it stays open while nobody looks."`
+	Cols     int  `json:"cols"`
+	Rows     int  `json:"rows"`
 }
 
 // Limits are how long a console stays without anybody looking, and without anything happening.
@@ -133,6 +143,9 @@ type Manager struct {
 	// opening counts those that are being opened, so that many asked for at once do not pass the
 	// limits together.
 	opening map[int64]int
+	// dialing are the serial ports that are being opened, by device: another program is said to have the port to
+	// whoever asks the BMC for it meanwhile.
+	dialing map[int64]*dialing
 	stopped bool
 	stop    chan struct{}
 	// soon has the consoles looked at now and not at the next round.
@@ -144,7 +157,7 @@ type Manager struct {
 // New makes a manager. Close ends what it holds.
 func New(log *slog.Logger, limits func() Limits, changed func(), ended func(Info, string)) *Manager {
 	return &Manager{log: log, run: newID(), limits: limits, changed: changed, ended: ended, now: time.Now, stuck: stuckAfter, waits: waitMost, every: resumeEvery, refused: refusedEvery, steady: steadyAfter,
-		sessions: map[string]*Session{}, opening: map[int64]int{}, stop: make(chan struct{}), soon: make(chan struct{}, 1)}
+		sessions: map[string]*Session{}, opening: map[int64]int{}, dialing: map[int64]*dialing{}, stop: make(chan struct{}), soon: make(chan struct{}, 1)}
 }
 
 // newID is a name that nobody guesses.
@@ -185,6 +198,8 @@ func (m *Manager) rounds() {
 // Open is a console to open.
 type Open struct {
 	Info
+	// To says for a serial port where it is: another To is the port of another machine.
+	To   string
 	By   Person
 	Dial func(ctx context.Context) (t collect.Terminal, account string, err error)
 }
@@ -197,35 +212,72 @@ func (m *Manager) Open(ctx context.Context, o Open) (s *Session, found bool, err
 		m.mu.Unlock()
 		return nil, false, ErrGone
 	}
-	if s := m.serial(o); s != nil {
+	if s := m.serial(o); s != nil && o.To != s.to {
+		// Whoever still looks at the old one is told, and does not type into a machine that this is not.
+		m.mu.Unlock()
+		s.End(Moved, "")
+		return m.Open(ctx, o)
+	} else if s != nil {
 		m.mu.Unlock()
 		// One whose BMC was started anew meanwhile is not found out before the next look at it.
 		s.check()
 		return s, true, nil
+	}
+	port := o.Kind == collect.ConsoleSerial && o.Shared
+	if d := m.dialing[o.DeviceID]; port && d != nil {
+		m.mu.Unlock()
+		select {
+		case <-d.done:
+		case <-ctx.Done():
+			return nil, false, ctx.Err()
+		}
+		if c := collect.ClassOf(d.err); d.err != nil && d.to == o.To && (c == collect.Unreachable || c == collect.Timeout) {
+			// It does not answer the second in a row either.
+			return nil, false, d.err
+		}
+		return m.Open(ctx, o)
 	}
 	mine, all := m.opening[o.By.ID], 0
 	for _, n := range m.opening {
 		all += n
 	}
 	for _, s := range m.sessions {
+		// Those that are open to keep what they print take nobody's place.
+		if s.held() {
+			continue
+		}
 		all++
 		if s.info.OpenedByID == o.By.ID {
 			mine++
 		}
 	}
-	if mine >= maxEach || all >= maxAll {
+	if !o.Recorded && (mine >= maxEach || all >= maxAll) {
 		m.mu.Unlock()
 		if mine >= maxEach {
 			return nil, false, ErrTooMany
 		}
 		return nil, false, ErrFull
 	}
-	m.opening[o.By.ID]++
+	if !o.Recorded {
+		m.opening[o.By.ID]++
+	}
+	d := &dialing{to: o.To, done: make(chan struct{})}
+	if port {
+		m.dialing[o.DeviceID] = d
+	}
 	m.mu.Unlock()
 	t, account, err := o.Dial(ctx)
 	m.mu.Lock()
-	if m.opening[o.By.ID]--; m.opening[o.By.ID] == 0 {
-		delete(m.opening, o.By.ID)
+	if port {
+		// Told once this is over: by then the console is there to be joined, or there is none.
+		d.err = err
+		delete(m.dialing, o.DeviceID)
+		defer close(d.done)
+	}
+	if !o.Recorded {
+		if m.opening[o.By.ID]--; m.opening[o.By.ID] == 0 {
+			delete(m.opening, o.By.ID)
+		}
 	}
 	if err != nil {
 		m.mu.Unlock()
@@ -237,8 +289,8 @@ func (m *Manager) Open(ctx context.Context, o Open) (s *Session, found bool, err
 		return nil, false, ErrGone
 	}
 	now := model.Millis(m.now().UnixMilli())
-	s = &Session{m: m, info: o.Info, term: t, views: map[*View]struct{}{}, met: map[int64]bool{o.By.ID: true}, left: m.now(), room: make(chan struct{}, 1), over: make(chan struct{}), soon: make(chan struct{}, 1)}
-	s.info.ID, s.info.Account = newID(), account
+	s = &Session{m: m, info: o.Info, to: o.To, term: t, views: map[*View]struct{}{}, met: map[int64]bool{o.By.ID: true}, left: m.now(), room: make(chan struct{}, 1), over: make(chan struct{}), soon: make(chan struct{}, 1)}
+	s.info.ID, s.info.Account, s.info.Recorded = newID(), account, false
 	s.info.OpenedByID, s.info.OpenedBy, s.info.OpenedAt, s.info.ActiveAt = o.By.ID, o.By.Name, now, now
 	m.sessions[s.info.ID] = s
 	// Under the lock, as Close waits for them once it has said that there are no more.
@@ -247,6 +299,13 @@ func (m *Manager) Open(ctx context.Context, o Open) (s *Session, found bool, err
 	m.mu.Unlock()
 	m.changed()
 	return s, false, nil
+}
+
+// dialing is a serial port that is being opened. err is set before done is closed.
+type dialing struct {
+	to   string
+	done chan struct{}
+	err  error
 }
 
 // serial is the open console of a serial port that somebody asks for, if there is one they may have.
@@ -313,8 +372,16 @@ func (m *Manager) look() {
 	var closing sync.WaitGroup
 	for _, s := range all {
 		s.mu.Lock()
-		left := len(s.views) == 0 && now.Sub(s.left) >= l.Left
-		idle := l.Idle > 0 && now.Sub(s.info.ActiveAt.Time()) >= l.Idle
+		left := s.ear == nil && len(s.views) == 0 && now.Sub(s.left) >= l.Left
+		idle := s.ear == nil && l.Idle > 0 && now.Sub(s.info.ActiveAt.Time()) >= l.Idle
+		// A console that is kept goes on for weeks: who comes back after as long as another would have stood
+		// open comes anew, and is noted as that.
+		for id, since := range s.gone {
+			if now.Sub(since) >= l.Left {
+				delete(s.gone, id)
+				delete(s.met, id)
+			}
+		}
 		s.mu.Unlock()
 		switch {
 		case l.Off:
@@ -365,6 +432,9 @@ type Session struct {
 	// for its device is to try now.
 	over, soon chan struct{}
 
+	// to is where the port is, as it was asked for.
+	to string
+
 	mu   sync.Mutex
 	info Info
 	// term is the open terminal. A console that waited for its device goes on with another one.
@@ -372,16 +442,37 @@ type Session struct {
 	// said is the end of what was printed, and from the place of its first byte since the start.
 	said []byte
 	from int64
+	// marks are the places at which the time was noted, every few seconds in which something was printed.
+	marks []mark
 	// views are the pages and terminals that show it; hand is the one that types.
 	views map[*View]struct{}
 	hand  *View
+	// ear keeps what is printed, for a port that is set to it, and heard is up to where one has.
+	ear   *ear
+	heard int64
 	// left is since when nobody looks.
 	left time.Time
-	// met are the people who have looked at it, and seen says that somebody has.
+	// met are the people who have looked at it, gone since when those of them are who left one that is kept,
+	// and seen says that somebody has looked.
 	met  map[int64]bool
+	gone map[int64]time.Time
 	seen bool
 	// why is set when it has ended, with words for a person when there are any.
 	why, detail string
+}
+
+// mark says when what stands from a place on was printed.
+type mark struct {
+	pos int64
+	at  model.Millis
+}
+
+// held is whether the console is open to keep what it prints, and nobody looks. Called with the manager's mu
+// held, which is taken before a session's.
+func (s *Session) held() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.views) == 0 && (s.ear != nil || s.info.OpenedByID == 0)
 }
 
 // Info is what the console is now.
@@ -567,15 +658,35 @@ func (s *Session) resume(r collect.Resumer, lost error) (collect.Terminal, error
 func (s *Session) print(b []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := model.Millis(s.m.now().UnixMilli())
+	if n := len(s.marks); n == 0 || now-s.marks[n-1].at >= model.Millis(markEvery.Milliseconds()) {
+		s.marks = append(s.marks, mark{s.end(), now})
+	}
 	s.said = append(s.said, b...)
-	if over := len(s.said) - kept; over > 0 {
-		// Moved down only now and then, and not for every line.
-		if len(s.said) > 2*kept {
-			s.said = append(make([]byte, 0, 2*kept+len(b)), s.said[over:]...)
+	most := kept
+	if s.ear != nil && len(s.views) == 0 {
+		most = unseen
+	}
+	// Moved down only now and then, and not for every line.
+	if len(s.said) > 2*most {
+		over := len(s.said) - most
+		if most < kept {
+			// What is not stored yet stays, as while the database is away, up to as much as of any console.
+			if over = min(over, int(s.heard-s.from)); len(s.said) > 2*kept {
+				over = max(over, len(s.said)-kept)
+			}
+		}
+		if over > 0 {
+			s.said = append(make([]byte, 0, len(s.said)-over+len(b)), s.said[over:]...)
 			s.from += int64(over)
+			first := 0
+			for first+1 < len(s.marks) && s.marks[first+1].pos <= s.from {
+				first++
+			}
+			s.marks = slices.Clone(s.marks[first:])
 		}
 	}
-	s.info.ActiveAt = model.Millis(s.m.now().UnixMilli())
+	s.info.ActiveAt = now
 	s.wake()
 }
 
@@ -614,6 +725,12 @@ func (s *Session) wake() {
 	for v := range s.views {
 		select {
 		case v.news <- struct{}{}:
+		default:
+		}
+	}
+	if s.ear != nil {
+		select {
+		case s.ear.news <- struct{}{}:
 		default:
 		}
 	}
@@ -718,11 +835,16 @@ func (s *Session) Look(who Person) (*View, error) {
 		return nil, ErrGone
 	}
 	v := &View{s: s, who: who, at: s.end(), first: s.tail(), news: make(chan struct{}, 1), told: State{Watching: -1}, fresh: !s.met[who.ID]}
-	// What nobody has seen yet is no replay: what the programs asked the terminal has no answer.
+	// What nobody has seen yet is no replay: what the programs asked the terminal has no answer. But for one
+	// that was opened to keep what it prints: who asked days ago waits for no answer any more, and it would be
+	// typed into whatever is there now.
 	if !s.seen {
-		s.seen, v.at, v.first = true, s.end()-int64(len(v.first)), nil
+		if s.seen = true; s.info.OpenedByID != 0 {
+			v.at, v.first = s.end()-int64(len(v.first)), nil
+		}
 	}
 	s.views[v], s.met[who.ID] = struct{}{}, true
+	delete(s.gone, who.ID)
 	if s.hand == nil || s.hand.who.ID == who.ID {
 		s.hand = v
 	}
@@ -946,6 +1068,12 @@ func (v *View) Leave() {
 	}
 	if len(s.views) == 0 {
 		s.left = s.m.now()
+	}
+	if s.ear != nil && !slices.ContainsFunc(slices.Collect(maps.Keys(s.views)), func(o *View) bool { return o.who.ID == v.who.ID }) {
+		if s.gone == nil {
+			s.gone = map[int64]time.Time{}
+		}
+		s.gone[v.who.ID] = s.m.now()
 	}
 	s.wake()
 	// Woken once more itself, as it is no longer among the others.

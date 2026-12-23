@@ -133,6 +133,37 @@ func getForecast(ctx context.Context, c *call, in *forecastInput) (any, error) {
 	return &list{total: int64(len(page.Items)), rows: rows(page.Items)}, nil
 }
 
+type serialInput struct {
+	Device string `json:"device" doc:"The device, by name or id."`
+	Find   string `json:"find,omitempty" maxLength:"200" doc:"Only lines with these words, out of all that is kept."`
+	Lines  int    `json:"lines,omitempty" minimum:"1" maximum:"1000" doc:"How many of the last lines; 200 when left out."`
+}
+
+func getSerialLog(ctx context.Context, c *call, in *serialInput) (any, error) {
+	at := Scope{Device: in.Device}
+	device, _, _, err := at.ids(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	var page struct {
+		Kept  bool    `json:"kept"`
+		From  *string `json:"from"`
+		Lines []struct {
+			At   string `json:"at"`
+			Text string `json:"text"`
+		} `json:"lines"`
+	}
+	if err := c.get(ctx, byID("/devices", device, "/serial-log"), query("q", in.Find), &page); err != nil {
+		return nil, err
+	}
+	n := in.Lines
+	if n == 0 {
+		n = 200
+	}
+	all := len(page.Lines)
+	return &list{head: []any{"kept", page.Kept, "from", page.From}, total: int64(all), rows: rows(page.Lines[max(0, all-n):]), narrow: "find"}, nil
+}
+
 type countIssuesInput struct {
 	Scope
 	Level string `json:"level,omitempty" enum:"warning,critical"`

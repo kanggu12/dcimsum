@@ -1317,6 +1317,9 @@ func (a *applier) device(v Device) error {
 	if has("collect_enabled") && v.CollectEnabled != nil {
 		in.CollectEnabled = *v.CollectEnabled
 	}
+	if has("serial_log") {
+		in.SerialLog = v.SerialLog
+	}
 	if has("collect_interval_min") {
 		in.CollectIntervalMin = v.CollectIntervalMin
 	}

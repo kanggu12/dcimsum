@@ -114,6 +114,9 @@ func TestConsoleCommand(t *testing.T) {
 		{[]string{"cn001", "--over", "ssh"}, "--over goes with --serial"},
 		{[]string{"cn001", "--serial", "--over", "udp"}, "--over is ipmi or ssh"},
 		{[]string{"--list", "cn001"}, "stand alone"},
+		{[]string{"cn001", "--find", "panic"}, "go with --log"},
+		{[]string{"cn001", "--log", "--serial"}, "--log opens no console"},
+		{[]string{"cn001", "--log"}, "set cn001 --serial-log on begins with it"},
 	} {
 		if _, errs, code := cli(t, "", append([]string{"console"}, c.args...)...); code != 1 || !strings.Contains(errs, c.want) {
 			t.Errorf("console %v: %d %s", c.args, code, errs)

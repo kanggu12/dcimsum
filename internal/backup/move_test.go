@@ -253,6 +253,7 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO store_secrets (store_id, sealed) VALUES (1, ?)", []any{every}},
 			{"INSERT INTO credentials (name, kind, username, secret, store_id, store_path, store_field, secret_at, created_at, updated_at) VALUES ('elsewhere', 'bmc', 'ops', ?, 1, 'secret/a#b', '비밀 ', 9007199254740993, 1, 1)", []any{[]byte{}}},
 			{"INSERT INTO place_hours (kind, place_id, hour, watts, peak, devices, metered, inlet) VALUES ('rack', 1, 494000, 1.5, 2.25, 3, 1, 24.125)", nil},
+			{"INSERT INTO serial_log (device_id, at, data) SELECT min(id), 9007199254740993, ? FROM devices", []any{every}},
 			{"INSERT INTO issues (room_id, code, subject, level, limit_value, opened_at) VALUES (1, 'spare.low', '부품', 'warning', 1.5, 1)", nil},
 			{"INSERT INTO place_limits (device_id, limits, created_at, updated_at) SELECT min(id), '{\"memory_warning_percent\": 99}', 1, 1 FROM devices", nil},
 			{"INSERT INTO storage_days (day, kind, bytes, row_count) VALUES ('2026-12-23', 'readings', 9007199254740993, 1)", nil},

@@ -125,6 +125,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_metrics` | viewer | readings over time of a device, a UPS or a cooling unit, a rack or each of its devices, a room or everything |
 | `get_timeline` | viewer | how a device answered over time: when it failed, when it was off, and the issues it had |
 | `get_forecast` | viewer | when the file systems of a device are full, filling up as they did over the last week |
+| `get_serial_log` | operator | what the serial port of a device printed, or the lines of it with some words, where that is kept; for the role that may open consoles (`console.role`) |
 | `add_devices` | operator | adds devices, a patch panel with its paired ports |
 | `update_devices` | operator | changes their record |
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |

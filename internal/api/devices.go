@@ -618,6 +618,7 @@ type BulkSet struct {
 	RoleID         *int64   `json:"role_id,omitempty" minimum:"0" doc:"0 takes the role away."`
 	AccessPathID   *int64   `json:"access_path_id,omitempty" minimum:"0" doc:"0 reaches the devices straight."`
 	CollectEnabled *bool    `json:"collect_enabled,omitempty"`
+	SerialLog      *bool    `json:"serial_log,omitempty" doc:"Whether what their serial ports print is kept."`
 	SNMPEnabled    *bool    `json:"snmp_enabled,omitempty" doc:"Whether they are read over SNMP too, with the credential the rules give them."`
 	WeightKG       *float64 `json:"weight_kg,omitempty" minimum:"0" maximum:"10000" doc:"What each weighs, in kilograms; 0 takes the weight away."`
 	TagsAdd        []string `json:"tags_add,omitempty" maxItems:"50"`
@@ -756,6 +757,9 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	}
 	if set.CollectEnabled != nil {
 		d.CollectEnabled = *set.CollectEnabled
+	}
+	if set.SerialLog != nil {
+		d.SerialLog = *set.SerialLog
 	}
 	if set.SNMPEnabled != nil {
 		d.SNMPEnabled = *set.SNMPEnabled

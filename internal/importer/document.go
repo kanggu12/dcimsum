@@ -227,6 +227,7 @@ type Device struct {
 	Tags         model.Tags `json:"tags,omitempty"`
 
 	CollectEnabled     *bool  `json:"collect_enabled,omitempty"`
+	SerialLog          bool   `json:"serial_log,omitempty" doc:"Keep what its serial port prints; left out, it is not."`
 	CollectIntervalMin *int64 `json:"collect_interval_min,omitempty"`
 
 	// What a PDU can give and how many outlets it has, from its label.

@@ -58,6 +58,9 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	take := l.Bool("take", false, "take the keyboard when somebody else has it")
 	list := l.Bool("list", false, "list the consoles that are open")
 	join := l.String("join", "", "look at the open console with this ID")
+	log := l.Bool("log", false, "what the serial port printed, of a device whose output is kept (dcimsum set NAME --serial-log on)")
+	find := l.String("find", "", "with --log: only the lines with these words")
+	all := l.Bool("all", false, "with --log: everything that is kept, and not only the last part")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err
@@ -69,6 +72,12 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 		}
 	case len(words) != 1:
 		return errors.New("console takes one device's name, --list or --join ID")
+	case (*find != "" || *all) && !*log:
+		return errors.New("--find and --all go with --log")
+	case *find != "" && *all:
+		return errors.New("--find looks through all that is kept, and --all prints it")
+	case *log && (*serial || *bmc || *user != "" || *force || *take || *over != ""):
+		return errors.New("--log opens no console, and goes with --find or --all alone")
 	case *serial && *bmc:
 		return errors.New("--serial and --bmc are two different consoles")
 	case *force && !*serial:
@@ -84,6 +93,9 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	}
 	if *list {
 		return listConsoles(c, l)
+	}
+	if *log {
+		return serialLog(c, l, words[0], *find, *all)
 	}
 	in, ok := stdin.(*os.File)
 	if !ok || !term.IsTerminal(int(in.Fd())) {
@@ -144,6 +156,54 @@ func consoleCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	defer term.Restore(int(in.Fd()), was)
 	a := &attached{c: c, id: id, out: stdout, say: stderr, size: size, resized: resized, take: *take, retry: 2 * time.Second, patience: 2 * time.Minute}
 	return a.run(ctx, in)
+}
+
+// serialLog prints what a device's serial port printed.
+func serialLog(c *apiClient, l *look, name, find string, all bool) error {
+	id, err := findDevice(c, name)
+	if err != nil {
+		return err
+	}
+	path := fmt.Sprintf("/devices/%d/serial-log", id)
+	if all && !*l.asJSON {
+		_, err := c.do(http.MethodGet, path+"/file", nil, l.stdout)
+		return err
+	}
+	type line struct {
+		At   time.Time `json:"at"`
+		Text string    `json:"text"`
+	}
+	var got struct {
+		Kept  bool   `json:"kept"`
+		Lines []line `json:"lines"`
+	}
+	for before := int64(0); ; {
+		var page struct {
+			Kept   bool   `json:"kept"`
+			Before int64  `json:"before"`
+			Lines  []line `json:"lines"`
+		}
+		if _, err := c.do(http.MethodGet, fmt.Sprintf("%s?q=%s&before=%d", path, url.QueryEscape(find), before), nil, &page); err != nil {
+			return err
+		}
+		// The parts come from the last to the first.
+		got.Kept, got.Lines = page.Kept, append(page.Lines, got.Lines...)
+		if before = page.Before; before == 0 || !all {
+			break
+		}
+	}
+	if *l.asJSON {
+		return l.json(got)
+	}
+	for _, v := range got.Lines {
+		if _, err := fmt.Fprintln(l.stdout, v.At.Local().Format("2006-01-02 15:04:05"), visible(v.Text)); err != nil {
+			return err
+		}
+	}
+	if len(got.Lines) == 0 && !got.Kept {
+		return fmt.Errorf("the output of %s is not kept; dcimsum set %s --serial-log on begins with it", name, name)
+	}
+	return nil
 }
 
 // listConsoles prints the consoles that are open.
@@ -559,6 +619,8 @@ func ending(why, detail string) string {
 		return with("the connection to the device was lost", ": ")
 	case "taken":
 		return with("another program took the serial port", ", from ")
+	case "moved":
+		why = "the BMC of the device is at another address now"
 	case "refused":
 		return with("the BMC no longer takes the account", ": ")
 	}

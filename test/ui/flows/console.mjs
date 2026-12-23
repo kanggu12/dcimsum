@@ -455,4 +455,33 @@ export default async function (t) {
     await t.check("phone: nothing runs out of the window", await p.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   });
   for (const p of t.browser.contexts().flatMap((c) => c.pages())) await t.check(`no errors on ${new URL(p.url()).pathname}`, (p.errors ?? []).length === 0, (p.errors ?? []).join(" | "));
+
+  // What a machine prints while nobody looks: kept once it is turned on, read on its BMC tab, and the same port
+  // for whoever opens a console on it.
+  await t.step("serial output is kept", async () => {
+    const at = `/devices/${id("cn010")}/bmc`;
+    const { page } = await t.open("admin", at);
+    const part = page.locator("section", { has: page.getByRole("heading", { name: "Serial output" }) });
+    await part.getByRole("button", { name: "Start recording" }).click();
+    await t.check("kept: it says that it records", await waitFor(async () => (await part.innerText()).includes("Recording"), 40000), await part.innerText());
+    const log = part.getByRole("log");
+    await t.check("kept: what the machine printed stands there with its time", await waitFor(async () => /\d\d:\d\d[\s\S]*cn010/.test(await log.innerText().catch(() => "")), 40000), await part.innerText());
+    const ports = async () => (await list()).filter((c) => c.device === "cn010" && c.kind === "serial");
+    const open = await ports();
+    await t.check("kept: it holds the port open by itself", open.length === 1 && open[0].recorded && open[0].watching === 0, JSON.stringify(open));
+    await part.getByLabel("Search the output").fill("no such words");
+    await t.check("kept: a search that finds nothing says so", await waitFor(async () => (await log.innerText()).includes("No matching lines.")));
+    await part.getByLabel("Search the output").fill("CN010");
+    await t.check("kept: a search finds the lines with the words", await waitFor(async () => { const all = (await log.locator("[data-line]").allInnerTexts()); return all.length > 0 && all.every((l) => /cn010/i.test(l)); }), await log.innerText());
+    const [file] = await Promise.all([page.waitForEvent("download"), part.getByRole("link", { name: "Download" }).click()]);
+    await t.check("kept: all of it is a file", file.suggestedFilename() === "cn010-serial.txt" && /Z .*cn010/.test(readFileSync(await file.path(), "utf8")), file.suggestedFilename());
+    // Nobody else is asked for the port: a console joins what is there.
+    await api.post(`/devices/${id("cn010")}/consoles`, { kind: "serial" });
+    await t.check("kept: a console on it is the same one", (await ports()).length === 1);
+    await part.getByRole("button", { name: "Stop recording" }).click();
+    await t.check("kept: turned off, it lets the port go and keeps what it has", await waitFor(async () => (await ports()).length === 0, 40000) && (await part.innerText()).includes("Not recorded") && (await part.getByRole("link", { name: "Download" }).count()) === 1, await part.innerText());
+    const v = await t.open("vera", at);
+    await v.page.getByRole("heading", { name: "Settings" }).first().waitFor({ timeout: 3000 }).catch(() => {});
+    await t.check("kept: who may not open consoles does not see it", (await v.page.getByRole("heading", { name: "Serial output" }).count()) === 0);
+  });
 }

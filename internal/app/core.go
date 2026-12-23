@@ -137,10 +137,19 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	k := b.serve(term, deps, world)
 	go maintain(ctx, st, sc, last, log)
 	go rollPlaces(ctx, st, log)
+	// Waited for at the end too: the last that the serial ports printed is stored then.
+	serial := make(chan struct{})
+	if c.NoCollect {
+		close(serial)
+	}
 	// A copy of a database opened to look at finds no faults, as it collects nothing.
 	if !c.NoCollect {
 		go checkPower(ctx, st, ev, log)
 		go checkFilling(ctx, st, ev, log)
+		go func() {
+			defer close(serial)
+			k.api.KeepSerial(ctx)
+		}()
 		go watchSite(ctx, c, st, keeper, ev, log)
 	}
 	// Waited for at the end: a copy that is being written ends with ctx, and its half file goes.
@@ -158,9 +167,11 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 		stopClusters()
 		stopCollect()
 		stopAlerts()
-		select {
-		case <-backups:
-		case <-until.Done():
+		for _, over := range []chan struct{}{serial, backups} {
+			select {
+			case <-over:
+			case <-until.Done():
+			}
 		}
 		jm.Shutdown(until)
 	}
