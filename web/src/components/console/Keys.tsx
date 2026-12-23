@@ -59,8 +59,9 @@ export function Keys({ open, setOpen, send, ctrl, setCtrl, esc, setEsc, off }: K
       aria-label={o.name}
       aria-pressed={o.on}
       title={o.title}
+      // The press of the mouse alone, which a finger's tap ends with too: where the pointer's was taken,
+      // WebKit made no click of a tap.
       onMouseDown={(e) => e.preventDefault()}
-      onPointerDown={(e) => e.preventDefault()}
       onClick={run}
     >
       {label}
