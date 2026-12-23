@@ -45,10 +45,15 @@ export function useShown() {
 
 // PhotoLayer shows the photo the address names, among those of the page. One that is not among them
 // (a link to one further back) is read and shown by itself.
-export function PhotoLayer({ photos, operator }: { photos: S["Photo"][] | undefined; operator: boolean }) {
+export function PhotoLayer({ photos: now, operator }: { photos: S["Photo"][] | undefined; operator: boolean }) {
   const { t } = useT();
   const toast = useToast();
   const { id, writing, show, close } = useShown();
+  // The photos as they were when one was asked to be deleted, until the next is shown: the news of it can come before
+  // its answer, and it was taken for one that somebody else had deleted.
+  const [kept, setKept] = useState<S["Photo"][] | null>(null);
+  useEffect(() => setKept(null), [id]);
+  const photos = kept ?? now;
   const among = photos?.some((p) => p.id === id);
   const one = useQuery({ queryKey: ["photo", id], queryFn: () => call(api.GET("/photos/{id}", { params: { path: { id } } })), enabled: id > 0 && !!photos && !among });
   const gone = id > 0 && !!photos && !among && lost(one);
@@ -63,10 +68,12 @@ export function PhotoLayer({ photos, operator }: { photos: S["Photo"][] | undefi
   const all = among ? photos! : one.data ? [one.data] : [];
   const at = all.findIndex((p) => p.id === id);
   if (at < 0) return null;
-  return <Viewer photos={all} at={at} writing={writing} operator={operator} onShow={show} onClose={close} />;
+  return <Viewer photos={all} at={at} writing={writing} operator={operator} onShow={show} onClose={close} onHold={(on) => setKept(on ? all : null)} />;
 }
 
-function Viewer({ photos, at, writing, operator, onShow, onClose }: { photos: S["Photo"][]; at: number; writing: boolean; operator: boolean; onShow: (id: number) => void; onClose: () => void }) {
+type Shown = { photos: S["Photo"][]; at: number; writing: boolean; operator: boolean; onShow: (id: number) => void; onClose: () => void; onHold: (on: boolean) => void };
+
+function Viewer({ photos, at, writing, operator, onShow, onClose, onHold }: Shown) {
   const ctx = useT();
   const { t } = ctx;
   const p = photos[at]!;
@@ -182,7 +189,7 @@ function Viewer({ photos, at, writing, operator, onShow, onClose }: { photos: S[
           {[p.created_by, formatTime(ctx, p.created_at), `${p.w_px} x ${p.h_px}`, bytes(p.bytes)].filter(Boolean).join(", ")}
         </p>
       </footer>
-      {deleting && <DeletePhoto photo={p} onClose={() => setDeleting(false)} onGone={() => (photos[at + 1] ? to(1) : photos[at - 1] ? to(-1) : onClose())} />}
+      {deleting && <DeletePhoto photo={p} onClose={() => setDeleting(false)} onHold={onHold} onGone={() => (photos[at + 1] ? to(1) : photos[at - 1] ? to(-1) : onClose())} />}
     </div>,
     document.body,
   );
@@ -367,7 +374,7 @@ function Caption({ photo: p, writing, onDone }: { photo: S["Photo"]; writing: bo
   );
 }
 
-function DeletePhoto({ photo: p, onClose, onGone }: { photo: S["Photo"]; onClose: () => void; onGone: () => void }) {
+function DeletePhoto({ photo: p, onClose, onHold, onGone }: { photo: S["Photo"]; onClose: () => void; onHold: (on: boolean) => void; onGone: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -378,7 +385,13 @@ function DeletePhoto({ photo: p, onClose, onGone }: { photo: S["Photo"]; onClose
       action={t("action.delete")}
       onClose={onClose}
       onConfirm={async () => {
-        await call(api.DELETE("/photos/{id}", { params: { path: { id: p.id } }, headers: ifMatch(p.version) }));
+        onHold(true);
+        try {
+          await call(api.DELETE("/photos/{id}", { params: { path: { id: p.id } }, headers: ifMatch(p.version) }));
+        } catch (e) {
+          onHold(false);
+          throw e;
+        }
         // On to the next before this one leaves the list, or the page would look for it.
         onGone();
         toast(t("photos.deleted"));

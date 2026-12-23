@@ -217,9 +217,18 @@ export default async function (t) {
     await tiles(page).nth(2).click();
     await stage.waitFor();
     const [, , third] = await photos(`device_id=${one.id}`);
+    // The news that it is gone is there before the answer: that is still one's own deletion.
+    await page.route(`**/api/v1/photos/${third.id}`, async (route) => {
+      if (route.request().method() !== "DELETE") return route.fallback();
+      const response = await route.fetch();
+      await sleep(1500);
+      await route.fulfill({ response });
+    });
     await stage.getByRole("button", { name: "Delete photo" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).click();
-    await t.check("photos: deleted, the next one is shown", (await waitFor(async () => (await stage.innerText()).includes("3 / 3"))) && !(await photos(`device_id=${one.id}`)).some((p) => p.id === third.id), await stage.innerText());
+    await sleep(1200);
+    await t.check("photos: one being deleted is not said to be gone", (await stage.count()) === 1 && (await page.getByText(/was deleted/).count()) === 0, page.url());
+    await t.check("photos: deleted, the next one is shown", (await waitFor(async () => (await stage.innerText()).includes("3 / 3"))) && !(await photos(`device_id=${one.id}`)).some((p) => p.id === third.id), (await stage.count()) ? await stage.innerText() : "nothing is shown");
     await page.keyboard.press("Escape");
     await stage.waitFor({ state: "detached" });
     await t.check("photos: it is gone from the page, and from the other person's", (await waitFor(async () => (await tiles(page).count()) === 3)) && (await waitFor(async () => (await tiles(desk).count()) === 3)));
