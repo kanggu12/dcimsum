@@ -214,11 +214,19 @@ export default async function (t) {
   await t.step("spreadsheet: too large", async () => {
     await page.getByRole("button", { name: "Import a spreadsheet" }).click();
     const big = "name\n" + "server-name-0000000000,192.0.2.1,abcdefghijklmnopqrstuvwxyz\n".repeat(420000);
-    const answer = page.waitForResponse((r) => r.url().includes("/import/table"), { timeout: 30000 });
+    let sent = 0;
+    page.on("request", (r) => (sent += r.url().includes("/import/table") ? 1 : 0));
     await sheet.locator("input[type=file]").setInputFiles(csv("big.csv", big));
-    const r = await answer;
-    await sleep(300);
-    const said = await sheet.locator("[role=alert]").innerText().catch(() => "");
-    await t.check("spreadsheet: a file over the limit is said to be too large", r.status() === 413 && /too large/i.test(said), `HTTP ${r.status()}, "${said}"`);
+    const said = await sheet.locator("[role=alert]").innerText({ timeout: 10000 }).catch(() => "");
+    await t.check("spreadsheet: a file over the limit is said to be too large, and is not sent", sent === 0 && /too large/i.test(said), `${sent} requests, "${said}"`);
+    // What a page did not see to be too large is still told by the server, also to a browser that sends the whole
+    // body before it reads an answer.
+    const status = await page.evaluate(async () => {
+      const file = "a".repeat(25 << 20);
+      const me = await fetch("/api/v1/auth/me").then((r) => r.json());
+      const headers = { "Content-Type": "application/json", "X-CSRF-Token": me.csrf };
+      return fetch("/api/v1/import/table", { method: "POST", headers, body: JSON.stringify({ filename: "a.csv", file }) }).then((r) => r.status, String);
+    });
+    await t.check("spreadsheet: and the server's refusal arrives", status === 413, String(status));
   });
 }

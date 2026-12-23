@@ -32,14 +32,15 @@ power cut of the server, and commands on the pages can be copied.
   `admin` for that, and the guide said `operator`.
 - An OpenBMC was not known as one by what its own firmware says of itself. Its serial port could not be opened through a
   jump host, and its screen was asked for as VNC.
-- A device that is off and was told to start was reported as resolved at once, and as a new issue ten minutes later when
-  it had not started. It stays an issue until it is on.
+- A device that is off, or a node that is down, was reported as resolved as soon as it was told to start, and as a new
+  issue ten minutes later when it had not started. It stays an issue until it is on or answers.
 - An order whose node could not be taken out of work said that the BMC account had no permission.
 - The containers of a Kubernetes node had the ids of their images in place of their names.
 - The outside connections of a rack gave the hardware address of a far port where the host had sent its name as well.
 - A sensor that could not be read had limits of 0, a board without a UUID had one that said "Not Settable", and a failed
   service without a description was named twice.
-- In Firefox and Safari a file that is too large to upload was said to be a server that does not respond.
+- In Firefox and Safari a file that is too large to upload was said to be a server that does not respond. Its size is looked
+  at before it is sent now, in every browser.
 - In Firefox a person who closed or reloaded a floor plan stayed on it for the others for up to 90 seconds.
 - In Safari the keys above the phone's console, such as Ctrl and Tab, did nothing.
 - On a tablet the figures of a device's BMC stood 20 px off one line.

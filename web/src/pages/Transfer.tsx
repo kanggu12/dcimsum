@@ -14,7 +14,7 @@ import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fi
 import { can } from "../components/Header";
 import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
-import { base64 } from "../lib/file";
+import { base64, MOST_IMPORT, MOST_SHEET } from "../lib/file";
 import { base } from "../lib/base";
 import { NetBoxes } from "./transfer/NetBoxes";
 import { OpenDCIMImport } from "./transfer/OpenDCIM";
@@ -442,7 +442,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t("transfer.sheet.title")} subtitle={file?.name} onClose={onClose} hold={() => storing} step={step} footer={footer} width={640}>
       <Steps names={names} at={Math.min(step, 2) + (step === 3 ? 1 : 0)} />
-      {step === 0 && <Pick accept=".csv,.tsv,.txt,.xlsx" busy={busy} error={error} onFile={async (f) => read(f.name, await base64(f))} />}
+      {step === 0 && <Pick accept=".csv,.tsv,.txt,.xlsx" busy={busy} error={error} onFile={async (f) => (f.size > MOST_SHEET ? setError(t("error.too_large")) : read(f.name, await base64(f)))} />}
       {step === 1 && preview && (
         <div className="flex flex-col gap-4">
           <p className="text-ink-2">{t("transfer.columns.lead", { n: preview.row_count })}</p>
@@ -715,6 +715,8 @@ function FileImport({ onClose }: { onClose: () => void }) {
     try {
       const body = JSON.parse(await f.text()) as S["ImportDocument"];
       if (body?.format !== "dcimsum") throw new Error(t("transfer.file.not_ours"));
+      // As it is sent: a file written with an indent is larger than what is in it.
+      if (f.size > MOST_IMPORT && new Blob([JSON.stringify(body)]).size > MOST_IMPORT) throw new Error(t("error.too_large"));
       setDoc({ name: f.name, body });
       setGen((g) => g + 1);
       setResult(null);

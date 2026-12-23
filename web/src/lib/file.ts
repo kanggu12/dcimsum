@@ -14,6 +14,12 @@ export function nameOf(r: Response, other: string): string {
   return name ? decodeURIComponent(name) : other;
 }
 
+// What the server takes in one request (maxTableBytes and maxImportBytes in internal/api/transfer.go). A sheet goes
+// in base64, a third larger than the file. What is past it is said before it is sent: Firefox and Safari send all of a
+// file before they hear that it was refused, and of a very large one never do.
+export const MOST_SHEET = (16 << 20) * 0.75;
+export const MOST_IMPORT = 32 << 20;
+
 // base64 is a file's bytes as the API takes them, read in pieces so that a large sheet does
 // not overflow the call stack.
 export async function base64(f: Blob): Promise<string> {
