@@ -127,7 +127,7 @@ export function useSave<T, F = undefined>({
       // conflict; the form then shows what is being saved.
       const cur = err?.problem.current as { version?: number } | undefined;
       setConflict(false);
-      if (!cur?.version) return;
+      if (cur?.version === undefined) return;
       setBase(cur.version);
       if (!form) return go(cur.version);
       const theirs = form.from(cur as never);

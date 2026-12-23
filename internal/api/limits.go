@@ -34,16 +34,17 @@ func registerLimits(s *Server, api huma.API) {
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		usual := model.PlaceLimits{Scope: "all", Limits: map[string]float64{}}
+		usual := model.PlaceLimits{Scope: "all", Limits: map[string]float64{}, Version: 1}
 		for _, k := range placeLimits {
 			usual.Limits[k] = float64(s.settings.Int("health."+k, 0))
 		}
 		return listOf(s, ctx, append([]model.PlaceLimits{usual}, v...), nil)
 	})
 	type SetLimitsInput struct {
-		Scope string `path:"scope" enum:"rooms,devices"`
-		ID    int64  `path:"id" minimum:"1"`
-		Body  struct {
+		Scope   string `path:"scope" enum:"rooms,devices"`
+		ID      int64  `path:"id" minimum:"1"`
+		IfMatch string `header:"If-Match" doc:"The version of the limits the change is made from, 1 for a place that had none of its own. Left out, they are changed whatever they are."`
+		Body    struct {
 			Limits map[string]float64 `json:"limits" doc:"All of its limits, by the settings' names without \"health.\": disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent and ups_critical_percent. 0 is no limit; what is left out is as the room or the settings have it, and an empty object takes them all away."`
 		}
 	}
@@ -52,6 +53,13 @@ func registerLimits(s *Server, api huma.API) {
 	sl.Description += " Its faults are found again at once."
 	huma.Register(api, sl, func(ctx context.Context, in *SetLimitsInput) (*Empty, error) {
 		scope := strings.TrimSuffix(in.Scope, "s")
+		version := int64(0)
+		if in.IfMatch != "" {
+			var err error
+			if version, err = ifMatch(in.IfMatch); err != nil {
+				return nil, err
+			}
+		}
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			if err := s.checkLimits(ctx, tx, scope, in.ID, in.Body.Limits); err != nil {
 				return nil, err
@@ -60,10 +68,11 @@ func registerLimits(s *Server, api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if err := s.store.SetPlaceLimits(ctx, tx, scope, in.ID, in.Body.Limits, principal(ctx).Actor()); err != nil {
+			was, err := s.store.SetPlaceLimits(ctx, tx, scope, in.ID, version, in.Body.Limits, principal(ctx).Actor())
+			if err != nil {
 				return nil, err
 			}
-			return &edit{Action: "limits", Entity: scope, ID: in.ID, Summary: name, After: in.Body.Limits}, nil
+			return &edit{Action: "limits", Entity: scope, ID: in.ID, Summary: name, Before: was, After: in.Body.Limits}, nil
 		})
 		if err != nil {
 			return nil, err

@@ -242,7 +242,7 @@ func TestPlaceLimits(t *testing.T) {
 	other("ssh", "full", "ok", "", filled(92))
 	set := func(scope string, id int64, l map[string]float64, want ...string) {
 		t.Helper()
-		write(t, s, func(tx *sql.Tx) error { return s.SetPlaceLimits(ctx, tx, scope, id, l, "alice") })
+		write(t, s, func(tx *sql.Tx) error { _, err := s.SetPlaceLimits(ctx, tx, scope, id, 0, l, "alice"); return err })
 		if _, err := s.RecheckPlace(ctx, scope, id); err != nil {
 			t.Fatal(err)
 		}

@@ -2,7 +2,7 @@
 // own, and the others keep theirs. What is left empty is as the room, or the settings, have it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { api, call, type S } from "../api/client";
+import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { ErrorNote } from "./Bits";
 import { EditSheet, useSave } from "./EditSheet";
@@ -50,14 +50,30 @@ function Form({ of, list, onClose }: { of: LimitsOf; list: S["PlaceLimits"][]; o
   const toast = useToast();
   const qc = useQueryClient();
   const scope = of.scope === "rooms" ? "room" : "device";
-  const own = list.find((l) => l.scope === scope && l.id === of.id)?.limits ?? {};
+  const mine = list.find((l) => l.scope === scope && l.id === of.id);
+  const own = mine?.limits ?? {};
   // What holds where this one says nothing: the settings', and for a device its room's over them.
   const usual = Object.assign({}, ...list.filter((l) => l.scope === "all" || (scope === "device" && l.scope === "room")).map((l) => l.limits)) as Record<string, number>;
-  const [start] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(own).map(([k, v]) => [k, String(v)])));
+  // Every field there is, so that one left empty here and filled by somebody else meanwhile keeps theirs.
+  const asForm = (l: Record<string, number>) => Object.fromEntries(rows.flatMap((r) => r.keys).map((k) => [k, k in l ? String(l[k]) : ""]));
+  const [start, setStart] = useState<Record<string, string>>(() => asForm(own));
   const [f, setF] = useState(start);
-  const typed = Object.entries(f).filter(([, v]) => v.trim() !== "");
+  const typedIn = (v: Record<string, string>) => Object.entries(v).filter(([, x]) => x.trim() !== "");
+  const typed = typedIn(f);
   const state = useSave({
-    run: () => call(api.PUT("/limits/{scope}/{id}", { params: { path: { scope: of.scope, id: of.id } }, body: { limits: Object.fromEntries(typed.map(([k, v]) => [k, Number(v)])) } })),
+    // One with none of its own is at 1.
+    version: mine?.version ?? 1,
+    form: {
+      start,
+      value: f,
+      set: setF,
+      from: (now: S["PlaceLimits"]) => {
+        const theirs = asForm(now.limits);
+        setStart(theirs);
+        return theirs;
+      },
+    },
+    run: (v, held) => call(api.PUT("/limits/{scope}/{id}", { params: { path: { scope: of.scope, id: of.id } }, body: { limits: Object.fromEntries(typedIn(held).map(([k, x]) => [k, Number(x)])) }, headers: ifMatch(v) })),
     done: () => {
       toast(t("limits.saved", { name: of.name }));
       for (const k of ["limits", "issues", "device", "devices"]) qc.invalidateQueries({ queryKey: [k] });
@@ -65,7 +81,7 @@ function Form({ of, list, onClose }: { of: LimitsOf; list: S["PlaceLimits"][]; o
     },
     words: (field) => (field.startsWith("limits.") ? t("limits.error") : undefined),
   });
-  const trim = (v: Record<string, string>) => JSON.stringify(Object.entries(v).filter(([, x]) => x.trim() !== "").sort());
+  const trim = (v: Record<string, string>) => JSON.stringify(typedIn(v).sort());
   return (
     <EditSheet title={t("limits.title")} subtitle={of.name} onClose={onClose} dirty={trim(f) !== trim(start)} state={state} canSave={trim(f) !== trim(start) && typed.every(([, v]) => Number.isFinite(Number(v)) && Number(v) >= 0)}>
       <p className="mb-5 text-ink-2">{t("limits.hint")}</p>

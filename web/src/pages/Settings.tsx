@@ -96,7 +96,8 @@ function Tiles() {
   const groups = useMemo(() => {
     const m = new Map<string, Item[]>();
     for (const s of settings.data?.items ?? []) m.set(groupOf(s.key), [...(m.get(groupOf(s.key)) ?? []), s]);
-    return [...m.entries()].sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
+    // In the order of the sheet, where a warning stands beside its critical one.
+    return [...m.entries()].map(([g, items]): [string, Item[]] => [g, inPairs(items)]).sort(([a], [b]) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99));
   }, [settings.data]);
   // The tiles fade in where their skeleton stood, when the page had to wait for them.
   const arrive = useArrive(!!settings.data);
@@ -214,14 +215,23 @@ const zones = () => {
   return ["UTC", ...list.filter((z) => z !== "UTC")].map((z) => ({ value: z, label: z, text: z }));
 };
 
+// inPairs puts each warning beside its critical one, those with none after them.
+function inPairs(items: Item[]): Item[] {
+  const of = (s: Item) => items.find((x) => x !== s && x.key === s.key.replace("_warning_", "_critical_"));
+  const pairs = items.flatMap((s) => (s.key.includes("_warning_") && of(s) ? [s, of(s)!] : []));
+  return [...pairs, ...items.filter((s) => !pairs.includes(s))];
+}
+
 function GroupSheet({ group, items, version, onClose, onLimits }: { group: string; items: Item[]; version: number; onClose: () => void; onLimits: (of: LimitsOf) => void }) {
   const { t } = useT();
   const word = useWord();
   const show = useShow();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => Object.fromEntries(items.map((s) => [s.key, s.value])), [items]);
-  const [f, setF] = useState<Record<string, unknown>>(start);
+  // What the form was opened with. The settings are read again as soon as somebody else saves some: counted
+  // from those, what they had changed was a change of this form, back to what it was.
+  const [start, setStart] = useState<Record<string, unknown>>(() => Object.fromEntries(items.map((s) => [s.key, s.value])));
+  const [f, setF] = useState(start);
   const zoneOptions = useMemo(zones, []);
   const changes = Object.fromEntries(Object.entries(f).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(start[k])));
   const byKey = new Map(items.map((s) => [s.key, s]));
@@ -230,7 +240,17 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
   const bound = (s: Item, v: unknown) => (unitOf(s.key) === "min" ? show(s, v) : String(v));
   const state = useSave({
     version,
-    run: (v) => call(api.PUT("/settings", { body: { values: changes }, headers: ifMatch(v) })),
+    form: {
+      start,
+      value: f,
+      set: setF,
+      from: (now: S["SettingsView"]) => {
+        const theirs = Object.fromEntries(now.items.filter((s) => s.key in start).map((s) => [s.key, s.value]));
+        setStart(theirs);
+        return theirs;
+      },
+    },
+    run: (v, held) => call(api.PUT("/settings", { body: { values: Object.fromEntries(Object.keys(changes).map((k) => [k, held[k]])) }, headers: ifMatch(v) })),
     done: () => {
       toast(t("settings.saved"));
       qc.invalidateQueries({ queryKey: ["settings"] });
@@ -249,6 +269,7 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
       return undefined;
     },
   });
+  const many = items.length > 6 && items.every((s) => s.type === "integer");
   // A number field left empty is not a number; it is held back until it is one.
   const ready = Object.keys(changes).length > 0 && Object.entries(changes).every(([k, v]) => byKey.get(k)?.type !== "integer" || (typeof v === "number" && Number.isFinite(v)));
 
@@ -323,8 +344,9 @@ function GroupSheet({ group, items, version, onClose, onLimits }: { group: strin
       dirty={Object.keys(changes).length > 0}
       state={state}
       canSave={ready}
+      width={many ? 640 : undefined}
     >
-      <div className="flex flex-col gap-4">{items.map(field)}</div>
+      <div className={many ? "grid items-start gap-4 sm:grid-cols-2" : "flex flex-col gap-4"}>{items.map(field)}</div>
       {group === "backup" && <Backups />}
       {group === "retention" && <Storage />}
       {group === "health" && <OwnLimits held={Object.keys(changes).length > 0} onOpen={onLimits} />}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 
@@ -101,6 +102,7 @@ func (s *Store) ListPlaceLimits(ctx context.Context, q querier, deviceID int64) 
 		if v.Scope = "device"; room {
 			v.Scope = "room"
 		}
+		v.Version = int64(v.UpdatedAt)
 		if err := json.Unmarshal([]byte(limits), &v.Limits); err != nil {
 			rows.Close()
 			return nil, err
@@ -111,33 +113,49 @@ func (s *Store) ListPlaceLimits(ctx context.Context, q querier, deviceID int64) 
 }
 
 // SetPlaceLimits gives a room or a device limits of its own in place of those it had, or with none takes
-// them away. Their values are checked by who calls it, against the settings'.
-func (s *Store) SetPlaceLimits(ctx context.Context, tx *sql.Tx, scope string, id int64, limits map[string]float64, by string) error {
+// them away. Their values are checked by who calls it, against the settings'. version is that of the limits the
+// change was made from, 0 to change them whatever they are. It gives those it had.
+func (s *Store) SetPlaceLimits(ctx context.Context, tx *sql.Tx, scope string, id, version int64, limits map[string]float64, by string) (map[string]float64, error) {
 	table, column := "devices", "device_id"
 	if scope == "room" {
 		table, column = "rooms", "room_id"
 	}
 	if ok, err := exists(ctx, tx, table, id); err != nil {
-		return err
+		return nil, err
 	} else if !ok {
-		return ErrNotFound
+		return nil, ErrNotFound
+	}
+	was := model.PlaceLimits{Scope: scope, ID: id, Limits: map[string]float64{}, Version: 1}
+	var stored string
+	switch err := tx.QueryRowContext(ctx, "SELECT limits, updated_by, updated_at FROM place_limits WHERE "+column+" = ?", id).Scan(&stored, &was.By, &was.UpdatedAt); {
+	case err == nil:
+		was.Version = int64(was.UpdatedAt)
+		if err := json.Unmarshal([]byte(stored), &was.Limits); err != nil {
+			return nil, err
+		}
+	case !errors.Is(err, sql.ErrNoRows):
+		return nil, err
+	}
+	if version != 0 && version != was.Version {
+		return nil, &VersionError{Current: was}
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM place_limits WHERE "+column+" = ?", id); err != nil || len(limits) == 0 {
-		return err
+		return was.Limits, err
 	}
 	known := limitFields(&health.Limits{})
 	for _, k := range slices.Sorted(maps.Keys(limits)) {
 		if known[k] == nil {
-			return &FieldError{Code: "invalid", Field: k, Detail: "there is no limit of this name"}
+			return nil, &FieldError{Code: "invalid", Field: k, Detail: "there is no limit of this name"}
 		}
 	}
 	b, err := json.Marshal(limits)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	now := model.Now()
+	// Never the version it had: two in one millisecond are two versions.
+	now := max(model.Now(), was.UpdatedAt+1)
 	_, err = tx.ExecContext(ctx, "INSERT INTO place_limits ("+column+", limits, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", id, string(b), by, now, now)
-	return err
+	return was.Limits, err
 }
 
 // RecheckPlace looks again at the devices that a room's or a device's limits hold for, and gives those whose

@@ -607,6 +607,7 @@ type PlaceLimits struct {
 	Limits    map[string]float64 `json:"limits" doc:"By the names of the settings without \"health.\", as memory_warning_percent. 0 is no limit at all. What is not here is as the room or the settings have it."`
 	By        string             `json:"updated_by"`
 	UpdatedAt Millis             `json:"updated_at"`
+	Version   int64              `json:"version" doc:"For If-Match of a change of them. A room or a device with none of its own, which is not listed, is at 1."`
 }
 
 // AccessPathInput is a list of hosts to go through, in order, to reach devices that this server
