@@ -85,6 +85,17 @@ func TestDMIFieldNames(t *testing.T) {
 	}
 }
 
+// A board that was given no UUID has all of its bits set, which dmidecode says in words. Every such machine would
+// have the same one.
+func TestNoUUID(t *testing.T) {
+	for _, said := range []string{"Not Settable", "Not Present"} {
+		res := Parse(build("root", true, sec{"dmidecode", "0", "Handle 0x0100, DMI type 1, 27 bytes\nSystem Information\n\tManufacturer: Lenovo\n\tSerial Number: J30ABC47\n\tUUID: " + said + "\n"}))
+		if v, ok := res.Facts["system.uuid"]; ok || res.Facts["system.serial"] != "J30ABC47" {
+			t.Errorf("%s: a UUID of %v, serial %v", said, v, res.Facts["system.serial"])
+		}
+	}
+}
+
 // TestSysfsDMI reads /sys/class/dmi/id as an ordinary user sees it: no serials, which are then
 // missing because root is needed, not because the machine has none.
 func TestSysfsDMI(t *testing.T) {

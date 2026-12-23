@@ -484,12 +484,28 @@ type criJSON struct {
 			Name string `json:"name"`
 		} `json:"metadata"`
 		Image struct {
-			Image string `json:"image"`
+			// containerd gives the image's id here, a hash, and what the pod asked for beside it
+			// (since Kubernetes 1.28).
+			Image     string `json:"image"`
+			Specified string `json:"userSpecifiedImage"`
 		} `json:"image"`
 		ImageRef string            `json:"imageRef"`
 		State    string            `json:"state"`
 		Labels   map[string]string `json:"labels"`
 	} `json:"containers"`
+}
+
+// imageName is the first of these that names an image. An id alone, sha256 and a hash, says nothing to a
+// reader, and is given only when there is nothing else.
+func imageName(of ...string) string {
+	id := ""
+	for _, v := range of {
+		if v != "" && !strings.HasPrefix(v, "sha256:") {
+			return v
+		}
+		id = cmp.Or(id, v)
+	}
+	return id
 }
 
 // parseContainers reads the running containers of docker, podman and the Kubernetes runtimes.
@@ -521,11 +537,7 @@ func parseContainers(r *run) {
 				if pod := c.Labels["io.kubernetes.pod.name"]; pod != "" {
 					name = c.Labels["io.kubernetes.pod.namespace"] + "/" + pod + "/" + name
 				}
-				image := c.Image.Image
-				if image == "" {
-					image = c.ImageRef
-				}
-				rows = append(rows, row{"name": uniq(seen, name), "image": image, "runtime": "cri",
+				rows = append(rows, row{"name": uniq(seen, name), "image": imageName(c.Image.Specified, c.Image.Image, c.ImageRef), "runtime": "cri",
 					"state": strings.ToLower(strings.TrimPrefix(c.State, "CONTAINER_")), "ports": ""})
 			}
 		}

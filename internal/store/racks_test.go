@@ -345,7 +345,8 @@ func TestRackUplinks(t *testing.T) {
 			(?, 'eth0', '', 'leaf-01', 'Ethernet1', '', '', 'ssh'),
 			(?, 'eth1', '', 'spine-02.example.net', 'Ethernet7', '', '', 'ssh'),
 			(?, 'Eth49', '', 'spine-01', 'Ethernet1', '', '', 'ssh'),
-			(?, 'Ethernet50', '', 'spine-02', 'Ethernet2', '', '', 'ssh')`, srv, srv, leaf, leaf)
+			(?, 'Ethernet50', '', 'spine-02', 'Ethernet2', '', '', 'ssh'),
+			(?, 'eth2', '', 'db-01', '52:54:00:12:34:56', 'ens1f0', '', 'ssh')`, srv, srv, leaf, leaf, srv)
 		return err
 	})
 	write(t, s, func(tx *sql.Tx) error {
@@ -356,8 +357,12 @@ func TestRackUplinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(v) != 3 {
+	if len(v) != 4 {
 		t.Fatalf("%+v", v)
+	}
+	// lldpd on Linux gives the hardware address as the id of a port, and its name as the description.
+	if u := v[3]; u.PeerName != "db-01" || u.PeerPort != "ens1f0" {
+		t.Errorf("the link to a Linux host: %+v", u)
 	}
 	if u := v[0]; u.Port != "Ethernet49" || u.PeerName != "spine-01" || !u.Seen || u.SeenPeer != "" || u.CableID == nil || u.PeerRack != "A02" {
 		t.Errorf("the cable LLDP agrees with: %+v", u)

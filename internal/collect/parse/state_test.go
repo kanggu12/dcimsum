@@ -232,6 +232,16 @@ func TestContainers(t *testing.T) {
 	if len(c) != 2 || c[0]["name"] != "kube-system/coredns-1/coredns" || c[0]["state"] != "running" || c[1]["runtime"] != "docker" {
 		t.Errorf("containers %v", c)
 	}
+	// As containerd 2 under Kubernetes 1.37 gives them: the image is an id, and what the pod asked for is beside it.
+	// An older one has only the id, or the name with a digest in imageRef.
+	res = Parse(build("root", true, sec{"containers", "absent", ""}, sec{"containers-cri", "0", `{"containers":[
+		{"metadata":{"name":"a"},"image":{"image":"sha256:873ed75102791e5b","userSpecifiedImage":"registry.k8s.io/pause:3.10"},"imageRef":"sha256:873ed75102791e5b","state":"CONTAINER_RUNNING"},
+		{"metadata":{"name":"b"},"image":{"image":"sha256:873ed75102791e5b"},"imageRef":"registry.k8s.io/pause@sha256:ee6521f290b2168b","state":"CONTAINER_RUNNING"},
+		{"metadata":{"name":"c"},"image":{"image":"sha256:873ed75102791e5b"},"imageRef":"sha256:873ed75102791e5b","state":"CONTAINER_RUNNING"}]}`}))
+	c = rows(t, res, "containers.running")
+	if len(c) != 3 || c[0]["image"] != "registry.k8s.io/pause:3.10" || c[1]["image"] != "registry.k8s.io/pause@sha256:ee6521f290b2168b" || c[2]["image"] != "sha256:873ed75102791e5b" {
+		t.Errorf("images %v", c)
+	}
 	// Neither tool: no containers.
 	res = Parse(build("root", true, sec{"containers", "absent", ""}, sec{"containers-cri", "absent", ""}))
 	if c := rows(t, res, "containers.running"); len(c) != 0 {

@@ -589,7 +589,7 @@ func (s *Store) RackUplinks(ctx context.Context, q querier, rack int64) ([]model
 		if known || (peer != 0 && inside(peer)) {
 			continue
 		}
-		u.Seen, u.PeerPort = true, firstOf(n.PortID, n.PortDescr)
+		u.Seen, u.PeerPort = true, drift.PeerPort(lldp(n, peer))
 		if peer != 0 {
 			p := byID[peer]
 			u.PeerID, u.PeerName, u.PeerRack = &peer, p.name, p.rackName

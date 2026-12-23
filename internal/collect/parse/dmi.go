@@ -17,6 +17,7 @@ var placeholders = map[string]bool{
 	"not available":                        true,
 	"not applicable":                       true,
 	"not present":                          true,
+	"not settable":                         true,
 	"default string":                       true,
 	"none":                                 true,
 	"n/a":                                  true,

@@ -74,3 +74,20 @@ func TestSDRThatLoops(t *testing.T) {
 		})
 	}
 }
+
+// A sensor that is not scanned, as many are while the machine is off, has no reading, and the library does not
+// ask for its limits: they are unknown, not 0. One that is read keeps a limit of 0 beside others.
+func TestSensorWithoutReading(t *testing.T) {
+	s := &types.Sensor{Name: "12V", EventReadingType: types.EventReadingTypeThreshold, HasAnalogReading: true, ScanningDisabled: true}
+	m := &s.Threshold.Mask
+	m.LCR.Readable, m.LNC.Readable, m.UNC.Readable, m.UCR.Readable = true, true, true, true
+	row, ok := sensorRow(s)
+	if !ok || row.Value != nil || row.LowerCritical != nil || row.LowerWarning != nil || row.UpperWarning != nil || row.UpperCritical != nil {
+		t.Errorf("not scanned: %+v", row)
+	}
+	s.ScanningDisabled, s.ReadingAvailable, s.Value = false, true, 24
+	s.Threshold.UNC, s.Threshold.UCR = 38, 42
+	if row, _ := sensorRow(s); row.Value == nil || row.LowerCritical == nil || *row.LowerCritical != 0 || *row.UpperCritical != 42 {
+		t.Errorf("read: %+v", row)
+	}
+}
