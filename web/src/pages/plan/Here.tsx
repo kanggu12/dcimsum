@@ -29,7 +29,10 @@ function useHere(roomId: number, editing: boolean): S["Present"][] {
     placeholderData: (was, of) => (of?.queryKey[1] === roomId ? was : undefined),
   });
   useEffect(() => {
-    const leave = () => void api.DELETE("/rooms/{id}/presence", { params: { path: { id: roomId }, query: { tab } }, keepalive: true }).catch(() => {});
+    // Told to fetch itself: Firefox leaves keepalive out of a Request, and a page that was closed or read
+    // again there stayed on the plan until the server forgot it.
+    const last = (r: Request) => fetch(r, { keepalive: true });
+    const leave = () => void api.DELETE("/rooms/{id}/presence", { params: { path: { id: roomId }, query: { tab } }, fetch: last }).catch(() => {});
     window.addEventListener("pagehide", leave);
     return () => {
       window.removeEventListener("pagehide", leave);
