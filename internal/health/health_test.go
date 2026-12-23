@@ -96,7 +96,11 @@ func TestCheck(t *testing.T) {
 		{"started after a fault", with(in("bmc.power_state", `"on"`), func(i *Input) {
 			i.Starting, i.SSH = true, &Run{"failed", "timeout"}
 			i.Open = map[string]string{Issue{Code: PoweredOff}.Key(): Critical, Issue{Code: NoSSH}.Key(): Critical}
-		}), ""},
+		}), "critical ssh (timeout)"},
+		{"starting without a BMC, and a fault before", with(in(), func(i *Input) {
+			i.Starting, i.SSH = true, &Run{"failed", "timeout"}
+			i.Open = map[string]string{Issue{Code: NoSSH}.Key(): Critical}
+		}), "critical ssh (timeout)"},
 		{"starting", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Starting, i.SSH = true, &Run{"failed", "timeout"} }), ""},
 		{"its BMC is restarting", with(in(), func(i *Input) { i.BMCRestarting, i.BMC = true, &Run{"failed", "unreachable"} }), ""},
 		{"off and recorded as offline", with(in("bmc.power_state", `"off"`), func(i *Input) { i.Status = "offline" }), ""},
@@ -218,6 +222,21 @@ func TestTheWorseOfTwoAlertsIsKept(t *testing.T) {
 		if len(got) != 1 || got[0].Level != Critical || got[0].Detail != "95" {
 			t.Errorf("%+v", got)
 		}
+	}
+}
+
+// A node that was down stays a fault until it works, also once its machine was told to start; one that goes down
+// because it was told to is none.
+func TestANodeThatIsStarting(t *testing.T) {
+	down := model.DeviceNode{}
+	down.State, down.Cluster = model.NodeDown, "hpc"
+	i := Input{Status: "active", Starting: true, Nodes: []model.DeviceNode{down}}
+	if got := Check(i); len(got) != 0 {
+		t.Errorf("a node that restarts: %+v", got)
+	}
+	i.Open = map[string]string{Issue{Code: ClusterNode, Subject: "hpc"}.Key(): Critical}
+	if got := Check(i); len(got) != 1 || got[0].Code != ClusterNode {
+		t.Errorf("a node that was down before: %+v", got)
 	}
 }
 

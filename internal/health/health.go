@@ -300,6 +300,13 @@ func (c *checker) twice(code string) bool {
 	return c.in.Silent[code] || c.in.Open[Issue{Code: code}.Key()] == Critical
 }
 
+// starting is whether a fault is only that of a machine that was told to start or to restart, which is off and
+// silent for a while. One that was a fault before stays one until it is over: closed as soon as someone tried, it was
+// told as resolved, and the machine that did not start was a new fault ten minutes later.
+func (c *checker) starting(i Issue) bool {
+	return c.in.Starting && c.in.Open[i.Key()] == ""
+}
+
 // reach is whether the device answers.
 func (c *checker) reach() {
 	if !c.in.Collected || !c.inUse() {
@@ -307,12 +314,6 @@ func (c *checker) reach() {
 	}
 	var state string
 	c.read("bmc.power_state", &state)
-	// A machine that was told to start or to restart is off and silent for a while, and that is no fault. One that
-	// was a fault before stays one until its BMC says that it is on: over as soon as someone tried, it was told as
-	// resolved, and the machine that did not start was a new fault ten minutes later.
-	starting := func(code string) bool {
-		return c.in.Starting && (state != "off" || c.in.Open[Issue{Code: code}.Key()] == "")
-	}
 	for _, w := range []struct {
 		code string
 		run  *Run
@@ -322,7 +323,7 @@ func (c *checker) reach() {
 			continue
 		}
 		silent := w.run.Silent()
-		if silent && (w.code != NoBMC && (c.in.TurnedOff || starting(w.code)) || w.code == NoBMC && c.in.BMCRestarting) {
+		if silent && (w.code != NoBMC && (c.in.TurnedOff || c.starting(Issue{Code: w.code})) || w.code == NoBMC && c.in.BMCRestarting) {
 			continue
 		}
 		i := Issue{Code: w.code, Level: Warning, Detail: w.run.Class}
@@ -335,7 +336,7 @@ func (c *checker) reach() {
 		}
 		c.add(i)
 	}
-	if c.in.Status == "active" && !c.in.TurnedOff && !starting(PoweredOff) && state == "off" {
+	if c.in.Status == "active" && !c.in.TurnedOff && !c.starting(Issue{Code: PoweredOff}) && state == "off" {
 		c.add(Issue{Code: PoweredOff, Level: Critical})
 	}
 }
@@ -349,7 +350,7 @@ func (c *checker) clusters() {
 	for _, n := range c.in.Nodes {
 		if n.State == model.NodeDown || n.State != model.NodeFiring && len(n.About.Pressure) > 0 {
 			// Turned off or restarted from here, it cannot answer its cluster either.
-			if n.State == model.NodeDown && (c.in.TurnedOff || c.in.Starting) {
+			if n.State == model.NodeDown && (c.in.TurnedOff || c.starting(Issue{Code: ClusterNode, Subject: n.Cluster})) {
 				continue
 			}
 			i := Issue{Code: ClusterNode, Subject: n.Cluster, Level: Warning, Detail: n.Says}
