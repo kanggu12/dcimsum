@@ -154,3 +154,48 @@ func TestATooLargeFileIsAnswered(t *testing.T) {
 		t.Fatalf("status %d", res.StatusCode)
 	}
 }
+
+// A client that asks before it sends a large body is told no at once, and sends none of it.
+func TestARefusalBeforeTheBodyIsSent(t *testing.T) {
+	ts := httptest.NewUnstartedServer(nil)
+	ts.Config = newServer(slog.New(slog.DiscardHandler), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Sign in first.", http.StatusUnauthorized)
+	}))
+	ts.Start()
+	defer ts.Close()
+	conn, err := net.Dial("tcp", ts.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	fmt.Fprint(conn, "POST /api/v1/import HTTP/1.1\r\nHost: x\r\nExpect: 100-continue\r\nContent-Length: 40000000\r\n\r\n")
+	line, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil || !strings.Contains(line, "401") {
+		t.Fatalf("%q, %v, want the refusal", line, err)
+	}
+}
+
+// One that sends more than it may and stops halfway is not waited for longer than any other.
+func TestATooLargeBodyThatStops(t *testing.T) {
+	shortBodyTime(t)
+	ts := httptest.NewUnstartedServer(nil)
+	ts.Config = newServer(slog.New(slog.DiscardHandler), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<10)); err != nil {
+			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+		}
+	}))
+	ts.Start()
+	defer ts.Close()
+	conn, err := net.Dial("tcp", ts.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	fmt.Fprintf(conn, "POST /api/v1/auth/login HTTP/1.1\r\nHost: x\r\nContent-Length: 4096\r\n\r\n%s", strings.Repeat("a", 2048))
+	res, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil || res.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("%v, %v", res, err)
+	}
+}

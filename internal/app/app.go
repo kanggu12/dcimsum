@@ -489,11 +489,9 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: 200, start: start}
-		// It stays open when its reader closes it, for a refusal to hear the rest of it. The server itself
-		// closes the one below.
 		if r.Body != nil && r.Body != http.NoBody {
-			rec.body = r.Body
-			r.Body = io.NopCloser(r.Body)
+			rec.body = &openBody{ReadCloser: r.Body, asks: r.Header.Get("Expect") != ""}
+			r.Body = rec.body
 		}
 		next.ServeHTTP(rec, r)
 		if rec.status == http.StatusServiceUnavailable && w.Header().Get("Retry-After") != "" {
@@ -513,10 +511,25 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+// openBody is a request's body that stays open when its reader closes it, for a refusal to hear the rest of it.
+// The server itself closes the one within.
+type openBody struct {
+	io.ReadCloser
+	// asks is that the client waits to be told to send it (Expect: 100-continue), which the first read does.
+	asks, begun bool
+}
+
+func (b *openBody) Read(p []byte) (int, error) {
+	b.begun = true
+	return b.ReadCloser.Read(p)
+}
+
+func (b *openBody) Close() error { return nil }
+
 // statusRecorder notes the status a handler wrote.
 type statusRecorder struct {
 	http.ResponseWriter
-	body   io.Reader
+	body   *openBody
 	status int
 	start  time.Time
 }
@@ -529,18 +542,16 @@ const mostHeard = 64 << 20
 // way the end of the connection reached the sender before the answer, and what a browser other than Chromium
 // then told was that the server does not respond.
 func (r *statusRecorder) hearOut(code int) {
-	if r.body == nil {
+	// One that waits to be told to send its body reads the refusal, and sends nothing.
+	if r.body == nil || r.body.asks && !r.body.begun {
 		return
 	}
-	// Not for longer than any other body: a client that stops halfway is not waited for. One that is too large
-	// is a file, or came as far as a file may.
-	limit := api.BodyTime
-	if code == http.StatusRequestEntityTooLarge {
-		limit = api.UploadTime
+	// Not for longer than any other body: a client that stops halfway is not waited for. One that is too large was
+	// being read, and has what is left of its own time, which is longer for a file.
+	if code != http.StatusRequestEntityTooLarge && http.NewResponseController(r.ResponseWriter).SetReadDeadline(time.Now().Add(api.BodyTime)) != nil {
+		return
 	}
-	if http.NewResponseController(r.ResponseWriter).SetReadDeadline(time.Now().Add(limit)) == nil {
-		_, _ = io.CopyN(io.Discard, r.body, mostHeard)
-	}
+	_, _ = io.CopyN(io.Discard, r.body, mostHeard)
 }
 
 func (r *statusRecorder) WriteHeader(code int) {
