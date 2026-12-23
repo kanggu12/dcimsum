@@ -40,9 +40,14 @@ export default async function (t) {
     const at = async (name) => top(page.locator("main section").getByText(name, { exact: true }).last());
     await page.getByText("Racks closest to their weight limit", { exact: true }).waitFor();
     const pairs = [["By type", "Fullest racks"], ["Power state (from BMCs)", "Racks closest to their power budget"], ["Cluster nodes", "Racks closest to their weight limit"]];
-    const seen = [];
-    for (const [a, b] of pairs) seen.push([await at(a), await at(b)]);
-    await t.check("overview: the parts of the two tiles stand on the same lines", seen.every(([a, b]) => Math.abs(a - b) <= 1), JSON.stringify(seen));
+    // Read one after the other, two of them are of two moments while the page above them still fills.
+    let seen;
+    const level = await waitFor(async () => {
+      seen = [];
+      for (const [a, b] of pairs) seen.push([await at(a), await at(b)]);
+      return seen.every(([a, b]) => Math.abs(a - b) <= 1);
+    });
+    await t.check("overview: the parts of the two tiles stand on the same lines", level, JSON.stringify(seen));
   });
 
   await t.step("a failure of a source", async () => {
