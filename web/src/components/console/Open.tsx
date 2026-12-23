@@ -5,7 +5,7 @@ import { ChevronDown, Eye, KeyRound, Monitor, MonitorCog } from "lucide-react";
 import { useState } from "react";
 import type { S } from "../../api/client";
 import { useT } from "../../i18n";
-import { behindHosts, deviceMaker } from "../../lib/bmc";
+import { behindHosts, deviceMaker, ofBMC } from "../../lib/bmc";
 import type { Kind } from "../../lib/console";
 import { keep, recall } from "../../lib/keep";
 import { hasWay } from "../../lib/ways";
@@ -39,7 +39,10 @@ export function ConsoleMenu({ device: d, me, bare }: { device: S["Device"]; me: 
   // as the menu or the question about the screen opens, where it matters.
   const facts = useFacts(d.id, (asked || screen.asking) && hasWay(d, "bmc"));
   if (!on) return null;
-  const maker = deviceMaker(d, facts.data?.facts.find((f) => f.key === "bmc.vendor")?.value);
+  const maker = deviceMaker(
+    d,
+    ofBMC((key) => facts.data?.facts.find((f) => f.key === key)?.value),
+  );
   const kinds = kindsOf(d);
   const behind = behindHosts(d);
   // Behind a jump host, of a maker whose way is not known. Not said before anything is known of the maker.

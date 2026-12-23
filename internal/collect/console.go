@@ -210,7 +210,8 @@ func bmcSSHPort(d *model.Device, usual int) int {
 }
 
 // bmcMakers are the names of who made a BMC, the nearest first: what it said of itself when it was
-// read, what the machine did, and what is on record.
+// read, what the machine did, and what is on record. Its model comes before its maker: OpenBMC names itself
+// there alone, and names no maker or that of the machine it runs on.
 func bmcMakers(ctx context.Context, st *store.Store, q store.Querier, d *model.Device) ([]string, error) {
 	facts, err := st.ListFacts(ctx, q, d.ID)
 	if err != nil {
@@ -225,7 +226,7 @@ func bmcMakers(ctx context.Context, st *store.Store, q store.Querier, d *model.D
 		}
 		return v
 	}
-	return []string{said("bmc.vendor"), said("bmc.system.manufacturer"), said("system.manufacturer"), d.RecordedManufacturer}, nil
+	return []string{said("bmc.model"), said("bmc.vendor"), said("bmc.system.manufacturer"), said("system.manufacturer"), d.RecordedManufacturer}, nil
 }
 
 // serialShell opens a machine's serial port with the command line of its BMC.
