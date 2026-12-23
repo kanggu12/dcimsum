@@ -194,13 +194,12 @@ sec uptime cat /proc/uptime /proc/loadavg
 sec cmdline cat /proc/cmdline
 sec security sh -c 'grep -s -H . /sys/fs/selinux/enforce /sys/module/apparmor/parameters/enabled /sys/kernel/security/lsm /etc/selinux/config; exit 0'
 
-# Time keeping: timedatectl show is systemd 239 and later; chronyc where chrony runs.
+# Time keeping: timedatectl show is systemd 239 and later. How far off the clock is comes with the state.
 sec timedatectl timedatectl show
 case $_r in
 0 | absent) ;;
 *) sec timedatectl-status timedatectl status ;;
 esac
-sec chrony chronyc -n tracking
 
 # Last, as it asks the resolver and a broken one makes it wait the full 10 seconds.
 sec fqdn hostname -f

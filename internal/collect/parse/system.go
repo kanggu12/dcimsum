@@ -212,14 +212,6 @@ func parseTime(r *run) {
 				}
 				r.set("time.reference", ref)
 			}
-			if m := reChronyOffset.FindStringSubmatch(line); m != nil {
-				off := atof(m[1])
-				// "slow" means the system clock is behind: a negative offset.
-				if m[2] == "slow" {
-					off = -off
-				}
-				r.set("time.offset_seconds", off)
-			}
 		}
 		if v := strings.TrimSpace(kv["Stratum"]); isInt(v) {
 			r.set("time.stratum", atoi(v))
@@ -232,5 +224,24 @@ func parseTime(r *run) {
 		}
 	}
 	r.fail([]string{"time.timezone", "time.synchronized", "time.ntp_enabled"}, "timedatectl", "timedatectl-status")
-	r.fail([]string{"time.reference", "time.stratum", "time.offset_seconds"}, "chrony")
+	r.fail([]string{"time.reference", "time.stratum"}, "chrony")
+	parseOffset(r)
+}
+
+// parseOffset reads how far off the clock is, and nothing else of chronyc tracking: the short read has it as
+// well, and whether the clock is synchronized is told by timedatectl where there is one, which it leaves out.
+func parseOffset(r *run) {
+	if s, ok := r.ok("chrony"); ok {
+		for _, line := range lines(s.Out) {
+			if m := reChronyOffset.FindStringSubmatch(line); m != nil {
+				off := atof(m[1])
+				// "slow" means the system clock is behind: a negative offset.
+				if m[2] == "slow" {
+					off = -off
+				}
+				r.set("time.offset_seconds", off)
+			}
+		}
+	}
+	r.fail([]string{"time.offset_seconds"}, "chrony")
 }

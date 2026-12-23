@@ -14,7 +14,7 @@ import (
 
 // statusParsers read the status probe's output: how the machine is doing, and nothing else. A
 // parser of a section that probe does not print would report its facts as missing.
-var statusParsers = []func(*run){parseMeminfo, parseUptime, parseRates, parseHwmon, parseGPUState, parseFailedServices, parseArrays, parseFilesystems, parseSessions}
+var statusParsers = []func(*run){parseMeminfo, parseUptime, parseRates, parseHwmon, parseGPUState, parseFailedServices, parseArrays, parseFilesystems, parseSessions, parseOffset}
 
 // ParseStatus reads the status probe's output, cut into sections.
 func ParseStatus(out *probe.Output, raw []byte) *collect.Result {

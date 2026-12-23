@@ -304,12 +304,17 @@ blackhole 203.0.113.0/24
 // The status probe's output gives the facts of its own sections and calls nothing else missing:
 // what only the full read knows must stay as that left it.
 func TestParseStatus(t *testing.T) {
-	raw := build("no", true, sec{"uptime", "0", "1000.00 31000.00\n"}, sec{"rates", "0", rates1})
+	raw := build("no", true, sec{"uptime", "0", "1000.00 31000.00\n"}, sec{"rates", "0", rates1},
+		sec{"chrony", "0", "Stratum         : 3\nSystem time     : 301.5 seconds fast of NTP time\nLeap status     : Not synchronised\n"})
 	res := ParseStatus(probe.Split(raw, "t"), raw)
 	if res.Facts["cpu.busy_percent"] != 75.0 || res.Partial {
 		t.Fatalf("%+v", res)
 	}
-	for _, k := range []string{"os.hostname", "gpu.devices", "storage.smart", "net.interfaces", "system.serial"} {
+	// How far off the clock is, and not whether it is synchronized: timedatectl says that, and is not asked here.
+	if _, ok := res.Facts["time.synchronized"]; ok || res.Facts["time.offset_seconds"] != 301.5 {
+		t.Fatalf("the clock: %v", res.Facts)
+	}
+	for _, k := range []string{"time.synchronized", "time.stratum", "os.hostname", "gpu.devices", "storage.smart", "net.interfaces", "system.serial"} {
 		if r, ok := res.Missing[k]; ok {
 			t.Errorf("%s is called missing: %s", k, r)
 		}

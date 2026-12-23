@@ -24,6 +24,10 @@ fi
 # Services that should run and do not.
 sec services-failed systemctl list-units --type=service --state=failed --no-pager --no-legend --plain
 
+# How far off the clock is, where chrony keeps it: munge and Kerberos refuse a machine that is minutes off, and
+# between two full reads nobody would know. Not timedatectl, which starts a service each time.
+sec chrony chronyc -n tracking
+
 # Software RAID: which arrays there are, and whether each has all its disks.
 sec mdstat cat /proc/mdstat
 
