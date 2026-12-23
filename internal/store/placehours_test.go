@@ -456,7 +456,7 @@ func TestPlacesAfterAFill(t *testing.T) {
 	now := model.Now()/hourMS*hourMS + 30*60_000
 	roll(t, s, now)
 	write(t, s, func(tx *sql.Tx) error {
-		return s.FillSamples(ctx, tx, id, "bmc", now-hourMS, func(yield func(model.Millis, []metrics.Reading) bool) {
+		return s.FillSamples(ctx, tx, id, "bmc", now-hourMS, map[metrics.Series]uint64{}, func(yield func(model.Millis, []metrics.Reading) bool) {
 			for h := model.Millis(48); h > 0; h-- {
 				if !yield(now-h*hourMS, powered(100, 20)) {
 					return

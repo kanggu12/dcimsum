@@ -80,6 +80,7 @@ func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Devic
 	close(work)
 	wg.Wait()
 	return st.Write(ctx, func(tx *sql.Tx) error {
+		series := map[metrics.Series]uint64{}
 		for _, p := range all {
 			var each iter.Seq2[model.Millis, []metrics.Reading] = func(yield func(model.Millis, []metrics.Reading) bool) {
 				for i := range p.at {
@@ -88,7 +89,7 @@ func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Devic
 					}
 				}
 			}
-			if err := st.FillSamples(ctx, tx, p.device.ID, p.source, model.Millis(now.Add(-closeSpan).UnixMilli()), each); err != nil {
+			if err := st.FillSamples(ctx, tx, p.device.ID, p.source, model.Millis(now.Add(-closeSpan).UnixMilli()), series, each); err != nil {
 				return err
 			}
 			if err := w.run(ctx, st, tx, p.device, p.source, now); err != nil {
