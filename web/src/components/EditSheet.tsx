@@ -7,6 +7,7 @@ import { ApiError, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
 import { ProblemLine } from "./Bits";
+import { withCode } from "./Code";
 import { Dialog, Sheet } from "./Layer";
 import { useUnsaved } from "./Unsaved";
 
@@ -63,7 +64,7 @@ export function FieldsNote({ error, stray }: { error: ApiError; stray: { field: 
           {stray.map((x, i) => (
             <li key={i}>
               {x.field && <span className="mono">{x.field}: </span>}
-              {x.text}
+              {withCode(x.text)}
             </li>
           ))}
         </ul>

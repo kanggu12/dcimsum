@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { recall } from "../lib/keep";
 import { agoWriter, numberWriter, timeWriter } from "../lib/writers";
+import { ownSign } from "./sign";
 
 export type Locale = "en" | "ko";
 type Dict = Record<string, string>;
@@ -77,7 +78,7 @@ export function translate(locale: Locale, key: string, vars?: Vars): string {
   if (vars) {
     text = text.replace(/\{(\w+)\}/g, (m, k: string) => {
       const v = vars[k];
-      return v === undefined ? m : typeof v === "number" ? formatNumber(locale, v) : v;
+      return v === undefined ? m : typeof v === "number" ? formatNumber(locale, v) : v.replaceAll("`", ownSign);
     });
   }
   return text;

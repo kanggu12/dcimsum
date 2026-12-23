@@ -89,6 +89,7 @@ export default {
     "action.apply": "Apply",
     "action.copied": "Copied",
     "action.copy_what": "Copy {what}",
+    "code.block": "Command",
     "action.keep_mine": "Keep my changes",
     "action.take_theirs": "Load the newer version",
     "action.more": "More",
@@ -209,7 +210,7 @@ export default {
     "field.range.whole": "Enter a whole number from {min} to {max}.",
     "field.min": "Enter {min} or more.",
     "field.tags": "Use {n} tags or fewer.",
-    "field.ip": "Enter an IP address such as 192.0.2.10.",
+    "field.ip": "Enter an IP address such as `192.0.2.10`.",
     "field.pick_day": "Choose a day",
   },
   ko: {
@@ -301,6 +302,7 @@ export default {
     "action.apply": "적용",
     "action.copied": "복사됨",
     "action.copy_what": "{what} 복사",
+    "code.block": "명령",
     "action.keep_mine": "내 변경 유지",
     "action.take_theirs": "새 내용 불러오기",
     "action.more": "더 보기",
@@ -420,7 +422,7 @@ export default {
     "field.range.whole": "{min}~{max} 범위의 정수를 입력하세요.",
     "field.min": "{min} 이상의 숫자를 입력하세요.",
     "field.tags": "태그는 최대 {n}개까지 추가할 수 있습니다.",
-    "field.ip": "192.0.2.10 형식의 IP 주소를 입력하세요.",
+    "field.ip": "`192.0.2.10` 형식의 IP 주소를 입력하세요.",
     "field.pick_day": "날짜 선택",
   },
 };

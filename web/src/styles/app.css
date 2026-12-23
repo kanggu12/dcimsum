@@ -1318,6 +1318,13 @@
     .btn-sm.btn-icon {
       width: 36px;
     }
+    .code-block > pre {
+      padding-block: 9px;
+    }
+    .code-block > button {
+      width: 36px;
+      height: 36px;
+    }
     /* With the button, its sign grows too. */
     .btn {
       --sign: 16px;
