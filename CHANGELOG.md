@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.7.0] - Unreleased
+## [0.7.0] - 2026-12-23
 
 What a machine prints on its serial port can be kept while nobody looks, a disk that will be full within days is an issue
 before it is, and each outlet of a PDU has its power over time.
