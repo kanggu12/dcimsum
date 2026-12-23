@@ -5,10 +5,11 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.7.2] - 2026-12-23
+## [0.7.3] - 2026-12-23
 
 Fixes from a review of all of it: imports in which devices change places, work orders whose steps could not be done, forms
 that two people have open, and pages on a slow line. An import of racks no longer holds up what everybody else saves.
+There is no 0.7.2: it was tagged and not published, as its last test found the fault of the serial console below.
 
 ### Changed
 
@@ -44,6 +45,8 @@ that two people have open, and pages on a slow line. An import of racks no longe
 - The first server room could not be made once a try had failed: its site was there by then, and the form went on to make
   it again.
 - The graphical console of an OpenBMC was opened as VNC when it was opened before the page knew who made the BMC.
+- On a busy server a serial console whose BMC stopped answering could say that the last keys were lost when they had
+  arrived.
 - A quiet time for several racks or devices that were all deleted stayed in the list without a name, and came again each
   week.
 - An object of the floor plan whose device was changed twice in a row over a slow line said that somebody else had
