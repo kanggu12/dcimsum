@@ -190,7 +190,7 @@ export default async function (t) {
     await sheet.getByRole("switch", { name: /Add missing racks/ }).click();
     await sheet.getByLabel("Room of the racks").click();
     await page.getByRole("option", { name: room.name }).first().click();
-    await sheet.getByText("2 errors. Nothing was saved.").waitFor();
+    await sheet.getByText("2 things to put right.").waitFor();
     const wrong = await sheet.innerText();
     await t.check("spreadsheet: what is wrong with a unit is said as that", wrong.includes("This is not a unit number.") && !wrong.includes("out of range"), wrong.slice(-400).replace(/\n+/g, " | "));
     await sheet.getByRole("switch", { name: /Skip what cannot be imported/ }).click();

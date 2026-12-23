@@ -26,7 +26,7 @@ export default async function (t) {
   await t.step("ids", async () => {
     for (const path of ["/devices/9999", "/devices/abc", "/devices/abc/hardware", "/racks/abc", "/plan/abc", "/jobs/abc", "/ip/abc", "/racks/0"]) {
       await page.goto(t.base + path);
-      await sleep(900);
+      await waitFor(async () => (await page.locator("main").innerText()).includes("Not found."));
       const text = (await page.locator("main").innerText()).replace(/\n/g, " | ");
       await t.check(`${path} says it is not there`, text.includes("Not found.") && page.url().endsWith(path), `${page.url().replace(t.base, "")}: "${text.slice(0, 80)}"`);
     }

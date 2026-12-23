@@ -201,7 +201,9 @@ export default async function (t) {
     const rack = await here();
     await t.check("overview: a cell of the strips of racks leads to that rack at that hour", rack && from < noon && to > noon && to - from <= 7 * HOUR, `the rack=${rack}, ${((to - from) / HOUR).toFixed(1)} h`);
     // There the air is told by device, and the budget is a line with how much of it is drawn.
-    const said = await page.locator("#trend").innerText();
+    const graphs = () => page.locator("#trend").innerText();
+    await waitFor(async () => (await graphs()).includes("cn050"));
+    const said = await graphs();
     await t.check("rack: its graphs name the device that is warm and the budget", said.includes("cn050") && /Budget 12 kW, \d+%/.test(said), said.replaceAll("\n", " ").slice(0, 200));
     await page.goBack();
     await page.locator("#trend svg[data-drawing]").nth(1).waitFor();

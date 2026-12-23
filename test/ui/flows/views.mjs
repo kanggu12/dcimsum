@@ -71,9 +71,10 @@ export default async function (t) {
     await search(page).fill("gpu0 ");
     await search(page).fill("gpu01");
     await page.getByText("GPU servers changed").waitFor();
+    await waitFor(async () => (await count(page)) === 1);
     await t.check("views: changed filters say so, and cannot be put in the place of somebody else's", (await page.getByRole("button", { name: "Save changes" }).count()) === 0 && (await page.getByRole("button", { name: "Save as new view" }).count()) === 1 && (await count(page)) === 1);
     await page.getByRole("link", { name: "Undo" }).click();
-    await waitFor(async () => (await count(page)) === 8);
+    await waitFor(async () => (await count(page)) === 8 && (await search(page).inputValue()) === "gpu");
     await t.check("views: and go back with one press", (await search(page).inputValue()) === "gpu" && (await page.getByText("GPU servers changed").count()) === 0);
     // A viewer saves their own, without the switch that shares it.
     await search(page).fill("cn01");

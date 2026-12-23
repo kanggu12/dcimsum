@@ -143,8 +143,8 @@ export default async function (t) {
       !!ended.ended_at && ended.ended_by === "olive" && ended.missing === 1 && ended.different === 1 && ended.added === 1 && ended.as_recorded === target.devices - 2,
       JSON.stringify({ by: ended.ended_by, m: ended.missing, d: ended.different, a: ended.added, r: ended.as_recorded }),
     );
-    await t.check("end: the page leads to settling the findings", (await page.getByRole("link", { name: "Settle the findings" }).count()) === 1);
-    await t.check("end: nothing is offered to mark any more", (await page.getByRole("button", { name: "Matches" }).count()) === 0);
+    await t.check("end: the page leads to settling the findings", await waitFor(async () => (await page.getByRole("link", { name: "Settle the findings" }).count()) === 1));
+    await t.check("end: nothing is offered to mark any more", await waitFor(async () => (await page.getByRole("button", { name: "Matches" }).count()) === 0));
     await t.check("phone: no errors on the page", page.errors.length === 0, page.errors.join(" | "));
     await ctx.close();
   });
@@ -178,7 +178,7 @@ export default async function (t) {
     await page.waitForURL(/\/checks\/\d+$/);
     const id = Number(/\/checks\/(\d+)$/.exec(page.url())[1]);
     await page.getByRole("button", { name: "Matches" }).click();
-    await t.check("early: one device marked", await waitFor(async () => (await api.get(`/rack-checks/${id}`)).items.length === 1, 8000));
+    await t.check("early: one device marked", await waitFor(async () => (await api.get(`/rack-checks/${id}`)).items?.length === 1, 8000));
 
     await page.getByRole("button", { name: "End the check" }).click();
     const rest = half.devices - 1;

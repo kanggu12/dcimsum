@@ -29,7 +29,7 @@ export default async function (t) {
     const row = page.locator("main table tbody tr", { hasText: "leaf-01" });
     await row.waitFor();
     await t.check("cables: a cable is recorded with one end", half && (await row.innerText()).includes("Not recorded"), `half an end refused ${half}; ${await row.innerText()}`);
-    await page.getByRole("button", { name: "One end only" }).click();
+    await page.getByRole("switch", { name: "One end only" }).click();
     await row.waitFor();
     await row.getByRole("cell", { name: "Copper" }).click();
     await pick(page, "B end device", "cn01");

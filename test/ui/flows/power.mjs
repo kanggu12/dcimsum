@@ -135,6 +135,7 @@ export default async function (t) {
     await t.check("who may: the setting gives it to operators on the page that is open", await waitFor(() => menu(operator.page).isVisible(), 10000));
     const viewer = await t.open("vera", `/devices/${id("cn003")}/bmc`);
     await viewer.page.getByRole("heading", { name: "Remote control" }).waitFor();
+    await viewer.page.getByRole("heading", { name: "Command history" }).waitFor();
     await t.check("who may: a viewer sees the orders and can give none", !(await menu(viewer.page).isVisible()) && (await viewer.page.getByRole("button", { name: "Change" }).count()) === 0 && (await viewer.page.getByRole("heading", { name: "Command history" }).isVisible()));
     const vera = await login(t.base, "vera");
     await t.check("who may: the server refuses a viewer as well", (await vera.req("POST", "/power", { device_ids: [id("cn005")], action: "force_off" })).status === 403);

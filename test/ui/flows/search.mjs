@@ -75,7 +75,7 @@ export default async function (t) {
     await page.getByRole("heading", { name: "soon-gone" }).waitFor();
     await api.del(`/devices/${gone.id}`, gone.version);
     await page.goto(`${t.base}/devices/${gone.id}`);
-    await page.getByText("soon-gone").waitFor({ state: "detached" });
+    await page.getByText("Not found.").waitFor();
     await sleep(300);
     await page.keyboard.press("/");
     await field.waitFor();

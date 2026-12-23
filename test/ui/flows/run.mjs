@@ -9,7 +9,9 @@
 // it was on in /w/out.
 //
 // Run by scripts/flows.sh; FLOWS=forms,layers runs only the files whose names contain those, and
-// PART=1/2 every second one of what is left, from the first.
+// PART=1/2 every second one of what is left, from the first. SLOW=1 has every answer of the API come late and
+// in another order than it was asked for, as on a bad line: what a page takes once and too early is found so.
+// Another number is another order.
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { Server, setup, password } from "./lib.mjs";
@@ -24,6 +26,14 @@ const files = readdirSync(new URL(".", import.meta.url))
   .filter((f) => !only.length || only.some((o) => f.includes(o)))
   .sort()
   .filter((_, i) => i % parts === part - 1);
+
+// late is by how much an answer comes late: the same for one address in one run, up to 700 ms.
+const slow = Number(process.env.SLOW || 0);
+const late = (url) => {
+  let h = 2166136261 ^ slow;
+  for (const c of url.replace(/^https?:\/\/[^/]+/, "")) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  return (h >>> 0) % 700;
+};
 
 const browser = await chromium.launch();
 const results = [];
@@ -49,6 +59,14 @@ for (const [i, file] of files.entries()) {
         const r = await ctx.request.post(server.base + "/api/v1/auth/login", { data: { username, password: opts.password ?? password } });
         if (!r.ok()) throw new Error(`browser login ${username}: ${r.status()}`);
       }
+      if (slow) {
+        // Not the stream of events, which has no end to wait for.
+        await ctx.route((url) => url.pathname.includes("/api/v1/") && !url.pathname.endsWith("/events"), async (route) => {
+          if (route.request().method() !== "GET") return route.fallback();
+          await new Promise((r) => setTimeout(r, late(route.request().url())));
+          await route.fallback().catch(() => {});
+        });
+      }
       const page = await ctx.newPage();
       page.errors = [];
       page.on("pageerror", (e) => page.errors.push(e.message));
@@ -65,7 +83,9 @@ for (const [i, file] of files.entries()) {
       try {
         await fn();
       } catch (e) {
-        await t.check(name, false, "threw: " + String(e.message || e).split("\n")[0]);
+        // With where it was, when it is a fault of the flow itself and not of the page.
+        const at = /flows\/([a-z0-9]+\.mjs:\d+)/.exec(e.stack ?? "")?.[1];
+        await t.check(name, false, `threw${at ? ` at ${at}` : ""}: ${String(e.message || e).split("\n")[0]}`);
       }
     },
   };

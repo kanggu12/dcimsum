@@ -46,6 +46,37 @@ export default async function (t) {
     await page.getByLabel("Racks per row").waitFor();
   });
 
+  // Nothing was made yet: how to begin can still be chosen otherwise, by both of the ways on.
+  await t.step("back from the first room", async () => {
+    const back = () => page.getByRole("button", { name: "Back" }).click();
+    const draw = page.getByRole("radio", { name: /Draw a new server room/ });
+    const bring = page.getByRole("radio", { name: /Import what you have/ });
+    // Also after the page was read again, which knows of the server only that it is set up.
+    await page.reload();
+    await page.getByLabel("Racks per row").waitFor();
+    await back();
+    await draw.waitFor();
+    const kept = await draw.getAttribute("aria-checked");
+    const example = await page.getByRole("radio", { name: /example/i }).count();
+    await bring.click();
+    await t.check("wizard: back at how to begin all of it is offered, and the steps follow the choice", example === 1 && (await steps()).length === 5, `${example} for the example, ${(await steps()).length} steps`);
+    await back();
+    const name = await page.getByLabel("Name of this installation").inputValue();
+    await next();
+    await bring.click();
+    await next();
+    await page.getByLabel("User name").first().waitFor();
+    await page.reload();
+    await page.getByLabel("User name").first().waitFor();
+    await back();
+    await bring.waitFor();
+    await t.check("wizard: what was chosen is chosen still after the page was read again", (await bring.getAttribute("aria-checked")) === "true");
+    await draw.click();
+    await next();
+    await page.getByLabel("Racks per row").waitFor();
+    await t.check("wizard: from the first room one goes back to how to begin, and on another way", kept === "true" && name === "South campus" && (await api.get("/sites")).items.length === 0, `${kept}, "${name}"`);
+  });
+
   await t.step("room", async () => {
     const before = { racks: await racks(), w: await page.getByLabel("Width").inputValue(), d: await page.getByLabel("Depth").inputValue() };
     await page.getByLabel("Rows", { exact: true }).fill("3");
