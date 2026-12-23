@@ -5,6 +5,54 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [0.7.2] - unreleased
+
+Fixes from a review of all of it: imports in which devices change places, work orders whose steps could not be done, forms
+that two people have open, and pages on a slow line. An import of racks no longer holds up what everybody else saves.
+
+### Changed
+
+- The first page comes sooner: in about 12 requests in place of 80, with the words of one language. Over 1.6 Mbit/s with
+  a delay of 150 ms the overview is there after 3.9 seconds in place of 4.9.
+- What others change is on an open page within a second or two over a slow line as well. The delay of the line was taken
+  for work of the server, and the page waited up to 14 seconds before it asked again.
+- The search finds racks, devices and cables in half the time or less in an installation of 20,000 devices.
+- The sheet of warning and critical limits has a warning beside its critical one, in two columns.
+- A check at the rack says the bay of each node of a chassis.
+- The setup wizard goes back from the first room to how to begin, and the example can still be taken there.
+- The note of a cable just added leads to it.
+- After the days of `health.disk_full_days` are changed, all devices are looked at within a minute or so.
+- On the power page the budgets of all racks stand at one mark, and the bars take the width that was left empty: of two
+  racks past their budgets, the one that is farther past has the longer bar.
+
+### Fixed
+
+- An import that updated racks held all other saves for as long as it took: 100 seconds for 800 racks and 20,000 devices,
+  now 12, and 25 seconds for 200 racks, now one.
+- A sheet or a file in which devices change places, or a column of them moves up by one, was refused as a whole though
+  its end was right. So were addresses and cable ends that change places. Where something does stand in the way, it is
+  named.
+- Of two devices that change places by two steps of a work order, the first could not be done on the page. It asks now
+  whether the device goes there all the same.
+- A step into a port or with a name that something else has by now offered to be done as planned, which was always
+  refused. It leads to the step's form now.
+- A step was said to be undoable with another device in the place it would go back to, and a move over another device
+  could not be taken back at all.
+- A work order stayed under way after its last open step was deleted, and after all of its steps were taken back.
+- "Keep my changes" in the settings put back what the other person had changed. The limits of a room or a device had no
+  such question, and the later save took the earlier one away.
+- The first server room could not be made once a try had failed: its site was there by then, and the form went on to make
+  it again.
+- The graphical console of an OpenBMC was opened as VNC when it was opened before the page knew who made the BMC.
+- A quiet time for several racks or devices that were all deleted stayed in the list without a name, and came again each
+  week.
+- An object of the floor plan whose device was changed twice in a row over a slow line said that somebody else had
+  changed it.
+- UPSes, cooling units and panels that stand on each other are marked on the floor plan, as racks are.
+- The field for the side of a vertical PDU had no name in the import of a spreadsheet.
+- On a phone the output of a serial port has its times, and the newest value of a graph no longer covers the end of its
+  line. In a rack drawn beside a form the names of the devices are whole.
+
 ## [0.7.1] - 2026-12-23
 
 What a machine prints on its serial port can be kept while nobody looks, a disk that will be full within days is an issue
