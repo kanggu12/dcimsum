@@ -552,16 +552,18 @@ func openPort(t *testing.T, w *world, p *port) *Session {
 	return s
 }
 
-// state reads until the view is told a state that is as wanted.
-func state(t *testing.T, v *View, want func(State) bool) {
+// state reads until the view is told a state that is as wanted, and gives what was printed before it.
+func state(t *testing.T, v *View, want func(State) bool) string {
 	t.Helper()
+	var b strings.Builder
 	for {
 		n := next(t, v)
 		if n.Why != "" {
 			t.Fatalf("it ended: %s %s", n.Why, n.Detail)
 		}
+		b.Write(n.Said)
 		if n.State != nil && want(*n.State) {
-			return
+			return b.String()
 		}
 	}
 }
@@ -595,9 +597,10 @@ func TestWaitsForItsDevice(t *testing.T) {
 		t.Errorf("a break while it waits: %v", err)
 	}
 	close(back)
-	state(t, a, func(s State) bool { return !s.Waiting })
+	// The line is printed before the state is told, and a view that is fast reads it before that.
+	line := state(t, a, func(s State) bool { return !s.Waiting })
 	second.say.Write([]byte("n1 login: "))
-	if got := read(t, a, "login: "); !strings.Contains(got, "[connection lost, open again after ") {
+	if got := line + read(t, a, "login: "); !strings.Contains(got, "[connection lost, open again after ") {
 		t.Errorf("no line between the two: %q", got)
 	}
 	if in, _ := a.Type([]byte("root\r")); !in || second.typed() != "root\r" || first.typed() != "" {
