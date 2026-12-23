@@ -147,20 +147,23 @@ export function fitRack(height: number, devices: Mount[]): RackFit {
 // counted from the top.
 export type Stand = { id: number; side: "left" | "right"; part: number; of: number };
 
-// standing gives the devices of no height their places along the rack. Nothing is recorded of the
-// side but what the names say: one that ends in "-l" or "-right" is on that side, and the others go
-// by the order of their names to the side with fewer, the first (feed A) to the left. They are at the
+// standing gives the devices of no height their places along the rack: on the side on record, or else
+// the one the name says ("-l" or "-right" at its end), and the others by the order of their names to
+// the side with fewer, the first (feed A) to the left. They are at the
 // rear whatever face is on record, as that is asked only of what is mounted in units. The drawing for
 // paper goes by the same rule (internal/elevation), and both by standing.cases.json.
-export function standing(devices: { id: number; name: string; height_u: number }[]): Stand[] {
+export function standing(devices: { id: number; name: string; height_u: number; stand_side?: "auto" | "left" | "right" }[]): Stand[] {
   const all = devices.filter((d) => d.height_u <= 0).sort((a, b) => inOrder(a.name, b.name));
-  const says = (name: string) => (/(^|[^a-z])(l|left)$|좌$/i.test(name) ? "left" : /(^|[^a-z])(r|right)$|우$/i.test(name) ? "right" : null);
+  const says = (d: (typeof all)[number]) => {
+    if (d.stand_side === "left" || d.stand_side === "right") return d.stand_side;
+    return /(^|[^a-z])(l|left)$|좌$/i.test(d.name) ? "left" : /(^|[^a-z])(r|right)$|우$/i.test(d.name) ? "right" : null;
+  };
   const sides: Record<Stand["side"], number[]> = { left: [], right: [] };
   for (const d of all) {
-    const side = says(d.name);
+    const side = says(d);
     if (side) sides[side].push(d.id);
   }
-  for (const d of all) if (!says(d.name)) sides[sides.right.length < sides.left.length ? "right" : "left"].push(d.id);
+  for (const d of all) if (!says(d)) sides[sides.right.length < sides.left.length ? "right" : "left"].push(d.id);
   return (["left", "right"] as const).flatMap((side) => sides[side].map((id, part) => ({ id, side, part, of: sides[side].length })));
 }
 

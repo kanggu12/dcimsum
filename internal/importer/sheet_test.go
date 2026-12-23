@@ -39,6 +39,7 @@ func sheetDevices() []model.Device {
 			d.Bays, d.Bay = 4, 2
 			d.WeightKG = ptr(6.35)
 		}),
+		listed("pdu-a01-b", func(d *model.Device) { d.Kind, d.HeightU, d.StandSide = "pdu", 0, "right" }),
 	}
 }
 
@@ -66,8 +67,11 @@ func TestWriteDevicesReadsBack(t *testing.T) {
 			}
 		}
 		d, problems := FromTable(tab, m, Place{})
-		if len(problems) > 0 || len(d.Devices) != 2 {
+		if len(problems) > 0 || len(d.Devices) != 3 {
 			t.Fatalf("%s: %v %v", format, problems, d.Devices)
+		}
+		if p := d.Devices[2]; p.StandSide != "right" || !p.Has["stand_side"] || d.Devices[0].Has["stand_side"] {
+			t.Errorf("%s: the side of an upright PDU: %+v", format, p)
 		}
 		a, c := d.Devices[0], d.Devices[1]
 		if a.Name != "=HYPERLINK(\"http://x\")" || a.AssetTag != "@SUM(A1)" || a.Serial != "+82" || !strings.HasPrefix(a.Description, "-2+3 <b>&") || !strings.Contains(a.Description, "두 줄") {

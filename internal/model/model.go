@@ -406,6 +406,8 @@ type DeviceInput struct {
 	HeightU   int64  `db:"height_u" json:"height_u" required:"false" minimum:"0" maximum:"100" default:"1"`
 	Face      string `db:"face" json:"face,omitempty" enum:"front,rear" default:"front"`
 	FullDepth bool   `db:"full_depth" json:"full_depth" required:"false" doc:"Takes the unit on both faces of the rack. Left out, true."`
+	// StandSide is for a device of no height, which stands along the rack at its rear.
+	StandSide string `db:"stand_side" json:"stand_side,omitempty" enum:"auto,left,right" default:"auto" doc:"For a device of no height, as a vertical PDU: which side of the rack it stands along, seen from the rear. auto goes by its name (one that ends in -l or -right is on that side) and then to the side with fewer."`
 	// Bays and Bay are for devices that share their units side by side: the nodes of a chassis
 	// (2U with four nodes across is four devices, 2 units high, in bays 1 to 4 of 4) and
 	// half-width gear. A device as wide as the rack is in bay 1 of 1.
@@ -421,6 +423,8 @@ type DeviceInput struct {
 	BMCProtocol     string  `db:"bmc_protocol" json:"bmc_protocol,omitempty" enum:"auto,redfish,ipmi,none" default:"auto"`
 	BMCTLS          string  `db:"bmc_tls" json:"bmc_tls,omitempty" enum:"pin,verify,insecure" default:"pin"`
 	BMCAccessPathID *int64  `db:"bmc_access_path_id" json:"bmc_access_path_id" required:"false" minimum:"1"`
+	// BMCSSHPort is for a BMC whose command line was moved, or stands behind a forwarded port.
+	BMCSSHPort *int64 `db:"bmc_ssh_port" json:"bmc_ssh_port" required:"false" minimum:"1" maximum:"65535" doc:"The port the BMC has its command line at over SSH, for the BMC console and the serial port over SSH; null for the usual one: 22, and 2200 for the serial port of OpenBMC."`
 	// SNMP has no access path: it goes over UDP, which no SSH host passes on.
 	SNMPEnabled bool    `db:"snmp_enabled" json:"snmp_enabled" required:"false" doc:"Read the device over SNMP, as switches and PDUs are. The SNMP credential it gets says which version."`
 	SNMPAddress *string `db:"snmp_address" json:"snmp_address" required:"false" maxLength:"255" doc:"Where it answers SNMP (IP or name, with :port for a port that is not 161); null for host_ip."`

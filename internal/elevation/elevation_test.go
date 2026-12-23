@@ -78,9 +78,10 @@ func TestStandingIsAsOnThePage(t *testing.T) {
 	var cases []struct {
 		What    string
 		Devices []struct {
-			ID      int64
-			Name    string
-			HeightU int64 `json:"height_u"`
+			ID        int64
+			Name      string
+			HeightU   int64  `json:"height_u"`
+			StandSide string `json:"stand_side"`
 		}
 		Want []string
 	}
@@ -90,7 +91,9 @@ func TestStandingIsAsOnThePage(t *testing.T) {
 	for _, c := range cases {
 		var devices []model.Device
 		for _, d := range c.Devices {
-			devices = append(devices, at(d.ID, d.Name, 1, d.HeightU, "front", true, 1, 1))
+			one := at(d.ID, d.Name, 1, d.HeightU, "front", true, 1, 1)
+			one.StandSide = d.StandSide
+			devices = append(devices, one)
 		}
 		var got []string
 		for _, s := range standing(devices) {

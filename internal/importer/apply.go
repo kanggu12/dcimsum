@@ -1247,6 +1247,12 @@ func (a *applier) device(v Device) error {
 	if has("full_depth") && v.FullDepth != nil {
 		in.FullDepth = *v.FullDepth
 	}
+	if has("stand_side") {
+		// An export leaves the usual out, and a file of everything says it by that.
+		if in.StandSide = v.StandSide; in.StandSide == "" {
+			in.StandSide = "auto"
+		}
+	}
 	// The two are one value, said together: a file with neither leaves the bay as it is.
 	if (has("bay") || has("bays")) && (v.Bays != 0 || v.Bay != 0) {
 		in.Bays, in.Bay = max(v.Bays, 1), max(v.Bay, 1)
@@ -1276,6 +1282,9 @@ func (a *applier) device(v Device) error {
 	if has("bmc_access_path") {
 		p, good := a.pathID("device", key, "bmc_access_path", v.BMCAccessPath)
 		ok, in.BMCAccessPathID = ok && good, p
+	}
+	if has("bmc_ssh_port") {
+		in.BMCSSHPort = v.BMCSSHPort
 	}
 	if has("snmp_enabled") && v.SNMPEnabled != nil {
 		in.SNMPEnabled = *v.SNMPEnabled

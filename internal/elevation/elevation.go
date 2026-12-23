@@ -188,8 +188,8 @@ var (
 )
 
 // standing gives the devices of no height their places along the rack, as the page does
-// (web/src/lib/rackfit.ts): on the side a name says, and the others by the order of their names to
-// the side with fewer, the first to the left. Both go by standing.cases.json.
+// (web/src/lib/rackfit.ts): on the side on record, or else the one a name says, and the others by the
+// order of their names to the side with fewer, the first to the left. Both go by standing.cases.json.
 func standing(devices []model.Device) []stand {
 	var all []*model.Device
 	for i := range devices {
@@ -201,6 +201,10 @@ func standing(devices []model.Device) []stand {
 	var left, right, rest []*model.Device
 	for _, d := range all {
 		switch {
+		case d.StandSide == "left":
+			left = append(left, d)
+		case d.StandSide == "right":
+			right = append(right, d)
 		case leftName.MatchString(d.Name):
 			left = append(left, d)
 		case rightName.MatchString(d.Name):

@@ -23,7 +23,7 @@ func TestEveryFieldOfADevice(t *testing.T) {
 	}
 	place := "is where it stands, which its page and the rack say"
 	notCompared := map[string]string{
-		"name": "heads the column", "rack_id": place, "position_u": place, "face": place, "bay": place, "bays": place, "full_depth": place,
+		"name": "heads the column", "rack_id": place, "position_u": place, "face": place, "bay": place, "bays": place, "full_depth": place, "stand_side": place,
 		"ssh_port": reached, "bmc_tls": reached, "snmp_address": reached,
 	}
 	// What the comparison calls a field by its name there instead of its number.
@@ -38,6 +38,7 @@ func TestEveryFieldOfADevice(t *testing.T) {
 	in.RackID, in.Bays, in.Bay, in.WeightKG, in.Face, in.FullDepth = &rack, 2, 2, &w, "rear", false
 	in.RecordedManufacturer, in.RecordedModel, in.Tags, in.SSHPort, in.BMCProtocol, in.BMCTLS = text, text, []string{text}, 2222, "ipmi", "insecure"
 	in.PDUVolts, in.PDUAmps, in.PDUPhases, in.PDUOutlets = ptrTo(int64(230)), ptrTo(int64(16)), 3, &n
+	in.StandSide, in.BMCSSHPort = "right", ptrTo(int64(2222))
 	var id int64
 	var ids []int64
 	write(t, s, func(tx *sql.Tx) (err error) {

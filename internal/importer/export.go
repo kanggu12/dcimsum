@@ -226,7 +226,10 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		if v.Kind == "pdu" {
 			dev.PDUVolts, dev.PDUAmps, dev.PDUPhases, dev.PDUOutlets = v.PDUVolts, v.PDUAmps, v.PDUPhases, v.PDUOutlets
 		}
-		dev.PanelPorts = v.PanelPorts
+		dev.PanelPorts, dev.BMCSSHPort = v.PanelPorts, v.BMCSSHPort
+		if v.StandSide != "auto" {
+			dev.StandSide = v.StandSide
+		}
 		if v.RoleID != nil {
 			dev.Role = roleName[*v.RoleID]
 		}

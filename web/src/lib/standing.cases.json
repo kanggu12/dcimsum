@@ -3,5 +3,7 @@
   { "what": "four share the two sides, and a number counts as one", "devices": [{ "id": 10, "name": "pdu-10", "height_u": 0 }, { "id": 1, "name": "pdu-1", "height_u": 0 }, { "id": 2, "name": "pdu-2", "height_u": 0 }, { "id": 3, "name": "pdu-3", "height_u": 0 }], "want": ["1 left 1/2", "3 left 2/2", "2 right 1/2", "10 right 2/2"] },
   { "what": "by the side a name says, and the others where there are fewer", "devices": [{ "id": 1, "name": "pdu-a02-r", "height_u": 0 }, { "id": 2, "name": "pdu-a02-spare", "height_u": 0 }, { "id": 3, "name": "PDU_A02_Left", "height_u": 0 }], "want": ["3 left 1/2", "2 left 2/2", "1 right 1/1"] },
   { "what": "a name that only ends in such a letter says nothing", "devices": [{ "id": 1, "name": "tower", "height_u": 0 }, { "id": 2, "name": "rail", "height_u": 0 }], "want": ["2 left 1/1", "1 right 1/1"] },
-  { "what": "in Korean", "devices": [{ "id": 1, "name": "PDU-우", "height_u": 0 }, { "id": 2, "name": "PDU-좌", "height_u": 0 }], "want": ["2 left 1/1", "1 right 1/1"] }
+  { "what": "in Korean", "devices": [{ "id": 1, "name": "PDU-우", "height_u": 0 }, { "id": 2, "name": "PDU-좌", "height_u": 0 }], "want": ["2 left 1/1", "1 right 1/1"] },
+  { "what": "to the side on record before what its name says", "devices": [{ "id": 1, "name": "pdu-l", "height_u": 0, "stand_side": "right" }, { "id": 2, "name": "pdu-r", "height_u": 0, "stand_side": "auto" }, { "id": 3, "name": "pdu-spare", "height_u": 0 }], "want": ["3 left 1/1", "1 right 1/2", "2 right 2/2"] },
+  { "what": "both to one side where the record has them there", "devices": [{ "id": 1, "name": "pdu-a", "height_u": 0, "stand_side": "left" }, { "id": 2, "name": "pdu-b", "height_u": 0, "stand_side": "left" }], "want": ["1 left 1/2", "2 left 2/2"] }
 ]

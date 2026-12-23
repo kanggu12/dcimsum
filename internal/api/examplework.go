@@ -76,7 +76,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		HeightU: sibling.HeightU, Face: "front", FullDepth: sibling.FullDepth, Bays: 1, Bay: 1, WeightKG: sibling.WeightKG,
 		RecordedManufacturer: sibling.RecordedManufacturer, RecordedModel: sibling.RecordedModel, Tags: model.Tags{},
 		// What the API fills in for a device form left as it opens: the example is planned past it.
-		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true, PDUPhases: 1}
+		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", StandSide: "auto", CollectEnabled: true, PDUPhases: 1}
 	plan, err := add(model.WorkOrderInput{Title: "Install gpu09 at A08", Kind: "install", State: "planned", AssigneeID: who,
 		StartsAt: at(from), EndsAt: at(from.Add(2 * time.Hour)), TicketURL: "https://tickets.example.net/browse/OPS-1042",
 		Notes: "gpu08 is through its burn-in. gpu09 goes in under it and stays staged until its own is done."}, []model.WorkStepInput{

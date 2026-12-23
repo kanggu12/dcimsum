@@ -58,6 +58,8 @@ type reach struct {
 	protocol string
 	tls      string
 	bmcPath  int64
+	// bmcSSH is 0 for the usual port. The BMC's account goes to it as it does to the others.
+	bmcSSH int64
 	// snmp is where SNMP goes: empty with it off, snmpAtHost when it goes to host.
 	snmp string
 }
@@ -81,6 +83,9 @@ func reachOf(in *model.DeviceInput) reach {
 	if in.BMCAccessPathID != nil {
 		r.bmcPath = *in.BMCAccessPathID
 	}
+	if in.BMCSSHPort != nil {
+		r.bmcSSH = *in.BMCSSHPort
+	}
 	if in.SNMPEnabled {
 		r.snmp = snmpAtHost
 		if in.SNMPAddress != nil && strings.TrimSpace(*in.SNMPAddress) != "" {
@@ -99,8 +104,8 @@ func (r reach) any() bool {
 // (the write that follows then says so).
 func storedReach(ctx context.Context, tx *sql.Tx, id int64) (*reach, error) {
 	var in model.DeviceInput
-	err := tx.QueryRowContext(ctx, `SELECT host_ip, ssh_port, access_path_id, bmc_address, bmc_protocol, bmc_tls, bmc_access_path_id, snmp_enabled, snmp_address
-		FROM devices WHERE id = ?`, id).Scan(&in.HostIP, &in.SSHPort, &in.AccessPathID, &in.BMCAddress, &in.BMCProtocol, &in.BMCTLS, &in.BMCAccessPathID, &in.SNMPEnabled, &in.SNMPAddress)
+	err := tx.QueryRowContext(ctx, `SELECT host_ip, ssh_port, access_path_id, bmc_address, bmc_protocol, bmc_tls, bmc_access_path_id, bmc_ssh_port, snmp_enabled, snmp_address
+		FROM devices WHERE id = ?`, id).Scan(&in.HostIP, &in.SSHPort, &in.AccessPathID, &in.BMCAddress, &in.BMCProtocol, &in.BMCTLS, &in.BMCAccessPathID, &in.BMCSSHPort, &in.SNMPEnabled, &in.SNMPAddress)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

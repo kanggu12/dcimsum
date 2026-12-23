@@ -205,6 +205,30 @@ func TestSerialOverSSH(t *testing.T) {
 	}
 }
 
+// A BMC whose command line is at another port is asked there, for its own console and for the serial
+// port, whatever its maker's usual one is.
+func TestBMCSSHPortOnRecord(t *testing.T) {
+	for _, vendor := range []string{"Dell Inc.", "OpenBMC"} {
+		e, sh, _ := newConsoleEnv(t)
+		e.m.ssh = &clis{shells: sh, next: func() *cli { return newCLI("racadm>>", "", "") }}
+		dev := e.device("n1", func(d *model.DeviceInput) {
+			d.BMCAddress, d.BMCProtocol, d.BMCSSHPort, d.RecordedManufacturer = ptr("192.0.2.20"), "auto", ptr(int64(10022)), vendor
+		})
+		e.give(dev, "bmc", e.cred("bmc", "bmc", "ops", "none", vault.Secret{Secret: "b4"}))
+		for _, ask := range []ConsoleAsk{{Kind: ConsoleBMC}, {Kind: ConsoleSerial, Way: SerialSSH}} {
+			ask.Device, ask.Size = dev, Size{Cols: 80, Rows: 25}
+			term, _, err := e.m.Console(e.ctx, ask)
+			if err != nil {
+				t.Fatalf("%s, %s: %v", vendor, ask.Kind, err)
+			}
+			term.Close()
+			if g := sh.got[len(sh.got)-1]; g.Address != "192.0.2.20" || g.Port != 10022 {
+				t.Errorf("%s, %s: asked at %s port %d", vendor, ask.Kind, g.Address, g.Port)
+			}
+		}
+	}
+}
+
 // The keys that leave iDRAC's port count on an empty line. In the middle of one nothing is typed: Enter
 // may choose something in a menu of the firmware.
 func TestSerialOverSSHLeavesNothingTyped(t *testing.T) {

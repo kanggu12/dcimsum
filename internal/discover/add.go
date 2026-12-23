@@ -246,7 +246,7 @@ func (r *AddRow) fill(req *AddRequest, machines map[int64]*Machine, next func() 
 	r.in = model.DeviceInput{
 		Name: r.Name, Kind: cmpOr(req.Kind, "server"), RoleID: req.RoleID, Status: cmpOr(req.Status, "active"), Tags: req.Tags,
 		HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1,
-		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", CollectEnabled: true,
+		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", StandSide: "auto", CollectEnabled: true,
 		// What it was when it was recorded: a machine put in its place later shows as another.
 		RecordedSerial: m.Serial,
 	}

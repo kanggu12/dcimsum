@@ -701,6 +701,10 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 // An import does it before it compares a device with the one there: else that device was changed by
 // every import, to what it is.
 func Standing(in *model.DeviceInput) {
+	// Written from inside, as by an import, it may not have been said.
+	if in.StandSide == "" {
+		in.StandSide = "auto"
+	}
 	if in.HeightU == 0 {
 		in.PositionU, in.Bays, in.Bay = nil, 1, 1
 	}

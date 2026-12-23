@@ -677,7 +677,7 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 			return 0, nil, inDevice(i, &FieldError{Code: "invalid", Field: "id", Detail: d.Name + " is not in the rack"})
 		}
 		n := model.DeviceInput{Name: c.Name, Kind: d.Kind, RoleID: d.RoleID, Status: "planned", RackID: &rack, PositionU: d.PositionU,
-			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay, WeightKG: d.WeightKG, SSHPort: d.SSHPort,
+			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, StandSide: d.StandSide, Bays: d.Bays, Bay: d.Bay, WeightKG: d.WeightKG, SSHPort: d.SSHPort, BMCSSHPort: d.BMCSSHPort,
 			BMCProtocol: d.BMCProtocol, BMCTLS: d.BMCTLS, RecordedManufacturer: d.RecordedManufacturer, RecordedModel: d.RecordedModel,
 			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets,
 			PanelPairs: d.PanelPairs}

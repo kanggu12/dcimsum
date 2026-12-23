@@ -42,6 +42,8 @@ export const blankDevice = (): In => ({
   bay: 1,
   host_ip: null,
   ssh_port: 22,
+  bmc_ssh_port: null,
+  stand_side: "auto",
   access_path_id: null,
   bmc_address: null,
   bmc_protocol: "auto",
@@ -97,6 +99,7 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
     case "host_ip":
       return t("field.ip");
     case "ssh_port":
+    case "bmc_ssh_port":
       return t("field.range", { min: 1, max: 65535 });
     case "snmp_address":
       return t("device.error.snmp_address");
@@ -517,6 +520,11 @@ export function DeviceForm({
             </Field>
           </>
         )}
+        {standing && (
+          <Field label={t("device.stand_side")}>
+            {() => <Segmented value={f.stand_side ?? "auto"} onChange={(v) => set("stand_side", v)} options={(["auto", "left", "right"] as const).map((v) => ({ value: v, label: t(`device.stand_side.${v}`) }))} />}
+          </Field>
+        )}
         {standing && weight}
       </Section>
 
@@ -610,6 +618,9 @@ export function DeviceForm({
                 ]}
               />
             )}
+          </Field>
+          <Field label={t("device.bmc_ssh_port")} error={fe("bmc_ssh_port")}>
+            {(id) => <input id={id} className="field mono" type="number" min={1} max={65535} placeholder="22" value={f.bmc_ssh_port ?? ""} onChange={num("bmc_ssh_port")} aria-invalid={!!fe("bmc_ssh_port")} />}
           </Field>
           {/* A BMC is often on a management network of its own, reached through another host
               than the operating system's address. */}

@@ -35,6 +35,21 @@ export default async function (t) {
     await t.check("strips: a press shows the device", await waitFor(() => page.getByRole("dialog").getByText("pdu-rk1-a").first().isVisible()));
   });
 
+  // Where the record has it before where its name puts it: the first is moved over to the other's side.
+  await t.step("the side of a vertical PDU", async () => {
+    const { page } = await t.open("admin", `/devices/${a.id}`);
+    await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.getByRole("radio", { name: "Right", exact: true }).click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await page.goto(`${t.base}/racks/${rack.id}`);
+    const side = (id) => page.getByRole("region", { name: "Rear" }).locator(`[data-plate="${id}"]`).getAttribute("data-stand");
+    await page.getByRole("region", { name: "Rear" }).locator(`[data-plate="${a.id}"]`).waitFor();
+    const at = [await side(a.id), await side(b.id)];
+    await t.check("side: a PDU stands where its record says, and the other goes to the side with room", at[0] === "right" && at[1] === "left", at.join(", "));
+  });
+
   await t.step("one unit in a low window", async () => {
     const { page } = await t.open("admin", `/racks/${rack.id}?row=front`);
     const plate = page.locator(`[data-rack="${rack.id}"] [data-plate="${cn3.id}"]`);

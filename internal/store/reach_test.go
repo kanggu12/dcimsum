@@ -65,6 +65,7 @@ func TestReachFieldsEachWait(t *testing.T) {
 		"bmc_protocol":       func(in *model.DeviceInput) { in.BMCProtocol = "redfish" },
 		"bmc_tls":            func(in *model.DeviceInput) { in.BMCTLS = "insecure" },
 		"bmc_access_path_id": func(in *model.DeviceInput) { in.BMCAccessPathID = &other },
+		"bmc_ssh_port":       func(in *model.DeviceInput) { in.BMCSSHPort = ptr(int64(2222)) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			n++

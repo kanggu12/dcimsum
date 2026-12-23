@@ -308,6 +308,7 @@ var TableFields = []Field{
 	{"height_u", []string{"height", "u height", "size", "size u", "units", "높이", "크기", "크기(u)", "u 수", "높이(u)"}},
 	{"bay", []string{"bay", "slot", "node slot", "chassis slot", "칸", "가로 칸", "슬롯", "좌우"}},
 	{"face", []string{"face", "side", "orientation", "방향", "면", "장착 면"}},
+	{"stand_side", []string{"stand side", "rack side", "pdu side", "세로 위치", "랙 옆", "세울 쪽", "pdu 위치"}},
 	{"weight_kg", []string{"weight", "weight kg", "mass", "무게", "무게(kg)", "중량", "중량(kg)", "장비 무게", "장비 중량"}},
 	// A patch panel's pairs of front and rear ports. Not "ports" alone: a list of switches has the
 	// number of their ports under it, and only a patch panel has pairs.
@@ -472,7 +473,8 @@ var (
 		"철거": "decommissioning", "철거중": "decommissioning",
 		"실패": "failed", "고장": "failed", "장애": "failed",
 	}
-	faceWords = map[string]string{"front": "front", "rear": "rear", "back": "rear", "앞": "front", "앞면": "front", "전면": "front", "뒤": "rear", "뒷면": "rear", "후면": "rear"}
+	standWords = map[string]string{"left": "left", "l": "left", "right": "right", "r": "right", "auto": "auto", "왼쪽": "left", "좌": "left", "좌측": "left", "오른쪽": "right", "우": "right", "우측": "right", "자동": "auto"}
+	faceWords  = map[string]string{"front": "front", "rear": "rear", "back": "rear", "앞": "front", "앞면": "front", "전면": "front", "뒤": "rear", "뒷면": "rear", "후면": "rear"}
 )
 
 // bayWords are the words for the bays most gear is in: as wide as the rack, or half of it.
@@ -672,6 +674,14 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				return true
 			}
 			bad("face", s, fmt.Sprintf("%s is not a face: front or rear", short(s)))
+			return false
+		})
+		set("stand_side", func(s string) bool {
+			if k, ok := standWords[fold(s)]; ok {
+				v.StandSide = k
+				return true
+			}
+			bad("stand_side", s, fmt.Sprintf("%s is not a side of the rack: left or right, seen from the rear", short(s)))
 			return false
 		})
 		set("bay", func(s string) bool {

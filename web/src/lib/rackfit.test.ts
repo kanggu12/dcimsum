@@ -236,6 +236,6 @@ describe("moving devices", () => {
 describe("what stands along the rack", () => {
   // The same are in internal/elevation, which draws a rack for paper.
   for (const c of standingCases) {
-    it(`goes ${c.what}`, () => expect(standing(c.devices).map((s) => `${s.id} ${s.side} ${s.part + 1}/${s.of}`)).toEqual(c.want));
+    it(`goes ${c.what}`, () => expect(standing(c.devices as Parameters<typeof standing>[0]).map((s) => `${s.id} ${s.side} ${s.part + 1}/${s.of}`)).toEqual(c.want));
   }
 });

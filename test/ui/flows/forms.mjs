@@ -110,7 +110,7 @@ export default async function (t) {
     await page.getByRole("button", { name: "Add device" }).first().click();
     const sheet = sheetOf(page);
     await sheet.getByLabel("Name", { exact: true }).fill("empty-port");
-    await sheet.getByLabel("SSH port").fill("");
+    await sheet.getByLabel("SSH port", { exact: true }).fill("");
     await sheet.getByRole("button", { name: "Create" }).click();
     await waitFor(() => page.url().match(/\/devices\/\d+$/));
     const list = await api.get("/devices?q=empty-port");

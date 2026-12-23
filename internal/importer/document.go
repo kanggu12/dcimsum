@@ -193,6 +193,7 @@ type Device struct {
 	HeightU   *int64 `json:"height_u,omitempty"`
 	Face      string `json:"face,omitempty"`
 	FullDepth *bool  `json:"full_depth,omitempty"`
+	StandSide string `json:"stand_side,omitempty" doc:"For a device of no height: the side of the rack it stands along, left or right seen from the rear; left out, its name says."`
 	// Bays and Bay are the part of the rack's width it takes: bay 2 of 4 for the second of four
 	// nodes side by side.
 	Bays int64 `json:"bays,omitempty" doc:"Into how many bays its units are split across; left out, a new device is as wide as the rack."`
@@ -210,6 +211,7 @@ type Device struct {
 	BMCProtocol   string `json:"bmc_protocol,omitempty"`
 	BMCTLS        string `json:"bmc_tls,omitempty"`
 	BMCAccessPath string `json:"bmc_access_path,omitempty"`
+	BMCSSHPort    *int64 `json:"bmc_ssh_port,omitempty" doc:"Left out for the usual port."`
 	// SNMPAddress is left out when it answers at the host's address.
 	SNMPEnabled *bool  `json:"snmp_enabled,omitempty"`
 	SNMPAddress string `json:"snmp_address,omitempty"`

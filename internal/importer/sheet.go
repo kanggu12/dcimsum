@@ -64,6 +64,13 @@ var deviceColumns = []deviceColumn{
 	}},
 	{"height_u", 9, func(d *model.Device, _ string) any { return d.HeightU }},
 	{"face", 8, func(d *model.Device, _ string) any { return d.Face }},
+	// Only of one that stands along the rack, and where somebody has said: the name says it else.
+	{"stand_side", 11, func(d *model.Device, _ string) any {
+		if d.HeightU != 0 || d.StandSide == "auto" {
+			return nil
+		}
+		return d.StandSide
+	}},
 	// Of those side by side, 2 of 4: a spreadsheet would make a date of 2/4.
 	{"bay", 9, func(d *model.Device, _ string) any {
 		if d.Bays <= 1 {

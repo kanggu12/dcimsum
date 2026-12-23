@@ -154,7 +154,7 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 			t, err = m.shell(ctx, ssh.target, ask.Size, false)
 		case ConsoleSerial:
 			if overSSH {
-				t, err = m.serialShell(ctx, bmc, makers, ask.Size)
+				t, err = m.serialShell(ctx, d, bmc, makers, ask.Size)
 				break
 			}
 			so, ok := m.bmc.(SerialOpener)
@@ -164,7 +164,7 @@ func (m *Manager) Console(ctx context.Context, ask ConsoleAsk) (t Terminal, acco
 			t, err = so.Serial(ctx, bmc.target, ask.Force)
 		case ConsoleBMC:
 			var at *SSHTarget
-			if at, err = m.bmcShell(bmc, sshPort); err == nil {
+			if at, err = m.bmcShell(bmc, bmcSSHPort(d, sshPort)); err == nil {
 				t, err = m.shell(ctx, *at, ask.Size, true)
 			}
 		default:
@@ -198,8 +198,16 @@ func (m *Manager) shell(ctx context.Context, t SSHTarget, size Size, old bool) (
 	return sh.Shell(ctx, t, m.keys, size, old)
 }
 
-// sshPort is where a BMC has its command line. Nothing in the record says another.
+// sshPort is where a BMC has its command line when the record names no other port.
 const sshPort = 22
+
+// bmcSSHPort is the port the record names for the BMC's command line, or the usual one.
+func bmcSSHPort(d *model.Device, usual int) int {
+	if d.BMCSSHPort != nil {
+		return int(*d.BMCSSHPort)
+	}
+	return usual
+}
 
 // bmcMakers are the names of who made a BMC, the nearest first: what it said of itself when it was
 // read, what the machine did, and what is on record.
@@ -221,12 +229,12 @@ func bmcMakers(ctx context.Context, st *store.Store, q store.Querier, d *model.D
 }
 
 // serialShell opens a machine's serial port with the command line of its BMC.
-func (m *Manager) serialShell(ctx context.Context, bmc *bmcTarget, makers []string, size Size) (Terminal, error) {
+func (m *Manager) serialShell(ctx context.Context, d *model.Device, bmc *bmcTarget, makers []string, size Size) (Terminal, error) {
 	order, ok := serialOrderOf(makers...)
 	if !ok {
 		return nil, Errorf(SerialUnknown, "dcimsum does not know how this BMC opens the serial port over SSH; it knows iDRAC, iLO, XClarity and OpenBMC")
 	}
-	at, err := m.bmcShell(bmc, order.port)
+	at, err := m.bmcShell(bmc, bmcSSHPort(d, order.port))
 	if err != nil {
 		return nil, err
 	}
