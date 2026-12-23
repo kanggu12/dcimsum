@@ -4,7 +4,7 @@
 // things claim is a conflict and is red.
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Pencil, Plus, Radar, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { AddressMap, AddressStrip } from "../components/AddressMap";
@@ -21,6 +21,7 @@ import { useAdding } from "../lib/adding";
 import { MAPPED } from "../lib/addressmap";
 import { inNetwork } from "../lib/ip";
 import { useListQuery } from "../lib/listquery";
+import { useMatch } from "../lib/match";
 import { idOf, notThere, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 
@@ -299,6 +300,8 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const operator = can(me, "operator");
   const { params, q, text, setText, offset, update, clear } = useListQuery();
   const onlyClashes = params.get("conflicts") === "1";
+  // An address and who has it take a third of a wide window: the list goes on beside itself there.
+  const [wide, widest] = [useMatch("(min-width: 1700px)"), useMatch("(min-width: 2400px)")];
   const query = { q: q || undefined, conflicts: onlyClashes || undefined, limit: PAGE, offset };
   const res = useQuery({
     queryKey: ["addresses", id, query],
@@ -373,6 +376,10 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
   const items = d.items;
   const filtered = !!q || onlyClashes;
   const empty = items.length === 0 && !filtered;
+  // Down the first column and then the next, as a directory is read. A short list stays in one.
+  const columns = items.length <= 12 ? 1 : widest ? 3 : wide ? 2 : 1;
+  const deep = Math.ceil(items.length / columns);
+  const longest = Math.max(12, ...items.map((a) => a.address.length));
 
   return (
     <>
@@ -446,30 +453,48 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
       )}
       <div className="panel overflow-hidden lg:-mb-14">
         <ListBox>
-          <table className="table">
-            <AddressHead operator={operator} />
+          {/* One table for all columns: a row that is higher, as of an address two things claim, is so in all of
+              them, and the columns are alike. */}
+          <table className={`table ${columns > 1 ? "table-fixed" : ""}`}>
+            {columns > 1 && (
+              <colgroup>
+                {Array.from({ length: columns }, (_, c) => (
+                  <Fragment key={c}>
+                    <col style={{ width: longest * 8 + 24 }} />
+                    <col />
+                    {operator && <col style={{ width: 84 }} />}
+                  </Fragment>
+                ))}
+              </colgroup>
+            )}
+            <AddressHead operator={operator} columns={columns} />
             <tbody className={`${arrive} ${res.isPlaceholderData ? "opacity-60 transition-opacity" : ""}`}>
-              {items.map((a) => {
-                const uses = a.uses ?? [];
-                const clash = a.conflict;
-                const reserved = byAddress.get(a.address);
-                return (
-                  <tr key={a.address}>
-                    <td className={`mono ${clash ? "text-bad" : ""}`}>{a.address}</td>
-                    <td>
-                      <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-1.5">
-                        {clash && <span className="tag tag-bad">{t("ip.conflict")}</span>}
-                        {uses.map((u, i) => (
-                          <UseOf key={i} use={u} />
-                        ))}
-                        {/* An address fixed by hand that the DHCP server may hand to another machine. */}
-                        {a.dhcp && <span className="tag">{t("ip.in_dhcp")}</span>}
-                      </span>
-                    </td>
-                    {operator && <RowTools reservation={reserved} onEdit={setChanging} onFree={setFreeing} />}
-                  </tr>
-                );
-              })}
+              {items.slice(0, deep).map((first, r) => (
+                <tr key={first.address}>
+                  {Array.from({ length: columns }, (_, c) => {
+                    const a = items[c * deep + r];
+                    const edge = c > 0 ? "border-l border-l-line" : "";
+                    // The last column may be shorter than the others.
+                    if (!a) return <td key={c} colSpan={operator ? 3 : 2} className={edge} />;
+                    return (
+                      <Fragment key={a.address}>
+                        <td className={`mono ${edge} ${a.conflict ? "text-bad" : ""}`}>{a.address}</td>
+                        <td>
+                          <span className="flex flex-wrap items-center gap-x-4 gap-y-0.5 py-1.5">
+                            {a.conflict && <span className="tag tag-bad">{t("ip.conflict")}</span>}
+                            {(a.uses ?? []).map((u, i) => (
+                              <UseOf key={i} use={u} />
+                            ))}
+                            {/* An address fixed by hand that the DHCP server may hand to another machine. */}
+                            {a.dhcp && <span className="tag">{t("ip.in_dhcp")}</span>}
+                          </span>
+                        </td>
+                        {operator && <RowTools reservation={byAddress.get(a.address)} onEdit={setChanging} onFree={setFreeing} />}
+                      </Fragment>
+                    );
+                  })}
+                </tr>
+              ))}
             </tbody>
           </table>
           {items.length === 0 && filtered && past === null && <Empty title={t("ip.none_match_address")} />}
@@ -523,14 +548,20 @@ function Wiring({ prefix: p }: { prefix: S["Prefix"] }) {
 }
 
 // AddressHead is the headings of a network's table of addresses, the same waiting and filled.
-function AddressHead({ operator }: { operator: boolean }) {
+function AddressHead({ operator, columns = 1 }: { operator: boolean; columns?: number }) {
   const { t } = useT();
+  // In more than one the widths are given for all of them (colgroup).
+  const least = columns > 1 ? "" : "w-[1%]";
   return (
     <thead>
       <tr>
-        <th className="w-[1%]">{t("ip.col.address")}</th>
-        <th>{t("ip.col.used_by")}</th>
-        {operator && <th className="w-[1%]" />}
+        {Array.from({ length: columns }, (_, c) => (
+          <Fragment key={c}>
+            <th className={`${least} ${c > 0 ? "border-l border-l-line" : ""}`}>{t("ip.col.address")}</th>
+            <th>{t("ip.col.used_by")}</th>
+            {operator && <th className={least} />}
+          </Fragment>
+        ))}
       </tr>
     </thead>
   );

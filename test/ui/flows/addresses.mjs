@@ -117,4 +117,27 @@ export default async function (t) {
     const found = await page.locator("main table tbody tr").count();
     await t.check("addresses: a search finds one device among them", found === 1 && !page.url().includes("offset"), `${found} rows, ${page.url()}`);
   });
+
+  // In a wide window the list goes on beside itself, down one column and then the next.
+  await t.step("addresses: a wide window", async () => {
+    const { page } = await t.open("admin", "/ip");
+    const net = await api.post("/prefixes", { cidr: "10.77.0.0/24" });
+    for (let i = 101; i < 126; i++) await api.post("/reservations", { address: `10.77.0.${i}`, name: `vip-${i}` });
+    for (const [width, want] of [[1280, 1], [1920, 2], [2560, 3]]) {
+      await page.setViewportSize({ width, height: 1200 });
+      await page.goto(`${t.base}/ip/${net.id}`);
+      await page.locator("tr", { hasText: "10.77.0.125" }).waitFor();
+      const seen = await page.locator("main table").last().evaluate((table) => {
+        const is = (c) => /^10\.77\./.test(c.textContent.trim());
+        const rows = [...table.tBodies[0].rows].map((r) => [...r.cells].filter(is).map((c) => ({ text: c.textContent.trim(), left: Math.round(c.getBoundingClientRect().left), width: Math.round(c.getBoundingClientRect().width) })));
+        const columns = Math.max(...rows.map((r) => r.length));
+        const down = Array.from({ length: columns }, (_, c) => rows.map((r) => r[c]).filter(Boolean));
+        return { columns, read: down.flat().map((x) => Number(x.text.split(".")[3])), widths: down.map((d) => d[0].width) };
+      });
+      const inOrder = seen.read.every((a, i) => !i || seen.read[i - 1] < a);
+      await t.check(`addresses: ${want} beside each other at ${width}, read down and then across`, seen.columns === want && inOrder && seen.read.length === 25 && Math.max(...seen.widths) - Math.min(...seen.widths) <= 1, JSON.stringify(seen));
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      await t.check(`addresses: nothing goes past the window at ${width}`, over <= 0, `${over} px`);
+    }
+  });
 }
