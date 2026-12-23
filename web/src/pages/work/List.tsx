@@ -100,6 +100,13 @@ export function WorkList({ me }: { me: S["Me"] }) {
   const filtered = !!(q || mine || rack || show !== "open");
   const [adding, setAdding] = useState(false);
   useAdding(() => setAdding(true), operator);
+  const add = (
+    <button className="btn btn-primary" onClick={() => setAdding(true)}>
+      <Plus size={14} /> {t("work.new")}
+    </button>
+  );
+  // One primary button on a screen: with none yet, the empty list's own is the one.
+  const none = !!list.data && total === 0 && !filtered;
   const when = (w: S["WorkOrder"]) => whenOf(w, (a, b) => spanOf(a, b, tz), (a) => shortTime(a, tz)) || (w.window ? t("work.in_window") : "");
 
   return (
@@ -107,13 +114,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
       <PageHead
         title={t("work.title")}
         facts={list.data ? <span>{t(show === "open" ? "work.count" : "work.count.all", { n: total })}</span> : !list.error && <SkText w={90} />}
-        actions={
-          operator && (
-            <button className="btn btn-primary" onClick={() => setAdding(true)}>
-              <Plus size={14} /> {t("work.new")}
-            </button>
-          )
-        }
+        actions={operator && !none && add}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative min-w-0 basis-full sm:flex-[2_1_240px]">
@@ -192,6 +193,8 @@ export function WorkList({ me }: { me: S["Me"] }) {
                     <button className="btn" onClick={() => (setText(""), setParams(new URLSearchParams(), { replace: true }))}>
                       <X size={14} /> {t("devices.clear_filters")}
                     </button>
+                  ) : operator ? (
+                    add
                   ) : undefined
                 }
               />

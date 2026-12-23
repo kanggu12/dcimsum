@@ -110,7 +110,7 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
       footerStart={
         order &&
         onDeleted && (
-          <button className="btn btn-danger" onClick={() => setDropping(true)}>
+          <button className="btn btn-quiet btn-danger" onClick={() => setDropping(true)}>
             <Trash2 size={14} /> {t("action.delete")}
           </button>
         )
@@ -143,7 +143,7 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
         <Field label={t("work.field.state")}>
           {(id) => <Combo id={id} value={f.state} onChange={(v) => set({ state: v })} options={orderStates.filter((s) => s !== "called_off" || start.state === "called_off").map((s) => ({ value: s as string, label: t(`work.state.${s}`) }))} />}
         </Field>
-        <Field label={t("work.field.assignee")} className="col-span-2" error={state.fe("assignee_id")}>
+        <Field label={t("work.field.assignee")} optional className="col-span-2" error={state.fe("assignee_id")}>
           {(id) => <Combo id={id} value={f.assignee} onChange={(v) => set({ assignee: v })} options={persons} />}
         </Field>
       </FormSection>

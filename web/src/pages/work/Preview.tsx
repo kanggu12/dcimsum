@@ -41,10 +41,12 @@ export function Preview({ steps, compact = false, only }: { steps: Step[]; compa
   if (!rack) return <p className="text-ink-2">{t("work.preview.none")}</p>;
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
         {racks.length > 1 && (
           <Segmented<string> label={t("work.col.racks")} value={String(rack.id)} onChange={(v) => setPicked(Number(v))} options={racks.map((r) => ({ value: String(r.id), label: r.name }))} />
         )}
+        {/* Two choices, and not one of four. */}
+        {racks.length > 1 && <span className="h-5 w-px flex-none bg-line-2" aria-hidden="true" />}
         <Segmented<Face> label={t("work.step.field.face")} value={face} onChange={setFace} options={(["front", "rear"] as const).map((f) => ({ value: f, label: t(`rack.${f}`) }))} />
       </div>
       <div className="mb-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-2">

@@ -84,7 +84,7 @@ func TestUndoWorkStep(t *testing.T) {
 				}
 				return s.DeleteCable(ctx, tx, c.ID, c.Version)
 			}
-			_, err := s.FollowWorkOrder(ctx, tx, order)
+			_, err := s.FollowWorkOrder(ctx, tx, order, false)
 			return err
 		})
 	}

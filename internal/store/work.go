@@ -325,9 +325,12 @@ type stepWas struct {
 	// needs: From for a move (none for a device that was in no rack, whose face is in FromFace),
 	// and for a connect the version the cable it made had then. The example's done steps changed
 	// nothing and have none.
-	Made         bool   `json:"made,omitempty"`
-	FromFace     string `json:"from_face,omitempty"`
-	CableVersion int64  `json:"cable_version,omitempty"`
+	Made     bool   `json:"made,omitempty"`
+	FromFace string `json:"from_face,omitempty"`
+	// Over are the devices that took some of the space at From then, as of two that change places: it
+	// may go back over them.
+	Over         []int64 `json:"over,omitempty"`
+	CableVersion int64   `json:"cable_version,omitempty"`
 }
 
 // stepDevice is a device as a step sees it: where it stands and what a drawing of it needs.
@@ -1188,7 +1191,20 @@ func (s *Store) ClaimWorkStep(ctx context.Context, tx *sql.Tx, order, id, versio
 	if d != nil && w.From == nil {
 		w.FromFace = d.Face
 	}
+	way, err := inWayOfFrom(ctx, tx, d, w.From)
+	if err != nil {
+		return err
+	}
+	w.Over = refIDs(way)
 	return setWas(ctx, tx, id, w)
+}
+
+// inWayOfFrom are the devices that take some of the space d would take back at the place it came from.
+func inWayOfFrom(ctx context.Context, q querier, d *stepDevice, from *model.StepPlace) ([]Ref, error) {
+	if d == nil || from == nil || from.PositionU == nil {
+		return nil, nil
+	}
+	return inWayOf(ctx, q, from.RackID, Placement{ID: d.ID, PositionU: *from.PositionU, HeightU: d.HeightU, Face: from.Face, FullDepth: d.FullDepth, Bays: max(from.Bays, 1), Bay: max(from.Bay, 1)})
 }
 
 // setWas stores what a step keeps of the records.
@@ -1209,7 +1225,7 @@ type UndoError struct{ Code, Detail string }
 func (e *UndoError) Error() string { return e.Detail }
 
 // undoBlock says why a step that is done cannot be taken back now, nil when it can: a note always
-// can; a move while its device stands where the step put it and the rack it came from is there;
+// can; a move while its device stands where the step put it and its place in the rack it came from is free;
 // a connect while the cable it made is as it made it. d is the step's device as it is now.
 func undoBlock(ctx context.Context, q querier, st *model.WorkStep, w stepWas, d *stepDevice) error {
 	changed := func(f string, a ...any) error { return &UndoError{Code: "changed_since", Detail: fmt.Sprintf(f, a...)} }
@@ -1221,12 +1237,12 @@ func undoBlock(ctx context.Context, q querier, st *model.WorkStep, w stepWas, d 
 			return &UndoError{Code: "cannot_undo", Detail: "the step kept no record of where the device stood"}
 		}
 		if d == nil {
-			return changed("%s was deleted after the step was done", w.Device)
+			return changed("the device %s was deleted after the step was done", w.Device)
 		}
 		// Where the step put it: its rack, unit and face. The rack of a step is null once that
 		// rack is deleted, which moved the device out of it as well.
 		if st.RackID == nil || !samePtr(d.RackID, st.RackID) || !samePtr(d.PositionU, st.PositionU) || d.Face != st.Face {
-			return changed("%s was moved after the step was done, and is at %s now", d.Name, orNone(placeWords(d.RackName, d.PositionU)))
+			return changed("the device %s was moved after the step was done, and is at %s now", d.Name, orNone(placeWords(d.RackName, d.PositionU)))
 		}
 		if w.From != nil {
 			ok, err := exists(ctx, q, "racks", w.From.RackID)
@@ -1235,6 +1251,15 @@ func undoBlock(ctx context.Context, q querier, st *model.WorkStep, w stepWas, d 
 			}
 			if !ok {
 				return changed("the rack %s stood in was deleted after the step was done", d.Name)
+			}
+			way, err := inWayOfFrom(ctx, q, d, w.From)
+			if err != nil {
+				return err
+			}
+			for _, r := range way {
+				if !slices.Contains(w.Over, r.ID) {
+					return changed("the place %s stood in, %s, holds %s now", d.Name, placeWords(w.From.RackName, w.From.PositionU), r.Name)
+				}
 			}
 		}
 		return nil
@@ -1315,8 +1340,9 @@ func (s *Store) UndoWorkStep(ctx context.Context, tx *sql.Tx, order, id, version
 		} else if w.Face != "" {
 			m.Face = w.Face
 		}
-		if err := s.MoveDevices(ctx, tx, []Move{m}, false); err != nil {
-			// Another device took the units it stood in.
+		// What is in its way there was so before the step: undoBlock saw to that.
+		if err := s.MoveDevices(ctx, tx, []Move{m}, true); err != nil {
+			// The rack is lower now.
 			var fe *FieldError
 			if errors.As(err, &fe) {
 				return nil, &UndoError{Code: "changed_since", Detail: "it cannot go back where it stood: " + fe.Detail}
@@ -1333,7 +1359,7 @@ func (s *Store) UndoWorkStep(ctx context.Context, tx *sql.Tx, order, id, version
 	}
 	// What it kept for being taken back goes with it; marked done again, it keeps it anew. A
 	// connect names no cable while it is not done.
-	w.From, w.FromFace, w.Made, w.CableVersion = nil, "", false, 0
+	w.From, w.FromFace, w.Over, w.Made, w.CableVersion = nil, "", nil, false, 0
 	if err := setWas(ctx, tx, id, w); err != nil {
 		return nil, err
 	}
@@ -1369,9 +1395,9 @@ func (s *Store) SetStepMade(ctx context.Context, tx *sql.Tx, id int64, device, c
 }
 
 // FollowWorkOrder moves a work order on after its steps changed: begun once a step is done, done
-// once all of them are, begun again when one is undone, and planned again when that was the only
-// one done. It says whether the work order changed.
-func (s *Store) FollowWorkOrder(ctx context.Context, tx *sql.Tx, order int64) (bool, error) {
+// once all of them are, begun again when one is undone (undone), and planned again when none is
+// done any more. It says whether the work order changed.
+func (s *Store) FollowWorkOrder(ctx context.Context, tx *sql.Tx, order int64, undone bool) (bool, error) {
 	var n, done int64
 	if err := tx.QueryRowContext(ctx, "SELECT count(*), count(done_at) FROM work_steps WHERE work_order_id = ?", order).Scan(&n, &done); err != nil {
 		return false, err
@@ -1390,9 +1416,10 @@ func (s *Store) FollowWorkOrder(ctx context.Context, tx *sql.Tx, order int64) (b
 		}
 	case done > 0 && (state == "draft" || state == "planned" || state == "done"):
 		state, at = "under_way", nil
-	case done == 0 && state == "done":
-		// Its only step was taken back: left done, it was out of the list of those to do, and the
-		// step could not be marked done again.
+	case undone && done == 0 && (state == "done" || state == "under_way"):
+		// Its last step that was done was taken back: left done, it was out of the list of those to
+		// do, and the step could not be marked done again. One that a person set under way before
+		// its first step stays so while no step is taken back.
 		state, at = "planned", nil
 	}
 	if state == w.State {

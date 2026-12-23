@@ -3,7 +3,8 @@
 // while the records are as the step left them. A put-in, a take-out and a disconnect are not taken
 // back, so they ask first, naming the change; a take-out that deletes the device has its name typed,
 // as deleting a device does elsewhere. When the records changed since the step was planned the
-// server says what changed, and the person reads that before doing it as planned or leaving it.
+// server says what changed, and the person reads that before doing it as planned or leaving it. So it
+// is with a place that another device still has: of two that change places, the first goes over the other.
 import { useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch } from "../../api/client";
@@ -11,12 +12,15 @@ import { useProblemText } from "../../components/Bits";
 import { Confirm, Dialog, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
 import { changeText, placeOf, type Order, type Step } from "../../lib/work";
+import { StepForm } from "./StepForm";
 
 // What a done step can change, besides the work order: the device, its rack, its cables.
 const touched = ["work-order", "work-orders", "devices", "device", "racks", "rack", "cables", "overview", "calendar"];
 
 // asks is whether marking a step done asks first: the kinds whose change is not taken back.
 const asks = (s: Step) => s.kind === "remove" || s.kind === "install" || s.kind === "disconnect";
+// A port or a name that something else has is not taken from it: the step itself has to change.
+const stuck = (s: Step) => s.changes.some((c) => c.code === "port_taken" || c.code === "name_taken");
 
 export function useDoStep(
   order: Order,
@@ -34,6 +38,9 @@ export function useDoStep(
   // The step asked about before it is done, and the one whose records changed.
   const [asking, setAsking] = useState<Step | null>(null);
   const [changed, setChanged] = useState<{ step: Step; current: Step } | null>(null);
+  // over is a step into a place that others have, by their names, and editing one that is changed instead.
+  const [over, setOver] = useState<{ step: Step; names: string } | null>(null);
+  const [editing, setEditing] = useState<Step | null>(null);
   const refresh = () => Promise.all(touched.map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
   // undo takes a done step back, from the version it was read at.
@@ -72,18 +79,23 @@ export function useDoStep(
       const text = left === 0 ? t("work.done.all") : t("work.done.toast", { n: s.seq });
       toast(text, "ok", done.undoable ? { action: { label: t("work.undo"), run: () => void undo(done) } } : undefined);
       setChanged(null);
+      setOver(null);
       did = true;
       after?.(done);
     } catch (e) {
       if (e instanceof ApiError && e.code === "records_changed" && e.problem.current) {
         setChanged({ step: s, current: e.problem.current as Step });
+      } else if (e instanceof ApiError && e.code === "overlap" && !anyway) {
+        setOver({ step: s, names: (e.problem.blockers ?? []).map((b) => b.name).join(", ") });
       } else if (e instanceof ApiError && e.code === "version_conflict") {
         // Done by somebody else, or only changed: said to be done, a step nobody had done was left.
         const cur = e.problem.current as Step | undefined;
         setChanged(null);
+        setOver(null);
         toast(t(cur && !cur.done_at ? "work.done.changed" : "work.done.taken"), "warn");
       } else {
         setChanged(null);
+        setOver(null);
         toast(problem(e), "bad");
       }
     } finally {
@@ -144,13 +156,19 @@ export function useDoStep(
               <button className="btn" onClick={() => setChanged(null)} disabled={busy !== null}>
                 {t("action.cancel")}
               </button>
-              <button className="btn btn-primary" onClick={() => void send(changed.current, true)} disabled={busy !== null}>
-                {t("work.changed.anyway")}
-              </button>
+              {stuck(changed.current) ? (
+                <button className="btn btn-primary" onClick={() => (setEditing(changed.current), setChanged(null))}>
+                  {t("work.changed.edit")}
+                </button>
+              ) : (
+                <button className="btn btn-primary" onClick={() => void send(changed.current, true)} disabled={busy !== null}>
+                  {t("work.changed.anyway")}
+                </button>
+              )}
             </>
           }
         >
-          <p>{t("work.changed.body")}</p>
+          <p>{t(stuck(changed.current) ? "work.changed.body_stuck" : "work.changed.body")}</p>
           <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-[18px] text-ink">
             {changed.current.changes.map((c, i) => (
               <li key={i}>{changeText(t, c, changed.current, noRack)}</li>
@@ -158,6 +176,26 @@ export function useDoStep(
           </ul>
         </Dialog>
       )}
+      {over && (
+        <Dialog
+          title={t("work.over.title", { names: over.names, place: placeOf(over.step.to) })}
+          onClose={() => setOver(null)}
+          hold={() => busy !== null}
+          actions={
+            <>
+              <button className="btn" onClick={() => setOver(null)} disabled={busy !== null}>
+                {t("action.cancel")}
+              </button>
+              <button className="btn btn-primary" onClick={() => void send(over.step, true)} disabled={busy !== null}>
+                {t("work.over.go")}
+              </button>
+            </>
+          }
+        >
+          {t("work.over.body", { name: over.step.subject, place: placeOf(over.step.to) })}
+        </Dialog>
+      )}
+      {editing && <StepForm order={order} step={editing} onClose={() => setEditing(null)} />}
     </>
   );
   return { run, undo, busy, dialogs };

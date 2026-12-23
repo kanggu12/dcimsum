@@ -303,6 +303,10 @@ func (s *Server) registerWork(api huma.API) {
 			if err := s.store.DeleteWorkStep(ctx, tx, in.ID, in.Step, version); err != nil {
 				return nil, err
 			}
+			// With the last one still to do gone, the work order is done.
+			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID, false); err != nil {
+				return nil, err
+			}
 			return s.stepEdit(ctx, tx, "delete", before, before, nil)
 		})
 		return nil, err
@@ -387,7 +391,7 @@ func (s *Server) registerWork(api huma.API) {
 			if made, err = s.applyStep(ctx, tx, st, anyway); err != nil {
 				return err
 			}
-			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID); err != nil {
+			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID, false); err != nil {
 				return err
 			}
 			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
@@ -447,7 +451,7 @@ func (s *Server) registerWork(api huma.API) {
 			case back.Cable != nil:
 				made = append(made, &edit{Action: "delete", Entity: "cable", ID: back.Cable.ID, Summary: back.Cable.EndNames(":"), Before: back.Cable})
 			}
-			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID); err != nil {
+			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID, true); err != nil {
 				return err
 			}
 			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
