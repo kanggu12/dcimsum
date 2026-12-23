@@ -165,11 +165,16 @@ export function BmcTab() {
           outside and are cut. */}
       <dl className="grid grid-cols-2 gap-px overflow-hidden sm:grid-cols-5">
         {cells.map(([label, v], i) => (
-          <div key={label} className={`px-4 py-3 shadow-[1px_0_0_var(--line),0_1px_0_var(--line)] sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}>
+          // The names share a row and the values the next: a name of two lines, as on a tablet in English,
+          // does not push its value under the others'.
+          <div
+            key={label}
+            className={`row-span-2 grid grid-rows-subgrid gap-y-0 px-4 py-3 shadow-[1px_0_0_var(--line),0_1px_0_var(--line)] sm:px-5 ${i === cells.length - 1 ? "col-span-2 sm:col-span-1" : ""}`}
+          >
             <dt className="text-ink-3">{label}</dt>
             {/* A row of its own for the value: set in a line of text, a word with a light before it
                 stood on the light's foot, 3 px under the numbers beside it. */}
-            <dd className="mt-1 flex min-h-7 items-center text-[20px] leading-7 font-semibold tracking-tight tabular-nums">{v}</dd>
+            <dd className="mt-1 flex min-h-7 items-center self-start text-[20px] leading-7 font-semibold tracking-tight tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
