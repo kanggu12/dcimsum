@@ -5,17 +5,18 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.7.0] - 2026-12-23
+## [0.7.1] - 2026-12-23
 
 What a machine prints on its serial port can be kept while nobody looks, a disk that will be full within days is an issue
-before it is, and each outlet of a PDU has its power over time.
+before it is, and each outlet of a PDU has its power over time. There is no 0.7.0: it was tagged and not published, as
+its last test found the fault of the floor plan below.
 
 ### Added
 
 - The output of a serial port, kept with the time of each line: on the BMC tab with a search and a file, with `dcimsum
   console NAME --log`, over the API and for MCP clients. It is turned on for each device, kept for 30 days and at most
   16 MiB of each, and a console opened there is the same one ([What the data
-  takes](https://github.com/kanggu12/dcimsum/blob/v0.7.0/docs/running.md#what-the-data-takes)).
+  takes](https://github.com/kanggu12/dcimsum/blob/v0.7.1/docs/running.md#what-the-data-takes)).
 - An issue for a disk that will be full within 7 days, going on as over the last week, for every device in the list of
   issues and in alerts. The setting `health.disk_full_days` has the days. A channel from before that tells of every kind
   leaves it out until it is taken in.
@@ -31,6 +32,8 @@ before it is, and each outlet of a PDU has its power over time.
 
 ### Fixed
 
+- On a slow line the floor plan could take neither the wheel nor two fingers on a trackpad, until the window had another
+  size.
 - In English the list of devices was wider than its pane at most widths, and the list of racks at 1024 px. Their last
   columns were seen only by who moved them sideways.
 - The history of a device named a change of the BMC's access path as one of the device's own.
