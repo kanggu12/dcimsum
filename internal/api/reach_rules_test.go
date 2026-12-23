@@ -146,7 +146,7 @@ func TestRuleFieldsChangedByOperatorGetNoSecret(t *testing.T) {
 			match, value := c.rule(r, p)
 			r.strongRule(match, value)
 			g := newSSHTrap(t)
-			body := map[string]any{"name": "lab1", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA}
+			body := map[string]any{"name": "lab1", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA}
 			d := r.a.do("POST", "/devices", body).want(t, 201)
 			id := d.body["id"]
 			if d.body["reach_unconfirmed"] != false {
@@ -192,7 +192,7 @@ func TestRuleFieldsThatDoNotWait(t *testing.T) {
 	r.a.do("POST", "/credential-rules", map[string]any{"credential_id": hall.body["id"], "purpose": "ssh", "match": "room", "value": fmt.Sprint(p.roomB), "priority": 5}).want(t, 201)
 	rackA2 := r.a.do("POST", "/racks", map[string]any{"room_id": p.roomA, "name": "A02", "x_mm": 1800, "y_mm": 600}).want(t, 201).body["id"]
 	g := newSSHTrap(t)
-	body := map[string]any{"name": "lab1", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA}
+	body := map[string]any{"name": "lab1", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA}
 	id := r.a.do("POST", "/devices", body).want(t, 201).body["id"]
 	still := func(what string) {
 		t.Helper()
@@ -249,7 +249,7 @@ func TestAdminChangeKeepsTheMarkOfOtherAddresses(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			r := newReachEnv(t)
 			g := newSSHTrap(t)
-			id := r.o.do("POST", "/devices", map[string]any{"name": "bait", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201).body["id"]
+			id := r.o.do("POST", "/devices", map[string]any{"name": "bait", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201).body["id"]
 			change(r, id)
 			if d := r.device(id); d.body["reach_unconfirmed"] != true || d.body["reach_changed_by"] != "otto" {
 				t.Errorf("confirmed by a change of something else: %v", d.body["reach_unconfirmed"])

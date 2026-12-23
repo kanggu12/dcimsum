@@ -105,7 +105,11 @@ func newSSHTrap(t *testing.T) *sshTrap {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	// At an address of its own on this machine: tests of other packages that run beside these give a port of
+	// 127.0.0.1 back when their server ends, and whoever still asks that server would be counted here.
+	b := make([]byte, 3)
+	rand.Read(b)
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.%d.%d.%d:0", 1+b[0]%254, b[1], 1+b[2]%254))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,6 +152,8 @@ func newSSHTrap(t *testing.T) *sshTrap {
 }
 
 func (g *sshTrap) port() int { return g.ln.Addr().(*net.TCPAddr).Port }
+
+func (g *sshTrap) host() string { return g.ln.Addr().(*net.TCPAddr).IP.String() }
 
 // got is how many connections came, and whether the secret was among the passwords.
 func (g *sshTrap) got() (int, bool) {
@@ -305,13 +311,13 @@ func TestReachChangedByOperatorGetsNoSecret(t *testing.T) {
 	}{
 		{"ssh, create", "ssh", func(t *testing.T, r *reachEnv) (trap, any) {
 			g := newSSHTrap(t)
-			d := r.o.do("POST", "/devices", map[string]any{"name": "bait", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201)
+			d := r.o.do("POST", "/devices", map[string]any{"name": "bait", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201)
 			return g, d.body["id"]
 		}},
 		{"ssh, replace", "ssh", func(t *testing.T, r *reachEnv) (trap, any) {
 			g := newSSHTrap(t)
 			d := r.a.do("POST", "/devices", map[string]any{"name": "web1", "kind": "server", "host_ip": "192.0.2.10", "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201)
-			r.o.do("PUT", fmt.Sprintf("/devices/%v", d.body["id"]), map[string]any{"name": "web1", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none"},
+			r.o.do("PUT", fmt.Sprintf("/devices/%v", d.body["id"]), map[string]any{"name": "web1", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none"},
 				"If-Match", d.header.Get("ETag")).want(t, 200)
 			return g, d.body["id"]
 		}},
@@ -324,7 +330,7 @@ func TestReachChangedByOperatorGetsNoSecret(t *testing.T) {
 			closed.Close()
 			cred := r.a.do("GET", "/credentials", nil).want(t, 200).body["items"].([]any)[0].(map[string]any)["id"]
 			p := r.a.do("POST", "/access-paths", map[string]any{"name": "via-jump", "hops": []any{map[string]any{"host": "127.0.0.1", "port": cport, "credential_id": cred}}}).want(t, 201)
-			d := r.a.do("POST", "/devices", map[string]any{"name": "web2", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "access_path_id": p.body["id"], "bmc_protocol": "none"}).want(t, 201)
+			d := r.a.do("POST", "/devices", map[string]any{"name": "web2", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "access_path_id": p.body["id"], "bmc_protocol": "none"}).want(t, 201)
 			r.o.do("POST", "/devices/bulk", map[string]any{"items": []any{map[string]any{"id": d.body["id"], "version": d.body["version"]}},
 				"set": map[string]any{"access_path_id": 0}}).want(t, 200)
 			return g, d.body["id"]
@@ -332,7 +338,7 @@ func TestReachChangedByOperatorGetsNoSecret(t *testing.T) {
 		{"ssh, spreadsheet update", "ssh", func(t *testing.T, r *reachEnv) (trap, any) {
 			g := newSSHTrap(t)
 			d := r.a.do("POST", "/devices", map[string]any{"name": "web3", "kind": "server", "host_ip": "192.0.2.30", "ssh_port": g.port(), "bmc_protocol": "none"}).want(t, 201)
-			csv := "name,ip\nweb3,127.0.0.1\n"
+			csv := "name,ip\nweb3," + g.host() + "\n"
 			res := r.o.do("POST", "/import/table", map[string]any{"filename": "list.csv", "file": []byte(csv), "mapping": map[string]int{"name": 0, "host_ip": 1}, "mode": "update"}).want(t, 200)
 			if res.body["result"].(map[string]any)["applied"] != true {
 				t.Fatalf("the sheet was not taken in: %s", res.raw)
@@ -419,7 +425,7 @@ func TestReachFromAFile(t *testing.T) {
 	r := newReachEnv(t)
 	g := newSSHTrap(t)
 	file := map[string]any{"format": "dcimsum", "version": 1, "devices": []any{
-		map[string]any{"name": "filed", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none"}}}
+		map[string]any{"name": "filed", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none"}}}
 	r.o.do("POST", "/import", file).want(t, 403)
 	res := r.a.do("POST", "/import", file).want(t, 200)
 	if res.body["applied"] != true {

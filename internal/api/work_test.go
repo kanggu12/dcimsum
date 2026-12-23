@@ -283,7 +283,7 @@ func TestWorkStepAddressesWaitForAnAdmin(t *testing.T) {
 	// A device an admin confirmed, moved by a step to the room whose rule gives the strong
 	// credential: the new credential waits, as it does for an operator's move by hand.
 	g := newSSHTrap(t)
-	d := r.a.do("POST", "/devices", map[string]any{"name": "lab1", "kind": "server", "host_ip": "127.0.0.1", "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA, "position_u": 20}).want(t, 201)
+	d := r.a.do("POST", "/devices", map[string]any{"name": "lab1", "kind": "server", "host_ip": g.host(), "ssh_port": g.port(), "bmc_protocol": "none", "rack_id": p.rackA, "position_u": 20}).want(t, 201)
 	if d.body["reach_unconfirmed"] != false {
 		t.Fatalf("the admin's device waits: %s", d.raw)
 	}
