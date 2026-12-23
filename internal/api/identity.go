@@ -263,9 +263,10 @@ func (s *Server) checkProvider(f *model.IdentityProviderFields) error {
 	if strings.TrimSpace(f.BaseDN) == "" {
 		return missing("base_dn", "Where the people are")
 	}
-	for field, dn := range map[string]string{"base_dn": f.BaseDN, "group_base_dn": f.GroupBaseDN} {
-		if err := sso.CheckDN(strings.TrimSpace(dn)); err != nil {
-			return invalid(field, err)
+	// The first of the two before the second, which the page fills in from it while it is folded away.
+	for _, v := range [][2]string{{"base_dn", f.BaseDN}, {"group_base_dn", f.GroupBaseDN}} {
+		if err := sso.CheckDN(strings.TrimSpace(v[1])); err != nil {
+			return invalid(v[0], err)
 		}
 	}
 	if err := sso.CheckFilter(strings.TrimSpace(f.UserFilter), "{username}"); err != nil {

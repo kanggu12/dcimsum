@@ -488,11 +488,15 @@ func TestTurnedOffIsNoFault(t *testing.T) {
 	if got := open(); got != "power_off ssh" {
 		t.Errorf("off by itself, its faults are %q", got)
 	}
-	// Turned on from here: it is starting, which is no fault, and then it is up.
+	// Turned on from here: it is on, and what was a fault of its silence is over once it answers.
 	b.takes = 30 * time.Millisecond
 	e.order(Order{Action: OrderOn}, dev)
-	if got := open(); got != "" {
+	if got := open(); got != "ssh" {
 		t.Errorf("turned on from here, its faults are %q", got)
+	}
+	e.collect([]int64{dev}, "ssh")
+	if got := open(); got != "" {
+		t.Errorf("up again, its faults are %q", got)
 	}
 	// A shutdown the BMC refuses changes nothing of what it is when it goes off.
 	e.p.mu.Lock()
