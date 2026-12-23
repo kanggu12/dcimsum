@@ -229,7 +229,7 @@ func (e *Engine) read(ctx context.Context, c *model.Cluster, s *state) error {
 	}
 	var devices []int64
 	at := model.Millis(now.UnixMilli())
-	werr := e.o.Store.Write(ctx, func(tx *sql.Tx) (werr error) {
+	werr := e.o.Store.Write(store.MayBeLost(ctx), func(tx *sql.Tx) (werr error) {
 		if err != nil {
 			if werr = e.o.Store.FailClusterReading(ctx, tx, c.ID, c.Version, class, err.Error(), at); werr == nil {
 				// Devices may have come or been renamed all the same.

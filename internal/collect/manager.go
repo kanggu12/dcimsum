@@ -713,7 +713,7 @@ func (m *Manager) isPaused(device, cred int64, hops []int64) bool {
 func (m *Manager) countAuth(device int64, err error, signedIn bool, cred int64, hops []int64) {
 	ctx := context.Background()
 	if signedIn {
-		werr := m.store.Write(ctx, func(tx *sql.Tx) error {
+		werr := m.store.Write(store.MayBeLost(ctx), func(tx *sql.Tx) error {
 			return m.store.ClearAuthStrikes(ctx, tx, device, append([]int64{cred}, hops...))
 		})
 		if werr != nil {
@@ -773,7 +773,7 @@ func Judge(res *Result, err error, source string, keepOthers bool) (string, *sto
 // startRun opens a run.
 func (m *Manager) startRun(ctx context.Context, device int64, source string, scope Scope, jobID *int64) (int64, error) {
 	var id int64
-	err := m.store.Write(ctx, func(tx *sql.Tx) (err error) {
+	err := m.store.Write(store.MayBeLost(ctx), func(tx *sql.Tx) (err error) {
 		id, err = m.store.StartRun(ctx, tx, device, source, scope.String(), jobID)
 		return err
 	})
@@ -789,7 +789,7 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	if err != nil {
 		class, detail = ClassOf(err), err.Error()
 	}
-	werr := m.store.Write(ctx, func(tx *sql.Tx) error {
+	werr := m.store.Write(store.MayBeLost(ctx), func(tx *sql.Tx) error {
 		if err := m.store.FinishRun(ctx, tx, runID, device, source, obs, outcome, class, detail, time.Since(start).Milliseconds()); err != nil {
 			return err
 		}
