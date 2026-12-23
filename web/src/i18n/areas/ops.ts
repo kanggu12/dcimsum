@@ -69,6 +69,7 @@ export default {
     "outlets.to_device": "Continue with {name}",
     "outlets.to_device.body": "Taking the nodes out of work first takes an order to {name} itself, through its BMC or all of its power cables, not to this outlet alone.",
 
+    "power.why.not_drained": "its node could not be taken out of work, so the power was left as it was",
     "power.why.not_empty": "the nodes still had jobs or pods when the time was up, so the power was left as it was",
     "power.why.half_switched": "only some of its outlets were turned on or off",
     "job.kind.put_back": "Back into work",
@@ -190,6 +191,7 @@ export default {
     "outlets.to_device": "{name} 장비로 계속",
     "outlets.to_device.body": "노드를 먼저 스케줄링에서 제외하려면 이 아울렛만이 아니라 {name} 장비 전체에 BMC나 모든 전원 케이블로 명령을 보내야 합니다.",
 
+    "power.why.not_drained": "노드를 스케줄링에서 제외하지 못해 전원을 그대로 둠",
     "power.why.not_empty": "기다린 시간 안에 노드가 비지 않아 전원을 그대로 둠",
     "power.why.half_switched": "일부 아울렛만 켜지거나 꺼진 채 남음",
     "job.kind.put_back": "스케줄링 복귀",

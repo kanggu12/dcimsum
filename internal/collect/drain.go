@@ -20,6 +20,11 @@ import (
 // NotEmpty: a node still ran work when the time to wait for it was up, and nothing was switched.
 const NotEmpty = "not_empty"
 
+// NotDrained: a node could not be taken out of work, as its cluster refused it or did not answer, or was put back
+// into work by someone meanwhile, and nothing was switched. The step has the cluster's own reason, and an order that
+// said it by the class of that alone would lay it on the BMC.
+const NotDrained = "not_drained"
+
 // maxDrainWait is the longest an order waits for its nodes to empty, in seconds: a day.
 const maxDrainWait = 24 * 60 * 60
 
@@ -155,7 +160,7 @@ func (w *work) takeOut(ctx context.Context) error {
 	nodes, err := wl.Nodes(ctx, w.d.ID, true)
 	if err != nil {
 		s.step(ctx, model.StepDrain, "", stateOf(err), err.Error())
-		return err
+		return &Error{Class: NotDrained, Detail: "its nodes could not be looked up, and nothing was switched", Err: err}
 	}
 	if len(nodes) == 0 {
 		s.step(ctx, model.StepDrain, "", model.StepSkipped, w.d.Name+" is a node of no cluster that lets dcimsum take it out of work")
@@ -168,7 +173,7 @@ func (w *work) takeOut(ctx context.Context) error {
 		already, err := wl.Drain(ctx, n, why)
 		if err != nil {
 			s.step(ctx, model.StepDrain, n.Target(), stateOf(err), err.Error())
-			return &Error{Class: ClassOf(err), Detail: "taking " + n.Target() + " out of work: " + err.Error() + "; nothing was switched", Err: err}
+			return &Error{Class: NotDrained, Detail: n.Target() + " was not taken out of work, and nothing was switched", Err: err}
 		}
 		if already {
 			s.step(ctx, model.StepDrain, n.Target(), model.StepAlready, "it took no new work already")
@@ -249,13 +254,13 @@ func (w *work) emptied(ctx context.Context, s *stepper, nodes []ClusterNode) err
 				if ClassOf(err) == Refused {
 					// Someone put it back into work: switching it off now would end what runs there.
 					s.step(ctx, model.StepWait, n.Target(), model.StepRefused, err.Error())
-					return &Error{Class: Refused, Detail: n.Target() + ": " + err.Error() + "; nothing was switched", Err: err}
+					return &Error{Class: NotDrained, Detail: n.Target() + " was not emptied, and nothing was switched", Err: err}
 				}
 				if c := ClassOf(err); c == Permission || c == AuthFailed {
 					// A token that may cordon and not evict, or an account that may not list
 					// jobs, says the same until the time is up: an hour or a day for nothing.
 					s.step(ctx, model.StepWait, n.Target(), model.StepRefused, err.Error())
-					return &Error{Class: c, Detail: n.Target() + ": " + err.Error() + "; nothing was switched", Err: err}
+					return &Error{Class: NotDrained, Detail: n.Target() + " was not emptied, and nothing was switched", Err: err}
 				}
 				lastErr = err
 				continue

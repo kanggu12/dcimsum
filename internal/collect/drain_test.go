@@ -216,20 +216,20 @@ func TestDrainFailuresSwitchNothing(t *testing.T) {
 	}{
 		{"the cluster refuses", func(c *cluster) {
 			c.drainErr = Errorf(Permission, "scontrol: slurm_update error: Invalid user id")
-		}, Permission, "drain hpc/cn1 refused", false},
-		{"the cluster does not answer", func(c *cluster) { c.drainErr = Errorf(Unreachable, "no route") }, Unreachable, "drain hpc/cn1 failed", false},
+		}, NotDrained, "drain hpc/cn1 refused", false},
+		{"the cluster does not answer", func(c *cluster) { c.drainErr = Errorf(Unreachable, "no route") }, NotDrained, "drain hpc/cn1 failed", false},
 		{"work goes on", func(c *cluster) { c.left["cn1"] = []int64{3} }, NotEmpty, "wait hpc/cn1 timeout", true},
 		{"the cluster stops answering half way", func(c *cluster) { c.leftErr = Errorf(Timeout, "no answer") }, NotEmpty, "wait hpc/cn1 timeout", true},
 		{"someone puts it back meanwhile", func(c *cluster) {
 			c.leftErr = Errorf(Refused, "it takes work again (IDLE): someone resumed it")
-		}, Refused, "wait hpc/cn1 refused", true},
+		}, NotDrained, "wait hpc/cn1 refused", true},
 		// Asked again, these say the same until the time is up: the order fails at the first.
 		{"the token may not evict", func(c *cluster) {
 			c.leftErr = Errorf(Permission, "evicting a pod was answered with 403")
-		}, Permission, "wait hpc/cn1 refused", true},
+		}, NotDrained, "wait hpc/cn1 refused", true},
 		{"the cluster refuses the credential", func(c *cluster) {
 			c.leftErr = Errorf(AuthFailed, "the token was refused (401)")
-		}, AuthFailed, "wait hpc/cn1 refused", true},
+		}, NotDrained, "wait hpc/cn1 refused", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e, c := drainEnv(t)
@@ -243,12 +243,16 @@ func TestDrainFailuresSwitchNothing(t *testing.T) {
 			if !strings.Contains(a.ErrorDetail, "nothing was switched") {
 				t.Errorf("says %q", a.ErrorDetail)
 			}
+			// The cluster's reason is in it, once: the page shows it beside words that lay nothing on the BMC.
+			if c.drainErr != nil && strings.Count(a.ErrorDetail, c.drainErr.Error()) != 1 {
+				t.Errorf("says %q", a.ErrorDetail)
+			}
 			got := e.steps(*a.JobID)
 			if !slices.Contains(got, tc.step) {
 				t.Errorf("steps %v", got)
 			}
 			// What asking again cannot change ends the wait at the first look.
-			if (tc.class == Permission || tc.class == AuthFailed) && tc.took && c.looks != 1 {
+			if tc.class == NotDrained && tc.took && c.looks != 1 {
 				t.Errorf("looked %d times", c.looks)
 			}
 			// Taken out by this order, it goes back; one it never took is not touched.
