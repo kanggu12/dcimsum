@@ -1,7 +1,7 @@
 // Command notices writes docs/THIRD_PARTY_NOTICES.md: the license of everything a release
 // build of dcimsum carries that is not dcimsum's own. That is the Go modules linked into the
-// binary on any of the systems it is released for, the Go standard library, and the npm
-// packages whose code or fonts are in the web pages the binary embeds. The release archives
+// binary on any of the systems it is released for, the Go standard library, the library that the list of
+// device models is made of, and the npm packages whose code or fonts are in the web pages the binary embeds. The release archives
 // carry the file next to the binary. Run it from the repository after changing dependencies,
 // with the web app's packages installed (npm ci in web/):
 //
@@ -23,6 +23,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/catalog"
 )
 
 // out is the file written, relative to the repository.
@@ -95,8 +97,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	models, err := deviceModels()
+	if err != nil {
+		return err
+	}
 	var b bytes.Buffer
-	write(&b, mods, std, npm)
+	write(&b, mods, std, models, npm)
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return err
 	}
@@ -203,6 +209,17 @@ func goStd() (component, error) {
 		return component{}, fmt.Errorf("the Go license: %w", err)
 	}
 	return component{name: "Go standard library", version: version, license: kind, source: "https://go.dev", text: text}, nil
+}
+
+// deviceModels is the list of device models in the binary (internal/catalog), with the license file of the
+// library it was made of beside it. The version is the commit it was made at.
+func deviceModels() (component, error) {
+	text, err := os.ReadFile("internal/catalog/LICENSE-devicetype-library.txt")
+	if err != nil {
+		return component{}, err
+	}
+	commit, date := catalog.Version()
+	return component{name: "NetBox community device type library", version: commit[:12] + " of " + date, license: "CC0-1.0", source: catalog.Source, what: "the definitions of the devices that stand in racks, without the pictures", text: text}, nil
 }
 
 // lockEntry is a package in web/package-lock.json.
@@ -376,14 +393,14 @@ func kindOf(text []byte) (string, error) {
 }
 
 // write puts the file together: a table of everything, then each license in full.
-func write(b *bytes.Buffer, mods []component, std component, npm []component) {
+func write(b *bytes.Buffer, mods []component, std, models component, npm []component) {
 	p := func(format string, a ...any) { fmt.Fprintf(b, format+"\n", a...) }
 	p("# Third-party notices")
 	p("")
 	p("dcimsum's own code is under the MIT License ([LICENSE](../LICENSE)). The dcimsum binary is built from the Go")
-	p("modules and the Go standard library below, and embeds web pages built from the npm packages below, the fonts")
-	p("Pretendard and JetBrains Mono among them, and the font Unbounded. Their licenses follow. `make notices` writes")
-	p("this file from what a release is built from.")
+	p("modules and the Go standard library below, and embeds a list of device models made of the library below, and web")
+	p("pages built from the npm packages below, the fonts Pretendard and JetBrains Mono among them, and the font Unbounded.")
+	p("Their licenses follow. `make notices` writes this file from what a release is built from.")
 	p("")
 	p("The recorded answers some tests read are under licenses of their own, kept beside them in the repository")
 	p("(`internal/hw/redfish/testdata`, `internal/importer/testdata/netbox`). They are not part of the binary.")
@@ -396,6 +413,7 @@ func write(b *bytes.Buffer, mods []component, std component, npm []component) {
 		p("| `%s` | %s | %s | %s |", m.name, m.version, m.license, m.source)
 	}
 	p("| %s | %s | %s | %s |", std.name, std.version, std.license, std.source)
+	p("| %s (%s) | %s | %s | %s |", models.name, models.what, models.version, models.license, models.source)
 	p("")
 	p("## In the web pages")
 	p("")
@@ -410,7 +428,7 @@ func write(b *bytes.Buffer, mods []component, std component, npm []component) {
 	}
 	p("")
 	p("## License texts")
-	for _, c := range slices.Concat(mods, []component{std}, npm) {
+	for _, c := range slices.Concat(mods, []component{std, models}, npm) {
 		p("")
 		p("### %s %s", c.name, c.version)
 		p("")
