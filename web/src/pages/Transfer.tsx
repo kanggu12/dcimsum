@@ -475,7 +475,8 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                 const c = mapping[f];
                 return (
                   <tr key={f}>
-                    <td>
+                    {/* A long name goes on below: on a phone it ran over the choice beside it. */}
+                    <td className="py-[7px] whitespace-normal">
                       {t(`transfer.field.${f}`)}
                       {f === "name" && <span className="ml-1 text-bad">*</span>}
                     </td>

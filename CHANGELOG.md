@@ -46,6 +46,7 @@ power cut of the server, and commands on the pages can be copied.
   at before it is sent now, in every browser.
 - In Firefox a person who closed or reloaded a floor plan stayed on it for the others for up to 90 seconds.
 - In Safari the keys above the phone's console, such as Ctrl and Tab, did nothing.
+- On a phone the name of a long field ran over the choice beside it where the columns of a spreadsheet are matched.
 - On a tablet the figures of a device's BMC stood 20 px off one line.
 - In a window narrower than 1280 px the button that stops a job could be past the side of the list.
 
