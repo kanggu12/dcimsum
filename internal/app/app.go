@@ -488,7 +488,7 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 	var turnedAway, lastNote atomic.Int64
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		rec := &statusRecorder{ResponseWriter: w, status: 200, start: start}
+		rec := &statusRecorder{ResponseWriter: w, body: r.Body, status: 200, start: start}
 		next.ServeHTTP(rec, r)
 		if rec.status == http.StatusServiceUnavailable && w.Header().Get("Retry-After") != "" {
 			turnedAway.Add(1)
@@ -510,12 +510,34 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 // statusRecorder notes the status a handler wrote.
 type statusRecorder struct {
 	http.ResponseWriter
+	body   io.Reader
 	status int
 	start  time.Time
 }
 
+// mostHeard is how much of a refused body is still read before the refusal goes out: twice the largest
+// file that is taken in.
+const mostHeard = 64 << 20
+
+// hearOut reads the rest of a body that is refused, such as a file that is too large. With some of it on its
+// way the end of the connection reached the sender before the answer, and what a browser other than Chromium
+// then told was that the server does not respond.
+func (r *statusRecorder) hearOut() {
+	if r.body == nil || r.body == http.NoBody {
+		return
+	}
+	// Not for longer than any other body: a client that stops halfway is not waited for.
+	if http.NewResponseController(r.ResponseWriter).SetReadDeadline(time.Now().Add(api.BodyTime)) == nil {
+		_, _ = io.CopyN(io.Discard, r.body, mostHeard)
+	}
+}
+
 func (r *statusRecorder) WriteHeader(code int) {
 	r.status = code
+	// One that did not come in time (408) has been waited for already.
+	if code >= 400 && code != http.StatusRequestTimeout {
+		r.hearOut()
+	}
 	// How long this server worked on it: a page tells the line's share of the time by it.
 	r.Header().Set("Server-Timing", fmt.Sprintf("app;dur=%.1f", float64(time.Since(r.start).Microseconds())/1000))
 	r.ResponseWriter.WriteHeader(code)
