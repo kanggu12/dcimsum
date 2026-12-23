@@ -92,7 +92,7 @@ func (s *Store) SerialTo(ctx context.Context, device int64) (string, error) {
 
 // AddSerial stores what a serial port printed. A device that was deleted meanwhile has nowhere to put it.
 func (s *Store) AddSerial(ctx context.Context, device int64, at model.Millis, b []byte) error {
-	return s.Write(MayBeLost(ctx), func(tx *sql.Tx) error {
+	return s.Write(ctx, func(tx *sql.Tx) error {
 		if ok, err := exists(ctx, tx, "devices", device); err != nil || !ok {
 			return err
 		}
