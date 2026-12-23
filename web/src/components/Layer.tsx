@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { ApiError } from "../api/client";
 import { useT } from "../i18n";
 import { ProblemLine } from "./Bits";
+import { withCode } from "./Code";
 import { composing } from "./listKeys";
 
 // useEscape calls fn when Escape is pressed, for the top-most layer only.
@@ -546,7 +547,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const body = (t: Toast) => (
     <>
       <span className={`dot ${t.tone === "ok" ? "dot-ok" : t.tone === "bad" ? "dot-bad" : t.tone === "warn" ? "dot-warn" : "dot-info"}`} />
-      <span className="toast-text min-w-0">{t.text}</span>
+      <span className="toast-text min-w-0">{withCode(t.text)}</span>
       {t.action && (
         <button
           className="btn btn-sm flex-none"

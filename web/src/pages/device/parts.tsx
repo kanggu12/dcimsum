@@ -5,6 +5,7 @@ import { ChevronDown } from "lucide-react";
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { withCode } from "../../components/Code";
 import { can } from "../../components/Header";
 import type { Album } from "../../components/photos/album";
 import { ago, formatTime, useT } from "../../i18n";
@@ -177,7 +178,7 @@ export function Why({ cls, detail, source }: { cls: string; detail?: string | nu
     <span className="flex min-w-0 flex-col gap-0.5">
       {known && (
         <span className="text-ink-2">
-          {sentence}
+          {withCode(sentence)}
           {!since && <FixLink cls={cls} source={source} device={d.id} admin={can(me, "admin")} />}
         </span>
       )}

@@ -8,6 +8,7 @@ import { ApiError, api, call, type S } from "../../api/client";
 import { formatTime, useT } from "../../i18n";
 import { grids, logName, type End, type Grid, type Kind, type Seen } from "../../lib/console";
 import { copyText } from "../../lib/copy";
+import { withCode } from "../Code";
 import { save } from "../../lib/file";
 import { keep, recall } from "../../lib/keep";
 import { useFixLink } from "../../pages/device/parts";
@@ -249,9 +250,9 @@ function Strip({ said, name, nudged, one }: { said?: Said; name?: Tab; nudged?: 
         </span>
       )}
       {said && (
-        <span role="status" className="flex min-w-0 flex-1 items-center gap-x-3" title={one ? said.text : undefined}>
+        <span role="status" className="flex min-w-0 flex-1 items-center gap-x-3" title={one ? said.text.replaceAll("`", "") : undefined}>
           <span className={`dot ${said.tone}`} />
-          <span className={`min-w-0 flex-1 ${one ? "truncate" : ""}`}>{said.text}</span>
+          <span className={`min-w-0 flex-1 ${one ? "truncate" : ""}`}>{withCode(said.text)}</span>
         </span>
       )}
       {said?.buttons && <span className="flex flex-none gap-2.5">{said.buttons}</span>}

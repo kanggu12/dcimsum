@@ -1,4 +1,5 @@
 // Small parts shared by the pages: status lights, the page head, the pager, error notes.
+import { withCode } from "./Code";
 import { Logo } from "./Logo";
 import { ChevronLeft, ChevronRight, Power } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -127,7 +128,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
       {/* Something gone is not a failure: grey for "not there", red for the rest. */}
       <span className={`dot mt-1.5 ${error instanceof ApiError && error.status === 404 ? "" : "dot-bad"}`} />
       <div className="min-w-0 flex-1">
-        <div>{text}</div>
+        <div>{withCode(text)}</div>
         {blockers && blockers.length > 0 && <Blockers blockers={blockers} />}
         {retry && (
           <button className="btn btn-sm mt-3" onClick={retry}>
@@ -246,7 +247,7 @@ export function ProblemLine({ error }: { error: unknown }) {
     <div role="alert" className="flex items-start gap-2.5">
       <span className="dot dot-bad mt-1.5" />
       <div className="min-w-0 flex-1 text-ink">
-        {text}
+        {withCode(text)}
         {blockers && blockers.length > 0 && <Blockers blockers={blockers} />}
       </div>
     </div>

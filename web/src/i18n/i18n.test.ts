@@ -49,6 +49,21 @@ describe("words", () => {
     const odd = (words: Record<string, string>, rules: [string, RegExp][]) => Object.entries(words).flatMap(([k, v]) => rules.filter(([, r]) => r.test(v)).map(([say]) => `${k}: "${v}" (${say})`));
     for (const a of areas) expect([...odd(a.en, en), ...odd(a.ko, ko)]).toEqual([]);
   });
+  // What is typed as it stands is code on the page (withCode), and the same in both languages.
+  it("sets commands, flags and names of files as code", () => {
+    const code = (text: string) => [...text.matchAll(/`([^`]*)`/g)].map((m) => m[1]!).sort();
+    const bare = /(^|[\s(])--[a-z]|\bdcimsum (serve|admin|setup|backup|restore)\b|\b(scontrol|systemctl|kubectl|ssh_config|setup-code)\b|\bX-[A-Z]|\b(dc|ou|cn)=/;
+    for (const a of areas)
+      for (const [k, v] of Object.entries(a.en)) {
+        if (k.startsWith("devices.file.")) continue;
+        const other = a.ko[k] ?? v;
+        expect(code(other), k).toEqual(code(v));
+        for (const text of [v, other]) {
+          expect(text.split("`").length % 2, `${k}: "${text}"`).toBe(1);
+          expect(text.replace(/`[^`]*`/g, ""), k).not.toMatch(bare);
+        }
+      }
+  });
   it("fills in numbers and picks the form for one", () => {
     expect(translate("en", "devices.count", { n: 1 })).toBe("1 device");
     expect(translate("en", "devices.count", { n: 1200 })).toBe("1,200 devices");

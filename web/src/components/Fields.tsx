@@ -3,6 +3,7 @@ import { CalendarDays, Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ServerWords } from "./Bits";
+import { withCode } from "./Code";
 import { DropPane } from "./DropPane";
 import { composing, usePointed } from "./listKeys";
 import { useListPlace } from "./listPlace";
@@ -35,7 +36,7 @@ export function Field({
         {optional && <span className="ml-1.5 font-normal text-ink-3">{t("optional")}</span>}
       </label>
       {children(id)}
-      {error ? <div className="error-text">{error}</div> : hint ? <div className="hint">{hint}</div> : null}
+      {error ? <div className="error-text">{withCode(error)}</div> : hint ? <div className="hint">{withCode(hint)}</div> : null}
       {error && said && <ServerWords text={said} />}
     </div>
   );

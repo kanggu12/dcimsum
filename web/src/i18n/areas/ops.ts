@@ -23,7 +23,7 @@ export default {
     "ops.put_back": "Put the nodes back into work once the device is on",
 
     "ops.form.drain": "Take nodes out of work before their devices are turned off",
-    "ops.form.drain.hint.slurm": "dcimsum drains the node with scontrol and resumes it afterwards. The account needs to be root, the SlurmUser or a Slurm operator.",
+    "ops.form.drain.hint.slurm": "dcimsum drains the node with `scontrol` and resumes it afterwards. The account needs to be root, the `SlurmUser` or a Slurm operator.",
     "ops.form.drain.hint.kubernetes": "dcimsum cordons the node, evicts its pods and uncordons it afterwards. The token needs the rights given in the installation guide.",
 
     "ops.section": "Cluster nodes",
@@ -147,7 +147,7 @@ export default {
     "ops.put_back": "장비가 켜지면 노드를 스케줄링에 복귀",
 
     "ops.form.drain": "장비를 끄기 전에 노드를 스케줄링에서 제외",
-    "ops.form.drain.hint.slurm": "dcimsum이 scontrol로 노드를 드레인하고, 나중에 다시 resume합니다. 계정은 root, SlurmUser, Slurm operator 중 하나여야 합니다.",
+    "ops.form.drain.hint.slurm": "dcimsum이 `scontrol`로 노드를 드레인하고, 나중에 다시 resume합니다. 계정은 root, `SlurmUser`, Slurm operator 중 하나여야 합니다.",
     "ops.form.drain.hint.kubernetes": "dcimsum이 노드를 코든하고 파드를 내보낸 뒤, 나중에 코든을 풉니다. 토큰에는 설치 안내서에 적힌 권한이 있어야 합니다.",
 
     "ops.section": "클러스터 노드",

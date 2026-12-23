@@ -6,6 +6,7 @@ import { Copy, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ServerWords } from "../../components/Bits";
+import { withCode } from "../../components/Code";
 import { DevicePicker } from "../../components/DevicePicker";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
 import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
@@ -205,7 +206,7 @@ export function ClusterForm({ cluster, onClose }: { cluster?: S["Cluster"]; onCl
         {!prometheus && (
           <div className="col-span-2 flex flex-col gap-1">
             <Toggle checked={f.drain} onChange={(v) => set({ drain: v })} label={t("ops.form.drain")} />
-            <div className="hint">{t(f.kind === "slurm" ? "ops.form.drain.hint.slurm" : "ops.form.drain.hint.kubernetes")}</div>
+            <div className="hint">{withCode(t(f.kind === "slurm" ? "ops.form.drain.hint.slurm" : "ops.form.drain.hint.kubernetes"))}</div>
           </div>
         )}
         <Field label={t("clusters.form.description")} optional className="col-span-2">

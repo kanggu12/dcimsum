@@ -6,6 +6,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, ProblemLine } from "../components/Bits";
+import { CodeBlock } from "../components/Code";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented } from "../components/Fields";
@@ -389,7 +390,7 @@ function Reveal({ made, onClose }: { made: S["TokenWithText"]; onClose: () => vo
       <p>{t("account.reveal.body")}</p>
       <Once text={made.text} label={t("account.reveal.title", { name: made.token.name })} />
       <p className="mt-3 text-ink-2">{t("account.reveal.use")}</p>
-      <p className="mono mt-1 text-ink-2">{"Authorization: Bearer <token>"}</p>
+      <CodeBlock className="mt-2" text="Authorization: Bearer <token>" />
     </Dialog>
   );
 }

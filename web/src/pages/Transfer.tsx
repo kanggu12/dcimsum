@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
 import { PageHead, useProblemText } from "../components/Bits";
+import { withCode } from "../components/Code";
 import { DevicesFile } from "../components/DevicesFile";
 import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { can } from "../components/Header";
@@ -107,7 +108,7 @@ function Tile({ title, body, children }: { title: string; body: ReactNode; child
     <section className="panel flex flex-col gap-3 px-4 pt-4 pb-5 sm:px-5">
       <h2>{title}</h2>
       {/* Its words take the width there is and ask for none: the tile is as wide as its buttons at least. */}
-      <p className="w-0 min-w-full flex-1 text-ink-2">{body}</p>
+      <p className="w-0 min-w-full flex-1 text-ink-2">{withCode(body)}</p>
       {/* 12 px: two buttons that wrap on a narrow window stand clearly apart, not 8 px close. */}
       <div className="flex flex-wrap items-end gap-3">{children}</div>
     </section>
@@ -247,7 +248,7 @@ function Pick({ accept, onFile, busy, error }: { accept: string; onFile: (f: Fil
       </div>
       {error && (
         <div className="error-text mt-2" role="alert">
-          {error}
+          {withCode(error)}
         </div>
       )}
     </div>

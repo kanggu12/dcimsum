@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
 import { ServerWords, useInSight, useProblemText } from "../../components/Bits";
+import { withCode } from "../../components/Code";
 import { DevicePicker } from "../../components/DevicePicker";
 import { FormSection } from "../../components/EditSheet";
 import { Field } from "../../components/Fields";
@@ -23,7 +24,7 @@ function Verdict({ ok, text, detail }: { ok: boolean; text: string; detail?: str
     <div className="flex items-start gap-2.5">
       <span className={`dot mt-1.5 ${ok ? "dot-ok" : "dot-bad"}`} />
       <div className="min-w-0">
-        <p>{text}</p>
+        <p>{withCode(text)}</p>
         {detail && <ServerWords text={detail} />}
       </div>
     </div>

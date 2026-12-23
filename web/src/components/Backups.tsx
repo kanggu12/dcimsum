@@ -8,6 +8,7 @@ import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { bytes } from "../lib/format";
 import { ErrorNote, ProblemLine } from "./Bits";
+import { CodeBlock } from "./Code";
 import { Confirm, useToast } from "./Layer";
 import { Sk, SkText, useArrive } from "./Skeleton";
 import { base } from "../lib/base";
@@ -117,7 +118,7 @@ export function Backups() {
       {d && d.items.length > 0 && (
         <div className="mt-3 text-ink-2">
           <p>{d.items[0]!.server ? t("backup.restore.several", { server: d.items[0]!.server }) : t("backup.restore")}</p>
-          <p className="mono mt-1 [overflow-wrap:anywhere]">dcimsum restore {d.items[0]!.name} {d.flags}</p>
+          <CodeBlock className="mt-2" text={`dcimsum restore ${d.items[0]!.name} ${d.flags}`} />
         </div>
       )}
       {asked && (

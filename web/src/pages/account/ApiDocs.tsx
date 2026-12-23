@@ -3,15 +3,15 @@
 // answers with, so it is always this version's; the words of the operations are English, as the
 // API's are.
 import { useQuery } from "@tanstack/react-query";
-import { Check, Copy, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
+import { CodeBlock } from "../../components/Code";
 import { Empty, ErrorNote } from "../../components/Bits";
 import { Combo, SearchField } from "../../components/Fields";
 import { Sheet } from "../../components/Layer";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { copyText } from "../../lib/copy";
 import { curl, fieldsOf, limits, operationsOf, search, typeText, type Doc, type FieldDoc, type Operation } from "../../lib/apidoc";
 import { at } from "../../lib/base";
 
@@ -135,7 +135,7 @@ function OperationSheet({ doc, op, server, onClose }: { doc: Doc; op: Operation;
       <p>{op.role ? t("apidoc.needs", { role: t(`role.${op.role}`) }) : t("apidoc.needs_none")}</p>
       {op.description && <p className="mt-2 text-ink-2">{op.description}</p>}
       <div className="mt-4">
-        <Command text={curl(doc, op, server)} />
+        <CodeBlock text={curl(doc, op, server)} />
       </div>
       <Fields title={t("apidoc.params")} rows={given} />
       <Fields title={t("apidoc.body")} rows={body} />
@@ -189,43 +189,15 @@ function Fields({ title, note, rows, always }: { title: string; note?: ReactNode
   );
 }
 
-// Command is a command line to copy.
-function Command({ text }: { text: string }) {
-  const { t } = useT();
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (await copyText(text)) setCopied(true);
-  };
-  return (
-    // On a phone the button stands under the line, which needs the whole width.
-    <div className="flex items-start gap-3 max-sm:flex-col max-sm:items-end max-sm:gap-2.5">
-      <pre className="field mono !h-auto min-w-0 flex-1 !py-1.5 [word-break:break-all] whitespace-pre-wrap max-sm:w-full">{text}</pre>
-      <button className="btn flex-none" onClick={copy}>
-        {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
-      </button>
-    </div>
-  );
-}
-
-// CommandPane is a pane with a command line to copy. Its button stands under the line, so that
-// the line has the pane's whole width: beside the line, at 1024 px, it broke the token's name in
-// two. Its four parts are rows of the grid it is in, so that two panes side by side line up.
+// CommandPane is a pane with a command to copy. Its three parts are rows of the grid it is in, so that two
+// panes side by side line up.
 function CommandPane({ title, body, text }: { title: string; body: string; text: string }) {
-  const { t } = useT();
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    if (await copyText(text)) setCopied(true);
-  };
   return (
-    <section className="panel row-span-4 grid min-w-0 grid-rows-subgrid gap-0 px-4 pt-4 pb-5 sm:px-5">
+    <section className="panel row-span-3 grid min-w-0 grid-rows-subgrid gap-0 px-4 pt-4 pb-5 sm:px-5">
       <h2 className="mb-1">{title}</h2>
       <p className="mb-3 text-ink-2">{body}</p>
-      {/* Line for line as it is copied: a line longer than the box goes on past its side, and the
-          box scrolls. Broken to fit a phone, the address stood a line below its indent. */}
-      <pre className="field mono !h-auto overflow-x-auto !py-1.5 whitespace-pre">{text}</pre>
-      <button className="btn mt-3 justify-self-end" onClick={copy}>
-        {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? t("action.copied") : t("action.copy")}
-      </button>
+      {/* Line for line as it is copied: broken to fit a phone, the address stood a line below its indent. */}
+      <CodeBlock lines text={text} />
     </section>
   );
 }

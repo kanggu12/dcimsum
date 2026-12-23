@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent, type KeyboardEvent, type 
 import { ApiError, api, call, setCsrf, type S } from "../api/client";
 import { savePrefs, useInfo } from "../api/queries";
 import { useProblemText } from "../components/Bits";
+import { CodeBlock, withCode } from "../components/Code";
 import { Combo, Field, PasswordField } from "../components/Fields";
 import { Wordmark } from "../components/Logo";
 import { I18nProvider, useT, type Locale } from "../i18n";
@@ -64,7 +65,7 @@ function Card({ title, children, wide, foot, aside, pane }: { title: ReactNode; 
             )}
             {children}
           </div>
-          {foot && <div className="mt-4 px-6 text-center text-xs text-ink-3">{foot}</div>}
+          {foot && <div className="mt-4 text-center text-xs text-ink-3">{foot}</div>}
         </div>
       </div>
     </div>
@@ -122,7 +123,15 @@ export function Login({ midway }: { midway?: boolean }) {
     }
   };
   return (
-    <Card title={t("login.title")} foot={t("login.reset", { cmd: `dcimsum admin reset-password ${/^[\w.@-]+$/.test(username) ? username : t("login.reset.user")}` })}>
+    <Card
+      title={t("login.title")}
+      foot={
+        <>
+          <p className="px-6">{t("login.reset")}</p>
+          <CodeBlock className="mt-2" text={`dcimsum admin reset-password ${/^[\w.@-]+$/.test(username) ? username : t("login.reset.user")}`} />
+        </>
+      }
+    >
       <form onSubmit={submit} className="flex flex-col gap-4">
         {midway && <p className="text-ink-2">{t("login.midway")}</p>}
         <Field label={t("login.username")}>
@@ -370,7 +379,7 @@ function AdminStep() {
           {(id) => <PasswordField id={id} autoComplete="new-password" value={f.password2} onChange={set("password2")} aria-invalid={mismatch} />}
         </Field>
       </div>
-      {general && <div className="text-bad">{general}</div>}
+      {general && <div className="text-bad">{withCode(general)}</div>}
       <div className="mt-1 flex justify-end">
         <button className="btn btn-primary" disabled={busy || !f.code || !f.username || f.password.length < 10 || f.password !== f.password2}>
           {t("setup.create_admin")}

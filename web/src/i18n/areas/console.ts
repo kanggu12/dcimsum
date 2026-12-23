@@ -154,7 +154,7 @@ export default {
     "error.console_failed": "The console could not be opened.",
     "error.console_busy": "Another program is using the serial port.",
     "error.too_many_consoles": "Too many consoles are open. End one and try again.",
-    "error.other_origin": "This page was opened at an address the server does not know. Set the public address of the server (--public-url).",
+    "error.other_origin": "This page was opened at an address the server does not know. Set the public address of the server (`--public-url`).",
 
     "audit.action.console_open": "Opened a console",
     "audit.action.console_join": "Watched a console",
@@ -325,7 +325,7 @@ export default {
     "error.console_failed": "콘솔을 열지 못했습니다.",
     "error.console_busy": "다른 프로그램이 시리얼 포트를 쓰고 있습니다.",
     "error.too_many_consoles": "열린 콘솔이 너무 많습니다. 하나를 끝내고 다시 시도하세요.",
-    "error.other_origin": "서버가 모르는 주소로 이 페이지를 열었습니다. 서버의 공개 주소(--public-url)를 설정하세요.",
+    "error.other_origin": "서버가 모르는 주소로 이 페이지를 열었습니다. 서버의 공개 주소(`--public-url`)를 설정하세요.",
 
     "audit.action.console_open": "콘솔 열기",
     "audit.action.console_join": "콘솔 보기",
