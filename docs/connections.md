@@ -326,9 +326,9 @@ dcimsum clusters set gpu --drain yes
 ```
 
 In a Slurm, `scontrol update` is run on the same machine with the same account, which then has to be root, the
-`SlurmUser`, or a user with the admin level `operator` in the accounting database
-(`sacctmgr modify user NAME set adminlevel=operator`). The jobs on each node are counted with `squeue`, which needs
-no rights.
+`SlurmUser`, or a user with the admin level `admin` in the accounting database
+(`sacctmgr modify user NAME set adminlevel=admin`): Slurm lets an `operator` change jobs and reservations, and no node.
+The jobs on each node are counted with `squeue`, which needs no rights.
 
 ```sh
 dcimsum clusters set hpc --drain yes
