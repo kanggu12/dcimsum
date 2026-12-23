@@ -1,10 +1,12 @@
 package collect
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -74,6 +76,9 @@ func serialOrderOf(makers ...string) (serialOrder, bool) {
 }
 
 const (
+	// openWait is how long what a BMC says of the order that opens the port is waited for. A machine that
+	// starts prints all the time, and its port is open then.
+	openWait = 2 * time.Second
 	// promptWait is how long a BMC has to print the first of its prompt, and promptQuiet how long it
 	// says nothing more once the prompt stands: what is typed sooner is lost on some.
 	promptWait  = 8 * time.Second
@@ -95,6 +100,11 @@ type sshSerial struct {
 	// rest is what was read and not yet given, and err the end, once said is closed.
 	rest []byte
 	err  error
+
+	// prompt is what the BMC's command line begins with, and line the last line it printed: where the two are
+	// one, the port is not open, or not any more.
+	prompt string
+	line   []byte
 
 	mu sync.Mutex
 	// typed is the last key that went to the port.
@@ -131,13 +141,96 @@ func openSSHSerial(ctx context.Context, order serialOrder, again func(context.Co
 			return nil, &Error{Class: Timeout, Detail: "the BMC did not show its command line in time", Err: ctx.Err()}
 		}
 	}
+	s.note(s.rest)
+	s.prompt = strings.TrimSpace(string(s.line))
+	asked := len(s.rest)
 	if _, err := io.WriteString(t, order.start+"\r"); err != nil {
 		t.Close()
 		return nil, &Error{Class: Unreachable, Detail: "the BMC closed the connection", Err: err}
 	}
 	// What was typed was for the BMC: the port's line is as nobody touched it.
 	s.typed = '\r'
+	// Only a prompt that comes after the order is one that the BMC is back at: one that opens the port without a
+	// word, to a machine that is quiet, has printed none.
+	s.line = s.line[:0]
+	// Its answer is waited for, until it says no more or for so long.
+	wait.Reset(openWait)
+	end := time.NewTimer(openWait)
+	defer end.Stop()
+	for ready := false; !ready; {
+		select {
+		case b, ok := <-s.said:
+			if !ok {
+				t.Close()
+				return nil, &Error{Class: Protocol, Detail: "the BMC closed its command line", Err: s.err}
+			}
+			s.rest = append(s.rest, b...)
+			s.note(b)
+			wait.Reset(promptQuiet)
+		case <-wait.C:
+			ready = true
+		case <-end.C:
+			ready = true
+		case <-ctx.Done():
+			t.Close()
+			return nil, &Error{Class: Timeout, Detail: "the BMC did not open the port in time", Err: ctx.Err()}
+		}
+	}
+	if s.atPrompt() {
+		if err := refusal(string(s.rest[asked:]), order.start, s.prompt); err != nil {
+			t.Close()
+			return nil, err
+		}
+		// It prints its prompt with the port open, and so the prompt says nothing later either.
+		s.prompt = ""
+	}
 	return s, nil
+}
+
+// note keeps the last line of what the BMC printed.
+func (s *sshSerial) note(b []byte) {
+	if i := bytes.LastIndexByte(b, '\n'); i >= 0 {
+		s.line, b = s.line[:0], b[i+1:]
+	}
+	if len(s.line)+len(b) > 256 {
+		// No prompt is as long as that.
+		s.line = s.line[:0]
+		return
+	}
+	s.line = append(s.line, b...)
+}
+
+// atPrompt is whether the BMC waits for an order, and not the machine behind its port.
+func (s *sshSerial) atPrompt() bool {
+	return s.prompt != "" && strings.TrimSpace(string(s.line)) == s.prompt
+}
+
+// inUse finds in the words of a BMC that somebody else has the port, and refused that it is not opened for
+// another reason. An iLO prints its prompt again with the port open, and "Virtual Serial Port active".
+var (
+	inUse   = regexp.MustCompile(`(?i)in use|busy|already|another (session|user)`)
+	refused = regexp.MustCompile(`(?i)invalid|error|unknown|unrecogni[sz]ed|denied|fail|disabled|no such|cannot|can't|unable|not (supported|enabled|available|found|allowed|permitted|configured)`)
+)
+
+// refusal is why the port was not opened, in the words of the BMC; nil where it says nothing of the kind.
+func refusal(said, order, prompt string) error {
+	var words []string
+	for _, l := range strings.Split(strings.ReplaceAll(said, "\r", "\n"), "\n") {
+		if l = strings.TrimSpace(l); l != "" && l != order && l != prompt {
+			words = append(words, l)
+		}
+	}
+	why := strings.Join(words, " ")
+	if len(why) > 300 {
+		why = strings.ToValidUTF8(why[:300], "")
+	}
+	if inUse.MatchString(why) {
+		return Errorf(InUse, "the BMC says that the serial port is in use: %s", why)
+	}
+	if refused.MatchString(why) {
+		return Errorf(Protocol, "the BMC did not open the serial port: %s", why)
+	}
+	return nil
 }
 
 // pump reads what the BMC says, so that its prompt can be waited for.
@@ -162,11 +255,22 @@ func (s *sshSerial) pump() {
 
 func (s *sshSerial) Read(p []byte) (int, error) {
 	if len(s.rest) == 0 {
-		b, ok := <-s.said
-		if !ok {
-			return 0, s.err
+		var back <-chan time.Time
+		if s.atPrompt() {
+			// The BMC closed the port and is at its own command line again. The console opens it once more
+			// (Resume), unless more comes: then it was a line of the machine that only looks like it.
+			back = time.After(promptQuiet)
 		}
-		s.rest = b
+		select {
+		case b, ok := <-s.said:
+			if !ok {
+				return 0, s.err
+			}
+			s.rest = b
+			s.note(b)
+		case <-back:
+			return 0, &Error{Class: Unreachable, Detail: "the BMC closed the serial port"}
+		}
 	}
 	n := copy(p, s.rest)
 	s.rest = s.rest[n:]

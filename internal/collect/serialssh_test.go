@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -30,6 +31,8 @@ type cli struct {
 	open bool
 	left int
 	shut int
+	// refuses is what the BMC says in the place of opening the port.
+	refuses string
 }
 
 func newCLI(prompt, order, leave string) *cli {
@@ -65,7 +68,9 @@ func (c *cli) Write(b []byte) (int, error) {
 	}
 	c.line.Write(b)
 	if strings.HasSuffix(c.line.String(), "\r") {
-		if strings.TrimSpace(c.line.String()) == c.order {
+		if strings.TrimSpace(c.line.String()) == c.order && c.refuses != "" {
+			go c.say.Write([]byte(c.order + "\r\n" + c.refuses + "\r\n" + c.prompt))
+		} else if strings.TrimSpace(c.line.String()) == c.order {
 			c.open = true
 			go c.say.Write([]byte("Connected.\r\nn1 login: "))
 		} else {
@@ -83,6 +88,7 @@ func (c *cli) Close() error {
 	c.mu.Unlock()
 	return c.out.CloseWithError(io.ErrClosedPipe)
 }
+func (c *cli) opened() bool  { c.mu.Lock(); defer c.mu.Unlock(); return c.open }
 func (c *cli) typed() string { c.mu.Lock(); defer c.mu.Unlock(); return c.port.String() }
 
 // clis is the SSH side of BMCs that are played here.
@@ -202,6 +208,72 @@ func TestSerialOverSSH(t *testing.T) {
 				t.Errorf("left %d times, closed %d, and the machine was typed %q", bmc.left, bmc.shut, bmc.typed())
 			}
 		})
+	}
+}
+
+// A BMC that does not open the port says why and is at its prompt again, which is no port to listen to; and one
+// that closes it later has it opened once more.
+func TestSerialOverSSHRefused(t *testing.T) {
+	order, _ := serialOrderOf("Dell Inc.")
+	for said, class := range map[string]string{"Serial console is already in use.": InUse, "ERROR: invalid command": Protocol} {
+		bmc := newCLI("racadm>>", order.start, order.leave)
+		bmc.refuses = said
+		_, err := openSSHSerial(t.Context(), order, func(context.Context) (Terminal, error) { return bmc, nil })
+		if ClassOf(err) != class || !strings.Contains(err.Error(), said) || bmc.shut == 0 {
+			t.Errorf("%s: %v, closed %d times", said, err, bmc.shut)
+		}
+	}
+	// An iLO is at its prompt with the port open, whether more comes on that line or not.
+	ilo, _ := serialOrderOf("HPE")
+	for _, said := range []string{"Starting virtual serial port.\r\nPress 'ESC (' to return to the CLI Session.", "Virtual Serial Port active: COM2"} {
+		bmc := newCLI("</>hpiLO-> ", ilo.start, ilo.leave)
+		bmc.refuses = said
+		term, err := openSSHSerial(t.Context(), ilo, func(context.Context) (Terminal, error) { return bmc, nil })
+		if err != nil {
+			t.Fatalf("%s: %v", said, err)
+		}
+		until(t, term, said)
+		go func() { time.Sleep(2 * promptQuiet); bmc.say.Write([]byte("n1 login: ")) }()
+		until(t, term, "n1 login: ")
+		term.Close()
+	}
+	// A machine that prints all the time, as one that starts does, has its port opened as soon as any other.
+	busy := newCLI("racadm>>", order.start, order.leave)
+	began := time.Now()
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			case <-time.After(100 * time.Millisecond):
+				if busy.opened() {
+					fmt.Fprintf(busy.say, "[%d] nvme0: I/O error\r\n", i)
+				}
+			}
+		}
+	}()
+	term, err := openSSHSerial(t.Context(), order, func(context.Context) (Terminal, error) { return busy, nil })
+	if took := time.Since(began); err != nil || took > promptQuiet+openWait+2*time.Second {
+		t.Fatalf("to a machine that prints all the time: %v after %s", err, took)
+	}
+	until(t, term, "[9] ")
+	term.Close()
+
+	bmc := newCLI("racadm>>", order.start, order.leave)
+	term, err = openSSHSerial(t.Context(), order, func(context.Context) (Terminal, error) { return bmc, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	until(t, term, "login: ")
+	go bmc.say.Write([]byte("\r\nracadm>>"))
+	until(t, term, "racadm>>")
+	if _, err := term.Read(make([]byte, 64)); ClassOf(err) != Unreachable {
+		t.Errorf("back at its prompt: %v", err)
+	}
+	if _, ok := term.(Resumer); !ok {
+		t.Error("the port cannot be opened again")
 	}
 }
 
