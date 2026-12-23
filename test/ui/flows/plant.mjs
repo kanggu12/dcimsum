@@ -108,8 +108,12 @@ export default async function (t) {
     const { page } = await t.open("vera", `/devices/${pdu}/trends`);
     const heat = page.locator("#trend-heat");
     await heat.getByRole("heading", { name: "Power by outlet" }).waitFor();
-    const said = await heat.innerText();
-    const missing = used.filter((o) => !said.includes(o.device_name)).map((o) => o.device_name);
+    let missing;
+    await waitFor(async () => {
+      const said = await heat.innerText();
+      missing = used.filter((o) => !said.includes(o.device_name)).map((o) => o.device_name);
+      return missing.length === 0;
+    }, 8000);
     await t.check("outlets: each one in use has its strip, named by its device", used.length > 3 && missing.length === 0, `${used.length} in use, without a strip: ${missing.join(", ")}`);
     const graph = await api.get(`/devices/${pdu}/graph?hours=24&metric=outlet.power`);
     await t.check("outlets: the readings of all of them are kept", graph.lines.length === 24 && graph.lines.every((l) => l.metric === "outlet.power"), `${graph.lines.length} lines`);

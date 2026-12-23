@@ -2,7 +2,7 @@
 // the cable of one that is not on record yet, and labels for all of them once they are in. A device
 // moved to another rack with the steps for its cables. What a check found of a device, on the
 // device's own page. A maintenance window called off, whose work orders keep its time.
-import { device, place, user, waitFor } from "./lib.mjs";
+import { device, place, still, user, waitFor } from "./lib.mjs";
 
 export default async function (t) {
   const api = t.api;
@@ -24,7 +24,10 @@ export default async function (t) {
   const pick = async (label, text, option = text) => {
     await sheet(page).getByLabel(label, { exact: true }).first().click();
     await page.keyboard.type(text);
-    await page.getByRole("option", { name: new RegExp(option) }).first().click();
+    // Once the list has come to rest: a row that goes from under the press is not taken.
+    const row = page.getByRole("option", { name: new RegExp(option) }).first();
+    await still(row);
+    await row.click();
   };
 
   await t.step("several devices planned in one go", async () => {

@@ -1,7 +1,7 @@
 // What every page shares stands on the same lines and as far apart: the bar over the page, the tiles of
 // the settings, a sheet with its fields and buttons, and the two panes of the account. The places are read
 // from the page; test/ui/measure.mjs looks at every picture for the rest.
-import { Api, password, sleep } from "./lib.mjs";
+import { Api, password, sleep, still } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -75,6 +75,7 @@ export default async function (t) {
       const sheet = page.getByRole("dialog");
       await sheet.getByLabel("Name").waitFor();
       await sleep(600);
+      await still(sheet);
       const got = await sheet.evaluate((s) => {
         const b = s.getBoundingClientRect();
         const bar = document.querySelector("header").getBoundingClientRect().bottom;
