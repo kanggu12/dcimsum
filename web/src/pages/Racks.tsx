@@ -346,8 +346,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td>
                         <span className="flex items-center gap-2.5">
-                          {/* Shorter at 1280 to 1535 px, where the column of the last check needs the room. */}
-                          <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block lg:w-28 xl:w-20 2xl:w-28" aria-hidden="true">
+                          {/* Longer only where every column has its room: from 1536 px. */}
+                          <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block 2xl:w-28" aria-hidden="true">
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
                           </span>
                           {/* To the right, as all figures: "9 / 42" ended before the "21 / 42" over it. */}
@@ -359,13 +359,14 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       <td className="num hidden md:table-cell">{r.devices}</td>
                       <td className={`num ${over ? "text-bad" : ""}`}>
                        <span className="flex items-center justify-end gap-2.5">
-                        {/* What it draws of what it is allowed; with no limit there is no share to draw. */}
+                        {/* What it draws of what it is allowed; with no limit there is no share to draw. Under 1280 px
+                            the numbers say it alone: with the bar the list went past its pane in English. */}
                         {watts != null && !!r.power_budget_w && (
-                          <span data-drawing className="track hidden h-2.5 w-28 flex-none text-left lg:block xl:w-20 2xl:w-28" aria-hidden="true">
+                          <span data-drawing className="track hidden h-2.5 w-20 flex-none text-left xl:block 2xl:w-28" aria-hidden="true">
                             <span className="block h-full" style={{ width: `${Math.min(100, (100 * watts) / r.power_budget_w)}%`, background: over ? "var(--bad-dot)" : "var(--watt)" }} />
                           </span>
                         )}
-                        <span className="lg:min-w-[92px]">
+                        <span className="xl:min-w-[92px]">
                         {watts != null && r.power_budget_w ? (
                           t("racks.power_of", { now: kw(watts), budget: kw(r.power_budget_w) })
                         ) : s?.power_w != null ? (

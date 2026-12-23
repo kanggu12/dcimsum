@@ -162,7 +162,10 @@ export function Devices({ me }: { me: S["Me"] }) {
   const life = show === "warranty_within" || show === "warranty_month" || show === "warranty_ended" || show === "support_ended" || /^-?(warranty|support)$/.test(sort);
   const warranties = useQuery({ queryKey: ["warranties"], queryFn: () => call(api.GET("/warranties")) });
   const days = warranties.data?.days ?? 90;
-  const wattsAt = clustered ? "hidden min-[1400px]:table-cell" : "hidden xl:table-cell";
+  // The page is no wider in a window wider than 1920 px, and with a cluster there is no room for the kind,
+  // which the filter over the list says too.
+  const kindAt = clustered ? "hidden" : "hidden min-[1640px]:table-cell";
+  const wattsAt = clustered ? "hidden min-[1400px]:table-cell" : "hidden min-[1360px]:table-cell";
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
@@ -515,11 +518,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("device.status")}
                   </Th>
                   {clustered && (
-                    <Th col="cluster" high className="hidden lg:table-cell">
+                    <Th col="cluster" high className="hidden xl:table-cell">
                       {t("devices.col.node")}
                     </Th>
                   )}
-                  <Th col="kind" className="hidden 2xl:table-cell">
+                  <Th col="kind" className={kindAt}>
                     {t("devices.col.kind")}
                   </Th>
                   <Th col="rack">{t("devices.col.place")}</Th>
@@ -567,7 +570,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden lg:table-cell"] : []), "hidden 2xl:table-cell", "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -605,17 +608,17 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       <td className="hidden md:table-cell">
-                        <Wrong d={d} first={issue} className="max-w-[150px] min-[1440px]:max-w-[180px] 2xl:max-w-[200px]" />
+                        <Wrong d={d} first={issue} className="max-w-[112px] min-[1440px]:max-w-[120px] min-[1640px]:max-w-[160px] min-[2000px]:max-w-[200px]" />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
                       <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>{t(`status.${d.status}`)}</td>
                       {clustered && (
-                        <td className="hidden lg:table-cell">
+                        <td className="hidden xl:table-cell">
                           <DeviceNodes nodes={d.nodes} />
                         </td>
                       )}
-                      <td className="hidden text-ink-2 2xl:table-cell">{t(`kind.${d.kind}`)}</td>
+                      <td className={`${kindAt} text-ink-2`}>{t(`kind.${d.kind}`)}</td>
                       <td>
                         {d.rack_name ? (
                           <span className="mono flex items-baseline gap-1.5">
@@ -631,7 +634,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         )}
                       </td>
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
-                      <td className={`${modelAt} max-w-[200px] truncate text-ink-2`}>{d.observed.model || d.recorded_model}</td>
+                      <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[180px]`}>{d.observed.model || d.recorded_model}</td>
                       {life && (
                         <>
                           <td className="hidden whitespace-nowrap sm:table-cell">

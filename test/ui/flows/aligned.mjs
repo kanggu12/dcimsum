@@ -131,4 +131,27 @@ export default async function (t) {
     const worst = Math.max(...rows.map(spread));
     await t.check("devices: the numbers of a row stand on the line of its words", rows.length >= 5 && worst <= 1.5, `${rows.length} rows, ${worst} px apart at most`);
   });
+
+  // A list is as wide as its pane in English too, whose words are the longer ones: what goes past it is
+  // seen only by who thinks of moving it.
+  const inPane = async (paths, what) => {
+    for (const path of paths) {
+      for (const width of [1024, 1280, 1366, 1440, 1536, 1640, 1920, 2048, 2560]) {
+        const page = await open(path, "main tbody tr td", { viewport: { width, height: 800 } });
+        const over = await page.locator("main table").first().evaluate((e) => {
+          let box = e.parentElement;
+          while (box && getComputedStyle(box).overflowX === "visible") box = box.parentElement;
+          return e.scrollWidth - box.clientWidth;
+        });
+        await t.check(`lists: ${path} is as wide as its pane at ${width}${what}`, over <= 0, `${over} px more`);
+        await page.close();
+      }
+    }
+  };
+  await t.step("lists in their panes", () => inPane(["/devices", "/racks", "/issues"], ""));
+  // Without a cluster the list of devices has other columns in the place of the nodes.
+  await t.step("lists in their panes, without a cluster", async () => {
+    for (const c of (await api.get("/clusters")).items) await api.del(`/clusters/${c.id}`, c.version);
+    await inPane(["/devices"], ", without a cluster");
+  });
 }
