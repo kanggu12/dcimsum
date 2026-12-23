@@ -848,6 +848,28 @@ func TestSerialResumes(t *testing.T) {
 	})
 }
 
+// When something typed was sent is known before its packet can go out, and so before the BMC's answer to
+// it: the later of the two says whether the keys arrived.
+func TestSerialNotesKeysBeforeTheyGo(t *testing.T) {
+	s := &serial{got: &meter{}}
+	in, typing := io.Pipe()
+	go io.WriteString(typing, "a")
+	b := make([]byte, 8)
+	if n, err := (keys{in, s}).Read(b); n != 1 || err != nil {
+		t.Fatal(n, err)
+	}
+	// Here the stream would send it, and the answer come at once.
+	sent := s.sent.Load()
+	s.got.at.Store(time.Now().UnixNano())
+	time.Sleep(10 * time.Millisecond)
+	if sent == 0 || s.sent.Load() != sent {
+		t.Fatalf("noted at %d when the packet goes out, and at %d after", sent, s.sent.Load())
+	}
+	if err := s.gone(); strings.Contains(err.Error(), "keys were lost") {
+		t.Errorf("keys that were answered: %v", err)
+	}
+}
+
 // What was typed into a BMC that does not answer is said not to have arrived, and only then.
 func TestSerialSaysWhatDidNotArrive(t *testing.T) {
 	for _, typed := range []bool{false, true} {

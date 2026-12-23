@@ -290,7 +290,7 @@ func (s *serial) run(life context.Context, open func(context.Context, uint8) err
 			halt()
 		}
 		s.mu.Unlock()
-		err := s.c.SOLStream(ctx, in, screen{s})
+		err := s.c.SOLStream(ctx, keys{in, s}, screen{s})
 		stop()
 		in.CloseWithError(errAgain)
 		// One that nobody took is of no use any more.
@@ -439,6 +439,22 @@ func (w screen) Write(b []byte) (int, error) {
 	return w.s.showing.Write(b)
 }
 
+// keys is what is typed, as a stream takes it to send. When it did is noted before the packet can go out:
+// noted by feed, once its write was through, it came after the BMC's answer on a busy machine, and keys
+// that had arrived were said to be lost.
+type keys struct {
+	*io.PipeReader
+	s *serial
+}
+
+func (k keys) Read(p []byte) (int, error) {
+	n, err := k.PipeReader.Read(p)
+	if n > 0 {
+		k.s.sent.Store(time.Now().UnixNano())
+	}
+	return n, err
+}
+
 // feed hands what is typed to the stream there is.
 func (s *serial) feed() {
 	b := make([]byte, 4096)
@@ -460,7 +476,6 @@ func (s *serial) feed() {
 			if k > 0 {
 				// Each packet typed is answered, with nothing printed when the machine does not echo.
 				s.moved.Store(true)
-				s.sent.Store(time.Now().UnixNano())
 			}
 			if rest = rest[k:]; err != nil {
 				to = nil
