@@ -1035,6 +1035,15 @@
     line-height: 16px;
     margin-top: 4px;
   }
+  /* Under a field the letters alone say that it is code: a box there stood 3 px off the edge of the field. */
+  .hint .code,
+  .error-text .code {
+    padding: 0;
+    background: none;
+  }
+  .error-text .code {
+    color: inherit;
+  }
   .error-text {
     color: var(--bad);
     font-size: 12px;
