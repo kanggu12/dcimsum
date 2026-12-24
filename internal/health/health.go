@@ -64,6 +64,23 @@ const (
 	Clock  = "clock"
 	// Certificate: one a service here answers with that has run out or is about to.
 	Certificate = "certificate"
+	// BMCLog: the BMC wrote in its log, in the last day, that the hardware reports an error of its own or that the
+	// system stopped. Subject is the part it names, or the kind of part (signs.Kinds) where it names none, Detail its words
+	// and Value how often.
+	BMCLog = "bmc.log"
+	// KernelLog: the same of the kernel. Its words are not for everybody, and are no part of the issue.
+	KernelLog = "kernel.hardware"
+	// Module and GPUFault: the BMC calls a memory module or a GPU unwell. Subject is its name there.
+	Module   = "dimm"
+	GPUFault = "gpu_fault"
+	// OtherMachine: what the BMC says of the machine it is in, and what the machine says of itself, are of two
+	// machines: an order to this BMC would reach another one. Subject is the serial number the BMC gives.
+	OtherMachine = "bmc.other_machine"
+	// ToolStuck: a command that a read ran hangs in the kernel, as what it asks does not answer. Subject is the command.
+	ToolStuck = "tool.stuck"
+	// PCILink: the link of a disk controller, a network card or the like came up with fewer lanes than card and slot
+	// have. Subject is the device's address, Value the lanes there are and Detail "x" and those there could be.
+	PCILink = "pci_link"
 	// ClusterNode: a cluster says that its node here is down, or short of something. Subject is the
 	// cluster.
 	ClusterNode = "cluster_node"
@@ -82,7 +99,7 @@ const (
 
 // Codes is every kind that a device can have, in the order a list shows faults of the same level. Those of a
 // rack, of a room and of the installation are in own.go.
-var Codes = []string{NoSSH, NoBMC, NoSNMP, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUECC, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
+var Codes = []string{NoSSH, NoBMC, NoSNMP, OtherMachine, LeakDetected, PowerBatteryLow, PoweredOff, PowerOver, PowerOnBattery, UPSLoad, ClusterNode, ClusterAlert, CoolingAlarm, Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, Module, BMCLog, KernelLog, ToolStuck, Sensor, BMCHealth, Inlet, GPUTemp, PowerFailoverOver, Filesystem, FilesystemFilling, Memory, Link, IBPort, GPULink, PCILink, PowerSingleSource, Service, Certificate, Clock, WarrantyEnding, EndOfSupport}
 
 // ChainCodes are the codes found from the chain of power as a whole, by the store's own check of
 // it, and not from what was read of one device: a device's own check leaves them as they are.
@@ -167,6 +184,15 @@ type Input struct {
 	Now time.Time
 	// Life is what is on record of how long it is looked after (life.go).
 	Life Life
+	// Log are the errors of the hardware in the logs of its BMC and of its kernel, of the last day, the newest first.
+	Log []LogLine
+}
+
+// LogLine is an entry of one of the two logs of a machine.
+type LogLine struct {
+	// Source is bmc or os. Kind, Part and Level are what its words are a sign of (signs).
+	Source, Kind, Part, Level string
+	Message                   string
 }
 
 // Issue is one fault.
@@ -202,7 +228,8 @@ func (i Issue) Key() string { return i.Code + "\x00" + i.Subject }
 // Facts are the facts the rules read, so that the store reads no others.
 var Facts = []string{"bmc.health", "bmc.power_state", "bmc.sensors", "snmp.sensors", "bmc.psus", "bmc.drives", "bmc.inlet_temp_c",
 	"storage.filesystems", "storage.disks", "storage.smart", "storage.arrays", "storage.raid_controllers", "storage.raid_arrays", "storage.raid_disks", "memory.total_bytes", "memory.used_bytes", "gpu.state", "gpu.count", "gpu.devices",
-	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "switch.ports", "ib.ports", "time.synchronized", "time.offset_seconds"}
+	"pci.devices", "services.failed", "tls.certificates", "net.interfaces", "switch.ports", "ib.ports", "time.synchronized", "time.offset_seconds",
+	"bmc.dimms", "bmc.gpus", "system.stuck", "pci.links", "system.serial", "system.uuid", "system.bmc_mac", "bmc.system.serial", "bmc.system.uuid", "bmc.mac", "bmc.nics"}
 
 // maxOfKind is the most faults of one kind kept for a device: a machine with sixty failed
 // services has one problem, not sixty.
@@ -213,6 +240,8 @@ func Check(in Input) []Issue {
 	c := &checker{in: in, seen: map[string]bool{}}
 	c.reach()
 	c.hardware()
+	c.logs()
+	c.identity()
 	c.readings()
 	c.gpus()
 	c.ports()
@@ -410,6 +439,18 @@ func (c *checker) hardware() {
 		if l := levelOf(text(p, "state")); l != "" {
 			named = true
 			c.add(Issue{Code: PSU, Subject: text(p, "name"), Level: l})
+		}
+	}
+	for _, m := range c.rows("bmc.dimms") {
+		if l := levelOf(text(m, "health")); l != "" {
+			named = true
+			c.add(Issue{Code: Module, Subject: text(m, "name"), Level: l, Detail: text(m, "part_number")})
+		}
+	}
+	for _, g := range c.rows("bmc.gpus") {
+		if l := levelOf(text(g, "health")); l != "" {
+			named = true
+			c.add(Issue{Code: GPUFault, Subject: text(g, "name"), Level: l, Detail: text(g, "model")})
 		}
 	}
 	// One disk is one fault, also when the operating system, the RAID controller and the BMC all say
@@ -642,8 +683,22 @@ func (c *checker) unlisted(onBus []string, state []map[string]any) []string {
 	return out
 }
 
+// linkKinds are the classes of PCI devices whose bandwidth somebody bought: storage, network and accelerators. Of
+// NVIDIA's cards their driver says it (GPULink).
+var linkKinds = []string{"01", "02", "03", "12"}
+
 // ports are links that should be up.
 func (c *checker) ports() {
+	class := map[string]map[string]any{}
+	for _, d := range c.rows("pci.devices") {
+		class[text(d, "slot")] = d
+	}
+	for _, l := range c.rows("pci.links") {
+		d := class[text(l, "slot")]
+		if now, full := num(l, "width"), num(l, "width_max"); d != nil && now > 0 && now < full && text(d, "vendor_id") != "10de" && slices.Contains(linkKinds, text(d, "class_id")[:min(2, len(text(d, "class_id")))]) {
+			c.add(Issue{Code: PCILink, Subject: text(l, "slot"), Level: Warning, Value: &now, Detail: fmt.Sprintf("x%d", int(full))})
+		}
+	}
 	// A switch's port that someone turned off is down on purpose.
 	off := map[string]bool{}
 	for _, p := range c.rows("switch.ports") {
@@ -668,6 +723,17 @@ func (c *checker) ports() {
 
 // system is the operating system's own troubles.
 func (c *checker) system() {
+	var stuck []string
+	if c.read("system.stuck", &stuck) && !c.silent(NoSSH, c.in.SSH) {
+		for _, tool := range stuck {
+			i := Issue{Code: ToolStuck, Subject: tool, Level: Warning}
+			if tool == "nvidia-smi" {
+				// Every job on the GPUs hangs with it.
+				i.Level = Critical
+			}
+			c.add(i)
+		}
+	}
 	for _, s := range c.rows("services.failed") {
 		i := Issue{Code: Service, Subject: text(s, "name"), Level: Warning, Detail: text(s, "description")}
 		// systemd gives a service without a description its name as one.

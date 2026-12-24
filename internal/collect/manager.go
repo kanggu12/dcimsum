@@ -149,6 +149,13 @@ type Manager struct {
 	// one that did not may have left a command hanging on the device, and the next one looks for it.
 	countedAt map[runKey]time.Time
 	finished  map[runKey]bool
+	// took is how long the last short read of each took, and woken when a read of one side last had the other
+	// read at once. wakes are the times of those over all devices.
+	took  map[runKey]time.Duration
+	woken map[int64]time.Time
+	wakes []time.Time
+	// base is the context of the schedule, for what is read at once; nil while there is no schedule.
+	base context.Context
 	// nextStart is when the next machine may be turned on or restarted.
 	nextStart time.Time
 	// ended counts the runs since the start by source and outcome, for /metrics.
@@ -180,7 +187,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait, powerTimes: defaultPowerTimes,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, ended: map[[2]string]int64{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
 	}
 }
 
@@ -219,6 +226,9 @@ func (m *Manager) SetStandin(s Standin) { m.standin = s }
 // Start starts the schedule. Stop ends it and waits for the runs it started.
 func (m *Manager) Start(ctx context.Context) {
 	ctx, m.cancel = context.WithCancel(ctx)
+	m.mu.Lock()
+	m.base = ctx
+	m.mu.Unlock()
 	m.wg.Add(1)
 	go func() {
 		defer m.wg.Done()
@@ -238,6 +248,9 @@ func (m *Manager) Start(ctx context.Context) {
 
 // Stop ends the schedule and waits for its runs to be stored, at most stopWait.
 func (m *Manager) Stop() {
+	m.mu.Lock()
+	m.base = nil
+	m.mu.Unlock()
 	if m.cancel != nil {
 		m.cancel()
 	}
@@ -432,6 +445,7 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 	if _, busy := m.running[k]; busy {
 		return false
 	}
+	interval = max(interval, spared(m.took[k]))
 	// A time still to come is from before the clock was set back, and says nothing about when the
 	// last run was: waiting for it, a server whose clock had been a month ahead collected nothing
 	// for that month.
@@ -451,6 +465,16 @@ func (m *Manager) due(k runKey, lastStored *model.Millis, interval time.Duration
 	// off by a whole one.
 	return last.IsZero() || now.Sub(last) >= interval-m.tick/2
 }
+
+// spared is the least time between two short reads of a device that took so long the last time: a read is a tenth of
+// what goes on there at most. A BMC that needs a minute to answer has little left for its own work when it is
+// asked every five, and a machine that is that slow is in trouble already.
+func spared(took time.Duration) time.Duration {
+	return min(10*took, maxSpared)
+}
+
+// maxSpared is the most that is waited for a slow device: how it is has to be known at some time.
+const maxSpared = 20 * time.Minute
 
 // fullDue tells whether a device is due a full read by a way: it never had one, or the last one
 // is an interval ago. One that failed is tried again after fullRetry, unless the sign-in was
@@ -645,16 +669,26 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	if m.standin != nil && m.standin.Covers(ctx, d) {
 		return m.runStandin(ctx, d, source, scope, jobID)
 	}
+	began := time.Now()
+	var out string
 	switch source {
 	case SourceSSH:
 		if onlyIfSet && w.onlySNMP {
 			return OutcomeSkipped
 		}
-		return m.runSSH(ctx, w, scope, jobID, manual)
+		out = m.runSSH(ctx, w, scope, jobID, manual)
 	case SourceSNMP:
-		return m.runSNMP(ctx, w, scope, jobID, manual)
+		out = m.runSNMP(ctx, w, scope, jobID, manual)
+	default:
+		out = m.runBMC(ctx, w, scope, jobID, manual)
 	}
-	return m.runBMC(ctx, w, scope, jobID, manual)
+	if scope == Status && (out == OutcomeOK || out == OutcomePartial) {
+		// Of one that did not answer it says how long was waited, and not how hard it works.
+		m.mu.Lock()
+		m.took[runKey{id, source}] = time.Since(began)
+		m.mu.Unlock()
+	}
+	return out
 }
 
 // onlySNMP tells whether a device with a host address is read over SNMP and has no SSH credential.
@@ -780,6 +814,9 @@ func Judge(res *Result, err error, source string, keepOthers bool) (string, *sto
 		Owned:     func(k string) bool { return facts.OwnedBy(source, k) },
 		Addresses: res.Addresses, Neighbors: res.Neighbors, IBNeighbors: res.IBNeighbors, MACs: res.MACs, Raw: res.Raw, SudoUsed: res.SudoUsed,
 	}
+	for _, e := range append(slices.Clone(res.Events), res.BMCEvents...) {
+		obs.Events = append(obs.Events, store.LogEntry{At: e.At, Severity: e.Severity, Sensor: e.Sensor, Message: e.Message, Ref: e.Ref})
+	}
 	if keepOthers {
 		// Kept beside the full read's raw output, not over it.
 		obs.RawScope = "status"
@@ -837,6 +874,9 @@ func (m *Manager) finish(ctx context.Context, runID, device int64, source string
 	m.mu.Unlock()
 	if m.events != nil {
 		m.events.Changed("device", device)
+	}
+	if werr == nil {
+		m.wake(ctx, device, source, obs, outcome, class)
 	}
 	return outcome
 }

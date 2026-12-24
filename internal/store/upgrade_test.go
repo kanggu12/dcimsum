@@ -294,9 +294,14 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	if err != nil || c.RepeatHours != 0 || c.TellAcked || c.AliveMinutes != 0 || c.PassTo != nil || c.PassedOnly || len(c.Hours.Days) != 0 || c.Waiting != 2 {
 		t.Fatalf("%+v %v", c, err)
 	}
-	// Every kind that came with this release is left out, and none that there was.
+	// Every kind that came with this release is left out, and none that there was. What came later and says that
+	// the hardware is broken is not: who wants to hear of everything wants to hear of that.
+	broken := []string{"bmc.log", "kernel.hardware", "dimm", "gpu_fault", "bmc.other_machine", "tool.stuck", "pci_link"}
 	fresh := []string{}
 	for _, code := range health.Kinds() {
+		if slices.Contains(broken, code) {
+			continue
+		}
 		if !slices.Contains([]string{"ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.on_battery", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor",
 			"bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "memory", "link", "ib_port", "gpu_link", "power.single_source", "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support", "check.overdue"}, code) {
 			fresh = append(fresh, code)

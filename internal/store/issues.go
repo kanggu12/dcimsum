@@ -276,6 +276,9 @@ func recomputeIssues(ctx context.Context, tx *sql.Tx, deviceID int64) error {
 		return err
 	}
 	in.Nodes = nodes[deviceID]
+	if in.Log, err = hardwareLog(ctx, tx, deviceID); err != nil {
+		return err
+	}
 	open := map[string]openIssue{}
 	// The faults of the chain of power are found from all of it at once (RecheckPower), and a disk that will
 	// be full from a week of readings (RecheckFilling): they stay as they are here.

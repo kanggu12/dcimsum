@@ -264,7 +264,7 @@ func TestPDULoad(t *testing.T) {
 			return err
 		}
 		// Both BMCs answered just now: the watts of one that no longer answers are not added.
-		_, err = tx.Exec("INSERT INTO device_now (device_id, bmc_ok, bmc_seen_at, power_watts) VALUES (?, 1, ?, 400), (?, 1, ?, 100) ON CONFLICT (device_id) DO UPDATE SET bmc_ok = 1, bmc_seen_at = excluded.bmc_seen_at, power_watts = excluded.power_watts", two, model.Now(), one, model.Now())
+		_, err = tx.Exec("INSERT INTO device_now (device_id, power_from, power_ok, power_seen_at, power_watts) VALUES (?, 'bmc', 1, ?, 400), (?, 'bmc', 1, ?, 100) ON CONFLICT (device_id) DO UPDATE SET power_from = 'bmc', power_ok = 1, power_seen_at = excluded.power_seen_at, power_watts = excluded.power_watts", two, model.Now(), one, model.Now())
 		return err
 	})
 	v, err := s.PDULoad(ctx, s.Read(), a)

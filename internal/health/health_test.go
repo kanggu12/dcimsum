@@ -260,7 +260,7 @@ func TestWorst(t *testing.T) {
 func TestFactsAreTheOnesTheRulesRead(t *testing.T) {
 	// The rules of every file of the package.
 	var src []byte
-	for _, name := range []string{"health.go", "plant.go"} {
+	for _, name := range []string{"health.go", "plant.go", "logs.go"} {
 		b, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
@@ -268,7 +268,7 @@ func TestFactsAreTheOnesTheRulesRead(t *testing.T) {
 		src = append(src, b...)
 	}
 	read := map[string]bool{}
-	for _, m := range regexp.MustCompile(`c\.(?:rows|read)\("([a-z_.]+)"`).FindAllStringSubmatch(string(src), -1) {
+	for _, m := range regexp.MustCompile(`(?:c\.rows|c\.read|str)\("([a-z_.]+)"`).FindAllStringSubmatch(string(src), -1) {
 		read[m[1]] = true
 		if !slices.Contains(Facts, m[1]) {
 			t.Errorf("a rule reads %s, which is not in Facts", m[1])

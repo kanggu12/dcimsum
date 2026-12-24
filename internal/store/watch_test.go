@@ -138,7 +138,7 @@ func TestRewatch(t *testing.T) {
 	}
 	// Silent for longer than it takes to read it again, it was unplugged: it counts as nothing.
 	write(t, s, func(tx *sql.Tx) error {
-		_, err := tx.Exec("UPDATE device_now SET bmc_seen_at = bmc_seen_at - 900000")
+		_, err := tx.Exec("UPDATE device_now SET power_seen_at = power_seen_at - 900000")
 		return err
 	})
 	look(Watched{DiskRoom: DiskRoom{Server: "dc1", DiskUsed: 89}})

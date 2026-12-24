@@ -63,11 +63,11 @@ type Group struct {
 
 // Groups has every kind in one group. A channel that is told of a group is told of what joins it later.
 var Groups = []Group{
-	{"access", []string{NoSSH, NoBMC, NoSNMP, PoweredOff, Link, IBPort}},
-	{"hardware", []string{Drive, Array, RAIDController, PSU, GPULost, GPUECC, GPULink, Sensor, BMCHealth}},
+	{"access", []string{NoSSH, NoBMC, NoSNMP, OtherMachine, PoweredOff, Link, IBPort}},
+	{"hardware", []string{Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, GPULink, PCILink, Module, BMCLog, KernelLog, Sensor, BMCHealth}},
 	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, RackPowerOver, CoolingAlarm, LeakDetected, Inlet, GPUTemp}},
 	{"capacity", []string{Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow}},
-	{"software", []string{ClusterNode, ClusterAlert, Service, Certificate, Clock}},
+	{"software", []string{ClusterNode, ClusterAlert, ToolStuck, Service, Certificate, Clock}},
 	{"warranty", []string{WarrantyEnding, EndOfSupport, model.CheckOverdue}},
 	{"dcimsum", []string{BackupFailed, DataDisk, ServerLost, AlertFailed, ClusterUnreachable, NetBoxFailed, SecretStoreError, SecretOld}},
 }

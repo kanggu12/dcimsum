@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/facts"
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/signs"
 )
@@ -238,6 +239,29 @@ func hardwareCounts(obs *Observation, now model.Millis, add func(string, model.M
 			add("os", now, signs.Sign{Kind: signs.PCI, Part: slot, Level: signs.Critical, Fault: true}, fmt.Sprintf("Uncorrected PCI errors counted: %d", int64(n)), ref("pci "+slot))
 		}
 	})
+}
+
+// logSpan is how long an error of the hardware stays an issue after the last entry that says it: a module that had one
+// at night is still to be looked at in the morning, and one of last week that came once is history.
+const logSpan = 24 * hourMS
+
+// hardwareLog are the errors of the hardware in the logs of a device, and that its system stopped, of the last day.
+func hardwareLog(ctx context.Context, tx *sql.Tx, deviceID int64) ([]health.LogLine, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT source, kind, part, level, message FROM device_events WHERE device_id = ? AND at >= ?
+		AND (fault = 1 OR source = 'bmc' AND kind = 'system' AND level = 'critical') ORDER BY at DESC, id DESC LIMIT 500`, deviceID, model.Now()-logSpan)
+	if err != nil {
+		return nil, err
+	}
+	var out []health.LogLine
+	for rows.Next() {
+		var l health.LogLine
+		if err := rows.Scan(&l.Source, &l.Kind, &l.Part, &l.Level, &l.Message); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, closeRows(rows)
 }
 
 // floatIn is a number of a fact, in whichever form its parser left it.

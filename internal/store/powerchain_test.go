@@ -94,7 +94,7 @@ func draws(t *testing.T, s *Store, watts map[int64]float64) {
 				ON CONFLICT (device_id, key) DO UPDATE SET value = excluded.value`, id, itoa(int(w))); err != nil {
 				return err
 			}
-			if _, err := tx.Exec("INSERT INTO device_now (device_id, bmc_ok, bmc_seen_at, power_watts) VALUES (?, 1, ?, ?) ON CONFLICT (device_id) DO UPDATE SET bmc_ok = 1, bmc_seen_at = excluded.bmc_seen_at, power_watts = excluded.power_watts", id, model.Now(), w); err != nil {
+			if _, err := tx.Exec("INSERT INTO device_now (device_id, power_from, power_ok, power_seen_at, power_watts) VALUES (?, 'bmc', 1, ?, ?) ON CONFLICT (device_id) DO UPDATE SET power_from = 'bmc', power_ok = 1, power_seen_at = excluded.power_seen_at, power_watts = excluded.power_watts", id, model.Now(), w); err != nil {
 				return err
 			}
 		}
