@@ -384,8 +384,8 @@ func newWorld(t *testing.T) *world {
 		w.put("INSERT INTO cluster_nodes (cluster_id, name, device_id, matched, state, since, reason) VALUES (?, ?, ?, 'name', 'down', 1, ?)", n.cluster, w.word("a node", of(n.device)), w.id[n.device], w.word("why it is down", of(n.device)))
 	}
 	w.put("INSERT INTO cluster_nodes (cluster_id, name, matched, state, since, reason) VALUES (1, ?, 'none', 'down', 1, '')", w.word("a node that no device was found for", at{}))
-	w.put("INSERT INTO jobs (id, kind, state, created_by, actor, created_at, params, summary) VALUES (1, 'collect', 'done', 1, 'admin', 1, ?, '{}')", `{"note":"`+w.word("a job", at{})+`"}`)
-	w.put("UPDATE runs SET job_id = 1")
+	w.put("INSERT INTO jobs (id, kind, state, created_by, actor, created_at, params, summary) VALUES (9001, 'collect', 'done', 1, 'admin', 1, ?, '{}')", `{"note":"`+w.word("a job", at{})+`"}`)
+	w.put("UPDATE runs SET job_id = 9001")
 	w.make("/roles", map[string]any{"name": "GPU"})
 	w.make("/device-models", map[string]any{"manufacturer": "Example", "model": "EX-2200", "weight_kg": 20})
 	w.put("INSERT INTO saved_views (user_id, page, name, query, shared, created_at, updated_at) VALUES (1, 'devices', ?, ?, 1, 1, 1)", w.word("a view for everybody", at{}), "q="+w.word("what it looks for", at{}))
@@ -665,6 +665,12 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 				}
 			}
 			values = append(values, "zq")
+		case prm.Name == "tag":
+			for _, s := range w.words {
+				if strings.HasPrefix(s.what, "a tag") {
+					values = append(values, s.word)
+				}
+			}
 		case prm.Name == "field":
 			for _, s := range w.words {
 				if s.what == "the note of far away" || s.what == "the note of in the hall" || s.what == "the note of the rack" {

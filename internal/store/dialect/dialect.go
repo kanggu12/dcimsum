@@ -388,6 +388,11 @@ func (r *reader) each() string {
 		r.i, name = at, ""
 	}
 	if r.d.duplicate {
+		if arg != "?" {
+			// MySQL refuses a column of a view here, as those are that somebody of some places reads, and takes any
+			// expression of it.
+			arg = "coalesce(" + arg + ")"
+		}
 		if name == "" {
 			// MariaDB takes a tag in capitals for one in small letters otherwise.
 			return "JSON_TABLE(" + arg + ", '$[*]' COLUMNS (value LONGTEXT COLLATE " + r.d.text + " PATH '$')) each_value"
