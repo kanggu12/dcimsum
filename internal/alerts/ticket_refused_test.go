@@ -351,3 +351,87 @@ func TestWhoSeesOneRoomReadsATicketOfSeveral(t *testing.T) {
 		t.Errorf("the link of a message opens %d issues, %v", len(told), err)
 	}
 }
+
+// Whoever sees one room alone reads the title of a ticket about it, also after an issue was taken off that it never
+// heard of.
+func TestATicketKeepsItsTitleWithoutAnIssueItNeverHeardOf(t *testing.T) {
+	j := alertstest.NewJira(t, false)
+	b := newBench(t)
+	ids := b.devices(1)
+	b.hall()
+	b.write(func(tx *sql.Tx) error { _, err := tx.Exec("UPDATE devices SET rack_id = 1"); return err })
+	b.read(true, ids...)
+	b.service(jiraFields(j, "data_center"), alertstest.JiraToken, false)
+	b.fails(ids[0])
+	b.pass(time.Minute)
+	b.works(ids[0])
+	b.pass(20 * time.Minute)
+	// It is back, which is said to the same ticket, and that takes nothing more.
+	refusing(&j.Service, j.Issues()[0].ID, http.StatusForbidden)
+	b.fails(ids[0])
+	b.pass(2 * time.Hour)
+	if n := len(j.Issues()); n != 2 {
+		t.Fatalf("%d tickets", n)
+	}
+	ctx := store.WithAccess(context.Background(), &store.Access{User: 7, Grants: []store.Grant{{Room: 1, Role: "operator"}}})
+	list, _, err := b.st.ListIssues(ctx, b.st.Read(), store.IssueFilter{State: "all"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, i := range list {
+		for _, k := range i.Tickets {
+			if seen++; k.Title == "" {
+				t.Errorf("issue %d has %s without its title", i.ID, k.Key)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d tickets are seen", seen)
+	}
+}
+
+// An issue that a ticket was opened with is in its title. It still counts after it was taken off, as it does when the
+// opening went half way and was given up.
+func TestAnIssueOfTheTitleCountsWhenItIsTakenOff(t *testing.T) {
+	ctx := context.Background()
+	for state, want := range map[string]int64{"sent": 1, "failed": 2} {
+		t.Run(state, func(t *testing.T) {
+			j := alertstest.NewJira(t, false)
+			b := newBench(t)
+			ids := b.devices(2)
+			b.read(true, ids...)
+			channel := b.service(jiraFields(j, "data_center"), alertstest.JiraToken, false)
+			b.fails(ids...)
+			var linked int64
+			b.write(func(tx *sql.Tx) error {
+				list, _, err := b.st.ListIssues(ctx, tx, store.IssueFilter{State: "all"})
+				if err != nil {
+					return err
+				}
+				k := &model.Ticket{ChannelID: &channel, Kind: "jira", Ref: NewRef(""), Key: "OPS-9", Title: "2 new issues", CreatedAt: 1}
+				if k.ID, err = b.st.AddTicket(ctx, tx, k, list[0].ID, list[1].ID); err != nil {
+					return err
+				}
+				m := &store.AlertMessage{Content: model.RawJSON("{}"), AlertSend: model.AlertSend{ChannelID: channel, Kind: "issues", Key: NewKey(), CreatedAt: 1, TicketID: &k.ID}}
+				id, err := b.st.QueueAlert(ctx, tx, m, &store.AlertNews{})
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Exec("UPDATE alert_sends SET state = ?, next_at = NULL, done_at = 1 WHERE id = ?", state, id); err != nil {
+					return err
+				}
+				// Taken off twice, as it is there once.
+				for range 2 {
+					if err := b.st.UnlinkTicket(ctx, tx, k.ID, list[1].ID); err != nil {
+						return err
+					}
+				}
+				return tx.QueryRow("SELECT linked FROM tickets WHERE id = ?", k.ID).Scan(&linked)
+			})
+			if linked != want {
+				t.Errorf("it is about %d issues", linked)
+			}
+		})
+	}
+}

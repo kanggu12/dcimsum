@@ -84,7 +84,16 @@ func refusedTickets(ctx context.Context, q querier, channel int64) ([]model.Refu
 
 // UnlinkTicket takes an issue off a ticket that never heard of it.
 func (s *Store) UnlinkTicket(ctx context.Context, tx *sql.Tx, ticket, issue int64) error {
-	_, err := tx.ExecContext(ctx, "DELETE FROM ticket_issues WHERE ticket_id = ? AND issue_id = ?", ticket, issue)
+	res, err := tx.ExecContext(ctx, "DELETE FROM ticket_issues WHERE ticket_id = ? AND issue_id = ?", ticket, issue)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	// The ticket was never about it, so that whoever sees the others reads the title. Where the message that was to open
+	// the ticket did not arrive as a whole, the title may be about this one, and it goes on counting.
+	_, err = tx.ExecContext(ctx, "UPDATE tickets SET linked = linked - 1 WHERE id = ? AND (SELECT s.state FROM alert_sends s WHERE s.ticket_id = ? ORDER BY s.id LIMIT 1) = 'sent'", ticket, ticket)
 	return err
 }
 
