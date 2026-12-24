@@ -34,6 +34,8 @@ var exampleTables = map[string]string{
 	"rack_reservation": "rack_reservations",
 	// The checks of racks it made up, which go with their racks.
 	"rack_check": "rack_checks",
+	// The fields that its devices and racks have values in, after which nothing of them is left.
+	"custom_field": "custom_fields",
 }
 
 // anyExample is the SQL that says whether anything the example created is still there: the record of

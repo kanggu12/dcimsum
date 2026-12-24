@@ -49,6 +49,8 @@ type Config struct {
 	// AllowThisHost lets alerts go to addresses of the host itself, such as a mail relay
 	// beside the server, and identity providers be there.
 	AllowThisHost bool
+	// Demo is the server inside a browser (cmd/dcimsum-demo). It has no flag: no other server is one.
+	Demo bool
 }
 
 // LocalServer is where a server started with no settings is, for the commands on its machine.

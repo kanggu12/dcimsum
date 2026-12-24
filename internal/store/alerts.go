@@ -116,6 +116,14 @@ func tidyChannel(ctx context.Context, q querier, id int64, in *model.AlertChanne
 	for _, l := range []*[]string{(*[]string)(&in.Codes), (*[]string)(&in.Groups), &in.Only.Tags, &in.Only.Kinds, &in.Only.Names, &in.Except.Tags, &in.Except.Kinds, &in.Except.Names, &in.Except.Groups, &in.Except.Codes} {
 		tidy(l)
 	}
+	for _, l := range []struct {
+		list  *[]string
+		field string
+	}{{&in.Only.Fields, "only.fields"}, {&in.Except.Fields, "except.fields"}} {
+		if err := tidyFieldRules(ctx, q, l.list, l.field, id != 0); err != nil {
+			return err
+		}
+	}
 	for _, r := range []struct {
 		ids          *[]int64
 		table, field string
@@ -376,6 +384,9 @@ func channelScope(c *model.AlertChannel) (string, []any) {
 	if len(o.Names) > 0 {
 		add(named(o.Names, &args))
 	}
+	for _, r := range fieldRules(o.Fields) {
+		add(r.cond(&args))
+	}
 	x := c.Except
 	codes = slices.Clone(x.Codes)
 	for _, g := range x.Groups {
@@ -405,6 +416,9 @@ func channelScope(c *model.AlertChannel) (string, []any) {
 	}
 	if len(x.Names) > 0 {
 		add("NOT " + named(x.Names, &args))
+	}
+	for _, r := range fieldRules(x.Fields) {
+		add("NOT " + r.cond(&args))
 	}
 	return strings.Join(conds, " AND "), args
 }

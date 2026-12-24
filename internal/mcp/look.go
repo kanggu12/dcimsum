@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // lookTools are the first look at an installation and the search of it.
@@ -196,6 +198,8 @@ type deviceRow struct {
 	// The last day of its warranty and of its model's support, left out when none is on record.
 	WarrantyEnds *string `json:"warranty_ends,omitempty"`
 	SupportEnds  *string `json:"support_ends,omitempty"`
+
+	Fields model.FieldValues `json:"fields,omitempty"`
 }
 
 func deviceRows(devs []device) []deviceRow {
@@ -205,7 +209,7 @@ func deviceRows(devs []device) []deviceRow {
 			PositionU: d.PositionU, HeightU: d.HeightU, WeightKG: d.WeightKG, OS: d.Observed.OS, HostIP: d.HostIP, BMCAddress: d.BMCAddress, Tags: d.Tags,
 			Health: d.Health, Drift: d.DriftCount, Power: d.Observed.PowerState, PowerW: rounded(d.Observed.PowerWatts),
 			CPUBusy: rounded(d.Observed.CPUBusy), MemoryUsed: rounded(d.Observed.MemoryUsed), InletC: rounded(d.Observed.InletC),
-			WarrantyEnds: d.WarrantyEnds, SupportEnds: d.EndOfSupport}
+			WarrantyEnds: d.WarrantyEnds, SupportEnds: d.EndOfSupport, Fields: d.Fields}
 		if d.Team != nil {
 			r.Team = d.Team.Name
 		}

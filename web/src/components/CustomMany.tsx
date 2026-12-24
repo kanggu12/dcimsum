@@ -1,0 +1,91 @@
+// The custom fields of several devices or racks at once: only the fields that are picked change, each to one value or to
+// none, and the others stay as they are on each of them.
+import { X } from "lucide-react";
+import { useState } from "react";
+import { useT } from "../i18n";
+import { bad, type CustomField, type Target, type Values } from "../lib/custom";
+import { ProblemLine } from "./Bits";
+import { CustomControl, customWords } from "./Custom";
+import { useFieldText } from "./EditSheet";
+import { ApiError } from "../api/client";
+import { Combo, Field } from "./Fields";
+import { Dialog } from "./Layer";
+
+export function CustomMany({ target, fields, n, save, onClose }: { target: Target; fields: CustomField[]; n: number; save: (v: Values) => Promise<unknown>; onClose: () => void }) {
+  const { t } = useT();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [values, setValues] = useState<Values>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<ApiError | null>(null);
+  const { fe } = useFieldText(err, (field, code) => customWords(t, fields, field, code));
+  const rest = fields.filter((f) => !picked.includes(f.key));
+  const now = picked.map((k) => fields.find((f) => f.key === k)).filter((f): f is CustomField => !!f);
+  // What is wrong is said once its field was left with it, so not while a day is half typed.
+  const wrong = now.some((f) => bad(f, values[f.key]));
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await save(Object.fromEntries(now.map((f) => [f.key, values[f.key] === "" ? null : (values[f.key] ?? null)])));
+      onClose();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e : null);
+      setBusy(false);
+    }
+  };
+  const said = now.some((f) => fe(`fields.${f.key}`));
+  return (
+    <Dialog
+      title={t(`custom.bulk.title.${target}`, { n })}
+      onClose={onClose}
+      hold={() => busy}
+      actions={
+        <>
+          <button className="btn" onClick={onClose} disabled={busy}>
+            {t("action.cancel")}
+          </button>
+          <button className="btn btn-primary" disabled={busy || wrong || !now.length} onClick={go}>
+            {busy ? t("action.saving") : t("action.apply")}
+          </button>
+        </>
+      }
+    >
+      <p className="mb-4 text-ink-2">{t("custom.bulk.hint")}</p>
+      <div className="flex flex-col gap-4">
+        {now.map((f) => {
+          const v = values[f.key];
+          const none = v === null || v === undefined || v === "";
+          const error = fe(`fields.${f.key}`);
+          return (
+            <Field key={f.key} label={f.name} hint={none ? t("custom.bulk.empties") : undefined} error={error}>
+              {(id) => (
+                <div className="flex items-start gap-1.5">
+                  <div className="min-w-0 flex-1">
+                    <CustomControl id={id} f={f} value={v} invalid={!!error || undefined} onChange={(x) => setValues((s) => ({ ...s, [f.key]: x }))} />
+                  </div>
+                  <button type="button" className="btn btn-quiet btn-icon" aria-label={t("custom.bulk.remove", { name: f.name })} title={t("custom.bulk.remove", { name: f.name })} onClick={() => setPicked((s) => s.filter((k) => k !== f.key))}>
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </Field>
+          );
+        })}
+        {rest.length > 0 && (
+          <Combo<string>
+            label={t(now.length ? "custom.bulk.more" : "custom.bulk.pick")}
+            value=""
+            placeholder={t(now.length ? "custom.bulk.more" : "custom.bulk.pick")}
+            onChange={(k) => k && setPicked((s) => [...s, k])}
+            options={rest.map((f) => ({ value: f.key, label: f.name }))}
+          />
+        )}
+      </div>
+      {err && !said && (
+        <div className="mt-3">
+          <ProblemLine error={err} />
+        </div>
+      )}
+    </Dialog>
+  );
+}

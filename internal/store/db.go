@@ -29,8 +29,6 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store/dialect"
-
-	_ "modernc.org/sqlite" // registers the "sqlite" driver: SQLite in Go, no C compiler needed
 )
 
 // querier is what both the read pool and a write transaction can do, so that a function that
@@ -129,6 +127,10 @@ func dsn(path string, readOnly, fresh bool) string {
 		// write, so a transaction that reads and then writes cannot lose the lock half way.
 		q.Add("_txlock", "immediate")
 	}
+	if sqliteVFS != "" {
+		// Kept elsewhere than in a file, as in a browser.
+		q.Set("vfs", sqliteVFS)
+	}
 	return fileURI(path) + "?" + q.Encode()
 }
 
@@ -178,15 +180,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 }
 
 func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
-	// The folder holds the database and the secret key; others on the machine should not read it.
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	if err := makeFile(path); err != nil {
 		return nil, err
-	}
-	// The database holds sealed credentials and the whole inventory: only its owner reads it.
-	// SQLite gives its -wal and -shm files the mode of the database file, so making the file
-	// first with 0600 covers all three.
-	if f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600); err == nil {
-		f.Close()
 	}
 	rules := &scoping{here: "main.", hint: "NOT MATERIALIZED "}
 	w, err := openFile(dsn(path, false, migrate), rules, true)

@@ -22,6 +22,13 @@ with nothing published on the machine that ran them:
 - `fill.sh`: installs and fills openDCIM through its own pages and API, as a person and a script
   would.
 
+`attributes.json` is the answer to the list of devices with five custom attributes asked for by their
+labels beside the fields the reader always asks for, and one more label that openDCIM does not have. The
+attributes (Cost Center, a string; Leased, a checkbox; Installed, a date that all devices have; Grade, a
+set; Rent, a number) and their values were written into openDCIM's tables `fac_DeviceCustomAttribute`
+and `fac_DeviceCustomValue`, in the forms its pages take. But for them it is the answer in
+`answers.json`.
+
 openDCIM 26.01's installer cannot make a new database: its `create.sql` has
 `PRIMARY KEY (ConnectorIDid)` for `fac_MediaConnectors`, which MariaDB refuses. The database is
 therefore made by 23.04's installer and upgraded by 26.01's, which is how an openDCIM gets to 26.01.

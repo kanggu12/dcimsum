@@ -29,6 +29,15 @@
 </p>
 
 <p align="center">
+  <a href="https://kanggu12.github.io/dcimsum/"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/badges/demo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/badges/demo-light.svg">
+    <img alt="Try it in the browser" src="docs/assets/badges/demo-light.svg" height="40">
+  </picture></a><br>
+  An example data center to look around in, with nothing to install.
+</p>
+
+<p align="center">
   <img alt="The overview of a sample data center: 111 devices, 80.5 kilowatts, the warmest inlet at 33.9 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
 </p>
 
@@ -95,7 +104,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
 </table>
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, LLDP and MAC tables give the cables, and a
-  device's model its height, weight and ports.
+  device's model its height, weight and ports. What only you keep, as a cost center, goes into fields of your own.
 - **Finds a place for new servers.** Say how many of which model, and it lists the racks with the units, power, weight
   and feeds for them, and keeps the units until they arrive.
 - **Says what broke.** A failing disk, a bad memory module or a lost GPU, from readings or from the logs of BMC and
@@ -111,7 +120,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [112 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [116 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.

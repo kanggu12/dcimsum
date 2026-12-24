@@ -39,3 +39,10 @@ also show what the demo data lacks. The added values are documentation examples 
 - the network 203.0.113.0/24 in the global table (scoped to DM-Akron) and again in the VRF Alpha;
 - the rack "Bench rack" in Grinnells Lab, its units numbered from 3, with grin-bench-pdu01 at
   unit 3.
+
+`custom_fields.json` holds what another NetBox 4.7.7 (netbox-docker 5.1.2), with nothing in it but what was made for
+this through its API, answered to the lists of racks, devices, custom fields and custom field choice sets with the
+fields that the reader asks for: a custom field of each of NetBox's thirteen types, a second URL that is no address of
+the web, a choice of NetBox's own list of airports, and one of VLANs. Its address was rewritten as in `answers.json`,
+whose racks and devices got an empty `custom_fields` afterwards and which has the two lists of custom fields empty, as
+the demo data has none for them.

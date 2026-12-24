@@ -47,6 +47,7 @@ export const more: Item[] = [
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator", all: true },
   { to: "/alerts", key: "nav.alerts", role: "operator", all: true },
+  { to: "/fields", key: "nav.fields", role: "admin" },
   { to: "/users", key: "nav.users", role: "admin" },
   { to: "/settings", key: "nav.settings", role: "admin" },
 ];
@@ -215,6 +216,46 @@ function NavBlock({ pathname }: { pathname: string }) {
   );
 }
 
+// How far the server of the demo in the browser is, as the demo's own script says it (web/demo/page.ts).
+type Coming = { at: "waiting" | "loading" | "starting" | "ready" | "whole" | "failed"; loaded: number; total: number };
+
+// DemoMark says that this is the demo and leads to an installation of one's own. While the demo's server is on its
+// way it says how far that is, as a change waits for it.
+function DemoMark() {
+  const { t } = useT();
+  const [server, setServer] = useState<Coming>(() => (window as { dcimsumDemo?: { state(): Coming } }).dcimsumDemo?.state() ?? { at: "waiting", loaded: 0, total: 0 });
+  useEffect(() => {
+    const told = (e: Event) => setServer((e as CustomEvent<Coming>).detail);
+    window.addEventListener("dcimsum:demo", told);
+    return () => window.removeEventListener("dcimsum:demo", told);
+  }, []);
+  const share = server.total ? Math.floor((100 * server.loaded) / server.total) : 0;
+  const here = server.at === "ready" || server.at === "whole";
+  return (
+    <MenuSheet
+      label={t("demo.mark")}
+      width={320}
+      button={(open, toggle) => (
+        <button className={`btn btn-sm relative !h-7 flex-none overflow-hidden pointer-coarse:!h-10 ${open ? "bg-[var(--hover)]" : ""}`} onClick={toggle} aria-expanded={open} data-toast-hide="">
+          {t("demo.mark")}
+          {/* How much of the server is here, along the button's foot. */}
+          {!here && server.at !== "failed" && <span className="absolute bottom-0 left-0 h-0.5 bg-[var(--accent)] transition-[width] duration-200" style={{ width: `${server.at === "starting" ? 100 : share}%` }} aria-hidden="true" />}
+        </button>
+      )}
+    >
+      {() => (
+        <div className="flex flex-col gap-3 p-2.5">
+          <p>{t("demo.about")}</p>
+          {!here && <p className="text-ink-2">{server.at === "failed" ? t("demo.failed") : server.at === "starting" ? t("demo.starting") : t("demo.coming", { n: share })}</p>}
+          <a className="btn btn-primary justify-center" href="https://github.com/kanggu12/dcimsum#quick-start">
+            {t("demo.install")}
+          </a>
+        </div>
+      )}
+    </MenuSheet>
+  );
+}
+
 export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: boolean; onSearch: () => void; onKeys: () => void }) {
   const { t, locale } = useT();
   const info = useInfo().data;
@@ -326,6 +367,8 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
         </nav>
 
         <div ref={free} className="min-w-0 flex-1 self-stretch" />
+
+        {info?.demo && <DemoMark />}
 
         {/* Below a wide screen the menu folds into one button, at the right beside the search:
             after the name it stood alone in the middle of the bar. */}

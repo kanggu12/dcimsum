@@ -132,7 +132,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		}
 		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: &k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
 			Rotation: &k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
-			PowerBudgetW: budget, MaxWeightKG: most, Description: k.Description, Tags: k.Tags, Locked: &k.Locked})
+			PowerBudgetW: budget, MaxWeightKG: most, Description: k.Description, Tags: k.Tags, Locked: &k.Locked, Fields: k.Fields})
 		if len(teams) > 0 {
 			// Of none it is said too, for the same reason.
 			team := ""
@@ -237,7 +237,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			BMCProtocol: v.BMCProtocol, BMCTLS: v.BMCTLS, Hostname: v.RecordedHostname, Manufacturer: v.RecordedManufacturer,
 			Model: v.RecordedModel, Serial: v.RecordedSerial, AssetTag: v.AssetTag, Description: v.Description, Tags: v.Tags,
 			PositionU: v.PositionU, WeightKG: v.WeightKG, CollectIntervalMin: v.CollectIntervalMin, Credentials: own[v.ID],
-			BoughtOn: deref(v.BoughtOn), WarrantyEnds: deref(v.WarrantyEnds), SupportContract: v.SupportContract, SupportNumber: v.SupportNumber}
+			BoughtOn: deref(v.BoughtOn), WarrantyEnds: deref(v.WarrantyEnds), SupportContract: v.SupportContract, SupportNumber: v.SupportNumber, Fields: v.Fields}
 		h, fd, ce := v.HeightU, v.FullDepth, v.CollectEnabled
 		dev.HeightU, dev.FullDepth, dev.CollectEnabled = &h, &fd, &ce
 		// A server has no rating, and its file does not say it has one phase.
@@ -330,6 +330,9 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		return nil, err
 	}
 	if err := exportLife(ctx, st, q, d, o.RoomID); err != nil {
+		return nil, err
+	}
+	if err := exportFields(ctx, st, q, d, o.RoomID); err != nil {
 		return nil, err
 	}
 	if err := exportPower(ctx, st, q, d, o.RoomID, func(id int64) (string, string) { return roomOf[id].site, roomOf[id].room }); err != nil {

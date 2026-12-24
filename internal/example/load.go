@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"iter"
 	"runtime"
-	"sync"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/collect"
@@ -39,57 +38,13 @@ func has(d *model.Device, source string) bool {
 // Load stores what the machines among devices say now, and what they would have said over the
 // weeks before, so that the example comes with its graphs already drawn.
 func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Device, now time.Time) error {
-	type past struct {
-		device  *model.Device
-		source  string
-		at      []model.Millis
-		reading [][]metrics.Reading
-	}
-	var all []*past
-	for i := range devices {
-		for _, source := range sources {
-			if d := &devices[i]; Answers(d) && has(d, source) {
-				all = append(all, &past{device: d, source: source})
-			}
-		}
-	}
-	// Working the numbers out takes longer than storing them, and can be done side by side.
-	work := make(chan *past)
-	var wg sync.WaitGroup
-	for range min(8, runtime.GOMAXPROCS(0)) {
-		wg.Go(func() {
-			for p := range work {
-				for at := now.Add(-farSpan).Truncate(farStep); at.Before(now); {
-					if f := w.Facts(p.device, p.source, at); f != nil {
-						outage(p.device.Name, now.Sub(at), f)
-						p.at = append(p.at, model.Millis(at.UnixMilli()))
-						p.reading = append(p.reading, metrics.From(f))
-					}
-					if at.Before(now.Add(-closeSpan)) {
-						at = at.Add(farStep)
-					} else {
-						at = at.Add(closeStep)
-					}
-				}
-			}
-		})
-	}
-	for _, p := range all {
-		work <- p
-	}
-	close(work)
-	wg.Wait()
-	return st.Write(ctx, func(tx *sql.Tx) error {
+	all := ways(devices)
+	// The hour that is not over yet comes with what they say now, as both go into the same row.
+	hour := now.Truncate(time.Hour)
+	err := st.Write(ctx, func(tx *sql.Tx) error {
 		series := map[metrics.Series]uint64{}
 		for _, p := range all {
-			var each iter.Seq2[model.Millis, []metrics.Reading] = func(yield func(model.Millis, []metrics.Reading) bool) {
-				for i := range p.at {
-					if !yield(p.at[i], p.reading[i]) {
-						return
-					}
-				}
-			}
-			if err := st.FillSamples(ctx, tx, p.device.ID, p.source, model.Millis(now.Add(-closeSpan).UnixMilli()), series, each); err != nil {
+			if err := st.FillSamples(ctx, tx, p.device.ID, p.source, 0, series, w.said(p, hour, now, now)); err != nil {
 				return err
 			}
 			if err := w.run(ctx, st, tx, p.device, p.source, now); err != nil {
@@ -98,6 +53,113 @@ func (w *World) Load(ctx context.Context, st *store.Store, devices []model.Devic
 		}
 		return date(ctx, st, tx, devices, now)
 	})
+	if err != nil || w.rest != nil {
+		return err
+	}
+	return w.before(ctx, st, all, hour, now)
+}
+
+// Later leaves the weeks before to Fill, which then makes up fewer readings: for a server that has one slow
+// processor, and somebody waiting to look. rest is called all the time while that goes on, for whatever else there is
+// to do, and by several goroutines at once.
+func (w *World) Later(rest func()) {
+	w.closeStep, w.farStep, w.rest = 2*closeStep, 2*farStep, rest
+}
+
+// Fill stores what the machines would have said over the weeks until now.
+func (w *World) Fill(ctx context.Context, st *store.Store, devices []model.Device, now time.Time) error {
+	return w.before(ctx, st, ways(devices), now, now)
+}
+
+// ways are the ways that machines among devices can be read, each with nothing said yet.
+func ways(devices []model.Device) []*past {
+	var all []*past
+	for i := range devices {
+		for _, source := range sources {
+			if d := &devices[i]; Answers(d) && has(d, source) {
+				all = append(all, &past{device: d, source: source})
+			}
+		}
+	}
+	return all
+}
+
+// past is what a machine said one way over some time.
+type past struct {
+	device *model.Device
+	source string
+	at     []model.Millis
+	said   [][]metrics.Reading
+}
+
+// before stores what the machines would have said until a time, one after the other: all of it at once took some
+// hundreds of MB.
+func (w *World) before(ctx context.Context, st *store.Store, all []*past, until, now time.Time) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	// Working the numbers out takes longer than storing them, and is done side by side for the next few.
+	next := make(chan chan *past, min(8, runtime.GOMAXPROCS(0))-1)
+	go func() {
+		defer close(next)
+		for _, p := range all {
+			done := make(chan *past, 1)
+			select {
+			case next <- done:
+			case <-ctx.Done():
+				return
+			}
+			go func() {
+				p := *p
+				for at, said := range w.said(&p, now.Add(-farSpan), until, now) {
+					p.at, p.said = append(p.at, at), append(p.said, said)
+				}
+				done <- &p
+			}()
+		}
+	}()
+	// Made up again whenever somebody loads the example, so no write has to wait for the disk.
+	quick := store.MayBeLost(ctx)
+	for done := range next {
+		p := <-done
+		err := st.Write(quick, func(tx *sql.Tx) error {
+			return st.FillSamples(ctx, tx, p.device.ID, p.source, model.Millis(now.Add(-closeSpan).UnixMilli()), map[metrics.Series]uint64{}, func(yield func(model.Millis, []metrics.Reading) bool) {
+				for i := range p.at {
+					if !yield(p.at[i], p.said[i]) {
+						return
+					}
+				}
+			})
+		})
+		if err != nil {
+			return err
+		}
+		if w.rest != nil {
+			w.rest()
+		}
+	}
+	return ctx.Err()
+}
+
+// said goes through what a machine said one way from a time until another.
+func (w *World) said(p *past, from, until, now time.Time) iter.Seq2[model.Millis, []metrics.Reading] {
+	return func(yield func(model.Millis, []metrics.Reading) bool) {
+		for at := from.Truncate(w.farStep); at.Before(until); {
+			if w.rest != nil {
+				w.rest()
+			}
+			if f := w.Facts(p.device, p.source, at); f != nil && !at.Before(from) {
+				outage(p.device.Name, now.Sub(at), f)
+				if !yield(model.Millis(at.UnixMilli()), metrics.From(f)) {
+					return
+				}
+			}
+			if at.Before(now.Add(-closeSpan)) {
+				at = at.Add(w.farStep)
+			} else {
+				at = at.Add(w.closeStep)
+			}
+		}
+	}
 }
 
 // run stores one full read of a machine.

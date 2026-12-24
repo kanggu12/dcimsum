@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -88,7 +89,7 @@ type TablePreview struct {
 	FirstRow int        `json:"first_row" doc:"The row number the spreadsheet shows on the first row."`
 	// Fields are the device fields a column can fill; Guess is the mapping made from the
 	// column names.
-	Fields []string         `json:"fields" nullable:"false"`
+	Fields []string         `json:"fields" nullable:"false" doc:"The fields of a device that a column can fill; field. and the key is a custom one."`
 	Guess  importer.Mapping `json:"guess"`
 }
 
@@ -202,13 +203,17 @@ func (s *Server) registerTransfer(api huma.API) {
 		if err != nil {
 			return nil, fieldProblem("file", "invalid", errText(err))
 		}
-		out := TableResult{Preview: preview(t), LeftOut: []importer.Problem{}}
+		custom, err := s.store.ListCustomFields(ctx, s.store.Read(), false)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		out := TableResult{Preview: preview(t, custom), LeftOut: []importer.Problem{}}
 		if in.Body.Mapping == nil {
 			out.Unused = out.Preview.Guess.Unused(t)
 			return &struct{ Body TableResult }{Body: out}, nil
 		}
 		for field, col := range in.Body.Mapping {
-			if !knownField(field) {
+			if !slices.Contains(out.Preview.Fields, field) {
 				return nil, fieldProblem("mapping."+field, "invalid", "There is no device field of this name.")
 			}
 			if col < 0 || col >= len(t.Columns) {
@@ -216,7 +221,7 @@ func (s *Server) registerTransfer(api huma.API) {
 			}
 		}
 		out.Unused = in.Body.Mapping.Unused(t)
-		d, problems := importer.FromTable(t, in.Body.Mapping, in.Body.Place)
+		d, problems := importer.FromTable(t, in.Body.Mapping, in.Body.Place, custom...)
 		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing, Partly: in.Body.SkipProblems}
 		if in.Body.SkipProblems && in.Body.Mapping.Has("name") {
 			// A row with something wrong is left out whole, and not taken in without that value.
@@ -304,9 +309,9 @@ func (s *Server) runImportWith(ctx context.Context, env importer.Env, d *importe
 	return res, nil
 }
 
-func preview(t *importer.Table) TablePreview {
+func preview(t *importer.Table, custom []model.CustomField) TablePreview {
 	p := TablePreview{Sheets: t.Sheets, Sheet: t.Sheet, Columns: make([]string, len(t.Columns)), RowCount: len(t.Rows),
-		FirstRow: t.FirstRow, Guess: importer.GuessMapping(t.Columns), Rows: [][]string{}}
+		FirstRow: t.FirstRow, Guess: importer.GuessMapping(t.Columns, custom...), Rows: [][]string{}}
 	for i, c := range t.Columns {
 		p.Columns[i] = cut(c)
 	}
@@ -321,6 +326,7 @@ func preview(t *importer.Table) TablePreview {
 	for _, f := range importer.TableFields {
 		p.Fields = append(p.Fields, f.Name)
 	}
+	p.Fields = append(p.Fields, importer.CustomColumns(custom)...)
 	return p
 }
 
@@ -330,15 +336,6 @@ func cut(s string) string {
 		return s
 	}
 	return string([]rune(s)[:previewCell]) + "..."
-}
-
-func knownField(name string) bool {
-	for _, f := range importer.TableFields {
-		if f.Name == name {
-			return true
-		}
-	}
-	return false
 }
 
 // errText is an error's message written as a sentence.

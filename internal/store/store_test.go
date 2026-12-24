@@ -93,6 +93,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"power_circuits":     typeFor[model.PowerCircuit](),
 		"rack_reservations":  typeFor[model.RackReservation](),
 		"tickets":            typeFor[model.Ticket](),
+		"custom_fields":      typeFor[model.CustomField](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{
@@ -118,6 +119,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"saml_keys":           "the private key never goes into a type that the API could send",
 		"saml_answers":        "written by AddSAMLAnswer and read by GetSAMLAnswer, for a few minutes",
 		"saml_used":           "a hash and a time only, written by UseAssertion",
+		"field_values":        "read by fieldValues, written by setFields, with a column for each kind of value",
 		"storage_days":        "written and read with the kinds of data as its rows",
 		"store_secrets":       "the secret never goes into a type that the API could send",
 		"cluster_secrets":     "the secret never goes into a type that the API could send",

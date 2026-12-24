@@ -7,7 +7,7 @@ import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { useProblemText } from "../../components/Bits";
-import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
+import { Combo, Field, Segmented, TagInput, Toggle } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
 import { SkField, SkText } from "../../components/Skeleton";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
@@ -18,7 +18,7 @@ import { Steps } from "./Steps";
 
 type Auth = "basic" | "key";
 type Weights = "lb" | "kg";
-type Form = { name: string; url: string; auth: Auth; user: string; secret: string; weights: Weights; ca: string; insecure: boolean };
+type Form = { name: string; url: string; auth: Auth; user: string; secret: string; weights: Weights; ca: string; insecure: boolean; attributes: string[] };
 
 const shape = (o?: S["OpenDCIM"]): Form => ({
   name: o?.name ?? "openDCIM",
@@ -29,6 +29,7 @@ const shape = (o?: S["OpenDCIM"]): Form => ({
   weights: (o?.weights as Weights) ?? "lb",
   ca: o?.ca ?? "",
   insecure: o?.insecure_tls ?? false,
+  attributes: o?.attributes ?? [],
 });
 
 const bodyOf = (f: Form): S["OpenDCIMInput"] => ({
@@ -40,6 +41,7 @@ const bodyOf = (f: Form): S["OpenDCIMInput"] => ({
   weights: f.weights,
   ca: f.ca.trim() || undefined,
   insecure_tls: f.insecure,
+  attributes: f.attributes,
 });
 
 // What openDCIM has, by kind, from how many objects of each were read.
@@ -321,6 +323,9 @@ export function OpenDCIMImport({ onClose }: { onClose: () => void }) {
                 ]}
               />
             )}
+          </Field>
+          <Field label={t("opendcim.attributes")} hint={t("opendcim.attributes.hint")} error={fields.attributes} optional>
+            {(id) => <TagInput id={id} value={form.attributes} onChange={(attributes) => set({ attributes })} />}
           </Field>
           <Field label={t("netbox.form.ca")} hint={t("opendcim.ca.hint")} error={fields.ca} optional>
             {(id) => <textarea id={id} className="field mono text-xs" rows={2} spellCheck={false} aria-invalid={!!fields.ca} value={form.ca} onChange={(e) => set({ ca: e.target.value })} />}

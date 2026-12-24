@@ -8,6 +8,7 @@ import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { ModelSheet } from "../../components/ModelForm";
 import { Copyable } from "../../components/Copyable";
+import { CustomMore } from "../../components/Custom";
 import { PhotoPane } from "../../components/photos/album";
 import { ShellCopy } from "../../components/ShellCopy";
 import { formatTime, useT } from "../../i18n";
@@ -556,6 +557,7 @@ function About({ wide = false }: { wide?: boolean }) {
         <dt className={`text-ink-3 ${wide ? "md:col-start-1" : ""}`}>{t("device.description")}</dt>
         <dd className={`break-words whitespace-pre-wrap ${wide ? "md:col-span-3 xl:col-span-5" : ""}`}>{d.description || <Dash />}</dd>
       </dl>
+      <CustomMore target="device" values={d.fields} className={pairs(wide)} />
     </section>
   );
 }

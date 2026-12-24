@@ -281,7 +281,7 @@ func (s *Server) serveScreen(hctx huma.Context, p *auth.Principal, sess *kvm.Ses
 	}
 	// The origin was looked at above. Pictures are compressed by RFB already; viewers ask for
 	// "binary", the one subprotocol of noVNC.
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled, Subprotocols: []string{"binary"}})
+	c, err := accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled, Subprotocols: []string{"binary"}})
 	if err != nil {
 		s.log.Debug("a graphical console's stream did not begin", "error", err)
 		sess.End(kvm.Lost, "")

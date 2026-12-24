@@ -38,6 +38,8 @@ import space from "./space";
 import snmp from "./snmp";
 import models from "./models";
 import teams from "./teams";
+import custom from "./custom";
+import demo from "./demo";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -79,4 +81,6 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   snmp,
   models,
   teams,
+  custom,
+  demo,
 ];

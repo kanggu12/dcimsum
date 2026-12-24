@@ -133,6 +133,8 @@ export const rackInput = (r: S["Rack"]): S["RackInput"] => ({
   description: r.description ?? "",
   tags: r.tags ?? [],
   locked: r.locked,
+  // Of a rack without any there is nothing to say: a drawing sends what it has of it.
+  ...(r.fields ? { fields: r.fields } : {}),
 });
 export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   room_id: o.room_id,
@@ -147,9 +149,9 @@ export const objectInput = (o: S["RoomObject"]): S["RoomObjectInput"] => ({
   text_size: o.text_size,
 });
 // asAdded is a thing on the plan as one to add: what a copy is made from. A copy is to be put
-// where it belongs, so it is not locked.
+// where it belongs, so it is not locked, and what is in its custom fields is of the one rack.
 export const asAdded = (i: Item): Added =>
-  i.rack ? { entity: "rack", rack: { ...rackInput(i.rack), locked: false } } : { entity: "room_object", object: { ...objectInput(i.obj!), locked: false } };
+  i.rack ? { entity: "rack", rack: { ...rackInput(i.rack), locked: false, fields: undefined } } : { entity: "room_object", object: { ...objectInput(i.obj!), locked: false } };
 
 function itemOf(entity: Entity, id: number, version: number, it: { rack?: S["Rack"]; obj?: S["RoomObject"] }): Item {
   const l = lookOf(it);

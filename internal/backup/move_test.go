@@ -343,6 +343,9 @@ func filled(t *testing.T) *store.Store {
 			{"UPDATE users SET everywhere = 1, sso_groups = '[\"a  \"]' WHERE id = 1", nil},
 			{"UPDATE racks SET team_id = 1 WHERE id = 1", nil},
 			{"UPDATE devices SET team_id = 1 WHERE id = 1", nil},
+			{"INSERT INTO custom_fields (id, field_key, name, kind, targets, choices, position, created_at, updated_at) VALUES (1000, 'grade_up', '보안 등급  ', 'choice', '[\"device\",\"rack\"]', '[\"공개\",\"비밀 ''가''\"]', 9, 1, 9007199254740993)", nil},
+			{"INSERT INTO field_values (field_id, device_id, value, words, number) SELECT 1000, min(id), '비밀 ''가''', '비밀 ''가''', 1 FROM devices", nil},
+			{"INSERT INTO field_values (field_id, rack_id, value, words, number) SELECT 1000, min(id), '공개 ', '공개 ', 0.125 FROM racks", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {

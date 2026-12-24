@@ -423,7 +423,7 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 	}
 	defer s.looks.leave(p.UserID)
 	// The origin was looked at above. Compression would hold every key back for nothing.
-	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
+	c, err := accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		s.log.Debug("a console's stream did not begin", "error", err)
 		return

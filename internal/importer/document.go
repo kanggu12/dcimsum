@@ -47,6 +47,8 @@ type Document struct {
 	Spares []Spare `json:"spares,omitempty" nullable:"false"`
 	// The units of racks that are reserved (reservations.go); Reservations are of addresses.
 	RackReservations []RackReservation `json:"rack_reservations,omitempty" nullable:"false"`
+	// What the custom fields are that racks and devices have values in (fields.go).
+	Fields []FieldDefinition `json:"fields,omitempty" nullable:"false" doc:"The custom fields. One that is here already, by its key, gets the choices and the targets that only the file has."`
 	// The chain of power above the PDUs (power.go).
 	PowerSources  []PowerSource  `json:"power_sources,omitempty" nullable:"false"`
 	PowerPanels   []PowerPanel   `json:"power_panels,omitempty" nullable:"false"`
@@ -141,6 +143,8 @@ type Rack struct {
 	Tags         model.Tags `json:"tags,omitempty"`
 	Locked       *bool      `json:"locked,omitempty" doc:"Held where it is in the plan editor. Left out, a rack there already stays as it is."`
 	Team         *string    `json:"team,omitempty" doc:"The team that it is of; empty for none. Left out, a rack there already keeps its own."`
+
+	Fields model.FieldValues `json:"fields,omitempty" doc:"The values of its custom fields, by their keys; null takes one away, and those left out stay."`
 }
 
 // Credential is a credential. Secret and Passphrase are only ever read, never written.
@@ -261,6 +265,8 @@ type Device struct {
 	WarrantyEnds    string `json:"warranty_ends,omitempty" doc:"The last day of its warranty, written as 2027-03-31."`
 	SupportContract string `json:"support_contract,omitempty"`
 	SupportNumber   string `json:"support_number,omitempty"`
+
+	Fields model.FieldValues `json:"fields,omitempty" doc:"The values of its custom fields, by their keys; null takes one away, and those left out stay."`
 
 	// KindGuessed is a kind that is a guess (from the words of a NetBox role or type): it is given
 	// to a new device and does not change the kind of one that is there, which people set.

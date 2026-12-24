@@ -7,7 +7,7 @@ import { Days, Several } from "../../components/Several";
 import { useT } from "../../i18n";
 import { faultName, groups as allGroups } from "../../lib/health";
 import { kinds } from "../../lib/kinds";
-import { fields, isById, isClock, isSet, tells, type Cond, type FieldName, type Form, type Hours, type Tells } from "./form";
+import { fields, isById, isClock, isSet, tells, type Cond, type Form, type Hours, type Tells } from "./form";
 import { hoursText, whatText, whereText, type Names } from "./words";
 
 // Line is a name at the left and what is chosen beside it, so that the lines read as a sentence.
@@ -132,21 +132,39 @@ export function What({ f, set, start }: { f: Form; set: (v: Partial<Form>) => vo
 // Where is by what an issue is of: a line for each condition, all of which have to hold.
 export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "teams" | "racks" | "roles", Option<number>[]> }) {
   const { t } = useT();
+  // What there is to pick by: the fields of its own that an installation has come after those that all have. One is told
+  // from another by its name, a custom one by its key.
+  const custom = [...(names.custom?.values() ?? [])];
+  type Of = Pick<Cond, "field" | "key">;
+  const all: Of[] = [...fields.map((field) => ({ field })), ...custom.map((f) => ({ field: "custom" as const, key: f.key }))];
+  const idOf = (c: Of) => (c.field === "custom" ? `custom:${c.key}` : c.field);
+  const nameOf = (c: Of) => (c.field === "custom" ? (names.custom?.get(c.key ?? "")?.name ?? c.key ?? "") : t(`alerts.where.${c.field}`));
   // The first that is not used yet, each both ways.
-  const free = (["", "not"] as const).flatMap((n) => fields.map((field) => ({ field, not: n === "not" }))).find((x) => !where.some((c) => c.field === x.field && c.not === x.not));
+  const free = (["", "not"] as const).flatMap((n) => all.map((x) => ({ ...x, not: n === "not" }))).find((x) => !where.some((c) => idOf(c) === idOf(x) && c.not === x.not));
   const put = (at: number, c: Cond) => onChange(where.map((x, i) => (i === at ? c : x)));
   return (
     <Fold label={t("alerts.line.where")} words={whereText(t, where, names)}>
       {where.map((c, at) => {
-        const taken = (field: FieldName, not: boolean) => where.some((x, i) => i !== at && x.field === field && x.not === not);
+        const taken = (of: Of, not: boolean) => where.some((x, i) => i !== at && idOf(x) === idOf(of) && x.not === not);
+        const offered = all.some((x) => idOf(x) === idOf(c)) ? all : [...all, { field: c.field, key: c.key }];
+        const f = c.field === "custom" ? names.custom?.get(c.key ?? "") : undefined;
+        const none = { value: "", label: t("alerts.where.custom.empty") };
         return (
           <div key={at} className="flex flex-col gap-2.5 border-b border-line-soft pb-3">
             <div className="flex items-center gap-3">
               <div className="w-[112px] flex-none sm:w-[128px]">
-                <Combo<FieldName> label={t("alerts.line.where")} value={c.field} onChange={(v) => put(at, { field: v, not: taken(v, c.not) ? !c.not : c.not, ids: [], words: [] })} options={fields.filter((x) => x === c.field || !taken(x, false) || !taken(x, true)).map((x) => ({ value: x, label: t(`alerts.where.${x}`) }))} />
+                <Combo<string>
+                  label={t("alerts.line.where")}
+                  value={idOf(c)}
+                  onChange={(v) => {
+                    const to = offered.find((x) => idOf(x) === v)!;
+                    put(at, { ...to, not: taken(to, c.not) ? !c.not : c.not, ids: [], words: [] });
+                  }}
+                  options={offered.filter((x) => idOf(x) === idOf(c) || !taken(x, false) || !taken(x, true)).map((x, i, list) => ({ value: idOf(x), label: nameOf(x), rule: x.field === "custom" && list[i - 1]?.field !== "custom" }))}
+                />
               </div>
               <span className="min-w-0 flex-1">
-                <Segmented label={t(`alerts.where.${c.field}`)} value={c.not ? "not" : "is"} onChange={(v) => !taken(c.field, v === "not") && put(at, { ...c, not: v === "not" })} options={(["is", "not"] as const).map((v) => ({ value: v, label: t(`alerts.where.pick.${v}`) }))} />
+                <Segmented label={nameOf(c)} value={c.not ? "not" : "is"} onChange={(v) => !taken(c, v === "not") && put(at, { ...c, not: v === "not" })} options={(["is", "not"] as const).map((v) => ({ value: v, label: t(`alerts.where.pick.${v}`) }))} />
               </span>
               <button type="button" className="btn btn-quiet btn-icon btn-sm" aria-label={t("alerts.where.remove")} title={t("alerts.where.remove")} onClick={() => onChange(where.filter((_, i) => i !== at))}>
                 <X size={14} />
@@ -156,6 +174,11 @@ export function Where({ where, onChange, names, places }: { where: Cond[]; onCha
               <Several label={t(`alerts.where.${c.field}`)} options={places[c.field as "rooms"]} value={c.ids} onChange={(ids) => put(at, { ...c, ids })} />
             ) : c.field === "kinds" ? (
               <Several label={t("alerts.where.kinds")} options={kinds.map((k) => ({ value: k as string, label: t(`kind.${k}`) }))} value={c.words} onChange={(words) => put(at, { ...c, words })} />
+            ) : f?.kind === "choice" || f?.kind === "boolean" ? (
+              <Several label={f.name} options={[...(f.kind === "boolean" ? [{ value: "true", label: t("yes") }, { value: "false", label: t("no") }] : (f.choices ?? []).map((x) => ({ value: x, label: x }))), none]} value={c.words} onChange={(words) => put(at, { ...c, words })} />
+            ) : c.field === "custom" ? (
+              // Whole values, which may have commas; one without any is told by its word.
+              <TagInput whole value={c.words.map((w) => w || none.label)} onChange={(words) => put(at, { ...c, words: words.map((w) => (w === none.label ? "" : w)) })} />
             ) : (
               <TagInput value={c.words} onChange={(words) => put(at, { ...c, words })} placeholder={c.field === "names" ? "gpu*" : undefined} />
             )}

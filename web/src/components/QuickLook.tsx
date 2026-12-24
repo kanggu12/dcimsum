@@ -17,6 +17,7 @@ import { Status } from "./Bits";
 import { BmcPage, NoBmcPage } from "./BmcPage";
 import { ConsoleMenu } from "./console/Open";
 import { Copyable } from "./Copyable";
+import { CustomValue, useCustomFields } from "./Custom";
 import { DeviceForm } from "./DeviceForm";
 import { Meter } from "./Front";
 import { can } from "./Header";
@@ -39,6 +40,7 @@ export function QuickLook({ device, me: anywhere, onClose, onOpen, more }: { dev
   const o = d.observed;
   const live = !o.reading_stale;
   const heat = useHeat();
+  const custom = useCustomFields("device").fields;
   // What it is doing now, each reading on its own scale in the colour the graphs have for it, and
   // in the colour of the fault it has opened. Nothing of what it said before it stopped answering
   // stands here as what is now.
@@ -102,6 +104,7 @@ export function QuickLook({ device, me: anywhere, onClose, onOpen, more }: { dev
     [t("device.os"), o.os],
     [t("device.cpu"), o.cpu],
     [t("device.memory"), o.memory_bytes ? bytes(o.memory_bytes) : ""],
+    ...custom.filter((f) => d.fields?.[f.key] != null).map((f): [string, ReactNode] => [f.name, <CustomValue f={f} v={d.fields![f.key]} />]),
     [t("device.last_ssh"), o.last_ssh_at ? <CollectedAt at={o.last_ssh_at} outcome={o.last_ssh} error={o.last_ssh_error} /> : ""],
     [t("device.last_bmc"), o.last_bmc_at ? <CollectedAt at={o.last_bmc_at} outcome={o.last_bmc} error={o.last_bmc_error} /> : ""],
     [t("device.last_snmp"), o.last_snmp_at ? <CollectedAt at={o.last_snmp_at} outcome={o.last_snmp} error={o.last_snmp_error} /> : ""],

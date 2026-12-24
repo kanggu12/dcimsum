@@ -20,6 +20,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/series"
 )
 
@@ -57,6 +58,8 @@ type rackRow struct {
 	// Checked is when it was last checked at the rack, in milliseconds, 0 when never: the list of
 	// racks does not say, so it is filled in from the checks when a view is ordered by it.
 	Checked *int64 `json:"checked_ms,omitempty"`
+	// Fields are its custom fields (fields.go).
+	Fields model.FieldValues `json:"fields,omitempty"`
 }
 
 // team is the name of the rack's team, empty for none.
@@ -238,6 +241,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	fs.SetOutput(stderr)
 	in := fs.String("room", "", "only the racks of this room, as ROOM or SITE/ROOM")
 	team := teamFlag(fs, "racks")
+	custom := fieldFilterFlag(fs)
 	ofView := viewFlag(fs, "racks")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
@@ -249,6 +253,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	q := url.Values{"stats": {"true"}}
+	custom(q)
 	if len(text) > 0 {
 		q.Set("q", strings.Join(text, " "))
 	}
@@ -273,7 +278,13 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	if err := fillChecked(c, view, list); err != nil {
 		return err
 	}
-	list, raw = rackView(view, list, raw)
+	var fields []customField
+	if view != nil && strings.Contains(view.Query, "field.") {
+		if fields, err = c.fields(false); err != nil {
+			return err
+		}
+	}
+	list, raw = rackView(view, list, raw, fields...)
 	if *asJSON {
 		return printItems(stdout, raw)
 	}
@@ -398,6 +409,13 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 			without = fmt.Sprintf(", without %d %s that %s no weight recorded", r.Unweighed, plural(int(r.Unweighed), "device"), map[bool]string{true: "has", false: "have"}[r.Unweighed == 1])
 		}
 		fmt.Fprintf(stdout, "Weight: %s kg%s\n", holds, without)
+	}
+	lines, err := c.fieldLines(r.Fields)
+	if err != nil {
+		return err
+	}
+	for _, l := range lines {
+		fmt.Fprintf(stdout, "%s: %s\n", visible(l[0]), visible(l[1]))
 	}
 	for _, h := range held {
 		by, until := "", ""
@@ -633,6 +651,7 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	host := fs.String("host-ip", "", "the host address of the first; those after it have the ones that follow")
 	bmc := fs.String("bmc", "", "the BMC address of the first; those after it have the ones that follow")
 	force := fs.Bool("force", false, "mount them even where they overlap another device")
+	custom := fieldSetFlag(fs)
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -703,6 +722,11 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if *inlets != 0 {
 		in["power_inlets"] = *inlets
+	}
+	if fields, err := custom(c); err != nil {
+		return err
+	} else if fields != nil {
+		in["fields"] = fields
 	}
 	if *kind == "pdu" && known.PDUOutlets != nil {
 		in["pdu_outlets"] = *known.PDUOutlets
@@ -814,6 +838,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	fs.Var(&tag, "tag", "a tag to add; may be given more than once")
 	fs.Var(&untag, "untag", "a tag to take away; may be given more than once")
 	life := lifeSetFlags(fs)
+	custom := fieldSetFlag(fs)
 	dry := fs.Bool("dry-run", false, "say what would change, and change nothing")
 	names, err := parseFlags(fs, args)
 	if err != nil {
@@ -850,12 +875,19 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 		set["weight_kg"] = *weight
 	}
 	life(set)
-	if len(set) == 0 && *role == "" && *team == "" {
-		return errors.New("say what to change: --status, --role, --team, --weight, --tag, --untag, --collect, --snmp, --serial-log, --bought, --warranty, --contract or --contract-number")
+	fielded := false
+	fs.Visit(func(f *flag.Flag) { fielded = fielded || f.Name == "field" })
+	if len(set) == 0 && *role == "" && *team == "" && !fielded {
+		return errors.New("say what to change: --status, --role, --team, --weight, --tag, --untag, --collect, --snmp, --serial-log, --bought, --warranty, --contract, --contract-number or --field")
 	}
 	c, err := loadClient()
 	if err != nil {
 		return err
+	}
+	if fields, err := custom(c); err != nil {
+		return err
+	} else if fields != nil {
+		set["fields"] = fields
 	}
 	if *role == "none" {
 		set["role_id"] = 0

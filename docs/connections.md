@@ -29,7 +29,7 @@ before it is saved.
 | Line | What it takes |
 |:--|:--|
 | What | every kind of issue, only some, all but some, or only what other channels pass on; warnings and critical ones, or critical ones alone. The kinds are in [groups](#kinds-of-issue), and a group takes in the kinds that join it later. |
-| Where | server room, rack, role, tag, type of device and name (`gpu*`), each as "is" or "is not". All of them have to hold. Of the rack itself a name and a tag are the rack's. An issue of no device has no role and no type. |
+| Where | server room, rack, role, tag, type of device, name (`gpu*`) and each [custom field](features.md#custom-fields), each as "is" or "is not". All of them have to hold. Of the rack itself a name and a tag are the rack's. An issue of no device has no role and no type. A device with no value in a custom field has that of its rack. |
 | When | always, or on some days of the week from one time to another, in the time zone of the installation; at other times nothing, or critical ones alone. What is held back is told when the time comes, if it is still wrong. |
 | Once it lasts | as soon as it starts, or after so many minutes, for what comes and goes. |
 
@@ -453,6 +453,24 @@ DCIM and IPAM; nothing is changed in the NetBox. Versions 4 of NetBox are read. 
 cables, networks and reserved addresses come in, and each is known by its number in NetBox from then on, so that one
 renamed there is renamed here.
 
+The custom fields of NetBox's devices and racks become [custom fields](features.md#custom-fields) here, with their
+values:
+
+| Type in NetBox | Here |
+|:---|:---|
+| Text, Text (long) | text |
+| Integer, Decimal | number |
+| Boolean | yes or no |
+| Date | date |
+| Date & time | text, as NetBox writes it |
+| URL | link |
+| Selection | choice, by the labels of the choice set |
+| Multiple selection, Object, Multiple objects, JSON | text: the labels or names with commas between them, or the JSON |
+
+Those that are there already are filled in as they are, a value that does not fit is named in a note, and one that was
+deleted here is not made again. NetBox shows its custom fields only to a user who may view `extras > custom field`, and
+for the choices `extras > custom field choice set`; without that right the values are left out, and a note says so.
+
 What a run does with a value that is different on the two sides is a setting:
 
 | Values changed in dcimsum | `--differences` | What a run does |
@@ -498,6 +516,10 @@ changed in openDCIM. How it signs in depends on how openDCIM signs people in:
 is sealed when it is stored and goes only to the address, user, way of signing in, certificate authority and check of
 the certificate it was given for: with another one it has to be given again. `--weights kg` is for an openDCIM whose
 Measurement Units are Metric; with English, the default, weights are in pounds.
+
+openDCIM's API does not say which custom attributes there are, so those to bring are named by their labels, one
+`--attribute` each or in the form. Each goes into the [custom field](features.md#custom-fields) of the same name, or into
+a new one of text; define it first, with the same name, for a date, a number or a choice.
 
 A data center becomes a site and each of its zones a room. A cabinet stands in its zone's room, where the data center's
 drawing has it, turned as its front faces there, when every cabinet of the room is on the drawing; otherwise the racks

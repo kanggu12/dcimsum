@@ -27,4 +27,10 @@ describe("diff", () => {
       { field: "tags", was: ["x"], now: ["x", "y"] },
     ]);
   });
+  it("lists the custom fields that changed, each alone", () => {
+    expect(diff({ name: "a", fields: { team: "Research", rent: 5 } }, { name: "a", fields: { rent: 5, until: "2027-03-31" } })).toEqual([
+      { field: "fields.team", was: "Research", now: undefined },
+      { field: "fields.until", was: undefined, now: "2027-03-31" },
+    ]);
+  });
 });

@@ -560,8 +560,11 @@ var tableRules = map[string]rule{
 
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
-	"photos":            {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @photos t WHERE rack_id IN (SELECT id FROM my_racks) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
-	"place_limits":      {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @place_limits t WHERE room_id IN (SELECT id FROM my_rooms) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
+	// What fields of its own an installation has is the same for everybody; a value is of who sees the whole of its device or rack.
+	"custom_fields": everyones,
+	"field_values":  {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @field_values t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) OR rack_id IN (SELECT id FROM my_racks)"},
+	"photos":        {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @photos t WHERE rack_id IN (SELECT id FROM my_racks) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
+	"place_limits":  {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @place_limits t WHERE room_id IN (SELECT id FROM my_rooms) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
 
 	// Faults of what the person sees whole. Those of dcimsum itself are for whoever runs it.
 	"issues":        {needs: []string{"my_racks", "my_rooms", "my_devices"}, sql: "SELECT * FROM @issues t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) OR rack_id IN (SELECT id FROM my_racks) OR room_id IN (SELECT id FROM my_rooms)"},

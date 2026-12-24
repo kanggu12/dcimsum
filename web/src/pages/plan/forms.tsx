@@ -8,13 +8,16 @@ import { Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
 import { ErrorNote, Status } from "../../components/Bits";
+import { CustomInputs, customWords, useCustomFields } from "../../components/Custom";
 import { FieldsNote, useFieldText } from "../../components/EditSheet";
 import { Combo, Field, TagInput, type Option } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
+import { NumberIn } from "../../components/NumberIn";
 import { useUnsaved } from "../../components/Unsaved";
 import { useT } from "../../i18n";
 import { TeamField } from "../../components/Teams";
+import type { CustomField } from "../../lib/custom";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
 import { footprint, freeSpot, leftOut, overlaps, type Box } from "../../lib/floor";
@@ -60,9 +63,10 @@ function useKeepMine<F extends object>(start: F) {
 // useFieldError gives the words for a field the server refused, in the page's language: for a
 // value that is not right ("invalid"), the field's rules as the API states them; for another
 // code its common words. The server's own detail is English only, and was shown as it came.
-function useFieldError(err: ApiError | null, form: "site" | "room" | "rack") {
+function useFieldError(err: ApiError | null, form: "site" | "room" | "rack", custom: CustomField[] = []) {
   const { t } = useT();
   return useFieldText(err, (field, code) => {
+    if (field.startsWith("fields.")) return customWords(t, custom, field, code);
     if (code !== "invalid") return undefined;
     switch (field) {
       case "name":
@@ -202,48 +206,6 @@ function FormSheet({
         </Dialog>
       )}
     </Sheet>
-  );
-}
-
-// NumberIn is a number field with its unit written inside it, at the right.
-function NumberIn({
-  id,
-  value,
-  onChange,
-  unit,
-  min,
-  max,
-  step,
-  invalid,
-  placeholder,
-}: {
-  id: string;
-  value: number | null;
-  onChange: (v: number | null) => void;
-  unit: string;
-  min?: number;
-  max?: number;
-  step?: number;
-  invalid?: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <div className="with-unit">
-      <input
-        id={id}
-        className="field mono"
-        type="number"
-        inputMode="decimal"
-        min={min}
-        max={max}
-        step={step}
-        placeholder={placeholder}
-        value={value ?? ""}
-        aria-invalid={invalid || undefined}
-        onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))}
-      />
-      <span className="unit">{unit}</span>
-    </div>
   );
 }
 
@@ -569,7 +531,8 @@ export function RackForm({
   const [deleting, setDeleting] = useState(false);
   const s = useSave();
   const keep = useKeepMine(stored ?? from);
-  const { fe, stray } = useFieldError(s.err, "rack");
+  const { fields: custom } = useCustomFields("rack");
+  const { fe, stray } = useFieldError(s.err, "rack", custom);
   const set = <K extends keyof S["RackInput"]>(k: K, v: S["RackInput"][K]) => setF((x) => ({ ...x, [k]: v }));
   // What the server takes, said at the field: a rack that is only drawn is not sent until the plan
   // is saved, and was then refused without a word of which value it was.
@@ -671,6 +634,13 @@ export function RackForm({
         <Field label={t("plan.notes")} optional error={fe("description")} className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={3} value={f.description ?? ""} onChange={(e) => set("description", e.target.value)} aria-invalid={!!fe("description")} />}
         </Field>
+        {/* What the company keeps of its own, where it has said what that is. */}
+        {custom.length > 0 && (
+          <>
+            <h2 className="col-span-2 border-t border-line pt-4">{t("custom.section")}</h2>
+            <CustomInputs fields={custom} values={f.fields ?? {}} onChange={(v) => set("fields", v)} fe={fe} />
+          </>
+        )}
       </FormSheet>
       {deleting && rack && <DeleteRack rack={rack} onClose={() => setDeleting(false)} onDeleted={() => (onDeleted?.(), onClose())} />}
     </>

@@ -61,6 +61,7 @@ package importer
 //   - An IP address that is reserved, or on no interface, is a reservation, named by its DNS
 //     name or else its description, and of the device whose interface it is on. Addresses on
 //     interfaces are what collection finds by itself.
+//   - A custom field that racks or devices have is a custom field here, with its values (netbox_fields.go).
 //   - Fields NetBox leaves empty are left out of the file, so that an update does not clear what
 //     dcimsum has for them.
 //
@@ -445,11 +446,11 @@ func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T
 const (
 	siteFields       = "id,name,description"
 	locationFields   = "id,name,site,parent,description"
-	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags,tenant"
+	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags,tenant,custom_fields"
 	tenantFields     = "id,name,slug,description"
 	roleFields       = "id,name,slug,color,description"
 	deviceTypeFields = "id,slug,model,manufacturer,part_number,u_height,is_full_depth,subdevice_role,airflow,weight,weight_unit,end_of_life"
-	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags,tenant"
+	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags,tenant,custom_fields"
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
 	addressFields    = "id,address,vrf,status,assigned_object_type,assigned_object,dns_name,description"
@@ -509,6 +510,8 @@ type nbRack struct {
 	Description string    `json:"description"`
 	Tags        []nbTag   `json:"tags"`
 	Tenant      *nbTenant `json:"tenant"`
+	// Custom are the values of its custom fields, by their names (netbox_fields.go).
+	Custom map[string]json.RawMessage `json:"custom_fields"`
 }
 
 type nbTenant struct {
@@ -574,10 +577,11 @@ type nbDevice struct {
 	} `json:"parent_device"`
 	// Bays is how many device bays a chassis has.
 	Bays int64 `json:"device_bay_count"`
-	// Description and Tags as on the other objects.
-	Description string    `json:"description"`
-	Tags        []nbTag   `json:"tags"`
-	Tenant      *nbTenant `json:"tenant"`
+	// Description, Tags, Tenant and Custom as on the other objects.
+	Description string                     `json:"description"`
+	Tags        []nbTag                    `json:"tags"`
+	Custom      map[string]json.RawMessage `json:"custom_fields"`
+	Tenant      *nbTenant                  `json:"tenant"`
 }
 
 // nbTermination is one end of a cable: what it is plugged into.
@@ -677,6 +681,10 @@ type netboxData struct {
 	tenantsRefused bool
 	// portsRefused is a token that may not read the front and rear ports.
 	portsRefused bool
+	// What the custom fields are, and fieldsRefused a token that may not read that.
+	fields        []nbCustomField
+	choices       []nbChoiceSet
+	fieldsRefused bool
 }
 
 // fetch reads the status page, to know it is a NetBox of a version this reads, then every list.
@@ -731,6 +739,16 @@ func (c *netboxClient) fetch(ctx context.Context) (*netboxData, error) {
 	}
 	if nbe := (*NetBoxError)(nil); errors.As(err, &nbe) && nbe.Field == "token" {
 		d.fronts, d.rears, d.portsRefused, err = nil, nil, true, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	// So did what the custom fields are.
+	if d.fields, err = list[nbCustomField](ctx, c, "extras/custom-fields", customFieldFields); err == nil {
+		d.choices, err = list[nbChoiceSet](ctx, c, "extras/custom-field-choice-sets", choiceSetFields)
+	}
+	if nbe := (*NetBoxError)(nil); errors.As(err, &nbe) && nbe.Field == "token" {
+		d.fields, d.choices, d.fieldsRefused, err = nil, nil, true, nil
 	}
 	if err != nil {
 		return nil, err
@@ -905,6 +923,8 @@ type converter struct {
 	// the name of each of their ports, by its object type and id: "dcim.frontport/1489" is F1.
 	pairs    map[int64]int64
 	portName map[string]string
+	// custom is how the values of each custom field that comes over are read, by NetBox's name of it.
+	custom map[string]nbField
 }
 
 // problem notes a NetBox object that cannot be carried over.
@@ -931,6 +951,7 @@ func (d *netboxData) convert() *NetBoxRead {
 		"ip_addresses": len(d.addresses)}}
 	// Each step needs what the steps before it carried over: racks their rooms, devices their
 	// racks and roles, cables and reservations their devices.
+	c.fields()
 	c.sites()
 	c.rooms()
 	c.tenants()
@@ -971,6 +992,9 @@ func (d *netboxData) convert() *NetBoxRead {
 	}
 	for _, v := range d.prefixes {
 		c.has("prefix", v.ID)
+	}
+	for _, v := range d.fields {
+		c.has("custom-field", v.ID)
 	}
 	return c.out
 }
@@ -1101,7 +1125,7 @@ func (c *converter) racks() {
 			// No place and no size: NetBox knows neither, so a new rack goes in a row behind the
 			// room's racks at dcimsum's common size, and a rack there already stays where it is.
 			c.doc.Racks = append(c.doc.Racks, Rack{Ref: ref("rack", k.ID), Site: room.Site, Room: room.Name, Name: k.Name, HeightU: k.UHeight, Status: status,
-				MaxWeightKG: c.carries(key, k), Description: k.Description, Tags: tagNames(k.Tags), Team: c.teamOf(k.Tenant)})
+				MaxWeightKG: c.carries(key, k), Description: k.Description, Tags: tagNames(k.Tags), Team: c.teamOf(k.Tenant), Fields: c.values(key, k.Custom)})
 			// A NetBox before starting_unit existed sends none: its racks start at 1.
 			start := max(k.StartingUnit, 1)
 			switch {
@@ -1462,6 +1486,7 @@ func (c *converter) devices() {
 		if out.Tags = tagNames(v.Tags); out.Tags != nil {
 			out.Has["tags"] = true
 		}
+		out.Fields = c.values(key, v.Custom)
 		c.devName[v.ID] = name
 		c.doc.Devices = append(c.doc.Devices, out)
 	}

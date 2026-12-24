@@ -12,8 +12,6 @@ import (
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // ErrNotFound is for a thing that is not there.
@@ -39,24 +37,24 @@ const (
 // faultOf reads an error of any of the databases. where is the constraint, the index or the column
 // it is about, when it names one.
 func faultOf(err error) (f fault, where string) {
-	var se *sqlite.Error
+	code, ofSQLite := sqliteCode(err)
 	var pe *pgconn.PgError
 	var me *mysql.MySQLError
 	var ne net.Error
 	switch {
-	case errors.As(err, &se):
-		switch se.Code() & 0xff {
-		case sqlite3.SQLITE_FULL:
+	case ofSQLite:
+		switch code & 0xff {
+		case sqliteFull:
 			return full, ""
-		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
+		case sqliteBusy, sqliteLocked:
 			return locked, ""
 		}
-		switch se.Code() {
-		case sqlite3.SQLITE_CONSTRAINT_UNIQUE, sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
-			return taken, sqliteField(se.Error())
-		case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
+		switch code {
+		case sqliteUniqueTaken, sqlitePrimaryKeyTaken:
+			return taken, sqliteField(err.Error())
+		case sqliteForeignKeyFailed:
 			return missing, ""
-		case sqlite3.SQLITE_CONSTRAINT_CHECK:
+		case sqliteCheckFailed:
 			return outOfRange, ""
 		}
 	case errors.As(err, &pe):

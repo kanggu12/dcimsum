@@ -31,4 +31,12 @@ describe("keeping my changes over a newer version", () => {
     const s = { a: 1 } as Record<string, number>;
     expect(mergeMine(s, { a: 3 }, { a: 1, x: 9 })).toEqual({ a: 3, x: 9 });
   });
+  it("merges the custom fields one by one", () => {
+    const s = { name: "db-01", fields: { team: "Research", rent: 10 } as Record<string, unknown> };
+    const mine = { ...s, fields: { ...s.fields, contract: "MINE", rent: null } };
+    expect(mergeMine(s, mine, { ...s, fields: { team: "Operations", rent: 10, until: "2027-03-31" } }).fields).toEqual({ team: "Operations", rent: null, contract: "MINE", until: "2027-03-31" });
+    // What had none before, and what somebody took all of them from.
+    expect(mergeMine({ fields: undefined as unknown }, { fields: { a: 1 } }, { fields: { b: 2 } }).fields).toEqual({ a: 1, b: 2 });
+    expect((mergeMine(s, mine, { name: "db-01" } as typeof s).fields as Record<string, unknown>).contract).toBe("MINE");
+  });
 });

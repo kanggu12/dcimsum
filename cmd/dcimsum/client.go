@@ -422,8 +422,10 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 	of := fs.String("cluster", "", "only devices that are nodes of this cluster")
 	team := teamFlag(fs, "devices")
 	node := fs.String("node", "", "only devices a cluster says are down, firing, drained, unknown or ready; none is those that are no node")
+	custom := fieldFilterFlag(fs)
 	return func(c *apiClient) (url.Values, error) {
 		q := url.Values{}
+		custom(q)
 		for k, v := range map[string]string{"status": *status, "kind": *kind, "tag": *tag, "node": *node} {
 			if v != "" {
 				q.Set(k, v)

@@ -37,6 +37,17 @@ func TestNarrowNumbers(t *testing.T) {
 	w.things["rooms"][0].at.shown = append(w.things["rooms"][0].at.shown, "Red")
 	w.sign(red, operator, false, nil)
 
+	// How many have a value of a field: of those they see the whole of.
+	for _, p := range []struct {
+		who     *client
+		devices string
+		racks   any
+	}{{w.a, "/devices?field=note_of_ours!=", 5.0}, {hall.c, "/devices?field=note_of_ours!=", 2.0}, {red.c, "/devices?field=note_of_ours!=", 1.0}} {
+		n := p.who.do("GET", p.devices, nil).want(t, 200).body["total"]
+		if f := p.who.do("GET", "/fields?counts=true", nil).want(t, 200).body["items"].([]any)[0].(map[string]any); f["devices"] != n || f["racks"] != p.racks {
+			t.Errorf("the values of a field: %v, with %v devices and %v racks", f, n, p.racks)
+		}
+	}
 	node := func(p *client, level string, id int64) map[string]any {
 		t.Helper()
 		for _, n := range p.do("GET", "/power", nil).want(t, 200).body["nodes"].([]any) {

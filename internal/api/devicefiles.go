@@ -48,7 +48,11 @@ func (s *Server) registerDeviceFiles(api huma.API) {
 			return s.fail(ctx, err)
 		}
 		defer tx.Rollback()
-		devs, _, err := s.store.ListDevices(ctx, store.Seen(tx), in.filter())
+		filter, err := in.filter()
+		var devs []model.Device
+		if err == nil {
+			devs, _, err = s.store.ListDevices(ctx, store.Seen(tx), filter)
+		}
 		if err == nil {
 			err = f(tx, devs)
 		}
@@ -85,7 +89,11 @@ func (s *Server) registerDeviceFiles(api huma.API) {
 			for _, x := range rooms {
 				siteOf[x.ID] = siteName[x.SiteID]
 			}
-			return importer.WriteDevices(&b, in.Format, devs, siteOf)
+			custom, err := s.store.ListCustomFields(ctx, tx, false)
+			if err != nil {
+				return err
+			}
+			return importer.WriteDevices(&b, in.Format, devs, siteOf, custom...)
 		})
 		if err != nil {
 			return nil, err

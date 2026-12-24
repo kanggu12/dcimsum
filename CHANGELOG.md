@@ -34,6 +34,18 @@ date when the release is tagged.
   the chat that the bot was added to.
 - `dcimsum alerts choices` and `POST /alert-channels/choices` say what the fields of a channel can be, as its service
   has them.
+- **Fields of your own for devices and racks**: a cost center, a contract, a security level, or whatever else is kept and
+  there was no field for. An admin defines them under **Manage**, **Custom fields**, as text, a number with its unit, a
+  date, a choice from a list, yes or no, or a link. They are in the forms, on the pages, in the search, in the history
+  and beside each other when devices are compared, and can be set for many devices or racks at once. The lists show any
+  of them as columns, sort by them and are narrowed by them, and a saved view keeps that.
+- Custom fields go with the record everywhere: as columns `field.KEY` of a CSV or XLSX file, in dcimsum files, as the
+  object `fields` of devices and racks in the API, with `--field` on the command line, and to agents over MCP. An alert
+  channel can pick devices by them. A name given to a choice later goes to everything that has it.
+- The custom fields of a NetBox come in with its devices and racks and follow it, and the custom attributes of an
+  openDCIM that are named by their labels.
+- `dcimsum fields` lists the custom fields, and adds, changes, orders and removes them; the MCP tools are `list_fields`,
+  `save_field` and `delete_field`.
 - The example data has an alert channel of each kind, with what each was told and the tickets that were opened. Nothing
   is sent for any of them.
 

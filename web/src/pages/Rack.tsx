@@ -39,6 +39,7 @@ import { idOf, notThere } from "../lib/route";
 import { useGone, useSeen } from "../lib/recent";
 import { useUnit } from "../lib/unit";
 import { kgText, tooHeavy, weightText } from "../lib/weight";
+import { CustomPane } from "../components/Custom";
 import { RackForm } from "./plan/forms";
 import { roleColour } from "./plan/paint";
 import { BesideDialog, besideOf } from "./rack/Beside";
@@ -673,6 +674,7 @@ function RackView({ me }: { me: S["Me"] }) {
       )}
 
       {/* Of this rack alone, so not under its row. */}
+      {!row && <CustomPane target="rack" values={rack.fields} className="mt-4" />}
       {!row && <PhotoPane album={album} className="mt-4" />}
       {!row && <TrendPanel rack={id} budget={rack.power_budget_w} className="mt-4" />}
       {!row && <Uplinks rack={id} />}

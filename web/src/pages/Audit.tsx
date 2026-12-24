@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
+import { useFieldNames } from "../components/Custom";
 import { Empty, ErrorNote, PageHead, entityHref } from "../components/Bits";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
@@ -299,7 +300,7 @@ function Thing({ entry }: { entry: S["AuditEntry"] }) {
   const alone = !step && (entry.entity === "settings" || !entry.summary);
   const name = step || (alone ? kind : saidOf(t, entry.entity, entry.summary));
   // Of several at once the summary has the kind itself, with how many.
-  const several = /^\d+ (devices|cables): /.test(entry.summary);
+  const several = /^\d+ (devices|cables|custom fields): /.test(entry.summary);
   return (
     <span className="inline-flex items-baseline gap-1.5">
       {!alone && !several && <span className="text-ink-3">{kind}</span>}
@@ -413,6 +414,7 @@ function Entry({ entry: listed, onClose }: { entry: S["AuditEntry"]; onClose: ()
 // Fields is a thing's fields with their values before and after side by side.
 function Fields({ rows, before, after }: { rows: Row[]; before: boolean; after: boolean }) {
   const { t } = useT();
+  const nameOf = useFieldNames();
   return (
     <div className="grid grid-cols-[minmax(110px,auto)_1fr_1fr] text-[13px]">
       <div className="border-b border-line pb-1.5 text-ink-3">{t("audit.col.field")}</div>
@@ -422,7 +424,8 @@ function Fields({ rows, before, after }: { rows: Row[]; before: boolean; after: 
         <div key={r.k} className="contents">
           <div className={`flex items-start gap-2 border-b border-line py-1.5 pr-3 ${r.changed ? "font-medium" : "text-ink-3"}`}>
             {before && after && <span className={`dot mt-1.5 ${r.changed && !bookkeeping.has(r.k) ? "dot-warn" : "opacity-0"}`} />}
-            <span className="mono break-all">{r.k}</span>
+            {/* A custom field by the name people gave it. */}
+            {nameOf(r.k) ? <span className="break-words">{nameOf(r.k)}</span> : <span className="mono break-all">{r.k}</span>}
           </div>
           <div className={`border-b border-line py-1.5 pr-3 ${after && r.changed ? "text-ink-3 line-through decoration-[var(--line-2)]" : r.changed ? "" : "text-ink-3"}`}>
             {before && <Value v={r.b} />}

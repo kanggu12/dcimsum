@@ -1,8 +1,8 @@
 // Command notices writes docs/THIRD_PARTY_NOTICES.md: the license of everything a release
 // build of dcimsum carries that is not dcimsum's own. That is the Go modules linked into the
 // binary on any of the systems it is released for, the Go standard library, the library that the list of
-// device models is made of, and the npm packages whose code or fonts are in the web pages the binary embeds. The release archives
-// carry the file next to the binary. Run it from the repository after changing dependencies,
+// device models is made of, and the npm packages whose code or fonts are in the web pages the binary embeds; and what
+// the demo on the web has besides. The release archives carry the file next to the binary, and the demo's site has it. Run it from the repository after changing dependencies,
 // with the web app's packages installed (npm ci in web/):
 //
 //	make notices
@@ -51,7 +51,7 @@ var ownPart = map[string]string{
 
 // known are the licenses a component may have, by the SPDX names npm uses. Fonts come under
 // the SIL Open Font License, which allows embedding them in software.
-var known = []string{"MIT", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "MPL-2.0", "OFL-1.1"}
+var known = []string{"MIT", "MIT-0", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "ISC", "MPL-2.0", "OFL-1.1"}
 
 // component is one entry of the file.
 type component struct {
@@ -85,7 +85,15 @@ func run() error {
 	if err := testDataStaysOut(); err != nil {
 		return err
 	}
-	mods, err := goModules()
+	var release [][]string
+	for _, t := range targets {
+		release = append(release, []string{"GOOS=linux", "GOARCH=" + t, "CGO_ENABLED=0"})
+	}
+	mods, err := goModules("./cmd/dcimsum", release)
+	if err != nil {
+		return err
+	}
+	demo, err := inDemo(mods)
 	if err != nil {
 		return err
 	}
@@ -102,7 +110,7 @@ func run() error {
 		return err
 	}
 	var b bytes.Buffer
-	write(&b, mods, std, models, npm)
+	write(&b, mods, std, models, npm, demo)
 	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
 		return err
 	}
@@ -114,7 +122,7 @@ func run() error {
 	if err := os.Rename(tmp, out); err != nil {
 		return err
 	}
-	fmt.Printf("wrote %s (%d Go modules, %d npm packages)\n", out, len(mods), len(npm))
+	fmt.Printf("wrote %s (%d Go modules, %d npm packages, %d more in the demo)\n", out, len(mods), len(npm), len(demo))
 	return nil
 }
 
@@ -134,17 +142,48 @@ func testDataStaysOut() error {
 	return nil
 }
 
-// goModules lists the modules linked into the binary on any target, with their licenses.
-func goModules() ([]component, error) {
+// inDemo lists what the demo is made of that the release is not: the Go modules of the server in the browser, and
+// the npm package that unpacks it there.
+func inDemo(release []component) ([]component, error) {
+	mods, err := goModules("./cmd/dcimsum-demo", [][]string{{"GOOS=js", "GOARCH=wasm"}})
+	if err != nil {
+		return nil, err
+	}
+	mods = slices.DeleteFunc(mods, func(m component) bool {
+		return slices.ContainsFunc(release, func(r component) bool { return r.name == m.name })
+	})
+	b, err := os.ReadFile("web/package-lock.json")
+	if err != nil {
+		return nil, err
+	}
+	var lock struct {
+		Packages map[string]lockEntry `json:"packages"`
+	}
+	if err := json.Unmarshal(b, &lock); err != nil {
+		return nil, fmt.Errorf("web/package-lock.json: %w", err)
+	}
+	const name = "xz-decompress"
+	e, ok := lock.Packages["node_modules/"+name]
+	if !ok || !slices.Contains(known, e.License) {
+		return nil, fmt.Errorf("web/package-lock.json has no %s under a license that is known, which the demo is unpacked with", name)
+	}
+	text, err := os.ReadFile("web/demo/xz-decompress-LICENSE.txt")
+	if err != nil {
+		return nil, err
+	}
+	return append(mods, component{name: name, version: e.Version, license: e.License, source: "https://www.npmjs.com/package/" + name, text: text}), nil
+}
+
+// goModules lists the modules linked into a program as it is built with any of the environments, with their licenses.
+func goModules(program string, builds [][]string) ([]component, error) {
 	dirs := map[string]string{}
-	for _, t := range targets {
-		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}", "./cmd/dcimsum")
-		// The list of a target, as a release build there links it.
-		cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+t, "CGO_ENABLED=0")
+	for _, env := range builds {
+		cmd := exec.Command("go", "list", "-deps", "-f", "{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}", program)
+		cmd.Env = append(os.Environ(), env...)
 		cmd.Stderr = os.Stderr
 		b, err := cmd.Output()
 		if err != nil {
-			return nil, fmt.Errorf("go list for linux/%s: %w", t, err)
+			return nil, fmt.Errorf("go list for %s: %w", strings.Join(env, " "), err)
 		}
 		sc := bufio.NewScanner(bytes.NewReader(b))
 		for sc.Scan() {
@@ -380,6 +419,8 @@ func kindOf(text []byte) (string, error) {
 		return "Apache-2.0", nil
 	case strings.Contains(s, "Mozilla Public License"):
 		return "MPL-2.0", nil
+	case strings.Contains(s, "MIT No Attribution"):
+		return "MIT-0", nil
 	case strings.Contains(s, "Permission is hereby granted, free of charge"):
 		return "MIT", nil
 	case strings.Contains(s, "Permission to use, copy, modify, and/or distribute"), strings.Contains(s, "Permission to use, copy, modify, and distribute"):
@@ -393,7 +434,7 @@ func kindOf(text []byte) (string, error) {
 }
 
 // write puts the file together: a table of everything, then each license in full.
-func write(b *bytes.Buffer, mods []component, std, models component, npm []component) {
+func write(b *bytes.Buffer, mods []component, std, models component, npm, demo []component) {
 	p := func(format string, a ...any) { fmt.Fprintf(b, format+"\n", a...) }
 	p("# Third-party notices")
 	p("")
@@ -427,8 +468,19 @@ func write(b *bytes.Buffer, mods []component, std, models component, npm []compo
 		p("| %s | %s | %s | %s |", name, n.version, n.license, n.source)
 	}
 	p("")
+	p("## In the demo on the web besides")
+	p("")
+	p("The demo is the server and the pages above in a browser, less some of the modules, and has these too. The Go")
+	p("module go-sqlite3-wasm is SQLite, which is in the public domain, made into Go.")
+	p("")
+	p("| Component | Version | License | Source |")
+	p("|:---|:---:|:---:|:---|")
+	for _, m := range demo {
+		p("| `%s` | %s | %s | %s |", m.name, m.version, m.license, m.source)
+	}
+	p("")
 	p("## License texts")
-	for _, c := range slices.Concat(mods, []component{std, models}, npm) {
+	for _, c := range slices.Concat(mods, []component{std, models}, npm, demo) {
 		p("")
 		p("### %s %s", c.name, c.version)
 		p("")

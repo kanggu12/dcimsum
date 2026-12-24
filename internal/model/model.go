@@ -275,6 +275,8 @@ type RackInput struct {
 	Locked       bool     `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 	// Whose it is (teams.go).
 	Owner
+	// Its custom fields (fields.go).
+	Fields FieldValues `db:"-" json:"fields,omitempty" doc:"The values of the custom fields of racks, by their keys (/fields). Left out of a change, they stay; otherwise these are all there are, and one left out or null is taken away."`
 }
 
 // Rack is a stored rack.
@@ -467,6 +469,8 @@ type DeviceInput struct {
 	Inlets
 	// Whose it is (teams.go).
 	Owner
+	// Its custom fields (fields.go).
+	Fields FieldValues `db:"-" json:"fields,omitempty" doc:"The values of the custom fields of devices, by their keys (/fields). Left out of a change, they stay; otherwise these are all there are, and one left out or null is taken away."`
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what

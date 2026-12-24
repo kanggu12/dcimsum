@@ -28,13 +28,15 @@ type CompareSide struct {
 	// Read are the ways the device was ever read (ssh, snmp, bmc): without one of them nothing is
 	// known of what it tells.
 	Read map[string]bool
+	// Fields are the values of its custom fields, by their keys.
+	Fields map[string]any
 }
 
 // CompareRow is one line: a field of the record, a fact, or one part out of a table of parts.
 type CompareRow struct {
 	// Group is the part of a device's pages the line belongs on, as facts have it, or "record".
 	Group string `json:"group" enum:"record,system,power,cpu,memory,storage,gpu,infiniband,network,software,bmc"`
-	Key   string `json:"key" doc:"The fact as the catalog (/facts) names it, or record. with the name of the device's field."`
+	Key   string `json:"key" doc:"The fact as the catalog (/facts) names it, or record. with the name of the device's field, and record.fields. with the key of a custom one."`
 	Part  string `json:"part,omitempty" doc:"For a table of parts: which one, such as the slot of a memory module."`
 	// Differs says that the devices are not alike in it.
 	Differs bool `json:"differs"`
@@ -151,7 +153,7 @@ var compareTables = map[string]compareTable{
 
 // Compare holds the devices beside each other. Every line has a value on one of them at least. order
 // puts the names of parts in the order a person counts them.
-func Compare(sides []CompareSide, order func(a, b string) int) []CompareRow {
+func Compare(sides []CompareSide, order func(a, b string) int, fields ...string) []CompareRow {
 	var out []CompareRow
 	add := func(r CompareRow, like func(column string, a, b any) bool) {
 		// Nobody says anything: there is no such line.
@@ -172,6 +174,17 @@ func Compare(sides []CompareSide, order func(a, b string) int) []CompareRow {
 			}
 		}
 		add(r, func(_ string, a, b any) bool { return alikeIn(f.Key, "", a, b) })
+	}
+	// The fields that a company has of its own come after those that every device has.
+	for _, key := range fields {
+		r := CompareRow{Group: "record", Key: "record.fields." + key, Cells: make([]CompareCell, len(sides))}
+		for i, s := range sides {
+			r.Cells[i] = CompareCell{Value: s.Fields[key]}
+			if r.Cells[i].Value == nil {
+				r.Cells[i].Why = "none"
+			}
+		}
+		add(r, func(_ string, a, b any) bool { return a == b })
 	}
 	all := facts.All()
 	var rows []CompareRow

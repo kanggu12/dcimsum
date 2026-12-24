@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
+import { useFieldOf } from "../../components/Custom";
 import { ErrorNote } from "../../components/Bits";
 import { Combo } from "../../components/Fields";
 import { FaultText } from "../../components/Health";
@@ -12,6 +13,7 @@ import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { Older, useMoveWords, useSpareMoves } from "../../components/SpareMoves";
 import { Tickets } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
+import { sayValue } from "../../lib/custom";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { issuePath } from "../../lib/health";
 import { olderThan, shownOf } from "../../lib/pages";
@@ -494,6 +496,9 @@ export function diff(before: unknown, after: unknown): { field: string; was: unk
     const n = nameOf[f];
     out.push({ field: f, was: n ? b[n] || b[f] : b[f], now: n ? a[n] || a[f] : a[f] });
   }
+  // The custom fields after them, each by its key as fields.KEY.
+  const [was, now] = [b.fields, a.fields].map((v) => (v ?? {}) as Obj) as [Obj, Obj];
+  for (const k of new Set([...Object.keys(was), ...Object.keys(now)])) if (JSON.stringify(was[k] ?? null) !== JSON.stringify(now[k] ?? null)) out.push({ field: `fields.${k}`, was: was[k], now: now[k] });
   return out;
 }
 
@@ -556,7 +561,10 @@ function Edits() {
   const items = q.data?.pages.flatMap((p) => shownOf(p.items, PAGE)) ?? [];
   // The edits fade in where the skeleton's rows stood, the first time they come.
   const arrive = useArrive(!!q.data);
-  const show = (v: unknown): string => {
+  const customOf = useFieldOf();
+  const show = (v: unknown, field: string): string => {
+    const f = customOf(field);
+    if (f) return sayValue(t, ctx.locale, f, v);
     if (v === null || v === undefined || v === "") return "";
     if (typeof v === "boolean") return v ? t("yes") : t("no");
     if (Array.isArray(v)) return v.join(", ");
@@ -601,9 +609,9 @@ function Edits() {
                         <ul className="flex min-w-[240px] flex-col gap-0.5">
                           {changes.map((c) => (
                             <li key={c.field}>
-                              <span className="text-ink-2">{t(fieldWords[c.field] ?? c.field)}</span>{" "}
-                              {show(c.was) && <span className="mr-1.5 text-ink-3 line-through">{show(c.was)}</span>}
-                              <span>{show(c.now) || <Dash />}</span>
+                              <span className="text-ink-2">{customOf(c.field)?.name ?? t(fieldWords[c.field] ?? c.field)}</span>{" "}
+                              {show(c.was, c.field) && <span className="mr-1.5 text-ink-3 line-through">{show(c.was, c.field)}</span>}
+                              <span>{show(c.now, c.field) || <Dash />}</span>
                             </li>
                           ))}
                         </ul>

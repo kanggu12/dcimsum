@@ -37,14 +37,12 @@ func openFile(where string, rules *scoping, writes bool) (*sql.DB, error) {
 	return sql.OpenDB(&fileConnector{of: db.Driver(), where: where, scoping: rules, writes: writes}), nil
 }
 
-// sqliteConn is what a connection of the driver can do.
+// sqliteConn is what a connection of the driver can do, in a file and in a browser (sqlite.go, sqlite_js.go).
 type sqliteConn interface {
 	driver.Conn
 	driver.ConnBeginTx
 	driver.ConnPrepareContext
 	driver.ExecerContext
-	driver.QueryerContext
-	driver.Pinger
 	driver.SessionResetter
 	driver.Validator
 }
@@ -72,9 +70,21 @@ func (c *fileConn) ExecContext(ctx context.Context, query string, args []driver.
 }
 
 func (c *fileConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	of, ok := c.sqliteConn.(driver.QueryerContext)
+	if !ok {
+		// The statement is prepared first, which comes by PrepareContext.
+		return nil, driver.ErrSkip
+	}
 	query, err := c.scoping.sql(ctx, query, c.writes)
 	if err != nil {
 		return nil, err
 	}
-	return c.sqliteConn.QueryContext(ctx, query, args)
+	return of.QueryContext(ctx, query, args)
+}
+
+func (c *fileConn) Ping(ctx context.Context) error {
+	if of, ok := c.sqliteConn.(driver.Pinger); ok {
+		return of.Ping(ctx)
+	}
+	return nil
 }

@@ -55,6 +55,10 @@ func (s *Server) registerDiscover(api huma.API) {
 		if s.scans == nil {
 			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server, and nothing is looked for either.")
 		}
+		if s.cfg.Demo {
+			// The look around goes on after the answer, which then says nothing of it.
+			return nil, NotInDemo()
+		}
 		plan, err := s.scans.Plan(ctx, in.Body.ScanInput)
 		if err != nil {
 			return nil, s.scanProblem(ctx, err)

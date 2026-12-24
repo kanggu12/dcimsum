@@ -149,7 +149,7 @@ var groups = map[string][]group{
 
 // tables are where the things of a source are, to see at once which of them are there and unchanged.
 var tables = map[string]string{"site": "sites", "room": "rooms", "role": "device_roles", "team": "teams", "rack": "racks", "device": "devices",
-	"cable": "cables", "prefix": "prefixes", "reservation": "ip_reservations", "device_model": "device_models"}
+	"cable": "cables", "prefix": "prefixes", "reservation": "ip_reservations", "device_model": "device_models", "custom_field": "custom_fields"}
 
 // follower is the applier's side of following a source.
 type follower struct {
@@ -197,7 +197,7 @@ func (a *applier) asideOnce(entity string) (aside, bool) {
 func (a *applier) giveWay(entity string, id, version int64, before, in any) error {
 	was, now := fieldsOf(before), fieldsOf(in)
 	var changes []NetBoxFieldChange
-	for _, g := range groups[entity] {
+	for _, g := range a.groupsOf(entity) {
 		if g.pick(was) != g.pick(now) {
 			changes = append(changes, NetBoxFieldChange{Field: g.name})
 		}
@@ -726,6 +726,7 @@ func fieldsOf(in any) map[string]json.RawMessage {
 	out := map[string]json.RawMessage{}
 	b, _ := json.Marshal(in)
 	_ = json.Unmarshal(b, &out)
+	spread(out)
 	return out
 }
 
@@ -767,7 +768,7 @@ func (a *applier) merge(entity string, it *store.SourceItem, current, in any, sa
 	var changes []NetBoxFieldChange
 	var kept []NetBoxDifference
 	fields := map[string]store.SourceField{}
-	for _, g := range groups[entity] {
+	for _, g := range a.groupsOf(entity) {
 		was, known := it.Fields[g.name]
 		has, wants := g.pick(now), g.pick(want)
 		set := func(to map[string]json.RawMessage) error {
@@ -827,6 +828,9 @@ func (a *applier) merge(entity string, it *store.SourceItem, current, in any, sa
 			}
 		}
 	}
+	if entity == model.OfDevice || entity == model.OfRack {
+		gathered(merged)
+	}
 	b, err := json.Marshal(merged)
 	if err != nil {
 		return nil, nil, nil, err
@@ -842,7 +846,7 @@ func (a *applier) merge(entity string, it *store.SourceItem, current, in any, sa
 // changed, or found as it should be.
 func (a *applier) remember(entity, key, ref string, id int64, doc any, version int64, stored any, fields map[string]store.SourceField, differs bool) {
 	now := fieldsOf(stored)
-	for _, g := range groups[entity] {
+	for _, g := range a.groupsOf(entity) {
 		if f, ok := fields[g.name]; ok && f.Stored == "" {
 			f.Stored = g.pick(now)
 			fields[g.name] = f
@@ -921,8 +925,8 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 		a.count(entity).Unchanged++
 	}
 	for _, l := range src.lacks {
-		i := slices.IndexFunc(groups[entity], func(g group) bool { return g.name == l.Field })
-		if l.Here, err = a.text(groups[entity][i], fieldsOf(stored)); err != nil {
+		i := slices.IndexFunc(a.groupsOf(entity), func(g group) bool { return g.name == l.Field })
+		if l.Here, err = a.text(a.groupsOf(entity)[i], fieldsOf(stored)); err != nil {
 			return 0, "", err
 		}
 		kept = append(kept, l)
@@ -950,7 +954,7 @@ func (a *applier) born(entity, key string, src source, id int64, current func(id
 	}
 	want := fieldsOf(in)
 	fields := map[string]store.SourceField{}
-	for _, g := range groups[entity] {
+	for _, g := range a.groupsOf(entity) {
 		if src.said[g.name] {
 			fields[g.name] = store.SourceField{Said: g.pick(want)}
 		}

@@ -33,8 +33,9 @@ export function usePlaces() {
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }).data?.items;
   const teams = useTeams().data?.items;
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) }).data?.items;
+  const custom = useQuery({ queryKey: ["fields"], queryFn: () => call(api.GET("/fields")) }).data?.items;
   return useMemo(() => {
-    const names: Names = { rooms: new Map(rooms?.map((r) => [r.id, r.name])), racks: new Map(racks?.map((r) => [r.id, r.name])), roles: new Map(roles?.map((r) => [r.id, r.name])), teams: new Map(teams?.map((x) => [x.id, x.name])) };
+    const names: Names = { custom: new Map(custom?.map((f) => [f.key, f])), rooms: new Map(rooms?.map((r) => [r.id, r.name])), teams: new Map(teams?.map((x) => [x.id, x.name])), racks: new Map(racks?.map((r) => [r.id, r.name])), roles: new Map(roles?.map((r) => [r.id, r.name])) };
     const places = {
       rooms: (rooms ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name })),
       racks: (racks ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name })),
@@ -42,7 +43,7 @@ export function usePlaces() {
       teams: (teams ?? []).map((x) => ({ value: x.id, label: x.name, text: x.name })),
     };
     return { names, places };
-  }, [rooms, racks, roles, teams]);
+  }, [rooms, racks, roles, teams, custom]);
 }
 
 // ChannelView is the same for someone who may read it and not change it.

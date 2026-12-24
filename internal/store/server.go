@@ -19,13 +19,10 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/stdlib"
-	"golang.org/x/sys/unix"
 
 	"github.com/kanggu12/dcimsum/internal/store/dialect"
 )
@@ -67,15 +64,7 @@ func KindOf(where string) Kind {
 func dial(ctx context.Context, network, address string) (net.Conn, error) {
 	d := net.Dialer{KeepAliveConfig: net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, Interval: 5 * time.Second}}
 	if strings.HasPrefix(network, "tcp") {
-		d.Control = func(_, _ string, c syscall.RawConn) error {
-			var err error
-			if refused := c.Control(func(fd uintptr) {
-				err = unix.SetsockoptInt(int(fd), unix.IPPROTO_TCP, unix.TCP_USER_TIMEOUT, int(lockWait.Milliseconds()))
-			}); refused != nil {
-				return refused
-			}
-			return err
-		}
+		d.Control = giveUpAfterWait
 	}
 	return d.DialContext(ctx, network, address)
 }
@@ -256,23 +245,6 @@ func eachHost(where string) []string {
 		out = append(out, scheme+"://"+who+h+rest[end:])
 	}
 	return out
-}
-
-// postgres makes connections to a PostgreSQL. The id of this program is in the name they have there,
-// by which another server of dcimsum ends them when this one is gone (see evict).
-func (s *Store) postgres(where string) (driver.Connector, error) {
-	cfg, err := postgresConfig(where)
-	if err != nil {
-		return nil, err
-	}
-	cfg.DialFunc = dial
-	name := cmp.Or(cfg.RuntimeParams["application_name"], "dcimsum")
-	// PostgreSQL cuts a name after 63 bytes.
-	cfg.RuntimeParams["application_name"] = name[:min(len(name), 63-1-len(s.id))] + " " + s.id
-	if cfg.ConnectTimeout == 0 {
-		cfg.ConnectTimeout = 10 * time.Second
-	}
-	return stdlib.GetConnector(*cfg), nil
 }
 
 // mysqlConnector makes connections to a MySQL or a MariaDB.

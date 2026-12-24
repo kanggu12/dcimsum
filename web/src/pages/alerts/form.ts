@@ -19,9 +19,10 @@ export type Tells = (typeof tells)[number];
 
 // What an issue is of, in the order the conditions are offered.
 export const fields = ["rooms", "teams", "racks", "roles", "tags", "kinds", "names"] as const;
-export type FieldName = (typeof fields)[number];
+// custom is a custom field, which key says; one that has no value is the empty word.
+export type FieldName = (typeof fields)[number] | "custom";
 // One condition: the issue is of one of these, or of none of them.
-export type Cond = { field: FieldName; not: boolean; ids: number[]; words: string[] };
+export type Cond = { field: FieldName; not: boolean; key?: string; ids: number[]; words: string[] };
 const byId = new Set<FieldName>(["rooms", "teams", "racks", "roles"]);
 export const isById = (f: FieldName) => byId.has(f);
 export const isSet = (c: Cond) => (isById(c.field) ? c.ids.length : c.words.length) > 0;
@@ -69,6 +70,12 @@ export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
     add("tags", not, [], from.tags);
     add("kinds", not, [], from.kinds);
     add("names", not, [], from.names);
+    for (const rule of from.fields ?? []) {
+      const [key = "", ...value] = rule.split("=");
+      const was = where.find((c) => c.key === key && c.not === not);
+      if (was) was.words.push(value.join("="));
+      else where.push({ field: "custom", key, not, ids: [], words: [value.join("=")] });
+    }
   }
   const some = !!(c?.codes?.length || c?.groups?.length);
   const but = !!(except.codes?.length || except.groups?.length);
@@ -92,7 +99,11 @@ export function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
   const hook = byWebhook(f.kind);
   const { fields, ...ticket } = f.ticket;
   const pick = (field: FieldName, not: boolean) => f.where.find((c) => c.field === field && c.not === not);
-  const devices = (not: boolean) => ({ rack_ids: pick("racks", not)?.ids ?? [], team_ids: pick("teams", not)?.ids ?? [], role_ids: pick("roles", not)?.ids ?? [], tags: pick("tags", not)?.words ?? [], kinds: (pick("kinds", not)?.words ?? []) as NonNullable<S["AlertDevices"]["kinds"]>, names: pick("names", not)?.words ?? [] });
+  const devices = (not: boolean) => ({ rack_ids: pick("racks", not)?.ids ?? [], team_ids: pick("teams", not)?.ids ?? [], role_ids: pick("roles", not)?.ids ?? [], tags: pick("tags", not)?.words ?? [], kinds: (pick("kinds", not)?.words ?? []) as NonNullable<S["AlertDevices"]["kinds"]>, names: pick("names", not)?.words ?? [], ...customOf(not) });
+  const customOf = (not: boolean) => {
+    const rules = f.where.filter((c) => c.field === "custom" && c.not === not).flatMap((c) => c.words.map((w) => `${c.key}=${w}`));
+    return rules.length ? { fields: rules } : {};
+  };
   type Groups = NonNullable<S["AlertExcept"]["groups"]>;
   const but = f.tells === "but" || f.tells === "some";
   return {

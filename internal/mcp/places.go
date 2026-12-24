@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // placeTools look at racks and what is in them, and change racks.
@@ -29,10 +31,11 @@ func placeTools() []*tool {
 }
 
 type listRacksInput struct {
-	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the rack's name, row, notes or tags, or its room's name."`
+	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the rack's name, row, notes, tags or custom fields, or its room's name."`
 	Room  string `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
 	Team  string `json:"team,omitempty" doc:"Team, by name or id: only its own racks."`
 	Sort  string `json:"sort,omitempty" enum:"place,power,weight,inlet,used,free" default:"place" doc:"place is by room and name; the others put the most first."`
+	FieldFilter
 	Pages
 }
 
@@ -64,13 +67,15 @@ type rackRow struct {
 	Drift       int64    `json:"drift,omitempty"`
 	Description string   `json:"description"`
 	Tags        []string `json:"tags"`
+
+	Fields model.FieldValues `json:"fields,omitempty"`
 }
 
 func rackRows(racks []rack) []rackRow {
 	out := make([]rackRow, len(racks))
 	for i, r := range racks {
 		out[i] = rackRow{ID: r.ID, Rack: r.Name, Room: r.RoomName, Row: r.RowLabel, Status: r.Status, HeightU: r.HeightU, UsedU: r.UsedU, ReservedU: r.ReservedU,
-			Devices: r.Devices, BudgetW: r.PowerBudgetW, WeightKG: r.WeightKG, MaxKG: r.MaxWeightKG, Unweighed: r.Unweighed, Health: r.WorstHealth, Description: r.Description, Tags: r.Tags}
+			Devices: r.Devices, BudgetW: r.PowerBudgetW, WeightKG: r.WeightKG, MaxKG: r.MaxWeightKG, Unweighed: r.Unweighed, Health: r.WorstHealth, Description: r.Description, Tags: r.Tags, Fields: r.Fields}
 		if r.Team != nil {
 			out[i].Team = r.Team.Name
 		}
@@ -92,7 +97,11 @@ func listRacks(ctx context.Context, c *call, in *listRacksInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	all, err := c.racks(ctx, query("q", in.Query, "room_id", num(room), "team", num(of), "stats", "true"))
+	q := query("q", in.Query, "room_id", num(room), "team", num(of), "stats", "true")
+	for _, f := range in.Field {
+		q.Add("field", f)
+	}
+	all, err := c.racks(ctx, q)
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +344,8 @@ type updateRacksInput struct {
 	Description *string  `json:"description,omitempty"`
 	TagsAdd     []string `json:"tags_add,omitempty"`
 	TagsOff     []string `json:"tags_remove,omitempty"`
+
+	Fields model.FieldValues `json:"fields,omitempty" doc:"Values of the custom fields, by the keys of list_fields. null takes a value away, and those left out stay."`
 }
 
 func updateRacks(ctx context.Context, c *call, in *updateRacksInput) (any, error) {
@@ -375,7 +386,7 @@ func updateRacks(ctx context.Context, c *call, in *updateRacksInput) (any, error
 		}
 		set["room_id"] = r.ID
 	}
-	if len(set) == 0 && len(in.TagsAdd) == 0 && len(in.TagsOff) == 0 {
+	if len(set) == 0 && len(in.TagsAdd) == 0 && len(in.TagsOff) == 0 && len(in.Fields) == 0 {
 		return nil, wrong("", "Nothing to change was given.")
 	}
 	if in.Name != nil && len(in.Racks) > 1 {
@@ -402,6 +413,7 @@ func updateRacks(ctx context.Context, c *call, in *updateRacksInput) (any, error
 		err := c.replace(ctx, byID("/racks", r.ID), "RackInput", func(record map[string]any) {
 			maps.Copy(record, set)
 			record["tags"] = retagged(record["tags"], in.TagsAdd, in.TagsOff)
+			mergedFields(record, in.Fields)
 		}, &after)
 		if err != nil {
 			return nil, partly(err, r.Name, "changed", names(changed, func(r rack) string { return r.Name }))

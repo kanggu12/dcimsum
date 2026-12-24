@@ -7,6 +7,7 @@ import { Download, FileUp, Network } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, type S } from "../api/client";
+import { useFieldNames } from "../components/Custom";
 import { PageHead, useProblemText } from "../components/Bits";
 import { withCode } from "../components/Code";
 import { DevicesFile } from "../components/DevicesFile";
@@ -29,7 +30,7 @@ type Mode = "create" | "update";
 
 // The kinds of things in the order an import goes through them, for listing counts.
 // The power chain comes last, as a circuit's PDUs are devices made before it.
-const entities = ["site", "room", "room_object", "room_picture", "photo", "role", "rack", "secret_store", "credential", "access_path", "credential_rule", "device", "cluster", "cable", "prefix", "reservation", "power_source", "power_panel", "power_circuit", "pdu_circuit"];
+const entities = ["site", "room", "room_object", "room_picture", "photo", "role", "rack", "secret_store", "credential", "access_path", "credential_rule", "custom_field", "device", "cluster", "cable", "prefix", "reservation", "power_source", "power_panel", "power_circuit", "pdu_circuit"];
 
 export default function Transfer({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -303,6 +304,7 @@ function Checking({ busy, children }: { busy: boolean; children?: ReactNode }) {
 
 function SheetImport({ onClose }: { onClose: () => void }) {
   const { t } = useT();
+  const nameOf = useFieldNames();
   const qc = useQueryClient();
   const problem = useProblemText();
   const [step, setStep] = useState(0);
@@ -479,7 +481,7 @@ function SheetImport({ onClose }: { onClose: () => void }) {
                   <tr key={f}>
                     {/* A long name goes on below: on a phone it ran over the choice beside it. */}
                     <td className="py-[7px] whitespace-normal">
-                      {t(`transfer.field.${f}`)}
+                      {nameOf(f) ?? t(`transfer.field.${f}`)}
                       {f === "name" && <span className="ml-1 text-bad">*</span>}
                     </td>
                     <td className="py-1">

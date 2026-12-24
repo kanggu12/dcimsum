@@ -165,7 +165,7 @@ func (s *Server) startMachines(ctx context.Context) {
 			s.log.Error("reading the example's clusters", "error", err)
 		}
 	}
-	devices, _, err := s.store.ListDevices(ctx, s.store.Read(), store.DeviceFilter{})
+	devices, _, err := s.store.ListDevices(ctx, s.store.Read(), store.DeviceFilter{NoFields: true})
 	if err == nil {
 		err = s.cfg.Machines.Load(ctx, s.store, devices, time.Now())
 	}

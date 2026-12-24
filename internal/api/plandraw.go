@@ -48,7 +48,7 @@ func (s *Server) registerPlanDraw(api huma.API) {
 		if p.Objects, err = s.store.ListRoomObjects(ctx, store.Seen(tx), in.ID); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Devices, _, err = s.store.ListDevices(ctx, store.Seen(tx), store.DeviceFilter{RoomID: in.ID}); err != nil {
+		if p.Devices, _, err = s.store.ListDevices(ctx, store.Seen(tx), store.DeviceFilter{RoomID: in.ID, NoFields: true}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
 		if p.Kept, err = s.store.ListRackReservations(ctx, store.Seen(tx), store.ReservationFilter{RoomID: in.ID}); err != nil {

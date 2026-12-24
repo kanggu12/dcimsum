@@ -467,9 +467,11 @@ type RackFilter struct {
 	// TeamID is racks of a team, and NoTeam those of none.
 	TeamID int64
 	NoTeam bool
-	// Q is words that must each be in the rack's name, row, notes or tags, or in its room's name.
-	Q     string
-	Limit int
+	// Q is words that must each be in the rack's name, row, notes, tags or custom fields, or in its room's name.
+	Q string
+	// Fields narrow the list by custom fields, all of which have to hold (fields.go).
+	Fields []FieldFilter
+	Limit  int
 }
 
 // ListRacks lists racks by room and name. With words to find, those whose name starts with the
@@ -490,9 +492,14 @@ func (s *Store) ListRacks(ctx context.Context, q querier, f RackFilter) ([]model
 	for _, w := range words {
 		like := "%" + likeEscape(w) + "%"
 		conds = append(conds, `(name LIKE ? ESCAPE '\' OR row_label LIKE ? ESCAPE '\' OR description LIKE ? ESCAPE '\' OR tags LIKE ? ESCAPE '\'
-			OR room_id IN (SELECT id FROM rooms WHERE name LIKE ? ESCAPE '\'))`)
-		args = append(args, like, like, like, like, like)
+			OR room_id IN (SELECT id FROM rooms WHERE name LIKE ? ESCAPE '\') OR `+inFields(model.OfRack, "id")+")")
+		args = append(args, like, like, like, like, like, strings.ToLower(like))
 	}
+	by, more, err := fieldFilters(ctx, q, f.Fields, model.OfRack, "id")
+	if err != nil {
+		return nil, err
+	}
+	conds, args = append(conds, by...), append(args, more...)
 	query := rackQuery
 	if len(conds) > 0 {
 		query += " WHERE " + strings.Join(conds, " AND ")
@@ -509,6 +516,9 @@ func (s *Store) ListRacks(ctx context.Context, q querier, f RackFilter) ([]model
 	if err != nil {
 		return nil, err
 	}
+	if err := fillRackFields(ctx, q, out); err != nil {
+		return nil, err
+	}
 	return out, fillRacks(ctx, q, out)
 }
 
@@ -519,6 +529,9 @@ func (s *Store) GetRack(ctx context.Context, q querier, id int64) (*model.Rack, 
 		return nil, err
 	}
 	one := []model.Rack{*v}
+	if err := fillRackFields(ctx, q, one); err != nil {
+		return nil, err
+	}
 	err = fillRacks(ctx, q, one)
 	return &one[0], err
 }
@@ -526,7 +539,12 @@ func (s *Store) GetRack(ctx context.Context, q querier, id int64) (*model.Rack, 
 // GetStoredRack is a rack as it is stored, without what GetRack adds of its devices: for comparing it with what a
 // file says, which holds the write.
 func (s *Store) GetStoredRack(ctx context.Context, q querier, id int64) (*model.Rack, error) {
-	return queryOne[model.Rack](ctx, q, rackQuery+" WHERE id = ?", id)
+	v, err := queryOne[model.Rack](ctx, q, rackQuery+" WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Rack{*v}
+	return &one[0], fillRackFields(ctx, q, one)
 }
 
 // CreateRack adds a rack to a room.
@@ -537,7 +555,11 @@ func (s *Store) CreateRack(ctx context.Context, tx *sql.Tx, in *model.RackInput)
 	if err := mustExist(ctx, tx, "teams", in.TeamID, "team_id"); err != nil {
 		return 0, err
 	}
-	return insertRow(ctx, tx, "racks", in)
+	id, err := insertRow(ctx, tx, "racks", in)
+	if err != nil {
+		return 0, err
+	}
+	return id, setFields(ctx, tx, model.OfRack, id, in.Fields)
 }
 
 // UpdateRack replaces a rack's fields if it is still at version. A rack cannot be made shorter
@@ -574,6 +596,9 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 		return err
 	}
 	if err := updateRow(ctx, tx, "racks", id, version, in, func() (any, error) { return s.GetRack(ctx, seen{tx}, id) }); err != nil {
+		return err
+	}
+	if err := setFields(ctx, tx, model.OfRack, id, in.Fields); err != nil {
 		return err
 	}
 	for dev, before := range moved {

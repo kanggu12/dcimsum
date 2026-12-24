@@ -66,7 +66,7 @@ func (s *Server) registerRacks(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			devices, _, err := s.store.ListDevices(ctx, q, store.DeviceFilter{RackID: in.ID})
+			devices, _, err := s.store.ListDevices(ctx, q, store.DeviceFilter{RackID: in.ID, NoFields: true})
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}

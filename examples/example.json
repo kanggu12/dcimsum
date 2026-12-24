@@ -198,6 +198,49 @@
    "description": "The switches in every rack, and the network room"
   }
  ],
+ "fields": [
+  {
+   "key": "cost_center",
+   "name": "Cost center",
+   "kind": "text",
+   "description": "Who pays for it, as in the ledger.",
+   "targets": [
+    "device",
+    "rack"
+   ]
+  },
+  {
+   "key": "purchase_order",
+   "name": "Purchase order",
+   "kind": "text",
+   "targets": [
+    "device"
+   ]
+  },
+  {
+   "key": "installed_on",
+   "name": "Installed on",
+   "kind": "date",
+   "targets": [
+    "device",
+    "rack"
+   ]
+  },
+  {
+   "key": "security",
+   "name": "Security level",
+   "kind": "choice",
+   "choices": [
+    "Public",
+    "Internal",
+    "Confidential"
+   ],
+   "targets": [
+    "device",
+    "rack"
+   ]
+  }
+ ],
  "racks": [
   {
    "site": "Example campus",
@@ -208,7 +251,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "Platform"
+   "team": "Platform",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -219,7 +267,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "Platform"
+   "team": "Platform",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -230,7 +283,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "Platform"
+   "team": "Platform",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -241,7 +299,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "Platform"
+   "team": "Platform",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -252,7 +315,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "Platform"
+   "team": "Platform",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -263,7 +331,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "Platform"
+   "team": "Platform",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -274,7 +347,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "AI research"
+   "team": "AI research",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -285,7 +363,12 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
-   "team": "AI research"
+   "team": "AI research",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -296,7 +379,12 @@
    "y_mm": 4800,
    "rotation": 180,
    "power_budget_w": 12000,
-   "max_weight_kg": 300
+   "max_weight_kg": 300,
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -307,7 +395,12 @@
    "y_mm": 4800,
    "rotation": 180,
    "power_budget_w": 12000,
-   "max_weight_kg": 900
+   "max_weight_kg": 900,
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -318,7 +411,12 @@
    "y_mm": 4800,
    "rotation": 180,
    "power_budget_w": 12000,
-   "max_weight_kg": 900
+   "max_weight_kg": 900,
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -329,7 +427,12 @@
    "y_mm": 4800,
    "rotation": 180,
    "power_budget_w": 12000,
-   "max_weight_kg": 900
+   "max_weight_kg": 900,
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -340,7 +443,12 @@
    "y_mm": 4800,
    "rotation": 180,
    "power_budget_w": 12000,
-   "max_weight_kg": 900
+   "max_weight_kg": 900,
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -351,7 +459,12 @@
    "y_mm": 4800,
    "rotation": 180,
    "power_budget_w": 12000,
-   "max_weight_kg": 900
+   "max_weight_kg": 900,
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-05-30",
+    "security": "Internal"
+   }
   },
   {
    "site": "Example campus",
@@ -386,7 +499,12 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
-   "team": "Network"
+   "team": "Network",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2024-02-19",
+    "security": "Confidential"
+   }
   },
   {
    "site": "Example campus",
@@ -397,7 +515,12 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
-   "team": "Network"
+   "team": "Network",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2024-02-19",
+    "security": "Confidential"
+   }
   },
   {
    "site": "Example campus",
@@ -408,7 +531,12 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
-   "team": "Network"
+   "team": "Network",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2024-02-19",
+    "security": "Confidential"
+   }
   },
   {
    "site": "Example campus",
@@ -419,7 +547,12 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
-   "team": "Network"
+   "team": "Network",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2024-02-19",
+    "security": "Confidential"
+   }
   }
  ],
  "credentials": [
@@ -496,7 +629,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -517,7 +656,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.21",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -538,7 +682,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.22",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -561,7 +710,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -584,7 +739,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -607,7 +768,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -630,7 +797,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -653,7 +826,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -676,7 +855,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -700,7 +885,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -723,7 +914,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -746,7 +943,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -769,7 +972,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -793,7 +1002,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -814,7 +1029,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.23",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -835,7 +1055,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.24",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -858,7 +1083,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -881,7 +1112,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -904,7 +1141,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -927,7 +1170,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -950,7 +1199,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -973,7 +1228,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -996,7 +1257,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1019,7 +1286,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1042,7 +1315,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1065,7 +1344,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1089,7 +1374,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1110,7 +1401,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.25",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1131,7 +1427,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.26",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1154,7 +1455,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1177,7 +1484,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1201,7 +1514,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1224,7 +1543,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1247,7 +1572,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1270,7 +1601,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1293,7 +1630,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1316,7 +1659,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1339,7 +1688,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1362,7 +1717,13 @@
    "bought_on": "2023-09-18",
    "warranty_ends": "2028-09-17",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-23-0918"
+   "support_number": "ESC-23-0918",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2309-17",
+    "installed_on": "2023-10-12",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1386,7 +1747,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1406,7 +1773,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.27",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1426,7 +1798,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.28",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1450,7 +1827,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1473,7 +1856,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1496,7 +1885,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1519,7 +1914,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1542,7 +1943,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1565,7 +1972,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1588,7 +2001,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1611,7 +2030,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1634,7 +2059,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1657,7 +2088,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1681,7 +2118,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1701,7 +2144,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.29",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1721,7 +2169,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.30",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1744,7 +2197,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1767,7 +2226,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1790,7 +2255,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1813,7 +2284,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1836,7 +2313,12 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28"
+   }
   },
   {
    "collect_enabled": false,
@@ -1859,7 +2341,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1882,7 +2370,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1905,7 +2399,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1928,7 +2428,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1951,7 +2457,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1975,7 +2487,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -1995,7 +2513,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.31",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2015,7 +2538,12 @@
    "snmp_enabled": true,
    "snmp_address": "192.0.2.32",
    "bought_on": "2022-06-10",
-   "warranty_ends": "2027-06-09"
+   "warranty_ends": "2027-06-09",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2022-07-04",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2027,7 +2555,11 @@
    "model": "EP-UPS-120K",
    "serial": "EX009001",
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.41"
+   "snmp_address": "192.0.2.41",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2039,7 +2571,11 @@
    "model": "EP-UPS-120K",
    "serial": "EX009002",
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.42"
+   "snmp_address": "192.0.2.42",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2051,7 +2587,11 @@
    "model": "EC-CRAH-90",
    "serial": "EX009011",
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.43"
+   "snmp_address": "192.0.2.43",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2063,7 +2603,11 @@
    "model": "EC-CRAH-90",
    "serial": "EX009012",
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.44"
+   "snmp_address": "192.0.2.44",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2075,7 +2619,11 @@
    "model": "EC-IR-30",
    "serial": "EX009013",
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.45"
+   "snmp_address": "192.0.2.45",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2087,7 +2635,11 @@
    "model": "ES-ROOM-8",
    "serial": "EX009021",
    "snmp_enabled": true,
-   "snmp_address": "192.0.2.46"
+   "snmp_address": "192.0.2.46",
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2111,7 +2663,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2135,7 +2693,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2159,7 +2723,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2183,7 +2753,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2207,7 +2783,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2231,7 +2813,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2255,7 +2843,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2279,7 +2873,13 @@
    "bought_on": "2024-02-05",
    "warranty_ends": "2029-02-04",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-0205"
+   "support_number": "ESC-24-0205",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2402-17",
+    "installed_on": "2024-02-29",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2302,7 +2902,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2325,7 +2931,13 @@
    "bought_on": "2024-11-04",
    "warranty_ends": "2029-11-03",
    "support_contract": "Example Systems next business day",
-   "support_number": "ESC-24-1104"
+   "support_number": "ESC-24-1104",
+   "fields": {
+    "cost_center": "CC-1200",
+    "purchase_order": "PO-2411-17",
+    "installed_on": "2024-11-28",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2349,7 +2961,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2375,7 +2993,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2401,7 +3025,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2427,7 +3057,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2453,7 +3089,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2477,7 +3119,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks next business day",
-   "support_number": "ENC-23-0403"
+   "support_number": "ENC-23-0403",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2503,7 +3151,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2529,7 +3183,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2555,7 +3215,13 @@
    "bought_on": "2025-07-14",
    "warranty_ends": "2028-07-13",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-25-0714"
+   "support_number": "ESG-25-0714",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2507-04",
+    "installed_on": "2025-08-07",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2582,7 +3248,13 @@
    "bought_on": "2026-11-02",
    "warranty_ends": "2029-11-01",
    "support_contract": "Example Systems four hours on site",
-   "support_number": "ESG-26-1102"
+   "support_number": "ESG-26-1102",
+   "fields": {
+    "cost_center": "CC-1300",
+    "purchase_order": "PO-2611-04",
+    "installed_on": "2026-11-26",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2608,7 +3280,13 @@
    "bought_on": "2022-01-31",
    "warranty_ends": "2027-01-31",
    "support_contract": "Example Storage parts and labour",
-   "support_number": "EST-22-0131"
+   "support_number": "EST-22-0131",
+   "fields": {
+    "cost_center": "CC-1400",
+    "purchase_order": "PO-2201-09",
+    "installed_on": "2022-02-24",
+    "security": "Confidential"
+   }
   },
   {
    "collect_enabled": false,
@@ -2634,7 +3312,13 @@
    "bought_on": "2022-01-31",
    "warranty_ends": "2027-01-31",
    "support_contract": "Example Storage parts and labour",
-   "support_number": "EST-22-0131"
+   "support_number": "EST-22-0131",
+   "fields": {
+    "cost_center": "CC-1400",
+    "purchase_order": "PO-2201-09",
+    "installed_on": "2022-02-24",
+    "security": "Confidential"
+   }
   },
   {
    "collect_enabled": false,
@@ -2660,7 +3344,13 @@
    "bought_on": "2022-01-31",
    "warranty_ends": "2027-01-31",
    "support_contract": "Example Storage parts and labour",
-   "support_number": "EST-22-0131"
+   "support_number": "EST-22-0131",
+   "fields": {
+    "cost_center": "CC-1400",
+    "purchase_order": "PO-2201-09",
+    "installed_on": "2022-02-24",
+    "security": "Confidential"
+   }
   },
   {
    "collect_enabled": false,
@@ -2686,7 +3376,13 @@
    "bought_on": "2022-06-30",
    "warranty_ends": "2027-06-30",
    "support_contract": "Example Storage parts and labour",
-   "support_number": "EST-22-0630"
+   "support_number": "EST-22-0630",
+   "fields": {
+    "cost_center": "CC-1400",
+    "purchase_order": "PO-2206-09",
+    "installed_on": "2022-07-24",
+    "security": "Confidential"
+   }
   },
   {
    "collect_enabled": false,
@@ -2712,7 +3408,13 @@
    "bought_on": "2022-06-30",
    "warranty_ends": "2027-06-30",
    "support_contract": "Example Storage parts and labour",
-   "support_number": "EST-22-0630"
+   "support_number": "EST-22-0630",
+   "fields": {
+    "cost_center": "CC-1400",
+    "purchase_order": "PO-2206-09",
+    "installed_on": "2022-07-24",
+    "security": "Confidential"
+   }
   },
   {
    "collect_enabled": false,
@@ -2738,7 +3440,13 @@
    "bought_on": "2022-06-30",
    "warranty_ends": "2027-06-30",
    "support_contract": "Example Storage parts and labour",
-   "support_number": "EST-22-0630"
+   "support_number": "EST-22-0630",
+   "fields": {
+    "cost_center": "CC-1400",
+    "purchase_order": "PO-2206-09",
+    "installed_on": "2022-07-24",
+    "security": "Confidential"
+   }
   },
   {
    "collect_enabled": false,
@@ -2829,7 +3537,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks four hours on site",
-   "support_number": "ENC-23-0404"
+   "support_number": "ENC-23-0404",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2852,7 +3566,13 @@
    "bought_on": "2023-04-03",
    "warranty_ends": "2028-04-02",
    "support_contract": "Example Networks four hours on site",
-   "support_number": "ENC-23-0404"
+   "support_number": "ENC-23-0404",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2304-02",
+    "installed_on": "2023-04-27",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2869,7 +3589,12 @@
    "model": "EX-1100",
    "serial": "EX001679",
    "bought_on": "2019-05-20",
-   "warranty_ends": "2022-05-19"
+   "warranty_ends": "2022-05-19",
+   "fields": {
+    "cost_center": "CC-1000",
+    "installed_on": "2019-06-13",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2888,7 +3613,13 @@
    "full_depth": false,
    "snmp_enabled": true,
    "bought_on": "2020-09-01",
-   "warranty_ends": "2025-08-31"
+   "warranty_ends": "2025-08-31",
+   "fields": {
+    "cost_center": "CC-1000",
+    "purchase_order": "PO-2009-02",
+    "installed_on": "2020-09-25",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2901,7 +3632,11 @@
    "position_u": 42,
    "height_u": 1,
    "weight_kg": 1.5,
-   "panel_ports": 24
+   "panel_ports": 24,
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,
@@ -2915,7 +3650,11 @@
    "position_u": 41,
    "height_u": 1,
    "weight_kg": 1.5,
-   "panel_ports": 24
+   "panel_ports": 24,
+   "fields": {
+    "cost_center": "CC-1000",
+    "security": "Internal"
+   }
   },
   {
    "collect_enabled": false,

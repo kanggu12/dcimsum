@@ -100,14 +100,14 @@ func CheckHost(host string, thisHost bool) error {
 }
 
 // Dialer connects to the open addresses.
-func Dialer(thisHost bool) *net.Dialer {
-	return &net.Dialer{Timeout: ConnectWait, Control: func(_, address string, _ syscall.RawConn) error {
+func Dialer(thisHost bool) ContextDialer {
+	return Any(&net.Dialer{Timeout: ConnectWait, Control: func(_, address string, _ syscall.RawConn) error {
 		ap, err := netip.ParseAddrPort(address)
 		if err != nil {
 			return err
 		}
 		return checkIP(ap.Addr(), thisHost)
-	}}
+	}})
 }
 
 // ConnectWait is how long a connection may take to be made.

@@ -28,6 +28,7 @@ export const machine = (id, name, rack, position, more = {}) => ({
   device_bay_count: 0,
   description: "",
   tags: [],
+  custom_fields: { cost_center: null },
   ...more,
 });
 
@@ -41,7 +42,7 @@ export async function netbox(port = 0) {
     "dcim/device-roles": [{ id: 1, name: "Compute", slug: "compute", color: "607d8b", description: "" }],
     "dcim/device-types": [{ id: 1, slug: "sys-1029u", model: "SYS-1029U", manufacturer: { id: 1, name: "Supermicro" }, u_height: 1, is_full_depth: true }],
     "dcim/devices": [
-      machine(11, "nb01", 1, 10),
+      machine(11, "nb01", 1, 10, { custom_fields: { cost_center: "CC-4711" } }),
       machine(12, "nb02", 1, 11),
       machine(13, "nb03", 1, 12),
       machine(14, "nb04", 2, 10),
@@ -54,6 +55,10 @@ export async function netbox(port = 0) {
     "dcim/cables": [{ id: 31, type: "cat6a", status: { value: "connected" }, a_terminations: end(11, "nb01", "eth0"), b_terminations: end(12, "nb02", "eth0"), label: "N-001", color: "", length: 3, length_unit: { value: "m" }, description: "" }],
     "ipam/prefixes": [{ id: 41, prefix: "198.51.100.0/24", vrf: null, scope_type: "dcim.site", scope: site, vlan: { id: 1, vid: 20, name: "servers" }, description: "" }],
     "ipam/ip-addresses": [],
+    "extras/custom-fields": [
+      { id: 51, name: "cost_center", label: "Cost center", type: { value: "text", label: "Text" }, description: "", object_types: ["dcim.device"], weight: 100, group_name: "", choice_set: null, status: { value: "active", label: "Active" } },
+    ],
+    "extras/custom-field-choice-sets": [],
   };
   const answer = { token: netboxToken };
   const server = createServer((req, res) => {

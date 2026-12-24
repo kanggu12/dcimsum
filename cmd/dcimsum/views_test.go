@@ -2,12 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"net/url"
 	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // TestViewsCommand: the filters of a page are saved under a name from its address, and the lists take
@@ -75,6 +78,38 @@ func TestViewFilters(t *testing.T) {
 	if err != nil || q.Encode() != "failing=true&kind=server&room=4" {
 		t.Errorf("%v, %v", q.Encode(), err)
 	}
+	for _, page := range []string{"devices", "racks"} {
+		one, _ := viewFilters(savedView{Page: page, Query: "team=3"}, now)
+		none, _ := viewFilters(savedView{Page: page, Query: "team=-1"}, now)
+		if one.Encode() != "team=3" || none.Encode() != "no_team=true" {
+			t.Errorf("a view of %s by team: %v, and by none: %v", page, one, none)
+		}
+	}
+}
+
+// A view by custom fields has all of them, and puts racks in the order of the choices of one.
+func TestViewsByCustomFields(t *testing.T) {
+	for _, page := range []string{"devices", "racks"} {
+		q, err := viewFilters(savedView{Page: page, Query: url.Values{"field": {"team=A, B", "rent>=10"}, "cols": {"team"}}.Encode()}, time.Now())
+		if err != nil || !slices.Equal(q["field"], []string{"team=A, B", "rent>=10"}) || q.Has("cols") {
+			t.Errorf("%s: %v, %v", page, q, err)
+		}
+	}
+	fields := []customField{{CustomFieldInput: model.CustomFieldInput{Key: "level", Kind: model.FieldChoice, Choices: model.Tags{"Public", "Internal"}}}, {CustomFieldInput: model.CustomFieldInput{Key: "rent", Kind: model.FieldNumber}}}
+	var list []rackRow
+	if err := json.Unmarshal([]byte(`[{"name":"A1","fields":{"level":"Internal","rent":9}},{"name":"A2"},{"name":"A3","fields":{"level":"Public","rent":100}}]`), &list); err != nil {
+		t.Fatal(err)
+	}
+	for sort, want := range map[string]string{"field.level": "A3 A1 A2", "-field.level": "A1 A3 A2", "field.rent": "A1 A3 A2", "-field.rent": "A3 A1 A2"} {
+		got, _ := rackView(&savedView{Page: "racks", Query: "sort=" + sort}, list, make([]json.RawMessage, len(list)), fields...)
+		var names []string
+		for _, r := range got {
+			names = append(names, r.Name)
+		}
+		if strings.Join(names, " ") != want {
+			t.Errorf("%s: %v, not %s", sort, names, want)
+		}
+	}
 }
 
 // What the pages can be cut down to and ordered by is told here by the pages themselves: a filter
@@ -115,8 +150,8 @@ func TestViewsKnowTheFiltersOfThePages(t *testing.T) {
 	var list []rackRow
 	var raw []json.RawMessage
 	if err := json.Unmarshal([]byte(`[
-		{"id":1,"name":"A1","room_name":"Hall A","height_u":42,"used_u":40,"devices":1,"weight_kg":10,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":10,"inlet_max_c":20},"checked_ms":1000},
-		{"id":2,"name":"A2","room_name":"Hall B","height_u":42,"used_u":42,"devices":9,"weight_kg":990,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":990,"inlet_max_c":40,"critical":1,"drift":1},"checked_ms":2000}]`), &list); err != nil {
+		{"id":1,"name":"A1","room_name":"Hall A","height_u":42,"used_u":40,"devices":1,"weight_kg":10,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":10,"inlet_max_c":20},"checked_ms":1000,"team":{"name":"Blue"}},
+		{"id":2,"name":"A2","room_name":"Hall B","height_u":42,"used_u":42,"devices":9,"weight_kg":990,"max_weight_kg":900,"power_budget_w":900,"stats":{"power_w":990,"inlet_max_c":40,"critical":1,"drift":1},"checked_ms":2000,"team":{"name":"Red"}}]`), &list); err != nil {
 		t.Fatal(err)
 	}
 	raw = make([]json.RawMessage, len(list))

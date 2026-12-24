@@ -12,6 +12,11 @@ export function fileHref(path: string, query: Query): string {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(query)) {
     if (v === undefined || v === "" || v === false) continue;
+    // The filters by custom fields are one each: their values may have commas.
+    if (k === "field" && Array.isArray(v)) {
+      for (const x of v) p.append(k, String(x));
+      continue;
+    }
     // A field of several values is written comma-separated, as the API reads it.
     p.set(k, Array.isArray(v) ? v.join(",") : String(v));
   }

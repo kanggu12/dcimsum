@@ -175,6 +175,8 @@ func newWorld(t *testing.T) *world {
 		at := at{team: team, shown: [][]string{{"cage"}, {"hall", "cage"}}[i]}
 		w.keep("teams", team, w.make("/teams", map[string]any{"name": w.say("the team "+team, at, true), "mark": w.say("the mark", at, true), "description": w.word("of the team", at)}), at, true)
 	}
+	// A field of the installation's own, which is the same for everybody, with a value on every rack and device.
+	w.make("/fields", map[string]any{"key": "note_of_ours", "name": "Note of ours", "kind": "text", "targets": []string{"device", "rack"}})
 	hall, cage, far := at{room: "hall"}, at{room: "cage"}, at{room: "far"}
 	near, away := at{room: "near", shown: []string{"Blue", "Red", "hall", "cage"}}, at{room: "away", shown: []string{"far"}}
 	site := func(key string, a at) int64 {
@@ -207,7 +209,8 @@ func newWorld(t *testing.T) *world {
 	rack := func(key, in, team string, shown ...string) at {
 		a := at{room: in, team: team, shown: shown}
 		body := map[string]any{"room_id": w.id[in], "name": w.say("the rack "+key, a, true), "description": w.word("of the rack "+key, a), "row_label": "Z", "tags": []string{w.word("a tag of the rack", a)},
-			"x_mm": 1000 * len(w.things["racks"]), "y_mm": 3000, "power_budget_w": 100, "max_weight_kg": 1}
+			"x_mm": 1000 * len(w.things["racks"]), "y_mm": 3000, "power_budget_w": 100, "max_weight_kg": 1,
+			"fields": map[string]any{"note_of_ours": w.word("the note of the rack", a)}}
 		if team != "" {
 			body["team_id"] = w.id[team]
 		}
@@ -239,7 +242,8 @@ func newWorld(t *testing.T) *world {
 		}
 		n := len(w.things["devices"]) + 1
 		body := map[string]any{"kind": kind, "name": w.word("the device "+key, a), "description": w.word("of the device "+key, a), "recorded_hostname": w.word("its hostname", a), "recorded_serial": w.word("its serial", a),
-			"asset_tag": w.word("its asset tag", a), "tags": []string{w.word("a tag", a)}, "support_contract": w.word("its contract", a), "recorded_model": "EX-2200", "host_ip": fmt.Sprintf("10.70.%d.7", n), "weight_kg": 20, "warranty_ends": "2027-01-15"}
+			"asset_tag": w.word("its asset tag", a), "tags": []string{w.word("a tag", a)}, "support_contract": w.word("its contract", a), "recorded_model": "EX-2200", "host_ip": fmt.Sprintf("10.70.%d.7", n), "weight_kg": 20, "warranty_ends": "2027-01-15",
+			"fields": map[string]any{"note_of_ours": w.word("the note of "+key, a)}}
 		w.words = append(w.words, said{fmt.Sprintf("10.70.%d.7", n), "the address of " + key, a, false})
 		if own != "" {
 			body["team_id"] = w.id[own]
@@ -656,11 +660,20 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 			values = append(values, "1", "999999")
 		case prm.Name == "q":
 			for _, s := range w.words {
-				if s.what == "the device far away" || s.what == "the device of blue" || s.what == "the rack distant" || s.what == "the device in the hall" || s.what == "the room far" {
+				if s.what == "the device far away" || s.what == "the device of blue" || s.what == "the rack distant" || s.what == "the device in the hall" || s.what == "the room far" || s.what == "the note of far away" {
 					values = append(values, s.word)
 				}
 			}
 			values = append(values, "zq")
+		case prm.Name == "field":
+			for _, s := range w.words {
+				if s.what == "the note of far away" || s.what == "the note of in the hall" || s.what == "the note of the rack" {
+					values = append(values, "note_of_ours="+s.word)
+				}
+			}
+			values = append(values, "note_of_ours=", "no_such=1")
+		case prm.Name == "sort":
+			values = []string{"field.note_of_ours", "-field.note_of_ours", "team", "rack"}
 		case sch.Type == "boolean":
 			values = []string{"true"}
 		case len(sch.Enum) > 0:

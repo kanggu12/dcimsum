@@ -172,6 +172,17 @@ jobs:
     with:
       version: ${{ github.ref_name }}
 
+  # The demo, which leads to the release.
+  demo:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/demo.yml
+    with:
+      version: ${{ github.ref_name }}
+
   # The installer, the image and the chart as people use them, from the release just published.
   installer:
     needs: [release, chart]

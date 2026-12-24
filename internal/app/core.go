@@ -23,7 +23,6 @@ import (
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/jobs"
-	"github.com/kanggu12/dcimsum/internal/mcp"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/peers"
@@ -52,6 +51,8 @@ type base struct {
 	// limits outlive a core: who is made to wait after wrong passwords goes on waiting.
 	limits *api.Limits
 	now    *current
+	// rest is of the demo (turns).
+	rest func()
 }
 
 // core is what works on the requests, and on the server that leads also what works by itself. A
@@ -63,6 +64,8 @@ type core struct {
 	api     *api.Server
 	// stop ends what works by itself, within ctx.
 	stop func(ctx context.Context)
+	// world is the machines of the example.
+	world *example.World
 }
 
 // idle makes the core of a server that does not lead: it answers from the database and stores into
@@ -114,10 +117,17 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	if err != nil {
 		return nil, err
 	}
+	if b.c.Demo {
+		world.Later(b.rest)
+	}
 	// All that works by itself ends with it.
 	ctx, end := context.WithCancel(ctx)
 	keeper := b.keeper()
 	deps := api.Deps{Store: st, Vault: v, Jobs: jm, Events: ev, Settings: sc, Log: log, Backups: keeper}
+	if c.Demo {
+		// Its data is in memory, and gone when the page is closed.
+		deps.Backups = nil
+	}
 	secrets := b.secrets(log)
 	deps.Stores = secrets
 	collector, scans, stopCollect := startCollection(ctx, c, st, v, secrets, jm, ev, sc, world, log)
@@ -135,10 +145,13 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	}
 	deps.NetBoxes = boxes
 	k := b.serve(term, deps, world)
-	go maintain(ctx, st, ev, sc, last, log)
-	go rollPlaces(ctx, st, log)
+	if !c.Demo {
+		// The demo has nothing old to clear out, and adds up its weeks once it has them.
+		go maintain(ctx, st, ev, sc, last, log)
+		go rollPlaces(ctx, st, log)
+	}
 	// A copy of a database asks nobody anything by itself.
-	go k.api.KeepSAML(ctx, !c.NoCollect)
+	go k.api.KeepSAML(ctx, !c.NoCollect && !c.Demo)
 	// Waited for at the end too: the last that the serial ports printed is stored then.
 	serial := make(chan struct{})
 	if c.NoCollect {
@@ -158,7 +171,9 @@ func (b *base) lead(ctx context.Context, term int64) (*core, error) {
 	backups := make(chan struct{})
 	go func() {
 		defer close(backups)
-		keeper.Run(ctx)
+		if !c.Demo {
+			keeper.Run(ctx)
+		}
 	}()
 	k.stop = func(until context.Context) {
 		end()
@@ -217,7 +232,7 @@ func (b *base) serve(term int64, deps api.Deps, world *example.World) *core {
 	}
 	server, handler := api.New(api.Config{
 		Version: version.String(), PublicURL: b.c.PublicURL, TrustedProxies: b.c.TrustedProxies, SetupCode: b.code,
-		SetupCodeUsed: b.codeUsed, Example: examples.Example, Machines: world, AllowThisHost: b.c.AllowThisHost, Peers: others, Limits: b.limits,
+		SetupCodeUsed: b.codeUsed, Example: examples.Example, Machines: world, AllowThisHost: b.c.AllowThisHost, Peers: others, Limits: b.limits, Demo: b.c.Demo,
 	}, deps)
 	mux := http.NewServeMux()
 	mux.Handle("/api/v1/", http.StripPrefix("/api/v1", handler))
@@ -225,12 +240,12 @@ func (b *base) serve(term int64, deps api.Deps, world *example.World) *core {
 	mux.Handle("/api/", http.NotFoundHandler())
 	mux.Handle("/metrics", server.Metrics())
 	// The same operations as tools for an MCP client, made of requests to the API.
-	mux.Handle("/mcp", mcp.New(version.String(), b.log).Handler(handler, b.c.PublicURL))
+	mux.Handle("/mcp", tools(handler, b.c.PublicURL, b.log))
 	// A client refused at /mcp looks here for where to get a token. There is nothing, which the
 	// web app's page, answered with a 200, would not say.
 	mux.Handle("/.well-known/", http.NotFoundHandler())
 	mux.Handle("/", webui.Handler(b.c.BasePath()))
-	return &core{term: term, handler: under(b.c.BasePath(), mux), api: server}
+	return &core{term: term, handler: under(b.c.BasePath(), mux), api: server, world: world}
 }
 
 // current is the core at work.
