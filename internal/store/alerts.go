@@ -72,13 +72,13 @@ func fillAlertChannels(ctx context.Context, q querier, list []model.AlertChannel
 		// The last one tried, whatever became of it: one that is waiting for its next try failed
 		// the last time, and that is what is wrong with the channel now.
 		c.Refused = []model.RefusedTicket{}
-		of := ""
+		of := " AND NOT " + refusedLeft("s")
 		if model.OpensTickets(c.Kind) {
 			// What a ticket of its own refuses is said of that ticket.
 			if c.Refused, err = refusedTickets(ctx, q, c.ID); err != nil {
 				return err
 			}
-			of = " AND NOT (" + refusal("s") + " AND EXISTS (SELECT 1 FROM tickets k WHERE k.id = s.ticket_id AND k.ticket_key <> ''))"
+			of += " AND NOT (" + refusal("s") + " AND EXISTS (SELECT 1 FROM tickets k WHERE k.id = s.ticket_id AND k.ticket_key <> ''))"
 		}
 		err = q.QueryRowContext(ctx, `SELECT error, detail FROM alert_sends s WHERE channel_id = ? AND tried_at IS NOT NULL AND error <> 'off'`+of+`
 			ORDER BY tried_at DESC, id DESC LIMIT 1`, c.ID).Scan(&c.LastError, &c.LastDetail)
@@ -822,7 +822,7 @@ func (s *Store) OpenIssueCounts(ctx context.Context, q querier) (critical, warni
 // AlertPace is how a channel's messages have been going, which says when the next one may be made.
 type AlertPace struct {
 	// Last is when its last message about faults was put in the queue, Alive its last sign that dcimsum works, and
-	// Tried when one was last tried; zero for none.
+	// Tried when one was last tried, but for those about something deleted that are refused; zero for none.
 	Last, Alive, Tried model.Millis
 	// Waiting are its messages about faults that are still to be sent, and AliveWaits is whether such a sign is.
 	Waiting    int64
@@ -833,8 +833,8 @@ type AlertPace struct {
 func (s *Store) PaceOf(ctx context.Context, q querier, channel int64) (AlertPace, error) {
 	var p AlertPace
 	err := q.QueryRowContext(ctx, `SELECT ifnull(max(CASE WHEN kind = 'issues' AND resend_of IS NULL THEN created_at END), 0), ifnull(max(CASE WHEN kind = 'alive' THEN created_at END), 0),
-		ifnull(max(tried_at), 0), count(CASE WHEN kind = 'issues' AND state = 'waiting' THEN 1 END), count(CASE WHEN kind = 'alive' AND state = 'waiting' THEN 1 END) > 0
-		FROM alert_sends WHERE channel_id = ?`, channel).Scan(&p.Last, &p.Alive, &p.Tried, &p.Waiting, &p.AliveWaits)
+		ifnull(max(CASE WHEN NOT `+refusedLeft("s")+` THEN tried_at END), 0), count(CASE WHEN kind = 'issues' AND state = 'waiting' THEN 1 END), count(CASE WHEN kind = 'alive' AND state = 'waiting' THEN 1 END) > 0
+		FROM alert_sends s WHERE channel_id = ?`, channel).Scan(&p.Last, &p.Alive, &p.Tried, &p.Waiting, &p.AliveWaits)
 	return p, err
 }
 

@@ -352,6 +352,66 @@ func TestWhoSeesOneRoomReadsATicketOfSeveral(t *testing.T) {
 	}
 }
 
+// A PagerDuty that does not take the ends of what was deleted: those are asked again each hour, and neither they nor the
+// channel are said to fail or hold up what is new.
+func TestTheEndOfWhatWasDeletedHoldsUpNothing(t *testing.T) {
+	p := newPager(t)
+	b := newBench(t)
+	ids := b.devices(6)
+	b.read(true, ids...)
+	id := b.service(model.AlertChannelFields{Name: "pd", Kind: "pagerduty", Server: p.URL}, "key", false)
+	poison := func(text string) { p.mu.Lock(); defer p.mu.Unlock(); p.poison = text }
+	for _, dev := range ids[:2] {
+		b.fails(dev)
+		b.pass(5 * time.Minute)
+	}
+	poison(`"resolve"`)
+	// Some minutes apart, so that one of the two is asked in every half hour that follows.
+	for _, dev := range ids[:2] {
+		b.drop(dev)
+		b.pass(20 * time.Minute)
+	}
+	arrives := func(dev int64, within time.Duration) {
+		t.Helper()
+		had, at := p.all(), b.now()
+		b.fails(dev)
+		for p.all() == had && b.now().Sub(at) < within {
+			b.pass(10 * time.Second)
+		}
+		if p.all() == had {
+			t.Errorf("a new alert is not there after %s", within)
+		}
+	}
+	for _, dev := range ids[2:4] {
+		arrives(dev, 5*time.Minute)
+		if c := b.see(id); c.FailedAt != nil || c.LastError != "" {
+			t.Errorf("the channel is said to fail: %v %q", c.FailedAt, c.LastError)
+		}
+		b.pass(100 * time.Minute)
+		if c := b.see(id); c.FailedAt != nil || c.LastError != "" {
+			t.Errorf("the channel is said to fail while nothing is new: %v %q", c.FailedAt, c.LastError)
+		}
+	}
+	if n := p.refused(); n < 6 || n > 14 {
+		t.Errorf("the ends were asked %d times", n)
+	}
+	// A failure of the channel is tried again after an hour, whatever was asked for the deleted ones in between.
+	p.refuses(true)
+	b.fails(ids[4])
+	b.pass(3 * time.Minute)
+	p.refuses(false)
+	if c := b.see(id); c.FailedAt == nil {
+		t.Error("a key that is not taken is no failure of the channel")
+	}
+	arrives(ids[5], 70*time.Minute)
+	// Once they are taken they arrive, each once.
+	poison("")
+	b.pass(2 * time.Hour)
+	if got := p.all(); got != "trigger resolve, trigger resolve, trigger, trigger, trigger, trigger" && got != "trigger, trigger, trigger, trigger, trigger resolve, trigger resolve" {
+		t.Errorf("in the end: %s", got)
+	}
+}
+
 // Whoever sees one room alone reads the title of a ticket about it, also after an issue was taken off that it never
 // heard of.
 func TestATicketKeepsItsTitleWithoutAnIssueItNeverHeardOf(t *testing.T) {

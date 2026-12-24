@@ -199,7 +199,7 @@ groups and states are then picked from what the service has.
   itself every hour, and other tickets do not wait for it. The list of channels, the channel and its log say which it is
   and what the service answered. An issue that is back on such a ticket gets a new one. In the same way an event that a
   PagerDuty refuses holds up no other: it is in the log, and two messages that are refused one after the other are said
-  of the channel.
+  of the channel. The end of something deleted is not counted among those.
 - A Jira that no longer takes the token may say that a ticket is not there. It is asked once who it is signed in as
   then, and if it refuses that, the channel says that the sign-in was refused and no ticket is taken for deleted. The
   Jira Data Center 10.3 that this was tried on refused a revoked token outright, with 401. The description of Jira Cloud

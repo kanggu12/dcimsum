@@ -97,17 +97,24 @@ func (s *Store) UnlinkTicket(ctx context.Context, tx *sql.Tx, ticket, issue int6
 	return err
 }
 
+// refusedLeft is the SQL for a message s about something deleted that was refused for what it is about. It is asked again
+// each hour for a week, and that says nothing of how the channel does with everything else.
+func refusedLeft(s string) string {
+	return "(" + s + ".key LIKE '" + leftKey + "%' AND " + refusal(s) + ")"
+}
+
 // refusedAlone is whether a message that was not taken says nothing of its channel: it was refused for what it is about.
 // A PagerDuty has no ticket by which that is known, so that two messages that are refused one after the other are the
-// channel's: before is the first of them then.
+// channel's: before is the first of them then. Those about something deleted are asked again and again, and do not count.
 func refusedAlone(ctx context.Context, tx *sql.Tx, id int64, r *AlertResult) (alone bool, before int64, err error) {
 	if !Refusal(r.Error, r.Status) {
 		return false, 0, nil
 	}
 	var channel int64
 	var kind string
+	var left bool
 	var key sql.NullString
-	if err := tx.QueryRowContext(ctx, "SELECT c.id, c.kind, k.ticket_key FROM alert_sends s JOIN alert_channels c ON c.id = s.channel_id LEFT JOIN tickets k ON k.id = s.ticket_id WHERE s.id = ?", id).Scan(&channel, &kind, &key); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT c.id, c.kind, s.key LIKE '"+leftKey+"%', k.ticket_key FROM alert_sends s JOIN alert_channels c ON c.id = s.channel_id LEFT JOIN tickets k ON k.id = s.ticket_id WHERE s.id = ?", id).Scan(&channel, &kind, &left, &key); err != nil {
 		if err == sql.ErrNoRows {
 			err = nil
 		}
@@ -119,9 +126,12 @@ func refusedAlone(ctx context.Context, tx *sql.Tx, id int64, r *AlertResult) (al
 	if kind != "pagerduty" {
 		return false, 0, nil
 	}
+	if left {
+		return true, 0, nil
+	}
 	var state, class string
 	var status int64
-	err = tx.QueryRowContext(ctx, "SELECT id, state, error, ifnull(status, 0) FROM alert_sends WHERE channel_id = ? AND id <> ? AND kind = 'issues' AND tried_at IS NOT NULL ORDER BY tried_at DESC, id DESC LIMIT 1", channel, id).
+	err = tx.QueryRowContext(ctx, "SELECT id, state, error, ifnull(status, 0) FROM alert_sends s WHERE channel_id = ? AND id <> ? AND kind = 'issues' AND tried_at IS NOT NULL AND NOT "+refusedLeft("s")+" ORDER BY tried_at DESC, id DESC LIMIT 1", channel, id).
 		Scan(&before, &state, &class, &status)
 	if err == sql.ErrNoRows {
 		return true, 0, nil
