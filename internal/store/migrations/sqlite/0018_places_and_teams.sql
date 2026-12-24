@@ -75,21 +75,26 @@ CREATE INDEX work_orders_user ON work_orders (user_id) WHERE user_id IS NOT NULL
 UPDATE work_orders SET user_id = (SELECT u.id FROM users u WHERE u.username = work_orders.created_by);
 
 -- The devices and the racks that a step names, in its columns or in what it keeps as JSON, by which it is told who sees
--- its work order. thing_id is the id of one that can be gone by now. things_known is 0 for a step that nobody has gone
--- through yet, as those that were there before.
+-- its work order. thing_id is the id of one that can be gone by now, and room_id and team_id are then where it stood and
+-- whose it was: the steps of its last days are still those of that room. They are null while it is there, and where nobody
+-- knows. things_known is 0 for a step that nobody has gone through yet, as those that were there before.
 CREATE TABLE work_step_things (
   step_id  INTEGER NOT NULL REFERENCES work_steps (id) ON DELETE CASCADE,
   kind     TEXT    NOT NULL CHECK (kind IN ('device', 'rack')),
   thing_id INTEGER NOT NULL,
+  room_id  INTEGER,
+  team_id  INTEGER,
   PRIMARY KEY (step_id, kind, thing_id)
 ) WITHOUT ROWID, STRICT;
+CREATE INDEX work_step_things_thing ON work_step_things (kind, thing_id);
 ALTER TABLE work_steps ADD COLUMN things_known INTEGER NOT NULL DEFAULT 0 CHECK (things_known IN (0, 1));
 
--- What the devices of a team draw in each hour is added up like that of a room. present is how many devices it had
+-- What the devices of a team draw in each hour is added up like that of a room, and what those of them draw that stand in
+-- a room, as a part of both: place_id has the team in its upper half then, and the room in the lower one. present is how many devices it had
 -- when it was, and units the rack units they took: null for the hours that were over before anybody counted them. The
 -- text of the table is changed in place, as in 0015.
 PRAGMA writable_schema = ON;
-UPDATE sqlite_schema SET sql = replace(sql, '''all'', ''room'', ''rack''', '''all'', ''room'', ''rack'', ''team''') WHERE type = 'table' AND name = 'place_hours';
+UPDATE sqlite_schema SET sql = replace(sql, '''all'', ''room'', ''rack''', '''all'', ''room'', ''rack'', ''team'', ''part''') WHERE type = 'table' AND name = 'place_hours';
 PRAGMA writable_schema = RESET;
 ALTER TABLE place_hours ADD COLUMN units INTEGER;
 ALTER TABLE place_hours ADD COLUMN present INTEGER;
@@ -104,3 +109,7 @@ ALTER TABLE issues ADD COLUMN other_id INTEGER;
 
 -- The device that a port is on record to lead to, beyond the patch panels on the way: what does not match names it.
 ALTER TABLE drift_items ADD COLUMN peer_id INTEGER;
+
+-- Whether the range of a network was given by somebody who does not see everything. Such a network says of the addresses in
+-- it that others have nothing to its people: it can be written down over any that there are.
+ALTER TABLE prefixes ADD COLUMN by_some INTEGER NOT NULL DEFAULT 0 CHECK (by_some IN (0, 1));

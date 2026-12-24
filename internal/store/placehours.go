@@ -76,12 +76,8 @@ type hourOf struct {
 	hour int64
 }
 
-// Which devices a graph is of: those of a rack, of a room, of a team, or all. only is a condition for those of them that are
-// added up here, for what is not kept of the others by itself.
-type placeScope struct {
-	room, rack, team int64
-	only             string
-}
+// Which devices a graph is of: those of a rack, of a room, of a team, or all.
+type placeScope struct{ room, rack, team int64 }
 
 // where is the SQL for the devices, as d with its rack as r.
 func (p placeScope) where() (string, []any) {
@@ -92,8 +88,6 @@ func (p placeScope) where() (string, []any) {
 		return " AND r.room_id = ?", []any{p.room}
 	case p.team != 0:
 		return " AND " + ofTeam + " = ?", []any{p.team}
-	case p.only != "":
-		return " AND " + p.only, nil
 	}
 	return "", nil
 }
@@ -116,6 +110,9 @@ type stands struct {
 	rack, room, team int64
 	shared           bool
 }
+
+// partID is what a team has in a room, as a place of its own: what is kept of the two overlaps by it.
+func partID(team, room int64) int64 { return team<<32 | room }
 
 // pduShare is how much of what the devices of a rack say its PDUs have to measure to be believed to
 // feed all of them. A PDU measures a little more than the BMCs add up to, and a BMC is off by some
@@ -266,13 +263,13 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 		}
 		return sums[rack]
 	}
-	// The same of the devices of teams that stand in racks of several.
+	// The same of the devices of teams that stand in racks of several, by the team and the room (partID).
 	shares := map[int64][]sum{}
-	share := func(team int64) []sum {
-		if shares[team] == nil {
-			shares[team] = make([]sum, n)
+	share := func(part int64) []sum {
+		if shares[part] == nil {
+			shares[part] = make([]sum, n)
 		}
-		return shares[team]
+		return shares[part]
 	}
 	// The average power of a device in each hour, for the hours in which its readings are gone.
 	avgs := map[string]map[int64][]float32{"bmc": {}, "ssh": {}, "snmp": {}}
@@ -302,7 +299,7 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			h := &rack[hour-from]
 			var t *sum
 			if at[dev].shared {
-				t = &share(at[dev].team)[hour-from]
+				t = &share(partID(at[dev].team, at[dev].room))[hour-from]
 			}
 			metrics.EachSpan(data, func(id uint64, sp metrics.Span) {
 				switch names[id].Metric {
@@ -420,27 +417,31 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			into := []area{{"all", 0}}
 			if rack != 0 {
 				into = []area{{"rack", rack}, {"room", roomOf[rack]}, {"all", 0}}
-				if whose[rack] != 0 {
-					into = append(into, area{"team", whose[rack]})
+				if team := whose[rack]; team != 0 {
+					into = append(into, area{"team", team}, area{"part", partID(team, roomOf[rack])})
 				}
 			}
 			join(hour, h, watts, known, metered, mine, into...)
 		}
 	}
-	for _, team := range sortedKeys(shares) {
-		for i, h := range shares[team] {
+	for _, part := range sortedKeys(shares) {
+		into := []area{{"team", part >> 32}}
+		if part&math.MaxUint32 != 0 {
+			into = append(into, area{"part", part})
+		}
+		for i, h := range shares[part] {
 			if h.devices == 0 && h.inlet == nil {
 				continue
 			}
 			var mine [peakBins]float64
 			for _, source := range []string{"bmc", "ssh"} {
-				if b := theirBins[source][team]; b != nil {
+				if b := theirBins[source][part]; b != nil {
 					for j := range mine {
 						mine[j] += b[i*peakBins+j]
 					}
 				}
 			}
-			join(from+int64(i), h, h.said, h.devices > 0, false, mine, area{"team", team})
+			join(from+int64(i), h, h.said, h.devices > 0, false, mine, into...)
 		}
 	}
 	for k, v := range out {
@@ -468,7 +469,7 @@ func (s *Store) soleOwners(ctx context.Context, q querier, scope placeScope, fou
 	return found, err
 }
 
-// addUpBins adds the readings of power of one source up over the parts of each hour, by rack, and into theirs by team
+// addUpBins adds the readings of power of one source up over the parts of each hour, by rack, and into theirs by partID
 // those of the devices that are added up for it by themselves. A device
 // draws in a part what it said last, or first where it has said nothing yet, and in an hour of which
 // only the average is left that. seen are the hours with a reading.
@@ -488,9 +489,10 @@ func (s *Store) addUpBins(ctx context.Context, q querier, source, devices string
 		}
 		var team []float64
 		if at[dev].shared {
-			if team = theirs[at[dev].team]; team == nil {
+			part := partID(at[dev].team, at[dev].room)
+			if team = theirs[part]; team == nil {
 				team = make([]float64, n*peakBins)
-				theirs[at[dev].team] = team
+				theirs[part] = team
 			}
 		}
 		for h := range n {
@@ -632,72 +634,44 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 	return out, nil
 }
 
-// hoursOfBoth are the kept hours, all together, of somebody who has places and teams. What is kept of the two overlaps
-// where a team has something in their rooms: so it is their rooms, the racks elsewhere that are all of their teams, and
-// the devices of the teams in the racks of others or in none, which alone are added up here.
+// hoursOfBoth are the kept hours, all together, of somebody who has places and teams: of their rooms and of their teams,
+// without the part that the teams have in those rooms, which is in both. Each is kept as it was in its hour, so that what
+// has come or gone since changes nothing of the hours before.
 func (s *Store) hoursOfBoth(ctx context.Context, q querier, from, to int64) (map[hourOf]*placeHour, error) {
 	rooms, err := ids(ctx, q, "SELECT id FROM my_rooms")
 	if err != nil {
 		return nil, err
 	}
-	there, err := ids(ctx, q, "SELECT DISTINCT d.rack_id FROM devices d WHERE d.rack_id IS NOT NULL AND d.rack_id NOT IN (SELECT id FROM room_racks)")
+	teams, err := ids(Wholly(ctx), q, "SELECT id FROM teams")
 	if err != nil {
 		return nil, err
 	}
-	whole := map[int64]int64{}
-	for _, rack := range there {
-		// Seen without its room, one of its devices is of a team of theirs: they all are when they are of one team.
-		whole[rack] = 1
-	}
-	if whole, err = s.soleOwners(ctx, q, placeScope{}, whole); err != nil {
-		return nil, err
-	}
-	var racks, mixed []int64
-	for _, rack := range there {
-		if whole[rack] != 0 {
-			racks = append(racks, rack)
-		} else {
-			mixed = append(mixed, rack)
+	var parts []int64
+	for _, team := range teams {
+		for _, room := range rooms {
+			parts = append(parts, partID(team, room))
 		}
-	}
-	out, err := s.addUpPlaces(ctx, q, placeScope{only: "(d.rack_id IS NULL OR d.rack_id IN (" + inList(mixed) + "))"}, from, to, true, mostPeakHours)
-	if err != nil {
-		return nil, err
-	}
-	all := area{"all", 0}
-	for k, v := range out {
-		if k.area != all {
-			delete(out, k)
-		} else if v.peak == nil {
-			// Too many to look for it: no lower than what they draw on average.
-			v.peak = v.watts
-		}
-	}
-	add := func(a, b *float64) *float64 {
-		if a == nil || b == nil {
-			return cmp.Or(a, b)
-		}
-		v := *a + *b
-		return &v
 	}
 	// By the ids of what is theirs, as the hours of a place are found by them in the index.
-	rows, err := q.QueryContext(Everything(ctx), "SELECT hour, sum(watts), sum(peak), CAST(sum(devices) AS INTEGER), CAST(sum(metered) AS INTEGER), max(inlet) FROM place_hours"+
-		" WHERE (kind = 'room' AND place_id IN ("+inList(rooms)+") OR kind = 'rack' AND place_id IN ("+inList(racks)+")) AND hour >= ? AND hour <= ? GROUP BY hour", from, to)
+	rows, err := q.QueryContext(Everything(ctx), `SELECT hour, sum(CASE WHEN kind = 'part' THEN -watts ELSE watts END), sum(CASE WHEN kind = 'part' THEN -peak ELSE peak END),
+		CAST(sum(CASE WHEN kind = 'part' THEN -devices ELSE devices END) AS INTEGER), CAST(sum(CASE WHEN kind = 'part' THEN -metered ELSE metered END) AS INTEGER), max(inlet) FROM place_hours
+		WHERE (kind = 'room' AND place_id IN (`+inList(rooms)+") OR kind = 'team' AND place_id IN ("+inList(teams)+") OR kind = 'part' AND place_id IN ("+inList(parts)+")) AND hour >= ? AND hour <= ? GROUP BY hour", from, to)
 	if err != nil {
 		return nil, err
 	}
+	out := map[hourOf]*placeHour{}
 	for rows.Next() {
-		k := hourOf{area: all}
-		var v placeHour
+		k := hourOf{area: area{"all", 0}}
+		v := &placeHour{}
 		if err := rows.Scan(&k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if more := out[k]; more != nil {
-			v.watts, v.peak, v.inlet = add(v.watts, more.watts), add(v.peak, more.peak), higher(v.inlet, more.inlet)
-			v.devices, v.metered = v.devices+more.devices, v.metered+more.metered
+		// The highest of each is of another moment: never under the average.
+		if v.watts != nil && v.peak != nil && *v.peak < *v.watts {
+			v.peak = v.watts
 		}
-		out[k] = &v
+		out[k] = v
 	}
 	return out, closeRows(rows)
 }
@@ -848,6 +822,7 @@ func (s *Store) prunePlaces(ctx context.Context, before int64) error {
 			{"DELETE FROM place_hours WHERE kind = 'rack' AND place_id NOT IN (SELECT id FROM racks)", nil},
 			{"DELETE FROM place_hours WHERE kind = 'team' AND place_id IN (SELECT id FROM teams) AND hour < ?", []any{before}},
 			{"DELETE FROM place_hours WHERE kind = 'team' AND place_id NOT IN (SELECT id FROM teams)", nil},
+			{"DELETE FROM place_hours WHERE kind = 'part' AND hour < ?", []any{before}},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
 				return err

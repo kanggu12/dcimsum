@@ -693,7 +693,7 @@ func (s *Store) DeleteTeam(ctx context.Context, tx *sql.Tx, id, version int64) e
 			return err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE kind = 'team' AND place_id = ?", id); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM place_hours WHERE kind = 'team' AND place_id = ? OR kind = 'part' AND place_id >= ? AND place_id < ?", id, partID(id, 0), partID(id+1, 0)); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "teams", id, version, func() (any, error) { return s.GetTeam(ctx, seen{tx}, id) })
