@@ -113,12 +113,12 @@ func (s *Store) UpdateView(ctx context.Context, tx *sql.Tx, userID, id, version 
 	if in.Query, err = viewQuery(in.Query); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "saved_views", id, version, in, func() (any, error) { return s.GetView(ctx, tx, userID, id) })
+	return updateRow(ctx, tx, "saved_views", id, version, in, func() (any, error) { return s.GetView(ctx, seen{tx}, userID, id) })
 }
 
 // DeleteView deletes a view.
 func (s *Store) DeleteView(ctx context.Context, tx *sql.Tx, userID, id, version int64) error {
-	return deleteRow(ctx, tx, "saved_views", id, version, func() (any, error) { return s.GetView(ctx, tx, userID, id) })
+	return deleteRow(ctx, tx, "saved_views", id, version, func() (any, error) { return s.GetView(ctx, seen{tx}, userID, id) })
 }
 
 // KeepSharedViews gives the views that these users share with everybody to another person, before the

@@ -85,13 +85,13 @@ func (s *Store) UpdatePowerSource(ctx context.Context, tx *sql.Tx, id, version i
 	if err := tidySource(ctx, tx, in); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "power_sources", id, version, in, func() (any, error) { return s.GetPowerSource(ctx, tx, id) })
+	return updateRow(ctx, tx, "power_sources", id, version, in, func() (any, error) { return s.GetPowerSource(ctx, seen{tx}, id) })
 }
 
 // DeletePowerSource deletes a source. The panels it fed stay, fed by nothing that is recorded: a
 // panel is still where it is, and what it feeds has not changed.
 func (s *Store) DeletePowerSource(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "power_sources", id, version, func() (any, error) { return s.GetPowerSource(ctx, tx, id) })
+	return deleteRow(ctx, tx, "power_sources", id, version, func() (any, error) { return s.GetPowerSource(ctx, seen{tx}, id) })
 }
 
 // Panels
@@ -168,13 +168,13 @@ func (s *Store) UpdatePowerPanel(ctx context.Context, tx *sql.Tx, id, version in
 	if err := checkPowerPanel(ctx, tx, in); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "power_panels", id, version, in, func() (any, error) { return s.GetPowerPanel(ctx, tx, id) })
+	return updateRow(ctx, tx, "power_panels", id, version, in, func() (any, error) { return s.GetPowerPanel(ctx, seen{tx}, id) })
 }
 
 // DeletePowerPanel deletes a panel with its circuits. The PDUs that were plugged into them stay,
 // on no circuit.
 func (s *Store) DeletePowerPanel(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "power_panels", id, version, func() (any, error) { return s.GetPowerPanel(ctx, tx, id) })
+	return deleteRow(ctx, tx, "power_panels", id, version, func() (any, error) { return s.GetPowerPanel(ctx, seen{tx}, id) })
 }
 
 // Circuits
@@ -345,12 +345,12 @@ func (s *Store) UpdatePowerCircuit(ctx context.Context, tx *sql.Tx, id, version 
 		return err
 	}
 	in.Breaker = strings.TrimSpace(in.Breaker)
-	return updateRow(ctx, tx, "power_circuits", id, version, in, func() (any, error) { return s.GetPowerCircuit(ctx, tx, id) })
+	return updateRow(ctx, tx, "power_circuits", id, version, in, func() (any, error) { return s.GetPowerCircuit(ctx, seen{tx}, id) })
 }
 
 // DeletePowerCircuit deletes a circuit. The PDUs that were plugged into it stay, on no circuit.
 func (s *Store) DeletePowerCircuit(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "power_circuits", id, version, func() (any, error) { return s.GetPowerCircuit(ctx, tx, id) })
+	return deleteRow(ctx, tx, "power_circuits", id, version, func() (any, error) { return s.GetPowerCircuit(ctx, seen{tx}, id) })
 }
 
 // PDUs on circuits
@@ -372,6 +372,9 @@ func (s *Store) PDUCircuit(ctx context.Context, q querier, deviceID int64) (*int
 // circuitID is nil. Only a PDU, or a UPS with outlets, is plugged in: the cords of the other
 // devices are the cables to the outlets.
 func (s *Store) SetPDUCircuit(ctx context.Context, tx *sql.Tx, deviceID int64, circuitID *int64) error {
+	if err := mayChange(ctx, tx, "devices", deviceID); err != nil {
+		return err
+	}
 	var kind string
 	err := tx.QueryRowContext(ctx, "SELECT kind FROM devices WHERE id = ?", deviceID).Scan(&kind)
 	if err == sql.ErrNoRows {
@@ -388,6 +391,9 @@ func (s *Store) SetPDUCircuit(ctx context.Context, tx *sql.Tx, deviceID int64, c
 		return &FieldError{Code: "invalid", Field: "circuit_id", Detail: "only a PDU or a UPS is plugged into a circuit; a " + kind + " is plugged into the outlets of one"}
 	}
 	if err := mustExist(ctx, tx, "power_circuits", circuitID, "circuit_id"); err != nil {
+		return err
+	}
+	if err := mayChange(ctx, tx, "power_circuits", *circuitID); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO pdu_circuits (device_id, circuit_id) VALUES (?, ?)

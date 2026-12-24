@@ -62,7 +62,7 @@ func (s *Server) registerClusters(api huma.API) {
 			if err := s.sealCluster(ctx, tx, id, &in.Body, nil); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetCluster(ctx, tx, id); err != nil {
+			if out, err = s.store.GetCluster(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "cluster", ID: id, Summary: out.Name, After: out}, nil
@@ -86,7 +86,7 @@ func (s *Server) registerClusters(api huma.API) {
 			if err := s.checkCluster(&in.Body.ClusterFields); err != nil {
 				return nil, err
 			}
-			before, err := s.store.GetCluster(ctx, tx, in.ID)
+			before, err := s.store.GetCluster(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -96,7 +96,7 @@ func (s *Server) registerClusters(api huma.API) {
 			if err := s.sealCluster(ctx, tx, in.ID, &in.Body, before); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetCluster(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetCluster(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			summary := out.Name
@@ -121,7 +121,7 @@ func (s *Server) registerClusters(api huma.API) {
 		}
 		var devices []int64
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetCluster(ctx, tx, in.ID)
+			before, err := s.store.GetCluster(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -206,14 +206,14 @@ func (s *Server) registerClusters(api huma.API) {
 		var out *model.ClusterNode
 		var devices []int64
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetClusterNode(ctx, tx, in.ID)
+			before, err := s.store.GetClusterNode(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
 			if devices, err = s.store.PickNode(ctx, tx, in.ID, store.Pick{Device: in.Body.DeviceID, None: in.Body.None}); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetClusterNode(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetClusterNode(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			// Which device it was and is, without the state that goes with it.

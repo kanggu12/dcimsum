@@ -9,6 +9,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/sso"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -19,19 +20,44 @@ type NewUserBody struct {
 	Password    string `json:"password" minLength:"1" maxLength:"1024" writeOnly:"true"`
 	Role        string `json:"role" enum:"viewer,operator,admin"`
 	Locale      string `json:"locale,omitempty" enum:",en,ko"`
+	UserWhere
 }
+
+// UserWhere is where a user's role holds.
+type UserWhere struct {
+	Everywhere *bool              `json:"everywhere,omitempty" doc:"Whether the role holds in every place, as it does when this is left out. Without it, it holds for the racks and devices of their teams, and what they see beside those are the places. An admin is one everywhere."`
+	Places     []model.PlaceInput `json:"places,omitempty" nullable:"false" maxItems:"200" doc:"Sites and rooms that are given to the user, with what they may do there. With everywhere they add to the role: a viewer who is an operator in one site."`
+}
+
+// narrow is whether the role does not hold everywhere.
+func (w *UserWhere) narrow() bool { return w.Everywhere != nil && !*w.Everywhere }
 
 // UserBody is a user's fields that an admin changes.
 type UserBody struct {
 	DisplayName string `json:"display_name" maxLength:"100"`
 	Role        string `json:"role" enum:"viewer,operator,admin"`
 	Disabled    bool   `json:"disabled"`
+	UserWhere
+}
+
+// user is a user with the places they are given and the teams they are of.
+func (s *Server) user(ctx context.Context, q store.Querier, id int64) (*model.User, error) {
+	u, err := s.store.GetUser(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.User{*u}
+	err = s.store.FillUsers(ctx, q, sso.SameGroup, one)
+	return &one[0], err
 }
 
 func (s *Server) registerUsers(api huma.API) {
 	huma.Register(api, op("listUsers", http.MethodGet, "/users", admin, "List users", "Users"),
 		func(ctx context.Context, _ *struct{}) (*List[model.User], error) {
 			us, err := s.store.ListUsers(ctx, s.store.Read())
+			if err == nil {
+				err = s.store.FillUsers(ctx, s.store.Read(), sso.SameGroup, us)
+			}
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
@@ -40,7 +66,7 @@ func (s *Server) registerUsers(api huma.API) {
 
 	users := &resource[UserBody, model.User]{
 		entity: "user", noun: "User", path: "/users", tag: "Users",
-		get:     s.store.GetUser,
+		get:     s.user,
 		name:    func(u *model.User) string { return u.Username },
 		version: func(u *model.User) int64 { return u.Version },
 		read:    admin,
@@ -54,6 +80,9 @@ func (s *Server) registerUsers(api huma.API) {
 		if err := fromSession(ctx); err != nil {
 			return nil, err
 		}
+		if err := checkWhere(in.Body.Role, !in.Body.narrow(), in.Body.Places); err != nil {
+			return nil, err
+		}
 		if err := auth.CheckPassword(in.Body.Password); err != nil {
 			return nil, fieldProblem("password", "weak", err.Error())
 		}
@@ -64,11 +93,14 @@ func (s *Server) registerUsers(api huma.API) {
 		var out *model.User
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			id, err := s.store.CreateUser(ctx, tx, &store.NewUser{Username: in.Body.Username, DisplayName: in.Body.DisplayName,
-				PasswordHash: hash, Role: in.Body.Role, Locale: in.Body.Locale})
+				PasswordHash: hash, Role: in.Body.Role, Locale: in.Body.Locale, Narrow: in.Body.narrow()})
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetUser(ctx, tx, id); err != nil {
+			if err := s.store.SetUserPlaces(ctx, tx, id, in.Body.Places); err != nil {
+				return nil, err
+			}
+			if out, err = s.user(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "user", ID: id, Summary: out.Username, After: out}, nil
@@ -92,12 +124,24 @@ func (s *Server) registerUsers(api huma.API) {
 			}
 			var out *model.User
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetUser(ctx, tx, in.ID)
+				before, err := s.user(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
+				// Left out, it stays as it is: a program that was written before there were places sends neither.
+				narrow := !before.Everywhere
+				if in.Body.Everywhere != nil {
+					narrow = in.Body.narrow()
+				}
+				if in.Body.Role == admin {
+					// Who is made an admin has no use for places.
+					if err := checkWhere(admin, in.Body.Everywhere == nil || *in.Body.Everywhere, in.Body.Places); err != nil {
+						return nil, err
+					}
+					narrow, in.Body.Places = false, []model.PlaceInput{}
+				}
 				// The name and the role of a provider's user are what it says at the next sign-in.
-				if before.ProviderID != nil && (in.Body.Role != before.Role || in.Body.DisplayName != before.DisplayName) {
+				if before.ProviderID != nil && (in.Body.Role != before.Role || in.Body.DisplayName != before.DisplayName || narrow == before.Everywhere) {
 					return nil, knownElsewhere()
 				}
 				// The last admin who can sign in cannot stop being one: nobody could then manage
@@ -108,9 +152,14 @@ func (s *Server) registerUsers(api huma.API) {
 						return nil, err
 					}
 				}
-				c := &store.UserChange{DisplayName: in.Body.DisplayName, Role: in.Body.Role, Disabled: in.Body.Disabled}
+				c := &store.UserChange{DisplayName: in.Body.DisplayName, Role: in.Body.Role, Disabled: in.Body.Disabled, Narrow: narrow}
 				if err := s.store.UpdateUser(ctx, tx, in.ID, version, c); err != nil {
 					return nil, err
+				}
+				if in.Body.Places != nil {
+					if err := s.store.SetUserPlaces(ctx, tx, in.ID, in.Body.Places); err != nil {
+						return nil, err
+					}
 				}
 				// A disabled user is signed out everywhere at once. Their tokens are refused
 				// while they are disabled and work again when they are back.
@@ -119,7 +168,7 @@ func (s *Server) registerUsers(api huma.API) {
 						return nil, err
 					}
 				}
-				if out, err = s.store.GetUser(ctx, tx, in.ID); err != nil {
+				if out, err = s.user(ctx, store.Seen(tx), in.ID); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "update", Entity: "user", ID: in.ID, Summary: out.Username, Before: before, After: out}, nil
@@ -151,7 +200,7 @@ func (s *Server) registerUsers(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			u, err := s.store.GetUser(ctx, tx, in.ID)
+			u, err := s.store.GetUser(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -180,7 +229,7 @@ func (s *Server) registerUsers(api huma.API) {
 			return nil, problem(http.StatusConflict, "self", "You cannot delete yourself; ask another admin.")
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetUser(ctx, tx, in.ID)
+			before, err := s.store.GetUser(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

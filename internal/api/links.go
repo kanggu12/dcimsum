@@ -132,7 +132,7 @@ func (s *Server) registerLinks(api huma.API) {
 					}
 					return nil, err
 				}
-				c, err := s.store.GetCable(ctx, tx, id)
+				c, err := s.store.GetCable(ctx, store.Seen(tx), id)
 				if err != nil {
 					return nil, err
 				}

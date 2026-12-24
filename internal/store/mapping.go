@@ -151,6 +151,16 @@ func hidden(r rune) bool {
 // insertRow adds a row made of the stored fields of in (an Input type, without id, version or
 // times) and gives it version 1 and both times now. It returns the new id.
 func insertRow(ctx context.Context, tx *sql.Tx, table string, in any) (int64, error) {
+	id, err := insertPart(ctx, tx, table, in)
+	if err != nil {
+		return 0, err
+	}
+	return id, stays(ctx, tx, table, id)
+}
+
+// insertPart is insertRow for a thing that is of a place only by the rows of another table, which are not there yet: the
+// caller asks whether it is the person's to make once they are (stays).
+func insertPart(ctx context.Context, tx *sql.Tx, table string, in any) (int64, error) {
 	cols, args := values(in)
 	if err := tidyName(cols, args); err != nil {
 		return 0, err
@@ -181,17 +191,26 @@ func updateRow(ctx context.Context, tx *sql.Tx, table string, id, version int64,
 	for i, c := range cols {
 		set[i] = c.name + " = ?"
 	}
+	if err := mayChange(ctx, tx, table, id); err != nil {
+		return err
+	}
 	args = append(args, model.Now(), id, version)
 	q := "UPDATE " + table + " SET " + strings.Join(set, ", ") + ", version = version + 1, updated_at = ? WHERE id = ? AND version = ?"
 	res, err := tx.ExecContext(ctx, q, args...)
 	if err != nil {
 		return mapError(err)
 	}
-	return checkOne(res, current)
+	if err := checkOne(res, current); err != nil {
+		return err
+	}
+	return stays(ctx, tx, table, id)
 }
 
 // deleteRow deletes the row id if it is still at version.
 func deleteRow(ctx context.Context, tx *sql.Tx, table string, id, version int64, current func() (any, error)) error {
+	if err := mayChange(ctx, tx, table, id); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE id = ? AND version = ?", id, version)
 	if err != nil {
 		return mapError(err)
@@ -226,12 +245,13 @@ func exists(ctx context.Context, q querier, table string, id int64) (bool, error
 	return err == nil, err
 }
 
-// mustExist is exists as an error that names the field which points at the missing row.
+// mustExist is exists as an error that names the field which points at the missing row. A row that the person does not
+// see is not there for them.
 func mustExist(ctx context.Context, q querier, table string, id *int64, field string) error {
 	if id == nil {
 		return nil
 	}
-	ok, err := exists(ctx, q, table, *id)
+	ok, err := exists(ctx, seen{q}, table, *id)
 	if err != nil {
 		return err
 	}

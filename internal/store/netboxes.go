@@ -71,7 +71,7 @@ func (s *Store) UpdateNetBox(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "netboxes", id, version, in, func() (any, error) { return s.GetNetBox(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "netboxes", id, version, in, func() (any, error) { return s.GetNetBox(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	if cur.URL != in.URL && cur.RunAt != nil {
@@ -86,7 +86,7 @@ func (s *Store) UpdateNetBox(ctx context.Context, tx *sql.Tx, id, version int64,
 
 // DeleteNetBox stops following a NetBox. What came from it stays.
 func (s *Store) DeleteNetBox(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "netboxes", id, version, func() (any, error) { return s.GetNetBox(ctx, tx, id) })
+	return deleteRow(ctx, tx, "netboxes", id, version, func() (any, error) { return s.GetNetBox(ctx, seen{tx}, id) })
 }
 
 // NetBoxSecret is a NetBox's sealed token; empty when it has none.

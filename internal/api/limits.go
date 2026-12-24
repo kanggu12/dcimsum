@@ -78,7 +78,7 @@ func registerLimits(s *Server, api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		changed, err := s.store.RecheckPlace(ctx, scope, in.ID)
+		changed, err := s.store.RecheckPlace(store.Program(ctx), scope, in.ID)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
@@ -108,13 +108,13 @@ func nameOf(ctx context.Context, st *store.Store, tx *sql.Tx, scope string, id i
 
 // checkLimits holds limits against what their settings take, and a warning against its critical one as both would be.
 func (s *Server) checkLimits(ctx context.Context, tx *sql.Tx, scope string, id int64, limits map[string]float64) error {
-	stored, err := s.store.GetSettings(ctx, tx)
+	stored, err := s.store.GetSettings(ctx, store.Seen(tx))
 	if err != nil {
 		return err
 	}
 	if scope == "device" {
 		// Over its room's.
-		list, err := s.store.ListPlaceLimits(ctx, tx, id)
+		list, err := s.store.ListPlaceLimits(ctx, store.Seen(tx), id)
 		if err != nil {
 			return err
 		}

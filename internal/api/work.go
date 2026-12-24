@@ -105,7 +105,7 @@ func (s *Server) registerWork(api huma.API) {
 			}
 			var out *model.WorkOrder
 			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetWorkOrder(ctx, tx, in.ID)
+				before, err := s.store.GetWorkOrder(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -219,7 +219,7 @@ func (s *Server) registerWork(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
+			if out, err = s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, id); err != nil {
 				return nil, err
 			}
 			if in.Cables && len(out.Plugged) > 0 {
@@ -227,7 +227,7 @@ func (s *Server) registerWork(api huma.API) {
 					return nil, err
 				}
 				// Its number is another one now, with the disconnects before it.
-				if out, err = s.store.GetWorkStep(ctx, tx, in.ID, id); err != nil {
+				if out, err = s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, id); err != nil {
 					return nil, err
 				}
 			}
@@ -267,7 +267,7 @@ func (s *Server) registerWork(api huma.API) {
 				return nil, err
 			}
 			for _, id := range ids {
-				st, err := s.store.GetWorkStep(ctx, tx, in.ID, id)
+				st, err := s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, id)
 				if err != nil {
 					return nil, err
 				}
@@ -286,7 +286,7 @@ func (s *Server) registerWork(api huma.API) {
 	huma.Register(api, cables, func(ctx context.Context, in *WorkStepPath) (*One[model.WorkOrder], error) {
 		var out *model.WorkOrder
 		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
-			was, err := s.store.WorkSteps(ctx, tx, in.ID)
+			was, err := s.store.WorkSteps(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -329,14 +329,14 @@ func (s *Server) registerWork(api huma.API) {
 			stepSwitches(in.RawBody, &in.Body)
 			var out *model.WorkStep
 			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
+				before, err := s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step)
 				if err != nil {
 					return nil, err
 				}
 				if err := s.store.UpdateWorkStep(ctx, tx, in.ID, in.Step, version, &in.Body); err != nil {
 					return nil, err
 				}
-				if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+				if out, err = s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step); err != nil {
 					return nil, err
 				}
 				return s.stepEdit(ctx, tx, "update", out, before, out)
@@ -359,7 +359,7 @@ func (s *Server) registerWork(api huma.API) {
 			return nil, err
 		}
 		_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
+			before, err := s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step)
 			if err != nil {
 				return nil, err
 			}
@@ -390,7 +390,7 @@ func (s *Server) registerWork(api huma.API) {
 			}
 			var out *model.WorkOrder
 			_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.WorkSteps(ctx, tx, in.ID)
+				before, err := s.store.WorkSteps(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -431,7 +431,7 @@ func (s *Server) registerWork(api huma.API) {
 		var made []*edit
 		err = s.store.Write(ctx, func(tx *sql.Tx) error {
 			made = nil
-			st, err := s.store.GetWorkStep(ctx, tx, in.ID, in.Step)
+			st, err := s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step)
 			if err != nil {
 				return err
 			}
@@ -457,7 +457,7 @@ func (s *Server) registerWork(api huma.API) {
 			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID, false); err != nil {
 				return err
 			}
-			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+			if out, err = s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step); err != nil {
 				return err
 			}
 			done, err := s.stepEdit(ctx, tx, "done", out, nil, nil)
@@ -505,7 +505,7 @@ func (s *Server) registerWork(api huma.API) {
 			}
 			switch {
 			case back.Device != nil:
-				a, err := s.store.GetDevice(ctx, tx, back.Device.ID)
+				a, err := s.store.GetDevice(ctx, store.Seen(tx), back.Device.ID)
 				if err != nil {
 					return err
 				}
@@ -517,7 +517,7 @@ func (s *Server) registerWork(api huma.API) {
 			if _, err := s.store.FollowWorkOrder(ctx, tx, in.ID, true); err != nil {
 				return err
 			}
-			if out, err = s.store.GetWorkStep(ctx, tx, in.ID, in.Step); err != nil {
+			if out, err = s.store.GetWorkStep(ctx, store.Seen(tx), in.ID, in.Step); err != nil {
 				return err
 			}
 			e, err := s.stepEdit(ctx, tx, "undo", out, nil, nil)
@@ -563,7 +563,7 @@ func (s *Server) workOrder(ctx context.Context, q store.Reader, id int64) (*mode
 
 // stepEdit is the audit entry of a change to a step, under its work order's title.
 func (s *Server) stepEdit(ctx context.Context, tx *sql.Tx, action string, st, before, after *model.WorkStep) (*edit, error) {
-	w, err := s.store.GetWorkOrder(ctx, tx, st.WorkOrderID)
+	w, err := s.store.GetWorkOrder(ctx, store.Seen(tx), st.WorkOrderID)
 	if err != nil {
 		return nil, err
 	}
@@ -579,7 +579,7 @@ func (s *Server) stepEdit(ctx context.Context, tx *sql.Tx, action string, st, be
 
 // stepsAdded is the audit entry of several steps planned at once: one, that says each of them.
 func (s *Server) stepsAdded(ctx context.Context, tx *sql.Tx, order int64, added []model.WorkStep) (*edit, error) {
-	w, err := s.store.GetWorkOrder(ctx, tx, order)
+	w, err := s.store.GetWorkOrder(ctx, store.Seen(tx), order)
 	if err != nil {
 		return nil, err
 	}
@@ -649,7 +649,7 @@ func changeWords(list []model.StepChange) string {
 // the work order as whose change waits.
 func (s *Server) asPlanned(ctx context.Context, tx *sql.Tx, st *model.WorkStep) (context.Context, error) {
 	// The work order's title is how people know it; the step has no name of its own.
-	w, err := s.store.GetWorkOrder(ctx, tx, st.WorkOrderID)
+	w, err := s.store.GetWorkOrder(ctx, store.Seen(tx), st.WorkOrderID)
 	if err != nil {
 		return nil, err
 	}
@@ -690,7 +690,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if st.DeviceID == nil || st.RackID == nil {
 			return nil, nil
 		}
-		d, err := s.store.GetDevice(ctx, tx, *st.DeviceID)
+		d, err := s.store.GetDevice(ctx, store.Seen(tx), *st.DeviceID)
 		if err != nil {
 			return nil, err
 		}
@@ -698,7 +698,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if err := s.store.MoveDevices(ctx, tx, []store.Move{m}, anyway); err != nil {
 			return nil, inStep("", err)
 		}
-		a, err := s.store.GetDevice(ctx, tx, d.ID)
+		a, err := s.store.GetDevice(ctx, store.Seen(tx), d.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -721,7 +721,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if err := s.store.SetStepMade(ctx, tx, st.ID, &id, nil); err != nil {
 			return nil, err
 		}
-		out, err := s.store.GetDevice(ctx, tx, id)
+		out, err := s.store.GetDevice(ctx, store.Seen(tx), id)
 		if err != nil {
 			return nil, err
 		}
@@ -730,7 +730,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if st.DeviceID == nil {
 			return nil, nil
 		}
-		d, err := s.store.GetDevice(ctx, tx, *st.DeviceID)
+		d, err := s.store.GetDevice(ctx, store.Seen(tx), *st.DeviceID)
 		if err != nil {
 			return nil, err
 		}
@@ -747,7 +747,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 			return nil, err
 		}
 		for _, r := range refs {
-			c, err := s.store.GetCable(ctx, tx, r.ID)
+			c, err := s.store.GetCable(ctx, store.Seen(tx), r.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -768,7 +768,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 			out = append(out, &edit{Action: "circuit", Entity: "device", ID: d.ID, Summary: d.Name,
 				Before: map[string]*int64{"circuit_id": circuit}, After: map[string]*int64{"circuit_id": nil}})
 		}
-		stored, err := s.store.GetStoredDevice(ctx, tx, d.ID)
+		stored, err := s.store.GetStoredDevice(ctx, store.Seen(tx), d.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -777,7 +777,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if err := s.store.UpdateDevice(ctx, tx, d.ID, stored.Version, &in, true); err != nil {
 			return nil, err
 		}
-		a, err := s.store.GetDevice(ctx, tx, d.ID)
+		a, err := s.store.GetDevice(ctx, store.Seen(tx), d.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -802,7 +802,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if err := s.store.SetStepMade(ctx, tx, st.ID, nil, &id); err != nil {
 			return nil, err
 		}
-		c, err := s.store.GetCable(ctx, tx, id)
+		c, err := s.store.GetCable(ctx, store.Seen(tx), id)
 		if err != nil {
 			return nil, err
 		}
@@ -811,7 +811,7 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 		if st.CableID == nil {
 			return nil, nil
 		}
-		c, err := s.store.GetCable(ctx, tx, *st.CableID)
+		c, err := s.store.GetCable(ctx, store.Seen(tx), *st.CableID)
 		if err != nil {
 			return nil, err
 		}

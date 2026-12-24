@@ -27,7 +27,7 @@ func TestEveryFieldOfADevice(t *testing.T) {
 		"ssh_port": reached, "bmc_tls": reached, "snmp_address": reached,
 	}
 	// What the comparison calls a field by its name there instead of its number.
-	as := map[string]string{"role_id": "role", "access_path_id": "access_path", "bmc_access_path_id": "bmc_access_path"}
+	as := map[string]string{"role_id": "role", "team_id": "team", "access_path_id": "access_path", "bmc_access_path_id": "bmc_access_path"}
 
 	s := open(t)
 	ctx := context.Background()

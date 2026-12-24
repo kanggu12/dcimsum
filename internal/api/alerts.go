@@ -85,7 +85,7 @@ func (s *Server) registerAlerts(api huma.API) {
 			if err := s.keepOpenedAt(ctx, tx); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetAlertChannel(ctx, tx, id); err != nil {
+			if out, err = s.store.GetAlertChannel(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "alert_channel", ID: id, Summary: out.Name, After: out}, nil
@@ -105,7 +105,7 @@ func (s *Server) registerAlerts(api huma.API) {
 		}
 		var out *model.AlertChannel
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetAlertChannel(ctx, tx, in.ID)
+			before, err := s.store.GetAlertChannel(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -118,7 +118,7 @@ func (s *Server) registerAlerts(api huma.API) {
 			if err := s.keepOpenedAt(ctx, tx); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetAlertChannel(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetAlertChannel(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			summary := out.Name
@@ -202,7 +202,7 @@ func (s *Server) registerAlerts(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetAlertSend(ctx, tx, id); err != nil {
+			if out, err = s.store.GetAlertSend(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "resend", Entity: "alert_channel", ID: out.ChannelID, Summary: out.ChannelName + ": " + out.Title}, nil
@@ -241,7 +241,7 @@ func (s *Server) registerAlerts(api huma.API) {
 	eq.Description += " What is still wrong is told then. One that has not started is deleted."
 	huma.Register(api, eq, func(ctx context.Context, in *IDInput) (*Empty, error) {
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetQuietTime(ctx, tx, in.ID)
+			before, err := s.store.GetQuietTime(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

@@ -57,7 +57,7 @@ func (s *Store) CreateSecretStore(ctx context.Context, tx *sql.Tx, in *model.Sec
 // before, and goes.
 func (s *Store) UpdateSecretStore(ctx context.Context, tx *sql.Tx, id, version int64, in *model.SecretStoreFields) error {
 	tidySecretStore(in)
-	if err := updateRow(ctx, tx, "secret_stores", id, version, in, func() (any, error) { return s.GetSecretStore(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "secret_stores", id, version, in, func() (any, error) { return s.GetSecretStore(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE secret_stores SET asked_at = NULL, answered_at = NULL, error = '', detail = '' WHERE id = ?", id)
@@ -73,7 +73,7 @@ func (s *Store) DeleteSecretStore(ctx context.Context, tx *sql.Tx, id, version i
 	if len(blockers) > 0 {
 		return &InUseError{Detail: "credentials still have their secret in this store", Blockers: blockers}
 	}
-	return deleteRow(ctx, tx, "secret_stores", id, version, func() (any, error) { return s.GetSecretStore(ctx, tx, id) })
+	return deleteRow(ctx, tx, "secret_stores", id, version, func() (any, error) { return s.GetSecretStore(ctx, seen{tx}, id) })
 }
 
 // CredentialsIn are the credentials whose secret is in a store, as what keeps it from being deleted.

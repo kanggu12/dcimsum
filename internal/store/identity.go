@@ -22,7 +22,7 @@ func (s *Store) ListIdentityProviders(ctx context.Context, q querier) ([]model.I
 			return nil, err
 		}
 	}
-	return out, nil
+	return out, fillPlaceGroups(ctx, q, out)
 }
 
 // GetIdentityProvider is one provider, without its secret.
@@ -31,7 +31,12 @@ func (s *Store) GetIdentityProvider(ctx context.Context, q querier, id int64) (*
 	if err != nil {
 		return nil, err
 	}
-	return v, countProviderUsers(ctx, q, v)
+	if err := countProviderUsers(ctx, q, v); err != nil {
+		return nil, err
+	}
+	one := []model.IdentityProvider{*v}
+	err = fillPlaceGroups(ctx, q, one)
+	return &one[0], err
 }
 
 func countProviderUsers(ctx context.Context, q querier, v *model.IdentityProvider) error {
@@ -69,7 +74,11 @@ func tidyProvider(in *model.IdentityProviderFields) {
 // id bound in and stores with SetIdentitySecret in the same write.
 func (s *Store) CreateIdentityProvider(ctx context.Context, tx *sql.Tx, in *model.IdentityProviderFields) (int64, error) {
 	tidyProvider(in)
-	return insertRow(ctx, tx, "identity_providers", in)
+	id, err := insertRow(ctx, tx, "identity_providers", in)
+	if err != nil {
+		return 0, err
+	}
+	return id, setPlaceGroups(ctx, tx, id, in.PlaceGroups)
 }
 
 // UpdateIdentityProvider replaces a provider's fields, not its secret, if it is still at version.
@@ -85,7 +94,10 @@ func (s *Store) UpdateIdentityProvider(ctx context.Context, tx *sql.Tx, id, vers
 	if cur.Kind != in.Kind {
 		return &FieldError{Code: "invalid", Field: "kind", Detail: "a provider keeps its kind; add another one"}
 	}
-	if err := updateRow(ctx, tx, "identity_providers", id, version, in, func() (any, error) { return s.GetIdentityProvider(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "identity_providers", id, version, in, func() (any, error) { return s.GetIdentityProvider(ctx, seen{tx}, id) }); err != nil {
+		return err
+	}
+	if err := setPlaceGroups(ctx, tx, id, in.PlaceGroups); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE provider_id = ?)", id)
@@ -95,7 +107,7 @@ func (s *Store) UpdateIdentityProvider(ctx context.Context, tx *sql.Tx, id, vers
 // DeleteIdentityProvider deletes a provider with its users, who could not sign in any more, and
 // with their sessions and tokens.
 func (s *Store) DeleteIdentityProvider(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "identity_providers", id, version, func() (any, error) { return s.GetIdentityProvider(ctx, tx, id) })
+	return deleteRow(ctx, tx, "identity_providers", id, version, func() (any, error) { return s.GetIdentityProvider(ctx, seen{tx}, id) })
 }
 
 // IdentitySecret is a provider's sealed secret; empty when it has none.
@@ -132,11 +144,15 @@ type KnownUser struct {
 	Username    string `db:"username"`
 	DisplayName string `db:"display_name"`
 	Role        string `db:"role"`
+	Narrow      bool   `db:"-"`
 }
 
 // NoteKnownUser stores what the provider says of a user now.
 func (s *Store) NoteKnownUser(ctx context.Context, tx *sql.Tx, u *model.User, k *KnownUser) error {
-	return updateRow(ctx, tx, "users", u.ID, u.Version, k, func() (any, error) { return s.GetUser(ctx, tx, u.ID) })
+	return updateRow(ctx, tx, "users", u.ID, u.Version, &struct {
+		KnownUser
+		Everywhere bool `db:"everywhere"`
+	}{*k, everywhere(k.Role, k.Narrow)}, func() (any, error) { return s.GetUser(ctx, seen{tx}, u.ID) })
 }
 
 // ShutOut ends a user's sessions, tokens and calendar address, for one whom the provider gives no role

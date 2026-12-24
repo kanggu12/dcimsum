@@ -114,7 +114,7 @@ func (s *Server) registerSecretStores(api huma.API) {
 			if err := s.checkSecretStore(&in.Body.SecretStoreFields); err != nil {
 				return nil, err
 			}
-			before, err := s.store.GetSecretStore(ctx, tx, in.ID)
+			before, err := s.store.GetSecretStore(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

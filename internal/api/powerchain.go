@@ -111,7 +111,7 @@ func (s *Server) registerPowerChain(api huma.API) {
 	plug.DefaultStatus = http.StatusNoContent
 	huma.Register(api, plug, func(ctx context.Context, in *PlugInput) (*Empty, error) {
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			d, err := s.store.GetStoredDevice(ctx, tx, in.ID)
+			d, err := s.store.GetStoredDevice(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -170,7 +170,7 @@ func (s *Server) registerAddCircuits(api huma.API) {
 			}
 			out = out[:0]
 			for _, id := range ids {
-				c, err := s.store.GetPowerCircuit(ctx, tx, id)
+				c, err := s.store.GetPowerCircuit(ctx, store.Seen(tx), id)
 				if err != nil {
 					return err
 				}

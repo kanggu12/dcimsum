@@ -14,7 +14,7 @@ import (
 // done one changed nothing the example's records do not already say. Both are given to whoever
 // loads the example.
 func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error) error {
-	id := func(name string) (int64, error) { return s.store.DeviceIDByName(ctx, tx, name) }
+	id := func(name string) (int64, error) { return s.store.DeviceIDByName(ctx, store.Seen(tx), name) }
 	like, err := id("gpu05")
 	if err == store.ErrNotFound {
 		// Another example, without these machines: it has no work orders either.
@@ -31,7 +31,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 	if err != nil {
 		return err
 	}
-	have, err := s.store.GetStoredDevice(ctx, tx, staged)
+	have, err := s.store.GetStoredDevice(ctx, store.Seen(tx), staged)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 	if a08 == nil {
 		return nil
 	}
-	sibling, err := s.store.GetStoredDevice(ctx, tx, like)
+	sibling, err := s.store.GetStoredDevice(ctx, store.Seen(tx), like)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		if err != nil {
 			return 0, err
 		}
-		channels, err := s.store.ListAlertChannels(ctx, tx)
+		channels, err := s.store.ListAlertChannels(ctx, store.Seen(tx))
 		if err != nil {
 			return 0, err
 		}
@@ -94,7 +94,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		return err
 	}
 	// Its cable goes to the device the step before it puts in, which is on record once that is done.
-	steps, err := s.store.WorkSteps(ctx, tx, plan)
+	steps, err := s.store.WorkSteps(ctx, store.Seen(tx), plan)
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		return err
 	}
 	// Its ticket was closed with it.
-	if w, err := s.store.GetWorkOrder(ctx, tx, done); err != nil {
+	if w, err := s.store.GetWorkOrder(ctx, store.Seen(tx), done); err != nil {
 		return err
 	} else if w.TicketID != nil {
 		if err := s.store.SaveTicket(ctx, tx, *w.TicketID, &store.TicketNow{Read: true, State: "Done", StateID: "5", Phase: "done"}, model.Now()); err != nil {

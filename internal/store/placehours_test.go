@@ -88,11 +88,11 @@ func TestPlacesAreTheSameAddedUp(t *testing.T) {
 	asks := []ask{{0, 0, 72}, {0, 0, 24 * 30}, {room, 0, 72}, {0, rack, 72}, {0, rack, 24 * 30}, {0, 0, 5}, {room, 0, 5}}
 	graphs := func() (out []string) {
 		for _, k := range asks {
-			g, err := s.GetPlaceGraph(ctx, s.Read(), k.room, k.rack, now-k.back*hourMS, now, 300_000)
+			g, err := s.GetPlaceGraph(ctx, s.Read(), k.room, k.rack, 0, now-k.back*hourMS, now, 300_000)
 			if err != nil {
 				t.Fatal(err)
 			}
-			first, err := s.FirstPlaceReading(ctx, s.Read(), k.room, k.rack, now-k.back*hourMS)
+			first, err := s.FirstPlaceReading(ctx, s.Read(), k.room, k.rack, 0, now-k.back*hourMS)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -110,7 +110,7 @@ func TestPlacesAreTheSameAddedUp(t *testing.T) {
 		return out
 	}
 	before := graphs()
-	if g, _ := s.GetPlaceGraph(ctx, s.Read(), 0, 0, now-3*hourMS, now, 300_000); *g.Watts[1] != 100+70+300+50 || g.Devices[1] != 3 || *g.InletC[1] != 31 {
+	if g, _ := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, now-3*hourMS, now, 300_000); *g.Watts[1] != 100+70+300+50 || g.Devices[1] != 3 || *g.InletC[1] != 31 {
 		t.Fatalf("everything two hours ago: %s", text(t, g))
 	}
 	for round := 0; ; round++ {
@@ -140,7 +140,7 @@ func TestPlacesAreTheSameAddedUp(t *testing.T) {
 	if n := roll(t, s, now+3*hourMS); n != 1 {
 		t.Errorf("again it took %d rounds", n)
 	}
-	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, now-20*hourMS, now+2*hourMS, 300_000)
+	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, 0, now-20*hourMS, now+2*hourMS, 300_000)
 	if err != nil || g.Watts[20] != nil || *g.Watts[21] != 500 || g.Watts[22] != nil {
 		t.Errorf("the hour after: %s %v", text(t, g), err)
 	}
@@ -175,7 +175,7 @@ func TestPlacesKeepWhatWasThere(t *testing.T) {
 	drew(t, s, a, "bmc", now, 100, 20)
 	at := func(rack int64) string {
 		// Up close as well, where the readings themselves would be those of the devices of now.
-		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, now-3*hourMS, now, 300_000)
+		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, 0, now-3*hourMS, now, 300_000)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -185,7 +185,7 @@ func TestPlacesKeepWhatWasThere(t *testing.T) {
 		t.Errorf("the rack it came to: %s", g)
 	}
 	write(t, s, func(tx *sql.Tx) error { return s.DeleteRack(ctx, tx, rack, 1) })
-	if g, err := s.GetPlaceGraph(ctx, s.Read(), room, 0, now-24*hourMS, now, 300_000); err != nil || text(t, g.Watts[20:]) != "[140,140,140,140,100]" {
+	if g, err := s.GetPlaceGraph(ctx, s.Read(), room, 0, 0, now-24*hourMS, now, 300_000); err != nil || text(t, g.Watts[20:]) != "[140,140,140,140,100]" {
 		t.Errorf("the room: %s %v", text(t, g.Watts), err)
 	}
 	if err := s.PruneSamples(ctx, now-24*hourMS, now-3*hourMS); err != nil {
@@ -221,7 +221,7 @@ func TestPeakIsOfOneTime(t *testing.T) {
 		drew(t, s, b, "bmc", hour+i*300_000+200_000, wb, 20)
 	}
 	peak := func() (float64, float64) {
-		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, hour, hour+hourMS-1, 300_000)
+		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, hour, hour+hourMS-1, 300_000)
 		if err != nil || g.Watts[0] == nil || g.Peak[0] == nil {
 			t.Fatalf("%s %v", text(t, g), err)
 		}
@@ -242,7 +242,7 @@ func TestPeakIsOfOneTime(t *testing.T) {
 		return s.forgetPlaces(ctx, tx)
 	})
 	roll(t, s, now)
-	if g, _ := s.GetPlaceGraph(ctx, s.Read(), 0, 0, hour, hour+hourMS-1, 300_000); g.Peak[0] != nil || *g.Watts[0] != 275 {
+	if g, _ := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, hour, hour+hourMS-1, 300_000); g.Peak[0] != nil || *g.Watts[0] != 275 {
 		t.Errorf("without the readings: %s", text(t, g))
 	}
 }
@@ -335,7 +335,7 @@ func TestRackPowerByItsPDUs(t *testing.T) {
 				room, rack int64
 				back       model.Millis
 			}{{0, rack, 1}, {0, rack, 24}, {room, 0, 24}, {0, 0, 24}} {
-				g, err := s.GetPlaceGraph(ctx, s.Read(), k.room, k.rack, now-k.back*hourMS, now, 300_000)
+				g, err := s.GetPlaceGraph(ctx, s.Read(), k.room, k.rack, 0, now-k.back*hourMS, now, 300_000)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -363,7 +363,7 @@ func TestRackUpClose(t *testing.T) {
 			drew(t, s, b, "bmc", now-hourMS+i*300_000+250_000, 200, 25)
 		}
 	}
-	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, now-hourMS, now-1, 300_000)
+	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, 0, now-hourMS, now-1, 300_000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -379,7 +379,7 @@ func TestRackUpClose(t *testing.T) {
 		t.Errorf("%s", text(t, d))
 	}
 	// Over a day both are by the hour.
-	g, _ = s.GetPlaceGraph(ctx, s.Read(), 0, rack, now-24*hourMS, now-1, 300_000)
+	g, _ = s.GetPlaceGraph(ctx, s.Read(), 0, rack, 0, now-24*hourMS, now-1, 300_000)
 	d, err = s.GetRackDevicesGraph(ctx, s.Read(), "power", rack, now-24*hourMS, now-1, 300_000)
 	if err != nil || d.From != g.From || d.Step != hourMS || d.Step != g.Step || d.Count != g.Count || *d.Devices[1].Last != 100 {
 		t.Errorf("%s %v", text(t, d), err)
@@ -466,7 +466,7 @@ func TestPlacesAfterAFill(t *testing.T) {
 		})
 	})
 	drawn := func() int {
-		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, now-48*hourMS, now, 300_000)
+		g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, now-48*hourMS, now, 300_000)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -520,7 +520,7 @@ func TestPlacePowerFromTheSystem(t *testing.T) {
 		}
 		now := model.Now()
 		for _, back := range []model.Millis{1, 24} {
-			g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, now-back*hourMS, now, 300_000)
+			g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, 0, now-back*hourMS, now, 300_000)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -572,7 +572,7 @@ func TestPlacesOfWhatSystemsSay(t *testing.T) {
 			break
 		}
 	}
-	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, model.Millis((hour-72)*hourMS), model.Millis(hour*hourMS), 0)
+	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, 0, model.Millis((hour-72)*hourMS), model.Millis(hour*hourMS), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

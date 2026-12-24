@@ -221,6 +221,10 @@ func (s *Server) fail(ctx context.Context, err error) error {
 		p.retryAfter = 5
 		return p
 	}
+	var pe *store.PlaceError
+	if errors.As(err, &pe) {
+		return problem(http.StatusForbidden, "forbidden", pe.Detail)
+	}
 	var ve *store.VersionError
 	if errors.As(err, &ve) {
 		p := problem(http.StatusConflict, "version_conflict", "Someone else changed this in the meantime. Nothing was saved.")

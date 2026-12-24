@@ -11,7 +11,9 @@ type IdentityProviderFields struct {
 	OperatorGroups Tags   `db:"operator_groups" json:"operator_groups,omitempty" maxItems:"50" nullable:"false"`
 	ViewerGroups   Tags   `db:"viewer_groups" json:"viewer_groups,omitempty" maxItems:"50" nullable:"false"`
 	DefaultRole    string `db:"default_role" json:"default_role,omitempty" enum:"none,viewer,operator" default:"none" doc:"The role of people in none of the groups; none does not let them in."`
-	CA             string `db:"ca" json:"ca,omitempty" maxLength:"65536" doc:"Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own; for ldap also a server's own certificate."`
+	// PlaceGroups are the groups that are given some places and not everything (teams.go).
+	PlaceGroups []PlaceGroup `db:"-" json:"place_groups,omitempty" maxItems:"50" nullable:"false" doc:"Groups whose people see some sites and rooms and not everything. They count for people in none of the groups of a role above."`
+	CA          string       `db:"ca" json:"ca,omitempty" maxLength:"65536" doc:"Certificates in PEM to trust for the provider beside the system's, for a certificate authority of one's own; for ldap also a server's own certificate."`
 
 	Issuer        string `db:"issuer" json:"issuer,omitempty" maxLength:"1024" doc:"oidc: the issuer's address, as https://sso.example.com/realms/main; what is under /.well-known/openid-configuration there says the rest. saml: the provider's entity ID, as its metadata has it."`
 	ClientID      string `db:"client_id" json:"client_id,omitempty" maxLength:"255" doc:"oidc: what dcimsum is registered as."`

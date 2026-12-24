@@ -328,7 +328,7 @@ func checkReservation(ctx context.Context, tx *sql.Tx, id int64, in *model.RackR
 		return err
 	}
 	var height int64
-	err := tx.QueryRowContext(ctx, "SELECT height_u FROM racks WHERE id = ?", in.RackID).Scan(&height)
+	err := (seen{tx}).QueryRowContext(ctx, "SELECT height_u FROM racks WHERE id = ?", in.RackID).Scan(&height)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &FieldError{Code: "not_found", Field: "rack_id", Detail: fmt.Sprintf("there is no rack with id %d", in.RackID)}
 	}
@@ -459,7 +459,7 @@ func (s *Store) UpdateRackReservation(ctx context.Context, tx *sql.Tx, id, versi
 	if err := checkReservation(ctx, tx, id, in, stays); err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "rack_reservations", id, version, in, func() (any, error) { return s.GetRackReservation(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "rack_reservations", id, version, in, func() (any, error) { return s.GetRackReservation(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	return recheckReservations(ctx, tx)
@@ -467,7 +467,7 @@ func (s *Store) UpdateRackReservation(ctx context.Context, tx *sql.Tx, id, versi
 
 // DeleteRackReservation lets the units of a reservation go.
 func (s *Store) DeleteRackReservation(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	if err := deleteRow(ctx, tx, "rack_reservations", id, version, func() (any, error) { return s.GetRackReservation(ctx, tx, id) }); err != nil {
+	if err := deleteRow(ctx, tx, "rack_reservations", id, version, func() (any, error) { return s.GetRackReservation(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	return recheckReservations(ctx, tx)
@@ -619,7 +619,7 @@ func (s *Store) arrive(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, f
 		if left == r.RackReservationInput {
 			continue
 		}
-		if err := updateRow(ctx, tx, "rack_reservations", r.ID, r.Version, &left, func() (any, error) { return s.GetRackReservation(ctx, tx, r.ID) }); err != nil {
+		if err := updateRow(ctx, tx, "rack_reservations", r.ID, r.Version, &left, func() (any, error) { return s.GetRackReservation(ctx, seen{tx}, r.ID) }); err != nil {
 			return err
 		}
 		if err := noteReservation(ctx, tx, "update", r, r.RackReservationInput, left); err != nil {

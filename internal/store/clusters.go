@@ -153,7 +153,7 @@ func (s *Store) UpdateCluster(ctx context.Context, tx *sql.Tx, id, version int64
 	if cur.Kind != in.Kind {
 		return nil, &FieldError{Code: "invalid", Field: "kind", Detail: "a cluster stays of the kind it was made as"}
 	}
-	if err := updateRow(ctx, tx, "clusters", id, version, in, func() (any, error) { return s.GetCluster(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "clusters", id, version, in, func() (any, error) { return s.GetCluster(ctx, seen{tx}, id) }); err != nil {
 		return nil, err
 	}
 	if cur.Enabled == in.Enabled && cur.Issues == in.Issues {
@@ -172,7 +172,7 @@ func (s *Store) DeleteCluster(ctx context.Context, tx *sql.Tx, id, version int64
 	if err != nil {
 		return nil, err
 	}
-	if err := deleteRow(ctx, tx, "clusters", id, version, func() (any, error) { return s.GetCluster(ctx, tx, id) }); err != nil {
+	if err := deleteRow(ctx, tx, "clusters", id, version, func() (any, error) { return s.GetCluster(ctx, seen{tx}, id) }); err != nil {
 		return nil, err
 	}
 	return devices, recomputeAll(ctx, tx, devices)

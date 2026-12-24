@@ -9,6 +9,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // registerViews declares the saved views: the filters of a list under a name, for oneself or for
@@ -36,7 +37,7 @@ func (s *Server) registerViews(api huma.API) {
 	create.DefaultStatus = http.StatusCreated
 	huma.Register(api, create, func(ctx context.Context, in *CreateInput[model.SavedViewInput]) (*One[model.SavedView], error) {
 		p := principal(ctx)
-		if in.Body.Shared && !p.Can(operator) {
+		if in.Body.Shared && !p.Everywhere(operator) {
 			return nil, noSharing()
 		}
 		var out *model.SavedView
@@ -45,7 +46,7 @@ func (s *Server) registerViews(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetView(ctx, tx, p.UserID, id); err != nil {
+			if out, err = s.store.GetView(ctx, store.Seen(tx), p.UserID, id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "view", ID: id, Summary: out.Name, After: out}, nil
@@ -65,7 +66,7 @@ func (s *Server) registerViews(api huma.API) {
 			p := principal(ctx)
 			var out *model.SavedView
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetView(ctx, tx, p.UserID, in.ID)
+				before, err := s.store.GetView(ctx, store.Seen(tx), p.UserID, in.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -80,7 +81,7 @@ func (s *Server) registerViews(api huma.API) {
 					return nil, err
 				}
 				// Read as its owner: an admin who takes it out of everybody's list has it in theirs no more.
-				if out, err = s.store.GetView(ctx, tx, before.UserID, in.ID); err != nil {
+				if out, err = s.store.GetView(ctx, store.Seen(tx), before.UserID, in.ID); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "update", Entity: "view", ID: in.ID, Summary: out.Name, Before: before, After: out}, nil
@@ -100,7 +101,7 @@ func (s *Server) registerViews(api huma.API) {
 		}
 		p := principal(ctx)
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetView(ctx, tx, p.UserID, in.ID)
+			before, err := s.store.GetView(ctx, store.Seen(tx), p.UserID, in.ID)
 			if err != nil {
 				return nil, err
 			}

@@ -132,7 +132,7 @@ func (s *Server) exampleClusters(ctx context.Context, tx *sql.Tx, note func(tx *
 	if s.cfg.Machines == nil {
 		return nil
 	}
-	login, err := s.store.DeviceIDByName(ctx, tx, "bastion")
+	login, err := s.store.DeviceIDByName(ctx, store.Seen(tx), "bastion")
 	if err != nil && err != store.ErrNotFound {
 		return err
 	}
@@ -249,7 +249,7 @@ func (s *Server) registerSetup(api huma.API) {
 				if err := s.store.SetMeta(ctx, tx, setupStepKey, "install"); err != nil {
 					return nil, err
 				}
-				u, err := s.store.GetUser(ctx, tx, id)
+				u, err := s.store.GetUser(ctx, store.Seen(tx), id)
 				if err != nil {
 					return nil, err
 				}
@@ -257,7 +257,15 @@ func (s *Server) registerSetup(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				out.SetCookie, out.Body = c, Me{User: *u, Role: admin, Via: "session", CSRF: csrf, CanPower: true, CanConsole: s.roleCanConsole(admin)}
+				p, err := s.signedIn(ctx, tx, u, csrf)
+				if err != nil {
+					return nil, err
+				}
+				me, err := s.me(ctx, tx, u, p)
+				if err != nil {
+					return nil, err
+				}
+				out.SetCookie, out.Body = c, *me
 				return &edit{Action: "setup", Entity: "user", ID: id, Summary: u.Username, After: u}, nil
 			})
 			if err != nil {
@@ -385,7 +393,7 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 			pr.Current, _ = s.settingsView(ctx, tx)
 			return nil, pr
 		}
-		before, _ := s.store.GetSettings(ctx, tx)
+		before, _ := s.store.GetSettings(ctx, store.Seen(tx))
 		for k, err := range settings.CheckTogether(before, checked) {
 			fields = append(fields, FieldProblem{Field: k, Code: "limits_crossed", Message: err.Error()})
 		}
@@ -402,7 +410,7 @@ func (s *Server) saveSettings(ctx context.Context, values map[string]json.RawMes
 		if err := s.store.SetMeta(ctx, tx, settingsVersionKey, itoa(int(cur+1))); err != nil {
 			return nil, err
 		}
-		after, _ := s.store.GetSettings(ctx, tx)
+		after, _ := s.store.GetSettings(ctx, store.Seen(tx))
 		return &edit{Action: "update", Entity: "settings", Summary: "settings", Before: before, After: after}, nil
 	})
 	if err != nil {

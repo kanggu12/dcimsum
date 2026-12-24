@@ -77,6 +77,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"quiet_times":        typeFor[model.QuietTime](),
 		"identity_providers": typeFor[model.IdentityProvider](),
 		"saved_views":        typeFor[model.SavedView](),
+		"teams":              typeFor[model.Team](),
 		"clusters":           typeFor[model.Cluster](),
 		"secret_stores":      typeFor[model.SecretStore](),
 		"cluster_nodes":      typeFor[nodeRow](),
@@ -141,6 +142,11 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"quiet_targets":       "ids only, read by fillQuiet, written by writeQuietTargets",
 		"place_limits":        "read by ListPlaceLimits and limitsOf, written by SetPlaceLimits",
 		"ticket_issues":       "ids only, read by issueTickets, written by LinkTicket",
+		"team_members":        "ids only, read by fillTeams and AccessFor, written by writeTeam",
+		"team_groups":         "read by fillTeams and byGroups, written by writeTeam",
+		"place_groups":        "read by fillPlaceGroups and byGroups, written by setPlaceGroups",
+		"work_step_things":    "ids only, read by the rule of work_orders and written by noteThings",
+		"place_grants":        "read by places and AccessFor, written by setPlaces",
 		"pdu_circuits":        "ids only, read by fillCircuits and loadPowerPlan, written by SetPDUCircuit",
 
 		"snmp_definitions":        "read and written as definitionRow, whose entries are JSON",
@@ -152,7 +158,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"audit.items": "a saved plan's moves, counted by ListAudit and GetAudit",
 	}
 	// Columns that only statements use.
-	keys := []string{"observed_neighbors.id", "observed_addresses.id", "netbox_runs.report"}
+	keys := []string{"observed_neighbors.id", "observed_addresses.id", "netbox_runs.report", "work_steps.things_known"}
 	for table, columns := range schemaOf(t, s) {
 		typ, ok := tables[table]
 		if !ok {

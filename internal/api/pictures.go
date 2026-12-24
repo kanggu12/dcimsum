@@ -103,7 +103,7 @@ func (s *Server) registerPictures(api huma.API) {
 	huma.Register(api, put, func(ctx context.Context, in *PutInput) (*One[model.RoomPicture], error) {
 		var out *model.RoomPicture
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			room, err := s.store.GetRoom(ctx, tx, in.ID)
+			room, err := s.store.GetRoom(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -126,7 +126,7 @@ func (s *Server) registerPictures(api huma.API) {
 				if err := s.store.CreateRoomPicture(ctx, tx, in.ID, in.Body.File, &model.RoomPictureInput{WidthMM: room.WidthMM, Opacity: 50}); err != nil {
 					return nil, err
 				}
-				now, err := s.store.GetRoomPicture(ctx, tx, in.ID)
+				now, err := s.store.GetRoomPicture(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -135,7 +135,7 @@ func (s *Server) registerPictures(api huma.API) {
 					return nil, err
 				}
 			}
-			if out, err = s.store.GetRoomPicture(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetRoomPicture(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			e.After = out
@@ -155,7 +155,7 @@ func (s *Server) registerPictures(api huma.API) {
 			return nil, err
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			room, err := s.store.GetRoom(ctx, tx, in.ID)
+			room, err := s.store.GetRoom(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

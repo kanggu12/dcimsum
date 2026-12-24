@@ -253,8 +253,12 @@ func (s *Store) CreateWorkOrder(ctx context.Context, tx *sql.Tx, in *model.WorkO
 	}
 	row := struct {
 		workRow
-		By string `db:"created_by"`
-	}{workRow{*in, nil}, by}
+		By     string `db:"created_by"`
+		UserID *int64 `db:"user_id"`
+	}{workRow{*in, nil}, by, nil}
+	if w, ok := writerOf(ctx); ok && w.UserID != 0 {
+		row.UserID = &w.UserID
+	}
 	if in.State == "done" {
 		row.DoneAt = ptrTo(model.Now())
 	}
@@ -278,12 +282,12 @@ func (s *Store) UpdateWorkOrder(ctx context.Context, tx *sql.Tx, id, version int
 	case in.State != "done":
 		row.DoneAt = nil
 	}
-	return updateRow(ctx, tx, "work_orders", id, version, &row, func() (any, error) { return s.GetWorkOrder(ctx, tx, id) })
+	return updateRow(ctx, tx, "work_orders", id, version, &row, func() (any, error) { return s.GetWorkOrder(ctx, seen{tx}, id) })
 }
 
 // DeleteWorkOrder deletes a work order with its steps. What its steps changed stays changed.
 func (s *Store) DeleteWorkOrder(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "work_orders", id, version, func() (any, error) { return s.GetWorkOrder(ctx, tx, id) })
+	return deleteRow(ctx, tx, "work_orders", id, version, func() (any, error) { return s.GetWorkOrder(ctx, seen{tx}, id) })
 }
 
 // openWorkOrder is the work order of a step that is to change, refused when it is over.
@@ -409,18 +413,21 @@ func inWayOf(ctx context.Context, q querier, rack int64, p Placement) ([]Ref, er
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []Ref
 	for rows.Next() {
 		var o Placement
 		if err := rows.Scan(&o.ID, &o.Name, &o.PositionU, &o.HeightU, &o.Face, &o.FullDepth, &o.Bays, &o.Bay); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		if Overlaps(p, o) {
 			out = append(out, Ref{Entity: "device", ID: o.ID, Name: o.Name})
 		}
 	}
-	return out, rows.Err()
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	return unseen(ctx, q, out)
 }
 
 // target is where a move or an install puts its device, as a placement to compare with others.
@@ -500,7 +507,7 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		if in.DeviceID == nil {
 			return "", "", &FieldError{Code: "required", Field: "device_id", Detail: "the step needs its device"}
 		}
-		d, err := deviceOfStep(ctx, tx, in.DeviceID)
+		d, err := deviceOfStep(ctx, seen{tx}, in.DeviceID)
 		if err != nil {
 			return "", "", err
 		}
@@ -521,6 +528,9 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 			p := &model.DeviceInput{RackID: in.RackID, PositionU: in.PositionU, HeightU: d.HeightU, Face: in.Face, FullDepth: d.FullDepth, Bays: d.Bays, Bay: d.Bay}
 			// Inside the rack; what stands there is the plan's to settle.
 			if err := checkPlacement(ctx, tx, d.ID, p, true); err != nil {
+				return "", "", err
+			}
+			if err := mayChange(ctx, tx, "racks", *in.RackID); err != nil {
 				return "", "", err
 			}
 			st := &model.WorkStep{WorkStepInput: *in}
@@ -551,7 +561,11 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		var taken int64
 		switch err := tx.QueryRowContext(ctx, "SELECT id FROM devices WHERE name = ?", dev.Name).Scan(&taken); {
 		case err == nil:
-			return "", "", &FieldError{Code: "taken", Field: "device.name", Detail: "another device has this name", Blockers: []Ref{{Entity: "device", ID: taken, Name: dev.Name}}}
+			way, err := unseen(ctx, tx, []Ref{{Entity: "device", ID: taken, Name: dev.Name}})
+			if err != nil {
+				return "", "", err
+			}
+			return "", "", &FieldError{Code: "taken", Field: "device.name", Detail: "another device has this name", Blockers: way}
 		case !errors.Is(err, sql.ErrNoRows):
 			return "", "", err
 		}
@@ -559,6 +573,11 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 			return "", "", under("device.", err)
 		}
 		in.RackID, in.PositionU, in.Face = dev.RackID, dev.PositionU, dev.Face
+		if in.RackID != nil {
+			if err := mayChange(ctx, tx, "racks", *in.RackID); err != nil {
+				return "", "", err
+			}
+		}
 		st := &model.WorkStep{WorkStepInput: *in}
 		if t, ok := target(st, nil); ok {
 			way, err := inWayOf(ctx, tx, *in.RackID, t)
@@ -648,7 +667,9 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 		if err != nil {
 			return "", "", err
 		}
-		if list == nil {
+		if there, err := exists(ctx, seen{tx}, "cables", *in.CableID); err != nil {
+			return "", "", err
+		} else if list == nil || !there {
 			return "", "", &FieldError{Code: "not_found", Field: "cable_id", Detail: fmt.Sprintf("there is no cable with id %d", *in.CableID)}
 		}
 		w.Ends, w.EndList = ends, list
@@ -1113,11 +1134,18 @@ func (s *Store) AddWorkStep(ctx context.Context, tx *sql.Tx, order int64, in *mo
 	if err != nil {
 		return 0, err
 	}
-	return insertRow(ctx, tx, "work_steps", &struct {
+	id, err := insertPart(ctx, tx, "work_steps", &struct {
 		stepRow
 		Order int64 `db:"work_order_id"`
 		Seq   int64 `db:"seq"`
 	}{stepRow{*in, plan, was}, order, last + 1})
+	if err != nil {
+		return 0, err
+	}
+	if err := noteThings(ctx, tx, id); err != nil {
+		return 0, err
+	}
+	return id, stays(ctx, tx, "work_steps", id)
 }
 
 // UpdateWorkStep plans a step again, if it is still at version and not done: what it is planned
@@ -1137,7 +1165,16 @@ func (s *Store) UpdateWorkStep(ctx context.Context, tx *sql.Tx, order, id, versi
 	if err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "work_steps", id, version, &stepRow{*in, plan, was}, func() (any, error) { return s.GetWorkStep(ctx, tx, order, id) })
+	if err := updateRow(ctx, tx, "work_steps", id, version, &stepRow{*in, plan, was}, func() (any, error) { return s.GetWorkStep(ctx, seen{tx}, order, id) }); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "DELETE FROM work_step_things WHERE step_id = ?", id); err != nil {
+		return err
+	}
+	if err := noteThings(ctx, tx, id); err != nil {
+		return err
+	}
+	return stays(ctx, tx, "work_steps", id)
 }
 
 // DeleteWorkStep deletes a step that is not done.
@@ -1152,7 +1189,7 @@ func (s *Store) DeleteWorkStep(ctx context.Context, tx *sql.Tx, order, id, versi
 	if cur.DoneAt != nil {
 		return &ClosedError{Detail: "the step is done; what it did stays as it was done"}
 	}
-	return deleteRow(ctx, tx, "work_steps", id, version, func() (any, error) { return s.GetWorkStep(ctx, tx, order, id) })
+	return deleteRow(ctx, tx, "work_steps", id, version, func() (any, error) { return s.GetWorkStep(ctx, seen{tx}, order, id) })
 }
 
 // OrderWorkSteps puts the steps of a work order in the order of ids, which names each of them once,
@@ -1183,11 +1220,14 @@ func (s *Store) OrderWorkSteps(ctx context.Context, tx *sql.Tx, order, version i
 	if !slices.Equal(have, want) {
 		return &FieldError{Code: "invalid", Field: "steps", Detail: "the list does not name every step of the work order once"}
 	}
+	if err := mayChange(ctx, tx, "work_orders", order); err != nil {
+		return err
+	}
 	res, err := tx.ExecContext(ctx, "UPDATE work_orders SET version = version + 1, updated_at = ? WHERE id = ? AND version = ?", model.Now(), order, version)
 	if err != nil {
 		return err
 	}
-	if err := checkOne(res, func() (any, error) { return s.GetWorkOrder(ctx, tx, order) }); err != nil {
+	if err := checkOne(res, func() (any, error) { return s.GetWorkOrder(ctx, seen{tx}, order) }); err != nil {
 		return err
 	}
 	for i, id := range list {
@@ -1208,7 +1248,7 @@ func (s *Store) ClaimWorkStep(ctx context.Context, tx *sql.Tx, order, id, versio
 	if err != nil {
 		return err
 	}
-	if err := checkOne(res, func() (any, error) { return s.GetWorkStep(ctx, tx, order, id) }); err != nil {
+	if err := checkOne(res, func() (any, error) { return s.GetWorkStep(ctx, seen{tx}, order, id) }); err != nil {
 		return err
 	}
 	// One of a work order that is over is not done after all: the caller's write is undone.
@@ -1257,8 +1297,10 @@ func setWas(ctx context.Context, tx *sql.Tx, id int64, w stepWas) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, "UPDATE work_steps SET was = ? WHERE id = ?", string(b), id)
-	return err
+	if _, err = tx.ExecContext(ctx, "UPDATE work_steps SET was = ? WHERE id = ?", string(b), id); err != nil {
+		return err
+	}
+	return noteThings(ctx, tx, id)
 }
 
 // UndoError is a step that is not taken back. Code says why: not_done, it is not done;
@@ -1355,7 +1397,11 @@ func (s *Store) UndoWorkStep(ctx context.Context, tx *sql.Tx, order, id, version
 	// Of two people who take it back at once, the second finds it changed, before anything is put
 	// back twice.
 	if cur.Version != version {
-		return nil, &VersionError{Current: cur}
+		now, err := s.GetWorkStep(ctx, seen{tx}, order, id)
+		if err != nil {
+			return nil, err
+		}
+		return nil, &VersionError{Current: now}
 	}
 	if cur.DoneAt == nil {
 		return nil, &UndoError{Code: "not_done", Detail: "the step is not done"}
@@ -1416,13 +1462,16 @@ func (s *Store) UndoWorkStep(ctx context.Context, tx *sql.Tx, order, id, version
 	if err != nil {
 		return nil, err
 	}
-	return out, checkOne(res, func() (any, error) { return s.GetWorkStep(ctx, tx, order, id) })
+	return out, checkOne(res, func() (any, error) { return s.GetWorkStep(ctx, seen{tx}, order, id) })
 }
 
 // SetStepMade names what a step that was done made: the device it put in, the cable it connected.
 // Of a cable it keeps the version it has now, which taking the step back looks for.
 func (s *Store) SetStepMade(ctx context.Context, tx *sql.Tx, id int64, device, cable *int64) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE work_steps SET device_id = coalesce(?, device_id), cable_id = coalesce(?, cable_id) WHERE id = ?", device, cable, id); err != nil {
+		return err
+	}
+	if err := noteThings(ctx, tx, id); err != nil {
 		return err
 	}
 	if cable == nil {

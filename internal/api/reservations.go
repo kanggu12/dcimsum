@@ -109,7 +109,7 @@ func (s *Server) registerReservations(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetRackReservation(ctx, tx, id); err != nil {
+			if out, err = s.store.GetRackReservation(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "rack_reservation", ID: id, Summary: store.ReservationName(out), After: out}, nil
@@ -145,7 +145,7 @@ func (s *Server) registerReservations(api huma.API) {
 				return err
 			}
 			for _, id := range ids {
-				r, err := s.store.GetRackReservation(ctx, tx, id)
+				r, err := s.store.GetRackReservation(ctx, store.Seen(tx), id)
 				if err != nil {
 					return err
 				}
@@ -176,14 +176,14 @@ func (s *Server) registerReservations(api huma.API) {
 			bothFaces(in.RawBody, &in.Body)
 			var out *model.RackReservation
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetRackReservation(ctx, tx, in.ID)
+				before, err := s.store.GetRackReservation(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
 				if err := s.store.UpdateRackReservation(ctx, tx, in.ID, version, &in.Body); err != nil {
 					return nil, err
 				}
-				if out, err = s.store.GetRackReservation(ctx, tx, in.ID); err != nil {
+				if out, err = s.store.GetRackReservation(ctx, store.Seen(tx), in.ID); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "update", Entity: "rack_reservation", ID: in.ID, Summary: store.ReservationName(out), Before: before, After: out}, nil
@@ -210,7 +210,7 @@ func (s *Server) registerReservations(api huma.API) {
 				if err := s.store.UpdateRackReservation(ctx, tx, r.ID, r.Version, &to); err != nil {
 					return err
 				}
-				now, err := s.store.GetRackReservation(ctx, tx, r.ID)
+				now, err := s.store.GetRackReservation(ctx, store.Seen(tx), r.ID)
 				if err != nil {
 					return err
 				}
@@ -260,7 +260,7 @@ func (s *Server) eachReservation(ctx context.Context, list []BulkItem, done stri
 		var conflicts []LayoutConflict
 		var all []*model.RackReservation
 		for _, it := range items {
-			r, err := s.store.GetRackReservation(ctx, tx, it.ID)
+			r, err := s.store.GetRackReservation(ctx, store.Seen(tx), it.ID)
 			if err != nil {
 				return err
 			}

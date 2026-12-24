@@ -38,19 +38,19 @@ func (s *Server) registerPlanDraw(api huma.API) {
 		}
 		defer tx.Rollback()
 		p := plandraw.Plan{Paint: in.Paint, Lang: in.Lang, Hide: in.Hide, At: s.here(time.Now())}
-		if p.Room, err = s.store.GetRoom(ctx, tx, in.ID); err != nil {
+		if p.Room, err = s.store.GetRoom(ctx, store.Seen(tx), in.ID); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Racks, err = s.store.ListRacks(ctx, tx, store.RackFilter{RoomID: in.ID}); err != nil {
+		if p.Racks, err = s.store.ListRacks(ctx, store.Seen(tx), store.RackFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Objects, err = s.store.ListRoomObjects(ctx, tx, in.ID); err != nil {
+		if p.Objects, err = s.store.ListRoomObjects(ctx, store.Seen(tx), in.ID); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Devices, _, err = s.store.ListDevices(ctx, tx, store.DeviceFilter{RoomID: in.ID}); err != nil {
+		if p.Devices, _, err = s.store.ListDevices(ctx, store.Seen(tx), store.DeviceFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Kept, err = s.store.ListRackReservations(ctx, tx, store.ReservationFilter{RoomID: in.ID}); err != nil {
+		if p.Kept, err = s.store.ListRackReservations(ctx, store.Seen(tx), store.ReservationFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
 		limits, err := store.Limits(ctx, tx)
@@ -58,7 +58,7 @@ func (s *Server) registerPlanDraw(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		p.Heat = plandraw.Heat{Warm: limits.InletWarning, Hot: limits.InletCritical}
-		if p.Roles, err = s.store.ListRoles(ctx, tx); err != nil {
+		if p.Roles, err = s.store.ListRoles(ctx, store.Seen(tx)); err != nil {
 			return nil, s.fail(ctx, err)
 		}
 		if p.Room.Picture != nil {

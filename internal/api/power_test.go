@@ -45,6 +45,17 @@ func (n noBMCs) Power(ctx context.Context, ids []int64, o collect.Order, userID 
 	return job, err
 }
 
+func (n noBMCs) PutBack(ctx context.Context, ids []int64, userID *int64, actor string, with func(*sql.Tx, int64) error) (int64, error) {
+	var job int64
+	err := n.e.st.Write(ctx, func(tx *sql.Tx) (err error) {
+		if job, err = n.e.st.CreateJob(ctx, tx, "put_back", userID, actor, int64(len(ids)), map[string]any{"device_ids": ids}); err != nil {
+			return err
+		}
+		return with(tx, job)
+	})
+	return job, err
+}
+
 func (noBMCs) BMCNow(_ context.Context, d *model.Device) (string, *collect.BMCState, error) {
 	if d.Name == "n2" {
 		return "", nil, collect.Errorf(collect.Unreachable, "no answer")

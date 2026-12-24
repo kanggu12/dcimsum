@@ -48,7 +48,7 @@ func (s *Store) CreateSite(ctx context.Context, tx *sql.Tx, in *model.SiteInput)
 
 // UpdateSite replaces a site's fields if it is still at version.
 func (s *Store) UpdateSite(ctx context.Context, tx *sql.Tx, id, version int64, in *model.SiteInput) error {
-	return updateRow(ctx, tx, "sites", id, version, in, func() (any, error) { return s.GetSite(ctx, tx, id) })
+	return updateRow(ctx, tx, "sites", id, version, in, func() (any, error) { return s.GetSite(ctx, seen{tx}, id) })
 }
 
 // DeleteSite deletes a site that has no rooms and no networks left.
@@ -64,7 +64,7 @@ func (s *Store) DeleteSite(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if blockers = append(blockers, nets...); len(blockers) > 0 {
 		return &InUseError{Detail: "the site still has server rooms or networks", Blockers: blockers}
 	}
-	return deleteRow(ctx, tx, "sites", id, version, func() (any, error) { return s.GetSite(ctx, tx, id) })
+	return deleteRow(ctx, tx, "sites", id, version, func() (any, error) { return s.GetSite(ctx, seen{tx}, id) })
 }
 
 // Rooms
@@ -139,7 +139,7 @@ func (s *Store) UpdateRoom(ctx context.Context, tx *sql.Tx, id, version int64, i
 	if err := mustExist(ctx, tx, "sites", &in.SiteID, "site_id"); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "rooms", id, version, in, func() (any, error) { return s.GetRoom(ctx, tx, id) })
+	return updateRow(ctx, tx, "rooms", id, version, in, func() (any, error) { return s.GetRoom(ctx, seen{tx}, id) })
 }
 
 // DeleteRoom deletes a room without racks or power panels that no credential rule names; its other
@@ -176,7 +176,7 @@ func (s *Store) DeleteRoom(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err := s.endQuietOf(ctx, tx, "room_id", id); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, tx, id) })
+	return deleteRow(ctx, tx, "rooms", id, version, func() (any, error) { return s.GetRoom(ctx, seen{tx}, id) })
 }
 
 // Floor objects
@@ -223,12 +223,12 @@ func (s *Store) UpdateRoomObject(ctx context.Context, tx *sql.Tx, id, version in
 		return err
 	}
 	sizeWords(in)
-	return updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, tx, id) })
+	return updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, seen{tx}, id) })
 }
 
 // DeleteRoomObject deletes a floor object.
 func (s *Store) DeleteRoomObject(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "room_objects", id, version, func() (any, error) { return s.GetRoomObject(ctx, tx, id) })
+	return deleteRow(ctx, tx, "room_objects", id, version, func() (any, error) { return s.GetRoomObject(ctx, seen{tx}, id) })
 }
 
 // Racks
@@ -278,7 +278,8 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
-	used, err := unitsUsed(ctx, q, only, args...)
+	// Also those that devices of others take, which the person does not see: no unit is said to be free that is not.
+	used, err := unitsUsed(Everything(ctx), q, only, args...)
 	if err != nil {
 		return err
 	}
@@ -305,7 +306,7 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 			racks[i].PDUPowerW = &d.watts
 		}
 	}
-	return nil
+	return fillRackOwners(ctx, q, racks)
 }
 
 // fewRacks is up to how many racks are read one by one, each its own devices, and not all devices for all.
@@ -524,13 +525,22 @@ func (s *Store) CreateRack(ctx context.Context, tx *sql.Tx, in *model.RackInput)
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return 0, err
 	}
+	if err := mustExist(ctx, tx, "teams", in.TeamID, "team_id"); err != nil {
+		return 0, err
+	}
 	return insertRow(ctx, tx, "racks", in)
 }
 
 // UpdateRack replaces a rack's fields if it is still at version. A rack cannot be made shorter
 // than its highest mounted device reaches.
 func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, in *model.RackInput) error {
+	if err := mayChange(ctx, tx, "racks", id); err != nil {
+		return err
+	}
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
+		return err
+	}
+	if err := mustExist(ctx, tx, "teams", in.TeamID, "team_id"); err != nil {
 		return err
 	}
 	var top sql.NullInt64
@@ -554,7 +564,7 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "racks", id, version, in, func() (any, error) { return s.GetRack(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "racks", id, version, in, func() (any, error) { return s.GetRack(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	for dev, before := range moved {
@@ -594,6 +604,9 @@ func (s *Store) roomChange(ctx context.Context, tx *sql.Tx, rack, room int64) (m
 
 // DeleteRack deletes a rack that has no devices in it.
 func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) error {
+	if err := mayChange(ctx, tx, "racks", id); err != nil {
+		return err
+	}
 	blockers, err := refs(ctx, tx, "device", "SELECT id, name FROM devices WHERE rack_id = ? ORDER BY name", id)
 	if err != nil {
 		return err
@@ -611,7 +624,7 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err := s.endQuietOf(ctx, tx, "rack_id", id); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, tx, id) })
+	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, seen{tx}, id) })
 }
 
 // FreeRackNames gives the racks names nobody has, until each is renamed in the same write: a
@@ -672,7 +685,7 @@ func (s *Store) CreateRole(ctx context.Context, tx *sql.Tx, in *model.DeviceRole
 
 // UpdateRole replaces a role if it is still at version.
 func (s *Store) UpdateRole(ctx context.Context, tx *sql.Tx, id, version int64, in *model.DeviceRoleInput) error {
-	return updateRow(ctx, tx, "device_roles", id, version, in, func() (any, error) { return s.GetRole(ctx, tx, id) })
+	return updateRow(ctx, tx, "device_roles", id, version, in, func() (any, error) { return s.GetRole(ctx, seen{tx}, id) })
 }
 
 // DeleteRole deletes a role no device has.
@@ -689,7 +702,7 @@ func (s *Store) DeleteRole(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if err := inUseError(inUse{blockers, "devices still have this role"}, inUse{rules, "credential rules name this role"}); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "device_roles", id, version, func() (any, error) { return s.GetRole(ctx, tx, id) })
+	return deleteRow(ctx, tx, "device_roles", id, version, func() (any, error) { return s.GetRole(ctx, seen{tx}, id) })
 }
 
 // inUse is one kind of thing that may be in the way of a delete, and how to say that it is.
@@ -759,14 +772,17 @@ func refs(ctx context.Context, q querier, entity, query string, args ...any) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []Ref
 	for rows.Next() {
 		r := Ref{Entity: entity}
 		if err := rows.Scan(&r.ID, &r.Name); err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	return unseen(ctx, q, out)
 }

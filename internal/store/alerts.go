@@ -237,7 +237,7 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 			return err
 		}
 	}
-	if err := updateRow(ctx, tx, "alert_channels", id, version, in, func() (any, error) { return s.GetAlertChannel(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "alert_channels", id, version, in, func() (any, error) { return s.GetAlertChannel(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM alert_channel_rooms WHERE channel_id = ?", id); err != nil {
@@ -285,7 +285,7 @@ func (s *Store) DeleteAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET pass_to = NULL, pass_after_minutes = 0 WHERE pass_to = ?", id); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "alert_channels", id, version, func() (any, error) { return s.GetAlertChannel(ctx, tx, id) })
+	return deleteRow(ctx, tx, "alert_channels", id, version, func() (any, error) { return s.GetAlertChannel(ctx, seen{tx}, id) })
 }
 
 // AlertSecret is a channel's sealed address and secret; empty when it has none.

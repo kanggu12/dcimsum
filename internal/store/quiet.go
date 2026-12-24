@@ -475,11 +475,14 @@ func (s *Store) CreateQuietTime(ctx context.Context, tx *sql.Tx, in *model.Quiet
 	if in.EndsAt <= model.Now() {
 		return 0, &FieldError{Code: "invalid", Field: "ends_at", Detail: "that time has passed"}
 	}
-	id, err := insertRow(ctx, tx, "quiet_times", &quietRow{QuietTimeInput: *in, By: by, Many: isMany(in), Weekly: week})
+	id, err := insertPart(ctx, tx, "quiet_times", &quietRow{QuietTimeInput: *in, By: by, Many: isMany(in), Weekly: week})
 	if err != nil {
 		return 0, err
 	}
-	return id, writeQuietTargets(ctx, tx, id, in)
+	if err := writeQuietTargets(ctx, tx, id, in); err != nil {
+		return 0, err
+	}
+	return id, stays(ctx, tx, "quiet_times", id)
 }
 
 // UpdateQuietTime replaces a quiet time if it is still at version. An end that is now ends it.
@@ -495,16 +498,23 @@ func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int
 	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in), Weekly: week}, func() (any, error) { return s.GetQuietTime(ctx, tx, id) }); err != nil {
+	if err := mayChange(ctx, tx, "quiet_times", id); err != nil {
 		return err
 	}
-	return writeQuietTargets(ctx, tx, id, in)
+	// Its targets first: the row alone would be of everything for as long as they are the ones before.
+	if err := writeQuietTargets(ctx, tx, id, in); err != nil {
+		return err
+	}
+	return updateRow(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in), Weekly: week}, func() (any, error) { return s.GetQuietTime(ctx, seen{tx}, id) })
 }
 
 // EndQuietTime ends a quiet time now. One that has not started would end before it does, and is
 // deleted, its work orders keeping its time; one that is over stays as it was. One that comes every week and is on
 // comes again on its next day (RollQuietTimes); one that is not on goes altogether.
 func (s *Store) EndQuietTime(ctx context.Context, tx *sql.Tx, id int64) error {
+	if err := mayChange(ctx, tx, "quiet_times", id); err != nil {
+		return err
+	}
 	now := model.Now()
 	if err := s.keepWorkTimes(ctx, tx, "t.id = ? AND t.starts_at >= ?", id, now); err != nil {
 		return err
@@ -544,5 +554,5 @@ func (s *Store) DeleteQuietTime(ctx context.Context, tx *sql.Tx, id, version int
 	if err := s.keepWorkTimes(ctx, tx, "t.id = ?", id); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "quiet_times", id, version, func() (any, error) { return s.GetQuietTime(ctx, tx, id) })
+	return deleteRow(ctx, tx, "quiet_times", id, version, func() (any, error) { return s.GetQuietTime(ctx, seen{tx}, id) })
 }

@@ -20,6 +20,8 @@ type DeviceMetrics struct {
 	ID                 int64
 	Name, Kind, Status string
 	Site, Room, Rack   string
+	// Team is whose it is, empty for nobody's.
+	Team string
 	// Health is ok, warning, critical or unknown, as the lists show it; Issues counts the open
 	// faults, acknowledged or not.
 	Health                 string
@@ -53,10 +55,10 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(s.name, ''), ifnull(m.name, ''), ifnull(r.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
+	rows, err = q.QueryContext(ctx, `SELECT d.id, d.name, d.kind, d.status, ifnull(s.name, ''), ifnull(m.name, ''), ifnull(r.name, ''), ifnull(t.name, ''), n.ssh_seen_at, n.bmc_seen_at, n.snmp_seen_at, ifnull(n.ssh_ok, 0), ifnull(n.bmc_ok, 0),
 		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, n.cpu_temp, n.gpu_busy, n.gpu_memory, n.gpu_temp, iif(n.power_ok = 1 AND n.power_seen_at >= ?, n.power_watts, NULL), n.inlet_temp
 		FROM devices d LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = `+roomOf+`
-		LEFT JOIN sites s ON s.id = m.site_id ORDER BY d.name`, seenSince())
+		LEFT JOIN sites s ON s.id = m.site_id LEFT JOIN teams t ON t.id = `+ofTeam+` ORDER BY d.name`, seenSince())
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +68,7 @@ func (s *Store) AllDeviceMetrics(ctx context.Context, q querier) ([]DeviceMetric
 	for rows.Next() {
 		var d DeviceMetrics
 		var ssh, bmc bool
-		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Status, &d.Site, &d.Room, &d.Rack, &d.SSHSeenAt, &d.BMCSeenAt, &d.SNMPSeenAt, &ssh, &bmc,
+		if err := rows.Scan(&d.ID, &d.Name, &d.Kind, &d.Status, &d.Site, &d.Room, &d.Rack, &d.Team, &d.SSHSeenAt, &d.BMCSeenAt, &d.SNMPSeenAt, &ssh, &bmc,
 			&d.CPUBusy, &d.Load, &d.Memory, &d.Disk, &d.CPUTemp, &d.GPUBusy, &d.GPUMemory, &d.GPUTemp, &d.Watts, &d.InletC); err != nil {
 			rows.Close()
 			return nil, err

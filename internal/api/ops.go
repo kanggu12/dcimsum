@@ -125,7 +125,8 @@ func (s *Server) registerOps(api huma.API) {
 			return listOf(s, ctx, v, err)
 		}
 		if sw, ok := s.collect.(switcher); ok {
-			err = sw.Switchable(ctx, v)
+			// Of the PDUs that they see; whether one has a credential to be switched with is all that is said of it.
+			err = sw.Switchable(store.Program(ctx), v)
 		} else {
 			for i := range v {
 				v[i].WhyCode, v[i].Why = model.SwitchNotCollecting, "this server does not collect"
@@ -160,7 +161,10 @@ func (s *Server) registerOps(api huma.API) {
 		}
 		ids := uniq(in.Body.DeviceIDs)
 		with := func(tx *sql.Tx, jobID int64) error {
-			names, err := s.store.DeviceNames(ctx, tx, ids)
+			if err := s.store.MayChange(ctx, tx, "devices", ids...); err != nil {
+				return err
+			}
+			names, err := s.store.DeviceNames(ctx, store.Seen(tx), ids)
 			if err != nil {
 				return err
 			}
@@ -176,7 +180,10 @@ func (s *Server) registerOps(api huma.API) {
 			return s.audit(ctx, tx, e)
 		}
 		p := principal(ctx)
-		id, err := pb.PutBack(ctx, ids, &p.UserID, p.Actor(), with)
+		if err := s.mayUse(ctx, ids...); err != nil {
+			return nil, err
+		}
+		id, err := pb.PutBack(store.Program(ctx), ids, &p.UserID, p.Actor(), with)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

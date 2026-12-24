@@ -234,7 +234,7 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				}
 				// The answer is read back from the database, so that it shows what was stored
 				// (defaults, normalised values), not what was sent.
-				if out, err = r.get(ctx, tx, id); err != nil {
+				if out, err = r.get(ctx, store.Seen(tx), id); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "create", Entity: r.entity, ID: id, Summary: r.name(out), After: out}, nil
@@ -254,14 +254,14 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				}
 				var out *Out
 				_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-					before, err := r.get(ctx, tx, in.ID)
+					before, err := r.get(ctx, store.Seen(tx), in.ID)
 					if err != nil {
 						return nil, err
 					}
 					if err := r.update(ctx, tx, in.ID, version, &in.Body); err != nil {
 						return nil, err
 					}
-					if out, err = r.get(ctx, tx, in.ID); err != nil {
+					if out, err = r.get(ctx, store.Seen(tx), in.ID); err != nil {
 						return nil, err
 					}
 					return &edit{Action: "update", Entity: r.entity, ID: in.ID, Summary: r.name(out), Before: before, After: out}, nil
@@ -281,7 +281,7 @@ func (r *resource[In, Out]) register(s *Server, api huma.API) {
 				return nil, err
 			}
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := r.get(ctx, tx, in.ID)
+				before, err := r.get(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}

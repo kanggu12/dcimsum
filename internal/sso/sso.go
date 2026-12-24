@@ -57,7 +57,7 @@ func Role(p *model.IdentityProviderFields, groups []string) string {
 	}{{"admin", p.AdminGroups}, {"operator", p.OperatorGroups}, {"viewer", p.ViewerGroups}} {
 		for _, want := range r.groups {
 			for _, g := range groups {
-				if sameGroup(p.Kind, want, g) {
+				if SameGroup(p.Kind, want, g) {
 					return r.role
 				}
 			}
@@ -69,10 +69,10 @@ func Role(p *model.IdentityProviderFields, groups []string) string {
 	return p.DefaultRole
 }
 
-// sameGroup is whether the group an admin wrote down is the one the provider names. A directory
+// SameGroup is whether the group an admin wrote down is the one the provider names. A directory
 // names them by their whole path (cn=dcim,ou=groups,dc=example,dc=com): that can be written down,
 // or only the group's own name. Keycloak puts a slash before the name when it gives the path.
-func sameGroup(kind, want, got string) bool {
+func SameGroup(kind, want, got string) bool {
 	want = strings.TrimSpace(want)
 	if want == "" {
 		return false

@@ -26,11 +26,11 @@ func (s *Server) exampleChecks(ctx context.Context, tx *sql.Tx, note func(tx *sq
 	now := time.Now().In(zone)
 	// A rack by a device in it: the example's racks are named by their devices' places.
 	rackOf := func(device string) (int64, int64, error) {
-		id, err := s.store.DeviceIDByName(ctx, tx, device)
+		id, err := s.store.DeviceIDByName(ctx, store.Seen(tx), device)
 		if err != nil {
 			return 0, 0, err
 		}
-		d, err := s.store.GetStoredDevice(ctx, tx, id)
+		d, err := s.store.GetStoredDevice(ctx, store.Seen(tx), id)
 		if err != nil || d.RackID == nil {
 			return 0, 0, err
 		}
@@ -78,7 +78,7 @@ func (s *Server) exampleChecks(ctx context.Context, tx *sql.Tx, note func(tx *sq
 		if err := s.store.AddExampleItem(ctx, tx, "rack_check", id); err != nil {
 			return err
 		}
-		got, err := s.store.GetCheck(ctx, tx, id)
+		got, err := s.store.GetCheck(ctx, store.Seen(tx), id)
 		if err != nil {
 			return err
 		}

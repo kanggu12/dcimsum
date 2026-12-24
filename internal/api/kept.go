@@ -4,6 +4,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // kept holds answers that take long to work out for a short while, and lets everyone who asks for
@@ -22,7 +24,9 @@ type keptAnswer[T any] struct {
 }
 
 // get gives the answer of key, at most as old as ttl, and works it out with fn when there is none.
+// It is another one for whoever sees other places.
 func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn func(context.Context) (T, error)) (T, error) {
+	key = store.ScopeKey(ctx) + "|" + key
 	k.mu.Lock()
 	if k.all == nil {
 		k.all = map[string]*keptAnswer[T]{}

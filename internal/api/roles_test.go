@@ -390,6 +390,13 @@ var rolesNeeded = map[string]string{
 	"DELETE /power/circuits/{id}":                operator,
 	"GET /devices/{id}/feeds":                    viewer,
 	"PUT /devices/{id}/circuit":                  operator,
+	"GET /teams":                                 viewer,
+	"GET /teams/{id}":                            viewer,
+	"GET /teams/usage":                           viewer,
+	"GET /teams/usage/export":                    viewer,
+	"POST /teams":                                admin,
+	"PUT /teams/{id}":                            admin,
+	"DELETE /teams/{id}":                         admin,
 }
 
 // sessionOnlyBodies are what the operations that refuse a token are asked with: a body is checked

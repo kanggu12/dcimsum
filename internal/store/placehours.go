@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kanggu12/dcimsum/internal/metrics"
@@ -65,6 +66,8 @@ type area struct {
 type placeHour struct {
 	watts, peak, inlet *float64
 	devices, metered   int64
+	// units and present are of a team: the rack units its devices take and how many there are, while anybody counts.
+	units, present *int64
 }
 
 type hourOf struct {
@@ -72,8 +75,8 @@ type hourOf struct {
 	hour int64
 }
 
-// Which devices a graph is of: those of a rack, of a room, or all.
-type placeScope struct{ room, rack int64 }
+// Which devices a graph is of: those of a rack, of a room, of a team, or all.
+type placeScope struct{ room, rack, team int64 }
 
 // where is the SQL for the devices, as d with its rack as r.
 func (p placeScope) where() (string, []any) {
@@ -82,6 +85,8 @@ func (p placeScope) where() (string, []any) {
 		return " AND d.rack_id = ?", []any{p.rack}
 	case p.room != 0:
 		return " AND r.room_id = ?", []any{p.room}
+	case p.team != 0:
+		return " AND " + ofTeam + " = ?", []any{p.team}
 	}
 	return "", nil
 }
@@ -92,12 +97,18 @@ func (p placeScope) area() area {
 		return area{"rack", p.rack}
 	case p.room != 0:
 		return area{"room", p.room}
+	case p.team != 0:
+		return area{"team", p.team}
 	}
 	return area{"all", 0}
 }
 
-// stands is where a device is.
-type stands struct{ rack, room int64 }
+// stands is where a device is, and whose. shared is of one that has a team and stands in a rack that is not all that
+// team's: what such a rack draws is not what its team does, and the device is added up for the team by itself.
+type stands struct {
+	rack, room, team int64
+	shared           bool
+}
 
 // pduShare is how much of what the devices of a rack say its PDUs have to measure to be believed to
 // feed all of them. A PDU measures a little more than the BMCs add up to, and a BMC is off by some
@@ -118,6 +129,8 @@ const ofPDUs = "d.kind = 'pdu' AND d.status = 'active' AND d.rack_id IS NOT NULL
 // into another one of a rack. What such PDUs measure would count for two racks, or twice for one. A UPS, and a
 // PDU that stands in no rack, are what a rack's PDU is plugged into itself, which changes nothing.
 func fedAcross(ctx context.Context, q querier, only int64) (map[int64]bool, error) {
+	// Also of devices that the person does not see: what comes of it is the ids of racks, and nobody is told them.
+	ctx = Everything(ctx)
 	// From the PDUs on, as there are few of them, and to the cable last, as there is seldom one: SQLite by itself
 	// went through the ends of every cable.
 	const (
@@ -186,25 +199,40 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 	where, args := scope.where()
 	at := map[int64]stands{}
 	pdus := map[int64]int{}
-	rows, err := q.QueryContext(ctx, "SELECT d.id, ifnull(d.rack_id, 0), ifnull(r.room_id, 0), iif("+ofPDUs+", 1, 0) FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE 1 = 1"+where, args...)
+	rows, err := q.QueryContext(ctx, "SELECT d.id, ifnull(d.rack_id, 0), ifnull(r.room_id, 0), iif("+ofPDUs+", 1, 0), ifnull("+ofTeam+", 0) FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE 1 = 1"+where, args...)
 	if err != nil {
 		return nil, err
 	}
+	// The team that all devices of a rack are of, and 0 for a rack of several or of none. Of a team alone the others in
+	// the rack are not read here, and a rack is all its own only when it is the team's.
+	whose := map[int64]int64{}
 	for rows.Next() {
 		var id int64
 		var st stands
 		var pdu bool
-		if err := rows.Scan(&id, &st.rack, &st.room, &pdu); err != nil {
+		if err := rows.Scan(&id, &st.rack, &st.room, &pdu, &st.team); err != nil {
 			rows.Close()
 			return nil, err
 		}
 		at[id] = st
+		if team, ok := whose[st.rack]; !ok {
+			whose[st.rack] = st.team
+		} else if team != st.team {
+			whose[st.rack] = 0
+		}
 		if pdu {
 			pdus[st.rack]++
 		}
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
+	}
+	if whose, err = s.soleOwners(ctx, q, scope, whose); err != nil {
+		return nil, err
+	}
+	for id, st := range at {
+		st.shared = st.team != 0 && (st.rack == 0 || whose[st.rack] == 0)
+		at[id] = st
 	}
 	if len(pdus) > 0 {
 		across, err := fedAcross(ctx, q, scope.rack)
@@ -230,6 +258,14 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			sums[rack] = make([]sum, n)
 		}
 		return sums[rack]
+	}
+	// The same of the devices of teams that stand in racks of several.
+	shares := map[int64][]sum{}
+	share := func(team int64) []sum {
+		if shares[team] == nil {
+			shares[team] = make([]sum, n)
+		}
+		return shares[team]
 	}
 	// The average power of a device in each hour, for the hours in which its readings are gone.
 	avgs := map[string]map[int64][]float32{"bmc": {}, "ssh": {}, "snmp": {}}
@@ -257,6 +293,10 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			}
 			rack := of(at[dev].rack)
 			h := &rack[hour-from]
+			var t *sum
+			if at[dev].shared {
+				t = &share(at[dev].team)[hour-from]
+			}
 			metrics.EachSpan(data, func(id uint64, sp metrics.Span) {
 				switch names[id].Metric {
 				case "power.draw":
@@ -268,6 +308,9 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 					}
 					if source != "snmp" {
 						h.said, h.devices = h.said+sp.Avg(), h.devices+1
+						if t != nil {
+							t.said, t.devices = t.said+sp.Avg(), t.devices+1
+						}
 					} else {
 						h.measured, h.read = h.measured+sp.Avg(), h.read+1
 					}
@@ -282,6 +325,9 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 					if hi := float64(sp.Max); source == "bmc" && (h.inlet == nil || hi > *h.inlet) {
 						h.inlet = &hi
 					}
+					if hi := float64(sp.Max); t != nil && source == "bmc" && (t.inlet == nil || hi > *t.inlet) {
+						t.inlet = &hi
+					}
 				}
 			})
 		}
@@ -291,13 +337,14 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 	}
 
 	bins := map[string]map[int64][]float64{"bmc": {}, "ssh": {}, "snmp": {}}
+	theirBins := map[string]map[int64][]float64{"bmc": {}, "ssh": {}, "snmp": {}}
 	seen := make([]bool, n)
 	if peaks {
 		for source, avg := range avgs {
 			if len(avg) == 0 {
 				continue
 			}
-			if err := s.addUpBins(ctx, q, source, devices[source], args, from, n, names, at, avg, bins[source], seen); err != nil {
+			if err := s.addUpBins(ctx, q, source, devices[source], args, from, n, names, at, avg, bins[source], theirBins[source], seen); err != nil {
 				return nil, err
 			}
 		}
@@ -315,6 +362,33 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 	roomOf := map[int64]int64{}
 	for _, st := range at {
 		roomOf[st.rack] = st.room
+	}
+	// What is in one part of the places in an hour goes into each of them.
+	join := func(hour int64, h sum, watts float64, known, metered bool, mine [peakBins]float64, into ...area) {
+		for _, p := range into {
+			k := hourOf{p, hour}
+			v := out[k]
+			if v == nil {
+				v = &placeHour{}
+				out[k], parts[k] = v, new([peakBins]float64)
+			}
+			v.devices += int64(h.devices)
+			if metered {
+				v.metered++
+			}
+			if known {
+				if v.watts == nil {
+					v.watts = new(float64)
+				}
+				*v.watts += watts
+			}
+			if h.inlet != nil && (v.inlet == nil || *h.inlet > *v.inlet) {
+				v.inlet = h.inlet
+			}
+			for b := range mine {
+				parts[k][b] += mine[b]
+			}
+		}
 	}
 	for _, rack := range racks {
 		for i, h := range sums[rack] {
@@ -339,31 +413,27 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			into := []area{{"all", 0}}
 			if rack != 0 {
 				into = []area{{"rack", rack}, {"room", roomOf[rack]}, {"all", 0}}
+				if whose[rack] != 0 {
+					into = append(into, area{"team", whose[rack]})
+				}
 			}
-			for _, p := range into {
-				k := hourOf{p, hour}
-				v := out[k]
-				if v == nil {
-					v = &placeHour{}
-					out[k], parts[k] = v, new([peakBins]float64)
-				}
-				v.devices += int64(h.devices)
-				if metered {
-					v.metered++
-				}
-				if known {
-					if v.watts == nil {
-						v.watts = new(float64)
+			join(hour, h, watts, known, metered, mine, into...)
+		}
+	}
+	for _, team := range sortedKeys(shares) {
+		for i, h := range shares[team] {
+			if h.devices == 0 && h.inlet == nil {
+				continue
+			}
+			var mine [peakBins]float64
+			for _, source := range []string{"bmc", "ssh"} {
+				if b := theirBins[source][team]; b != nil {
+					for j := range mine {
+						mine[j] += b[i*peakBins+j]
 					}
-					*v.watts += watts
-				}
-				if h.inlet != nil && (v.inlet == nil || *h.inlet > *v.inlet) {
-					v.inlet = h.inlet
-				}
-				for b := range mine {
-					parts[k][b] += mine[b]
 				}
 			}
+			join(from+int64(i), h, h.said, h.devices > 0, false, mine, area{"team", team})
 		}
 	}
 	for k, v := range out {
@@ -376,10 +446,26 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 	return out, nil
 }
 
-// addUpBins adds the readings of power of one source up over the parts of each hour, by rack. A device
+// soleOwners are the racks that are all of one team, with that team. found is what the devices of the scope say: with
+// those of one team only, whether there are others in its racks is asked of the racks.
+func (s *Store) soleOwners(ctx context.Context, q querier, scope placeScope, found map[int64]int64) (map[int64]int64, error) {
+	if scope.team == 0 && scopeOf(ctx) == nil {
+		return found, nil
+	}
+	mixed, err := ids(Everything(ctx), q, "SELECT r.id FROM racks r JOIN devices d ON d.rack_id = r.id GROUP BY r.id HAVING count(DISTINCT coalesce(d.team_id, r.team_id, 0)) > 1")
+	for _, rack := range mixed {
+		if found[rack] != 0 {
+			found[rack] = 0
+		}
+	}
+	return found, err
+}
+
+// addUpBins adds the readings of power of one source up over the parts of each hour, by rack, and into theirs by team
+// those of the devices that are added up for it by themselves. A device
 // draws in a part what it said last, or first where it has said nothing yet, and in an hour of which
 // only the average is left that. seen are the hours with a reading.
-func (s *Store) addUpBins(ctx context.Context, q querier, source, devices string, args []any, from int64, n int, names map[uint64]metrics.Series, at map[int64]stands, avgs map[int64][]float32, into map[int64][]float64, seen []bool) error {
+func (s *Store) addUpBins(ctx context.Context, q querier, source, devices string, args []any, from int64, n int, names map[uint64]metrics.Series, at map[int64]stands, avgs map[int64][]float32, into, theirs map[int64][]float64, seen []bool) error {
 	const part = hourMS / peakBins
 	own := make([]float32, n*peakBins)
 	none := float32(math.NaN())
@@ -392,6 +478,13 @@ func (s *Store) addUpBins(ctx context.Context, q querier, source, devices string
 		if rack == nil {
 			rack = make([]float64, n*peakBins)
 			into[at[dev].rack] = rack
+		}
+		var team []float64
+		if at[dev].shared {
+			if team = theirs[at[dev].team]; team == nil {
+				team = make([]float64, n*peakBins)
+				theirs[at[dev].team] = team
+			}
 		}
 		for h := range n {
 			if avg[h] != avg[h] {
@@ -410,6 +503,9 @@ func (s *Store) addUpBins(ctx context.Context, q querier, source, devices string
 					v = x
 				}
 				rack[h*peakBins+b] += float64(v)
+				if team != nil {
+					team[h*peakBins+b] += float64(v)
+				}
 			}
 		}
 		delete(avgs, dev)
@@ -474,23 +570,30 @@ func (s *Store) hoursOfPlaces(ctx context.Context, q querier, kind string, scope
 	if err != nil {
 		return nil, err
 	}
+	if sc := scopeOf(ctx); kind == "all" && sc != nil && !sc.noTeams() && !sc.noPlaces() {
+		// Their rooms and their teams overlap, and what is kept of each does not say by how much.
+		first, last = 1, 0
+	}
 	out := map[hourOf]*placeHour{}
 	if lo, hi := max(from, first), min(to, last); lo <= hi {
 		which, args := "place_id = ?", []any{kind, scope.area().id, lo, hi}
 		if kind != scope.area().kind {
 			which, args = "place_id IN (SELECT id FROM racks)", []any{kind, lo, hi}
+			if kind == "team" {
+				which = "place_id IN (SELECT id FROM teams)"
+			}
 			if scope.room != 0 {
 				which, args = "place_id IN (SELECT id FROM racks WHERE room_id = ?)", []any{kind, scope.room, lo, hi}
 			}
 		}
-		rows, err := q.QueryContext(ctx, "SELECT place_id, hour, watts, peak, devices, metered, inlet FROM place_hours WHERE kind = ? AND "+which+" AND hour >= ? AND hour <= ?", args...)
+		rows, err := q.QueryContext(ctx, "SELECT place_id, hour, watts, peak, devices, metered, inlet, units, present FROM place_hours WHERE kind = ? AND "+which+" AND hour >= ? AND hour <= ?", args...)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
 			k := hourOf{area: area{kind: kind}}
 			v := &placeHour{}
-			if err := rows.Scan(&k.id, &k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet); err != nil {
+			if err := rows.Scan(&k.id, &k.hour, &v.watts, &v.peak, &v.devices, &v.metered, &v.inlet, &v.units, &v.present); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -540,7 +643,7 @@ func (s *Store) RollPlaces(ctx context.Context, now time.Time) (more bool, err e
 	}
 	if last < over {
 		to := min(over, last+backHours)
-		return true, s.rollPlaces(ctx, last+1, to, first, to)
+		return true, s.rollPlaces(ctx, last+1, to, first, to, true)
 	}
 	if first == 0 {
 		return false, nil
@@ -553,14 +656,15 @@ func (s *Store) RollPlaces(ctx context.Context, now time.Time) (more bool, err e
 	}
 	if !oldest.Valid || oldest.Int64 >= first {
 		// Nothing before it: all there is is done.
-		return false, s.rollPlaces(ctx, 1, 0, 0, last)
+		return false, s.rollPlaces(ctx, 1, 0, 0, last, false)
 	}
 	from := max(oldest.Int64, first-backHours)
-	return true, s.rollPlaces(ctx, from, first-1, from, last)
+	return true, s.rollPlaces(ctx, from, first-1, from, last, false)
 }
 
-// rollPlaces adds up some hours and keeps them, and notes that those from first to last are kept.
-func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64) error {
+// rollPlaces adds up some hours and keeps them, and notes that those from first to last are kept. fresh are hours that
+// were over just now, for which the devices of each team are counted as they stand.
+func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64, fresh bool) error {
 	// Read outside of the write, which nothing else has to wait for then. The hours are over, so that
 	// they are the same in it.
 	was, err := s.GetMeta(ctx, s.Read(), placesRolled)
@@ -570,6 +674,22 @@ func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64) err
 	places, err := s.addUpPlaces(ctx, s.Read(), placeScope{}, from, to, true, 0)
 	if err != nil {
 		return err
+	}
+	if fresh {
+		units, _, devices, err := teamUnits(ctx, s.Read(), "", nil)
+		if err != nil {
+			return err
+		}
+		for team, n := range devices {
+			for h := from; h <= to; h++ {
+				k := hourOf{area{"team", team}, h}
+				if places[k] == nil {
+					places[k] = &placeHour{}
+				}
+				u := units[team]
+				places[k].units, places[k].present = &u, &n
+			}
+		}
 	}
 	// The example may come or go while this is added up, and with it the hours (forgetPlaces).
 	changed := func(tx *sql.Tx) (bool, error) {
@@ -590,11 +710,11 @@ func (s *Store) rollPlaces(ctx context.Context, from, to, first, last int64) err
 			if gone, err := changed(tx); err != nil || gone {
 				return err
 			}
-			b := batch{tx: tx, into: "INSERT INTO place_hours (kind, place_id, hour, watts, peak, devices, metered, inlet)",
-				after: " ON CONFLICT (kind, place_id, hour) DO UPDATE SET watts = excluded.watts, peak = excluded.peak, devices = excluded.devices, metered = excluded.metered, inlet = excluded.inlet"}
+			b := batch{tx: tx, into: "INSERT INTO place_hours (kind, place_id, hour, watts, peak, devices, metered, inlet, units, present)",
+				after: " ON CONFLICT (kind, place_id, hour) DO UPDATE SET watts = excluded.watts, peak = excluded.peak, devices = excluded.devices, metered = excluded.metered, inlet = excluded.inlet, units = excluded.units, present = excluded.present"}
 			for _, k := range part {
 				v := places[k]
-				if err := b.add(ctx, k.kind, k.id, k.hour, rounded(v.watts), rounded(v.peak), v.devices, v.metered, rounded(v.inlet)); err != nil {
+				if err := b.add(ctx, k.kind, k.id, k.hour, rounded(v.watts), rounded(v.peak), v.devices, v.metered, rounded(v.inlet), v.units, v.present); err != nil {
 					return err
 				}
 			}
@@ -631,6 +751,8 @@ func (s *Store) prunePlaces(ctx context.Context, before int64) error {
 			{"DELETE FROM place_hours WHERE kind = 'rack' AND place_id IN (SELECT id FROM racks) AND hour < ?", []any{before}},
 			{"DELETE FROM place_hours WHERE kind = 'room' AND place_id NOT IN (SELECT id FROM rooms)", nil},
 			{"DELETE FROM place_hours WHERE kind = 'rack' AND place_id NOT IN (SELECT id FROM racks)", nil},
+			{"DELETE FROM place_hours WHERE kind = 'team' AND place_id IN (SELECT id FROM teams) AND hour < ?", []any{before}},
+			{"DELETE FROM place_hours WHERE kind = 'team' AND place_id NOT IN (SELECT id FROM teams)", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
 				return err
@@ -656,6 +778,9 @@ type PlaceGraph struct {
 	Devices []int      `json:"devices" nullable:"false" doc:"How many devices said what they draw."`
 	Metered []int      `json:"metered" nullable:"false" doc:"Of how many racks the power is what their PDUs measured."`
 	InletC  []*float64 `json:"inlet_c" nullable:"false"`
+	// Units and Present are of a team alone.
+	Units   []*int64 `json:"units,omitempty" nullable:"false" doc:"Of a team: how many rack units its devices took; null for the time before they were counted."`
+	Present []*int64 `json:"present,omitempty" nullable:"false" doc:"Of a team: how many devices it had."`
 }
 
 // closeRack is the longest time the graphs of a rack are drawn from the readings themselves: more of
@@ -735,8 +860,8 @@ func readingsReach(ctx context.Context, q querier, which string, args []any, fro
 
 // GetPlaceGraph is the graph of a room, a rack or, with both 0, everything. every is the time between
 // two readings of a device, which a step is no shorter than.
-func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID int64, from, to model.Millis, every int64) (*PlaceGraph, error) {
-	scope := placeScope{roomID, rackID}
+func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID, teamID int64, from, to model.Millis, every int64) (*PlaceGraph, error) {
+	scope := placeScope{room: roomID, rack: rackID, team: teamID}
 	step, start, count, raw, err := s.placeFrame(ctx, q, scope, from, to, every)
 	if err != nil {
 		return nil, err
@@ -751,6 +876,9 @@ func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID int
 	hours, err := s.hoursOfPlaces(ctx, q, p.kind, scope, start/hourMS, int64(to)/hourMS)
 	if err != nil {
 		return nil, err
+	}
+	if teamID != 0 {
+		g.Units, g.Present = make([]*int64, count), make([]*int64, count)
 	}
 	read := make([]int, count)
 	for h := start / hourMS; h <= int64(to)/hourMS; h++ {
@@ -767,12 +895,76 @@ func (s *Store) GetPlaceGraph(ctx context.Context, q querier, roomID, rackID int
 			*g.Watts[i] += (*v.watts - *g.Watts[i]) / float64(read[i])
 		}
 		g.Peak[i], g.InletC[i] = higher(g.Peak[i], v.peak), higher(g.InletC[i], v.inlet)
+		if teamID != 0 && v.units != nil {
+			// As it was at the end of the step.
+			g.Units[i], g.Present[i] = v.units, v.present
+		}
 		g.Devices[i], g.Metered[i] = max(g.Devices[i], int(v.devices)), max(g.Metered[i], int(v.metered))
 	}
 	for i := range count {
 		g.Watts[i], g.Peak[i], g.InletC[i] = rounded(g.Watts[i]), rounded(g.Peak[i]), rounded(g.InletC[i])
 	}
 	return g, nil
+}
+
+// TeamsUsage is what the devices of each team came to over some time, by the hours that are over.
+func (s *Store) TeamsUsage(ctx context.Context, q querier, from, to model.Millis) ([]model.TeamUsage, error) {
+	teams, err := teamRefs(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	// Whole hours, those that began in the time asked for.
+	lo, hi := (int64(from)+hourMS-1)/hourMS, (int64(to)-1)/hourMS
+	hours, err := s.hoursOfPlaces(ctx, q, "team", placeScope{}, lo, hi)
+	if err != nil {
+		return nil, err
+	}
+	type sum struct {
+		model.TeamUsage
+		units, present, counted int64
+	}
+	of := map[int64]*sum{}
+	for id, t := range teams {
+		of[id] = &sum{TeamUsage: model.TeamUsage{TeamRef: *t}}
+	}
+	keys := make([]hourOf, 0, len(hours))
+	for k := range hours {
+		keys = append(keys, k)
+	}
+	// In one order: a sum of fractions depends on it in its last digits.
+	slices.SortFunc(keys, func(a, b hourOf) int { return cmp.Or(cmp.Compare(a.id, b.id), cmp.Compare(a.hour, b.hour)) })
+	for _, k := range keys {
+		v, t := hours[k], of[k.id]
+		if t == nil {
+			continue
+		}
+		if v.watts != nil {
+			t.Hours++
+			t.KWh += *v.watts / 1000
+			t.PeakW = higher(t.PeakW, v.peak)
+			t.PeakW = higher(t.PeakW, v.watts)
+		}
+		if v.units != nil && v.present != nil {
+			t.counted++
+			t.units, t.present = t.units+*v.units, t.present+*v.present
+		}
+	}
+	out := []model.TeamUsage{}
+	for _, id := range sortedKeys(of) {
+		t := of[id]
+		if t.Hours > 0 {
+			w := round3(t.KWh * 1000 / float64(t.Hours))
+			t.AverageW = &w
+		}
+		t.KWh, t.PeakW = round3(t.KWh), rounded(t.PeakW)
+		if t.counted > 0 {
+			u, n := round3(float64(t.units)/float64(t.counted)), round3(float64(t.present)/float64(t.counted))
+			t.UnitsAverage, t.DevicesAverage = &u, &n
+		}
+		out = append(out, t.TeamUsage)
+	}
+	slices.SortStableFunc(out, func(a, b model.TeamUsage) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
 }
 
 // higher is the higher of two that may not be there.
@@ -1011,8 +1203,8 @@ func (s *Store) GetRackDevicesGraph(ctx context.Context, q querier, measure stri
 }
 
 // FirstPlaceReading is the time of the first hour kept of a place from a time on, 0 when there is none.
-func (s *Store) FirstPlaceReading(ctx context.Context, q querier, roomID, rackID int64, from model.Millis) (model.Millis, error) {
-	scope := placeScope{roomID, rackID}
+func (s *Store) FirstPlaceReading(ctx context.Context, q querier, roomID, rackID, teamID int64, from model.Millis) (model.Millis, error) {
+	scope := placeScope{room: roomID, rack: rackID, team: teamID}
 	first, last, err := s.rolledHours(ctx, q)
 	if err != nil {
 		return 0, err

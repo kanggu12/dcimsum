@@ -128,14 +128,14 @@ func (s *Server) registerCalendar(api huma.API) {
 		hash := auth.HashToken(key)
 		var out CalendarAddress
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.Calendar(ctx, tx, p.UserID)
+			before, err := s.store.Calendar(ctx, store.Seen(tx), p.UserID)
 			if err != nil {
 				return nil, err
 			}
 			if err := s.store.SetCalendarKey(ctx, tx, p.UserID, hash, in.Body.Locale, auth.Random(12)); err != nil {
 				return nil, err
 			}
-			if out.Calendar, err = s.store.Calendar(ctx, tx, p.UserID); err != nil {
+			if out.Calendar, err = s.store.Calendar(ctx, store.Seen(tx), p.UserID); err != nil {
 				return nil, err
 			}
 			e := &edit{Action: "create", Entity: "calendar", ID: p.UserID, Summary: p.Username}
@@ -157,7 +157,7 @@ func (s *Server) registerCalendar(api huma.API) {
 	huma.Register(api, rm, func(ctx context.Context, _ *struct{}) (*Empty, error) {
 		p := principal(ctx)
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.Calendar(ctx, tx, p.UserID)
+			before, err := s.store.Calendar(ctx, store.Seen(tx), p.UserID)
 			if err != nil {
 				return nil, err
 			}
@@ -186,7 +186,12 @@ func (s *Server) registerCalendar(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		c, err := s.calendarOf(ctx, u)
+		// What its owner sees, and by what they see now: the address is as old as it is.
+		a, _, err := s.accessOf(ctx, s.store.Read(), u, admin)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		c, err := s.calendarOf(store.WithAccess(ctx, a), u)
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}

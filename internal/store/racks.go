@@ -672,7 +672,7 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, StandSide: d.StandSide, Bays: d.Bays, Bay: d.Bay, WeightKG: d.WeightKG, SSHPort: d.SSHPort, BMCSSHPort: d.BMCSSHPort,
 			BMCProtocol: d.BMCProtocol, BMCTLS: d.BMCTLS, RecordedManufacturer: d.RecordedManufacturer, RecordedModel: d.RecordedModel,
 			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets, Inlets: d.Inlets,
-			PanelPairs: d.PanelPairs}
+			PanelPairs: d.PanelPairs, Owner: d.Owner}
 		// Two devices the first rack holds in one place on purpose are in one place in the copy.
 		did, err := s.CreateDevice(ctx, tx, &n, true)
 		if err != nil {
@@ -718,7 +718,7 @@ func (s *Store) AddRacks(ctx context.Context, tx *sql.Tx, roomID int64, names []
 	for i, name := range names {
 		in := last.RackInput
 		// What is said of one rack alone is not said of the next.
-		in.Name, in.Description, in.Tags, in.Locked = name, "", nil, false
+		in.Name, in.Description, in.Tags, in.Locked, in.TeamID = name, "", nil, false, nil
 		if in.XMM, in.YMM, err = s.placeBeside(ctx, tx, &last); err != nil {
 			return nil, err
 		}

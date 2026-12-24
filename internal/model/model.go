@@ -273,6 +273,8 @@ type RackInput struct {
 	Description  string   `db:"description" json:"description,omitempty" maxLength:"2000"`
 	Tags         Tags     `db:"tags" json:"tags,omitempty" nullable:"false" maxItems:"50"`
 	Locked       bool     `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
+	// Whose it is (teams.go).
+	Owner
 }
 
 // Rack is a stored rack.
@@ -280,6 +282,8 @@ type Rack struct {
 	Meta
 	RackInput
 	RoomName string `db:"-" json:"room_name"`
+	// Whose it is, and what a person who does not see everything is not shown of it (teams.go).
+	RackOfOthers
 	// UsedU is how many units mounted devices take, counting a unit once on each face.
 	UsedU   int64 `db:"-" json:"used_u"`
 	Devices int64 `db:"-" json:"devices"`
@@ -461,6 +465,8 @@ type DeviceInput struct {
 	PanelPairs
 	// How many power supplies it has (models.go).
 	Inlets
+	// Whose it is (teams.go).
+	Owner
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what
@@ -495,6 +501,8 @@ type Device struct {
 	Nodes []DeviceNode `db:"-" json:"nodes" nullable:"false" doc:"What the clusters that are read say of it, the worst first."`
 	// The days kept for its model (life.go).
 	ModelDates
+	// The team it is of, its own or that of its rack.
+	Team *TeamRef `db:"-" json:"team" required:"false" doc:"The team it is of, its own or that of its rack; null for none."`
 }
 
 // Glance is what collection saw of a device, the few values a list shows.
@@ -797,6 +805,8 @@ type CableEnd struct {
 type Cable struct {
 	Meta
 	CableInput
+	// Elsewhere is for somebody who sees one end of it.
+	Elsewhere bool `db:"-" json:"elsewhere,omitempty" doc:"Its other end is at a device that you do not see: it is said that there is one and nothing of it."`
 }
 
 // PrefixInput is a network of an address plan.
@@ -994,6 +1004,12 @@ type User struct {
 	ProviderID  *int64  `db:"provider_id" json:"provider_id" doc:"The identity provider the user signs in with; null for one with a password here."`
 	Subject     string  `db:"subject" json:"-"`
 	LastLoginAt *Millis `db:"last_login_at" json:"last_login_at"`
+	// Everywhere and what follows are where the role holds (teams.go).
+	Everywhere bool `db:"everywhere" json:"everywhere" doc:"Whether the role holds in every place. Without it, it holds for the racks and devices of their teams, and in places what those say."`
+	// SSOGroups are the groups their provider named at the last sign-in, as a JSON array.
+	SSOGroups string    `db:"sso_groups" json:"-"`
+	Places    []Place   `db:"-" json:"places" nullable:"false" doc:"The sites and rooms that are given to the user, with what they may do there."`
+	Teams     []TeamRef `db:"-" json:"teams" nullable:"false" doc:"The teams they are of."`
 }
 
 // Token is a token for scripts, without its secret.

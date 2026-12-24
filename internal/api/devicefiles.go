@@ -11,6 +11,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // FileOutput is a file, saved by a browser under its name.
@@ -47,7 +48,7 @@ func (s *Server) registerDeviceFiles(api huma.API) {
 			return s.fail(ctx, err)
 		}
 		defer tx.Rollback()
-		devs, _, err := s.store.ListDevices(ctx, tx, in.filter())
+		devs, _, err := s.store.ListDevices(ctx, store.Seen(tx), in.filter())
 		if err == nil {
 			err = f(tx, devs)
 		}
@@ -69,11 +70,11 @@ func (s *Server) registerDeviceFiles(api huma.API) {
 	huma.Register(api, sheet, func(ctx context.Context, in *SheetInput) (*FileOutput, error) {
 		var b bytes.Buffer
 		err := devices(ctx, &in.DeviceFilters, func(tx *sql.Tx, devs []model.Device) error {
-			sites, err := s.store.ListSites(ctx, tx)
+			sites, err := s.store.ListSites(ctx, store.Seen(tx))
 			if err != nil {
 				return err
 			}
-			rooms, err := s.store.ListRooms(ctx, tx, 0)
+			rooms, err := s.store.ListRooms(ctx, store.Seen(tx), 0)
 			if err != nil {
 				return err
 			}
@@ -104,7 +105,7 @@ func (s *Server) registerDeviceFiles(api huma.API) {
 		huma.Register(api, fileOp(o, kind), func(ctx context.Context, in *struct{ DeviceFilters }) (*FileOutput, error) {
 			var b bytes.Buffer
 			err := devices(ctx, &in.DeviceFilters, func(tx *sql.Tx, devs []model.Device) error {
-				list, err := s.store.ListAccessPaths(ctx, tx)
+				list, err := s.store.ListAccessPaths(ctx, store.Seen(tx))
 				if err != nil {
 					return err
 				}

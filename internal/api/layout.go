@@ -134,7 +134,7 @@ type layoutWrite struct {
 // run saves the plan in one write. What goes is deleted first, so that a new rack can take its
 // name; then what was changed, then what was added.
 func (w *layoutWrite) run(ctx context.Context, tx *sql.Tx, b *layoutBody) (*edit, error) {
-	room, err := w.s.store.GetRoom(ctx, tx, w.room)
+	room, err := w.s.store.GetRoom(ctx, store.Seen(tx), w.room)
 	if err != nil {
 		return nil, err
 	}
@@ -267,7 +267,7 @@ func (w *layoutWrite) taken(ctx context.Context, tx *sql.Tx, err error, name str
 func (w *layoutWrite) read(ctx context.Context, tx *sql.Tx, entity string, id int64) (any, error) {
 	outside := &store.FieldError{Code: "invalid", Field: "moves", Detail: entity + " " + itoa(int(id)) + " is not in this room."}
 	if entity == "rack" {
-		r, err := w.s.store.GetRack(ctx, tx, id)
+		r, err := w.s.store.GetRack(ctx, store.Seen(tx), id)
 		if err != nil {
 			return nil, err
 		}
@@ -276,7 +276,7 @@ func (w *layoutWrite) read(ctx context.Context, tx *sql.Tx, entity string, id in
 		}
 		return r, nil
 	}
-	o, err := w.s.store.GetRoomObject(ctx, tx, id)
+	o, err := w.s.store.GetRoomObject(ctx, store.Seen(tx), id)
 	if err != nil {
 		return nil, err
 	}

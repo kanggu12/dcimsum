@@ -562,7 +562,7 @@ func (s *Server) oneOfIssuer(ctx context.Context, tx *sql.Tx, id int64, f *model
 	if f.Kind != "saml" {
 		return nil
 	}
-	all, err := s.store.ListIdentityProviders(ctx, tx)
+	all, err := s.store.ListIdentityProviders(ctx, store.Seen(tx))
 	if err != nil {
 		return err
 	}
@@ -589,7 +589,7 @@ func (s *Server) readAgain(ctx context.Context, p *model.IdentityProvider) (chan
 		if failed != nil {
 			why = truncate(failed.Error(), 1000)
 		}
-		before, err := s.store.GetIdentityProvider(ctx, tx, p.ID)
+		before, err := s.store.GetIdentityProvider(ctx, store.Seen(tx), p.ID)
 		if err != nil {
 			return err
 		}
@@ -600,7 +600,7 @@ func (s *Server) readAgain(ctx context.Context, p *model.IdentityProvider) (chan
 		if changed, err = s.store.ReadMetadata(ctx, tx, p.ID, m.SignInURL, m.Certificates, why); err != nil || !changed {
 			return err
 		}
-		after, err := s.store.GetIdentityProvider(ctx, tx, p.ID)
+		after, err := s.store.GetIdentityProvider(ctx, store.Seen(tx), p.ID)
 		if err != nil {
 			return err
 		}

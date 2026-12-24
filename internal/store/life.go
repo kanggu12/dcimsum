@@ -212,7 +212,7 @@ func (s *Store) UpdateStoredModel(ctx context.Context, tx *sql.Tx, id, version i
 	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "device_models", id, version, in, func() (any, error) { return s.GetStoredModel(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "device_models", id, version, in, func() (any, error) { return s.GetStoredModel(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	if modelKey(before.Manufacturer, before.Model) != modelKey(in.Manufacturer, in.Model) {
@@ -229,7 +229,7 @@ func (s *Store) DeleteStoredModel(ctx context.Context, tx *sql.Tx, id, version i
 	if err != nil {
 		return err
 	}
-	if err := deleteRow(ctx, tx, "device_models", id, version, func() (any, error) { return s.GetStoredModel(ctx, tx, id) }); err != nil {
+	if err := deleteRow(ctx, tx, "device_models", id, version, func() (any, error) { return s.GetStoredModel(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	return recheckModel(ctx, tx, before.Manufacturer, before.Model)
@@ -510,12 +510,12 @@ func (s *Store) UpdateSpare(ctx context.Context, tx *sql.Tx, id, version int64, 
 	if err := checkSpare(ctx, tx, in); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "spares", id, version, in, func() (any, error) { return s.GetSpare(ctx, tx, id) })
+	return updateRow(ctx, tx, "spares", id, version, in, func() (any, error) { return s.GetSpare(ctx, seen{tx}, id) })
 }
 
 // DeleteSpare deletes a spare part.
 func (s *Store) DeleteSpare(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "spares", id, version, func() (any, error) { return s.GetSpare(ctx, tx, id) })
+	return deleteRow(ctx, tx, "spares", id, version, func() (any, error) { return s.GetSpare(ctx, seen{tx}, id) })
 }
 
 // maxSpares is the most of one part a room keeps, as the API takes it.
@@ -525,8 +525,17 @@ const maxSpares = 1000000
 // the database itself, so that two people who take the last one at once do not both get it. The
 // device they went into must be on record.
 func (s *Store) MoveSpare(ctx context.Context, tx *sql.Tx, id, by int64, deviceID *int64) error {
+	if err := mayChange(ctx, tx, "spares", id); err != nil {
+		return err
+	}
 	if err := mustExist(ctx, tx, "devices", deviceID, "device_id"); err != nil {
 		return err
+	}
+	if deviceID != nil {
+		// Its page says which parts went into it.
+		if err := mayChange(ctx, tx, "devices", *deviceID); err != nil {
+			return err
+		}
 	}
 	res, err := tx.ExecContext(ctx, "UPDATE spares SET quantity = quantity + ?, version = version + 1, updated_at = ? WHERE id = ? AND quantity + ? >= 0 AND quantity + ? <= ?",
 		by, model.Now(), id, by, by, maxSpares)

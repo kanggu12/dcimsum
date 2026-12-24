@@ -94,7 +94,7 @@ func (s *Server) registerIdentity(api huma.API) {
 			if err := s.noteRead(ctx, tx, id, &in.Body.IdentityProviderFields, nil); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetIdentityProvider(ctx, tx, id); err != nil {
+			if out, err = s.store.GetIdentityProvider(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "identity_provider", ID: id, Summary: out.Name, After: out}, nil
@@ -120,7 +120,7 @@ func (s *Server) registerIdentity(api huma.API) {
 		}
 		var out *model.IdentityProvider
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetIdentityProvider(ctx, tx, in.ID)
+			before, err := s.store.GetIdentityProvider(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -136,7 +136,7 @@ func (s *Server) registerIdentity(api huma.API) {
 			if err := s.noteRead(ctx, tx, in.ID, &in.Body.IdentityProviderFields, before); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetIdentityProvider(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetIdentityProvider(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			summary := out.Name
@@ -163,11 +163,11 @@ func (s *Server) registerIdentity(api huma.API) {
 			return nil, err
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetIdentityProvider(ctx, tx, in.ID)
+			before, err := s.store.GetIdentityProvider(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
-			me, err := s.store.GetUser(ctx, tx, principal(ctx).UserID)
+			me, err := s.store.GetUser(ctx, store.Seen(tx), principal(ctx).UserID)
 			if err != nil {
 				return nil, err
 			}
@@ -437,7 +437,7 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 	var refused *Problem
 	err := s.store.Write(ctx, func(tx *sql.Tx) error {
 		// What the provider said was asked for with the settings there were then.
-		p, err := s.store.GetIdentityProvider(ctx, tx, asked.ID)
+		p, err := s.store.GetIdentityProvider(ctx, store.Seen(tx), asked.ID)
 		if err != nil {
 			return err
 		}
@@ -445,6 +445,14 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 			return problem(http.StatusConflict, "provider_failed", "The provider was changed just now; sign in again.")
 		}
 		role := sso.Role(&p.IdentityProviderFields, who.Groups)
+		narrow := false
+		if role == "" {
+			// In no group that sees everything: one that is given places, or a team, lets them in to those.
+			if role, err = s.store.PlacesRole(ctx, tx, p, who.Groups, sso.SameGroup); err != nil {
+				return err
+			}
+			narrow = role != ""
+		}
 		u, err := s.store.UserBySubject(ctx, tx, p.ID, who.Subject)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return err
@@ -466,18 +474,18 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 			if _, err := s.store.UserByName(ctx, tx, who.Username); err == nil {
 				return nameTaken()
 			}
-			id, err := s.store.CreateUser(ctx, tx, &store.NewUser{Username: who.Username, DisplayName: who.Name, Role: role, ProviderID: &p.ID, Subject: who.Subject})
+			id, err := s.store.CreateUser(ctx, tx, &store.NewUser{Username: who.Username, DisplayName: who.Name, Role: role, Narrow: narrow, ProviderID: &p.ID, Subject: who.Subject})
 			if err != nil {
 				return err
 			}
-			if u, err = s.store.GetUser(ctx, tx, id); err != nil {
+			if u, err = s.store.GetUser(ctx, store.Seen(tx), id); err != nil {
 				return err
 			}
 			if err := s.audit(by(u), tx, &edit{Action: "create", Entity: "user", ID: id, Summary: u.Username + " (" + p.Name + ")", After: u}); err != nil {
 				return err
 			}
 		} else {
-			now := store.KnownUser{Username: who.Username, DisplayName: who.Name, Role: role}
+			now := store.KnownUser{Username: who.Username, DisplayName: who.Name, Role: role, Narrow: narrow}
 			if now.DisplayName == "" {
 				now.DisplayName = u.DisplayName
 			}
@@ -485,12 +493,12 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 			if other, err := s.store.UserByName(ctx, tx, now.Username); err == nil && other.ID != u.ID {
 				now.Username = u.Username
 			}
-			if now != (store.KnownUser{Username: u.Username, DisplayName: u.DisplayName, Role: u.Role}) {
+			if now != (store.KnownUser{Username: u.Username, DisplayName: u.DisplayName, Role: u.Role, Narrow: !u.Everywhere}) {
 				before := *u
 				if err := s.store.NoteKnownUser(ctx, tx, u, &now); err != nil {
 					return err
 				}
-				if u, err = s.store.GetUser(ctx, tx, u.ID); err != nil {
+				if u, err = s.store.GetUser(ctx, store.Seen(tx), u.ID); err != nil {
 					return err
 				}
 				if err := s.audit(by(u), tx, &edit{Action: "update", Entity: "user", ID: u.ID, Summary: u.Username + " (" + p.Name + ")", Before: &before, After: u}); err != nil {
@@ -498,11 +506,21 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 				}
 			}
 		}
+		if err := s.store.NoteGroups(ctx, tx, u, who.Groups, sso.SameGroup); err != nil {
+			return err
+		}
 		c, csrf, err := s.startSession(ctx, tx, u)
 		if err != nil {
 			return err
 		}
-		cookie, me = c, &Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role), CanConsole: s.roleCanConsole(u.Role)}
+		in, err := s.signedIn(ctx, tx, u, csrf)
+		if err != nil {
+			return err
+		}
+		if me, err = s.me(ctx, tx, u, in); err != nil {
+			return err
+		}
+		cookie = c
 		return s.audit(by(u), tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username + " (" + p.Name + ")"})
 	})
 	if err != nil {

@@ -588,6 +588,9 @@ func scanIssues(ctx context.Context, q querier, query string, args ...any) ([]mo
 // AckIssue notes that someone knows of an open fault, or with ack false takes that back. The
 // device then no longer counts as unwell for it.
 func (s *Store) AckIssue(ctx context.Context, tx *sql.Tx, id int64, ack bool, by, note string) error {
+	if err := mayChange(ctx, tx, "issues", id); err != nil {
+		return err
+	}
 	var at any
 	if ack {
 		at = model.Now()

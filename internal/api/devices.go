@@ -153,7 +153,7 @@ func (s *Server) registerDevices(api huma.API) {
 				return nil, err
 			}
 			var err error
-			if out, err = s.store.GetDevice(ctx, tx, id); err != nil {
+			if out, err = s.store.GetDevice(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "device", ID: id, Summary: out.Name, After: out}, nil
@@ -174,7 +174,7 @@ func (s *Server) registerDevices(api huma.API) {
 			var out *model.Device
 			lost := &store.KindTies{}
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetDevice(ctx, tx, in.ID)
+				before, err := s.store.GetDevice(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -186,7 +186,7 @@ func (s *Server) registerDevices(api huma.API) {
 				if err := s.store.UpdateDevice(ctx, tx, in.ID, version, &in.Body, in.Force); err != nil {
 					return nil, err
 				}
-				if out, err = s.store.GetDevice(ctx, tx, in.ID); err != nil {
+				if out, err = s.store.GetDevice(ctx, store.Seen(tx), in.ID); err != nil {
 					return nil, err
 				}
 				// What its kind held it to is let go of in the same write, each with its own entry.
@@ -224,7 +224,7 @@ func (s *Server) registerDevices(api huma.API) {
 			return nil, err
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetDevice(ctx, tx, in.ID)
+			before, err := s.store.GetDevice(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -256,7 +256,7 @@ func (s *Server) registerDevices(api huma.API) {
 			var gone []model.Device
 			for i, it := range items {
 				ids[i] = it.ID
-				d, err := s.store.GetDevice(ctx, tx, it.ID)
+				d, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
 				if err != nil {
 					return err
 				}
@@ -319,7 +319,7 @@ func (s *Server) registerDevices(api huma.API) {
 			}
 			out.Facts, out.Missing = nonNil(out.Facts), nonNil(out.Missing)
 			out.Neighbors, out.Drift = nonNil(out.Neighbors), nonNil(out.Drift)
-			if !seesPrivate(ctx) {
+			if !s.seesPrivate(ctx, in.ID) {
 				for i := range out.Facts {
 					out.Facts[i].Value = model.RawJSON(facts.WithoutPrivate(out.Facts[i].Key, out.Facts[i].Value))
 				}
@@ -336,7 +336,7 @@ func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDeviceChanges", http.MethodGet, "/devices/{id}/changes", viewer, "History of what collection saw change on a device", "Devices"),
 		func(ctx context.Context, in *ChangesInput) (*List[model.FactChange], error) {
 			v, err := s.store.ListFactChanges(ctx, s.store.Read(), in.ID, in.Key, in.Before, in.Limit)
-			if err == nil && !seesPrivate(ctx) {
+			if err == nil && !s.seesPrivate(ctx, in.ID) {
 				// The history holds the same rows as the facts, so it leaves out the same.
 				for i := range v {
 					v[i].OldValue = model.RawJSON(facts.WithoutPrivate(v[i].Key, v[i].OldValue))
@@ -453,7 +453,7 @@ func (s *Server) registerDevices(api huma.API) {
 	sd := op("compareDevices", http.MethodGet, "/devices/compare", viewer, "Two to eight devices beside each other", "Devices")
 	sd.Description += " Line by line what is recorded of them and what was collected, with what is not like the others marked. Parts are beside each other by their place, such as the slot of a memory module. What every machine has of its own, such as a serial, is never said to differ, sizes within 2% are the same, and readings that move all the time are left out. Columns that can hold a secret are compared for operators and admins only."
 	huma.Register(api, sd, func(ctx context.Context, in *CompareInput) (*struct{ Body *store.Comparison }, error) {
-		v, err := s.store.Compare(ctx, s.store.Read(), in.IDs, seesPrivate(ctx))
+		v, err := s.store.Compare(ctx, s.store.Read(), in.IDs, s.seesPrivate(ctx, in.IDs...))
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
@@ -484,7 +484,10 @@ func (s *Server) registerDevices(api huma.API) {
 		// No sources is passed on as none: the manager then reads each device only the ways it
 		// has, where naming both would fail a run for every way a device does not have.
 		p := principal(ctx)
-		id, err := s.collect.CollectNow(ctx, uniq(in.Body.DeviceIDs), uniq(in.Body.Sources), &p.UserID, p.Actor())
+		if err := s.mayUse(ctx, in.Body.DeviceIDs...); err != nil {
+			return nil, err
+		}
+		id, err := s.collect.CollectNow(store.Program(ctx), uniq(in.Body.DeviceIDs), uniq(in.Body.Sources), &p.UserID, p.Actor())
 		if err != nil {
 			return nil, s.fail(ctx, err)
 		}
@@ -504,7 +507,7 @@ func (s *Server) registerDevices(api huma.API) {
 		if s.collect == nil {
 			return nil, problem(http.StatusServiceUnavailable, "stopping", "Collection is not running in this server.")
 		}
-		items, err := s.collect.Knock(ctx, in.ID)
+		items, err := s.collect.Knock(store.Program(ctx), in.ID)
 		// Nothing was tried: the record lacks an address, or an admin has yet to confirm it.
 		var why *collect.Error
 		if errors.As(err, &why) && why.Class == collect.NotConfigured {
@@ -555,7 +558,7 @@ func (s *Server) registerReach(api huma.API) {
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			var before, after []any
 			for _, it := range items {
-				b, err := s.store.GetDevice(ctx, tx, it.ID)
+				b, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -569,7 +572,7 @@ func (s *Server) registerReach(api huma.API) {
 				if err != nil {
 					return nil, err
 				}
-				a, err := s.store.GetDevice(ctx, tx, it.ID)
+				a, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -699,7 +702,7 @@ func (s *Server) registerBulk(api huma.API) {
 			var conflicts []LayoutConflict
 			err = s.store.Write(ctx, func(tx *sql.Tx) error {
 				for _, it := range items {
-					before, err := s.store.GetDevice(ctx, tx, it.ID)
+					before, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
 					if err != nil {
 						return err
 					}
@@ -714,7 +717,7 @@ func (s *Server) registerBulk(api huma.API) {
 					if err := s.store.UpdateDevice(ctx, tx, it.ID, it.Version, &d, true); err != nil {
 						return err
 					}
-					after, err := s.store.GetDevice(ctx, tx, it.ID)
+					after, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
 					if err != nil {
 						return err
 					}
@@ -798,8 +801,12 @@ func zeroNil[T int64 | float64](v T) *T {
 	return &v
 }
 
-// seesPrivate tells whether the caller gets the private columns of facts: operators and admins.
-func seesPrivate(ctx context.Context) bool {
+// seesPrivate tells whether the caller gets the private columns of the facts of some devices: operators and admins, where
+// each of them is.
+func (s *Server) seesPrivate(ctx context.Context, devices ...int64) bool {
 	p := principal(ctx)
-	return p != nil && p.Can(operator)
+	if p == nil || !p.Can(operator) {
+		return false
+	}
+	return p.Access.OperatesAll() || len(devices) > 0 && s.store.MayChange(ctx, s.store.Read(), "devices", devices...) == nil
 }

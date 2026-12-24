@@ -49,6 +49,9 @@ func (s *Store) RoomPictureFile(ctx context.Context, q querier, roomID int64) (d
 
 // CreateRoomPicture puts a picture under the plan of a room that has none.
 func (s *Store) CreateRoomPicture(ctx context.Context, tx *sql.Tx, roomID int64, data []byte, in *model.RoomPictureInput) error {
+	if err := mayChange(ctx, tx, "rooms", roomID); err != nil {
+		return err
+	}
 	info, err := readPicture(data)
 	if err != nil {
 		return err
@@ -63,7 +66,7 @@ func (s *Store) CreateRoomPicture(ctx context.Context, tx *sql.Tx, roomID int64,
 // UpdateRoomPicture moves a room's picture, and takes another file for it when data is not nil,
 // if it is still at version.
 func (s *Store) UpdateRoomPicture(ctx context.Context, tx *sql.Tx, roomID, version int64, data []byte, in *model.RoomPictureInput) error {
-	if err := updateRow(ctx, tx, "room_pictures", roomID, version, in, func() (any, error) { return s.GetRoomPicture(ctx, tx, roomID) }); err != nil || data == nil {
+	if err := updateRow(ctx, tx, "room_pictures", roomID, version, in, func() (any, error) { return s.GetRoomPicture(ctx, seen{tx}, roomID) }); err != nil || data == nil {
 		return err
 	}
 	info, err := readPicture(data)
@@ -76,7 +79,7 @@ func (s *Store) UpdateRoomPicture(ctx context.Context, tx *sql.Tx, roomID, versi
 
 // DeleteRoomPicture takes the picture from under a room's plan.
 func (s *Store) DeleteRoomPicture(ctx context.Context, tx *sql.Tx, roomID, version int64) error {
-	return deleteRow(ctx, tx, "room_pictures", roomID, version, func() (any, error) { return s.GetRoomPicture(ctx, tx, roomID) })
+	return deleteRow(ctx, tx, "room_pictures", roomID, version, func() (any, error) { return s.GetRoomPicture(ctx, seen{tx}, roomID) })
 }
 
 // readPicture is picture.Read with what is wrong as a problem of the file.
