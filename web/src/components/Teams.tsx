@@ -1,7 +1,7 @@
 // The teams that racks and devices are of, as the pages show and choose them: the letters of one in a list, the filter by
 // team, and the field of a form.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
@@ -73,6 +73,33 @@ export function TeamFilter({ value, onChange, className = "" }: { value: number;
       <Combo label={t("teams.one")} value={value} onChange={onChange} options={withGone(options, value, true, t("views.gone"))} />
     </div>
   );
+}
+
+// usePlaceFilter is the choice of a room or of a team in one combo, for a row of filters that has no room for one more.
+// Both at once come with a link alone. has is whether there is anything to choose, and none adds what is of no team.
+export function usePlaceFilter(room: number, team: number, onChange: (v: { room: number | null; team: number | null }) => void, none = true) {
+  const { t } = useT();
+  const teams = useTeams().data?.items;
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) }).data?.items;
+  const value = [room && `room:${room}`, team && `team:${team}`].filter(Boolean).join(" ");
+  const options = useMemo(() => {
+    const all = rooms ?? [];
+    const teamName = (id: number) => (id === NONE ? t("teams.none") : t("where.team", { name: teams?.find((x) => x.id === id)?.name ?? t("views.gone") }));
+    const list: Option<string>[] = [
+      { value: "", label: t(teams?.length ? "teams.any_place" : "devices.any_room") },
+      ...(all.length > 1 ? all.map((r) => ({ value: `room:${r.id}`, label: r.name, text: r.name, hint: r.site_name })) : []),
+      ...(teams ?? []).map((x, i) => ({ value: `team:${x.id}`, label: t("where.team", { name: x.name }), text: x.name, rule: i === 0 && all.length > 1 })),
+      ...(none && teams?.length ? [{ value: `team:${NONE}`, label: t("teams.none") }] : []),
+    ];
+    if (room && team) list.push({ value, label: `${all.find((r) => r.id === room)?.name ?? t("views.gone")}, ${teamName(team)}` });
+    return withGone(list, value, !!rooms && !!teams, t("views.gone"));
+  }, [rooms, teams, room, team, value, none, t]);
+  const label = t(teams?.length ? "teams.filter.place" : "devices.filter.room");
+  const pick = (v: string) => {
+    const [kind, id] = v.split(" ")[0]!.split(":");
+    onChange({ room: kind === "room" ? Number(id) : null, team: kind === "team" ? Number(id) : null });
+  };
+  return { has: options.length > 2 || !!value, label, combo: (id?: string) => <Combo id={id} label={id ? undefined : label} value={value} onChange={pick} options={options} /> };
 }
 
 // teamQuery is that filter as the server takes it.

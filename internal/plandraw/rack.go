@@ -52,6 +52,10 @@ func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float6
 		if d.RoleID != nil {
 			return roleColour(roles, *d.RoleID)
 		}
+	case "team":
+		if d.Team != nil {
+			return roleColour(roles, d.Team.ID)
+		}
 	case "power":
 		if o.PowerState != "off" && o.PowerWatts != nil {
 			share := *o.PowerWatts / float64(max(1, d.HeightU)) / math.Max(1, most)

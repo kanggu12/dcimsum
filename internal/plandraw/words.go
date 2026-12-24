@@ -23,7 +23,7 @@ func (w words) of(key string, pairs ...any) string {
 // Each is a line of the page's own words (web/src/i18n), which a test compares them with.
 var langs = map[string]words{
 	"en": {
-		"plan.paint.by.health": "Health", "plan.paint.by.status": "Device status", "plan.paint.by.role": "Role", "plan.paint.by.power": "Power",
+		"plan.paint.by.health": "Health", "plan.paint.by.status": "Device status", "plan.paint.by.role": "Role", "plan.paint.by.team": "Team", "teams.none": "No team", "plan.paint.by.power": "Power",
 		"plan.paint.by.temp": "Inlet temperature", "plan.paint.by.drift": "Drift", "plan.paint.by.fill": "Space used", "plan.paint.by.cluster": "Cluster state",
 		"plan.paint.empty": "No devices", "plan.paint.idle": "Not in service", "health.critical": "Critical", "health.warning": "Warning", "health.ok": "Healthy", "health.unknown": "Unknown",
 		"plan.paint.no_role": "No role", "plan.paint.over": "Over budget",
@@ -43,7 +43,7 @@ var langs = map[string]words{
 		"plan.obj.panel": "Power panel", "plan.obj.fan": "Fan",
 	},
 	"ko": {
-		"plan.paint.by.health": "진단", "plan.paint.by.status": "장비 상태", "plan.paint.by.role": "역할", "plan.paint.by.power": "전원",
+		"plan.paint.by.health": "진단", "plan.paint.by.status": "장비 상태", "plan.paint.by.role": "역할", "plan.paint.by.team": "팀", "teams.none": "팀 없음", "plan.paint.by.power": "전원",
 		"plan.paint.by.temp": "흡기 온도", "plan.paint.by.drift": "정합성", "plan.paint.by.fill": "공간 사용률", "plan.paint.by.cluster": "클러스터 상태",
 		"plan.paint.empty": "장비 없음", "plan.paint.idle": "미운영", "health.critical": "심각", "health.warning": "주의", "health.ok": "이상 없음", "health.unknown": "확인 안 됨",
 		"plan.paint.no_role": "역할 없음", "plan.paint.over": "예산 초과",

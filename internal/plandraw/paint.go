@@ -18,7 +18,7 @@ import (
 )
 
 // Paints are the ways to paint racks, the first when none is asked for.
-var Paints = []string{"health", "status", "role", "power", "weight", "temp", "drift", "fill", "cluster"}
+var Paints = []string{"health", "status", "role", "team", "power", "weight", "temp", "drift", "fill", "cluster"}
 
 // The inlet temperature a level starts at, and the share past which a level is nearly full. See
 // paint.ts for where they come from.
@@ -343,6 +343,12 @@ func byPaint(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc
 			return look{Mark: unsaid, Dashes: true, Key: "none"}
 		}
 		return look{Mark: roleColour(roles, s.role), Key: fmt.Sprintf("role-%d", s.role)}
+	case "team":
+		// The rack's own, also of one with nothing in it.
+		if r.Team == nil {
+			return look{Mark: unsaid, Dashes: true, Key: "none"}
+		}
+		return look{Mark: roleColour(roles, r.Team.ID), Key: fmt.Sprintf("team-%d", r.Team.ID)}
 	case "power", "weight":
 		if s == nil {
 			return look{Key: "empty"}
@@ -528,6 +534,11 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 			add(fmt.Sprintf("role-%d", r.ID), r.Name, 0)
 		}
 		add("none", w["plan.paint.no_role"], 0)
+	case "team":
+		for _, r := range roles {
+			add(fmt.Sprintf("team-%d", r.ID), r.Name, 0)
+		}
+		add("none", w["teams.none"], 0)
 	case "power":
 		for _, k := range [][2]string{{"over", "over"}, {"on", "on"}, {"some", "some_off"}, {"off", "off"}, {"unknown", "no_reading"}} {
 			add(k[0], w["plan.paint."+k[1]], 0)
@@ -557,7 +568,7 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 			add(s, w["status."+s], 0)
 		}
 	}
-	if slices.Contains([]string{"role", "power", "weight", "temp", "drift", "fill", "cluster"}, paint) {
+	if slices.Contains([]string{"role", "team", "power", "weight", "temp", "drift", "fill", "cluster"}, paint) {
 		add("planned", w["status.planned"], 0)
 	}
 	if paint == "cluster" {

@@ -130,7 +130,7 @@ export function What({ f, set, start }: { f: Form; set: (v: Partial<Form>) => vo
 
 
 // Where is by what an issue is of: a line for each condition, all of which have to hold.
-export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "racks" | "roles", Option<number>[]> }) {
+export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "teams" | "racks" | "roles", Option<number>[]> }) {
   const { t } = useT();
   // The first that is not used yet, each both ways.
   const free = (["", "not"] as const).flatMap((n) => fields.map((field) => ({ field, not: n === "not" }))).find((x) => !where.some((c) => c.field === x.field && c.not === x.not));

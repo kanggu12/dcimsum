@@ -6,11 +6,11 @@
   {"id": 2, "name": "Storage"}
  ],
  "racks": [
-  {"id": 1, "status": "active", "used_u": 40, "height_u": 42, "power_budget_w": 2000, "max_weight_kg": 100},
-  {"id": 2, "status": "active", "used_u": 12, "height_u": 42, "power_budget_w": 12000, "max_weight_kg": 1200},
+  {"id": 1, "status": "active", "used_u": 40, "height_u": 42, "power_budget_w": 2000, "max_weight_kg": 100, "team": {"id": 1, "name": "Compute"}},
+  {"id": 2, "status": "active", "used_u": 12, "height_u": 42, "power_budget_w": 12000, "max_weight_kg": 1200, "team": {"id": 2, "name": "Storage"}},
   {"id": 3, "status": "active", "used_u": 0, "height_u": 42, "power_budget_w": null, "max_weight_kg": null},
   {"id": 4, "status": "planned", "used_u": 0, "height_u": 42, "power_budget_w": null, "max_weight_kg": null},
-  {"id": 5, "status": "failed", "used_u": 3, "height_u": 42, "power_budget_w": 1000, "max_weight_kg": 1000},
+  {"id": 5, "status": "failed", "used_u": 3, "height_u": 42, "power_budget_w": 1000, "max_weight_kg": 1000, "team": {"id": 1, "name": "Compute"}},
   {"id": 6, "status": "active", "used_u": 2, "height_u": 42, "power_budget_w": 500, "max_weight_kg": 500},
   {"id": 7, "status": "active", "used_u": 42, "height_u": 42, "power_budget_w": null, "max_weight_kg": null}
  ],
@@ -66,6 +66,18 @@
     "7": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false}
    },
    "legend": [{"key": "role-1", "count": 1}, {"key": "role-2", "count": 1}, {"key": "none", "count": 3}, {"key": "planned", "count": 1}, {"key": "empty", "count": 1}]
+  },
+  "team": {
+   "looks": {
+    "1": {"ring": false, "dashed": false, "key": "team-1", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "2": {"ring": false, "dashed": false, "key": "team-2", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "3": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "4": {"ring": false, "dashed": true, "key": "planned", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "5": {"ring": false, "dashed": false, "key": "team-1", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "6": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false},
+    "7": {"ring": false, "dashed": false, "dashes": true, "key": "none", "note": "", "tone": "", "gauge": 0, "plain": false}
+   },
+   "legend": [{"key": "team-1", "count": 2}, {"key": "team-2", "count": 1}, {"key": "none", "count": 3}, {"key": "planned", "count": 1}]
   },
   "power": {
    "looks": {

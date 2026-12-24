@@ -75,6 +75,7 @@ export function QuickLook({ device, me: anywhere, onClose, onOpen, more }: { dev
         t("device.no_rack")
       ),
     ],
+    [t("teams.one"), d.team && (d.team.inherited ? `${d.team.name} (${t("teams.by_rack")})` : d.team.name)],
     [t("device.host_ip"), d.host_ip && <Copyable className="mono" text={d.host_ip} extra={hasWay(d, "ssh") && <ShellCopy device={d} operator={can(me, "operator")} />} />],
     [t("device.bmc_address"), d.bmc_address && <Copyable className="mono" text={d.bmc_address} extra={hasWay(d, "bmc") && !behindHosts(d) && <BmcPage device={d} />} />],
     [t("bmcctl.web.short"), hasWay(d, "bmc") && behindHosts(d) && <NoBmcPage device={d} />],

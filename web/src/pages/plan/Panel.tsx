@@ -710,7 +710,7 @@ function Unwell({ devices }: { devices: S["Device"][] }) {
 // rackFacts is what a rack is, in one line under its name: its row, its size, how many devices
 // stand in it and, when it is not simply in use, that.
 export function rackFacts(r: S["Rack"], t: ReturnType<typeof useT>["t"]): string {
-  return [r.row_label && t("plan.rack.in_row", { row: r.row_label }), t("plan.rack.size", { w: r.width_mm, d: r.depth_mm, u: r.height_u }), t("plan.rack.holds", { n: r.devices }), r.status !== "active" && t(`status.${r.status}`)]
+  return [r.row_label && t("plan.rack.in_row", { row: r.row_label }), t("plan.rack.size", { w: r.width_mm, d: r.depth_mm, u: r.height_u }), t("plan.rack.holds", { n: r.devices }), r.team && t("where.team", { name: r.team.name }), r.status !== "active" && t(`status.${r.status}`)]
     .filter(Boolean)
     .join(", ");
 }

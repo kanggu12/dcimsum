@@ -118,7 +118,7 @@ import { CableLines, Marks } from "./Marks";
 import { Here } from "./Here";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
-import { densest, legend, look as lookOf, paints, rackStats, scaleOf, slatsOf, type Paint } from "./paint";
+import { densest, legend, look as lookOf, paints, rackStats, scaleOf, slatsOf, type Kind, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { KEY, Legend } from "./Legend";
 import { linksOf } from "./links";
@@ -131,6 +131,7 @@ import { SkText, SkeletonLegend, SkeletonPaper, useArrive } from "../../componen
 import { useReservations } from "../../components/kept";
 import type { Band } from "./RackTop";
 import { useMeAt } from "../../lib/where";
+import { useTeams } from "../../components/Teams";
 
 // A conflict of a save: something drawn over here was changed by someone else meanwhile.
 type Conflict = { entity: "rack" | "room_object"; id: number; current: S["Rack"] | S["RoomObject"] };
@@ -210,7 +211,6 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   const racks = useMemo(() => before?.racks ?? racksQ.data?.items ?? [], [before, racksQ.data]);
   const objects = useMemo(() => before?.objects ?? objsQ.data?.items ?? [], [before, objsQ.data]);
   const devices = useMemo(() => devsQ.data?.items ?? [], [devsQ.data]);
-  const roles = useMemo(() => rolesQ.data?.items ?? [], [rolesQ.data]);
 
   // The drawing: what is stored, with the draft laid over it.
   const [steps, setSteps] = useState<Steps>(started);
@@ -254,6 +254,9 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
     const p = recall("paint") as Paint | null;
     return p && (paints as readonly string[]).includes(p) ? p : "health";
   });
+  const teams = useTeams().data?.items;
+  // What has a colour of its own in the legend: the roles, or the teams when the racks are painted by whose they are.
+  const roles = useMemo<Kind[]>(() => (paint === "team" ? teams : rolesQ.data?.items) ?? [], [paint, teams, rolesQ.data]);
   // The plan drawn from above (2D) or standing up to look at (3D); kept for the next visit.
   // Editing begins on the drawing, where the tools are; 3D shows there what is drawn so far. The
   // choice for looking comes back when editing ends, whichever way editing was begun.

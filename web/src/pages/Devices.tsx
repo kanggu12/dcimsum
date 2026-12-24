@@ -3,7 +3,7 @@
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
@@ -12,7 +12,7 @@ import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
 import { CompareButton } from "../components/CompareButton";
-import { Combo, Field, useDebounced, withGone, type Option } from "../components/Fields";
+import { Combo, Field, useDebounced } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
@@ -22,7 +22,7 @@ import { Sheet, useToast } from "../components/Layer";
 import { DeviceNodes, NodeWord } from "../components/NodeState";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
-import { NONE, TeamMark, teamQuery, useTeams } from "../components/Teams";
+import { TeamMark, teamQuery, usePlaceFilter, useTeams } from "../components/Teams";
 import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
@@ -155,7 +155,6 @@ export function Devices({ me }: { me: S["Me"] }) {
     queryFn: () => call(api.GET("/devices", { params: { query } })),
     placeholderData: keepPreviousData,
   });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   // The column and the filter for what clusters say are there once there is a cluster to say it.
   const clusters = useQuery({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }).data?.items ?? [];
   const clustered = clusters.length > 0;
@@ -248,21 +247,9 @@ export function Devices({ me }: { me: S["Me"] }) {
     );
   };
 
-  // A room, or a team: one choice of both, as the row has no room for a filter more. Both at once come with a link alone.
+  // A room, or a team: one choice of both, as the row has no room for a filter more.
   const teams = useTeams().data?.items;
-  const where = room && team ? `room:${room} team:${team}` : room ? `room:${room}` : team ? `team:${team}` : "";
-  const whereOptions = useMemo(() => {
-    const all = rooms.data?.items ?? [];
-    const teamName = (id: number) => (id === NONE ? t("teams.none") : (teams?.find((x) => x.id === id)?.name ?? t("views.gone")));
-    const list: Option<string>[] = [
-      { value: "", label: t(teams?.length ? "teams.any_place" : "devices.any_room") },
-      ...(all.length > 1 ? all.map((r) => ({ value: `room:${r.id}`, label: r.name, text: r.name, hint: r.site_name })) : []),
-      ...(teams ?? []).map((x, i) => ({ value: `team:${x.id}`, label: t("where.team", { name: x.name }), text: x.name, rule: i === 0 })),
-      ...(teams?.length ? [{ value: `team:${NONE}`, label: t("teams.none") }] : []),
-    ];
-    if (room && team) list.push({ value: where, label: `${all.find((r) => r.id === room)?.name ?? t("views.gone")}, ${teamName(team)}` });
-    return withGone(list, where, !!rooms.data && !!teams, t("views.gone"));
-  }, [rooms.data, teams, room, team, where, t]);
+  const place = usePlaceFilter(room, team, update);
   const teamed = !!teams?.length;
   // The team is a column while the list is about teams, and else where there is room for it.
   const teamAt = team || /^-?team$/.test(sort) ? "hidden md:table-cell" : "hidden min-[1640px]:table-cell";
@@ -308,26 +295,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       width: "xl:flex-[1_1_114px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))]} />,
     },
-    ...(whereOptions.length > 2 || where
-      ? [
-          {
-            key: "room",
-            label: t(teamed ? "teams.filter.place" : "devices.filter.room"),
-            width: "xl:flex-[1_1_114px]",
-            combo: (id?: string) => (
-              <Combo
-                id={id}
-                value={where}
-                onChange={(v) => {
-                  const [kind, n] = v.split(" ")[0]!.split(":");
-                  update({ room: kind === "room" ? n! : null, team: kind === "team" ? n! : null });
-                }}
-                options={whereOptions}
-              />
-            ),
-          },
-        ]
-      : []),
+    ...(place.has ? [{ key: "room", label: place.label, width: "xl:flex-[1_1_114px]", combo: place.combo }] : []),
     {
       key: "power",
       label: t("devices.col.power"),

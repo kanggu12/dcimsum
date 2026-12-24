@@ -45918,17 +45918,18 @@
             }
           },
           {
-            "description": "What the racks are painted by: the health, status, role, power, weight, inlet temperature or drift of their devices, the units used, or what the clusters say of them.",
+            "description": "What the racks are painted by: the health, status, role, team, power, weight, inlet temperature or drift of their devices, the units used, or what the clusters say of them.",
             "explode": false,
             "in": "query",
             "name": "paint",
             "schema": {
               "default": "health",
-              "description": "What the racks are painted by: the health, status, role, power, weight, inlet temperature or drift of their devices, the units used, or what the clusters say of them.",
+              "description": "What the racks are painted by: the health, status, role, team, power, weight, inlet temperature or drift of their devices, the units used, or what the clusters say of them.",
               "enum": [
                 "health",
                 "status",
                 "role",
+                "team",
                 "power",
                 "weight",
                 "temp",

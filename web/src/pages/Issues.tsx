@@ -9,13 +9,14 @@ import { useManyRooms } from "../api/queries";
 import { Empty, ErrorNote, PageHead, Pager } from "../components/Bits";
 import { usePointer } from "../components/Chart";
 import { Counts } from "../components/Counts";
-import { Combo, Segmented, Toggle, useDebounced, withGone } from "../components/Fields";
+import { Combo, Segmented, Toggle, useDebounced } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
 import { NothingYet } from "../components/NothingYet";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
 import { Tickets } from "../components/Tickets";
+import { usePlaceFilter } from "../components/Teams";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
@@ -50,6 +51,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
   const ids = get("id").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
   const byLink = !!told || ids.length > 0;
   const room = Number(get("room")) || 0;
+  const team = Math.max(0, Number(get("team")) || 0);
   const unseen = get("acked") === "no";
   const offset = Number(get("offset")) || 0;
   const q = get("q");
@@ -89,13 +91,13 @@ export default function Issues({ me }: { me: S["Me"] }) {
   // Asked for by the minute, so that the same question is the same one while the page is drawn again.
   const minute = Math.floor(Date.now() / 60_000) * 60_000;
   const from = range ? Math.round(ends(range, minute)[0]) : undefined;
-  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
+  const query = { q: q || undefined, state, from, to: range?.to, level: level || undefined, code: code || undefined, group: (group || undefined) as S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never, told: told || undefined, id: ids.length ? ids : undefined, room: room || undefined, team: team || undefined, acked: unseen ? ("no" as const) : undefined, limit: PAGE, offset };
   const list = useQuery({
     queryKey: ["issues", query],
     queryFn: () => call(api.GET("/issues", { params: { query } })),
     placeholderData: keepPreviousData,
   });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const place = usePlaceFilter(room, team, update, false);
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const arrive = useArrive(!!list.data);
@@ -104,7 +106,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
     if (past !== null) update({ offset: past });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [past]);
-  const filtered = !!(q || level || code || group || room || unseen || byLink || timed || state !== "open");
+  const filtered = !!(q || level || code || group || room || team || unseen || byLink || timed || state !== "open");
   // With nothing found wrong, whether anything was looked at.
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: !!list.data && items.length === 0 && !filtered });
 
@@ -182,11 +184,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
             ]}
           />
         </div>
-        {((rooms.data?.items.length ?? 0) > 1 || (room > 0 && rooms.data)) && (
-          <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_160px]">
-            <Combo value={room} onChange={(v) => update({ room: v })} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.data!.items.map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, true, t("views.gone"))} />
-          </div>
-        )}
+        {place.has && <div className="min-w-0 flex-[1_1_140px] sm:flex-[1_1_160px]">{place.combo()}</div>}
         <div className={`min-w-0 flex-[1_1_140px] ${range?.from ? "sm:flex-[1_1_230px]" : "sm:flex-[1_1_150px]"}`}>
           <TimeFilter range={range} onChange={setRange} />
         </div>
@@ -211,7 +209,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
           </span>
         </div>
       )}
-      {(ended || timed) && <Began range={range ?? { hours: "168" }} timed={timed} filter={{ q: q || undefined, state, level: level || undefined, code: code || undefined, group: query.group, room: room || undefined, acked: unseen ? "no" : undefined }} onRange={(r) => setRange(r)} />}
+      {(ended || timed) && <Began range={range ?? { hours: "168" }} timed={timed} filter={{ q: q || undefined, state, level: level || undefined, code: code || undefined, group: query.group, room: room || undefined, team: team || undefined, acked: unseen ? "no" : undefined }} onRange={(r) => setRange(r)} />}
 
       {list.error && !list.data ? (
         <ErrorNote error={list.error} retry={() => list.refetch()} />
@@ -375,7 +373,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
 // Began is when the issues of the list began, over it: the hours in which many did are seen at once, and
 // dragged out they are what is listed. Of the same as the list is, and of the last week where no time is
 // chosen.
-function Began({ range, timed, filter, onRange }: { range: Range; timed: boolean; filter: { q?: string; state: State; level?: "critical" | "warning"; code?: string; group?: S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never; room?: number; acked?: "no" }; onRange: (r: Range) => void }) {
+function Began({ range, timed, filter, onRange }: { range: Range; timed: boolean; filter: { q?: string; state: State; level?: "critical" | "warning"; code?: string; group?: S["AlertExcept"]["groups"] extends (infer G)[] | undefined ? G | undefined : never; room?: number; team?: number; acked?: "no" }; onRange: (r: Range) => void }) {
   const { t, locale } = useT();
   const minute = Math.floor(Date.now() / 60_000) * 60_000;
   const [from, to] = ends(range, minute);

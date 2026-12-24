@@ -18,11 +18,11 @@ export const tells = ["all", "some", "but", "passed"] as const;
 export type Tells = (typeof tells)[number];
 
 // What an issue is of, in the order the conditions are offered.
-export const fields = ["rooms", "racks", "roles", "tags", "kinds", "names"] as const;
+export const fields = ["rooms", "teams", "racks", "roles", "tags", "kinds", "names"] as const;
 export type FieldName = (typeof fields)[number];
 // One condition: the issue is of one of these, or of none of them.
 export type Cond = { field: FieldName; not: boolean; ids: number[]; words: string[] };
-const byId = new Set<FieldName>(["rooms", "racks", "roles"]);
+const byId = new Set<FieldName>(["rooms", "teams", "racks", "roles"]);
 export const isById = (f: FieldName) => byId.has(f);
 export const isSet = (c: Cond) => (isById(c.field) ? c.ids.length : c.words.length) > 0;
 
@@ -63,6 +63,7 @@ export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
   for (const not of [false, true]) {
     const from = not ? except : only;
     add("rooms", not, not ? except.room_ids : c?.room_ids);
+    add("teams", not, from.team_ids);
     add("racks", not, from.rack_ids);
     add("roles", not, from.role_ids);
     add("tags", not, [], from.tags);
@@ -91,7 +92,7 @@ export function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
   const hook = byWebhook(f.kind);
   const { fields, ...ticket } = f.ticket;
   const pick = (field: FieldName, not: boolean) => f.where.find((c) => c.field === field && c.not === not);
-  const devices = (not: boolean) => ({ rack_ids: pick("racks", not)?.ids ?? [], role_ids: pick("roles", not)?.ids ?? [], tags: pick("tags", not)?.words ?? [], kinds: (pick("kinds", not)?.words ?? []) as NonNullable<S["AlertDevices"]["kinds"]>, names: pick("names", not)?.words ?? [] });
+  const devices = (not: boolean) => ({ rack_ids: pick("racks", not)?.ids ?? [], team_ids: pick("teams", not)?.ids ?? [], role_ids: pick("roles", not)?.ids ?? [], tags: pick("tags", not)?.words ?? [], kinds: (pick("kinds", not)?.words ?? []) as NonNullable<S["AlertDevices"]["kinds"]>, names: pick("names", not)?.words ?? [] });
   type Groups = NonNullable<S["AlertExcept"]["groups"]>;
   const but = f.tells === "but" || f.tells === "some";
   return {

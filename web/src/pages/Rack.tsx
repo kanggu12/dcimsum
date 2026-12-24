@@ -55,6 +55,7 @@ import { RackVitals } from "./rack/Vitals";
 import { WeightDialog } from "./rack/WeightDialog";
 import { useMover, useMoves, type Over } from "./rack/move";
 import { useMeAt } from "../lib/where";
+import { OfTeam } from "../components/Teams";
 
 const none: S["Device"][] = [];
 
@@ -359,6 +360,7 @@ function RackView({ me }: { me: S["Me"] }) {
               </Link>
             </nav>
             {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
+            {rack.name_only ? <span title={t("teams.name_only.why")}>{t("teams.name_only")}</span> : <OfTeam team={rack.team} />}
             <span className="flex items-center gap-2">
               <span data-drawing className="track inline-block h-1.5 w-16" aria-hidden="true">
                 <Level pct={pct} grow={false} />
