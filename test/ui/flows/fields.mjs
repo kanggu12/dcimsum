@@ -48,12 +48,16 @@ export default async function (t) {
     await pick(page, s, "Kind", "Choice");
     await t.check("fields: a choice needs something to pick", await add.isDisabled());
     // A column of a sheet, pasted into the first line, is a line each.
-    await s.getByLabel("Choice 1", { exact: true }).focus();
+    // Copied with the keys, as a person does: Firefox gives an event that a script made nothing to paste.
     await page.evaluate(() => {
-      const d = new DataTransfer();
-      d.setData("text", "CC-1000\nCC-1100\nCC-1200\n");
-      document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+      const from = Object.assign(document.createElement("textarea"), { id: "copied", value: "CC-1000\nCC-1100\nCC-1200\n" });
+      document.querySelector("aside[role=dialog]").append(from);
+      from.select();
     });
+    await page.keyboard.press("ControlOrMeta+c");
+    await page.evaluate(() => document.getElementById("copied").remove());
+    await s.getByLabel("Choice 1", { exact: true }).focus();
+    await page.keyboard.press("ControlOrMeta+v");
     await t.check("fields: a pasted list is a choice for each line", await waitFor(async () => (await s.getByLabel(/^Choice \d+$/).count()) === 3), `${await s.getByLabel(/^Choice \d+$/).count()} lines`);
     await s.getByRole("checkbox", { name: "Racks" }).check();
     await add.click();
@@ -128,7 +132,7 @@ export default async function (t) {
     const { page } = await t.open("olive", `/racks/${rack.id}`);
     await edit(page);
     const s = sheet(page);
-    await t.check("fields: a field of devices alone is not in its form", (await s.getByLabel("Cost Center", { exact: true }).count()) === 1 && (await s.getByLabel("Contract", { exact: true }).count()) === 0);
+    await t.check("fields: a field of devices alone is not in its form", (await waitFor(async () => (await s.getByLabel("Cost Center", { exact: true }).count()) === 1)) && (await s.getByLabel("Contract", { exact: true }).count()) === 0);
     await pick(page, s, "Cost Center", "CC-1000");
     await s.getByRole("button", { name: "Save", exact: true }).click();
     await t.check("fields: the rack keeps it", await waitFor(async () => (await api.get(`/racks/${rack.id}`)).fields?.cost_center === "CC-1000"));
