@@ -43,6 +43,9 @@ func (s *Store) leaving(ctx context.Context, tx *sql.Tx, column string, id int64
 	if s.onLeft == nil {
 		return nil
 	}
+	if err := s.keepEnds(ctx, tx, column, id); err != nil {
+		return err
+	}
 	// Of a PagerDuty those it was sent, which those that it was made too late for were not; of the others those with a
 	// ticket that is there, or that is on its way.
 	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.kind, c.enabled = 0, ifnull(k.id, 0), i.id FROM issues i JOIN alert_told t ON t.issue_id = i.id JOIN alert_channels c ON c.id = t.channel_id
@@ -80,6 +83,32 @@ func (s *Store) leaving(ctx context.Context, tx *sql.Tx, column string, id int64
 		s.left = map[*sql.Tx][]Left{}
 	}
 	s.left[tx] = append(s.left[tx], found...)
+	return nil
+}
+
+// keepEnds has the messages kept that say already that issues of one thing are over, and that were not taken yet: once
+// the issues are deleted, nothing would have that told again if one is given up. One that also tells of something new is
+// left as it is, as that would be told a second time with it, and its end is told by a message of its own.
+func (s *Store) keepEnds(ctx context.Context, tx *sql.Tx, column string, id int64) error {
+	const ends = "SELECT w.id FROM issues i JOIN alert_told t ON t.issue_id = i.id JOIN alert_sends w ON w.id = t.end_send_id JOIN alert_channels c ON c.id = w.channel_id WHERE w.state = 'waiting' AND c.kind IN ('pagerduty', 'jira', 'servicenow')"
+	only, err := idsOf(ctx, tx, ends+" AND w.opened = 0 AND w.key NOT LIKE '"+leftKey+"%' AND i."+column+" = ?", id)
+	if err != nil {
+		return err
+	}
+	for _, m := range only {
+		if _, err := tx.ExecContext(ctx, "UPDATE alert_sends SET key = '"+leftKey+"' || key WHERE id = ? AND key NOT LIKE '"+leftKey+"%'", m); err != nil {
+			return err
+		}
+	}
+	mixed, err := idsOf(ctx, tx, ends+" AND w.opened > 0 AND i."+column+" = ?", id)
+	if err != nil {
+		return err
+	}
+	for _, m := range mixed {
+		if _, err := tx.ExecContext(ctx, "UPDATE alert_told SET end_send_id = NULL WHERE end_send_id = ? AND issue_id IN (SELECT id FROM issues WHERE "+column+" = ?)", m, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
