@@ -1647,6 +1647,174 @@
         ],
         "type": "object"
       },
+      "BMCRow": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "description": "Its BMC answered the last time it was asked, within a day.",
+            "type": "boolean"
+          },
+          "bios": {
+            "type": "string"
+          },
+          "clock_ahead_seconds": {
+            "description": "By how much the BMC's clock is ahead of this server's.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "fans": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "fans_ok": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "firmware": {
+            "description": "The version of the BMC's own firmware.",
+            "type": "string"
+          },
+          "health": {
+            "description": "The BMC's word for the whole machine: ok, warning, critical or empty.",
+            "type": "string"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inlet_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "margin_c": {
+            "description": "How many degrees the sensor nearest to the limit its maker set has left to it, with its name and what it read in the next two.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "power": {
+            "enum": [
+              "",
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          "psus": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "psus_ok": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rack": {
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "room": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sensor": {
+            "type": "string"
+          },
+          "sensor_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "supply_watts": {
+            "description": "What its power supplies can give together.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "watts": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rack_id",
+          "rack",
+          "room_id",
+          "room",
+          "answers",
+          "seen_at",
+          "power",
+          "health",
+          "watts",
+          "supply_watts",
+          "inlet_c",
+          "psus",
+          "psus_ok",
+          "fans",
+          "fans_ok",
+          "margin_c",
+          "sensor",
+          "sensor_c",
+          "model",
+          "firmware",
+          "bios",
+          "clock_ahead_seconds"
+        ],
+        "type": "object"
+      },
+      "BMCsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BMCRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Backup": {
         "additionalProperties": false,
         "properties": {
@@ -4622,6 +4790,121 @@
         ],
         "type": "object"
       },
+      "DeviceEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it happened, by this server's clock: the time a BMC wrote is corrected by how far its clock is off. When it was read, for an entry without a time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "fault": {
+            "description": "The hardware reports an error of its own.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "description": "What it is of, worked out from the words of it; other for what is not known.",
+            "enum": [
+              "memory",
+              "cpu",
+              "pcie",
+              "gpu",
+              "storage",
+              "power",
+              "temperature",
+              "fan",
+              "voltage",
+              "network",
+              "system",
+              "on",
+              "off",
+              "boot",
+              "access",
+              "other"
+            ],
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "The device's own words; empty for one that was turned on or off or started again.",
+            "type": "string"
+          },
+          "part": {
+            "description": "The part of the machine it names, such as DIMM A3, PSU 2 or the address of a PCI device; empty when it names none.",
+            "type": "string"
+          },
+          "position_u": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "private": {
+            "description": "The words are a kernel's, which only operators and admins get.",
+            "type": "boolean"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rack_name": {
+            "type": "string"
+          },
+          "seen_at": {
+            "description": "When it was read.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "source": {
+            "description": "Which side of the machine tells it: its BMC, or its operating system.",
+            "enum": [
+              "bmc",
+              "os"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device_id",
+          "device_name",
+          "rack_id",
+          "rack_name",
+          "position_u",
+          "source",
+          "at",
+          "seen_at",
+          "kind",
+          "level",
+          "part",
+          "message",
+          "fault",
+          "private"
+        ],
+        "type": "object"
+      },
       "DeviceFacts": {
         "additionalProperties": false,
         "properties": {
@@ -5744,6 +6027,73 @@
         ],
         "type": "object"
       },
+      "EventsGraph": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "critical": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "info": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "step": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "warning": {
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "step",
+          "count",
+          "critical",
+          "warning",
+          "info"
+        ],
+        "type": "object"
+      },
+      "EventsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceEvent"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "Fact": {
         "additionalProperties": false,
         "properties": {
@@ -6173,6 +6523,15 @@
           "os": {
             "type": "string"
           },
+          "power_from": {
+            "description": "Who says what it draws: its BMC, or its own system over SSH.",
+            "enum": [
+              "",
+              "bmc",
+              "ssh"
+            ],
+            "type": "string"
+          },
           "power_stale": {
             "type": "boolean"
           },
@@ -6181,6 +6540,7 @@
             "type": "string"
           },
           "power_watts": {
+            "description": "What it draws now, as its BMC says or, where that gives none or does not answer, its own system; null where neither does.",
             "format": "double",
             "type": [
               "number",
@@ -6227,6 +6587,7 @@
           "memory_bytes",
           "power_state",
           "power_watts",
+          "power_from",
           "inlet_c",
           "power_stale",
           "reading_stale",
@@ -9449,11 +9810,16 @@
             "enum": [
               "cpu",
               "load",
+              "pressure",
+              "cpu_throttle",
               "memory",
+              "memory_errors",
+              "oom",
               "filesystem",
               "network",
               "port_errors",
               "disk",
+              "pci_errors",
               "gpu",
               "gpu_memory",
               "gpu_temp",
@@ -19237,6 +19603,188 @@
         ],
         "type": "object"
       },
+      "SystemRow": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "description": "Its system answered the last time it was asked, within a day.",
+            "type": "boolean"
+          },
+          "booted_at": {
+            "description": "When it started last.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "cpu": {
+            "description": "Percent of its processors in use.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk": {
+            "description": "Percent of its fullest file system in use, and disk_mount which one that is.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "disk_mount": {
+            "type": "string"
+          },
+          "gpu": {
+            "description": "Percent of its GPUs in use, averaged.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_memory": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "gpu_temp": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "load": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "memory": {
+            "description": "Percent of its memory in use.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "rack": {
+            "type": "string"
+          },
+          "rack_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "role": {
+            "type": "string"
+          },
+          "room": {
+            "type": "string"
+          },
+          "room_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rx": {
+            "description": "Bytes a second that come in through all its ports.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stall_cpu": {
+            "description": "Percent of the time in which something on it waited for a processor; for memory and for a disk in the next two.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stall_io": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stall_memory": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tx": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rack_id",
+          "rack",
+          "room_id",
+          "room",
+          "role",
+          "answers",
+          "seen_at",
+          "booted_at",
+          "cpu",
+          "load",
+          "memory",
+          "disk",
+          "disk_mount",
+          "gpu",
+          "gpu_memory",
+          "gpu_temp",
+          "stall_cpu",
+          "stall_memory",
+          "stall_io",
+          "rx",
+          "tx"
+        ],
+        "type": "object"
+      },
+      "SystemsOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SystemRow"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "TLSPin": {
         "additionalProperties": false,
         "properties": {
@@ -25130,6 +25678,378 @@
         ]
       }
     },
+    "/device-events": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listEvents",
+        "parameters": [
+          {
+            "description": "Text found in the device's name, the part or the words of the entry.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the device's name, the part or the words of the entry.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The log of the BMC, or what the operating system tells: errors of its kernel and that it started.",
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "description": "The log of the BMC, or what the operating system tells: errors of its kernel and that it started.",
+              "enum": [
+                "",
+                "bmc",
+                "os"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "memory",
+                "cpu",
+                "pcie",
+                "gpu",
+                "storage",
+                "power",
+                "temperature",
+                "fan",
+                "voltage",
+                "network",
+                "system",
+                "on",
+                "off",
+                "boot",
+                "access",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what is more than information.",
+            "explode": false,
+            "in": "query",
+            "name": "bad",
+            "schema": {
+              "description": "Only what is more than information.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only what happened since this time, in milliseconds since 1970.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Only what happened since this time, in milliseconds since 1970.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only what happened up to this time.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Only what happened up to this time.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only what comes after this one in the list, by its id: the next page.",
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "description": "Only what comes after this one in the list, by its id: the next page.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What the logs of devices tell, the newest first: of their BMCs, and of their operating systems",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/device-events/graph": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getEventsGraph",
+        "parameters": [
+          {
+            "description": "Text found in the device's name, the part or the words of the entry.",
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "description": "Text found in the device's name, the part or the words of the entry.",
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The log of the BMC, or what the operating system tells: errors of its kernel and that it started.",
+            "explode": false,
+            "in": "query",
+            "name": "source",
+            "schema": {
+              "description": "The log of the BMC, or what the operating system tells: errors of its kernel and that it started.",
+              "enum": [
+                "",
+                "bmc",
+                "os"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "enum": [
+                "",
+                "memory",
+                "cpu",
+                "pcie",
+                "gpu",
+                "storage",
+                "power",
+                "temperature",
+                "fan",
+                "voltage",
+                "network",
+                "system",
+                "on",
+                "off",
+                "boot",
+                "access",
+                "other"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only what is more than information.",
+            "explode": false,
+            "in": "query",
+            "name": "bad",
+            "schema": {
+              "description": "Only what is more than information.",
+              "type": "boolean"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "device",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "rack",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last so many hours; 24 when neither this nor from is given.",
+            "explode": false,
+            "in": "query",
+            "name": "hours",
+            "schema": {
+              "description": "The last so many hours; 24 when neither this nor from is given.",
+              "format": "double",
+              "maximum": 87600,
+              "minimum": 0,
+              "type": "number"
+            }
+          },
+          {
+            "description": "The start, in milliseconds since 1970, instead of hours.",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "The start, in milliseconds since 1970, instead of hours.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The end, in milliseconds since 1970; now when left out.",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "The end, in milliseconds since 1970; now when left out.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+            "explode": false,
+            "in": "query",
+            "name": "fit",
+            "schema": {
+              "description": "Start where the readings kept start, when that is later: half a year asked for of what has been read for two weeks is then two weeks, and not a graph that is empty but for its end. Never shorter than a day.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventsGraph"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How many entries the logs of devices have over time, by how bad they are",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
     "/device-models": {
       "get": {
         "description": "Needs the viewer role.",
@@ -30539,7 +31459,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_ecc, gpu_link, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, rack.power_over, cooling.alarm, leak.detected, inlet, gpu_temp), capacity (filesystem, filesystem.filling, memory, rack.weight_over, spare.low), software (cluster_node, cluster_alert, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, bmc.other_machine, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_fault, gpu_ecc, gpu_link, pci_link, dimm, bmc.log, kernel.hardware, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, rack.power_over, cooling.alarm, leak.detected, inlet, gpu_temp), capacity (filesystem, filesystem.filling, memory, rack.weight_over, spare.low), software (cluster_node, cluster_alert, tool.stuck, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {
@@ -31842,6 +32762,114 @@
           }
         ],
         "summary": "The readings kept over time: their units, and the graph each belongs on",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/monitoring/bmcs": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listBMCs",
+        "parameters": [
+          {
+            "description": "Only the machines of a room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the machines of a room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BMCsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How the hardware of each machine is, as its BMC says: power, power supplies, fans, the sensor nearest to its limit, and firmware",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/monitoring/systems": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listSystems",
+        "parameters": [
+          {
+            "description": "Only the machines of a room.",
+            "explode": false,
+            "in": "query",
+            "name": "room",
+            "schema": {
+              "description": "Only the machines of a room.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemsOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "How busy each machine is and what it waits for, as its operating system says",
         "tags": [
           "Health"
         ]

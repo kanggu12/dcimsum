@@ -255,6 +255,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerJobRuns(api)
 	s.registerDrift(api)
 	s.registerHealth(api)
+	s.registerMonitoring(api)
 	s.registerPower(api)
 	s.registerOps(api)
 	s.registerPowerChain(api)

@@ -45,7 +45,7 @@ func TestWordsAreThePages(t *testing.T) {
 				t.Errorf("%s: no word for %s", lang, code)
 			}
 		}
-		for prefix, table := range map[string]map[string]string{"issue.": faultNames[lang], "collect.error.": collectWords[lang], "health.": levelNames[lang]} {
+		for prefix, table := range map[string]map[string]string{"issue.": faultNames[lang], "collect.error.": collectWords[lang], "event.kind.": kindNames[lang], "health.": levelNames[lang]} {
 			for k, v := range table {
 				if page[lang][prefix+k] != v {
 					t.Errorf("%s %s%s: %q here, %q on the pages", lang, prefix, k, v, page[lang][prefix+k])

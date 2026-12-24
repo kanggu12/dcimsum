@@ -36,3 +36,26 @@ ALTER TABLE device_now ADD COLUMN power_seen_at INTEGER;
 UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc_seen_at WHERE power_watts IS NOT NULL;
 -- When the machine started last, as its system said.
 ALTER TABLE device_now ADD COLUMN booted_at INTEGER;
+-- How much of the time, in percent, something on it waited for a processor, for memory and for a disk, and
+-- what went through all its ports, in bytes a second.
+ALTER TABLE device_now ADD COLUMN stall_cpu REAL;
+ALTER TABLE device_now ADD COLUMN stall_memory REAL;
+ALTER TABLE device_now ADD COLUMN stall_io REAL;
+ALTER TABLE device_now ADD COLUMN net_rx REAL;
+ALTER TABLE device_now ADD COLUMN net_tx REAL;
+
+-- How the hardware of a machine is by its BMC, as the page of all BMCs shows it: added up from the tables of
+-- its sensors and power supplies when they are read, as adding them up for every machine each time somebody looks
+-- would read a hundred sensors of each. margin_c is how many degrees the sensor nearest to its limit has left to it,
+-- and margin_sensor and margin_at are its name and what it read.
+CREATE TABLE bmc_now (
+  device_id     INTEGER PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+  psus          INTEGER NOT NULL DEFAULT 0,
+  psus_ok       INTEGER NOT NULL DEFAULT 0,
+  psu_watts     REAL,
+  fans          INTEGER NOT NULL DEFAULT 0,
+  fans_ok       INTEGER NOT NULL DEFAULT 0,
+  margin_c      REAL,
+  margin_sensor TEXT    NOT NULL DEFAULT '',
+  margin_at     REAL
+) STRICT;

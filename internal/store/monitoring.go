@@ -1,0 +1,354 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
+)
+
+// How all machines are at once, by each of the two that watch them. Their systems say how busy they are and what they
+// wait for; their BMCs how the hardware is, also of a machine that is off or whose system does not answer. Either is a
+// list of its own with what that side knows.
+
+// noteBMC keeps the summary of what a BMC says of its machine's hardware, for the page of all of them.
+func noteBMC(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation) error {
+	each := func(key string) (rows []map[string]any, ok bool) {
+		switch list := obs.Facts[key].(type) {
+		case []map[string]any:
+			return list, true
+		case []any:
+			for _, r := range list {
+				if m, ok := r.(map[string]any); ok {
+					rows = append(rows, m)
+				}
+			}
+			return rows, true
+		}
+		return nil, false
+	}
+	word := func(m map[string]any, k string) string { s, _ := m[k].(string); return s }
+	psus, readPSUs := each("bmc.psus")
+	sensors, readSensors := each("bmc.sensors")
+	if !readPSUs && !readSensors {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO bmc_now (device_id) VALUES (?) ON CONFLICT (device_id) DO NOTHING", deviceID); err != nil {
+		return err
+	}
+	if readPSUs {
+		all, ok, watts := 0, 0, 0.0
+		for _, p := range psus {
+			state := word(p, "state")
+			if state == "absent" {
+				continue
+			}
+			all++
+			if state != "warning" && state != "critical" {
+				ok++
+			}
+			w, _ := floatIn(p["capacity_watts"])
+			watts += w
+		}
+		var most any
+		if watts > 0 {
+			most = watts
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE bmc_now SET psus = ?, psus_ok = ?, psu_watts = ? WHERE device_id = ?", all, ok, most, deviceID); err != nil {
+			return err
+		}
+	}
+	if !readSensors {
+		return nil
+	}
+	fans, spin := 0, 0
+	margin, at, name := math.Inf(1), 0.0, ""
+	for _, s := range sensors {
+		v, ok := floatIn(s["value"])
+		if !ok {
+			continue
+		}
+		bad := word(s, "status") == "warning" || word(s, "status") == "critical"
+		switch word(s, "kind") {
+		case "fan":
+			fans++
+			if v > 0 && !bad {
+				spin++
+			}
+		case "temperature":
+			// Against the maker's own limit: 80 degrees are much for the air and little for a processor.
+			limit, ok := floatIn(s["upper_critical"])
+			if !ok {
+				limit, ok = floatIn(s["upper_warning"])
+			}
+			if ok && v > 0 && limit > 0 && limit < 200 && limit-v < margin {
+				margin, at, name = limit-v, v, word(s, "name")
+			}
+		}
+	}
+	var left, read any
+	if name != "" {
+		left, read = round3(margin), at
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE bmc_now SET fans = ?, fans_ok = ?, margin_c = ?, margin_sensor = ?, margin_at = ? WHERE device_id = ?", fans, spin, left, truncate(name, 200), read, deviceID)
+	return err
+}
+
+// SystemRow is a machine as its operating system says it is. Its numbers are null while it does not answer.
+type SystemRow struct {
+	ID          int64         `json:"id"`
+	Name        string        `json:"name"`
+	RackID      *int64        `json:"rack_id"`
+	Rack        string        `json:"rack"`
+	RoomID      *int64        `json:"room_id"`
+	Room        string        `json:"room"`
+	Role        string        `json:"role"`
+	Answers     bool          `json:"answers" doc:"Its system answered the last time it was asked, within a day."`
+	SeenAt      *model.Millis `json:"seen_at"`
+	BootedAt    *model.Millis `json:"booted_at" doc:"When it started last."`
+	CPU         *float64      `json:"cpu" doc:"Percent of its processors in use."`
+	Load        *float64      `json:"load"`
+	Memory      *float64      `json:"memory" doc:"Percent of its memory in use."`
+	Disk        *float64      `json:"disk" doc:"Percent of its fullest file system in use, and disk_mount which one that is."`
+	DiskMount   string        `json:"disk_mount"`
+	GPU         *float64      `json:"gpu" doc:"Percent of its GPUs in use, averaged."`
+	GPUMemory   *float64      `json:"gpu_memory"`
+	GPUTemp     *float64      `json:"gpu_temp"`
+	StallCPU    *float64      `json:"stall_cpu" doc:"Percent of the time in which something on it waited for a processor; for memory and for a disk in the next two."`
+	StallMemory *float64      `json:"stall_memory"`
+	StallIO     *float64      `json:"stall_io"`
+	Rx          *float64      `json:"rx" doc:"Bytes a second that come in through all its ports."`
+	Tx          *float64      `json:"tx"`
+}
+
+// BMCRow is a machine as its BMC says it is.
+type BMCRow struct {
+	ID         int64         `json:"id"`
+	Name       string        `json:"name"`
+	RackID     *int64        `json:"rack_id"`
+	Rack       string        `json:"rack"`
+	RoomID     *int64        `json:"room_id"`
+	Room       string        `json:"room"`
+	Answers    bool          `json:"answers" doc:"Its BMC answered the last time it was asked, within a day."`
+	SeenAt     *model.Millis `json:"seen_at"`
+	Power      string        `json:"power" enum:",on,off"`
+	Health     string        `json:"health" doc:"The BMC's word for the whole machine: ok, warning, critical or empty."`
+	Watts      *float64      `json:"watts"`
+	SupplyW    *float64      `json:"supply_watts" doc:"What its power supplies can give together."`
+	InletC     *float64      `json:"inlet_c"`
+	PSUs       int64         `json:"psus"`
+	PSUsOK     int64         `json:"psus_ok"`
+	Fans       int64         `json:"fans"`
+	FansOK     int64         `json:"fans_ok"`
+	MarginC    *float64      `json:"margin_c" doc:"How many degrees the sensor nearest to the limit its maker set has left to it, with its name and what it read in the next two."`
+	Sensor     string        `json:"sensor"`
+	SensorC    *float64      `json:"sensor_c"`
+	Model      string        `json:"model"`
+	Firmware   string        `json:"firmware" doc:"The version of the BMC's own firmware."`
+	BIOS       string        `json:"bios"`
+	ClockAhead *float64      `json:"clock_ahead_seconds" doc:"By how much the BMC's clock is ahead of this server's."`
+}
+
+// placed is the SQL for where a device is, for the lists here.
+const placedFrom = ` FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN rooms m ON m.id = ` + roomOf + ` LEFT JOIN device_now n ON n.device_id = d.id`
+
+// Systems are the machines whose operating systems are read, by name, of one room when room is not 0.
+func (s *Store) Systems(ctx context.Context, q querier, room int64) ([]SystemRow, error) {
+	fresh := seenSince()
+	where, args := "", []any{}
+	if room != 0 {
+		where, args = " AND m.id = ?", append(args, room)
+	}
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.rack_id, ifnull(r.name, ''), m.id, ifnull(m.name, ''), ifnull(o.name, ''), ifnull(n.ssh_ok, 0), n.ssh_seen_at, n.booted_at,
+		n.cpu_busy, n.load_1m, n.memory_used, n.disk_used, ifnull(n.disk_mount, ''), n.gpu_busy, n.gpu_memory, n.gpu_temp, n.stall_cpu, n.stall_memory, n.stall_io, n.net_rx, n.net_tx`+placedFrom+`
+		LEFT JOIN device_roles o ON o.id = d.role_id
+		WHERE d.collect_enabled = 1 AND d.status <> 'planned' AND ifnull(d.host_ip, '') <> '' AND (n.ssh_seen_at IS NOT NULL OR d.snmp_enabled = 0)`+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := []SystemRow{}
+	for rows.Next() {
+		var x SystemRow
+		if err := rows.Scan(&x.ID, &x.Name, &x.RackID, &x.Rack, &x.RoomID, &x.Room, &x.Role, &x.Answers, &x.SeenAt, &x.BootedAt, &x.CPU, &x.Load, &x.Memory, &x.Disk, &x.DiskMount,
+			&x.GPU, &x.GPUMemory, &x.GPUTemp, &x.StallCPU, &x.StallMemory, &x.StallIO, &x.Rx, &x.Tx); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if x.Answers = x.Answers && x.SeenAt != nil && *x.SeenAt >= fresh; !x.Answers {
+			// What it said before it went silent is not how it is.
+			x = SystemRow{ID: x.ID, Name: x.Name, RackID: x.RackID, Rack: x.Rack, RoomID: x.RoomID, Room: x.Room, Role: x.Role, SeenAt: x.SeenAt, BootedAt: x.BootedAt}
+		}
+		for _, v := range []*float64{x.CPU, x.Memory, x.Disk, x.GPU, x.GPUMemory, x.StallCPU, x.StallMemory, x.StallIO} {
+			if v != nil {
+				*v = math.Round(*v*10) / 10
+			}
+		}
+		out = append(out, x)
+	}
+	sort.Slice(out, func(i, j int) bool { return model.NaturalLess(out[i].Name, out[j].Name) })
+	return out, closeRows(rows)
+}
+
+// BMCs are the machines whose BMCs are read, by name, of one room when room is not 0.
+func (s *Store) BMCs(ctx context.Context, q querier, room int64) ([]BMCRow, error) {
+	fresh := seenSince()
+	where, args := "", []any{}
+	if room != 0 {
+		where, args = " AND m.id = ?", append(args, room)
+	}
+	// The facts that are words are few and small: each is looked up by its key for all machines at once.
+	fact := func(alias, key string) string {
+		return " LEFT JOIN facts " + alias + " ON " + alias + ".device_id = d.id AND " + alias + ".key = '" + key + "'"
+	}
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.name, d.rack_id, ifnull(r.name, ''), m.id, ifnull(m.name, ''), ifnull(n.bmc_ok, 0), n.bmc_seen_at,
+		p.value, h.value, iif(n.power_from = 'bmc', n.power_watts, NULL), n.inlet_temp, b.psu_watts, ifnull(b.psus, 0), ifnull(b.psus_ok, 0), ifnull(b.fans, 0), ifnull(b.fans_ok, 0), b.margin_c, ifnull(b.margin_sensor, ''), b.margin_at,
+		y.value, f.value, i.value, c.value`+placedFrom+` LEFT JOIN bmc_now b ON b.device_id = d.id`+
+		fact("p", "bmc.power_state")+fact("h", "bmc.health")+fact("y", "bmc.system.model")+fact("f", "bmc.firmware")+fact("i", "bmc.bios.version")+fact("c", "bmc.clock_offset_seconds")+`
+		WHERE d.collect_enabled = 1 AND d.status <> 'planned' AND ifnull(d.bmc_address, '') <> '' AND d.bmc_protocol <> 'none'`+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	out := []BMCRow{}
+	for rows.Next() {
+		var x BMCRow
+		var power, health, name, firmware, bios, clock sql.NullString
+		if err := rows.Scan(&x.ID, &x.Name, &x.RackID, &x.Rack, &x.RoomID, &x.Room, &x.Answers, &x.SeenAt, &power, &health, &x.Watts, &x.InletC, &x.SupplyW, &x.PSUs, &x.PSUsOK, &x.Fans, &x.FansOK,
+			&x.MarginC, &x.Sensor, &x.SensorC, &name, &firmware, &bios, &clock); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		x.Model, x.Firmware, x.BIOS = plainFact(name), plainFact(firmware), plainFact(bios)
+		if x.Answers = x.Answers && x.SeenAt != nil && *x.SeenAt >= fresh; x.Answers {
+			x.Power, x.Health = plainFact(power), plainFact(health)
+			var ahead float64
+			if _, err := fmt.Sscan(clock.String, &ahead); err == nil {
+				x.ClockAhead = &ahead
+			}
+			if x.Power == "off" {
+				// Its fans rest, and the sensors that say anything say how warm the room is.
+				x.Fans, x.FansOK, x.MarginC, x.Sensor, x.SensorC = 0, 0, nil, "", nil
+			}
+		} else {
+			// What it is stays as it was; how it is nobody knows.
+			x.Watts, x.InletC, x.MarginC, x.Sensor, x.SensorC, x.Fans, x.FansOK, x.PSUs, x.PSUsOK = nil, nil, nil, "", nil, 0, 0, 0, 0
+		}
+		out = append(out, x)
+	}
+	sort.Slice(out, func(i, j int) bool { return model.NaturalLess(out[i].Name, out[j].Name) })
+	return out, closeRows(rows)
+}
+
+// EventsGraph is how many entries there were in each step of a time, by how bad they are.
+type EventsGraph struct {
+	From     model.Millis `json:"from"`
+	To       model.Millis `json:"to"`
+	Step     int64        `json:"step"`
+	Count    int          `json:"count"`
+	Critical []int        `json:"critical" nullable:"false"`
+	Warning  []int        `json:"warning" nullable:"false"`
+	Info     []int        `json:"info" nullable:"false"`
+}
+
+// GetEventsGraph counts what happened over a time, of what f selects.
+func (s *Store) GetEventsGraph(ctx context.Context, q querier, f EventFilter, from, to model.Millis) (*EventsGraph, error) {
+	step := steps[len(steps)-1]
+	for _, st := range steps {
+		if st >= 600_000 && int64(to-from)/st < issueColumns {
+			step = st
+			break
+		}
+	}
+	zone, err := zoneAhead(ctx, q, to)
+	if err != nil {
+		return nil, err
+	}
+	start := startOf(int64(from), step, zone)
+	g := &EventsGraph{From: model.Millis(start), To: to, Step: step, Count: stepsTo(start, to, step)}
+	g.Critical, g.Warning, g.Info = make([]int, g.Count), make([]int, g.Count), make([]int, g.Count)
+	first := model.Millis(start)
+	f.From, f.To, f.Before = &first, &to, 0
+	where, args := f.where()
+	rows, err := q.QueryContext(ctx, "SELECT e.at, e.level"+eventFrom+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var at int64
+		var level string
+		if err := rows.Scan(&at, &level); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		i := int((at - start) / step)
+		if i < 0 || i >= g.Count {
+			continue
+		}
+		switch level {
+		case "critical":
+			g.Critical[i]++
+		case "warning":
+			g.Warning[i]++
+		default:
+			g.Info[i]++
+		}
+	}
+	return g, closeRows(rows)
+}
+
+// portsCarry is what went through all the ports of a machine, in bytes a second: its own ones, and not a bond or a VLAN
+// that is made of them, whose traffic is theirs counted again. Where all are of that kind they are all there is.
+func portsCarry(obs *Observation) (rx, tx *float64) {
+	kinds := map[string]string{}
+	told := false
+	list, _ := obs.Facts["net.interfaces"].([]any)
+	for _, r := range list {
+		m, _ := r.(map[string]any)
+		name, _ := m["name"].(string)
+		kinds[name], _ = m["kind"].(string)
+		told = told || kinds[name] != ""
+	}
+	sum := func(own bool) {
+		ports, _ := obs.Facts["net.traffic"].([]any)
+		for _, p := range ports {
+			m, _ := p.(map[string]any)
+			name, _ := m["name"].(string)
+			made := madeOf.MatchString(name)
+			if kind, ok := kinds[name]; ok && told {
+				made = kind != "" && (kind != "ipoib" || strings.Contains(name, "."))
+			}
+			if own && made {
+				continue
+			}
+			in, _ := floatIn(m["rx_bytes_per_sec"])
+			out, _ := floatIn(m["tx_bytes_per_sec"])
+			if rx == nil {
+				rx, tx = new(float64), new(float64)
+			}
+			*rx += in
+			*tx += out
+		}
+	}
+	if sum(true); rx == nil {
+		sum(false)
+	}
+	return rx, tx
+}
+
+// madeOf are the usual names of ports made of others, for a short read, which does not list what each port is. The
+// pages go by the same (web/src/lib/traffic.ts).
+var madeOf = regexp.MustCompile(`(?i)^(bond|team|br|ovs|vlan)\d|^[^.]*[a-z][^.]*\.\d+$`)
+
+// plainFact is the text of a fact that is a word, empty for one that is not there.
+func plainFact(v sql.NullString) string {
+	var s string
+	if v.Valid {
+		_ = json.Unmarshal([]byte(v.String), &s)
+	}
+	return s
+}

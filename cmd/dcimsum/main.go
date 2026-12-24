@@ -95,6 +95,14 @@ Devices and how they are doing:
                  [--since 12h] [--by-time] [--json]
                                         what is wrong, or was; --ack ID says one is
                                         known, and --by-time how many began and ended when
+  dcimsum monitor os [--sort cpu|memory|disk|gpu|wait|traffic] [--limit N] [--room ROOM] [--json]
+                                        how busy each machine is and what it waits for, as its
+                                        operating system says
+  dcimsum monitor bmc [--sort margin|inlet|power] [--limit N] [--room ROOM] [--json]
+                                        how the hardware of each is, as its BMC says: supplies, fans
+                                        and the sensor nearest to its limit
+  dcimsum events [NAME] [--source bmc|os] [--kind KIND] [--bad] [--since 7d] [--json]
+                                        what the logs of BMCs and of operating systems tell
   dcimsum metrics NAME [--hours N | --since T [--until T]] [--metric KEYS] [--csv]
                                         a device's load, temperatures, traffic and power over time
   dcimsum timeline NAME [--hours N | --since T [--until T]] [--json]
@@ -357,6 +365,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = issuesCmd(args[1:], stdout, stderr)
 	case "metrics":
 		err = metricsCmd(args[1:], stdout, stderr)
+	case "monitor":
+		err = monitorCmd(args[1:], stdout, stderr)
+	case "events":
+		err = eventsCmd(args[1:], stdout, stderr)
 	case "timeline":
 		err = timelineCmd(args[1:], stdout, stderr)
 	case "forecast":

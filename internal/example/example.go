@@ -228,6 +228,7 @@ func (w *World) Read(d *model.Device, source string, scope collect.Scope, at tim
 		}
 	default:
 		res.Facts = w.bmcState(m, at)
+		res.Events = m.logOf(at)
 		if scope == collect.Full {
 			w.bmcInventory(m, d, at, res)
 		}

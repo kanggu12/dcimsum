@@ -91,11 +91,12 @@ func noteEvents(ctx context.Context, tx *sql.Tx, deviceID int64, runSource strin
 		if !e.At.IsZero() {
 			at = model.Millis(e.At.UnixMilli())
 		}
-		message := e.Message
-		if e.Sensor != "" && !strings.Contains(strings.ToLower(message), strings.ToLower(e.Sensor)) {
+		// IPMI writes "Failure detected" and what of in another place; Redfish writes a sentence that says it.
+		message, sign := e.Message, signs.Read(e.Sensor, e.Message, e.Severity)
+		if e.Sensor != "" && !strings.HasSuffix(message, ".") && !strings.Contains(strings.ToLower(message), strings.ToLower(e.Sensor)) {
 			message = e.Sensor + ": " + message
 		}
-		add("bmc", at, signs.Read(e.Sensor, e.Message, e.Severity), message, e.Ref)
+		add("bmc", at, sign, message, e.Ref)
 	}
 	if len(list) == 0 {
 		return nil
@@ -292,8 +293,10 @@ type EventFilter struct {
 	Private bool
 }
 
-// ListEvents lists what happened, the newest first.
-func (s *Store) ListEvents(ctx context.Context, q querier, f EventFilter) ([]model.DeviceEvent, error) {
+// eventFrom is where an entry's device and place come from.
+const eventFrom = " FROM device_events e JOIN devices d ON d.id = e.device_id LEFT JOIN racks r ON r.id = d.rack_id"
+
+func (f EventFilter) where() (string, []any) {
 	conds, args := []string{"1 = 1"}, []any{}
 	add := func(c string, a ...any) { conds, args = append(conds, c), append(args, a...) }
 	if f.DeviceID != 0 {
@@ -333,8 +336,14 @@ func (s *Store) ListEvents(ctx context.Context, q querier, f EventFilter) ([]mod
 		// By time and then by id, as entries are read in another order than they happened.
 		add("(e.at < (SELECT at FROM device_events WHERE id = ?) OR e.at = (SELECT at FROM device_events WHERE id = ?) AND e.id < ?)", f.Before, f.Before, f.Before)
 	}
-	rows, err := q.QueryContext(ctx, `SELECT e.id, e.device_id, d.name, d.rack_id, ifnull(r.name, ''), d.position_u, e.source, e.at, e.seen_at, e.kind, e.level, e.part, e.message, e.fault, e.private
-		FROM device_events e JOIN devices d ON d.id = e.device_id LEFT JOIN racks r ON r.id = d.rack_id WHERE `+strings.Join(conds, " AND ")+" ORDER BY e.at DESC, e.id DESC LIMIT "+itoa(pageLimit(f.Limit, 100)), args...)
+	return " WHERE " + strings.Join(conds, " AND "), args
+}
+
+// ListEvents lists what happened, the newest first.
+func (s *Store) ListEvents(ctx context.Context, q querier, f EventFilter) ([]model.DeviceEvent, error) {
+	where, args := f.where()
+	rows, err := q.QueryContext(ctx, `SELECT e.id, e.device_id, d.name, d.rack_id, ifnull(r.name, ''), d.position_u, e.source, e.at, e.seen_at, e.kind, e.level, e.part, e.message, e.fault, e.private`+
+		eventFrom+where+" ORDER BY e.at DESC, e.id DESC LIMIT "+itoa(pageLimit(f.Limit, 100)), args...)
 	if err != nil {
 		return nil, err
 	}

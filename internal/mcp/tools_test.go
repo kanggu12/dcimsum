@@ -176,6 +176,15 @@ func TestTools(t *testing.T) {
 	do("list_issues", obj{"state": "closed", "since": "31h", "until": "29h"}, `"total":1`, `"cn003"`)
 	do("count_issues", obj{"hours": 48}, `"step_seconds":7200`, `"ended":1`)
 	do("acknowledge_issues", obj{"issues": []any{id}, "undo": true})
+
+	// The two that watch each machine, and what their logs tell.
+	do("monitor_systems", obj{"sort": "cpu", "limit": 3}, `"machines":`, `"silent":4`, `"cpu":`)
+	do("monitor_systems", obj{"silent": true, "room": "Hall A"}, `"cn019"`)
+	do("monitor_bmcs", obj{"sort": "margin", "limit": 5}, `"margin_c":`, `"firmware":"1.21.4"`)
+	do("list_events", obj{"source": "bmc", "bad": true, "kind": "power"}, `"Power supply 2 failed."`, `"cn017"`)
+	text = do("list_events", obj{"limit": 2}, `"next":{"before":`)
+	do("list_events", obj{"limit": 2, "before": in(t, text, "next", "before")}, `"items"`)
+	do("list_events", obj{"device": "gpu03", "source": "os", "since": "2d"}, `"kind":"gpu"`)
 	text = do("add_maintenance", obj{"rack": "A01", "until": "2h", "reason": "new switch"}, `"new switch"`)
 	do("list_maintenance", obj{"device": "cn001"}, `"new switch"`)
 	do("end_maintenance", obj{"id": in(t, text, "added", "id")}, `"ended"`)

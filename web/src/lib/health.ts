@@ -15,7 +15,7 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "power.single_source",
+  "ssh", "bmc", "snmp", "bmc.other_machine", "leak.detected", "power.battery_low", "power_off", "power.over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "dimm", "bmc.log", "kernel.hardware", "tool.stuck", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "pci_link", "power.single_source",
   "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
@@ -30,11 +30,11 @@ export const allCodes: string[] = [...codes, ...rackCodes, ...siteCodes];
 
 // groups are the kinds by who looks after them, as the server has them (health.Groups).
 export const groups: { name: string; codes: string[] }[] = [
-  { name: "access", codes: ["ssh", "bmc", "snmp", "power_off", "link", "ib_port"] },
-  { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "gpu_link", "sensor", "bmc_health"] },
+  { name: "access", codes: ["ssh", "bmc", "snmp", "bmc.other_machine", "power_off", "link", "ib_port"] },
+  { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_fault", "gpu_ecc", "gpu_link", "pci_link", "dimm", "bmc.log", "kernel.hardware", "sensor", "bmc_health"] },
   { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "rack.power_over", "cooling.alarm", "leak.detected", "inlet", "gpu_temp"] },
   { name: "capacity", codes: ["filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low"] },
-  { name: "software", codes: ["cluster_node", "cluster_alert", "service", "certificate", "clock"] },
+  { name: "software", codes: ["cluster_node", "cluster_alert", "tool.stuck", "service", "certificate", "clock"] },
   { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "check.overdue"] },
   { name: "dcimsum", codes: ["backup.failed", "server.disk", "server.lost", "alert.failed", "cluster.unreachable", "netbox.failed", "secret_store.error", "secret.old"] },
 ];
@@ -59,6 +59,7 @@ export const issueLink = (i: Placed): string => (i.device_id ? issuePath(i.devic
 // and so do the days of its warranty and of its model.
 const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
+  "bmc.other_machine": "bmc", gpu_fault: "bmc", dimm: "bmc", "bmc.log": "bmc", "kernel.hardware": "software", "tool.stuck": "software", pci_link: "hardware",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", "power.single_source": "hardware", "power.failover_over": "hardware", filesystem: "trends", "filesystem.filling": "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
   "leak.detected": "bmc", "power.over": "hardware", "power.ups_load": "hardware", "power.on_battery": "hardware", "power.battery_low": "hardware", "cooling.alarm": "hardware",
   // The days of a device stand with what is on record of it, on the first tab.
@@ -80,6 +81,9 @@ const rowsOfFaults: Record<string, string[]> = {
   "storage.raid_arrays": ["array"],
   "storage.raid_disks": ["drive"],
   "bmc.psus": ["psu"],
+  "bmc.dimms": ["dimm"],
+  "bmc.gpus": ["gpu_fault"],
+  "pci.links": ["pci_link"],
   "bmc.sensors": ["sensor"],
   "snmp.sensors": ["sensor"],
   "pci.devices": ["gpu_lost"],
@@ -186,8 +190,24 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "gpu_ecc":
       text = say("gpu_ecc.n", { n: i.value ?? 0 });
       break;
+    case "bmc.log":
+    case "kernel.hardware": {
+      // How often, and what the BMC wrote the last time. The words of a kernel are not for everybody.
+      const n = say("log.n", { n: i.value ?? 0 });
+      const kind = t(`event.kind.${i.subject}`);
+      return { subject: kind === `event.kind.${i.subject}` ? i.subject : kind, text: i.detail ? `${i.detail} (${n})` : n };
+    }
+    case "bmc.other_machine":
+      text = say("bmc.other_machine.own", { own: i.detail });
+      break;
+    case "tool.stuck": {
+      const v = say(`tool.stuck.${i.subject}`);
+      text = v === `issue.tool.stuck.${i.subject}` ? "" : v;
+      break;
+    }
+    case "pci_link":
     case "gpu_link":
-      text = say("gpu_link.width", { now: `x${i.value ?? "?"}`, full: i.detail });
+      text = say(`${i.code}.width`, { now: `x${i.value ?? "?"}`, full: i.detail });
       break;
     case "raid_controller":
       text = say(`raid_controller.${i.detail}`);

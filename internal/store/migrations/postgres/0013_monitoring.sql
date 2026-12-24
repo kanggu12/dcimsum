@@ -24,3 +24,20 @@ ALTER TABLE device_now ADD COLUMN power_ok BIGINT NOT NULL DEFAULT 0 CHECK (powe
 ALTER TABLE device_now ADD COLUMN power_seen_at BIGINT;
 UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc_seen_at WHERE power_watts IS NOT NULL;
 ALTER TABLE device_now ADD COLUMN booted_at BIGINT;
+ALTER TABLE device_now ADD COLUMN stall_cpu DOUBLE PRECISION;
+ALTER TABLE device_now ADD COLUMN stall_memory DOUBLE PRECISION;
+ALTER TABLE device_now ADD COLUMN stall_io DOUBLE PRECISION;
+ALTER TABLE device_now ADD COLUMN net_rx DOUBLE PRECISION;
+ALTER TABLE device_now ADD COLUMN net_tx DOUBLE PRECISION;
+
+CREATE TABLE bmc_now (
+  device_id BIGINT PRIMARY KEY REFERENCES devices (id) ON DELETE CASCADE,
+  psus BIGINT NOT NULL DEFAULT 0,
+  psus_ok BIGINT NOT NULL DEFAULT 0,
+  psu_watts DOUBLE PRECISION,
+  fans BIGINT NOT NULL DEFAULT 0,
+  fans_ok BIGINT NOT NULL DEFAULT 0,
+  margin_c DOUBLE PRECISION,
+  margin_sensor TEXT COLLATE "C" NOT NULL DEFAULT '',
+  margin_at DOUBLE PRECISION
+);

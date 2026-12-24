@@ -163,6 +163,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | **Faults and alerts** | | |
 | `list_issues` | viewer | what is wrong, worst first |
 | `count_issues` | viewer | how many issues began and ended over time, to see when things went wrong |
+| `monitor_systems` | viewer | how busy each machine is and what it waits for, as its operating system says |
+| `monitor_bmcs` | viewer | how the hardware of each machine is, as its BMC says: supplies, fans, the sensor nearest to its limit, firmware |
+| `list_events` | viewer | what the logs of BMCs and of operating systems tell, newest first |
 | `acknowledge_issues` | operator | marks issues as known, or all that an alert told of, with a note |
 | `list_drift` | viewer | where the record and the machines disagree |
 | `accept_drift` | operator | takes what was seen into the record |

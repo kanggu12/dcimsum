@@ -107,6 +107,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"example_items":       "kind and id only, read by ExampleItems",
 		"auth_strikes":        "counts only, read by AuthPaused",
 		"device_now":          "read by fillNow, written by noteSeen",
+		"bmc_now":             "read by BMCs, written by noteBMC",
 		"device_events":       "read by ListEvents with the names of their devices, written by saveEvents",
 		"issues":              "read by ListIssues and fillNow, written by recomputeIssues and syncIssues",
 		"alert_secrets":       "the address and secret never go into a type that the API could send",

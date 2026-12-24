@@ -50,3 +50,51 @@ SET @add_column = (SELECT if(count(*) = 0,
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_now ADD COLUMN stall_cpu DOUBLE',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'stall_cpu');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_now ADD COLUMN stall_memory DOUBLE',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'stall_memory');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_now ADD COLUMN stall_io DOUBLE',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'stall_io');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_now ADD COLUMN net_rx DOUBLE',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'net_rx');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_now ADD COLUMN net_tx DOUBLE',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'net_tx');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+CREATE TABLE IF NOT EXISTS bmc_now (
+  device_id BIGINT NOT NULL PRIMARY KEY,
+  psus BIGINT NOT NULL DEFAULT 0,
+  psus_ok BIGINT NOT NULL DEFAULT 0,
+  psu_watts DOUBLE,
+  fans BIGINT NOT NULL DEFAULT 0,
+  fans_ok BIGINT NOT NULL DEFAULT 0,
+  margin_c DOUBLE,
+  margin_sensor VARCHAR(255) NOT NULL DEFAULT '',
+  margin_at DOUBLE,
+  FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE
+) CHARACTER SET utf8mb4 COLLATE {text};

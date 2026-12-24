@@ -56,6 +56,7 @@ func (w *World) sshInventory(m machine, d *model.Device, at time.Time, res *coll
 	f := res.Facts
 	short, full := m.hostname()
 	cpu, sockets := m.cpu()
+	_, bios := m.firmware()
 	set := func(pairs ...any) {
 		for i := 0; i+1 < len(pairs); i += 2 {
 			f[pairs[i].(string)] = pairs[i+1]
@@ -65,7 +66,7 @@ func (w *World) sshInventory(m machine, d *model.Device, at time.Time, res *coll
 		"os.name", "Ubuntu 24.04.3 LTS", "os.id", "ubuntu", "os.version", "24.04",
 		"kernel.release", "6.8.0-79-generic", "kernel.arch", "x86_64",
 		"system.manufacturer", d.RecordedManufacturer, "system.product", d.RecordedModel, "system.serial", m.seenSerial(d),
-		"bios.vendor", "Example Firmware", "bios.version", "2.4.1", "bios.date", "03/14/2026",
+		"bios.vendor", "Example Firmware", "bios.version", bios, "bios.date", "03/14/2026",
 		"cpu.vendor", "Example", "cpu.model", cpu, "cpu.sockets", sockets, "cpu.cores", m.cores, "cpu.threads", 2*m.cores, "cpu.max_mhz", 3800.0, "cpu.numa_nodes", sockets,
 		"time.timezone", "Etc/UTC", "time.ntp_enabled", true, "time.stratum", 3, "time.reference", "ntp1.example.net",
 		"security.apparmor", "enabled", "security.lsm", []any{"lockdown", "capability", "yama", "apparmor"},
@@ -168,6 +169,7 @@ func (m machine) parts(f map[string]any, at time.Time) {
 			"vbios_version": "96.00.89.00.01", "power_limit_watts": 700.0, "persistence_mode": "Enabled", "pcie_gen_max": 5, "pcie_width_max": 16})
 	}
 	f["pci.devices"] = pci
+	m.links(f)
 	if m.gpus > 0 {
 		f["gpu.count"], f["gpu.driver_version"], f["gpu.devices"] = len(gpus), "580.95.05", gpus
 		f["gpu.cuda_version"], f["gpu.cuda_toolkits"] = "13.0", []any{"12.8.93", "13.0.88"}
@@ -324,19 +326,7 @@ func (m machine) software(f map[string]any, at time.Time) {
 	if m.kind == "gpu" && work > 0.1 {
 		f["containers.running"] = []any{row{"name": "train-" + strconv.Itoa(int(mix(m.seed, ofJobs, 5)%900)+100), "image": "registry.example.net/ml/train:26.04", "runtime": "podman", "state": "Up 2 hours", "ports": ""}}
 	}
-	var errs []any
-	if m.name == dyingDisk {
-		t := at.Add(-19 * time.Minute).UTC().Format(time.RFC3339)
-		errs = append(errs, row{"entry": t + " nvme1n1", "time": t, "message": "critical medium error, dev nvme1n1, sector 1893044224 op 0x0:(READ)"})
-	}
-	if m.name == lostGPU {
-		t := at.Add(-3 * time.Hour).UTC().Format(time.RFC3339)
-		errs = append(errs, row{"entry": t + " gpu", "time": t, "message": "NVRM: Xid (PCI:0000:91:00): 79, GPU has fallen off the bus."})
-	}
-	if errs == nil {
-		errs = []any{}
-	}
-	f["kernel.errors"] = errs
+	f["kernel.errors"] = m.kernelLog(at)
 	file := func(path, content string) row {
 		return row{"path": path, "lines": strings.Count(content, "\n"), "content": content}
 	}
@@ -444,9 +434,10 @@ func (w *World) ports(m machine, d *model.Device, f map[string]any, res *collect
 func (w *World) bmcInventory(m machine, d *model.Device, at time.Time, res *collect.Result) {
 	f := res.Facts
 	cpu, sockets := m.cpu()
+	own, bios := m.firmware()
 	for k, v := range map[string]any{
-		"bmc.vendor": "Example Systems", "bmc.model": "EX-BMC 6", "bmc.firmware": "1.21.4", "bmc.mac": m.mac(99), "bmc.ip": text(d.BMCAddress), "bmc.redfish_version": "1.18.0", "bmc.graphical_console": "KVMIP",
-		"bmc.system.manufacturer": d.RecordedManufacturer, "bmc.system.model": d.RecordedModel, "bmc.system.serial": m.seenSerial(d), "bmc.bios.version": "2.4.1",
+		"bmc.vendor": "Example Systems", "bmc.model": "EX-BMC 6", "bmc.firmware": own, "bmc.mac": m.mac(99), "bmc.ip": text(d.BMCAddress), "bmc.redfish_version": "1.18.0", "bmc.graphical_console": "KVMIP",
+		"bmc.system.manufacturer": d.RecordedManufacturer, "bmc.system.model": d.RecordedModel, "bmc.system.serial": m.seenSerial(d), "bmc.bios.version": bios,
 		"bmc.cpu_model": cpu, "bmc.cpu_count": sockets, "bmc.cpu_cores": m.cores, "bmc.memory_total_bytes": m.memory,
 	} {
 		f[k] = v
@@ -483,23 +474,11 @@ func (w *World) bmcInventory(m machine, d *model.Device, at time.Time, res *coll
 		drives = append(drives, row{"name": fmt.Sprintf("Bay %d", i), "model": name, "serial": m.serial("ED", int64(100+i)), "capacity_bytes": x.size, "media": media, "protocol": protocol, "health": health})
 	}
 	f["bmc.drives"] = drives
-	entry := func(id string, ago time.Duration, severity, message, from string) row {
-		// By the hour, so that a reading a minute later gives the same log.
-		return row{"id": id, "time": at.Add(-ago).Truncate(time.Hour).UTC().Format(time.RFC3339), "severity": severity, "message": message, "sensor": from}
-	}
+	m.modules(f)
+	f["bmc.clock_offset_seconds"] = round(2*unit(m.seed, ofClock, 30)-1, 0)
 	log := []any{}
-	switch m.name {
-	case deadPSU:
-		log = append(log, entry("12", 26*time.Hour, "critical", "Power supply PSU2 failed", "PSU2 Status"))
-	case dyingDisk:
-		log = append(log, entry("19", 31*time.Hour, "critical", "Drive in Bay 1 reports a failure", "Bay 1"))
-	case failedRAID:
-		log = append(log, entry("16", 6*time.Hour, "critical", "Drive in Bay 3 reports a failure", "Bay 3"))
-	case recordedBad:
-		log = append(log, entry("23", 70*time.Hour, "critical", "System board fault, power removed", "System Board"))
-	case warmInlet:
-		log = append(log, entry("9", 5*time.Hour, "warning", "Inlet temperature is above its usual range", "Inlet Temp"))
+	for _, e := range m.bmcLog(at) {
+		log = append(log, e.Row())
 	}
-	log = append(log, entry("2", at.Sub(m.booted(at)), "info", "System started", ""), entry("1", at.Sub(m.booted(at))+9*time.Minute, "info", "Power on", ""))
 	f["bmc.sel"] = log
 }

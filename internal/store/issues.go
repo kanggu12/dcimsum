@@ -702,6 +702,9 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 		if err := noteWatts(ctx, tx, deviceID, "bmc", watts, gone("bmc.power_watts"), now); err != nil {
 			return err
 		}
+		if err := noteBMC(ctx, tx, deviceID, obs); err != nil {
+			return err
+		}
 		_, err := tx.ExecContext(ctx, "UPDATE device_now SET inlet_temp = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, inlet_temp) END WHERE device_id = ?", gone("bmc.inlet_temp_c"), inlet, deviceID)
 		return err
 	}
@@ -709,7 +712,8 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 	// GPUs' work averaged.
 	var n model.Reading
 	var gpus, gpuBusy, gpuMem float64
-	var watts *float64
+	var watts, stallCPU, stallMemory, stallIO *float64
+	in, out := portsCarry(obs)
 	top := func(p **float64, v float64) bool {
 		if *p == nil || v > **p {
 			*p = &v
@@ -734,6 +738,12 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 			n.CPUTemp = &v
 		case "power.draw":
 			watts = &v
+		case "pressure.cpu":
+			stallCPU = &v
+		case "pressure.memory":
+			stallMemory = &v
+		case "pressure.io":
+			stallIO = &v
 		case "gpu.busy":
 			gpus++
 			gpuBusy += v
@@ -753,6 +763,10 @@ func (s *Store) noteSeen(ctx context.Context, tx *sql.Tx, deviceID int64, runSou
 		}
 	}
 	if err := noteWatts(ctx, tx, deviceID, "ssh", watts, gone("system.power_watts"), now); err != nil {
+		return err
+	}
+	// These are of the time between two reads, and a read has them or there are none.
+	if _, err := tx.ExecContext(ctx, "UPDATE device_now SET stall_cpu = ?, stall_memory = ?, stall_io = ?, net_rx = ?, net_tx = ? WHERE device_id = ?", stallCPU, stallMemory, stallIO, in, out, deviceID); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE device_now SET cpu_busy = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, cpu_busy) END, load_1m = CASE WHEN ? = 1 THEN NULL ELSE ifnull(?, load_1m) END,

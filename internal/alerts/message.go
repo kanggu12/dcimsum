@@ -443,7 +443,7 @@ func (e *entry) detail(lang string) string {
 
 // what is the fault with what it is of: "gpu05 High GPU temperature, GPU 3 93 °C (limit 92 °C)".
 func (e *entry) what(lang string) string {
-	return joined(e.Device+" "+e.name(lang), strings.TrimSpace(e.Subject+" "+e.detail(lang)))
+	return joined(e.Device+" "+e.name(lang), strings.TrimSpace(subjectOf(lang, e.Code, e.Subject)+" "+e.detail(lang)))
 }
 
 // group is faults that one line can say: of one kind and level, in one place.
@@ -559,7 +559,7 @@ func (e *entry) line(state string, h how) MessageLine {
 		if e.Value != nil && e.Limit != nil {
 			value = withUnit(h.lang, *e.Value, e.Unit)
 		}
-		l.What = strings.Join(strings.Fields(fill(h.line, "level", l.Level, "device", e.Device, "what", e.name(h.lang), "part", e.Subject, "value", value, "limit", limit,
+		l.What = strings.Join(strings.Fields(fill(h.line, "level", l.Level, "device", e.Device, "what", e.name(h.lang), "part", subjectOf(h.lang, e.Code, e.Subject), "value", value, "limit", limit,
 			"room", e.Room, "rack", e.Rack, "since", since, "url", e.URL)), " ")
 		l.Level = ""
 		return l

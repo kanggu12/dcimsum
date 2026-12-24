@@ -19,6 +19,7 @@ var faultNames = map[string]map[string]string{
 	"en": {
 		"ssh": "SSH collection failed", "bmc": "BMC collection failed", "snmp": "No SNMP response", "power_off": "Powered off", "drive": "Disk fault",
 		"array": "RAID degraded", "raid_controller": "RAID controller fault", "psu": "Power supply fault", "gpu_lost": "GPU not detected", "gpu_ecc": "GPU ECC errors",
+		"bmc.other_machine": "BMC of another machine", "gpu_fault": "GPU fault", "dimm": "Memory module fault", "bmc.log": "Hardware error in the BMC log", "kernel.hardware": "Hardware error in the kernel log", "tool.stuck": "Command does not answer", "pci_link": "PCIe lanes reduced",
 		"gpu_link": "GPU PCIe lanes reduced", "sensor": "Sensor over threshold", "bmc_health": "BMC reports a fault",
 		"inlet": "High inlet temperature", "gpu_temp": "High GPU temperature", "filesystem": "Low disk space", "filesystem.filling": "Disk filling up", "memory": "Low memory",
 		"link": "Port link down", "ib_port": "InfiniBand port inactive", "service": "Service failed", "certificate": "Certificate expiry", "clock": "Clock drift",
@@ -45,6 +46,7 @@ var faultNames = map[string]map[string]string{
 	"ko": {
 		"ssh": "SSH 수집 실패", "bmc": "BMC 수집 실패", "snmp": "SNMP 응답 없음", "power_off": "전원 꺼짐", "drive": "디스크 이상",
 		"array": "RAID 이상", "raid_controller": "RAID 컨트롤러 이상", "psu": "전원 장치 이상", "gpu_lost": "GPU 인식 안 됨", "gpu_ecc": "GPU ECC 오류",
+		"bmc.other_machine": "다른 장비의 BMC", "gpu_fault": "GPU 이상", "dimm": "메모리 모듈 이상", "bmc.log": "BMC 로그에 하드웨어 오류", "kernel.hardware": "커널 로그에 하드웨어 오류", "tool.stuck": "명령 응답 없음", "pci_link": "PCIe 레인 감소",
 		"gpu_link": "GPU PCIe 레인 감소", "sensor": "센서 임계값 초과", "bmc_health": "BMC 상태 이상",
 		"inlet": "흡기 온도 높음", "gpu_temp": "GPU 온도 높음", "filesystem": "디스크 공간 부족", "filesystem.filling": "디스크 곧 가득 참", "memory": "메모리 부족",
 		"link": "포트 연결 끊김", "ib_port": "InfiniBand 포트 비활성", "service": "서비스 실패", "certificate": "인증서 만료", "clock": "시각 오차",
@@ -69,6 +71,20 @@ var faultNames = map[string]map[string]string{
 	},
 }
 
+// kindNames are the kinds of what a log tells, for an entry that names no part.
+var kindNames = map[string]map[string]string{
+	"en": {"memory": "Memory", "cpu": "Processor", "pcie": "PCIe", "gpu": "GPU", "storage": "Disk", "power": "Power supply", "temperature": "Temperature", "fan": "Fan", "voltage": "Voltage", "network": "Network", "system": "Operating system", "on": "Turned on", "off": "Turned off", "boot": "Started", "access": "Access", "other": "Other"},
+	"ko": {"memory": "메모리", "cpu": "CPU", "pcie": "PCIe", "gpu": "GPU", "storage": "디스크", "power": "전원 장치", "temperature": "온도", "fan": "팬", "voltage": "전압", "network": "네트워크", "system": "운영체제", "on": "켜짐", "off": "꺼짐", "boot": "부팅", "access": "접속", "other": "기타"},
+}
+
+// subjectOf is the part a fault is of, in words where it is no name of the machine's own.
+func subjectOf(lang, code, subject string) string {
+	if v, ok := kindNames[lang][subject]; ok && (code == health.BMCLog || code == health.KernelLog) {
+		return v
+	}
+	return subject
+}
+
 // detailWords are what some kinds say besides a value, by the detail the fault was stored with.
 // {n} is its number and {value} the number in its unit.
 var detailWords = map[string]map[string]string{
@@ -79,6 +95,7 @@ var detailWords = map[string]map[string]string{
 		"raid_controller.battery_failed": "battery failed", "raid_controller.battery_degraded": "battery degraded", "raid_controller.health": "reported by the controller",
 		"array.rebuilding": "rebuilding, {value}", "gpu_lost.n": "{n} missing from the driver",
 		"gpu_lost.n_one": "1 missing from the driver", "gpu_ecc.n": "{n} errors", "gpu_ecc.n_one": "1 error",
+		"bmc.other_machine.own": "the machine itself says {own}", "log.n": "{n} entries", "log.n_one": "1 entry", "tool.stuck.nvidia-smi": "the GPU driver hangs", "tool.stuck.df": "a file system hangs", "tool.stuck.smartctl": "a disk hangs", "tool.stuck.lsblk": "a disk hangs", "pci_link.width": "{now} of {full} lanes",
 		"gpu_link.width": "{now} of {full} lanes", "clock.off": "off by {value}", "clock.unsynced": "not synchronized",
 		"certificate.expired": "expired", "certificate.soon": "{n} days left", "certificate.soon_one": "1 day left",
 		"check.overdue.never": "never checked", "check.overdue.days": "last checked {n} days ago", "check.overdue.days_one": "last checked 1 day ago",
@@ -122,8 +139,9 @@ var detailWords = map[string]map[string]string{
 		"drive.failed": "실패", "drive.offline": "분리됨", "drive.predicted": "장애 예측됨",
 		"raid_controller.battery_failed": "배터리 이상", "raid_controller.battery_degraded": "배터리 성능 저하", "raid_controller.health": "컨트롤러 자체 진단",
 		"array.rebuilding": "재구성 중 {value}",
-		"gpu_lost.n":       "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "gpu_link.width": "{full}레인 중 {now}레인",
-		"clock.off": "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
+		"gpu_lost.n":       "드라이버에서 {n}장 누락", "gpu_ecc.n": "오류 {n}건", "bmc.other_machine.own": "장비 자신의 시리얼은 {own}", "log.n": "{n}건", "tool.stuck.nvidia-smi": "GPU 드라이버가 멈춤", "tool.stuck.df": "파일 시스템이 멈춤", "tool.stuck.smartctl": "디스크가 멈춤", "tool.stuck.lsblk": "디스크가 멈춤", "pci_link.width": "{full}레인 중 {now}레인",
+		"gpu_link.width": "{full}레인 중 {now}레인",
+		"clock.off":      "{value} 오차", "clock.unsynced": "동기화 안 됨", "certificate.expired": "만료됨", "certificate.soon": "{n}일 남음",
 		"check.overdue.never": "점검 기록 없음", "check.overdue.days": "마지막 점검 {n}일 전",
 		"life.warranty_ending.soon": "{day} 만료, {n}일 남음", "life.warranty_ending.today": "오늘 만료", "life.end_of_support.ended": "{day}부터",
 		"power.single_source.n": "전원 케이블 {n}개 모두 이곳을 거침", "power.failover_over.if": "{part} 장애 시 {value}",
@@ -282,8 +300,18 @@ func faultDetail(lang string, i *model.Issue) string {
 		return of("gpu_lost.n")
 	case "gpu_ecc":
 		return of("gpu_ecc.n")
-	case "gpu_link":
-		return of("gpu_link.width", "now", "x"+number(n, 0), "full", i.Detail)
+	case "gpu_link", health.PCILink:
+		return of(i.Code+".width", "now", "x"+number(n, 0), "full", i.Detail)
+	case health.BMCLog, health.KernelLog:
+		// How often, and what the BMC wrote the last time.
+		if i.Detail == "" {
+			return of("log.n")
+		}
+		return i.Detail + " (" + of("log.n") + ")"
+	case health.OtherMachine:
+		return of("bmc.other_machine.own", "own", i.Detail)
+	case health.ToolStuck:
+		return of("tool.stuck." + i.Subject)
 	case "clock":
 		if i.Value == nil {
 			return of("clock.unsynced")

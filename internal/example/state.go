@@ -136,8 +136,11 @@ func (m machine) booted(at time.Time) time.Time {
 	if !m.started.IsZero() {
 		return m.started
 	}
-	days := 20 + int64(60*unit(m.seed, ofClock, 1))
-	return at.Truncate(24 * time.Hour).Add(-time.Duration(days)*24*time.Hour + time.Duration(unit(m.seed, ofClock, 2)*86400)*time.Second)
+	// Each is started anew every hundred days or so, for its updates, and stays up in between: the start does not move
+	// with the day somebody looks.
+	every := int64(80*86400 + 60*86400*unit(m.seed, ofClock, 1))
+	shift := int64(unit(m.seed, ofClock, 2) * float64(every))
+	return time.Unix((at.Unix()-shift)/every*every+shift, 0)
 }
 
 // disk is a disk as the system names it.
@@ -337,6 +340,9 @@ func (w *World) sshState(m machine, at time.Time) map[string]any {
 		"time.offset_seconds":    round(offset, 6),
 	}
 	f["sessions.signed_in"] = m.sessions(at)
+	if m.kind != "switch" {
+		m.counted(f, at)
+	}
 	fs, net, io := []any{}, []any{}, []any{}
 	for _, x := range m.mounts(at) {
 		taken := int64(float64(x.size) * x.used)
