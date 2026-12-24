@@ -711,7 +711,9 @@ type deviceModel struct {
 
 type addDevicesInput struct {
 	Items []newDevice `json:"items" minItems:"1" maxItems:"500"`
-	Force bool        `json:"force,omitempty" doc:"Place them even where they overlap another device."`
+	Force bool        `json:"force,omitempty" doc:"Place them even where they overlap another device, or where units are reserved for something else."`
+	// Reservations end once their devices are there.
+	Reservations []string `json:"reservations,omitempty" maxItems:"100" doc:"The reservations of units that they come for, by name or id: they end when their devices are there."`
 }
 
 func addDevices(ctx context.Context, c *call, in *addDevicesInput) (any, error) {
@@ -779,7 +781,11 @@ func addDevices(ctx context.Context, c *call, in *addDevicesInput) (any, error) 
 		items[i] = it
 	}
 	var page paged[device]
-	if err := c.post(ctx, "/devices/batch", map[string]any{"items": items, "force": in.Force}, &page); err != nil {
+	body := map[string]any{"items": items, "force": in.Force}
+	if err := c.comeFor(ctx, body, in.Reservations); err != nil {
+		return nil, err
+	}
+	if err := c.post(ctx, "/devices/batch", body, &page); err != nil {
 		return nil, err
 	}
 	return &list{head: []any{"added", len(page.Items)}, total: -1, rows: rows(deviceRows(page.Items))}, nil
@@ -936,7 +942,8 @@ type moveDevicesInput struct {
 		Bay       int64  `json:"bay,omitempty" minimum:"1" maximum:"24" doc:"As it is when left out."`
 		Out       bool   `json:"out,omitempty" doc:"Take it out of its rack."`
 	} `json:"items" minItems:"1" maxItems:"1000"`
-	Force bool `json:"force,omitempty" doc:"Move them even where they overlap another device."`
+	Force        bool     `json:"force,omitempty" doc:"Move them even where they overlap another device, or where units are reserved for something else."`
+	Reservations []string `json:"reservations,omitempty" maxItems:"100" doc:"The reservations of units that they come for, by name or id: they end when their devices are there."`
 }
 
 func moveDevices(ctx context.Context, c *call, in *moveDevicesInput) (any, error) {
@@ -991,7 +998,11 @@ func moveDevices(ctx context.Context, c *call, in *moveDevicesInput) (any, error
 		}
 	}
 	var page paged[device]
-	if err := c.post(ctx, "/devices/move", map[string]any{"items": items, "force": in.Force}, &page); err != nil {
+	body := map[string]any{"items": items, "force": in.Force}
+	if err := c.comeFor(ctx, body, in.Reservations); err != nil {
+		return nil, err
+	}
+	if err := c.post(ctx, "/devices/move", body, &page); err != nil {
 		return nil, err
 	}
 	return &list{head: []any{"moved", len(page.Items)}, total: -1, rows: rows(deviceRows(page.Items))}, nil

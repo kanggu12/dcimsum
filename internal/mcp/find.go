@@ -218,6 +218,7 @@ type rack struct {
 	Status       string   `json:"status"`
 	HeightU      int64    `json:"height_u"`
 	UsedU        int64    `json:"used_u"`
+	ReservedU    int64    `json:"reserved_u"`
 	Devices      int64    `json:"devices"`
 	PowerBudgetW *int64   `json:"power_budget_w"`
 	WeightKG     *float64 `json:"weight_kg"`
