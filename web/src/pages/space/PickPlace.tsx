@@ -54,10 +54,11 @@ export function PickPlace({ device: d, onPick, onClose }: { device: S["DeviceInp
             <li key={r.rack_id} className="border-b border-line last:border-b-0">
               {/* The whole line chooses it. */}
               <button type="button" className="group flex min-h-9 w-full items-center gap-3 py-1.5 text-left" onClick={() => onPick({ rack_id: r.rack_id, position_u: r.places[0]!.position_u, bay: r.places[0]!.bay })}>
-                <span className="mono w-[88px] flex-none truncate font-medium text-ink group-hover:underline">{r.rack_name}</span>
-                <span className="mono w-[72px] flex-none text-ink">{spanOf(r.runs[0]!)}</span>
+                <span className="mono w-[64px] flex-none truncate font-medium text-ink group-hover:underline">{r.rack_name}</span>
+                <span className="mono w-[56px] flex-none text-ink">{spanOf(r.runs[0]!)}</span>
                 <span className="min-w-0 flex-1 truncate max-sm:hidden">{r.room_name}</span>
-                <span className="min-w-0 truncate text-ink-3 max-sm:flex-1">{tightText(t, r)}</span>
+                {/* Of no width by itself on a phone: its words, which do not break, made the dialog wider than the window. */}
+                <span className="min-w-0 truncate text-right text-ink-3 max-sm:w-0 max-sm:flex-1">{tightText(t, r)}</span>
                 <ChevronRight size={14} className="flex-none text-ink-3 group-hover:text-ink" />
               </button>
             </li>
