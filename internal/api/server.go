@@ -243,6 +243,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerDiscover(api)
 	s.registerRacks(api)
 	s.registerReservations(api)
+	s.registerSpace(api)
 	s.registerNetwork(api)
 	s.registerLinks(api)
 	s.registerPatch(api)
