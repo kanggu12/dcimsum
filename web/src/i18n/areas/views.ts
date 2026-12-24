@@ -32,7 +32,7 @@ const words = {
     "views.new": "새 보기로 저장",
     "views.revert": "되돌리기",
     "views.menu": "{name} 보기 옵션",
-    "views.edit": "이름·공유 변경",
+    "views.edit": "이름과 공유 변경",
     "views.save.title": "보기 저장",
     "views.edit.title": "보기 수정",
     "views.name": "이름",

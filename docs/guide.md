@@ -21,6 +21,7 @@ To look around first, let the setup fill in its example data center. It is taken
 
 **Every week**
 
+- [Look over the machines](#look-over-the-machines)
 - [Find a place for new servers](#find-a-place-for-new-servers)
 - [Put new servers in](#put-new-servers-in)
 - [Move a device](#move-a-device)
@@ -131,10 +132,28 @@ only one way for their power.
 
 ---
 
+## Look over the machines
+
+**Monitoring** has two tabs, as there are two that watch a machine.
+
+- **Operating systems**: pick what to look at, CPU, memory, the fullest disk, GPU or waiting. Every machine is a cell in
+  the row of its rack, in the shade of it, and **Ranking** has the ten at either end. A GPU server that does nothing and a
+  rack that works alone are seen at once. The kernel log below has what the machines met in the last week.
+- **BMCs**: power supplies and fans that failed, the sensors nearest to their limits, and the logs of the BMCs. Under
+  **Firmware versions** the last block of each bar is who was left out of an update: press it for the names.
+
+A cell, a name or an entry of a log leads to the machine, where **BMC** and **Software** have the same two for it alone.
+
+```sh
+dcimsum monitor os --sort wait
+dcimsum monitor bmc --sort margin
+dcimsum events --bad --since 7d
+```
+
 ## Find a place for new servers
 
-1. **Racks**, **Find a place**. Type how many come, how high each is, what it draws and what it weighs. For a model that
-   is here already, its name is enough.
+1. **Racks**, **Find a place**. Type how many come, how high each is, what it draws and what it weighs. For a model
+   that dcimsum knows, its name is enough.
 2. The racks that take them are there as you type, the best first. When none takes all of them, **Several racks**
    spreads them.
 3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once, and

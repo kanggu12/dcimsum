@@ -262,14 +262,14 @@ than the reading: systemd starts a session and a manager for the account, and ta
 These were virtual machines, in which starting a process costs several times what it does on a real one: in a container on
 the machine that they ran on, the same short read took 17 ms. A full read took 0.9 s of processor time on the Rocky Linux
 and started 226 processes. The kept connection takes about 30 MiB on the server, counted with what it shares with other
-programs. **SSH connection reuse** in Settings
-(`collect.ssh_keep_min`) says how long it is kept, and 0 signs in for each read, for a site where no session may stay open.
-A read that a person asks for always signs in anew, and so does the first one after an hour, so that an account that no
-longer works is noticed.
+programs. **SSH connection reuse** in Settings (`collect.ssh_keep_min`) says how long it is kept, and 0 signs in for each
+read, for a site where no session may stay open. A read that a person asks for always signs in anew, and so does the
+first one after an hour, so that an account that no longer works is noticed.
 
 **A BMC** is asked every 5 minutes for its power, its health, its sensors and the entries of its log that are new. When
 nothing is, that is seven questions over Redfish, over the TLS session of the time before. Its parts, its firmware and its
-whole log are read once a day. **PDUs, UPSes and switches** are asked over SNMP.
+whole log are read once a day. PDUs, UPSes, cooling units and sensors are asked for
+what moves alone ([How little a device is asked](#how-little-a-device-is-asked)).
 
 What goes wrong is kept from getting worse:
 

@@ -62,11 +62,16 @@ are drawn along the rear, on the side on record or the one their names say.
 ### A place for new devices
 
 What is about to come is typed once: how many, how high, what each draws and weighs, or the model, whose height and
-weight are on record and whose highest draw of the last 30 days is known from the ones that are here. The racks that
+weight are known and whose draw is the highest of the last 30 days here, or else the most that its power supplies may
+draw. The racks that
 take it are listed, the best first, each drawn with the units it would take and with what is left after it: units,
 power, weight, and what each circuit would carry if the other side failed. The devices go into one rack or over several,
 in one room, with two power feeds or in racks below their inlet limit, and the racks that do not take them say why, in
 numbers. Devices that are on record and in no rack yet are placed the same way.
+
+<p>
+  <img alt="Eight servers of the model EX-2200 looked for: the fields at the left with the power, the height and the weight filled in from the model, and at the right the racks that take them, each drawn with the units they would take and with bars of its units, power, weight and circuits." src="assets/screen-find-dark.png" width="100%">
+</p>
 
 The units found are reserved, with what for, for whom and until which day, or the devices are added there, or the work
 is planned with a step for each. Reserved units are hatched in the rack, in its row and on the plan, and count as taken
@@ -94,6 +99,10 @@ measured here in the last 30 days, the end of its sale and support, and what its
 goes before the library, for all devices of the model at once; a model that the library does not have is added with its
 own values and ports. Devices recorded without a weight or a number of inlets, or with another height, are filled in
 together after a look at the list of them.
+
+<p>
+  <img alt="The models in use: 13 of them with the number of devices, height, weight, maximum power, the highest of the last 30 days, end of support, and a button that fills in the devices that lack a weight." src="assets/screen-models-dark.png" width="100%">
+</p>
 
 The ports of a switch, a PDU or a patch panel that nothing is read from are those of its model, and a cable is recorded
 at them by name. The library is made from the
@@ -246,6 +255,10 @@ update is seen.
 
 <p>
   <img alt="The BMCs of 74 machines: 72 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, under them the ten sensors nearest to their limits, the log of the BMCs over seven days, and the BMC and BIOS versions of each model." src="assets/screen-monitor-bmc-dark.png" width="100%">
+</p>
+
+<p>
+  <img alt="The BMC of the GPU server gpu03: its temperatures on one scale with their limits, six fans, four power supplies by their load, the voltages in their bands, and its memory modules, GPUs and drives as slots, of which the sixth GPU is critical." src="assets/screen-device-bmc-dark.png" width="100%">
 </p>
 
 A device has the same two as tabs. **BMC** draws its temperatures on one scale with their limits, its fans, power supplies

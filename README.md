@@ -87,16 +87,21 @@ Drag devices to other units, with the power and the space beside it.
 The recorded value beside the collected one, taken over with a press.
 </td>
 <td width="50%" valign="top">
-<img alt="A GPU server now: processors, memory, filesystems, traffic, a column for each GPU, watts and the inlet temperature." src="docs/assets/screen-device-dark.png" width="100%"><br>
+<img alt="All machines by their operating systems: how they are spread over the use of CPU, memory, disk and GPU, each as a cell in the row of its rack, and the ten busiest." src="docs/assets/screen-monitor-os-dark.png" width="100%"><br>
 <b>Watch the machines</b><br>
-Load, memory, GPUs, power and temperatures, now and over 180 days.
+Operating systems for the load, BMCs for the hardware, now and over 180 days.
 </td>
 </tr>
 </table>
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, cables come from LLDP and MAC tables, and the
   height, weight and ports of a device from its model.
-- **Says what broke.** A failing disk or a lost GPU goes to Slack, Teams, mail or a webhook.
+- **Finds a place for what comes.** So many servers of a model, and the racks that take them by units, power, weight and
+  feeds. The units stay reserved until they arrive.
+- **Says what broke.** A failing disk, a bad memory module or a lost GPU, also from what the BMC and the kernel wrote,
+  goes to Slack, Teams, mail or a webhook.
+- **Goes easy on the machines.** One sign-in an hour for twelve reads, less often where a machine is slow, and
+  [what a read costs](docs/collection.md#what-a-read-costs) is measured.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.
 - **Follows the power** from each UPS through its panels and circuits to the plug, and says what a failure takes down.
@@ -106,7 +111,7 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [96 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [112 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
@@ -143,7 +148,8 @@ from switches, PDUs, UPSes, cooling units and room sensors with SNMP 2c or 3. [T
 - [The first days](docs/guide.md): what to put in first, and the jobs of a week
 - [What dcimsum does](docs/features.md): every part, from the floor plan to the alerts
 - [Installing](docs/install.md), also [on Kubernetes](docs/kubernetes.md)
-- [Reading your machines](docs/collection.md): accounts, sudo and ports, and what a failed collection means
+- [Reading your machines](docs/collection.md): accounts, sudo and ports, the makers of PDUs and sensors, what a read
+  costs, and what a failed collection means
 - [Running](docs/running.md): settings, PostgreSQL and MySQL, several servers, HTTPS, backups, upgrades
 - [Connecting](docs/connections.md): alerts, clusters, NetBox, openDCIM
 - [Sign-in](docs/sign-in.md): Keycloak, Entra ID, Active Directory and OpenLDAP

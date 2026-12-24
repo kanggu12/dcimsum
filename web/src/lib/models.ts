@@ -11,6 +11,10 @@ export type LibraryModel = S["LibraryModel"];
 // nobody knows.
 export const known = (m: ModelRow, field: string): boolean => !!m.from[field];
 
+// stands tells whether a height means anything: a UPS, a cooling unit or a sensor that nobody gave one stands on the floor
+// or hangs on a wall, and one unit is only what every new device has.
+export const stands = (m: ModelRow): boolean => known(m, "height_u") && !(["ups", "cooling", "sensor"].includes(m.kind ?? "") && m.from.height_u === "devices" && m.height_u === 1);
+
 // nameOf is a model as people say it: its maker and its name.
 export const nameOf = (m: { manufacturer?: string; model: string }): string => [m.manufacturer, m.model].filter(Boolean).join(" ");
 

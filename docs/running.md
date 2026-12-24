@@ -36,10 +36,10 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--allow-this-host` | `DCIMSUM_ALLOW_THIS_HOST` | `false` | Let alerts go to services on this machine's own loopback addresses, and an identity provider, a NetBox, an openDCIM or a cluster be there. |
 
 What the server keeps, and for how long, is set on its Settings page or through `PUT /api/v1/settings`. By default it
-deletes the history of collected values after 365 days, the record of collection runs after 90 (but for the last run
-of each device over SSH, its BMC and SNMP), the log of alerts after 90, what serial ports printed after 30 and the audit
-log after 730. Of the daily
-backups it keeps the last 7; a backup made by hand stays in `backups/` until someone deletes it.
+deletes the history of collected values and what BMCs and kernels wrote after 365 days, the record of collection runs
+after 90 (but for the last run of each device over SSH, its BMC and SNMP), the log of alerts after 90, what serial ports
+printed after 30 and the audit log after 730. Of the daily backups it keeps the last 7; a backup made by hand stays in
+`backups/` until someone deletes it.
 
 ## The database
 
@@ -315,14 +315,15 @@ that pace. `dcimsum storage` prints the same.
 
 | | Kept for | One server adds a day | Of one server, once full |
 |:---|---:|---:|---:|
-| Every reading of the graphs | 7 days | 60 KiB | 0.4 MiB |
-| The lowest, average and highest of each hour | 180 days | 13 KiB | 2.3 MiB |
+| Every reading of the graphs | 7 days | 63 KiB | 0.4 MiB |
+| The lowest, average and highest of each hour | 180 days | 14 KiB | 2.5 MiB |
 | The record of short reads that went well | 24 hours | 68 KiB | 0.1 MiB |
 | The record of the other collection runs | 90 days | 1 KiB | 0.1 MiB |
+| What its BMC and its kernel wrote | 365 days | what they write | 0.6 MiB at the most, 3,000 entries |
 | What was collected, as it is now | with the device | | 24 KiB |
 
 These are for a server read over SSH and its BMC every 5 minutes, with the data in SQLite; one with eight GPUs takes
-about twice as much. So 1,000 servers come to about 2.8 GiB and 20,000 to 55 GiB. PostgreSQL takes about a quarter more,
+about twice as much. So 1,000 servers come to about 3 GiB and 20,000 to 60 GiB. PostgreSQL takes about a quarter more,
 and MySQL three quarters.
 
 Where what a serial port prints is kept, it takes what the machine prints, and never more than 16 MiB of one device: the

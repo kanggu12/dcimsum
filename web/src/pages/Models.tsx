@@ -19,7 +19,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { numberText } from "../lib/facts";
-import { known, nameOf, sorted, toFill, wattText, type Col, type ModelRow } from "../lib/models";
+import { nameOf, sorted, stands, toFill, wattText, type Col, type ModelRow } from "../lib/models";
 import { kgText } from "../lib/weight";
 
 const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
@@ -218,7 +218,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                         {lacks.length > 0 && <span className="mt-0.5 block pl-6 text-xs text-ink-3 md:hidden">{lacks.join(", ")}</span>}
                       </td>
                       <td className="num">{m.devices || dash}</td>
-                      <td className="num hidden sm:table-cell">{known(m, "height_u") ? `${m.height_u}U` : dash}</td>
+                      <td className="num hidden sm:table-cell">{stands(m) ? `${m.height_u}U` : dash}</td>
                       <td className="num hidden sm:table-cell">{m.weight_kg != null ? `${kgText(locale, m.weight_kg, 2)} kg` : dash}</td>
                       <td className="num hidden lg:table-cell">{wattText(locale, most) || dash}</td>
                       <td className="num hidden lg:table-cell">

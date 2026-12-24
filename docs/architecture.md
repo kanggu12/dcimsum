@@ -66,8 +66,8 @@ of that folder, for those who run one or want several servers of dcimsum on it.
    is sent until an admin has compared the two.
 4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh` at the lowest priority. It
    changes nothing on the server and leaves no file there, and the connection serves the short reads of an hour
-   ([What a read costs](collection.md#what-a-read-costs)). Its output goes back as it is and is parsed in dcimsum. Each part of it and the
-   whole have a limit of time and size, so a device that hangs or pours out data holds up only itself.
+   ([What a read costs](collection.md#what-a-read-costs)). Its output goes back as it is and is parsed in dcimsum. Each
+   part of it and the whole have a limit of time and size, so a device that hangs or pours out data holds up only itself.
 5. **Store.** Facts, what changed since the last time, new entries of the log of the BMC or the kernel, and the readings
    for the graphs go in as one write. Drift and issues are worked out from them in the same step. Of several servers the one
    that leads reads and wakes, and the others take over with what is stored.
@@ -135,7 +135,9 @@ already. The tests run on the oldest and the newest release of each that dcimsum
 those about the database.
 
 The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
-has about fifty readings, which are packed into one row. Changes of facts stay for a year and the audit log for two.
+has about fifty readings, which are packed into one row; what is counted, as the errors of a memory module, takes room
+only where there were some. Changes of facts and the entries of the BMCs' and kernels' logs stay for a year and the audit
+log for two.
 Each of these times is a setting, and [what they come to](running.md#what-the-data-takes) is on the Settings page. The
 tables are not split into partitions, nor the data over several databases: a day of 20,000 servers is deleted in seconds
 beside the ones who write, and one database has room for them.
