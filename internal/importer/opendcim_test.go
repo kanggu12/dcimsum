@@ -5,6 +5,7 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -556,5 +557,43 @@ func TestCheckOpenDCIMURL(t *testing.T) {
 	}
 	if _, err := CheckOpenDCIMURL("https://admin:pw@dcim.example.net", false); err == nil {
 		t.Fatal("a user in the address was kept")
+	}
+}
+
+// TestOpenDCIMPowerFromOneEnd: openDCIM 26.02 tells a power connection at the device alone, where 26.01 told it at the
+// outlet of the PDU as well.
+func TestOpenDCIMPowerFromOneEnd(t *testing.T) {
+	o := opendcimtest.Serve(t, opendcimtest.Basic)
+	for _, pdu := range []string{"6", "7", "16"} {
+		key := "/api/v1/powerport/" + pdu
+		var a map[string]any
+		if err := json.Unmarshal(o.Answer(key), &a); err != nil {
+			t.Fatal(err)
+		}
+		was := 0
+		for _, p := range a["powerport"].(map[string]any) {
+			if p := p.(map[string]any); p["ConnectedDeviceID"] != nil {
+				p["ConnectedDeviceID"], p["ConnectedPort"] = nil, nil
+				was++
+			}
+		}
+		if was == 0 {
+			t.Fatalf("PDU %s tells of no connection", pdu)
+		}
+		b, _ := json.Marshal(a)
+		o.Set(key, b)
+	}
+	read, err := ReadOpenDCIM(context.Background(), OpenDCIMSource{ThisHost: true, URL: o.URL, Auth: OpenDCIMBasic, User: opendcimtest.User, Secret: opendcimtest.Password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, c := range read.Document.Cables {
+		if c.Kind == "power" {
+			n++
+		}
+	}
+	if len(read.Document.Cables) != 17 || n == 0 {
+		t.Fatalf("%d cables, %d of them for power", len(read.Document.Cables), n)
 	}
 }

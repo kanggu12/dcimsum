@@ -51,3 +51,7 @@ cd internal/importer/testdata/opendcim && docker compose down -v
 The live test (`opendcim_live_test.go`) also reads the same openDCIM with the API key and with the
 password and checks that both read the same, checks each refusal, and takes what it read into an
 empty dcimsum.
+
+The same steps with 26.02 (`OPENDCIM=26.02` in the Dockerfile, with the sum of its tarball) gave the same answers but for one
+thing: the outlets of a PDU no longer say which device is plugged into them. The device says it, and the reader takes the
+cable from there. `TestOpenDCIMPowerFromOneEnd` has that.

@@ -1,6 +1,6 @@
 package importer
 
-// Reading an openDCIM: one read of its REST API (openDCIM 26.01, /api/v1), turned into a dcimsum
+// Reading an openDCIM: one read of its REST API (openDCIM 26.01 and 26.02, /api/v1), turned into a dcimsum
 // file that is previewed and imported as any other. What the objects become is said in
 // opendcim_convert.go.
 //

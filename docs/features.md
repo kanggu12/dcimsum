@@ -153,7 +153,8 @@ Over SSH it runs one read-only script, every 5 minutes for load and health and e
 operating system, disks with their partitions, LVM, RAID and file systems, RAID controllers with their arrays, GPUs and
 the CUDA version, InfiniBand ports, network addresses and neighbors, listening ports, services, and who is signed in. It
 reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
-it. BMCs are read over Redfish or IPMI: power, health, power supplies, drives, firmware and the event log. SSH and
+it. BMCs are read over Redfish or IPMI: power, health, power supplies, memory modules, GPUs, drives, firmware and the event
+log. How little that asks of a machine is measured in [What a read costs](collection.md#what-a-read-costs). SSH and
 Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are
 UDP, which SSH does not carry: those need a way from the dcimsum server itself.
 
@@ -175,6 +176,35 @@ other, and the nodes that no device was found for are listed.
 </p>
 
 ## Monitoring and power
+
+### Operating systems and BMCs
+
+A machine is watched from two sides, and each has a page of its own under **Monitoring**. The operating system says where
+the work is: processors, memory, the fullest disk, GPUs, and how long work waited for a processor, for memory or for a
+disk. The page shows how all machines are spread over each of these, every machine in its rack in the shade of it, the
+ten with the most or the least, and what the kernels wrote of memory, disks, GPUs and PCI.
+
+<p>
+  <img alt="The operating systems of 86 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, beside that the ten that are the busiest, and the kernel log of the last seven days." src="assets/screen-monitor-os-dark.png" width="100%">
+</p>
+
+The BMC says how the hardware is, also of a machine that is off or whose system hangs. Its page has the power that all of
+them draw, how far the sensors are from the limits their makers set, the air in front of the machines, the power supplies
+and fans that failed, the logs of the BMCs, and which firmware the machines of each model run, so that one left out of an
+update is seen.
+
+<p>
+  <img alt="The BMCs of 74 machines: 72 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, under them the ten sensors nearest to their limits, the log of the BMCs over seven days, and the BMC and BIOS versions of each model." src="assets/screen-monitor-bmc-dark.png" width="100%">
+</p>
+
+A device has the same two as tabs. **BMC** draws its temperatures on one scale with their limits, its fans, power supplies
+and voltages, and its memory modules, GPUs and drives as the slots they sit in, each with its part number and serial.
+**Software** starts with what the system waited for and what its kernel counted over a day: memory errors by module, PCI
+errors, slowdowns for heat, and programs that were ended for lack of memory.
+
+Both logs are kept for a year and read for what they mean: a memory error that was not corrected, a failed supply, a GPU
+that fell off the bus or a disk with bad sectors is an issue of its part, and leads to those entries. The entries are at
+`/device-events` in the API, and with `dcimsum events` and `dcimsum monitor os` or `bmc` on the command line.
 
 ### Metrics
 

@@ -371,7 +371,7 @@ is tried again after an hour and counted on the overview.
 
 ## Importing from openDCIM
 
-The data centers, cabinets, devices and connections of an openDCIM 26.01 come in through its API. An admin stores the
+The data centers, cabinets, devices and connections of an openDCIM 26.01 or 26.02 come in through its API. An admin stores the
 openDCIM on the Import and export page, or here:
 
 ```sh

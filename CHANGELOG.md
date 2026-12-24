@@ -5,6 +5,41 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Added
+
+- **Monitoring**, a page for all machines at once, with a tab for each of the two that watch them. The operating systems:
+  how the machines are spread over the use of processors, memory, disks and GPUs and over the time that work waited, every
+  machine in its rack in the shade of it, and the ten with the most or the least. The BMCs: the power, the distance of the
+  sensors from the limits of their makers, the air in front, the power supplies and fans that failed, and which firmware
+  the machines of each model run.
+- What a BMC and a kernel write is kept for a year and read for what it means: memory errors by module, disks, GPUs, PCI,
+  power supplies, temperatures, starts. An error in either is an issue of its part and leads to those entries. They are at
+  `/device-events`, with `dcimsum events`, and as the MCP tool `list_events`.
+- From the operating system: how long work waited for a processor, for memory and for a disk, memory errors by module, PCI
+  errors and links that are slower than both ends can, slowdowns for heat, and programs ended for lack of memory, all with
+  their graphs. A command that hangs is named and not started again.
+- From the BMC: memory modules and GPUs with their health, part number and serial, and how far off its clock is.
+- An issue for a BMC that belongs to another machine than the one it is recorded for, by serial number, UUID and MAC.
+- A machine whose BMC cannot be reached over the network says who and where its BMC is from inside, its last log entries
+  and the power it draws.
+- `/metrics` has what each operating system waits for, its network traffic and when it started, and of each BMC the power
+  state, the power supplies and fans by whether they work, the margin of the nearest sensor and the versions of the
+  firmware. The Grafana dashboard has a row of them.
+- An openDCIM 26.02 can be imported, as a 26.01 can.
+- The setting `collect.ssh_keep_min`: how long an SSH connection is used again.
+
+### Changed
+
+- The BMC tab of a device draws its sensors by kind: temperatures on one scale with their limits, fans side by side, power
+  supplies by their load, voltages in their band, and memory modules, GPUs and drives as the slots they sit in. The table
+  with every limit is one press away. The Software tab starts with what the system waited for and with its kernel's log.
+- Reading asks less of the machines. The short read of a server takes half the processor time and starts half as many
+  processes, runs at the lowest priority, and is one sign-in an hour and not one every five minutes. A BMC is asked for new
+  log entries only. A machine or a BMC that is slow is read less often by itself.
+- When one side of a machine goes silent or reports a fault, the other is read at once and not at its next turn.
+
 ## [0.7.4] - 2026-12-24
 
 Fixes from a cluster of seven virtual machines, each with a BMC of its own, that ran a real Slurm and a real Kubernetes
