@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img alt="The overview of a sample data center: 111 devices, 80.4 kilowatts, the warmest inlet at 33.4 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
+  <img alt="The overview of a sample data center: 111 devices, 80.5 kilowatts, the warmest inlet at 33.9 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
 </p>
 
 dcimsum keeps the floor plan, racks, devices, cables and addresses of a server room, and checks them against the
