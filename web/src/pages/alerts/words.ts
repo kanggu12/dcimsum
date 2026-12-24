@@ -28,7 +28,7 @@ export const afterText = (t: Translate, min: number): string => (min >= 60 && mi
 export const spanText = (t: Translate, min: number): string => (min >= 60 && min % 60 === 0 ? t("alerts.hours", { n: min / 60 }) : t("alerts.min", { n: min }));
 
 // Names are what the ids in a condition stand for.
-export type Names = Record<"rooms" | "racks" | "roles", Map<number, string>> & { custom?: Map<string, CustomField> };
+export type Names = Record<"rooms" | "teams" | "racks" | "roles", Map<number, string>> & { custom?: Map<string, CustomField> };
 
 // some are the first of a list by name, and how many more there are.
 function some(t: Translate, list: string[]): string {
@@ -55,7 +55,7 @@ export function condText(t: Translate, c: Cond, names: Names): string {
     const words = c.words.map((w) => (w === "" ? t("alerts.where.custom.empty") : f?.kind === "boolean" ? t(w === "true" ? "yes" : "no") : w));
     return t(c.not ? "alerts.where.not" : "alerts.where.is", { field: f?.name ?? c.key ?? "", list: words.length ? some(t, words) : "…" });
   }
-  const list = c.field === "kinds" ? c.words.map((k) => t(`kind.${k}`)) : c.field === "rooms" || c.field === "racks" || c.field === "roles" ? c.ids.map((id) => names[c.field as "rooms"].get(id) ?? t("views.gone")) : c.words;
+  const list = c.field === "kinds" ? c.words.map((k) => t(`kind.${k}`)) : c.field === "rooms" || c.field === "teams" || c.field === "racks" || c.field === "roles" ? c.ids.map((id) => names[c.field as "rooms"].get(id) ?? t("views.gone")) : c.words;
   return t(c.not ? "alerts.where.not" : "alerts.where.is", { field: t(`alerts.where.${c.field}`), list: list.length ? some(t, list) : "…" });
 }
 
@@ -78,7 +78,7 @@ export function tellsText(t: Translate, c: S["AlertChannel"], names?: Names, cha
   const kinds = (c.codes?.length ?? 0) + (c.groups?.length ?? 0);
   const e = c.except ?? {};
   const o = c.only ?? {};
-  const where = [o.rack_ids, o.role_ids, o.tags, o.kinds, o.names, o.fields, e.room_ids, e.rack_ids, e.role_ids, e.tags, e.kinds, e.names, e.fields].filter((l) => l?.length).length;
+  const where = [o.rack_ids, o.team_ids, o.role_ids, o.tags, o.kinds, o.names, o.fields, e.room_ids, e.rack_ids, e.team_ids, e.role_ids, e.tags, e.kinds, e.names, e.fields].filter((l) => l?.length).length;
   const groups = (c.groups ?? []).map((g) => t(`issue.group.${g}`));
   const to = c.pass_to && channels?.find((x) => x.id === c.pass_to)?.name;
   return [

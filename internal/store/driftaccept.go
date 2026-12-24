@@ -43,7 +43,11 @@ func (s *Store) AcceptDrift(ctx context.Context, tx *sql.Tx, id, version int64, 
 	// The version first: a device someone changed since is shown to the person again, whatever
 	// its disagreements are now.
 	if d.Version != version {
-		return &VersionError{Current: d}
+		now, err := s.GetDevice(ctx, Seen(tx), id)
+		if err != nil {
+			return err
+		}
+		return &VersionError{Current: now}
 	}
 	now := map[[2]string]string{}
 	rows, err := tx.QueryContext(ctx, "SELECT kind, field, observed FROM drift_items WHERE device_id = ?", id)

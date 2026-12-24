@@ -18,10 +18,13 @@ import (
 type DeviceFilter struct {
 	// Q is words to find in the name, addresses, serials, asset tag, description, tags and the
 	// hostname and serial collection saw.
-	Q       string
-	Status  []string
-	Kind    []string
-	RoleID  int64
+	Q      string
+	Status []string
+	Kind   []string
+	RoleID int64
+	// TeamID is devices of a team, their own or by their rack, and NoTeam those of none.
+	TeamID  int64
+	NoTeam  bool
 	RoomID  int64
 	RackID  int64
 	Tag     string
@@ -74,6 +77,7 @@ var sortColumns = map[string][]string{
 	"kind":       {"d.kind"},
 	"rack":       {"r.name", "d.position_u DESC"},
 	"host_ip":    {"d.host_ip"},
+	"team":       {"iif(1 = 1, (SELECT t.name FROM teams t WHERE t.id = " + teamOf + "), NULL)", "d.name"},
 	"updated_at": {"d.updated_at"},
 	"created_at": {"d.created_at"},
 	// How a device is doing. One that was never read comes last either way.
@@ -136,6 +140,9 @@ func orderOf(cols []string, desc bool) string {
 	return strings.Join(out, ", ")
 }
 
+// teamOf is the SQL for the team a device d is of, with its rack as r: its own, or else its rack's.
+const teamOf = "ifnull(d.team_id, r.team_id)"
+
 // deviceColumns are the device's own columns with the d. prefix, for queries that join.
 func deviceColumns() string {
 	cols := columnsOf(reflect.TypeFor[model.Device]())
@@ -182,6 +189,12 @@ func (f DeviceFilter) where() (string, []any) {
 	}
 	if f.RoleID != 0 {
 		conds, args = append(conds, "d.role_id = ?"), append(args, f.RoleID)
+	}
+	if f.TeamID != 0 {
+		conds, args = append(conds, teamOf+" = ?"), append(args, f.TeamID)
+	}
+	if f.NoTeam {
+		conds = append(conds, teamOf+" IS NULL")
 	}
 	if f.RoomID != 0 {
 		conds, args = append(conds, roomOf+" = ?"), append(args, f.RoomID)
@@ -415,9 +428,14 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	type place struct {
 		rack, room string
 		roomID     int64
+		team       *int64
+	}
+	teams, err := teamRefs(ctx, q)
+	if err != nil {
+		return err
 	}
 	places := map[int64]place{}
-	rows, err := q.QueryContext(ctx, `SELECT r.id, r.name, m.id, m.name FROM racks r JOIN rooms m ON m.id = r.room_id
+	rows, err := q.QueryContext(ctx, `SELECT r.id, r.name, m.id, m.name, r.team_id FROM racks r JOIN rooms m ON m.id = r.room_id
 		WHERE r.id IN (SELECT rack_id FROM devices WHERE id IN `+in+`)`, ids...)
 	if err != nil {
 		return err
@@ -425,7 +443,7 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 	for rows.Next() {
 		var id int64
 		var p place
-		if err := rows.Scan(&id, &p.rack, &p.roomID, &p.room); err != nil {
+		if err := rows.Scan(&id, &p.rack, &p.roomID, &p.room, &p.team); err != nil {
 			rows.Close()
 			return err
 		}
@@ -466,8 +484,16 @@ func fillSome(ctx context.Context, q querier, devs []model.Device) error {
 		if d.BMCAccessPathID != nil {
 			d.BMCAccessPathName = paths[*d.BMCAccessPathID]
 		}
+		if d.TeamID != nil {
+			d.Team = teams[*d.TeamID]
+		}
 		if d.RackID != nil {
 			p := places[*d.RackID]
+			if d.TeamID == nil && p.team != nil && teams[*p.team] != nil {
+				of := *teams[*p.team]
+				of.Inherited = true
+				d.Team = &of
+			}
 			d.RackName, d.RoomName = p.rack, p.room
 			roomID := p.roomID
 			d.RoomID = &roomID
@@ -638,7 +664,7 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		return nil
 	}
 	var height int64
-	err := tx.QueryRowContext(ctx, "SELECT height_u FROM racks WHERE id = ?", *in.RackID).Scan(&height)
+	err := (seen{tx}).QueryRowContext(ctx, "SELECT height_u FROM racks WHERE id = ?", *in.RackID).Scan(&height)
 	if err == sql.ErrNoRows {
 		return &FieldError{Code: "not_found", Field: "rack_id", Detail: fmt.Sprintf("there is no rack with id %d", *in.RackID)}
 	}
@@ -657,7 +683,13 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		return &FieldError{Code: "out_of_rack", Field: "position_u", Detail: fmt.Sprintf("the rack has %d units; the device would reach unit %d", height, top)}
 	}
 	if force {
-		return nil
+		// Over one of others that they do not see nobody puts a device: that it stands there is all they know of it.
+		if !limited(ctx) {
+			return nil
+		}
+		if was, err := placeOf(ctx, tx, id); err != nil || staysPut(was, in) {
+			return err
+		}
 	}
 	me := Placement{ID: id, PositionU: *in.PositionU, HeightU: in.HeightU, Face: in.Face, FullDepth: in.FullDepth, Bays: in.Bays, Bay: in.Bay}
 	rows, err := tx.QueryContext(ctx, `SELECT id, name, position_u, height_u, face, full_depth, bays, bay FROM devices
@@ -680,7 +712,18 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		return err
 	}
 	if len(blockers) > 0 {
+		if blockers, err = unseen(ctx, tx, blockers); err != nil {
+			return err
+		}
+		if force {
+			blockers = slices.DeleteFunc(blockers, func(r Ref) bool { return !r.Unseen })
+		}
+	}
+	if len(blockers) > 0 {
 		return &FieldError{Code: "overlap", Field: "position_u", Detail: "another device takes these units", Blockers: blockers}
+	}
+	if force {
+		return nil
 	}
 	// Units somebody reserved for something else are not free either.
 	kept, err := keptFrom(ctx, tx, *in.RackID, me)
@@ -732,6 +775,7 @@ func checkDeviceRefs(ctx context.Context, tx *sql.Tx, in *model.DeviceInput) err
 		{"racks", "rack_id", in.RackID},
 		{"access_paths", "access_path_id", in.AccessPathID},
 		{"access_paths", "bmc_access_path_id", in.BMCAccessPathID},
+		{"teams", "team_id", in.TeamID},
 	} {
 		if err := mustExist(ctx, tx, c.table, c.id, c.field); err != nil {
 			return err
@@ -780,6 +824,9 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return 0, err
 	}
+	if err := mayPutInto(ctx, tx, in.RackID); err != nil {
+		return 0, err
+	}
 	if err := checkPlacement(ctx, tx, 0, in, force); err != nil {
 		return 0, err
 	}
@@ -804,6 +851,9 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 // UpdateDevice replaces a device's fields if it is still at version.
 func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64, in *model.DeviceInput, force bool) error {
 	Standing(in)
+	if err := mayChange(ctx, tx, "devices", id); err != nil {
+		return err
+	}
 	if err := checkDeviceRefs(ctx, tx, in); err != nil {
 		return err
 	}
@@ -812,6 +862,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	was, err := placeOf(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	if was == nil || was.RackID == nil || in.RackID != nil && *in.RackID != *was.RackID {
+		if err := mayPutInto(ctx, tx, in.RackID); err != nil {
+			return err
+		}
 	}
 	stays := staysPut(was, in)
 	if err := checkPlacement(ctx, tx, id, in, force || stays); err != nil {
@@ -858,7 +913,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err != nil {
 		return err
 	}
-	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
+	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, seen{tx}, id) })
 	if err != nil {
 		return err
 	}
@@ -925,6 +980,9 @@ func (s *Store) DeviceCables(ctx context.Context, q querier, id int64) ([]Ref, e
 // is set; otherwise a device with cables is refused, naming them, so that nobody loses cabling
 // by deleting a device without knowing.
 func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64, withCables bool) error {
+	if err := mayChange(ctx, tx, "devices", id); err != nil {
+		return err
+	}
 	cables, err := s.DeviceCables(ctx, tx, id)
 	if err != nil {
 		return err
@@ -932,7 +990,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if len(cables) > 0 && !withCables {
 		return &InUseError{Detail: "the device has cables; delete them with it, or first", Blockers: cables}
 	}
-	cur, err := s.GetDevice(ctx, tx, id)
+	cur, err := s.GetDevice(ctx, seen{tx}, id)
 	if err != nil {
 		return err
 	}
@@ -965,7 +1023,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := errors.Join(s.endQuietOf(ctx, tx, "device_id", id), s.leaving(ctx, tx, "device_id", id)); err != nil {
 		return err
 	}
-	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, tx, id) }); err != nil {
+	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	for _, p := range peers {

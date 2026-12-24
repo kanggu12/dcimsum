@@ -63,6 +63,8 @@ type NewUser struct {
 	PasswordHash string `db:"password_hash"`
 	Role         string `db:"role"`
 	Locale       string `db:"locale"`
+	// Narrow is somebody who is given some places and not everything (scope.go).
+	Narrow bool `db:"-"`
 	// ProviderID and Subject are for a user of an identity provider, who has no password.
 	ProviderID *int64 `db:"provider_id"`
 	Subject    string `db:"subject"`
@@ -70,7 +72,10 @@ type NewUser struct {
 
 // CreateUser adds a user.
 func (s *Store) CreateUser(ctx context.Context, tx *sql.Tx, u *NewUser) (int64, error) {
-	return insertRow(ctx, tx, "users", u)
+	return insertRow(ctx, tx, "users", &struct {
+		NewUser
+		Everywhere bool `db:"everywhere"`
+	}{*u, everywhere(u.Role, u.Narrow)})
 }
 
 // UserChange is what an admin may change about a user.
@@ -78,11 +83,18 @@ type UserChange struct {
 	DisplayName string `db:"display_name"`
 	Role        string `db:"role"`
 	Disabled    bool   `db:"disabled"`
+	Narrow      bool   `db:"-"`
 }
+
+// everywhere is whether a role holds in every place, as that of an admin always does.
+func everywhere(role string, narrow bool) bool { return role == "admin" || !narrow }
 
 // UpdateUser changes a user if it is still at version.
 func (s *Store) UpdateUser(ctx context.Context, tx *sql.Tx, id, version int64, c *UserChange) error {
-	return updateRow(ctx, tx, "users", id, version, c, func() (any, error) { return s.GetUser(ctx, tx, id) })
+	return updateRow(ctx, tx, "users", id, version, &struct {
+		UserChange
+		Everywhere bool `db:"everywhere"`
+	}{*c, everywhere(c.Role, c.Narrow)}, func() (any, error) { return s.GetUser(ctx, seen{tx}, id) })
 }
 
 // UserPrefs are what people change about themselves.
@@ -94,7 +106,7 @@ type UserPrefs struct {
 
 // UpdatePrefs changes a user's own preferences if the user is still at version.
 func (s *Store) UpdatePrefs(ctx context.Context, tx *sql.Tx, id, version int64, p *UserPrefs) error {
-	return updateRow(ctx, tx, "users", id, version, p, func() (any, error) { return s.GetUser(ctx, tx, id) })
+	return updateRow(ctx, tx, "users", id, version, p, func() (any, error) { return s.GetUser(ctx, seen{tx}, id) })
 }
 
 // SetPassword stores a new password hash, ends the user's other sessions, revokes their tokens and
@@ -130,7 +142,7 @@ func (s *Store) EndSessions(ctx context.Context, tx *sql.Tx, id int64, keepSessi
 
 // DeleteUser deletes a user, with their sessions and tokens.
 func (s *Store) DeleteUser(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "users", id, version, func() (any, error) { return s.GetUser(ctx, tx, id) })
+	return deleteRow(ctx, tx, "users", id, version, func() (any, error) { return s.GetUser(ctx, seen{tx}, id) })
 }
 
 // NoteLogin records when a user last signed in.
@@ -344,8 +356,18 @@ type AuditFilter struct {
 	Hidden []string
 }
 
-// AddAudit records a change.
+// AddAudit records a change. Of a change that nothing was asked about yet it asks whether the person may make it, by
+// what the entry says that it is of.
 func (s *Store) AddAudit(ctx context.Context, tx *sql.Tx, e *model.AuditEntry) error {
+	if limited(ctx) && !accessingOf(ctx).write.is() && e.EntityID != nil {
+		if (e.Entity == "user" || e.Entity == "calendar") && *e.EntityID == AccessOf(ctx).User {
+			Theirs(ctx)
+		} else if table, ok := entityTables[e.Entity]; ok {
+			if err := mayChange(ctx, tx, table, *e.EntityID); err != nil {
+				return err
+			}
+		}
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO audit (at, user_id, token_id, actor, action, entity, entity_id, summary, before, after, request_id, ip)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		model.Now(), e.UserID, e.TokenID, e.Actor, e.Action, e.Entity, e.EntityID, e.Summary, e.Before, e.After, e.RequestID, e.IP)

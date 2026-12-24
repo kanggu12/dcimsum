@@ -141,7 +141,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
 }
 
 // Blockers lists what is in the way, each a link to it.
-export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string; by?: string }[] }) {
+export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string; by?: string; unseen?: boolean }[] }) {
   const { t } = useT();
   const href = (b: { entity: string; id: number }) => entityHref(b.entity, b.id);
   return (
@@ -151,9 +151,12 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
         const h = href(b);
         return (
           // One that is not saved yet (another of the same batch) has no id, only its name.
-          <span key={`${b.entity}${b.id || b.name}`}>
+          <span key={`${b.entity}${b.id || b.name || i}`}>
             {i > 0 && ", "}
-            {h ? (
+            {/* One in a place that who is signed in does not see is there, and no more is said of it. */}
+            {b.unseen ? (
+              t("teams.other.thing")
+            ) : h ? (
               <Link className="underline decoration-line-2 underline-offset-2 hover:decoration-[var(--ink)]" to={h}>
                 {b.name}
               </Link>
@@ -183,6 +186,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/clusters?cluster=${id}`;
     case "room":
       return `/plan/${id}`;
+    case "team":
+      return `/teams/${id}`;
     case "rack_check":
       return `/checks/${id}`;
     case "rack_reservation":

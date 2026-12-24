@@ -51,7 +51,7 @@ func (s *Store) Search(ctx context.Context, q querier, text string, kinds []stri
 		return hits, more, nil
 	}
 	find := map[string]func(context.Context, querier, []string, int) ([]model.Hit, error){
-		"room": findRooms, "rack": s.findRacks, "device": s.findDevices, "cable": findCables, "power_source": findSources, "power_panel": findPanels,
+		"team": findTeams, "room": findRooms, "rack": s.findRacks, "device": s.findDevices, "cable": findCables, "power_source": findSources, "power_panel": findPanels,
 		"power_circuit": findCircuits, "work_order": s.findWork, "spare": findSpares, "rack_reservation": findReservations,
 	}
 	for _, kind := range model.HitKinds {
@@ -87,6 +87,11 @@ func hitsBy(ctx context.Context, q querier, entity, query string, args ...any) (
 		out = append(out, h)
 	}
 	return out, closeRows(rows)
+}
+
+func findTeams(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
+	cond, args := wordsIn(words, "t.name", "t.mark")
+	return hitsBy(ctx, q, "team", "SELECT t.id, t.name, t.mark, '', '' FROM teams t WHERE "+cond+" ORDER BY length(t.name), t.name, t.id LIMIT ?", append(args, limit)...)
 }
 
 func findRooms(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {

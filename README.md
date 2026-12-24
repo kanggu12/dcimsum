@@ -119,8 +119,9 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
-- **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [116 MCP tools](docs/mcp.md), Prometheus and
+- **Knows your people.** Keycloak and other OpenID Connect or SAML providers, Active Directory and LDAP, with roles by
+  group, for all of it or for the rooms and racks of a [team](docs/features.md#teams-and-places).
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [119 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.

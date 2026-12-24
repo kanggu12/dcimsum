@@ -31,7 +31,7 @@ import { more } from "../lib/more";
 import { kwText, numberText } from "../lib/facts";
 import { inkOf, toneOf, useHeat } from "../lib/heat";
 import { keyOf } from "../lib/keys";
-import { fitRack, inWay } from "../lib/rackfit";
+import { fitRack, inWay, othersIn } from "../lib/rackfit";
 import { finds, said, sumUp, views, type View } from "../lib/rackview";
 import { keptBlocks, ofRack, spanOf, type Kept } from "../lib/reserve";
 import { inOrder } from "../lib/text";
@@ -55,6 +55,8 @@ import { Uplinks } from "./rack/Uplinks";
 import { RackVitals } from "./rack/Vitals";
 import { WeightDialog } from "./rack/WeightDialog";
 import { useMover, useMoves, type Over } from "./rack/move";
+import { useMeAt } from "../lib/where";
+import { OfTeam } from "../components/Teams";
 
 const none: S["Device"][] = [];
 
@@ -106,7 +108,9 @@ export default function Rack({ me }: { me: S["Me"] }) {
   // Another rack (a copy opened from its note) is another page: what was picked or typed in this
   // one is not carried over to it.
   const { id } = useParams();
-  return <RackView key={id} me={me} />;
+  const n = idOf(id);
+  const at = useQuery({ queryKey: ["rack", n], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: n } } })), enabled: n > 0 }).data;
+  return <RackView key={id} me={useMeAt(me, at)} />;
 }
 
 function RackView({ me }: { me: S["Me"] }) {
@@ -181,7 +185,7 @@ function RackView({ me }: { me: S["Me"] }) {
   // Remembered for the search to offer; one that was deleted is no longer offered.
   useSeen(rack ? { kind: "rack", id: rack.id, name: rack.name, where: rack.room_name } : null);
   useGone("rack", id, lost(rackQ));
-  const fit = useMemo(() => fitRack(height, devices), [height, devices]);
+  const fit = useMemo(() => fitRack(height, [...devices, ...othersIn(rack?.taken)]), [height, devices, rack?.taken]);
   const byId = useMemo(() => new Map(shownAll.map((d) => [d.id, d])), [shownAll]);
   // Its power is what its PDUs measure, when all of them do: that has the switches in it.
   const metered = rack?.pdu_power_w;
@@ -357,6 +361,7 @@ function RackView({ me }: { me: S["Me"] }) {
               </Link>
             </nav>
             {rack.row_label && <span>{t("rack.row", { row: rack.row_label })}</span>}
+            {rack.name_only ? <span title={t("teams.name_only.why")}>{t("teams.name_only")}</span> : <OfTeam team={rack.team} />}
             <span className="flex items-center gap-2">
               <span data-drawing className="track inline-block h-1.5 w-16" aria-hidden="true">
                 <Level pct={pct} grow={false} />

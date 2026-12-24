@@ -24,6 +24,7 @@ import { useListQuery } from "../lib/listquery";
 import { useMatch } from "../lib/match";
 import { idOf, notThere, pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
+import { everywhere, mayAt, noneFor } from "../lib/where";
 
 export default function Addresses({ me }: { me: S["Me"] }) {
   const { prefix } = useParams();
@@ -75,7 +76,8 @@ function PrefixList({ me }: { me: S["Me"] }) {
   const items = list.data?.items ?? [];
   const { q, text, setText } = useListQuery();
   const shown = useMemo(() => items.filter((p) => holds(p, q)), [items, q]);
-  const operator = can(me, "operator");
+  // A network is of a site.
+  const operator = everywhere(me, "operator") || me.where.sites.some((x) => x.role === "operator");
   useAdding(() => setAdding(true), operator);
   const used = items.reduce((n, p) => n + p.used, 0);
   const clashes = items.reduce((n, p) => n + p.conflicts, 0);
@@ -164,7 +166,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && (
               <Empty
-                title={t("ip.none")}
+                title={t(noneFor(me, "ip.none"))}
                 action={
                   operator && (
                     <button className="btn btn-primary" onClick={() => setAdding(true)}>
@@ -178,7 +180,7 @@ function PrefixList({ me }: { me: S["Me"] }) {
           </div>
         </div>
       )}
-      {loose.length > 0 && <Loose items={loose} operator={operator} />}
+      {loose.length > 0 && <Loose items={loose} operator={can(me, "operator")} />}
       {adding && <PrefixForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/ip/${id}`)} />}
     </>
   );
@@ -402,10 +404,12 @@ function PrefixPage({ id, me }: { id: number; me: S["Me"] }) {
           operator && (
             <>
               {/* On a phone the two buttons keep only their icons, so the facts beside them have room. */}
-              <button className="btn btn-icon-phone" onClick={() => setEditing(true)} aria-label={t("ip.edit")} title={t("ip.edit")}>
-                <Pencil size={14} className="sm:hidden" />
-                <span className="max-sm:hidden">{t("ip.edit")}</span>
-              </button>
+              {mayAt(me, "operator", p) && (
+                <button className="btn btn-icon-phone" onClick={() => setEditing(true)} aria-label={t("ip.edit")} title={t("ip.edit")}>
+                  <Pencil size={14} className="sm:hidden" />
+                  <span className="max-sm:hidden">{t("ip.edit")}</span>
+                </button>
+              )}
               {/* What answers in this network, for one small enough to be looked at whole. */}
               {can(me, "admin") && p.size <= 4096 && (
                 <Link to={`/devices/find?targets=${encodeURIComponent(p.cidr)}`} className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>

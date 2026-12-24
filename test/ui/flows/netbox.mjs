@@ -40,10 +40,12 @@ export default async function (t) {
     await closed();
     // Its first run begins within seconds, and the page hears how it went.
     // The device type its devices are of is among them, as a model.
-    await t.check("add: the first run goes by itself, and the line says what it did", await waitFor(async () => /Added 13/.test((await row.textContent()) ?? "") && /Not imported 1/.test((await row.textContent()) ?? ""), 20000), await row.textContent());
+    await t.check("add: the first run goes by itself, and the line says what it did", await waitFor(async () => /Added 14/.test((await row.textContent()) ?? "") && /Not imported 1/.test((await row.textContent()) ?? ""), 20000), await row.textContent());
     const nb01 = await named("nb01");
     await t.check("run: the devices are in their racks", nb01?.rack_name === "N01" && nb01.position_u === 10 && nb01.host_ip === "198.51.100.11" && (await devices()).length === 4, JSON.stringify(nb01));
     await t.check("run: a custom field comes in with its value", nb01?.fields?.cost_center === "CC-4711" && (await api.get("/fields")).items.map((f) => f.name).join() === "Cost center", JSON.stringify(nb01?.fields));
+    const n02 = (await api.get("/racks")).items.find((x) => x.name === "N02");
+    await t.check("run: a tenant comes in as a team, with its rack and what is in it", n02?.team?.name === "Storage" && (await named("nb04"))?.team?.inherited === true && !nb01.team, JSON.stringify(n02?.team));
     await t.check("run: the addresses wait for an admin, and who entered them is named", nb01.reach_unconfirmed && nb01.reach_changed_by === "NetBox Main", nb01.reach_changed_by);
     const kept = JSON.stringify(await api.get("/netboxes")) + JSON.stringify(await api.get("/audit?limit=200"));
     await t.check("add: the token does not come back, nor is it in the audit log", kept.includes('"Main"') && !kept.includes(netboxToken));

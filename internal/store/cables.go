@@ -134,12 +134,12 @@ func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error 
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
 	for rows.Next() {
 		var id int64
 		var side string
 		var end model.CableEnd
 		if err := rows.Scan(&id, &side, &end.DeviceID, &end.Port, &end.DeviceName, &end.RackID, &end.RackName, &end.RoomID, &end.RoomName); err != nil {
+			rows.Close()
 			return err
 		}
 		if side == "a" {
@@ -148,7 +148,25 @@ func fillSomeCables(ctx context.Context, q querier, cables []model.Cable) error 
 			cables[pos[id]].B = &end
 		}
 	}
-	return rows.Err()
+	if err := closeRows(rows); err != nil || scopeOf(ctx) == nil {
+		return err
+	}
+	// Those of which the person sees one end: that end is the first of the two for them.
+	both, err := countBy(Everything(ctx), q, "SELECT cable_id, count(*) FROM cable_ends WHERE cable_id IN ("+marks(len(ids))+") GROUP BY cable_id", ids...)
+	if err != nil {
+		return err
+	}
+	for i := range cables {
+		c := &cables[i]
+		if c.A.DeviceID != 0 && c.B != nil || both[c.ID] < 2 {
+			continue
+		}
+		c.Elsewhere = true
+		if c.A.DeviceID == 0 && c.B != nil {
+			c.A, c.B = *c.B, nil
+		}
+	}
+	return nil
 }
 
 // cableRow is the stored part of a cable; the ends are a table of their own.
@@ -306,6 +324,12 @@ func writeEnds(ctx context.Context, tx *sql.Tx, id int64, a model.CableEnd, b *m
 			if err := tx.QueryRowContext(ctx, "SELECT group_concat(d.name || ' ' || e.port, ' - ' ORDER BY e.side) FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ?", other).Scan(&ends); err != nil {
 				return err
 			}
+			if limited(ctx) {
+				// The names of the ends that they see.
+				if err := (seen{tx}).QueryRowContext(ctx, "SELECT coalesce(group_concat(d.name || ' ' || e.port, ' - ' ORDER BY e.side), '') FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ?", other).Scan(&ends); err != nil {
+					return err
+				}
+			}
 			return &FieldError{Code: "taken", Field: e.side + ".port", Detail: "another cable is plugged into this port",
 				Blockers: []Ref{{Entity: "cable", ID: other, Name: ends}}}
 		}
@@ -388,11 +412,14 @@ func (s *Store) CreateCable(ctx context.Context, tx *sql.Tx, in *model.CableInpu
 	if err := kindOfCable(ctx, tx, in); err != nil {
 		return 0, err
 	}
-	id, err := insertRow(ctx, tx, "cables", rowOf(in))
+	id, err := insertPart(ctx, tx, "cables", rowOf(in))
 	if err != nil {
 		return 0, err
 	}
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
+		return 0, err
+	}
+	if err := stays(ctx, tx, "cables", id); err != nil {
 		return 0, err
 	}
 	// Plugged into a patch panel, it joins a way whose far ends are devices of their own.
@@ -423,10 +450,13 @@ func (s *Store) UpdateCable(ctx context.Context, tx *sql.Tx, id, version int64, 
 	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "cables", id, version, rowOf(in), func() (any, error) { return s.GetCable(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "cables", id, version, rowOf(in), func() (any, error) { return s.GetCable(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	if err := writeEnds(ctx, tx, id, in.A, in.B); err != nil {
+		return err
+	}
+	if err := stays(ctx, tx, "cables", id); err != nil {
 		return err
 	}
 	after, err := tracedEnds(ctx, tx, id)
@@ -442,7 +472,7 @@ func (s *Store) DeleteCable(ctx context.Context, tx *sql.Tx, id, version int64) 
 	if err != nil {
 		return err
 	}
-	if err := deleteRow(ctx, tx, "cables", id, version, func() (any, error) { return s.GetCable(ctx, tx, id) }); err != nil {
+	if err := deleteRow(ctx, tx, "cables", id, version, func() (any, error) { return s.GetCable(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	return recomputeFor(ctx, tx, before...)
@@ -602,12 +632,12 @@ func (s *Store) UpdatePrefix(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "prefixes", id, version, in, func() (any, error) { return s.GetPrefix(ctx, tx, id) })
+	return updateRow(ctx, tx, "prefixes", id, version, in, func() (any, error) { return s.GetPrefix(ctx, seen{tx}, id) })
 }
 
 // DeletePrefix deletes a network; the addresses in it are not touched.
 func (s *Store) DeletePrefix(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "prefixes", id, version, func() (any, error) { return s.GetPrefix(ctx, tx, id) })
+	return deleteRow(ctx, tx, "prefixes", id, version, func() (any, error) { return s.GetPrefix(ctx, seen{tx}, id) })
 }
 
 // AddressUse is an address in use and what uses it.
@@ -626,8 +656,9 @@ type AddressUse struct {
 type AddressUser struct {
 	// Kind is host (a device's host_ip), bmc (its BMC address), snmp (where it answers SNMP, when
 	// that is an address of its own), seen (collection saw the device have it), reserved, or
-	// gateway (the network's record names it as its router).
-	Kind       string `json:"kind" enum:"host,bmc,snmp,seen,reserved,gateway"`
+	// gateway (the network's record names it as its router), or elsewhere (something in a place that the person does not
+	// see).
+	Kind       string `json:"kind" enum:"host,bmc,snmp,seen,reserved,gateway,elsewhere"`
 	DeviceID   int64  `json:"device_id,omitempty"`
 	DeviceName string `json:"device_name,omitempty"`
 	Interface  string `json:"interface,omitempty"`
@@ -635,8 +666,34 @@ type AddressUser struct {
 }
 
 // AddressesInUse gathers every address something has: devices' host, BMC and SNMP addresses, what
-// collection saw on interfaces, reservations, and the networks' gateways.
+// collection saw on interfaces, reservations, and the networks' gateways. An address that is in use in a place that the
+// person does not see is in use for them too, and by what is not said.
 func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
+	a := AccessOf(ctx)
+	if a == nil || !a.Narrow() {
+		return addressesInUse(ctx, q)
+	}
+	all, err := addressesInUse(Everything(ctx), q)
+	if err != nil {
+		return nil, err
+	}
+	theirs, err := addressesInUse(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for address, uses := range all {
+		own := theirs[address]
+		// Several users of one address elsewhere are one here. Beside one of their own it is said when the two clash, and
+		// not when it is a reservation for that device or the network's word for its router.
+		if len(own) == 0 || len(own) < len(uses) && Conflicting(uses) {
+			own = append(own, AddressUser{Kind: "elsewhere"})
+		}
+		all[address] = own
+	}
+	return all, nil
+}
+
+func addressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
 	out := map[string][]AddressUser{}
 	rows, err := q.QueryContext(ctx, `SELECT id, name, host_ip, bmc_address, CASE snmp_enabled WHEN 1 THEN snmp_address END FROM devices
 		WHERE host_ip IS NOT NULL OR bmc_address IS NOT NULL OR snmp_address IS NOT NULL`)
@@ -820,10 +877,10 @@ func (s *Store) UpdateReservation(ctx context.Context, tx *sql.Tx, id, version i
 	if err := mustExist(ctx, tx, "devices", in.DeviceID, "device_id"); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "ip_reservations", id, version, in, func() (any, error) { return s.GetReservation(ctx, tx, id) })
+	return updateRow(ctx, tx, "ip_reservations", id, version, in, func() (any, error) { return s.GetReservation(ctx, seen{tx}, id) })
 }
 
 // DeleteReservation frees an address.
 func (s *Store) DeleteReservation(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "ip_reservations", id, version, func() (any, error) { return s.GetReservation(ctx, tx, id) })
+	return deleteRow(ctx, tx, "ip_reservations", id, version, func() (any, error) { return s.GetReservation(ctx, seen{tx}, id) })
 }

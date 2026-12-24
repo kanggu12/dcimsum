@@ -41,7 +41,8 @@ export function stopsOf(t: S["Trace"]): Stop[] {
   if (!first || !last) return [];
   const stops: Stop[] = [{ end: first.from, reason: t.start === "device" ? undefined : t.start }];
   for (let i = 1; i < hops.length; i++) stops.push({ end: hops[i - 1]!.to, out: hops[i]!.from?.port });
-  stops.push({ end: last.to, reason: t.end === "device" ? undefined : t.end });
+  // A device that who is signed in does not see is no cable without an end.
+  stops.push({ end: last.to, reason: t.end === "device" ? undefined : last.cable.elsewhere ? "elsewhere" : t.end });
   return stops;
 }
 
@@ -112,7 +113,7 @@ function StopRow({ stop: s }: { stop: Stop }) {
     <span className="block h-2.5 w-2.5 rounded-[2px] bg-ink" />
   );
   const why =
-    s.reason === "open" ? t("trace.end.open") : s.reason === "loose" ? t("trace.end.loose", { port: mate(e?.port ?? "") }) : s.reason === "unpaired" ? t("trace.end.unpaired") : s.reason === "loop" ? t("trace.end.loop") : "";
+    s.reason === "elsewhere" ? t("teams.elsewhere.device") : s.reason === "open" ? t("trace.end.open") : s.reason === "loose" ? t("trace.end.loose", { port: mate(e?.port ?? "") }) : s.reason === "unpaired" ? t("trace.end.unpaired") : s.reason === "loop" ? t("trace.end.loop") : "";
   const place = e && [e.room_name, e.rack_name].filter(Boolean).join(" ");
   return (
     <li className="flex gap-3" data-stop={e ? `${e.device_name} ${e.port}` : s.reason}>

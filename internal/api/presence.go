@@ -11,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // presenceLife is how long a page counts as open after it last said so. A page says so every 30
@@ -146,6 +147,27 @@ func (p *presence) list(room int64, but tab) []Present {
 	return out
 }
 
+// others leaves out of who is where the rooms that the person does not see whole, and the people that they do not
+// know of.
+func (s *Server) others(ctx context.Context, list []Present) ([]Present, error) {
+	if a := store.AccessOf(ctx); !a.Narrow() {
+		return list, nil
+	}
+	rooms, users := make([]int64, len(list)), make([]int64, len(list))
+	for i, p := range list {
+		rooms[i], users[i] = p.RoomID, p.UserID
+	}
+	seen, err := s.store.VisibleIDs(store.Wholly(ctx), s.store.Read(), "rooms", rooms)
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	known, err := s.store.VisibleIDs(ctx, s.store.Read(), "users", users)
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	return slices.DeleteFunc(list, func(p Present) bool { return !seen[p.RoomID] || !known[p.UserID] }), nil
+}
+
 // registerPresence declares who has a plan open: a page says that it has, and hears who else does.
 // Nothing of it is stored or written in the audit log.
 func (s *Server) registerPresence(api huma.API) {
@@ -160,8 +182,9 @@ func (s *Server) registerPresence(api huma.API) {
 	list := op("listPresence", http.MethodGet, "/presence", viewer, "Who has the plan of a room open now", "Places")
 	huma.Register(api, list, func(ctx context.Context, in *ListInput) (*ListOutput, error) {
 		out := &ListOutput{}
-		out.Body.Items = s.present.list(in.RoomID, tab{})
-		return out, nil
+		var err error
+		out.Body.Items, err = s.others(ctx, s.present.list(in.RoomID, tab{}))
+		return out, err
 	})
 
 	type SayInput struct {
@@ -188,8 +211,8 @@ func (s *Server) registerPresence(api huma.API) {
 			s.events.Changed("presence", in.ID)
 		}
 		out := &ListOutput{}
-		out.Body.Items = s.present.list(in.ID, k)
-		return out, nil
+		out.Body.Items, err = s.others(ctx, s.present.list(in.ID, k))
+		return out, err
 	})
 
 	type LeaveInput struct {

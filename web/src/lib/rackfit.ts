@@ -23,6 +23,15 @@ export type Mount = {
   bay?: number;
 };
 
+// Taken are units that something of another team takes, of which no more is known to who is signed in.
+export type Taken = { position_u: number; height_u: number; face: Face; full_depth: boolean; bays: number; bay: number };
+
+// othersIn are those as mounts, with ids below zero, which no device has: a rack is drawn with them, and no place is offered
+// in them.
+export const othersIn = (taken: readonly Taken[] | null | undefined): (Mount & { name: string })[] => (taken ?? []).map((x, i) => ({ ...x, id: OTHERS - i, name: "" }));
+const OTHERS = -1_000_000;
+export const isOthers = (id: number) => id <= OTHERS;
+
 // Plate is a device as drawn on one face: units bottom to top (both included), the part of the
 // width it takes as fractions from the left of the drawing, whether the device is mounted on this
 // face or seen from behind (the far end of a full-depth device), and whether it overlaps another

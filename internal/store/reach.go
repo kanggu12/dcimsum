@@ -241,5 +241,5 @@ func (s *Store) ConfirmReach(ctx context.Context, tx *sql.Tx, id, version int64)
 	if err != nil {
 		return err
 	}
-	return checkOne(res, func() (any, error) { return s.GetDevice(ctx, tx, id) })
+	return checkOne(res, func() (any, error) { return s.GetDevice(ctx, seen{tx}, id) })
 }

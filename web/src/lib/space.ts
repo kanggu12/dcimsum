@@ -120,11 +120,13 @@ export function whyText(t: Translate, locale: Locale, r: S["SpaceReason"]): stri
     case "status":
       return t(`status.${r.what}`);
     case "power":
+      // Of a part that others hang on too no more is known than that it does not take them.
+      if (r.need == null && r.what !== "rack") return t("space.why.power.elsewhere", { name: r.name || t("teams.elsewhere.part") });
       return r.what === "rack" ? t("space.why.power.rack", { need: kwText(locale, need), left: kwText(locale, Math.max(0, left)) }) : t("space.why.power.part", { need: kwText(locale, need), left: kwText(locale, Math.max(0, left)), name: r.name ?? "" });
     case "weight":
       return t("space.why.weight", { need: kgText(locale, need), left: kgText(locale, Math.max(0, left)) });
     case "one_feed":
-      return t("space.why.one_feed", { name: r.name ?? "" });
+      return t("space.why.one_feed", { name: r.name || t("teams.elsewhere.part") });
     case "warm":
       return t("space.why.warm", { need: numberText(locale, need, 1), left: numberText(locale, left, 1) });
   }

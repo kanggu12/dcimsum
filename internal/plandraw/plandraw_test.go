@@ -103,7 +103,7 @@ func TestDevicesHaveThePagesColours(t *testing.T) {
 // The words of the picture are the page's.
 func TestWordsAreThePages(t *testing.T) {
 	page := ""
-	for _, f := range []string{"plan", "common", "health", "clusters", "space"} {
+	for _, f := range []string{"plan", "common", "health", "clusters", "space", "teams"} {
 		raw, err := os.ReadFile("../../web/src/i18n/areas/" + f + ".ts")
 		if err != nil {
 			t.Fatal(err)

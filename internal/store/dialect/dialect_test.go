@@ -45,7 +45,7 @@ func TestSQL(t *testing.T) {
 		{"the elements of a list as objects",
 			`SELECT n.value FROM facts f, json_each(f.value) n WHERE f.id = ?`,
 			`SELECT n.value FROM facts f, jsonb_array_elements_text(CASE WHEN jsonb_typeof((f.value)::jsonb) = 'array' THEN (f.value)::jsonb ELSE '[]' END) AS n(value) WHERE f.id = $1`,
-			`SELECT n.value FROM facts f, JSON_TABLE(f.value, '$[*]' COLUMNS (value JSON PATH '$')) n WHERE f.id = ?`},
+			`SELECT n.value FROM facts f, JSON_TABLE(coalesce(f.value), '$[*]' COLUMNS (value JSON PATH '$')) n WHERE f.id = ?`},
 		{"a row that is there already, and is left",
 			`INSERT INTO t (a, b) VALUES (?, ?) ON CONFLICT DO NOTHING`,
 			`INSERT INTO t (a, b) VALUES ($1, $2) ON CONFLICT DO NOTHING`,

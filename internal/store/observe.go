@@ -730,7 +730,7 @@ func (s *Store) ListDriftPage(ctx context.Context, q querier, f DriftFilter) ([]
 		// The devices are joined only to find a room's; the names are known already.
 		from := " FROM drift_items x"
 		if f.RoomID != 0 {
-			from += " JOIN devices d ON d.id = x.device_id"
+			from += " JOIN devices d ON d.id = x.device_id LEFT JOIN racks r ON r.id = d.rack_id"
 		}
 		items, err := queryAll[model.DriftItem](ctx, q, "SELECT "+strings.Join(sel, ", ")+from+where+" ORDER BY x.device_id, x.kind, x.field", args...)
 		if err != nil {

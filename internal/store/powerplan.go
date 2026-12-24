@@ -803,11 +803,15 @@ func (p *powerPart) node() model.PowerNode {
 // in its racks and what is above and below them; with a rack, only its PDUs and what is above
 // them.
 func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64) (*model.PowerChain, error) {
-	pl, err := loadPowerPlan(ctx, q, answering)
+	pl, err := loadPowerPlan(Everything(ctx), q, answering)
 	if err != nil {
 		return nil, err
 	}
 	pl.worst()
+	sight, err := sightOf(ctx, q, pl)
+	if err != nil {
+		return nil, err
+	}
 	keep := map[*powerPart]bool{}
 	all := roomID == 0 && rackID == 0
 	var below func(p *powerPart)
@@ -840,13 +844,13 @@ func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64)
 	// The sources whose UPS is a device, by where they are in the list.
 	ups := map[int]int64{}
 	for _, p := range pl.parts {
-		if !keep[p] {
+		if !keep[p] || !sight.sees(p) {
 			continue
 		}
-		if p.level == "source" && p.device != 0 {
+		if p.level == "source" && p.device != 0 && (!sight.narrow || sight.users[p.device]) {
 			ups[len(out.Nodes)] = p.device
 		}
-		out.Nodes = append(out.Nodes, p.node())
+		out.Nodes = append(out.Nodes, sight.node(pl, p))
 		if p.level == "pdu" && p.parent == nil {
 			out.Unplugged++
 		}
@@ -858,7 +862,7 @@ func (s *Store) PowerChain(ctx context.Context, q querier, roomID, rackID int64)
 		if !all && !(rackID != 0 && u.rackID != nil && *u.rackID == rackID || roomID != 0 && u.roomID != nil && *u.roomID == roomID) {
 			continue
 		}
-		if u.oneWay() != nil {
+		if sight.user(u) && u.oneWay() != nil {
 			out.OneSource++
 		}
 	}
@@ -879,6 +883,16 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 	case roomID != 0:
 		where, args = " WHERE r.room_id = ?", []any{roomID}
 	}
+	narrow := false
+	var whole map[int64]bool
+	if a := AccessOf(ctx); a != nil && a.Narrow() {
+		// A rack of others that holds a device of theirs is not told of: its budget is not theirs to see.
+		narrow = true
+		var err error
+		if whole, err = (*Store)(nil).AllIDs(Wholly(ctx), q, "racks"); err != nil {
+			return nil, err
+		}
+	}
 	rows, err := q.QueryContext(ctx, "SELECT r.id, r.name, r.room_id, m.name, r.power_budget_w FROM racks r JOIN rooms m ON m.id = r.room_id"+where+" ORDER BY m.name, r.name, r.id", args...)
 	if err != nil {
 		return nil, err
@@ -895,7 +909,9 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 			b := float64(budget.Int64)
 			r.BudgetW = &b
 		}
-		out = append(out, r)
+		if !narrow || whole[r.RackID] {
+			out = append(out, r)
+		}
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
@@ -911,20 +927,30 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 	if rackID != 0 {
 		only, given = " AND rack_id = ?", []any{rackID}
 	}
-	counts, err := q.QueryContext(ctx, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL"+only+" GROUP BY rack_id", given...)
-	if err != nil {
+	count := func(ctx context.Context, n map[int64]int64) error {
+		counts, err := q.QueryContext(ctx, "SELECT rack_id, count(*) FROM devices WHERE rack_id IS NOT NULL"+only+" GROUP BY rack_id", given...)
+		if err != nil {
+			return err
+		}
+		for counts.Next() {
+			var rack, many int64
+			if err := counts.Scan(&rack, &many); err != nil {
+				counts.Close()
+				return err
+			}
+			n[rack] = many
+		}
+		return closeRows(counts)
+	}
+	if err := count(ctx, in); err != nil {
 		return nil, err
 	}
-	for counts.Next() {
-		var rack, n int64
-		if err := counts.Scan(&rack, &n); err != nil {
-			counts.Close()
+	all := in
+	if narrow {
+		all = map[int64]int64{}
+		if err := count(Everything(ctx), all); err != nil {
 			return nil, err
 		}
-		in[rack] = n
-	}
-	if err := closeRows(counts); err != nil {
-		return nil, err
 	}
 	for i := range out {
 		r := &out[i]
@@ -934,7 +960,9 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 		} else if in[r.RackID] == 0 {
 			r.LoadW = new(float64)
 		}
-		if r.BudgetW != nil && r.LoadW != nil {
+		// With devices of others in it, what is left of its budget is not known to the person.
+		r.Others = all[r.RackID] - in[r.RackID]
+		if r.BudgetW != nil && r.LoadW != nil && r.Others == 0 {
 			left := *r.BudgetW - *r.LoadW
 			r.LeftW = &left
 		}
@@ -960,12 +988,16 @@ func rackPower(ctx context.Context, q querier, roomID, rackID int64) ([]model.Ra
 // PowerFailure is what happens when one part of the chain fails: level is source, panel, circuit
 // or pdu, and id its id (a PDU's is its device's).
 func (s *Store) PowerFailure(ctx context.Context, q querier, level string, id int64) (*model.PowerFailure, error) {
-	pl, err := loadPowerPlan(ctx, q, answering)
+	pl, err := loadPowerPlan(Everything(ctx), q, answering)
+	if err != nil {
+		return nil, err
+	}
+	sight, err := sightOf(ctx, q, pl)
 	if err != nil {
 		return nil, err
 	}
 	f := pl.byKey[level+":"+itoa(int(id))]
-	if f == nil {
+	if f == nil || !sight.sees(f) {
 		return nil, ErrNotFound
 	}
 	o := pl.fail(f, true)
@@ -996,15 +1028,19 @@ func (s *Store) PowerFailure(ctx context.Context, q querier, level string, id in
 		return model.PowerDevice{ID: u.id, Name: u.name, Kind: u.kind, RackID: u.rackID, RackName: u.rackName, RoomID: u.roomID, PowerW: u.watts, Cords: int64(len(u.cords)), Left: left, SuppliesOut: u.out()}
 	}
 	for _, u := range o.dark {
-		out.Dark = append(out.Dark, device(u, true))
+		if sight.user(u) {
+			out.Dark = append(out.Dark, device(u, true))
+		}
 	}
 	for _, u := range o.oneWay {
-		out.OneWay = append(out.OneWay, device(u, false))
+		if sight.user(u) {
+			out.OneWay = append(out.OneWay, device(u, false))
+		}
 	}
 	// In the order of the chain, from the sources down.
 	for _, p := range pl.parts {
 		d, ok := o.diff[p]
-		if !ok || math.Abs(d) < 0.5 {
+		if !ok || math.Abs(d) < 0.5 || !sight.moves(p) {
 			continue
 		}
 		out.Loads = append(out.Loads, model.PowerShift{PowerRef: *p.ref(), BeforeW: math.Round(p.now*10) / 10, AfterW: math.Round((p.now+d)*10) / 10, RatedW: p.rated})
@@ -1034,14 +1070,18 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 	}
 	// The cords of this device alone: what everything else draws says nothing of where its power
 	// comes from, and took 600 ms of every device's page with 20,000 devices.
-	pl, pdus, sources, err := loadPowerParts(ctx, q)
+	pl, pdus, sources, err := loadPowerParts(Everything(ctx), q)
 	if err != nil {
 		return nil, err
 	}
-	if err := readCords(ctx, q, pl, pdus, sources, id); err != nil {
+	if err := readCords(Everything(ctx), q, pl, pdus, sources, id); err != nil {
 		return nil, err
 	}
 	if err := readSupplies(ctx, q, pl, id); err != nil {
+		return nil, err
+	}
+	sight, err := sightOf(ctx, q, pl)
+	if err != nil {
 		return nil, err
 	}
 	out := &model.DeviceFeeds{Cords: []model.PowerCord{}}
@@ -1062,13 +1102,15 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 		for p := c.up; p != nil; p = p.parent {
 			switch p.level {
 			case "pdu":
-				pc.PDU, pc.Outlet = p.ref(), c.outlet
+				if pc.PDU = sight.ref(p); sight.sees(p) {
+					pc.Outlet = c.outlet
+				}
 			case "circuit":
-				pc.Circuit = p.ref()
+				pc.Circuit = sight.ref(p)
 			case "panel":
-				pc.Panel = p.ref()
+				pc.Panel = sight.ref(p)
 			case "source":
-				pc.Source = p.ref()
+				pc.Source = sight.ref(p)
 			}
 		}
 		out.Cords = append(out.Cords, pc)
@@ -1082,7 +1124,7 @@ func (s *Store) DeviceFeeds(ctx context.Context, q querier, id int64) (*model.De
 		}
 		return 0
 	})
-	out.Shared = shared(u.live()).ref()
+	out.Shared = sight.ref(shared(u.live()))
 	return out, nil
 }
 

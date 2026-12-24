@@ -25,6 +25,7 @@ import (
 	"golang.org/x/crypto/argon2"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // Principal is who a request is from.
@@ -32,8 +33,11 @@ type Principal struct {
 	UserID   int64
 	Username string
 	// Role is what the request may do: the user's role, or for a token the lower of the token's
-	// scope and its owner's role now.
+	// scope and its owner's role now. For somebody who is given some places it is the highest that they
+	// have in any of them.
 	Role string
+	// Access is where that holds.
+	Access *store.Access
 	// Via is "session" or "token".
 	Via string
 	// TokenID and TokenName are set for a token.
@@ -52,6 +56,11 @@ func (p *Principal) Can(required string) bool {
 	}
 	have, need := model.RoleRank(p.Role), model.RoleRank(required)
 	return have >= 0 && need >= 0 && have >= need
+}
+
+// Everywhere tells whether the principal's role reaches a required one in every place.
+func (p *Principal) Everywhere(required string) bool {
+	return p != nil && p.Access != nil && model.RoleRank(p.Access.Everywhere) >= model.RoleRank(required)
 }
 
 // Actor is the name the audit log shows for the principal.

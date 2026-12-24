@@ -13,6 +13,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/clusters"
 	"github.com/kanggu12/dcimsum/internal/importer"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // opendcimReadLimit bounds one read of an openDCIM. It answers every list in one page, and the ports
@@ -92,7 +93,7 @@ func (s *Server) registerOpenDCIMs(api huma.API) {
 			if err := s.sealOpenDCIM(ctx, tx, id, &in.Body, nil); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetOpenDCIM(ctx, tx, id); err != nil {
+			if out, err = s.store.GetOpenDCIM(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "opendcim", ID: id, Summary: out.Name, After: out.OpenDCIMFields}, nil
@@ -115,7 +116,7 @@ func (s *Server) registerOpenDCIMs(api huma.API) {
 			if err := s.checkOpenDCIM(&in.Body.OpenDCIMFields); err != nil {
 				return nil, err
 			}
-			before, err := s.store.GetOpenDCIM(ctx, tx, in.ID)
+			before, err := s.store.GetOpenDCIM(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -125,7 +126,7 @@ func (s *Server) registerOpenDCIMs(api huma.API) {
 			if err := s.sealOpenDCIM(ctx, tx, in.ID, &in.Body, before); err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetOpenDCIM(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetOpenDCIM(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			summary := out.Name
@@ -148,7 +149,7 @@ func (s *Server) registerOpenDCIMs(api huma.API) {
 			return nil, err
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetOpenDCIM(ctx, tx, in.ID)
+			before, err := s.store.GetOpenDCIM(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

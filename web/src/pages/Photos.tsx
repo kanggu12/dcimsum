@@ -14,6 +14,7 @@ import { SkText, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { pastEnd } from "../lib/route";
 import { inOrder } from "../lib/text";
+import { noneFor } from "../lib/where";
 
 const PAGE = 60;
 
@@ -106,7 +107,7 @@ export default function Photos({ me }: { me: S["Me"] }) {
         <div className="panel overflow-hidden">
           {nothing ? (
             <Empty
-              title={t(filtered ? "photos.none_match" : "photos.none")}
+              title={t(filtered ? "photos.none_match" : noneFor(me, "photos.none"))}
               action={
                 filtered ? (
                   <button className="btn" onClick={clear}>

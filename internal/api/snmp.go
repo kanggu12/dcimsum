@@ -80,7 +80,7 @@ func registerSNMP(s *Server, api huma.API) {
 	// noted writes to the audit log that someone asked a device, and where. What it answered is not in it.
 	noted := func(ctx context.Context, action string, device int64, where string) error {
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			d, err := s.store.GetDevice(ctx, tx, device)
+			d, err := s.store.GetDevice(ctx, store.Seen(tx), device)
 			if err != nil {
 				return nil, err
 			}

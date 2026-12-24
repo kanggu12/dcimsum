@@ -101,6 +101,23 @@ func TestTools(t *testing.T) {
 	do("get_rack", obj{"rack": "Hall B/N92"}, `"N92"`, `9000`, `750`)
 	do("list_racks", obj{"room": "Hall A", "sort": "weight", "limit": 1}, `"rack":"B01"`, `"max_weight_kg":300`)
 
+	// Teams: the example has three.
+	do("list_teams", nil, `"team":"AI research"`, `"mark":"NET"`, `"total":3`)
+	do("save_team", obj{"team": "Storage", "mark": "STO", "members": []string{"the.viewer"}}, `"members":["the.viewer"]`)
+	do("save_team", obj{"team": "storage", "description": "The disks"}, `"mark":"STO"`, `"members":["the.viewer"]`, `"The disks"`)
+	l.fails(admin, "save_team", obj{"team": "storage", "members": []string{"nobody"}}, `"field":"members"`)
+	do("give_to_team", obj{"team": "storage", "racks": []string{"B01", "Hall A/B02"}, "devices": []string{"gpu-new"}}, `"racks":2`, `"devices":1`)
+	do("list_devices", obj{"team": "Storage", "sort": "name"}, `"gpu-new"`, `"st01"`, `"team":"Storage"`)
+	do("list_racks", obj{"team": "storage"}, `"B01"`, `"B02"`, `"total":2`)
+	do("list_issues", obj{"team": "Network"}, `"total":`)
+	do("update_racks", obj{"racks": []string{"B02"}, "team": ""}, `"B02"`)
+	do("update_devices", obj{"devices": []string{"gpu-new"}, "team": ""}, `"gpu-new"`)
+	do("give_to_team", obj{"racks": []string{"B01"}}, `"racks":1`)
+	do("list_racks", obj{"team": "storage"}, `"total":0`)
+	do("list_teams", obj{"month": "2026-01"}, `"kwh":0`, `"name":"Platform"`)
+	do("search", obj{"query": "ai res"}, `"teams"`)
+	l.fails(viewer, "list_devices", obj{"team": "nobody's"}, `"field":"team"`)
+
 	// The chain of power.
 	do("get_power_chain", obj{"room": "Hall A"}, `"name":"UPS-A"`, `"load_w"`, `"rated_w"`)
 	do("what_if_power_fails", obj{"level": "source", "name": "UPS-B"}, `"failed":"source UPS-B"`, `"left_on_one_way"`)
@@ -322,7 +339,7 @@ func TestTools(t *testing.T) {
 	do("list_netboxes", nil, `"total":0`)
 	l.api("POST", "/netboxes", obj{"name": "Lab", "url": nb.URL, "token": netboxtest.Token, "partly": true})
 	do("preview_netbox", nil, `"netbox":"Lab"`, `"applied":false`, `"did":"created"`, `"problems_total":93`)
-	do("run_netbox", obj{"netbox": "lab"}, `"state":"done"`, `"applied":true`, `"DM-Akron"`, `"changes_total":475`)
+	do("run_netbox", obj{"netbox": "lab"}, `"state":"done"`, `"applied":true`, `"DM-Akron"`, `"changes_total":486`)
 	do("list_netboxes", nil, `"outcome":"partly"`, `"software":"4.7.7"`, `"created":`)
 	l.fails(admin, "run_netbox", obj{"netbox": "other"}, "There is no followed NetBox")
 	l.fails(operator, "list_netboxes", nil, `"status":403`)

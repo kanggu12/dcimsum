@@ -152,7 +152,7 @@ func (s *Store) UpdateSNMPDefinition(ctx context.Context, tx *sql.Tx, id, versio
 	if err != nil {
 		return err
 	}
-	if err := updateRow(ctx, tx, "snmp_definitions", id, version, row, func() (any, error) { return s.GetSNMPDefinition(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "snmp_definitions", id, version, row, func() (any, error) { return s.GetSNMPDefinition(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	return pickDevices(ctx, tx, id, in.DeviceIDs)
@@ -160,7 +160,7 @@ func (s *Store) UpdateSNMPDefinition(ctx context.Context, tx *sql.Tx, id, versio
 
 // DeleteSNMPDefinition deletes one. Its devices are read as they were before there was one.
 func (s *Store) DeleteSNMPDefinition(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "snmp_definitions", id, version, func() (any, error) { return s.GetSNMPDefinition(ctx, tx, id) })
+	return deleteRow(ctx, tx, "snmp_definitions", id, version, func() (any, error) { return s.GetSNMPDefinition(ctx, seen{tx}, id) })
 }
 
 // pickDevices writes which devices a definition is for. One that another definition had is taken from it.

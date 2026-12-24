@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
 import cases from "./paint.cases.json";
-import { degrees, densest, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf } from "./paint";
+import { degrees, densest, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf, slatsOf } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, nodes: [], observed: {} }) as unknown as S["Device"];
@@ -125,4 +125,15 @@ test("a temperature is not rounded over a limit it is under", () => {
   // The same are in internal/plandraw.
   const heat = { warm: 28, hot: 35 };
   expect([27.4, 27.5, 27.96, 28, 34.7, 35].map((v) => degrees(v, heat))).toEqual(["27", "27.5", "27.9", "28", "34.7", "35"]);
+});
+
+test("what devices of others take in a rack is drawn, and says nothing of them", () => {
+  const taken = [{ position_u: 3, height_u: 4, face: "front", full_depth: false, bays: 1, bay: 1 }] as S["Rack"]["taken"];
+  const mine = { ...device(1, "active"), id: 5, name: "web1", position_u: 1, height_u: 2, face: "front", full_depth: true, bays: 1, bay: 1 } as unknown as S["Device"];
+  const { front, rear } = slatsOf("health", 42, [mine], [], 1, undefined, taken);
+  expect(front.map((s) => [Math.round(s.lo * 42), Math.round(s.hi * 42), s.name])).toEqual([
+    [2, 6, ""],
+    [0, 2, "web1"],
+  ]);
+  expect(rear.filter((s) => !s.name).length).toBe(rear.length - 1);
 });

@@ -20,6 +20,8 @@ package importer
 //     in kilograms, less the weight of the rack itself, which NetBox counts in it: dcimsum's limit
 //     is for the devices alone.
 //   - A device role is a role, its colour written #rrggbb.
+//   - A tenant is a team, with its description, and a rack or a device of a tenant is of that team. The group
+//     of a tenant, and the tenants of sites, networks and cables, have no match here.
 //   - A device is a device: name, role, status, rack and unit, face, the manufacturer and model of
 //     its device type, serial, asset tag, description and tags. The primary IPv4 address (else
 //     the primary IPv6 one), without its prefix length, is the host address; the out-of-band
@@ -444,10 +446,11 @@ func list[T any](ctx context.Context, c *netboxClient, path, fields string) ([]T
 const (
 	siteFields       = "id,name,description"
 	locationFields   = "id,name,site,parent,description"
-	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags,custom_fields"
+	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags,tenant,custom_fields"
+	tenantFields     = "id,name,slug,description"
 	roleFields       = "id,name,slug,color,description"
 	deviceTypeFields = "id,slug,model,manufacturer,part_number,u_height,is_full_depth,subdevice_role,airflow,weight,weight_unit,end_of_life"
-	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags,custom_fields"
+	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags,tenant,custom_fields"
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
 	addressFields    = "id,address,vrf,status,assigned_object_type,assigned_object,dns_name,description"
@@ -506,8 +509,15 @@ type nbRack struct {
 	WeightUnit  *nbChoice `json:"weight_unit"`
 	Description string    `json:"description"`
 	Tags        []nbTag   `json:"tags"`
+	Tenant      *nbTenant `json:"tenant"`
 	// Custom are the values of its custom fields, by their names (netbox_fields.go).
 	Custom map[string]json.RawMessage `json:"custom_fields"`
+}
+
+type nbTenant struct {
+	ID          int64  `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
 }
 
 type nbRole struct {
@@ -567,10 +577,11 @@ type nbDevice struct {
 	} `json:"parent_device"`
 	// Bays is how many device bays a chassis has.
 	Bays int64 `json:"device_bay_count"`
-	// Description, Tags and Custom as on the other objects.
+	// Description, Tags, Tenant and Custom as on the other objects.
 	Description string                     `json:"description"`
 	Tags        []nbTag                    `json:"tags"`
 	Custom      map[string]json.RawMessage `json:"custom_fields"`
+	Tenant      *nbTenant                  `json:"tenant"`
 }
 
 // nbTermination is one end of a cable: what it is plugged into.
@@ -658,6 +669,7 @@ type netboxData struct {
 	locations []nbLocation
 	racks     []nbRack
 	roles     []nbRole
+	tenants   []nbTenant
 	types     []nbDeviceType
 	devices   []nbDevice
 	fronts    []nbFrontPort
@@ -665,6 +677,8 @@ type netboxData struct {
 	cables    []nbCable
 	prefixes  []nbPrefix
 	addresses []nbAddress
+	// tenantsRefused is a token that may not read the tenants: those of racks and devices are known by them alone.
+	tenantsRefused bool
 	// portsRefused is a token that may not read the front and rear ports.
 	portsRefused bool
 	// What the custom fields are, and fieldsRefused a token that may not read that.
@@ -702,6 +716,14 @@ func (c *netboxClient) fetch(ctx context.Context) (*netboxData, error) {
 		return nil, err
 	}
 	if d.roles, err = list[nbRole](ctx, c, "dcim/device-roles", roleFields); err != nil {
+		return nil, err
+	}
+	// They came to be read after the rest, as the ports did: a token that may not read them reads the rest.
+	d.tenants, err = list[nbTenant](ctx, c, "tenancy/tenants", tenantFields)
+	if nbe := (*NetBoxError)(nil); errors.As(err, &nbe) && nbe.Field == "token" {
+		d.tenants, d.tenantsRefused, err = nil, true, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 	if d.types, err = list[nbDeviceType](ctx, c, "dcim/device-types", deviceTypeFields); err != nil {
@@ -885,16 +907,18 @@ type converter struct {
 	out *NetBoxRead
 	doc *Document
 	// By NetBox id: site names, locations' rooms and sites, carried racks, role names, device types.
-	siteName  map[int64]string
-	locRoom   map[int64]string
-	locSite   map[int64]int64
-	rackAt    map[int64]rackPlace
-	roleName  map[int64]string
-	types     map[int64]nbDeviceType
-	rackGone  map[int64]string
-	devName   map[int64]string
-	devGone   map[int64]string
-	siteRooms map[int64][]int64
+	siteName map[int64]string
+	locRoom  map[int64]string
+	locSite  map[int64]int64
+	rackAt   map[int64]rackPlace
+	roleName map[int64]string
+	// tenantName are the names of the tenants.
+	tenantName map[int64]string
+	types      map[int64]nbDeviceType
+	rackGone   map[int64]string
+	devName    map[int64]string
+	devGone    map[int64]string
+	siteRooms  map[int64][]int64
 	// pairs is how many pairs of ports each device whose ports pair one to one has, and portName
 	// the name of each of their ports, by its object type and id: "dcim.frontport/1489" is F1.
 	pairs    map[int64]int64
@@ -919,10 +943,10 @@ func (c *converter) note(key, code string, values Values, message string) {
 func (d *netboxData) convert() *NetBoxRead {
 	c := &converter{in: d, doc: &Document{Format: Format, Version: Version},
 		siteName: map[int64]string{}, locRoom: map[int64]string{}, locSite: map[int64]int64{}, rackAt: map[int64]rackPlace{},
-		roleName: map[int64]string{}, types: map[int64]nbDeviceType{}, rackGone: map[int64]string{},
+		roleName: map[int64]string{}, tenantName: map[int64]string{}, types: map[int64]nbDeviceType{}, rackGone: map[int64]string{},
 		devName: map[int64]string{}, devGone: map[int64]string{}, siteRooms: map[int64][]int64{}, pairs: map[int64]int64{}, portName: map[string]string{}}
 	c.out = &NetBoxRead{Version: d.version, Document: c.doc, Problems: []Problem{}, Notes: []Note{}, Has: map[string]bool{}, Counts: map[string]int{
-		"sites": len(d.sites), "locations": len(d.locations), "racks": len(d.racks), "device_roles": len(d.roles),
+		"sites": len(d.sites), "locations": len(d.locations), "racks": len(d.racks), "device_roles": len(d.roles), "tenants": len(d.tenants),
 		"device_types": len(d.types), "devices": len(d.devices), "cables": len(d.cables), "prefixes": len(d.prefixes),
 		"ip_addresses": len(d.addresses)}}
 	// Each step needs what the steps before it carried over: racks their rooms, devices their
@@ -930,6 +954,7 @@ func (d *netboxData) convert() *NetBoxRead {
 	c.fields()
 	c.sites()
 	c.rooms()
+	c.tenants()
 	c.racks()
 	c.roles()
 	c.models()
@@ -952,6 +977,12 @@ func (d *netboxData) convert() *NetBoxRead {
 	}
 	for _, v := range d.roles {
 		c.has("role", v.ID)
+	}
+	for _, v := range d.tenants {
+		c.has("tenant", v.ID)
+	}
+	if d.tenantsRefused {
+		c.out.Has["tenant/"] = true
 	}
 	for _, v := range d.devices {
 		c.has("device", v.ID)
@@ -1094,7 +1125,7 @@ func (c *converter) racks() {
 			// No place and no size: NetBox knows neither, so a new rack goes in a row behind the
 			// room's racks at dcimsum's common size, and a rack there already stays where it is.
 			c.doc.Racks = append(c.doc.Racks, Rack{Ref: ref("rack", k.ID), Site: room.Site, Room: room.Name, Name: k.Name, HeightU: k.UHeight, Status: status,
-				MaxWeightKG: c.carries(key, k), Description: k.Description, Tags: tagNames(k.Tags), Fields: c.values(key, k.Custom)})
+				MaxWeightKG: c.carries(key, k), Description: k.Description, Tags: tagNames(k.Tags), Team: c.teamOf(k.Tenant), Fields: c.values(key, k.Custom)})
 			// A NetBox before starting_unit existed sends none: its racks start at 1.
 			start := max(k.StartingUnit, 1)
 			switch {
@@ -1141,6 +1172,39 @@ func (c *converter) carries(key string, k nbRack) *float64 {
 	}
 	c.note(key, "weight_own", Values{"most": num(*most), "own": num(*own), "left": num(left)}, fmt.Sprintf("NetBox's maximum weight of %s kg includes the rack itself, %s kg; the limit here is for its devices, %s kg", num(*most), num(*own), num(left)))
 	return &left
+}
+
+// tenants carries the tenants over as teams. Racks and devices have theirs in them, name and all, also for a token that
+// may not read the list.
+func (c *converter) tenants() {
+	if c.in.tenantsRefused {
+		c.in.tenants = nil
+		for _, k := range c.in.racks {
+			if k.Tenant != nil {
+				c.in.tenants = append(c.in.tenants, *k.Tenant)
+			}
+		}
+		for _, v := range c.in.devices {
+			if v.Tenant != nil {
+				c.in.tenants = append(c.in.tenants, *v.Tenant)
+			}
+		}
+		slices.SortFunc(c.in.tenants, func(a, b nbTenant) int { return cmp.Compare(a.ID, b.ID) })
+		c.in.tenants = slices.CompactFunc(c.in.tenants, func(a, b nbTenant) bool { return a.ID == b.ID })
+	}
+	for _, t := range c.in.tenants {
+		c.tenantName[t.ID] = t.Name
+		c.doc.Teams = append(c.doc.Teams, Team{Ref: ref("tenant", t.ID), Name: t.Name, Description: t.Description})
+	}
+}
+
+// teamOf is the team of a tenant, nil where there is none, so that one given here stays.
+func (c *converter) teamOf(t *nbTenant) *string {
+	if t == nil || c.tenantName[t.ID] == "" {
+		return nil
+	}
+	name := c.tenantName[t.ID]
+	return &name
 }
 
 // roles carries the device roles over, and keeps the device types for the devices' heights.
@@ -1314,6 +1378,9 @@ func (c *converter) devices() {
 		if v.Role != nil {
 			out.Role, roleSlug = v.Role.Name, v.Role.Slug
 			out.Has["role"] = true
+		}
+		if team := c.teamOf(v.Tenant); team != nil {
+			out.Team, out.Has["team"] = *team, true
 		}
 		// NetBox has no kind: it is guessed, for a device that is new here.
 		out.Kind, out.KindGuessed = guessKind(roleSlug, v.DeviceType.Slug), true

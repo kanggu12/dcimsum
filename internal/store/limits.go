@@ -126,6 +126,9 @@ func (s *Store) SetPlaceLimits(ctx context.Context, tx *sql.Tx, scope string, id
 	} else if !ok {
 		return nil, ErrNotFound
 	}
+	if err := mayChange(ctx, tx, table, id); err != nil {
+		return nil, err
+	}
 	was := model.PlaceLimits{Scope: scope, ID: id, Limits: map[string]float64{}, Version: 1}
 	var stored string
 	switch err := tx.QueryRowContext(ctx, "SELECT limits, updated_by, updated_at FROM place_limits WHERE "+column+" = ?", id).Scan(&stored, &was.By, &was.UpdatedAt); {

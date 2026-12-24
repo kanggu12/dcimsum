@@ -121,6 +121,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 	level := fs.String("level", "", "only faults of this level: critical or warning")
 	code := fs.String("code", "", "only faults of this kind, such as psu, drive or filesystem")
 	group := fs.String("group", "", "only faults of this group: access, hardware, power, capacity, software, warranty or dcimsum")
+	team := teamFlag(fs, "faults")
 	closed := fs.Bool("closed", false, "faults that are over, instead of the open ones")
 	since := fs.String("since", "", "only those that began or ended since then: 7d, 12h or 2026-12-01")
 	byTime := fs.Bool("by-time", false, "how many began and ended over time, of the last day or since --since, instead of a list")
@@ -172,6 +173,9 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		q.Set("from", strconv.FormatInt(t.UnixMilli(), 10))
+	}
+	if err := team(c, q); err != nil {
+		return err
 	}
 	if q, _, err = ofView(c, q); err != nil {
 		return err

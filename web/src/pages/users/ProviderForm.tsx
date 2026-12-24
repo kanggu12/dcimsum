@@ -2,13 +2,14 @@
 // someone: asked of a directory, and with SAML by a try (Saml.tsx). The secret never comes back from the
 // server: it is sent only when it is typed.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Trash2 } from "lucide-react";
+import { ChevronRight, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { useInfo } from "../../api/queries";
 import { ProblemLine } from "../../components/Bits";
 import { EditSheet, FormSection, useSave } from "../../components/EditSheet";
-import { Combo, Field, TagInput, Toggle } from "../../components/Fields";
+import { Combo, Field, Segmented, TagInput, Toggle } from "../../components/Fields";
+import { Places } from "../../components/Where";
 import { SecretField } from "../../components/SecretField";
 import { Confirm, useToast } from "../../components/Layer";
 import { useT } from "../../i18n";
@@ -226,6 +227,8 @@ export function ProviderForm({ provider, tried, onSaved, onClose }: { provider?:
         </Field>
       </FormSection>
 
+      <PlaceGroups value={f.place_groups} onChange={(place_groups) => set({ place_groups })} placeholder={ad ? "DCIM Seoul" : "dcim-seoul"} error={fe("place_groups")} />
+
       <FormSection
         title={
           <button type="button" className="flex items-center gap-1.5 hover:text-ink-2" aria-expanded={more} onClick={() => setMore(!more)}>
@@ -329,6 +332,46 @@ export function ProviderForm({ provider, tried, onSaved, onClose }: { provider?:
   );
 }
 
+// PlaceGroups are the groups whose people see some places and not everything, each with its places. A group with none sees
+// what is of their teams alone.
+function PlaceGroups({ value, onChange, placeholder, error }: { value: Form["place_groups"]; onChange: (v: Form["place_groups"]) => void; placeholder: string; error?: string }) {
+  const { t } = useT();
+  const put = (i: number, v: Partial<Form["place_groups"][number]>) => onChange(value.map((g, n) => (n === i ? { ...g, ...v } : g)));
+  return (
+    <FormSection title={t("idp.section.places")}>
+      <div className="col-span-2 flex flex-col gap-4">
+        <p className="hint !mt-0">{t("idp.places.hint")}</p>
+        {value.map((g, i) => (
+          <div key={i} className="grid grid-cols-2 gap-x-4 gap-y-3 border-b border-line-soft pb-4">
+            <Field label={t("idp.places.group")} className="max-sm:col-span-2">
+              {(id) => (
+                <span className="flex items-center gap-2">
+                  <input id={id} className="field mono min-w-0 flex-1" autoComplete="off" spellCheck={false} maxLength={500} placeholder={placeholder} value={g.name} onChange={(e) => put(i, { name: e.target.value })} />
+                  <button type="button" className="btn btn-quiet btn-icon btn-sm" aria-label={t("where.remove", { name: g.name })} title={t("where.remove", { name: g.name }).trim()} onClick={() => onChange(value.filter((_, n) => n !== i))}>
+                    <X size={14} />
+                  </button>
+                </span>
+              )}
+            </Field>
+            <Field label={t("idp.places.role")} className="max-sm:col-span-2">
+              {() => <Segmented value={g.role} onChange={(role) => put(i, { role })} options={(["viewer", "operator"] as const).map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
+            </Field>
+            <div className="col-span-2">
+              <Places label={t("where.places")} first={g.role} value={g.places ?? []} onChange={(places) => put(i, { places })} />
+            </div>
+          </div>
+        ))}
+        {error && <div className="error-text">{error}</div>}
+        {value.every((g) => g.name.trim()) && (
+          <button type="button" className="btn btn-sm self-start" onClick={() => onChange([...value, { name: "", role: "viewer", places: [] }])}>
+            {t("idp.places.add")}
+          </button>
+        )}
+      </div>
+    </FormSection>
+  );
+}
+
 // BackAddress is what has to be registered at the provider: where it sends people back to.
 function BackAddress() {
   const { t } = useT();
@@ -386,7 +429,7 @@ function LookUp({ provider, dirty }: { provider: S["IdentityProvider"]; dirty: b
                 {r.found.display_name} <span className="mono text-ink-3">{r.found.username}</span>
               </dd>
               <dt className="text-ink-3">{t("users.col.role")}</dt>
-              <dd>{r.found.role ? t(`role.${r.found.role}`) : t("idp.role.none")}</dd>
+              <dd>{r.found.role ? `${t(`role.${r.found.role}`)}${r.found.everywhere ? "" : `, ${t("where.some")}`}` : t("idp.role.none")}</dd>
               <dt className="text-ink-3">{t("idp.found.groups")}</dt>
               <dd className="mono min-w-0 text-xs leading-5 break-words">{r.found.groups.length ? r.found.groups.map((g) => <div key={g}>{g}</div>) : t("idp.found.no_groups")}</dd>
             </dl>

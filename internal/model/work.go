@@ -26,7 +26,9 @@ type WorkOrderInput struct {
 type WorkOrder struct {
 	Meta
 	WorkOrderInput
-	By     string  `db:"created_by" json:"created_by"`
+	By string `db:"created_by" json:"created_by"`
+	// UserID is who made it: one with no step yet is of no place, and is seen by them.
+	UserID *int64  `db:"user_id" json:"-"`
 	DoneAt *Millis `db:"done_at" json:"done_at" doc:"When it was done; null while it is not."`
 	// TicketID is the ticket at TicketURL when that is in a system that a channel goes to.
 	TicketID *int64  `db:"ticket_id" json:"-"`

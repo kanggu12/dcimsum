@@ -19,6 +19,9 @@ import { Combo, DateField, Field, Segmented, TagInput, Toggle, type Option } fro
 import { useKept } from "./kept";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
+import { TeamField } from "./Teams";
+import { useMe } from "../api/queries";
+import { everywhere } from "../lib/where";
 import { useUnsaved } from "./Unsaved";
 import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
@@ -36,6 +39,7 @@ export const blankDevice = (): In => ({
   kind: "server",
   status: "active",
   role_id: null,
+  team_id: null,
   tags: [],
   description: "",
   rack_id: null,
@@ -230,7 +234,9 @@ export function DeviceForm({
 
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
-  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
+  // How devices are reached is of no place: who has some places alone sees the name of the way of this one, and keeps it.
+  const who = useMe().data;
+  const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")), enabled: everywhere(who, "operator") });
 
   const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
   const text = (k: keyof In) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.target.value as never);
@@ -331,7 +337,7 @@ export function DeviceForm({
     ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: `${r.name}`, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
   ];
   const roleOptions: Option<number | null>[] = [{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))];
-  const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? []).map((p) => ({ value: p.id, label: p.name }))];
+  const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? (device?.access_path_id ? [{ id: device.access_path_id, name: device.access_path_name }] : [])).map((p) => ({ value: p.id, label: p.name }))];
 
   // another keeps the form open for the next device of the kind: in the same rack, under the next
   // name, without what only one device can have.
@@ -467,6 +473,7 @@ export function DeviceForm({
         <Field label={t("device.role")} error={fe("role_id")}>
           {(id) => <Combo id={id} value={f.role_id ?? null} onChange={(v) => set("role_id", v)} options={roleOptions} invalid={!!fe("role_id")} />}
         </Field>
+        <TeamField value={f.team_id} onChange={(v) => set("team_id", v)} rack={rack?.team} error={fe("team_id")} />
         <Field label={t("device.tags")} hint={t("device.tags.hint")} error={fe("tags")}>
           {(id) => <TagInput id={id} value={f.tags ?? []} onChange={(v) => set("tags", v)} />}
         </Field>

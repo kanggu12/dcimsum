@@ -67,6 +67,7 @@ func faultTools() []*tool {
 type listIssuesInput struct {
 	Query string `json:"query,omitempty" maxLength:"200" doc:"Text in the device's name or in what has the fault."`
 	Scope
+	Team  string `json:"team,omitempty" doc:"Team, by name or id: only the faults of its devices and racks."`
 	State string `json:"state,omitempty" enum:"open,closed,all" default:"open"`
 	Level string `json:"level,omitempty" enum:"warning,critical"`
 	Code  string `json:"code,omitempty" doc:"One kind of fault, as an issue of the list has it: ssh, bmc, drive, power.over, backup.failed and others."`
@@ -114,7 +115,11 @@ func listIssues(ctx context.Context, c *call, in *listIssuesInput) (any, error) 
 	if err != nil {
 		return nil, err
 	}
-	q := query("q", in.Query, "state", in.State, "level", in.Level, "code", in.Code, "group", in.Group, "acked", in.Known,
+	of, err := c.teamID(ctx, in.Team)
+	if err != nil {
+		return nil, err
+	}
+	q := query("team", num(of), "q", in.Query, "state", in.State, "level", in.Level, "code", in.Code, "group", in.Group, "acked", in.Known,
 		"device", num(device), "rack", num(rack), "room", num(room), "limit", num(in.size()), "offset", num(in.Offset))
 	for field, name := range map[string]string{"since": "from", "until": "to"} {
 		text := in.Since

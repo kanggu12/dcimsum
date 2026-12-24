@@ -197,7 +197,7 @@ func (s *Server) registerSystem(api huma.API) {
 			}
 			// Stopped in the middle, a restart leaves a machine off: that is for those who may
 			// turn it off.
-			j, err := s.store.GetJob(ctx, tx, in.ID)
+			j, err := s.store.GetJob(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return err
 			}
@@ -245,6 +245,12 @@ func (s *Server) registerSystem(api huma.API) {
 			checked = time.Now()
 			return s.stillSignedIn(ctx, p)
 		}
+		// Before the greeting: what changes after it is told against what was there.
+		mine, err := s.newWatch(ctx)
+		if err != nil {
+			// The page asks again by itself.
+			return
+		}
 		if send.Comment("hello") != nil {
 			return
 		}
@@ -269,6 +275,11 @@ func (s *Server) registerSystem(api huma.API) {
 				// otherwise read the database for every event.
 				if time.Since(checked) > time.Second && !allowed() {
 					return
+				}
+				if ok, err := mine.passes(ctx, e); err != nil {
+					return
+				} else if !ok {
+					continue
 				}
 				if send.Data(e) != nil {
 					return

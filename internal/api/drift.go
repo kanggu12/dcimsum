@@ -94,8 +94,11 @@ func (s *Server) registerDrift(api huma.API) {
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
 			var before, after []any
 			for i, it := range takes {
-				b, err := s.store.GetDevice(ctx, tx, it.DeviceID)
+				b, err := s.store.GetDevice(ctx, store.Seen(tx), it.DeviceID)
 				if err != nil {
+					return nil, err
+				}
+				if err := s.store.MayChange(ctx, tx, "devices", it.DeviceID); err != nil {
 					return nil, err
 				}
 				err = s.store.AcceptDrift(ctx, tx, it.DeviceID, it.Version, it.Seen)
@@ -116,7 +119,7 @@ func (s *Server) registerDrift(api huma.API) {
 				case err != nil:
 					return nil, err
 				}
-				a, err := s.store.GetDevice(ctx, tx, it.DeviceID)
+				a, err := s.store.GetDevice(ctx, store.Seen(tx), it.DeviceID)
 				if err != nil {
 					return nil, err
 				}

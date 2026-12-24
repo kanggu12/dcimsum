@@ -12,13 +12,15 @@ import { api, call, type S } from "../api/client";
 import { queryClient, savePrefs, useInfo } from "../api/queries";
 import { useT } from "../i18n";
 import { forgetSeen } from "../lib/recent";
+import { everywhere } from "../lib/where";
 import { useComing } from "./DemoWait";
 import { useEscape, useFocusLayer, useToastSlot } from "./Layer";
 import { askLeave } from "./Leave";
 import { Logo } from "./Logo";
 
 // needs is a right of its own beside the role, which the settings give.
-type Item = { to: string; key: string; role?: "operator" | "admin"; needs?: "can_console" };
+// all is a page of what is no place's: the role is asked everywhere, and not in some places alone.
+type Item = { to: string; key: string; role?: "operator" | "admin"; needs?: "can_console"; all?: boolean };
 export const main: Item[] = [
   { to: "/", key: "nav.overview" },
   { to: "/plan", key: "nav.plan" },
@@ -37,24 +39,27 @@ export const more: Item[] = [
   { to: "/spares", key: "nav.spares" },
   { to: "/labels", key: "nav.labels" },
   { to: "/clusters", key: "nav.clusters" },
-  { to: "/access", key: "nav.access", role: "operator" },
+  { to: "/teams", key: "nav.teams" },
+  { to: "/access", key: "nav.access", role: "operator", all: true },
   // What the server did (collections, power orders, scans), beside what people changed. In the bar as
   // "Jobs" it was where whoever came to plan work at a rack went, and the work orders were in here.
   { to: "/jobs", key: "nav.jobs" },
   { to: "/consoles", key: "nav.consoles", needs: "can_console" },
   { to: "/audit", key: "nav.audit", role: "operator" },
-  { to: "/import", key: "nav.transfer", role: "operator" },
-  { to: "/alerts", key: "nav.alerts", role: "operator" },
+  { to: "/import", key: "nav.transfer", role: "operator", all: true },
+  { to: "/alerts", key: "nav.alerts", role: "operator", all: true },
   { to: "/fields", key: "nav.fields", role: "admin" },
   { to: "/users", key: "nav.users", role: "admin" },
   { to: "/settings", key: "nav.settings", role: "admin" },
 ];
 
 const rank = { viewer: 0, operator: 1, admin: 2 };
+// can is by the highest role of a person, wherever they have it: whether a page of the kind has buttons at all. What may be
+// done with one thing is asked of the thing (lib/where.ts).
 export const can = (me: S["Me"] | null | undefined, role: "viewer" | "operator" | "admin") => !!me && rank[me.role] >= rank[role];
 
 // mayGo tells whether a page of the menu is there for a person.
-export const mayGo = (me: S["Me"], i: Item) => (!i.role || can(me, i.role)) && (!i.needs || me[i.needs]);
+export const mayGo = (me: S["Me"], i: Item) => (!i.role || (i.all ? everywhere(me, i.role) : can(me, i.role))) && (!i.needs || me[i.needs]);
 
 // MenuSheet is a menu of the bar: a sheet that hangs from the bar's foot, under its button, as
 // tall as what it holds; on a phone it spans the page's width. The page under it is dimmed a

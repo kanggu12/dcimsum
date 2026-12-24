@@ -194,3 +194,24 @@ func TestDriftAccept(t *testing.T) {
 		t.Fatalf("the refusal does not name web4: %s", r.raw)
 	}
 }
+
+// The drift of one room is answered whole, page by page or not: without a limit it was an error of the database.
+func TestDriftOfARoom(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/sites", map[string]any{"name": "Main"}).want(t, 201)
+	var rooms, devices []float64
+	for i, name := range []string{"Hall", "Other"} {
+		room := a.do("POST", "/rooms", map[string]any{"site_id": 1, "name": name, "width_mm": 10000, "depth_mm": 8000}).want(t, 201).body["id"].(float64)
+		rack := a.do("POST", "/racks", map[string]any{"room_id": room, "name": "R" + name, "x_mm": 0, "y_mm": 0}).want(t, 201).body["id"]
+		dev := a.do("POST", "/devices", map[string]any{"name": "in " + name, "kind": "server", "rack_id": rack, "position_u": i + 1, "recorded_serial": "A"}).want(t, 201).body["id"].(float64)
+		observe(t, e, int64(dev), map[string]any{"system.serial": "B"})
+		rooms, devices = append(rooms, room), append(devices, dev)
+	}
+	for _, more := range []string{"", "&limit=10"} {
+		items := a.do("GET", fmt.Sprintf("/drift?room=%.0f%s", rooms[0], more), nil).want(t, 200).body["items"].([]any)
+		if len(items) != 1 || items[0].(map[string]any)["device_id"] != devices[0] {
+			t.Errorf("%q: %v", more, items)
+		}
+	}
+}

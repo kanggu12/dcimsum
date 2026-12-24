@@ -66,7 +66,7 @@ func (s *Server) registerAccess(api huma.API) {
 					return nil, err
 				}
 			}
-			if out, err = s.store.GetCredential(ctx, tx, id); err != nil {
+			if out, err = s.store.GetCredential(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "credential", ID: id, Summary: out.Name, After: out}, nil
@@ -88,7 +88,7 @@ func (s *Server) registerAccess(api huma.API) {
 			}
 			var out *model.Credential
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetCredential(ctx, tx, in.ID)
+				before, err := s.store.GetCredential(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
@@ -130,7 +130,7 @@ func (s *Server) registerAccess(api huma.API) {
 						return nil, err
 					}
 				}
-				if out, err = s.store.GetCredential(ctx, tx, in.ID); err != nil {
+				if out, err = s.store.GetCredential(ctx, store.Seen(tx), in.ID); err != nil {
 					return nil, err
 				}
 				summary := out.Name
@@ -208,7 +208,7 @@ func (s *Server) registerAccess(api huma.API) {
 	huma.Register(api, rc, func(ctx context.Context, in *ReleaseInput) (*ReleaseOutput, error) {
 		out := &ReleaseOutput{}
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			c, err := s.store.GetCredential(ctx, tx, in.ID)
+			c, err := s.store.GetCredential(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -243,6 +243,9 @@ func (s *Server) registerAccess(api huma.API) {
 	}
 	huma.Register(api, op("getDeviceCredentials", http.MethodGet, "/devices/{id}/credentials", operator, "Which credential each way of collecting uses for a device, and why", "Access"),
 		func(ctx context.Context, in *IDInput) (*ResolvedOutput, error) {
+			// That they may ask for the device was seen (narrow.go). The rules and the credentials are no place's: which of
+			// them is this device's is worked out as dcimsum does before it signs in.
+			ctx = store.Program(ctx)
 			m, err := s.store.ResolveCredentials(ctx, s.store.Read(), in.ID)
 			if err != nil {
 				return nil, s.fail(ctx, err)
@@ -273,7 +276,7 @@ func (s *Server) registerAccess(api huma.API) {
 	sc.DefaultStatus = http.StatusNoContent
 	huma.Register(api, sc, func(ctx context.Context, in *SetCredInput) (*Empty, error) {
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			d, err := s.store.GetDevice(ctx, tx, in.ID)
+			d, err := s.store.GetDevice(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -305,7 +308,7 @@ func (s *Server) registerAccess(api huma.API) {
 		})
 	s.trustOps(api, "host_key", "HostKey", "/host-keys",
 		func(ctx context.Context, tx *sql.Tx, id int64) (any, string, error) {
-			k, err := s.store.GetHostKey(ctx, tx, id)
+			k, err := s.store.GetHostKey(ctx, store.Seen(tx), id)
 			if err != nil {
 				return nil, "", err
 			}
@@ -319,7 +322,7 @@ func (s *Server) registerAccess(api huma.API) {
 		})
 	s.trustOps(api, "tls_pin", "TLSPin", "/tls-pins",
 		func(ctx context.Context, tx *sql.Tx, id int64) (any, string, error) {
-			pins, err := s.store.ListTLSPins(ctx, tx)
+			pins, err := s.store.ListTLSPins(ctx, store.Seen(tx))
 			if err != nil {
 				return nil, "", err
 			}

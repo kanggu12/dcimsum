@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/plandraw"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -17,7 +18,7 @@ import (
 func (s *Server) registerPlanDraw(api huma.API) {
 	type DrawInput struct {
 		ID    int64    `path:"id" minimum:"1"`
-		Paint string   `query:"paint" enum:"health,status,role,power,weight,temp,drift,fill,cluster" default:"health" doc:"What the racks are painted by: the health, status, role, power, weight, inlet temperature or drift of their devices, the units used, or what the clusters say of them."`
+		Paint string   `query:"paint" enum:"health,status,role,team,power,weight,temp,drift,fill,cluster" default:"health" doc:"What the racks are painted by: the health, status, role, team, power, weight, inlet temperature or drift of their devices, the units used, or what the clusters say of them."`
 		Lang  string   `query:"lang" enum:"en,ko" default:"en" doc:"The language of the legend."`
 		Hide  []string `query:"hide" enum:"racks,walls,units,trays,words,picture" doc:"What to leave out: the racks, the walls with columns, doors and ramps, the equipment, the cable trays, the areas and labels, the picture under the plan."`
 	}
@@ -38,19 +39,19 @@ func (s *Server) registerPlanDraw(api huma.API) {
 		}
 		defer tx.Rollback()
 		p := plandraw.Plan{Paint: in.Paint, Lang: in.Lang, Hide: in.Hide, At: s.here(time.Now())}
-		if p.Room, err = s.store.GetRoom(ctx, tx, in.ID); err != nil {
+		if p.Room, err = s.store.GetRoom(ctx, store.Seen(tx), in.ID); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Racks, err = s.store.ListRacks(ctx, tx, store.RackFilter{RoomID: in.ID}); err != nil {
+		if p.Racks, err = s.store.ListRacks(ctx, store.Seen(tx), store.RackFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Objects, err = s.store.ListRoomObjects(ctx, tx, in.ID); err != nil {
+		if p.Objects, err = s.store.ListRoomObjects(ctx, store.Seen(tx), in.ID); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Devices, _, err = s.store.ListDevices(ctx, tx, store.DeviceFilter{RoomID: in.ID, NoFields: true}); err != nil {
+		if p.Devices, _, err = s.store.ListDevices(ctx, store.Seen(tx), store.DeviceFilter{RoomID: in.ID, NoFields: true}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
-		if p.Kept, err = s.store.ListRackReservations(ctx, tx, store.ReservationFilter{RoomID: in.ID}); err != nil {
+		if p.Kept, err = s.store.ListRackReservations(ctx, store.Seen(tx), store.ReservationFilter{RoomID: in.ID}); err != nil {
 			return nil, s.fail(ctx, err)
 		}
 		limits, err := store.Limits(ctx, tx)
@@ -58,8 +59,18 @@ func (s *Server) registerPlanDraw(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		p.Heat = plandraw.Heat{Warm: limits.InletWarning, Hot: limits.InletCritical}
-		if p.Roles, err = s.store.ListRoles(ctx, tx); err != nil {
+		if p.Roles, err = s.store.ListRoles(ctx, store.Seen(tx)); err != nil {
 			return nil, s.fail(ctx, err)
+		}
+		if in.Paint == "team" {
+			teams, err := s.store.ListTeams(ctx, store.Seen(tx))
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			p.Roles = make([]model.DeviceRole, len(teams))
+			for i, t := range teams {
+				p.Roles[i].ID, p.Roles[i].Name = t.ID, t.Name
+			}
 		}
 		if p.Room.Picture != nil {
 			if p.Picture, _, err = s.store.RoomPictureFile(ctx, tx, in.ID); err != nil {

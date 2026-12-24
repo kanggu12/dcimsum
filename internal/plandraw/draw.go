@@ -38,7 +38,8 @@ type Plan struct {
 	Racks   []model.Rack
 	Objects []model.RoomObject
 	Devices []model.Device
-	Roles   []model.DeviceRole
+	// Roles are what the devices are for, and in a plan painted by team the teams: each has its colour and its name.
+	Roles []model.DeviceRole
 	// Kept are the units of the racks that are reserved.
 	Kept []model.RackReservation
 	// Picture is the file of the picture under the plan; none when the room has none.

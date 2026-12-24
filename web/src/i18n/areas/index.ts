@@ -37,6 +37,7 @@ import monitor from "./monitor";
 import space from "./space";
 import snmp from "./snmp";
 import models from "./models";
+import teams from "./teams";
 import custom from "./custom";
 import demo from "./demo";
 
@@ -79,6 +80,7 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   space,
   snmp,
   models,
+  teams,
   custom,
   demo,
 ];

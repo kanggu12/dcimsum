@@ -6,6 +6,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
@@ -21,7 +22,7 @@ const (
 func (s *Server) exampleAlerts(ctx context.Context, tx *sql.Tx, note func(tx *sql.Tx, entity, action string, id int64, summary string, before, after any) error) error {
 	lang := "en"
 	if p := principal(ctx); p != nil && p.UserID != 0 {
-		if u, err := s.store.GetUser(ctx, tx, p.UserID); err == nil && u.Locale == "ko" {
+		if u, err := s.store.GetUser(ctx, store.Seen(tx), p.UserID); err == nil && u.Locale == "ko" {
 			lang = u.Locale
 		}
 	}

@@ -61,7 +61,8 @@ func (s *Server) Metrics() http.Handler {
 		if s.cfg.Peers != nil && !r.URL.Query().Has("each") && s.metricsOfLeader(w, r) {
 			return
 		}
-		body, err := s.metrics.get(r.Context(), what, metricsKept, read)
+		// What the token's owner sees, and no more.
+		body, err := s.metrics.get(store.WithAccess(r.Context(), p.Access), what, metricsKept, read)
 		if err != nil {
 			// The scraper shows the status and nothing of the text; the reason is for the log.
 			if r.Context().Err() == nil {
@@ -166,7 +167,11 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	e.family("dcimsum_device_info", "gauge", "A device, with where it is. Always 1.")
 	for i := range devices {
 		d := &devices[i]
-		e.sample("dcimsum_device_info", 1, "device", d.Name, "id", strconv.FormatInt(d.ID, 10), "kind", d.Kind, "status", d.Status, "site", d.Site, "room", d.Room, "rack", d.Rack)
+		labels := []string{"device", d.Name, "id", strconv.FormatInt(d.ID, 10), "kind", d.Kind, "status", d.Status, "site", d.Site, "room", d.Room, "rack", d.Rack}
+		if d.Team != "" {
+			labels = append(labels, "team", d.Team)
+		}
+		e.sample("dcimsum_device_info", 1, labels...)
 	}
 	e.family("dcimsum_device_health", "gauge", "How a device is: 0 healthy, 1 warning, 2 critical, -1 not known.")
 	for i := range devices {
@@ -383,6 +388,10 @@ func (s *Server) metricsText(ctx context.Context) ([]byte, error) {
 	for _, k := range slices.SortedFunc(maps.Keys(own.Issues), pairs) {
 		e.sample("dcimsum_issues", float64(own.Issues[k]), "code", k[0], "level", k[1])
 	}
+	if store.AccessOf(ctx).Narrow() {
+		// The state of the servers and of the database is for those who run them.
+		return e.b, nil
+	}
 	e.family("dcimsum_jobs", "gauge", "Jobs that are not done, by state.")
 	e.sample("dcimsum_jobs", float64(own.JobsQueued), "state", "queued")
 	e.sample("dcimsum_jobs", float64(own.JobsRunning), "state", "running")
@@ -431,6 +440,9 @@ func (s *Server) leadsNow(ctx context.Context) bool {
 
 // ownText is what there is to say of this server alone.
 func (s *Server) ownText(ctx context.Context) ([]byte, error) {
+	if store.AccessOf(ctx).Narrow() {
+		return nil, nil
+	}
 	return s.serverMetrics(ctx, &exposition{})
 }
 

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -45,8 +46,8 @@ const (
 
 // words are the drawing's own words.
 var words = map[string]map[string]string{
-	"en": {"front": "Front", "rear": "Rear", "used": "%d of %d U used", "unitless": "In the rack without a unit", "kept": "Reserved: %s"},
-	"ko": {"front": "앞면", "rear": "뒷면", "used": "%[2]dU 중 %[1]dU 사용", "unitless": "랙 유닛을 차지하지 않는 장비(0U)", "kept": "예약: %s"},
+	"en": {"front": "Front", "rear": "Rear", "used": "%d of %d U used", "unitless": "In the rack without a unit", "kept": "Reserved: %s", "others": "Another team"},
+	"ko": {"front": "앞면", "rear": "뒷면", "used": "%[2]dU 중 %[1]dU 사용", "unitless": "랙 유닛을 차지하지 않는 장비(0U)", "kept": "예약: %s", "others": "다른 팀"},
 }
 
 // plate is a device as drawn on a face: its units, and the part of the width it takes, as a
@@ -232,12 +233,23 @@ func standing(devices []model.Device) []stand {
 	return out
 }
 
+// others are the devices that whoever asks does not see, as plates that say only that the units are taken. They have no id.
+func others(r *model.Rack, name string) []model.Device {
+	out := make([]model.Device, len(r.Taken))
+	for i, t := range r.Taken {
+		at := t.PositionU
+		out[i].Name, out[i].RackID, out[i].PositionU, out[i].HeightU, out[i].Face, out[i].FullDepth, out[i].Bays, out[i].Bay = name, &r.ID, &at, t.HeightU, t.Face, t.FullDepth, t.Bays, t.Bay
+	}
+	return out
+}
+
 // SVG draws the rack.
 func SVG(r *model.Rack, devices []model.Device, o Options) []byte {
 	tr := words[o.Lang]
 	if tr == nil {
 		tr = words["en"]
 	}
+	devices = append(slices.Clone(devices), others(r, tr["others"])...)
 	faces := []string{"front", "rear"}
 	if o.Face == "front" || o.Face == "rear" {
 		faces = []string{o.Face}
@@ -368,6 +380,9 @@ func drawFace(b *strings.Builder, r *model.Rack, devices []model.Device, face st
 		if !p.mounted {
 			// The far end of a device mounted on the other face.
 			fill, ink, dash = "#f8f9fa", "#7b818a", ` stroke-dasharray="3 2"`
+		}
+		if p.d.ID == 0 {
+			fill, ink = "#e7e9ed", "#5b6068"
 		}
 		if p.overlap {
 			line = "#c62f2f"

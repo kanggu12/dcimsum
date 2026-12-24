@@ -19,6 +19,7 @@ import { useNavigateHere } from "../components/Leave";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { can } from "../components/Header";
+import { AssignTeam, NONE, TeamFilter, TeamMark, useTeams } from "../components/Teams";
 import { ViewActions, ViewRow } from "../components/Views";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
@@ -34,6 +35,7 @@ import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
 import { tooHeavy, weightText } from "../lib/weight";
+import { noneFor, placesFor } from "../lib/where";
 
 type RackRow = S["Rack"];
 
@@ -49,6 +51,8 @@ const weighs = (r: RackRow) => r.weight_kg ?? (r.devices === 0 ? 0 : undefined);
 const by = {
   name: (r: RackRow) => r.name,
   room: (r: RackRow) => r.room_name,
+  // One of no team goes last in either direction.
+  team: (r: RackRow) => r.team?.name,
   units: (r: RackRow) => r.used_u / r.height_u,
   devices: (r: RackRow) => r.devices,
   power: (r: RackRow) => drawn(r),
@@ -127,15 +131,20 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const heat = useHeat();
   const nav = useNavigateHere();
   const operator = can(me, "operator");
-  const roomList = useRooms(operator);
+  const allRooms = useRooms(operator);
+  // A rack goes into a room where they may change things.
+  const roomList = useMemo(() => allRooms && placesFor(me, "operator", allRooms), [me, allRooms]);
   const [adding, setAdding] = useState(false);
   const [fielding, setFielding] = useState(false);
   const toast = useToast();
   const qc = useQueryClient();
   useAdding(() => setAdding(true), operator);
+  // The column and the choice are there once there are teams.
+  const teamed = !!useTeams().data?.items.length;
   const [params, setParams] = useSearchParams();
   const q = params.get("q") ?? "";
   const room = Number(params.get("room")) || 0;
+  const team = Number(params.get("team")) || 0;
   const sort = params.get("sort") || "name";
   const show = shows.find((s) => s === params.get("show")) ?? "";
   const [text, setText] = useState(q);
@@ -168,16 +177,20 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // What the filters and the order stand on: another order of the choices is another order of the racks.
   const asked = [...custom.asked, ...custom.fields.map((f) => `${f.id} ${f.version}`)].join("\n");
   const rows = useMemo(
-    () => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r)) && custom.filters.every((x) => matches(custom.fields.find((f) => f.key === x.key)!, x, r.fields?.[x.key]))), q), sort, checked, custom.fields),
+    () => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!team || (team === NONE ? !r.team : r.team?.id === team)) && (!show || shown[show](r)) && custom.filters.every((x) => matches(custom.fields.find((f) => f.key === x.key)!, x, r.fields?.[x.key]))), q), sort, checked, custom.fields),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [all, room, show, q, sort, checked, asked],
+    [all, room, team, show, q, sort, checked, asked],
   );
   // Fields that somebody picked as columns are what they came for: the readings make room for them.
   const own = custom.columns.length > 0;
+  // The team takes the place of what is looked at the least on a window that has no room for all.
+  const driftAt = own ? "xl:table-cell" : teamed ? "md:max-lg:table-cell xl:table-cell" : "md:table-cell";
+  const checkedAt = own ? "min-[1640px]:table-cell" : teamed ? "min-[1360px]:table-cell" : "xl:table-cell";
+  const teamAt = own ? "min-[1640px]:table-cell" : "lg:table-cell";
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
-  const filtered = !!(q || room || show || custom.filters.length);
+  const filtered = !!(q || room || team || show || custom.filters.length);
   const clear = () => {
     setText("");
     // The order and the columns are no filters.
@@ -223,7 +236,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
     return (
       <th className={className} aria-sort={on ? (sort === col ? "ascending" : "descending") : undefined}>
         {/* Words start from A, and checks from the oldest; a number is asked for to see the most of it. */}
-        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "checked" || col.startsWith("field.") ? col : `-${col}` })}>
+        <button className="inline-flex items-center gap-1 hover:text-ink" onClick={() => update({ sort: on ? (sort === col ? `-${col}` : col) : col === "name" || col === "room" || col === "team" || col === "checked" || col.startsWith("field.") ? col : `-${col}` })}>
           {children}
           {on && (sort === col ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}
         </button>
@@ -290,6 +303,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <Combo value={room} onChange={(v) => update({ room: v })} label={t("racks.col.room")} options={withGone([{ value: 0, label: t("devices.any_room") }, ...rooms.map(([id, name]) => ({ value: id, label: name }))], room, !!all, t("views.gone"))} />
           </div>
         )}
+        <TeamFilter value={team} onChange={(v) => update({ team: v })} className="w-full sm:w-[180px]" />
         <div className="w-full sm:w-[180px]">
           <Combo value={show} onChange={(v) => update({ show: v })} label={t("devices.filter.show")} options={[{ value: "" as typeof show, label: t("racks.show_all") }, ...shows.map((s) => ({ value: s as typeof show, label: t(`racks.only_${s}`) }))]} />
         </div>
@@ -325,6 +339,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="room" className="hidden sm:table-cell">
                     {t("racks.col.room")}
                   </Th>
+                  {teamed && (
+                    <Th col="team" className={`hidden ${teamAt}`}>
+                      {t("teams.one")}
+                    </Th>
+                  )}
                   {custom.columns.map((f) => (
                     <Th key={f.key} col={`field.${f.key}`} className={`hidden sm:table-cell ${f.kind === "number" ? "num" : ""}`}>
                       <span className="max-w-[180px] truncate" title={f.name}>
@@ -349,17 +368,17 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="inlet" className="num hidden sm:table-cell">
                     {t("racks.col.inlet")}
                   </Th>
-                  <Th col="drift" className={`num hidden ${own ? "xl:table-cell" : "md:table-cell"}`}>
+                  <Th col="drift" className={`num hidden ${driftAt}`}>
                     {t("racks.col.drift")}
                   </Th>
-                  <Th col="checked" className={`hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`}>
+                  <Th col="checked" className={`hidden ${checkedAt}`}>
                     {t("check.last")}
                   </Th>
                 </tr>
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden md:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${own ? "xl:table-cell" : "md:table-cell"}`, `hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`]} />
+                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden md:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -386,6 +405,11 @@ export default function Racks({ me }: { me: S["Me"] }) {
                         </span>
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
+                      {teamed && (
+                        <td className={`hidden ${teamAt}`}>
+                          <TeamMark team={r.team} />
+                        </td>
+                      )}
                       {custom.columns.map((f) => (
                         <CustomCell key={f.key} f={f} v={r.fields?.[f.key]} />
                       ))}
@@ -464,8 +488,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">-</span>
                         )}
                       </td>
-                      <td className={`num hidden ${own ? "xl:table-cell" : "md:table-cell"}`}>{count(s?.drift ?? 0, "text-warn")}</td>
-                      <td className={`hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`}>
+                      <td className={`num hidden ${driftAt}`}>{count(s?.drift ?? 0, "text-warn")}</td>
+                      <td className={`hidden ${checkedAt}`}>
                         <LastChecked c={checked.get(r.id)} slot={marked} />
                       </td>
                     </tr>
@@ -475,7 +499,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
-                title={filtered ? t("racks.none_match") : t("racks.none")}
+                title={filtered ? t("racks.none_match") : t(noneFor(me, "racks.none"))}
                 action={
                   filtered ? (
                     <button className="btn" onClick={clear}>
@@ -499,6 +523,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}
             </button>
+            {operator && teamed && <AssignTeam racks={chosen.map((r) => r.id)} onDone={() => setPicked(new Set())} />}
             {operator && custom.fields.length > 0 && (
               <button className="btn" onClick={() => setFielding(true)}>
                 <TextCursorInput size={14} /> {t("custom.bulk")}

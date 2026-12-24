@@ -181,6 +181,23 @@
    "color": "#8a8a8a"
   }
  ],
+ "teams": [
+  {
+   "name": "Platform",
+   "mark": "PLT",
+   "description": "The compute racks and what runs on them"
+  },
+  {
+   "name": "AI research",
+   "mark": "AI",
+   "description": "The GPU racks"
+  },
+  {
+   "name": "Network",
+   "mark": "NET",
+   "description": "The switches in every rack, and the network room"
+  }
+ ],
  "fields": [
   {
    "key": "cost_center",
@@ -234,6 +251,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "Platform",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -249,6 +267,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "Platform",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -264,6 +283,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "Platform",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -279,6 +299,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "Platform",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -294,6 +315,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "Platform",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -309,6 +331,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "Platform",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -324,6 +347,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "AI research",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -339,6 +363,7 @@
    "y_mm": 1800,
    "power_budget_w": 12000,
    "max_weight_kg": 900,
+   "team": "AI research",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2022-05-30",
@@ -474,6 +499,7 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
+   "team": "Network",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2024-02-19",
@@ -489,6 +515,7 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
+   "team": "Network",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2024-02-19",
@@ -504,6 +531,7 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
+   "team": "Network",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2024-02-19",
@@ -519,6 +547,7 @@
    "y_mm": 1200,
    "power_budget_w": 6000,
    "max_weight_kg": 600,
+   "team": "Network",
    "fields": {
     "cost_center": "CC-1000",
     "installed_on": "2024-02-19",
@@ -583,6 +612,7 @@
    "name": "leaf-a01",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A01",
@@ -955,6 +985,7 @@
    "name": "leaf-a02",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A02",
@@ -1326,6 +1357,7 @@
    "name": "leaf-a03",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A03",
@@ -1698,6 +1730,7 @@
    "name": "leaf-a04",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A04",
@@ -2068,6 +2101,7 @@
    "name": "leaf-a05",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A05",
@@ -2436,6 +2470,7 @@
    "name": "leaf-a06",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A06",
@@ -2909,6 +2944,7 @@
    "name": "leaf-a07",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A07",
@@ -3066,6 +3102,7 @@
    "name": "leaf-a08",
    "kind": "switch",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A08",
@@ -3417,6 +3454,7 @@
    "kind": "server",
    "role": "Compute",
    "status": "planned",
+   "team": "AI research",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "B03",
@@ -3433,6 +3471,7 @@
    "kind": "server",
    "role": "Compute",
    "status": "planned",
+   "team": "AI research",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "B03",
@@ -3449,6 +3488,7 @@
    "kind": "server",
    "role": "Compute",
    "status": "planned",
+   "team": "Platform",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "B03",
@@ -3465,6 +3505,7 @@
    "kind": "server",
    "role": "Compute",
    "status": "planned",
+   "team": "Platform",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "B03",
@@ -3602,6 +3643,7 @@
    "name": "patch-a01",
    "kind": "patch_panel",
    "role": "Network",
+   "team": "Network",
    "site": "Example campus",
    "room": "Hall A",
    "rack": "A01",

@@ -139,7 +139,7 @@ func (s *Store) UpdateCredential(ctx context.Context, tx *sql.Tx, id, version in
 			return err
 		}
 	}
-	return updateRow(ctx, tx, "credentials", id, version, &row, func() (any, error) { return s.GetCredential(ctx, tx, id) })
+	return updateRow(ctx, tx, "credentials", id, version, &row, func() (any, error) { return s.GetCredential(ctx, seen{tx}, id) })
 }
 
 // SetCredentialSecret stores a sealed secret, and that it was changed now.
@@ -180,7 +180,7 @@ func (s *Store) DeleteCredential(ctx context.Context, tx *sql.Tx, id, version in
 	if blockers = append(append(blockers, rules...), paths...); len(blockers) > 0 {
 		return &InUseError{Detail: "devices, rules or access paths still use this credential", Blockers: blockers}
 	}
-	return deleteRow(ctx, tx, "credentials", id, version, func() (any, error) { return s.GetCredential(ctx, tx, id) })
+	return deleteRow(ctx, tx, "credentials", id, version, func() (any, error) { return s.GetCredential(ctx, seen{tx}, id) })
 }
 
 // Credential rules
@@ -283,12 +283,12 @@ func (s *Store) UpdateCredentialRule(ctx context.Context, tx *sql.Tx, id, versio
 	if err := mustExist(ctx, tx, "credentials", &in.CredentialID, "credential_id"); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "credential_rules", id, version, in, func() (any, error) { return s.GetCredentialRule(ctx, tx, id) })
+	return updateRow(ctx, tx, "credential_rules", id, version, in, func() (any, error) { return s.GetCredentialRule(ctx, seen{tx}, id) })
 }
 
 // DeleteCredentialRule deletes a rule.
 func (s *Store) DeleteCredentialRule(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "credential_rules", id, version, func() (any, error) { return s.GetCredentialRule(ctx, tx, id) })
+	return deleteRow(ctx, tx, "credential_rules", id, version, func() (any, error) { return s.GetCredentialRule(ctx, seen{tx}, id) })
 }
 
 // SetDeviceCredential gives a device its own credential for a purpose, or takes it away (id 0),
@@ -530,7 +530,7 @@ func (s *Store) CreateAccessPath(ctx context.Context, tx *sql.Tx, in *model.Acce
 // UpdateAccessPath replaces an access path and its hops if it is still at version.
 func (s *Store) UpdateAccessPath(ctx context.Context, tx *sql.Tx, id, version int64, in *model.AccessPathInput) error {
 	err := updateRow(ctx, tx, "access_paths", id, version, &accessPathRow{Name: in.Name, Description: in.Description},
-		func() (any, error) { return s.GetAccessPath(ctx, tx, id) })
+		func() (any, error) { return s.GetAccessPath(ctx, seen{tx}, id) })
 	if err != nil {
 		return err
 	}
@@ -546,7 +546,7 @@ func (s *Store) DeleteAccessPath(ctx context.Context, tx *sql.Tx, id, version in
 	if len(blockers) > 0 {
 		return &InUseError{Detail: "devices are still reached through this path", Blockers: blockers}
 	}
-	return deleteRow(ctx, tx, "access_paths", id, version, func() (any, error) { return s.GetAccessPath(ctx, tx, id) })
+	return deleteRow(ctx, tx, "access_paths", id, version, func() (any, error) { return s.GetAccessPath(ctx, seen{tx}, id) })
 }
 
 // Host keys and TLS pins

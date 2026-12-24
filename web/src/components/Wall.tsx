@@ -147,6 +147,12 @@ function Column({ rack, devices, size, nth, paint, over }: { rack: S["Rack"]; de
           </pattern>
         </defs>
         <rect width={w} height={h} fill={`url(#${id}-u)`} />
+        {/* What devices of other teams take is not free, and is no device to point at. */}
+        {(rack.taken ?? []).map((x, i) => (
+          <rect key={`others-${i}`} {...box4(slotOf({ u: x.position_u, h: x.height_u, bays: x.bays, bay: x.bay }, rack.height_u, w, u))} style={{ fill: "var(--line-2)" }}>
+            <title>{t("teams.other")}</title>
+          </rect>
+        ))}
         {devices.map((d) => {
           const s = slotOf(d, rack.height_u, w, u);
           const p = paint(d);
@@ -183,7 +189,7 @@ const stateOf = (d: WallDevice) => (d.health === "critical" || d.health === "war
 
 // WallKey says what the colours of the wall are: the four states with how many slats are in each
 // and the way to their list, or the scale of a measure. room is the only one drawn, if it is.
-export function WallKey({ by, devices, room }: { by: Measure; devices: WallDevice[]; room?: number }) {
+export function WallKey({ by, devices, room, others }: { by: Measure; devices: WallDevice[]; room?: number; others?: boolean }) {
   const { t, locale } = useT();
   const limits = useHeat();
   const most = mostOf(devices);
@@ -199,6 +205,12 @@ export function WallKey({ by, devices, room }: { by: Measure; devices: WallDevic
             </Link>
           </li>
         ))}
+        {others && (
+          <li className="flex items-center gap-2 text-ink-2">
+            <span className="h-2.5 w-2.5 flex-none bg-[var(--line-2)]" aria-hidden="true" />
+            {t("teams.other")}
+          </li>
+        )}
       </ul>
     );
   if (by === "busy") return <ScaleKey shade={(v) => shadeOf("load", v / 100)} from={0} to={100} text={(v) => `${v}%`} />;

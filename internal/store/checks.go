@@ -302,6 +302,9 @@ func (s *Store) StartCheck(ctx context.Context, tx *sql.Tx, rack int64, by strin
 	if err := mustExist(ctx, tx, "racks", &rack, "rack_id"); err != nil {
 		return 0, false, err
 	}
+	if err := mayChange(ctx, tx, "racks", rack); err != nil {
+		return 0, false, err
+	}
 	err = tx.QueryRowContext(ctx, "SELECT id FROM rack_checks WHERE open_rack = ?", rack).Scan(&id)
 	if err == nil {
 		return id, true, nil
@@ -341,6 +344,10 @@ func checkPhoto(ctx context.Context, q querier, photo *int64, device *int64, rac
 func (s *Store) MarkDevice(ctx context.Context, tx *sql.Tx, check, device, version int64, m *model.CheckMark, by string) (*model.RackCheckItem, error) {
 	rack, err := openCheck(ctx, tx, check)
 	if err != nil {
+		return nil, err
+	}
+	// A device of others in the rack is not there for them to mark.
+	if err := mayChange(ctx, tx, "devices", device); err != nil {
 		return nil, err
 	}
 	var name string
@@ -385,7 +392,7 @@ func (s *Store) MarkDevice(ctx context.Context, tx *sql.Tx, check, device, versi
 		return nil, err
 	default:
 		if version != was {
-			cur, err := s.checkItem(ctx, tx, check, item)
+			cur, err := s.checkItem(ctx, seen{tx}, check, item)
 			if err != nil {
 				return nil, err
 			}
@@ -429,6 +436,9 @@ func (s *Store) checkItem(ctx context.Context, q querier, check, id int64) (*mod
 
 // AddFound adds a device a check found in the rack that is not on record.
 func (s *Store) AddFound(ctx context.Context, tx *sql.Tx, check int64, f *model.CheckFound, by string) (*model.RackCheckItem, error) {
+	if err := mayChange(ctx, tx, "rack_checks", check); err != nil {
+		return nil, err
+	}
 	rack, err := openCheck(ctx, tx, check)
 	if err != nil {
 		return nil, err
@@ -468,6 +478,12 @@ func (s *Store) AddFound(ctx context.Context, tx *sql.Tx, check int64, f *model.
 // DeleteCheckItem takes a mark back while the check is open: the device is to mark again, or one
 // added is not there after all.
 func (s *Store) DeleteCheckItem(ctx context.Context, tx *sql.Tx, check, id, version int64) error {
+	if err := mayChange(ctx, tx, "rack_checks", check); err != nil {
+		return err
+	}
+	if _, err := s.checkItem(ctx, seen{tx}, check, id); err != nil {
+		return err
+	}
 	if _, err := openCheck(ctx, tx, check); err != nil {
 		return err
 	}
@@ -475,7 +491,7 @@ func (s *Store) DeleteCheckItem(ctx context.Context, tx *sql.Tx, check, id, vers
 	if err != nil {
 		return err
 	}
-	if err := checkOne(res, func() (any, error) { return s.checkItem(ctx, tx, check, id) }); err != nil {
+	if err := checkOne(res, func() (any, error) { return s.checkItem(ctx, seen{tx}, check, id) }); err != nil {
 		return err
 	}
 	return touchCheck(ctx, tx, check)
@@ -484,19 +500,27 @@ func (s *Store) DeleteCheckItem(ctx context.Context, tx *sql.Tx, check, id, vers
 // EndCheck ends a check. The devices of the rack it did not mark are refused as an
 // *UnmarkedError; with rest "as_recorded" they are marked as there as recorded first, as a person
 // who went through the rack and found nothing else says so once; with rest "leave" they stay not
-// marked, and the check is partial: it keeps how many, and does not count as the rack checked.
+// marked, and the check is partial: it keeps how many, and does not count as the rack checked. Devices of others in the
+// rack, which who ends it does not see, stay not marked either way.
 func (s *Store) EndCheck(ctx context.Context, tx *sql.Tx, check int64, rest, by string) error {
+	if err := mayChange(ctx, tx, "rack_checks", check); err != nil {
+		return err
+	}
 	rack, err := openCheck(ctx, tx, check)
 	if err != nil {
 		return err
 	}
-	left, err := unmarked(ctx, tx, check, rack)
+	all, err := unmarked(ctx, tx, check, rack)
+	if err != nil {
+		return err
+	}
+	left, err := unmarked(ctx, seen{tx}, check, rack)
 	if err != nil {
 		return err
 	}
 	now := model.Now()
 	// How many are left not marked: none, unless they are left so.
-	var leftOut int
+	leftOut := len(all) - len(left)
 	switch {
 	case len(left) == 0:
 	case rest == "as_recorded":
@@ -507,7 +531,7 @@ func (s *Store) EndCheck(ctx context.Context, tx *sql.Tx, check int64, rest, by 
 			}
 		}
 	case rest == "leave":
-		leftOut = len(left)
+		leftOut = len(all)
 	default:
 		return &UnmarkedError{Devices: left}
 	}
@@ -522,7 +546,7 @@ func (s *Store) DeleteCheck(ctx context.Context, tx *sql.Tx, id, version int64) 
 	if _, err := openCheck(ctx, tx, id); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "rack_checks", id, version, func() (any, error) { return s.GetCheck(ctx, tx, id) })
+	return deleteRow(ctx, tx, "rack_checks", id, version, func() (any, error) { return s.GetCheck(ctx, seen{tx}, id) })
 }
 
 // SettleHows are the ways a finding is settled, and the verdicts each is for.
@@ -539,7 +563,10 @@ var SettleHows = map[string][]string{
 // added to the records for a finding of one not on record ("added"). Changing the records (the
 // serial) is for the caller, in the same write.
 func (s *Store) SettleItem(ctx context.Context, tx *sql.Tx, check, id, version int64, how string, device *int64, by string) error {
-	it, err := s.checkItem(ctx, tx, check, id)
+	if err := mayChange(ctx, tx, "rack_checks", check); err != nil {
+		return err
+	}
+	it, err := s.checkItem(ctx, seen{tx}, check, id)
 	if err != nil {
 		return err
 	}
@@ -576,7 +603,7 @@ func (s *Store) SettleItem(ctx context.Context, tx *sql.Tx, check, id, version i
 	if err != nil {
 		return mapError(err)
 	}
-	return checkOne(res, func() (any, error) { return s.checkItem(ctx, tx, check, id) })
+	return checkOne(res, func() (any, error) { return s.checkItem(ctx, seen{tx}, check, id) })
 }
 
 // RacksChecked is when each rack was last checked (of one rack, with rack not 0), and whether that

@@ -61,6 +61,8 @@ const ALLOW = [
   { check: "pad", shot: /^(monitor-device|device-bmc|status-bmc)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // A quiet button has a ground only while the pointer is on it, wider than its words, which stand on the panel's line.
   { check: "near", shot: /^status-hardware-360/, what: /btn-quiet.*left/ },
+  // Somebody of one team can see three racks and no more, which are not drawn wider than a rack is.
+  { check: "pad", shot: /^teams-mina-overview/, what: /panel\.min-w-0/ },
   // The terminal draws its scrollbar at its side, as every window does.
   { check: "near", shot: /^console-/, what: /scrollbar.*slider/ },
 ];

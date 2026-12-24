@@ -17,6 +17,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/kvm"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // Screens opens the graphical consoles of devices; the collector does.
@@ -109,7 +110,7 @@ func (s *Server) registerKVM(api huma.API) {
 		out := &ListOutput{}
 		out.Body.Items = []kvm.Screen{}
 		for _, i := range s.screens.List(in.DeviceID) {
-			if i.OpenedByID == p.UserID || p.Can(admin) {
+			if (i.OpenedByID == p.UserID || p.Can(admin)) && s.reaches(ctx, p.Access, i.DeviceID) {
 				out.Body.Items = append(out.Body.Items, i)
 			}
 		}
@@ -148,7 +149,7 @@ func (s *Server) registerKVM(api huma.API) {
 		}
 		port := b.Port
 		if b.Way == kvm.VNC {
-			usual, err := collect.VNCPort(ctx, s.store, s.store.Read(), d)
+			usual, err := collect.VNCPort(store.Program(ctx), s.store, s.store.Read(), d)
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
@@ -188,7 +189,7 @@ func (s *Server) registerKVM(api huma.API) {
 		var account string
 		sess, err := s.screens.Open(ctx, kvm.Screen{DeviceID: d.ID, Device: d.Name, Way: b.Way, Port: port}, kvm.Person{ID: p.UserID, Name: p.Username},
 			func(ctx context.Context) (io.ReadWriteCloser, error) {
-				conn, who, err := screens.Graphical(ctx, ask)
+				conn, who, err := screens.Graphical(store.Program(ctx), ask)
 				tried(err)
 				account = who
 				return conn, err
@@ -321,12 +322,12 @@ func (s *Server) watchScreen(ctx context.Context, c *websocket.Conn, p *auth.Pri
 				return
 			}
 		case <-recheck.C:
-			role, err := s.roleNow(ctx, p)
+			role, access, err := s.roleNow(ctx, p)
 			if err != nil {
 				// The database does not answer. What somebody does on a device meanwhile goes on.
 				continue
 			}
-			if !s.roleCanConsole(role) {
+			if !s.roleCanConsole(role) || !s.reaches(ctx, access, sess.Info().DeviceID) {
 				sess.End(kvm.SignedOut, "")
 				return
 			}

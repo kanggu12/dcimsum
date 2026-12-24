@@ -679,3 +679,32 @@ func TestASlowJiraOpensOneTicketForAWorkOrder(t *testing.T) {
 		t.Errorf("%v, %d tickets", err, len(j.Issues()))
 	}
 }
+
+// Somebody who may change the devices of one room and sees no channel deletes one: its ticket hears of it all the same.
+func TestADeletionByOneOfTheRoomEndsItsTicket(t *testing.T) {
+	j := alertstest.NewJira(t, false)
+	b := newBench(t)
+	ids := b.devices(2)
+	b.hall()
+	b.write(func(tx *sql.Tx) error { _, err := tx.Exec("UPDATE devices SET rack_id = 1"); return err })
+	b.read(true, ids...)
+	b.service(jiraFields(j, "data_center"), alertstest.JiraToken, false)
+	b.fails(ids...)
+	b.pass(4 * time.Minute)
+	for _, id := range ids {
+		ctx := store.WithAccess(context.Background(), &store.Access{User: 1, Grants: []store.Grant{{Room: 1, Role: "operator"}}})
+		if err := b.st.Write(ctx, func(tx *sql.Tx) error {
+			d, err := b.st.GetDevice(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			return b.st.DeleteDevice(ctx, tx, id, d.Version, true)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.pass(15 * time.Minute)
+	if i := j.Issues()[0]; !done(i.Status) || len(i.Comments) == 0 {
+		t.Errorf("%s %q", i.Status, i.Comments)
+	}
+}

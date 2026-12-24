@@ -14,7 +14,7 @@ func serverTools() []*tool {
 			"Lists who changed what and when, newest first.",
 			reads, operator, listAudit),
 		define("list_users", "List users",
-			"Lists the users with their roles and when they last signed in.",
+			"Lists the users with their roles, where these hold, and when they last signed in.",
 			reads, admin, listUsers),
 		define("get_settings", "Get the settings",
 			"Shows the installation's settings with what each is for, its default and its limits.",
@@ -97,6 +97,13 @@ func listUsers(ctx context.Context, c *call, _ *nothing) (any, error) {
 		Username    string `json:"username"`
 		DisplayName string `json:"display_name"`
 		Role        string `json:"role"`
+		// Everywhere is whether the role holds for everything; without it, for their teams and the places.
+		Everywhere bool `json:"everywhere"`
+		Places     []struct {
+			SiteName string `json:"site_name,omitempty"`
+			RoomName string `json:"room_name,omitempty"`
+			Role     string `json:"role"`
+		} `json:"places,omitempty"`
 		Disabled    bool   `json:"disabled"`
 		LastLoginAt string `json:"last_login_at"`
 		CreatedAt   string `json:"created_at"`

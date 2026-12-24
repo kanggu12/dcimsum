@@ -57,6 +57,8 @@ func (s *Server) registerPlaces(api huma.API) {
 
 	type RacksInput struct {
 		RoomID int64  `query:"room_id" minimum:"0" doc:"Only the racks of this room."`
+		Team   int64  `query:"team" minimum:"0" doc:"Only the racks of this team."`
+		NoTeam bool   `query:"no_team" doc:"Only the racks of no team."`
 		Q      string `query:"q" maxLength:"200" doc:"Words that must each be in the rack's name, row, notes, tags or custom fields, or in its room's name."`
 		Limit  int    `query:"limit" minimum:"0" maximum:"10000" doc:"At most this many; all of them when left out."`
 		FieldFilters
@@ -69,7 +71,7 @@ func (s *Server) registerPlaces(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, Q: in.Q, Fields: fields, Limit: in.Limit})
+			v, err := s.store.ListRacks(ctx, q, store.RackFilter{RoomID: in.RoomID, TeamID: in.Team, NoTeam: in.NoTeam, Q: in.Q, Fields: fields, Limit: in.Limit})
 			if err == nil && in.Stats {
 				stats, failed := s.store.RackStatsOf(ctx, q, 0)
 				if failed != nil {

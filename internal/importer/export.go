@@ -101,6 +101,16 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		d.Roles = append(d.Roles, Role{Name: r.Name, Color: r.Color, Description: r.Description})
 	}
 
+	teams, err := st.ListTeams(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	teamName := map[int64]string{}
+	for _, t := range teams {
+		teamName[t.ID] = t.Name
+		d.Teams = append(d.Teams, Team{Name: t.Name, Mark: t.Mark, Description: t.Description})
+	}
+
 	racks, err := st.ListRacks(ctx, q, store.RackFilter{RoomID: o.RoomID})
 	if err != nil {
 		return nil, err
@@ -123,6 +133,14 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		d.Racks = append(d.Racks, Rack{Site: p.site, Room: p.room, Name: k.Name, RowLabel: &k.RowLabel, XMM: &k.XMM, YMM: &k.YMM,
 			Rotation: &k.Rotation, WidthMM: k.WidthMM, DepthMM: k.DepthMM, HeightU: k.HeightU, Status: k.Status,
 			PowerBudgetW: budget, MaxWeightKG: most, Description: k.Description, Tags: k.Tags, Locked: &k.Locked, Fields: k.Fields})
+		if len(teams) > 0 {
+			// Of none it is said too, for the same reason.
+			team := ""
+			if k.TeamID != nil {
+				team = teamName[*k.TeamID]
+			}
+			d.Racks[len(d.Racks)-1].Team = &team
+		}
 	}
 
 	stores, err := st.ListSecretStores(ctx, q)
@@ -233,6 +251,9 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		if v.RoleID != nil {
 			dev.Role = roleName[*v.RoleID]
 		}
+		if v.TeamID != nil {
+			dev.Team = teamName[*v.TeamID]
+		}
 		if v.RackID != nil {
 			p := rackOf[*v.RackID]
 			dev.Site, dev.Room, dev.Rack = p.site, p.room, p.rack
@@ -324,19 +345,23 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 }
 
 // roomAlone takes out of the file of one room what belongs to the whole installation: how its
-// devices are reached (credentials and the paths to them), the networks, and the roles none of
-// its devices has. The file is for another installation, or for someone to look at.
+// devices are reached (credentials and the paths to them), the networks, and the roles and teams none
+// of its devices and racks has. The file is for another installation, or for someone to look at.
 func (d *Document) roomAlone() {
 	d.SecretStores, d.Credentials, d.AccessPaths, d.CredentialRules, d.Prefixes, d.Reservations = nil, nil, nil, nil, nil, nil
-	used := map[string]bool{}
+	used, teams := map[string]bool{}, map[string]bool{}
+	for _, k := range d.Racks {
+		teams[deref(k.Team)] = true
+	}
 	inFile := map[string]bool{}
 	for i := range d.Devices {
 		v := &d.Devices[i]
 		v.AccessPath, v.BMCAccessPath, v.Credentials = "", "", nil
-		used[v.Role] = true
+		used[v.Role], teams[v.Team] = true, true
 		inFile[v.Name] = true
 	}
 	d.Roles = slices.DeleteFunc(d.Roles, func(r Role) bool { return !used[r.Name] })
+	d.Teams = slices.DeleteFunc(d.Teams, func(t Team) bool { return !teams[t.Name] })
 	// An object that stands for a device in a rack of another room stands for none in the file, as
 	// a source's UPS does (exportPower): the name would lead nowhere in another installation, or to
 	// another device of that name.

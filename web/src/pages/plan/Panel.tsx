@@ -33,7 +33,7 @@ import { useT } from "../../i18n";
 import { changeOf, isLocked, isNew, keyFor, type Draft, type Item, type Look, type TextSize } from "../../lib/draft";
 import { alignments, readingOrder, type Align, type Point, type Rotation } from "../../lib/draw";
 import { footprint, type Pos } from "../../lib/floor";
-import { fitRack, type Face } from "../../lib/rackfit";
+import { fitRack, othersIn, type Face } from "../../lib/rackfit";
 import { condition, said, sumUp } from "../../lib/rackview";
 import { inOrder } from "../../lib/text";
 import { besidePath, MOST } from "../rack/Beside";
@@ -710,7 +710,7 @@ function Unwell({ devices }: { devices: S["Device"][] }) {
 // rackFacts is what a rack is, in one line under its name: its row, its size, how many devices
 // stand in it and, when it is not simply in use, that.
 export function rackFacts(r: S["Rack"], t: ReturnType<typeof useT>["t"]): string {
-  return [r.row_label && t("plan.rack.in_row", { row: r.row_label }), t("plan.rack.size", { w: r.width_mm, d: r.depth_mm, u: r.height_u }), t("plan.rack.holds", { n: r.devices }), r.status !== "active" && t(`status.${r.status}`)]
+  return [r.row_label && t("plan.rack.in_row", { row: r.row_label }), t("plan.rack.size", { w: r.width_mm, d: r.depth_mm, u: r.height_u }), t("plan.rack.holds", { n: r.devices }), r.team && t("where.team", { name: r.team.name }), r.status !== "active" && t(`status.${r.status}`)]
     .filter(Boolean)
     .join(", ");
 }
@@ -735,7 +735,7 @@ function RackBody({ rack, stats, devices, sought, links, editing, onPick }: { ra
   }, [foundId, face]);
   const mine = useMemo(() => devices.filter((d) => d.rack_id === rack.id), [devices, rack.id]);
   const kept = useKept(rack.id).all;
-  const fit = useMemo(() => fitRack(rack.height_u, mine), [rack.height_u, mine]);
+  const fit = useMemo(() => fitRack(rack.height_u, [...mine, ...othersIn(rack.taken)]), [rack.height_u, mine, rack.taken]);
   const byId = useMemo(() => new Map(mine.map((d) => [d.id, d])), [mine]);
   const drift = stats?.drift ?? 0;
   return (

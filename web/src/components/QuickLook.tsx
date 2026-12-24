@@ -26,15 +26,17 @@ import { Sheet } from "./Layer";
 import { NodeReason, NodeWord } from "./NodeState";
 import { ShellCopy } from "./ShellCopy";
 import { Tickets } from "./Tickets";
+import { useMeAt } from "../lib/where";
 
 // more is another action for its foot, beside Edit.
-export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void; more?: ReactNode }) {
+export function QuickLook({ device, me: anywhere, onClose, onOpen, more }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void; more?: ReactNode }) {
   const ctx = useT();
   const { t, locale } = ctx;
   const [editing, setEditing] = useState(false);
   // The list's row may be older than the device; the sheet shows the newest.
   const fresh = useQuery({ queryKey: ["device", device.id], queryFn: () => call(api.GET("/devices/{id}", { params: { path: { id: device.id } } })) });
   const d = fresh.data ?? device;
+  const me = useMeAt(anywhere, d);
   const o = d.observed;
   const live = !o.reading_stale;
   const heat = useHeat();
@@ -75,6 +77,7 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
         t("device.no_rack")
       ),
     ],
+    [t("teams.one"), d.team && (d.team.inherited ? `${d.team.name} (${t("teams.by_rack")})` : d.team.name)],
     [t("device.host_ip"), d.host_ip && <Copyable className="mono" text={d.host_ip} extra={hasWay(d, "ssh") && <ShellCopy device={d} operator={can(me, "operator")} />} />],
     [t("device.bmc_address"), d.bmc_address && <Copyable className="mono" text={d.bmc_address} extra={hasWay(d, "bmc") && !behindHosts(d) && <BmcPage device={d} />} />],
     [t("bmcctl.web.short"), hasWay(d, "bmc") && behindHosts(d) && <NoBmcPage device={d} />],

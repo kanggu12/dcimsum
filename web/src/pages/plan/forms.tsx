@@ -16,6 +16,7 @@ import { Confirm, Dialog, Sheet, useToast } from "../../components/Layer";
 import { NumberIn } from "../../components/NumberIn";
 import { useUnsaved } from "../../components/Unsaved";
 import { useT } from "../../i18n";
+import { TeamField } from "../../components/Teams";
 import type { CustomField } from "../../lib/custom";
 import { rackInput } from "../../lib/draft";
 import { keptIn, posOfBox } from "../../lib/draw";
@@ -608,6 +609,7 @@ export function RackForm({
             {(id) => <Combo id={id} value={f.room_id} onChange={(v) => set("room_id", v)} options={rooms.map((r) => ({ value: r.id, label: manySites ? `${r.site_name} / ${r.name}` : r.name }))} />}
           </Field>
         )}
+        <TeamField value={f.team_id} onChange={(v) => set("team_id", v)} error={fe("team_id")} className="col-span-2" />
         <Field label={t("plan.rack.status")}>
           {(id) => <Combo id={id} value={f.status} onChange={(v) => set("status", v)} options={statusOptions} />}
         </Field>

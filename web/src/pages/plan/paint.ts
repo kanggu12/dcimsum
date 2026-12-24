@@ -1,5 +1,5 @@
 // What a rack on the plan is painted by. Each way reads the devices in the rack as the device
-// list has them, so the plan needs no API of its own: health, status, role, power, weight, inlet
+// list has them, so the plan needs no API of its own: health, status, role, team, power, weight, inlet
 // temperature, drift, units used and what the clusters say of them. A rack stays graphite whatever it is painted by, and says it with a light:
 // a strip along its front in the colour at full strength, and its outline too where something is
 // wrong. Mixed into the graphite, the status colours went to mud (red to brick, yellow to olive
@@ -8,10 +8,10 @@ import type { S } from "../../api/client";
 import { nodeState, nodeStates, type NodeState } from "../../lib/cluster";
 import { toneOf, usualHeat, type Heat } from "../../lib/heat";
 import { heatOf, shadeOf } from "../../lib/hues";
-import { plateOf } from "../../lib/rackfit";
+import { othersIn, plateOf } from "../../lib/rackfit";
 import { kilos } from "../../lib/weight";
 
-export const paints = ["health", "status", "role", "power", "weight", "temp", "drift", "fill", "cluster"] as const;
+export const paints = ["health", "status", "role", "team", "power", "weight", "temp", "drift", "fill", "cluster"] as const;
 export type Paint = (typeof paints)[number];
 
 // The worst status first: a rack shows the worst of its devices.
@@ -148,7 +148,10 @@ export const FULL = 0.9;
 // the dataviz palette check, dark and light). The rack's legend names each one in words.
 const spare = ["oklch(0.66 0.11 225)", "oklch(0.7 0.12 95)", "oklch(0.56 0.15 255)", "oklch(0.69 0.13 10)", "oklch(0.55 0.12 135)"];
 
-export function roleColour(roles: S["DeviceRole"][], id: number): string {
+// Kind is what has a colour and a name in the legend: a role, or a team when the racks are painted by whose they are.
+export type Kind = Pick<S["DeviceRole"], "id" | "name"> & { color?: string };
+
+export function roleColour(roles: Kind[], id: number): string {
   const i = roles.findIndex((r) => r.id === id);
   const own = roles[i]?.color;
   return own ? own : spare[Math.max(0, i) % spare.length]!;
@@ -189,7 +192,7 @@ export type Look = { mark?: string; half?: boolean; dashes?: boolean; ring?: boo
 // in golden yellow.
 export const levels = (l: Look) => ({ base: Math.min(l.gauge ?? 0, l.plain ? 1 : FULL), over: l.plain ? 0 : Math.max(0, (l.gauge ?? 0) - FULL) });
 
-export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null = null, heat: Heat = usualHeat): Look {
+export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: Kind[], scale: Scale | null = null, heat: Heat = usualHeat): Look {
   const l = painted(paint, rack, s, roles, scale, heat);
   // A planned rack with nothing to be painted by is the dashed outline of a plan whatever the room
   // is painted by: by power or by role it was drawn like one that stands there empty.
@@ -197,7 +200,7 @@ export function look(paint: Paint, rack: S["Rack"], s: RackStats | undefined, ro
   return bare && paint !== "health" && rackState(rack.status, s?.worst) === "planned" ? { key: "planned", dashed: true, note: l.note } : l;
 }
 
-function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: S["DeviceRole"][], scale: Scale | null, heat: Heat): Look {
+function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles: Kind[], scale: Scale | null, heat: Heat): Look {
   switch (paint) {
     case "health": {
       const key = rackHealth(rack.status, s);
@@ -222,6 +225,9 @@ function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles:
       if (s.role === null) return { ...unsaid, key: "none" };
       return { mark: roleColour(roles, s.role), key: `role-${s.role}` };
     }
+    case "team":
+      // The rack's own, also of one with nothing in it.
+      return rack.team ? { mark: roleColour(roles, rack.team.id), key: `team-${rack.team.id}` } : { ...unsaid, key: "none" };
     case "power":
     case "weight": {
       if (!s || s.devices.length === 0) return { key: "empty" };
@@ -323,7 +329,7 @@ export function legend(
   paint: Paint,
   racks: S["Rack"][],
   stats: Map<number, RackStats>,
-  roles: S["DeviceRole"][],
+  roles: Kind[],
   t: (k: string, v?: Record<string, string | number>) => string,
   heat: Heat = usualHeat,
 ): LegendRow[] {
@@ -359,6 +365,9 @@ export function legend(
         { key: "none", label: t("plan.paint.no_role"), ...unsaid },
         { key: "empty", label: t("plan.paint.empty") },
       ];
+      break;
+    case "team":
+      rows = [...roles.map((r) => ({ key: `team-${r.id}`, label: r.name, mark: roleColour(roles, r.id) })), { key: "none", label: t("teams.none"), ...unsaid }, { key: "empty", label: t("plan.paint.empty") }];
       break;
     case "power":
       rows = [
@@ -418,7 +427,7 @@ export type Slat = { id: number; name: string; says?: string; lo: number; hi: nu
 
 // deviceTint is the colour of one device by what the racks are painted by. What is fine is quiet,
 // so that what is not stands out of a row of racks; what nothing is known of is grey.
-export function deviceTint(paint: Paint, d: S["Device"], roles: S["DeviceRole"][], most: number, heat: Heat = usualHeat): string {
+export function deviceTint(paint: Paint, d: S["Device"], roles: Kind[], most: number, heat: Heat = usualHeat): string {
   const o = d.observed;
   const grey = "var(--off-dot)";
   switch (paint) {
@@ -431,6 +440,8 @@ export function deviceTint(paint: Paint, d: S["Device"], roles: S["DeviceRole"][
       return statusLight[d.status]?.mark ?? grey;
     case "role":
       return d.role_id != null ? roleColour(roles, d.role_id) : grey;
+    case "team":
+      return d.team ? roleColour(roles, d.team.id) : grey;
     case "power":
       if ((o.power_state === "off" && !o.power_stale) || o.power_watts == null) return grey;
       return shadeOf("watt", o.power_watts / Math.max(1, d.height_u) / Math.max(1, most)).css;
@@ -469,9 +480,15 @@ function ownShare(paint: Paint, d: S["Device"], heat: Heat): string | undefined 
 }
 
 // slatsOf is the devices of a rack on its front and on its rear. most is the most watts that a
-// device of the room draws for each of its units, or the most kilograms it has for each.
-export function slatsOf(paint: Paint, height: number, devices: S["Device"][], roles: S["DeviceRole"][], most: number, heat: Heat = usualHeat): { front: Slat[]; rear: Slat[] } {
+// device of the room draws for each of its units, or the most kilograms it has for each. taken are the units of
+// devices of others, which who is signed in does not see: not free, and of no colour that says something.
+export function slatsOf(paint: Paint, height: number, devices: S["Device"][], roles: Kind[], most: number, heat: Heat = usualHeat, taken: S["Rack"]["taken"] = []): { front: Slat[]; rear: Slat[] } {
   const out: { front: Slat[]; rear: Slat[] } = { front: [], rear: [] };
+  for (const d of othersIn(taken))
+    for (const face of ["front", "rear"] as const) {
+      const p = plateOf(d, face, height);
+      if (p) out[face].push({ id: d.id, name: d.name, lo: (p.bottom - 1) / height, hi: Math.min(1, p.top / height), x: p.x, w: p.w, css: "var(--line-2)", behind: !p.mounted });
+    }
   for (const d of devices) {
     if (d.position_u == null || d.height_u < 1) continue;
     const css = deviceTint(paint, d, roles, most, heat);

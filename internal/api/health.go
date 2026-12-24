@@ -75,6 +75,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Device int64   `query:"device" minimum:"0"`
 		Room   int64   `query:"room" minimum:"0"`
 		Rack   int64   `query:"rack" minimum:"0"`
+		Team   int64   `query:"team" minimum:"0" doc:"Only faults of the devices and the racks of this team."`
 		From   int64   `query:"from" minimum:"0" doc:"Only faults that began or ended since this time, in milliseconds since 1970."`
 		To     int64   `query:"to" minimum:"0" doc:"Only faults that began or ended up to this time."`
 		Limit  int     `query:"limit" minimum:"1" maximum:"1000" default:"200"`
@@ -87,7 +88,7 @@ func (s *Server) registerHealth(api huma.API) {
 			if in.Code != "" && !health.Known(in.Code) {
 				return nil, fieldProblem("code", "invalid", "There is no kind of fault called "+in.Code+".")
 			}
-			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Limit: in.Limit, Offset: in.Offset,
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, TeamID: in.Team, Limit: in.Limit, Offset: in.Offset,
 				Group: in.Group, Site: in.Site, IDs: in.ID, Told: in.Told}
 			if len(in.ID) > 0 || in.Told != "" {
 				// Whoever follows the link of an alert is to see what became of it.
@@ -121,6 +122,7 @@ func (s *Server) registerHealth(api huma.API) {
 		Device int64  `query:"device" minimum:"0"`
 		Room   int64  `query:"room" minimum:"0"`
 		Rack   int64  `query:"rack" minimum:"0"`
+		Team   int64  `query:"team" minimum:"0" doc:"Only faults of the devices and the racks of this team."`
 		GraphTime
 	}
 	huma.Register(api, op("getIssuesGraph", http.MethodGet, "/issues/graph", viewer, "How many faults began and ended over time", "Health"),
@@ -129,7 +131,7 @@ func (s *Server) registerHealth(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, Group: in.Group, Site: in.Site, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack}
+			f := store.IssueFilter{Q: in.Q, State: in.State, Level: in.Level, Code: in.Code, Group: in.Group, Site: in.Site, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, TeamID: in.Team}
 			if in.Acked != "" {
 				yes := in.Acked == "yes"
 				f.Acked = &yes
@@ -184,7 +186,7 @@ func (s *Server) registerHealth(api huma.API) {
 			err := s.store.Write(ctx, func(tx *sql.Tx) error {
 				edits, out.Body.Changed = nil, 0
 				yes := !in.Body.Acked
-				list, _, err := s.store.ListIssues(ctx, tx, store.IssueFilter{IDs: in.Body.IDs, Told: in.Body.Told, Acked: &yes, Limit: store.MaxPage})
+				list, _, err := s.store.ListIssues(ctx, store.Seen(tx), store.IssueFilter{IDs: in.Body.IDs, Told: in.Body.Told, Acked: &yes, Limit: store.MaxPage})
 				if err != nil {
 					return err
 				}
@@ -298,24 +300,25 @@ func (s *Server) registerHealth(api huma.API) {
 	type PlaceGraphInput struct {
 		Room int64 `query:"room" minimum:"0" doc:"Only the devices of a room."`
 		Rack int64 `query:"rack" minimum:"0" doc:"Only the devices of a rack."`
+		Team int64 `query:"team" minimum:"0" doc:"Only the devices of a team, with the units that they took."`
 		GraphTime
 	}
-	huma.Register(api, op("getPlaceGraph", http.MethodGet, "/graph", viewer, "The power and the hottest inlet of a room, a rack or everything over time", "Health"),
+	huma.Register(api, op("getPlaceGraph", http.MethodGet, "/graph", viewer, "The power and the hottest inlet of a room, a rack, a team or everything over time", "Health"),
 		func(ctx context.Context, in *PlaceGraphInput) (*One[store.PlaceGraph], error) {
 			from, to, err := in.span()
 			if err != nil {
 				return nil, err
 			}
 			// The readings are minutes apart, so an answer a minute old is the same one.
-			key := fmt.Sprint(in.Room, in.Rack, in.Fit, int64(to-from)/60_000, int64(to)/60_000)
+			key := fmt.Sprint(in.Room, in.Rack, in.Team, in.Fit, int64(to-from)/60_000, int64(to)/60_000)
 			g, err := s.places.get(ctx, key, time.Minute, func(ctx context.Context) (*store.PlaceGraph, error) {
 				from, err := in.fitted(from, to, func(at model.Millis) (model.Millis, error) {
-					return s.store.FirstPlaceReading(ctx, s.store.Read(), in.Room, in.Rack, at)
+					return s.store.FirstPlaceReading(ctx, s.store.Read(), in.Room, in.Rack, in.Team, at)
 				})
 				if err != nil {
 					return nil, err
 				}
-				return s.store.GetPlaceGraph(ctx, s.store.Read(), in.Room, in.Rack, from, to, s.bmcEvery())
+				return s.store.GetPlaceGraph(ctx, s.store.Read(), in.Room, in.Rack, in.Team, from, to, s.bmcEvery())
 			})
 			if err != nil {
 				return nil, s.fail(ctx, err)
@@ -337,7 +340,7 @@ func (s *Server) registerHealth(api huma.API) {
 			key := fmt.Sprint(in.Measure, in.Room, in.Fit, int64(to-from)/60_000, int64(to)/60_000)
 			g, err := s.rackGraphs.get(ctx, key, time.Minute, func(ctx context.Context) (*store.RackGraph, error) {
 				from, err := in.fitted(from, to, func(at model.Millis) (model.Millis, error) {
-					return s.store.FirstPlaceReading(ctx, s.store.Read(), in.Room, 0, at)
+					return s.store.FirstPlaceReading(ctx, s.store.Read(), in.Room, 0, 0, at)
 				})
 				if err != nil {
 					return nil, err
@@ -365,7 +368,7 @@ func (s *Server) registerHealth(api huma.API) {
 				return nil, s.fail(ctx, err)
 			}
 			if from, err = in.fitted(from, to, func(at model.Millis) (model.Millis, error) {
-				return s.store.FirstPlaceReading(ctx, s.store.Read(), 0, in.ID, at)
+				return s.store.FirstPlaceReading(ctx, s.store.Read(), 0, in.ID, 0, at)
 			}); err != nil {
 				return nil, s.fail(ctx, err)
 			}
@@ -430,14 +433,14 @@ func (s *Server) ackIssue(ctx context.Context, tx *sql.Tx, id int64, ack bool, n
 	if p := principal(ctx); p != nil {
 		who = p.Actor()
 	}
-	before, err := s.store.GetIssue(ctx, tx, id)
+	before, err := s.store.GetIssue(ctx, store.Seen(tx), id)
 	if err != nil {
 		return nil, nil, err
 	}
 	if err := s.store.AckIssue(ctx, tx, id, ack, who, note); err != nil {
 		return nil, nil, err
 	}
-	out, err := s.store.GetIssue(ctx, tx, id)
+	out, err := s.store.GetIssue(ctx, store.Seen(tx), id)
 	if err != nil {
 		return nil, nil, err
 	}

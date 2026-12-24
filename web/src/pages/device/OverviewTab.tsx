@@ -505,6 +505,17 @@ function About({ wide = false }: { wide?: boolean }) {
         <dd>{t(`kind.${d.kind}`)}</dd>
         <dt className="text-ink-3">{t("device.role")}</dt>
         <dd>{d.role_name || <Dash />}</dd>
+        {d.team && (
+          <>
+            <dt className="text-ink-3">{t("teams.one")}</dt>
+            <dd className="flex items-baseline gap-2">
+              <Link to={`/teams/${d.team.id}`} className="min-w-0 truncate hover:underline">
+                {d.team.name}
+              </Link>
+              {d.team.inherited && <span className="flex-none text-ink-3">{t("teams.by_rack")}</span>}
+            </dd>
+          </>
+        )}
         {isPassive(d) && (
           <>
             <dt className="text-ink-3">{t("device.manufacturer")}</dt>

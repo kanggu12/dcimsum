@@ -21,6 +21,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/console"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 // Terminals opens consoles on devices; the collector does.
@@ -154,7 +155,7 @@ func (s *Server) registerConsoles(api huma.API) {
 		p, out := principal(ctx), &ListOutput{}
 		out.Body.Items, out.Body.Run = []console.Info{}, s.consoles.Run()
 		for _, i := range s.consoles.List(in.DeviceID) {
-			if sees(p, i) || p.Can(admin) {
+			if (sees(p, i) || p.Can(admin)) && s.reaches(ctx, p.Access, i.DeviceID) {
 				out.Body.Items = append(out.Body.Items, i)
 			}
 		}
@@ -235,7 +236,7 @@ func (s *Server) registerConsoles(api huma.API) {
 		}
 		to := ""
 		if b.Kind == collect.ConsoleSerial {
-			if to, err = s.store.SerialTo(ctx, d.ID); err != nil {
+			if to, err = s.store.SerialTo(store.Program(ctx), d.ID); err != nil {
 				return nil, s.fail(ctx, err)
 			}
 		}
@@ -244,7 +245,7 @@ func (s *Server) registerConsoles(api huma.API) {
 			Info: console.Info{DeviceID: d.ID, Device: d.Name, Kind: b.Kind, Way: way, Shared: ask.Account == nil, Cols: ask.Size.Cols, Rows: ask.Size.Rows},
 			By:   console.Person{ID: p.UserID, Name: p.Username},
 			Dial: func(ctx context.Context) (collect.Terminal, string, error) {
-				t, account, err := term.Console(ctx, ask)
+				t, account, err := term.Console(store.Program(ctx), ask)
 				tried(err)
 				return t, account, err
 			},
@@ -276,7 +277,7 @@ func (s *Server) registerConsoles(api huma.API) {
 		}
 		p := principal(ctx)
 		sess, err := s.consoles.Get(in.ID)
-		if err != nil || !sees(p, sess.Info()) && !p.Can(admin) {
+		if err != nil || !sees(p, sess.Info()) && !p.Can(admin) || !s.reaches(ctx, p.Access, sess.Info().DeviceID) {
 			return nil, noConsole()
 		}
 		info := sess.Info()
@@ -302,7 +303,7 @@ func (s *Server) registerConsoles(api huma.API) {
 		}
 		p := principal(ctx)
 		sess, err := s.consoles.Get(in.ID)
-		if err != nil || !sees(p, sess.Info()) {
+		if err != nil || !sees(p, sess.Info()) || !s.reaches(ctx, p.Access, sess.Info().DeviceID) {
 			return nil, noConsole()
 		}
 		return &huma.StreamResponse{Body: func(hctx huma.Context) { s.serveConsole(hctx, p, sess) }}, nil
@@ -474,7 +475,7 @@ func (s *Server) serveConsole(hctx huma.Context, p *auth.Principal, sess *consol
 		s.hearConsole(ctx, typing, c, p, sess, view, hold, keys, in)
 	}()
 	go s.sayAlive(ctx, c, in)
-	go s.watchConsole(ctx, cancel, c, p, view, hold, keys)
+	go s.watchConsole(ctx, cancel, c, p, sess.Info().DeviceID, view, hold, keys)
 	for {
 		n, err := view.Next(ctx)
 		// Asked after there is something: while a console is quiet, a stream waits in Next.
@@ -689,7 +690,7 @@ func lost(err error, before, after int64, silent *int) bool {
 }
 
 // watchConsole asks now and then whether the other end is there, and whether who looks still may.
-func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *websocket.Conn, p *auth.Principal, view *console.View, hold *gate, keys *typist) {
+func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *websocket.Conn, p *auth.Principal, device int64, view *console.View, hold *gate, keys *typist) {
 	ask, recheck := time.NewTicker(askEvery), time.NewTicker(s.streamCheck)
 	defer ask.Stop()
 	defer recheck.Stop()
@@ -708,12 +709,12 @@ func (s *Server) watchConsole(ctx context.Context, gone context.CancelFunc, c *w
 				return
 			}
 		case <-recheck.C:
-			role, err := s.roleNow(ctx, p)
+			role, access, err := s.roleNow(ctx, p)
 			if err != nil {
 				// The database does not answer. What somebody does on a device meanwhile goes on.
 				continue
 			}
-			if !s.roleCanConsole(role) {
+			if !s.roleCanConsole(role) || !s.reaches(ctx, access, device) {
 				view.Dismiss(console.SignedOut)
 				// Also for one who had asked to be told nothing for a while.
 				hold.end()

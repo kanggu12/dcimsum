@@ -130,7 +130,7 @@ func (s *Server) registerChecks(api huma.API) {
 				return err
 			}
 			joined = j
-			if c, err = s.store.GetCheck(ctx, tx, id); err != nil {
+			if c, err = s.store.GetCheck(ctx, store.Seen(tx), id); err != nil {
 				return err
 			}
 			// Joining one changes nothing, and is not in the log.
@@ -169,7 +169,7 @@ func (s *Server) registerChecks(api huma.API) {
 			if out, err = s.store.MarkDevice(ctx, tx, in.ID, in.Device, version, &in.Body, principal(ctx).Actor()); err != nil {
 				return nil, err
 			}
-			c, err := s.store.GetCheck(ctx, tx, in.ID)
+			c, err := s.store.GetCheck(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -196,7 +196,7 @@ func (s *Server) registerChecks(api huma.API) {
 			if out, err = s.store.AddFound(ctx, tx, in.ID, &in.Body, principal(ctx).Actor()); err != nil {
 				return nil, err
 			}
-			c, err := s.store.GetCheck(ctx, tx, in.ID)
+			c, err := s.store.GetCheck(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -220,7 +220,7 @@ func (s *Server) registerChecks(api huma.API) {
 			return nil, err
 		}
 		_, err = s.checkChange(ctx, func(tx *sql.Tx) (*edit, error) {
-			c, err := s.store.GetCheck(ctx, tx, in.ID)
+			c, err := s.store.GetCheck(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -265,7 +265,7 @@ func (s *Server) registerChecks(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetCheck(ctx, tx, in.ID); err != nil {
+			if out, err = s.store.GetCheck(ctx, store.Seen(tx), in.ID); err != nil {
 				return nil, err
 			}
 			// The rack was checked now: a fault of it for a check that was due is over.
@@ -294,7 +294,7 @@ func (s *Server) registerChecks(api huma.API) {
 			return nil, err
 		}
 		_, err = s.checkChange(ctx, func(tx *sql.Tx) (*edit, error) {
-			before, err := s.store.GetCheck(ctx, tx, in.ID)
+			before, err := s.store.GetCheck(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -322,14 +322,14 @@ func (s *Server) registerChecks(api huma.API) {
 		var made []*edit
 		err = s.store.Write(ctx, func(tx *sql.Tx) error {
 			made = nil
-			c, err := s.store.GetCheck(ctx, tx, in.ID)
+			c, err := s.store.GetCheck(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return err
 			}
 			if err := s.store.SettleItem(ctx, tx, in.ID, in.Item, version, in.Body.How, in.Body.DeviceID, principal(ctx).Actor()); err != nil {
 				return err
 			}
-			if out, err = s.store.GetCheckItem(ctx, tx, in.ID, in.Item); err != nil {
+			if out, err = s.store.GetCheckItem(ctx, store.Seen(tx), in.ID, in.Item); err != nil {
 				return err
 			}
 			if in.Body.How == "serial" {
@@ -395,7 +395,7 @@ func (s *Server) recheckRacks(ctx context.Context) error {
 // takeSerial puts a serial read at the rack into a device's record, and gives the audit entry of
 // that edit; none when the record has it already.
 func (s *Server) takeSerial(ctx context.Context, tx *sql.Tx, device int64, serial string) (*edit, error) {
-	d, err := s.store.GetStoredDevice(ctx, tx, device)
+	d, err := s.store.GetStoredDevice(ctx, store.Seen(tx), device)
 	if err != nil {
 		return nil, err
 	}

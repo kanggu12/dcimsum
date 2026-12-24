@@ -20,7 +20,7 @@ import { useT } from "../../i18n";
 import { useKept } from "../../components/kept";
 import { addressesFrom } from "../../lib/ip";
 import { kinds } from "../../lib/kinds";
-import { blockers, fitRack, inWay, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
+import { blockers, fitRack, inWay, othersIn, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
 import { isKept, type Fill, type Kept } from "../../lib/reserve";
 import { useSheetUnit } from "../../lib/unit";
 import { useUnsaved } from "../../components/Unsaved";
@@ -39,9 +39,9 @@ export const useRackDevices = (id: number | null) => useQuery({ ...rackDevices(i
 // PlaceDrawing is the rack with the devices drawn where they would stand. A free unit pressed is
 // where they start. A move step of a work order draws its device with it too.
 // kept is the units reserved in it; one that is being given another place is left out by who draws it.
-export function PlaceDrawing({ rack, inRack, ghosts, face, kept, onStart }: { rack: Pick<S["Rack"], "name" | "height_u">; inRack: Device[]; ghosts: Ghost[]; face: Face; kept?: readonly Kept[]; onStart: (s: Spot) => void }) {
+export function PlaceDrawing({ rack, inRack, ghosts, face, kept, onStart }: { rack: Pick<S["Rack"], "name" | "height_u" | "taken">; inRack: Device[]; ghosts: Ghost[]; face: Face; kept?: readonly Kept[]; onStart: (s: Spot) => void }) {
   const { t } = useT();
-  const fit = useMemo(() => fitRack(rack.height_u, inRack), [rack.height_u, inRack]);
+  const fit = useMemo(() => fitRack(rack.height_u, [...inRack, ...othersIn(rack.taken)]), [rack.height_u, rack.taken, inRack]);
   const byId = useMemo(() => new Map(inRack.map((d) => [d.id, d])), [inRack]);
   const bad = useMemo(() => new Set(blockers(inRack, ghosts).map((d) => d.id)), [inRack, ghosts]);
   const moving = useMemo(() => ({ at: new Map<number, Mount>(), bad }), [bad]);

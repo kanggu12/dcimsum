@@ -1,11 +1,11 @@
 package model
 
 // HitKinds are the kinds of thing the search finds, in the order it gives them.
-var HitKinds = []string{"room", "rack", "device", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rack_reservation"}
+var HitKinds = []string{"room", "team", "rack", "device", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rack_reservation"}
 
 // Hit is something found by what is written on it: a label, a name, a number.
 type Hit struct {
-	Entity string `json:"entity" enum:"room,rack,device,cable,power_source,power_panel,power_circuit,work_order,spare,rack_reservation"`
+	Entity string `json:"entity" enum:"room,team,rack,device,cable,power_source,power_panel,power_circuit,work_order,spare,rack_reservation"`
 	ID     int64  `json:"id"`
 	Name   string `json:"name" doc:"What it is called: a cable's label, or # and its number for one without; a work order's title."`
 	Detail string `json:"detail,omitempty" doc:"What tells it from another of the name: the two ends of a cable, a circuit's panel, a panel's source, a spare part's number, whom units are reserved for, a device's address, what the step of a work order is about that it was found by."`

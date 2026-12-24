@@ -109,14 +109,14 @@ func (s *Server) registerPhotos(api huma.API) {
 			in.Body.Caption = strings.TrimSpace(in.Body.Caption)
 			var out *model.Photo
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				was, err := s.store.GetPhoto(ctx, tx, in.ID)
+				was, err := s.store.GetPhoto(ctx, store.Seen(tx), in.ID)
 				if err != nil {
 					return nil, err
 				}
 				if err := s.store.UpdatePhoto(ctx, tx, in.ID, version, &in.Body); err != nil {
 					return nil, err
 				}
-				if out, err = s.store.GetPhoto(ctx, tx, in.ID); err != nil {
+				if out, err = s.store.GetPhoto(ctx, store.Seen(tx), in.ID); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "update", Entity: "photo", ID: in.ID, Summary: photoOf(out), Before: was, After: out}, nil
@@ -135,7 +135,7 @@ func (s *Server) registerPhotos(api huma.API) {
 			return nil, err
 		}
 		_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			was, err := s.store.GetPhoto(ctx, tx, in.ID)
+			was, err := s.store.GetPhoto(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

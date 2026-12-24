@@ -55,7 +55,7 @@ func (s *Server) registerPower(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		out := PowerState{DeviceID: d.ID, BootDevices: []string{}, Actions: []string{}}
-		source, st, err := s.collect.BMCNow(ctx, d)
+		source, st, err := s.collect.BMCNow(store.Program(ctx), d)
 		if err != nil {
 			out.ErrorClass, out.ErrorDetail = collect.ClassOf(err), err.Error()
 			return &struct{ Body PowerState }{out}, nil
@@ -74,7 +74,8 @@ func (s *Server) registerPower(api huma.API) {
 	who := op("listSignedIn", http.MethodPost, "/power/signed-in", operator, "Who was signed in to devices when they were last collected", "Power")
 	who.Description += " Changes nothing. A device whose operating system has not told is left out; one with nobody signed in has no users."
 	huma.Register(api, who, func(ctx context.Context, in *WhoInput) (*List[model.SignedIn], error) {
-		v, err := s.store.SignedIn(ctx, s.store.Read(), uniq(in.Body.DeviceIDs))
+		// Who works on a machine is for its operators.
+		v, err := s.store.SignedIn(store.Changing(ctx), s.store.Read(), uniq(in.Body.DeviceIDs))
 		return listOf(s, ctx, v, err)
 	})
 
@@ -129,7 +130,11 @@ func (s *Server) registerPower(api huma.API) {
 		ids := uniq(b.DeviceIDs)
 		// Written with the job, in one change: no order goes out that the audit log does not know of.
 		with := func(tx *sql.Tx, jobID int64) error {
-			names, err := s.store.DeviceNames(ctx, tx, ids)
+			// Again within the write: a device may have been moved since.
+			if err := s.store.MayChange(ctx, tx, "devices", ids...); err != nil {
+				return err
+			}
+			names, err := s.store.DeviceNames(ctx, store.Seen(tx), ids)
 			if err != nil {
 				return err
 			}
@@ -151,7 +156,10 @@ func (s *Server) registerPower(api huma.API) {
 			return s.audit(ctx, tx, e)
 		}
 		p := principal(ctx)
-		id, err := s.collect.Power(ctx, ids, collect.Order{Action: b.Action, Device: b.BootDevice, Always: b.BootAlways, Options: opts}, &p.UserID, p.Actor(), with)
+		if err := s.mayUse(ctx, ids...); err != nil {
+			return nil, err
+		}
+		id, err := s.collect.Power(store.Program(ctx), ids, collect.Order{Action: b.Action, Device: b.BootDevice, Always: b.BootAlways, Options: opts}, &p.UserID, p.Actor(), with)
 		var busy *store.PowerBusyError
 		if errors.As(err, &busy) {
 			return nil, problem(http.StatusConflict, "power_busy", "Nothing was sent: "+busy.Error()+".")

@@ -10,7 +10,6 @@ import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../components/Bits";
 import { useFieldText } from "../components/EditSheet";
 import { Field } from "../components/Fields";
-import { can } from "../components/Header";
 import { Confirm, Dialog, Sheet, useToast } from "../components/Layer";
 import { MoreMenu } from "../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../components/Skeleton";
@@ -19,6 +18,7 @@ import { ago, formatTime, useT } from "../i18n";
 import { base64 } from "../lib/file";
 import { shrink } from "../lib/shrink";
 import { ReadSerial, units, VerdictWord, Where } from "./rack/Checked";
+import { mayAt } from "../lib/where";
 
 type Check = S["RackCheck"];
 type Item = S["RackCheckItem"];
@@ -80,6 +80,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
   const [unmarking, setUnmarking] = useState<Item | null>(null);
 
   const c = q.data;
+  const rack = useQuery({ queryKey: ["rack", c?.rack_id], queryFn: () => call(api.GET("/racks/{id}", { params: { path: { id: c!.rack_id } } })), enabled: !!c }).data;
   const rows = c ? rowsOf(c) : [];
   // The device in view is in the address, so that a reload stays on it; at first it is the top
   // one not marked yet.
@@ -116,7 +117,7 @@ function Check({ id, me }: { id: number; me: S["Me"] }) {
     );
 
   const open = !c.ended_at;
-  const operator = can(me, "operator") && open;
+  const operator = mayAt(me, "operator", rack) && open;
   const marked = (c.items ?? []).filter((i) => i.device_id != null || i.verdict !== "added").length;
   // An ended check left the devices nobody marked as they were: they count, though not listed.
   const total = marked + (open ? (c.to_check ?? []).length : c.unmarked);

@@ -243,6 +243,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerAuth(api)
 	s.registerSetup(api)
 	s.registerPlaces(api)
+	s.registerTeams(api)
 	s.registerDevices(api)
 	s.registerLife(api)
 	s.registerModels(api)
@@ -542,6 +543,11 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	// The store marks a device whose way of being reached someone who is not an admin chose,
 	// whichever operation writes it; it learns who writes from the context.
 	ctx = huma.WithContext(ctx, store.WithWriter(ctx.Context(), store.Writer{Name: p.Actor(), UserID: p.UserID, Admin: p.Can(admin)}))
+	ctx = huma.WithContext(ctx, store.WithAccess(ctx.Context(), p.Access))
+	if refused := s.atPlaces(ctx.Context(), p, op, need, ctx.Param); refused != nil {
+		writeProblem(s.api, ctx, refused)
+		return
+	}
 	next(huma.WithValue(ctx, principalKey, p))
 }
 

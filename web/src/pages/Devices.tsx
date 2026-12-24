@@ -3,7 +3,7 @@
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, TextCursorInput, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, collectsNothing, type S } from "../api/client";
 import { useManyRooms } from "../api/queries";
@@ -14,7 +14,7 @@ import { DevicesFile } from "../components/DevicesFile";
 import { CompareButton } from "../components/CompareButton";
 import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
 import { CustomMany } from "../components/CustomMany";
-import { Combo, Field, useDebounced, withGone } from "../components/Fields";
+import { Combo, Field, useDebounced } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
 import { can } from "../components/Header";
@@ -24,6 +24,7 @@ import { Sheet, useToast } from "../components/Layer";
 import { DeviceNodes, NodeWord } from "../components/NodeState";
 import { PowerMenu } from "../components/Power";
 import { ConfirmReach, ReachMark } from "../components/Reach";
+import { TeamMark, teamQuery, usePlaceFilter, useTeams } from "../components/Teams";
 import { pressed, ViewActions, ViewRow } from "../components/Views";
 import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
@@ -42,6 +43,7 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 import { TicketMark } from "../components/Tickets";
+import { everywhere, noneFor } from "../lib/where";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
@@ -78,6 +80,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   const status = one("status", statuses);
   const kind = one("kind", kinds);
   const room = Number(get("room")) || 0;
+  const team = Number(get("team")) || 0;
   const power = one("power", ["on", "off", "unknown"]);
   const health = one("health", healths);
   const issue = one("issue", codes);
@@ -134,6 +137,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     status: status ? [status] : undefined,
     kind: kind ? [kind] : undefined,
     room: room || undefined,
+    ...teamQuery(team),
     power: power || undefined,
     health: health || undefined,
     issue: issue || undefined,
@@ -160,7 +164,6 @@ export function Devices({ me }: { me: S["Me"] }) {
     placeholderData: keepPreviousData,
     enabled: custom.known,
   });
-  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   // The column and the filter for what clusters say are there once there is a cluster to say it.
   const clusters = useQuery({ queryKey: ["clusters"], queryFn: () => call(api.GET("/clusters")) }).data?.items ?? [];
   const clustered = clusters.length > 0;
@@ -174,9 +177,14 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The page is no wider in a window wider than 1920 px, and with a cluster there is no room for the kind,
   // which the filter over the list says too.
   const kindAt = clustered ? "hidden" : "hidden min-[1640px]:table-cell";
+  // The team is a column while the list is about teams, and else where there is room for it.
+  const teams = useTeams().data?.items;
+  const teamed = !!teams?.length;
+  const byTeam = team !== 0 || /^-?team$/.test(sort);
+  const teamAt = byTeam ? "hidden md:table-cell" : "hidden min-[1640px]:table-cell";
   // Fields that somebody picked as columns are what they came for: the readings make room for them, each group from the
   // width on that has room for both. What the list is sorted by stays, or nothing would say so.
-  const taken = custom.columns.length * 150;
+  const taken = custom.columns.length * 150 + (teamed && byTeam ? 60 : 0);
   const room3 = useMatch(`(min-width: ${Math.min(1280 + taken, 1800)}px)`);
   const roomWatts = useMatch(`(min-width: ${Math.min((clustered ? 1400 : 1360) + taken + (taken ? 60 : 0), 2000)}px)`);
   const roomHot = useMatch(`(min-width: ${Math.min(1536 + taken, 2000)}px)`);
@@ -195,7 +203,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     const shown = new Set(list.data.items.map((d) => d.id));
     setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
   }, [list.data, list.isPlaceholderData]);
-  const filtered = !!(q || status || kind || room || power || health || issue || show || cluster || custom.filters.length);
+  const filtered = !!(q || status || kind || room || team || power || health || issue || show || cluster || custom.filters.length);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -263,10 +271,8 @@ export function Devices({ me }: { me: S["Me"] }) {
     );
   };
 
-  const roomOptions = useMemo(
-    () => withGone([{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))], room, !!rooms.data, t("views.gone")),
-    [rooms.data, room, t],
-  );
+  // A room, or a team: one choice of both, as the row has no room for a filter more.
+  const place = usePlaceFilter(room, team, update);
   // The filters of one choice share one width; what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
   // phone. The room's only when there is more than one room to choose. A combo is made for the
@@ -309,9 +315,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       width: "xl:flex-[1_1_114px]",
       combo: (id) => <Combo id={id} value={kind} onChange={(v) => update({ kind: v })} options={[{ value: "" as Kind | "", label: t("devices.any_kind") }, ...kinds.map((k) => ({ value: k as Kind | "", label: t(`kind.${k}`), icon: <KindIcon kind={k} plain className="text-ink-3" /> }))]} />,
     },
-    ...(roomOptions.length > 2
-      ? [{ key: "room", label: t("devices.filter.room"), width: "xl:flex-[1_1_114px]", combo: (id?: string) => <Combo id={id} value={room} onChange={(v) => update({ room: v })} options={roomOptions} /> }]
-      : []),
+    ...(place.has ? [{ key: "room", label: place.label, width: "xl:flex-[1_1_114px]", combo: place.combo }] : []),
     {
       key: "power",
       label: t("devices.col.power"),
@@ -390,7 +394,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     },
   ];
   // How many of them are set, on the phone's button.
-  const chosen = [status, kind, room, power, health || issue, cluster, show].filter(Boolean).length;
+  const chosen = [status, kind, room || team, power, health || issue, cluster, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
     // The order and the columns are no filters.
@@ -429,7 +433,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 <Download size={14} /> {t("devices.file.open")}
               </button>
             )}
-            {operator && !(list.data && total === 0 && !filtered) && (
+            {everywhere(me, "operator") && !(list.data && total === 0 && !filtered) && (
               // On a phone it keeps only its icon, so that the three stand in one line.
               <Link to="/devices/find" className="btn btn-icon-phone" aria-label={t("find.title")} title={t("find.title")}>
                 <Radar size={14} /> <span className="max-sm:hidden">{t("find.title")}</span>
@@ -550,6 +554,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("devices.col.kind")}
                   </Th>
                   <Th col="rack">{t("devices.col.place")}</Th>
+                  {teamed && (
+                    <Th col="team" className={teamAt}>
+                      {t("teams.one")}
+                    </Th>
+                  )}
                   <Th col="host_ip" className="hidden lg:table-cell">
                     {t("devices.col.ip")}
                   </Th>
@@ -601,7 +610,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", "hidden lg:table-cell", modelAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", modelAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -671,6 +680,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">{t("device.no_rack")}</span>
                         )}
                       </td>
+                      {teamed && (
+                        <td className={teamAt}>
+                          <TeamMark team={d.team} />
+                        </td>
+                      )}
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[180px]`}>{d.observed.model || d.recorded_model}</td>
                       {custom.columns.map((f) => (
@@ -734,7 +748,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             </table>
             {list.data && items.length === 0 && past === null && (
               <Empty
-                title={filtered ? t("devices.none_match") : t("devices.none")}
+                title={filtered ? t("devices.none_match") : t(noneFor(me, "devices.none"))}
                 action={
                   filtered ? undefined : operator ? (
                     <span className="flex flex-wrap justify-center gap-2">
@@ -748,9 +762,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Plus size={14} /> {t("devices.add")}
                       </button>
                       {/* A list kept in a spreadsheet so far is the usual way in. */}
-                      <Link to="/import" className="btn">
-                        {t("overview.empty.import")}
-                      </Link>
+                      {everywhere(me, "operator") && (
+                        <Link to="/import" className="btn">
+                          {t("overview.empty.import")}
+                        </Link>
+                      )}
                     </span>
                   ) : undefined
                 }
@@ -789,6 +805,17 @@ export function Devices({ me }: { me: S["Me"] }) {
                       options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                     />
                   </div>
+                  {teamed && (
+                    <div className="sm:w-[130px]">
+                      <Combo<number>
+                        value={-1}
+                        placeholder={t("teams.assign")}
+                        label={t("teams.assign")}
+                        onChange={(v) => bulk.mutate({ team_id: v })}
+                        options={[{ value: 0, label: t("teams.by_rack") }, ...(teams ?? []).map((x) => ({ value: x.id, label: x.name, text: x.name }))]}
+                      />
+                    </div>
+                  )}
                 </>
               )}
               {operator && custom.fields.length > 0 && (
@@ -831,7 +858,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}
-      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={operator} onClose={() => setTaking(false)} />}
+      {taking && <DevicesFile query={{ ...query, limit: undefined, offset: undefined }} n={total} operator={everywhere(me, "operator")} onClose={() => setTaking(false)} />}
       {adding && <DeviceForm onClose={() => setAdding(false)} onSaved={(id) => nav(`/devices/${id}`)} />}
     </>
   );

@@ -135,7 +135,7 @@ func (s *Server) registerMove(api huma.API) {
 				var before []*model.Device
 				moves := make([]store.Move, len(items))
 				for i, it := range items {
-					d, err := s.store.GetDevice(ctx, tx, it.ID)
+					d, err := s.store.GetDevice(ctx, store.Seen(tx), it.ID)
 					if err != nil {
 						return err
 					}
@@ -170,7 +170,7 @@ func (s *Server) registerMove(api huma.API) {
 				}
 				var was, is []any
 				for _, b := range before {
-					a, err := s.store.GetDevice(ctx, tx, b.ID)
+					a, err := s.store.GetDevice(ctx, store.Seen(tx), b.ID)
 					if err != nil {
 						return err
 					}
@@ -229,7 +229,7 @@ func (s *Server) registerBatch(api huma.API) {
 				return err
 			}
 			for _, id := range ids {
-				d, err := s.store.GetDevice(ctx, tx, id)
+				d, err := s.store.GetDevice(ctx, store.Seen(tx), id)
 				if err != nil {
 					return err
 				}
@@ -279,7 +279,7 @@ func (s *Server) registerAddRacks(api huma.API) {
 				return err
 			}
 			for _, id := range ids {
-				r, err := s.store.GetRack(ctx, tx, id)
+				r, err := s.store.GetRack(ctx, store.Seen(tx), id)
 				if err != nil {
 					return err
 				}
@@ -333,7 +333,7 @@ func (s *Server) registerCopyRack(api huma.API) {
 			if err != nil {
 				return err
 			}
-			r, err := s.store.GetRack(ctx, tx, id)
+			r, err := s.store.GetRack(ctx, store.Seen(tx), id)
 			if err != nil {
 				return err
 			}
@@ -341,7 +341,7 @@ func (s *Server) registerCopyRack(api huma.API) {
 				return err
 			}
 			for _, did := range made {
-				d, err := s.store.GetDevice(ctx, tx, did)
+				d, err := s.store.GetDevice(ctx, store.Seen(tx), did)
 				if err != nil {
 					return err
 				}

@@ -190,6 +190,8 @@ type Ref struct {
 	Name   string `json:"name"`
 	// By is whose it is, for units somebody reserved.
 	By string `json:"by,omitempty" doc:"Of a reservation: whom it is for."`
+	// Unseen is one that is not there for the person who is told of it.
+	Unseen bool `json:"unseen,omitempty" doc:"It is in a place that you do not see: that it is in the way is all that is said of it."`
 }
 
 // uniqueColumns reads the table and columns from SQLite's message for a broken UNIQUE

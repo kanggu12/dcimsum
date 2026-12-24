@@ -45,7 +45,8 @@ type Follow struct {
 	Moved bool
 	// Items are the things the source had, by ref. Apply changes them; Changed and Dropped say which.
 	Items map[string]*store.SourceItem
-	// Has are the refs of everything the source has now, with what cannot be taken in.
+	// Has are the refs of everything the source has now, with what cannot be taken in. A kind alone, "tenant/", is one
+	// whose list the source did not give: nothing is known to be gone of it.
 	Has map[string]bool
 	// Now is the time of the run.
 	Now model.Millis
@@ -74,7 +75,7 @@ type FollowReport struct {
 
 // NetBoxChange is one thing that a run created or changed.
 type NetBoxChange struct {
-	Entity string              `json:"entity" doc:"The kind of thing: site, room, role, rack, device, cable, prefix, reservation or device_model."`
+	Entity string              `json:"entity" doc:"The kind of thing: site, room, role, team, rack, device, cable, prefix, reservation or device_model."`
 	Key    string              `json:"key"`
 	ID     int64               `json:"id" doc:"0 in a preview, for what would be created."`
 	Did    string              `json:"did" enum:"created,updated"`
@@ -124,9 +125,11 @@ var groups = map[string][]group{
 	"site": {single("name", "name"), single("description", "description", `""`)},
 	"room": {single("name", "name"), single("site", "site_id"), single("description", "description", `""`)},
 	"role": {single("name", "name"), single("color", "color", `""`), single("description", "description", `""`)},
+	"team": {single("name", "name"), single("description", "description", `""`)},
 	"rack": {single("name", "name"), single("room", "room_id"), single("height_u", "height_u"), single("status", "status"),
-		single("max_weight_kg", "max_weight_kg", "null"), single("description", "description", `""`), single("tags", "tags", `[]`)},
-	"device": {single("name", "name"), single("role", "role_id", "null"), single("status", "status"),
+		single("max_weight_kg", "max_weight_kg", "null"), single("description", "description", `""`), single("tags", "tags", `[]`),
+		single("team", "team_id", "null")},
+	"device": {single("name", "name"), single("role", "role_id", "null"), single("team", "team_id", "null"), single("status", "status"),
 		{"place", []string{"rack_id", "position_u", "face", "bays", "bay"}, []string{"null", "null", `"front"`, "1", "1"}},
 		single("height_u", "height_u"), single("full_depth", "full_depth"), single("weight_kg", "weight_kg", "null"),
 		single("host_ip", "host_ip", "null"), single("bmc_address", "bmc_address", "null"),
@@ -145,7 +148,7 @@ var groups = map[string][]group{
 }
 
 // tables are where the things of a source are, to see at once which of them are there and unchanged.
-var tables = map[string]string{"site": "sites", "room": "rooms", "role": "device_roles", "rack": "racks", "device": "devices",
+var tables = map[string]string{"site": "sites", "room": "rooms", "role": "device_roles", "team": "teams", "rack": "racks", "device": "devices",
 	"cable": "cables", "prefix": "prefixes", "reservation": "ip_reservations", "device_model": "device_models", "custom_field": "custom_fields"}
 
 // follower is the applier's side of following a source.
@@ -344,9 +347,11 @@ func (a *applier) sourceOf(doc any) string {
 		to("site", v.Site)
 	case Rack:
 		to("room", v.Site+"/"+v.Room)
+		to("team", deref(v.Team))
 	case Device:
 		to("rack", strings.Trim(v.Site+"/"+v.Room+"/"+v.Rack, "/"))
 		to("role", v.Role)
+		to("team", v.Team)
 	case Cable:
 		to("device", v.A.Device)
 		if v.B != nil {
@@ -624,6 +629,7 @@ var alone = map[string]map[string]string{
 	"site": {"name": "name"},
 	"room": {"name": "name", "site": "name"},
 	"role": {"name": "name"},
+	"team": {"name": "name"},
 	"rack": {"name": "name", "room": "name"},
 	"device": {"name": "name", "place": "rack_id", "height_u": "rack_id", "full_depth": "rack_id",
 		"host_ip": "host_ip", "bmc_address": "bmc_address"},
@@ -986,7 +992,7 @@ func (a *applier) delete(entity, key string) {
 func (a *applier) missing() error {
 	var gone []*store.SourceItem
 	for ref, it := range a.f.Items {
-		if a.f.Has[ref] {
+		if kind, _, _ := strings.Cut(ref, "/"); a.f.Has[ref] || a.f.Has[kind+"/"] {
 			// Also what is there and could not be taken in this time.
 			a.f.back(it)
 			continue
@@ -1051,6 +1057,8 @@ func (a *applier) text(g group, fields map[string]json.RawMessage) (string, erro
 		return name("SELECT name FROM rooms WHERE id = ?", v)
 	case "role":
 		return name("SELECT name FROM device_roles WHERE id = ?", v)
+	case "team":
+		return name("SELECT name FROM teams WHERE id = ?", v)
 	case "device":
 		return name("SELECT name FROM devices WHERE id = ?", v)
 	case "place":

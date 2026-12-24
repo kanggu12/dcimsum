@@ -53,6 +53,13 @@ var deviceColumns = []deviceColumn{
 	{"name", 22, func(d *model.Device, _ string) any { return d.Name }},
 	{"kind", 12, func(d *model.Device, _ string) any { return d.Kind }},
 	{"role", 14, func(d *model.Device, _ string) any { return d.RoleName }},
+	// Its own or its rack's: an import leaves the one of the rack where it is.
+	{"team", 14, func(d *model.Device, _ string) any {
+		if d.Team == nil {
+			return nil
+		}
+		return d.Team.Name
+	}},
 	{"status", 14, func(d *model.Device, _ string) any { return d.Status }},
 	{"site", 14, func(_ *model.Device, site string) any { return site }},
 	{"room", 14, func(d *model.Device, _ string) any { return d.RoomName }},

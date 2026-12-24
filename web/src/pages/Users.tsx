@@ -13,6 +13,7 @@ import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
+import { Places, Where, inOf, placeName, placesOf, type PlaceIn } from "../components/Where";
 import { ago, useT } from "../i18n";
 import { useProviders } from "./users/ProviderForm";
 import { Providers } from "./users/Providers";
@@ -43,12 +44,13 @@ export default function Users({ me }: { me: S["Me"] }) {
               <tr>
                 <th>{t("users.col.name")}</th>
                 <th>{t("users.col.role")}</th>
+                <th className="hidden lg:table-cell">{t("where.col")}</th>
                 <th className="hidden sm:table-cell">{t("users.col.last_login")}</th>
                 <th className="hidden md:table-cell">{t("users.col.language")}</th>
               </tr>
             </thead>
             <tbody className={arrive}>
-              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden sm:table-cell", "hidden md:table-cell"]} />}
+              {!list.data && <SkeletonRows rows={4} cols={["", "", "hidden lg:table-cell", "hidden sm:table-cell", "hidden md:table-cell"]} />}
               {items.map((u) => (
                 <tr key={u.id} className="cursor-default" onClick={() => setEditing(u)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && setEditing(u)}>
                   <td>
@@ -61,6 +63,9 @@ export default function Users({ me }: { me: S["Me"] }) {
                     </span>
                   </td>
                   <td className={u.disabled ? "text-ink-3" : "text-ink-2"}>{t(`role.${u.role}`)}</td>
+                  <td className="hidden lg:table-cell">
+                    <Seen user={u} />
+                  </td>
                   <td className="hidden text-ink-2 sm:table-cell" title={u.last_login_at ?? undefined}>
                     {u.last_login_at ? ago(ctx, u.last_login_at) : <span className="text-ink-3">{t("users.never")}</span>}
                   </td>
@@ -126,6 +131,19 @@ export default function Users({ me }: { me: S["Me"] }) {
   );
 }
 
+// Seen is what somebody sees: everything, or the places and the teams that they are given.
+function Seen({ user: u }: { user: S["User"] }) {
+  const { t } = useT();
+  const names = [...u.places.map((p) => `${placeName(p)}${u.everywhere ? ` (${t(`role.${p.role}`)})` : ""}`), ...(u.everywhere ? [] : u.teams.map((x) => t("where.team", { name: x.name })))];
+  const all = u.everywhere ? [t("where.all"), ...names] : names;
+  if (!all.length) return <span className="text-ink-3">{t("where.nothing")}</span>;
+  return (
+    <span className="block max-w-[320px] truncate text-ink-2" title={all.join("\n")}>
+      {all.join(", ")}
+    </span>
+  );
+}
+
 const userWords = (t: (k: string) => string) => (field: string, code: string) => {
   if (field === "username") return code === "taken" ? t("users.error.username_taken") : t("users.error.username");
   if (field === "password" && code === "weak") return t("error.weak");
@@ -136,12 +154,12 @@ function NewUser({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => ({ username: "", display_name: "", password: "", password2: "", role: "operator" as S["NewUserBody"]["role"], locale: "" as "" | "en" | "ko" }), []);
+  const start = useMemo(() => ({ username: "", display_name: "", password: "", password2: "", role: "operator" as S["NewUserBody"]["role"], everywhere: true, places: [] as PlaceIn[], locale: "" as "" | "en" | "ko" }), []);
   const [f, setF] = useState(start);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const mismatch = f.password2 !== "" && f.password !== f.password2;
   const state = useSave({
-    run: () => call(api.POST("/users", { body: { username: f.username.trim(), display_name: f.display_name.trim(), password: f.password, role: f.role, locale: f.locale } })),
+    run: () => call(api.POST("/users", { body: { username: f.username.trim(), display_name: f.display_name.trim(), password: f.password, role: f.role, everywhere: f.role === "admin" || f.everywhere, places: placesOf(f.role, f.everywhere, f.places), locale: f.locale } })),
     done: (u) => {
       toast(t("users.created", { name: u.username }));
       qc.invalidateQueries({ queryKey: ["users"] });
@@ -182,9 +200,10 @@ function NewUser({ onClose }: { onClose: () => void }) {
         <Field label={t("users.password2")} error={mismatch ? t("setup.password.mismatch") : undefined}>
           {(id) => <PasswordField id={id} autoComplete="new-password" value={f.password2} onChange={(e) => set("password2", e.target.value)} aria-invalid={mismatch} />}
         </Field>
-        <Field label={t("users.col.role")} hint={t(`users.role.${f.role}.hint`)} className="col-span-2">
+        <Field label={t("users.col.role")} hint={roleHint(t, f.role, f.everywhere)} className="col-span-2">
           {() => <Segmented value={f.role} onChange={(v) => set("role", v)} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
         </Field>
+        <Where role={f.role} everywhere={f.everywhere} places={f.places} onChange={(v) => setF((x) => ({ ...x, ...v }))} error={state.fe("places")} />
         <Field label={t("users.col.language")} className="col-span-2">
           {(id) => (
             <Combo
@@ -205,7 +224,10 @@ function NewUser({ onClose }: { onClose: () => void }) {
 }
 
 // userShape is what the edit sheet holds of a user.
-const userShape = (u: S["User"]) => ({ display_name: u.display_name, role: u.role, disabled: u.disabled });
+const userShape = (u: S["User"]) => ({ display_name: u.display_name, role: u.role, disabled: u.disabled, everywhere: u.everywhere, places: u.places.map(inOf) });
+
+// roleHint is what a role may do, where it holds: a viewer of some places does not see everything.
+const roleHint = (t: (k: string) => string, role: S["User"]["role"], everywhere: boolean) => t(role === "admin" || everywhere ? `users.role.${role}.hint` : `where.role.${role}.hint`);
 
 // With a provider (its name), the name and the role are what it says, and only whether the account
 // works is changed here.
@@ -220,7 +242,7 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
   const self = user.id === me.user.id;
   const state = useSave({
     version: user.version,
-    run: (version, f) => call(api.PUT("/users/{id}", { params: { path: { id: user.id } }, body: { ...f, display_name: f.display_name.trim() }, headers: ifMatch(version) })),
+    run: (version, f) => call(api.PUT("/users/{id}", { params: { path: { id: user.id } }, body: { ...f, display_name: f.display_name.trim(), everywhere: f.role === "admin" || f.everywhere, places: placesOf(f.role, f.everywhere, f.places) }, headers: ifMatch(version) })),
     done: () => {
       toast(t("users.saved", { name: user.username }));
       qc.invalidateQueries({ queryKey: ["users"] });
@@ -262,11 +284,34 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
             provider ? <span>{f.display_name || user.username}</span> : <input id={id} className="field" value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />
           }
         </Field>
-        <Field label={t("users.col.role")} hint={provider ? t("idp.user.hint", { name: provider }) : t(`users.role.${f.role}.hint`)} className="col-span-2">
+        <Field label={t("users.col.role")} hint={provider ? t("idp.user.hint", { name: provider }) : roleHint(t, f.role, f.everywhere)} className="col-span-2">
           {() =>
             provider ? <span>{t(`role.${f.role}`)}</span> : <Segmented value={f.role} onChange={(v) => setF({ ...f, role: v })} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />
           }
         </Field>
+        {provider ? (
+          // What the provider says of them stays; what is given to them here comes on top of it.
+          f.role !== "admin" && (
+            <Field label={t("where.title")} hint={f.everywhere ? undefined : t("where.provider.hint")} className="col-span-2">
+              {() => (f.everywhere ? <span>{t("where.all")}</span> : <Places label={t("where.places")} value={f.places} onChange={(places) => setF({ ...f, places })} error={state.fe("places")} />)}
+            </Field>
+          )
+        ) : (
+          <Where role={f.role} everywhere={f.everywhere} places={f.places} onChange={(v) => setF({ ...f, ...v })} error={state.fe("places")} />
+        )}
+        {user.teams.length > 0 && (
+          <Field label={t("teams.title")} className="col-span-2">
+            {() => (
+              <span className="flex flex-wrap gap-x-4 gap-y-1">
+                {user.teams.map((x) => (
+                  <Link key={x.id} to={`/teams/${x.id}`} className="link">
+                    {x.name}
+                  </Link>
+                ))}
+              </span>
+            )}
+          </Field>
+        )}
         <Field label={t("users.turn_off")} hint={t("users.turn_off.hint")} className="col-span-2">
           {(id) => <Toggle id={id} checked={f.disabled} onChange={(v) => setF({ ...f, disabled: v })} />}
         </Field>

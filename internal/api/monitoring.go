@@ -57,7 +57,11 @@ func (s *Server) registerMonitoring(api huma.API) {
 		Rack   int64  `query:"rack" minimum:"0"`
 	}
 	filter := func(ctx context.Context, in EventsQuery) store.EventFilter {
-		return store.EventFilter{Q: in.Q, Source: in.Source, Kind: in.Kind, Bad: in.Bad, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Private: seesPrivate(ctx)}
+		var only []int64
+		if in.Device != 0 {
+			only = []int64{in.Device}
+		}
+		return store.EventFilter{Q: in.Q, Source: in.Source, Kind: in.Kind, Bad: in.Bad, DeviceID: in.Device, RoomID: in.Room, RackID: in.Rack, Private: s.seesPrivate(ctx, only...)}
 	}
 	type EventsInput struct {
 		EventsQuery

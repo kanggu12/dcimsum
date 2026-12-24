@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowLeftRight, Bell, Bookmark, Boxes, Cable, CalendarClock, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, type LucideIcon, Map as MapIcon, MapPinned, Network, Package, Plus, Ruler, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TextCursorInput, TriangleAlert, Users, X, Zap } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, Bookmark, Boxes, Cable, CalendarClock, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, type LucideIcon, Map as MapIcon, MapPinned, Network, Package, Plus, Ruler, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TextCursorInput, TriangleAlert, Users, UsersRound, X, Zap } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -56,6 +56,7 @@ export const icons: Record<string, LucideIcon> = {
   "/consoles": SquareTerminal,
   "/work": ClipboardList,
   "/clusters": Boxes,
+  "/teams": UsersRound,
   "/models": Ruler,
   "/spares": Package,
   "/labels": Tag,
@@ -81,12 +82,14 @@ const adds = [
 // What the search finds besides devices and racks, which have searches of their own over all their
 // fields: how many of each, and the sign and the address of one. A part of the power chain is pointed
 // at on the page of it, a cable is alone in its list.
-const others: Hit["entity"][] = ["room", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rack_reservation"];
+const others: Hit["entity"][] = ["room", "team", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rack_reservation"];
 const OF_EACH = 4;
 export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
   switch (h.entity) {
     case "room":
       return `/plan/${h.id}`;
+    case "team":
+      return `/teams/${h.id}`;
     case "rack":
       return `/racks/${h.id}`;
     case "device":
@@ -104,7 +107,7 @@ export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
       return `/power?at=${h.entity.replace("power_", "")}:${h.id}`;
   }
 };
-const hitIcon: Record<string, LucideIcon> = { room: MapIcon, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rack_reservation: CalendarClock };
+const hitIcon: Record<string, LucideIcon> = { room: MapIcon, team: UsersRound, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rack_reservation: CalendarClock };
 // The lists that take the same words, for the kinds of which there are more than are shown.
 const listOf: Partial<Record<string, (q: string) => string>> = {
   cable: (q) => `/cables?q=${encodeURIComponent(q)}`,

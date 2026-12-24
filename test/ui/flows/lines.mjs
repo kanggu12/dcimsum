@@ -88,7 +88,7 @@ export default async function (t) {
       const panes = [...m.querySelectorAll("section.panel")].map((e) => e.getBoundingClientRect()).sort((a, b) => a.top - b.top);
       return { gaps: panes.slice(1).map((p, i) => Math.round(p.top - panes[i].bottom)), heads: [...m.querySelectorAll("section.panel h2")].map((h) => Math.round(h.getBoundingClientRect().top - h.closest("section").getBoundingClientRect().top)) };
     });
-    await t.check("rack: its panes are 16 px apart, and their names as far from their tops", gaps.gaps.length === 2 && gaps.gaps.every((g) => g === 16) && Math.max(...gaps.heads) - Math.min(...gaps.heads) <= 1, JSON.stringify(gaps));
+    await t.check("rack: its panes are 16 px apart, and their names as far from their tops", gaps.gaps.length >= 2 && gaps.gaps.every((g) => g === 16) && Math.max(...gaps.heads) - Math.min(...gaps.heads) <= 1, JSON.stringify(gaps));
   });
 
   await t.step("the plates of a rack", async () => {

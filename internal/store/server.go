@@ -74,7 +74,7 @@ var lockWait = 30 * time.Second
 
 // openServer opens a database on a server of its own.
 func openServer(ctx context.Context, where string, migrate bool) (*Store, error) {
-	s := &Store{kind: KindOf(where), shown: Shown(where), id: rand.Text()}
+	s := &Store{kind: KindOf(where), shown: Shown(where), id: rand.Text(), scoping: &scoping{}}
 	if err := s.newest(); err != nil {
 		return nil, err
 	}
@@ -111,6 +111,8 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 			// A server of dcimsum that is gone without a word, as with its machine, holds the writer
 			// (see Write) until the database notices or another server of dcimsum ends its connections.
 			"SET idle_in_transaction_session_timeout = 60000",
+			// Until 19 it compiles the long questions for people of some places, which takes longer than answering them.
+			"SET jit = off",
 			"SET tcp_keepalives_idle = 5", "SET tcp_keepalives_interval = 3", "SET tcp_keepalives_count = 3"}
 	}
 	if err := s.meet(ctx, raw); err != nil {
@@ -143,8 +145,11 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 		// there when it asks another.
 		start = append(start, "SET SESSION wsrep_sync_wait = 1")
 	}
-	open := func(conns int, met func(context.Context, driver.Conn) error) *sql.DB {
-		db := sql.OpenDB(&connector{Connector: raw, d: s.d, start: start, met: met, age: &s.age})
+	if err := s.nameHere(ctx, raw); err != nil {
+		return nil, err
+	}
+	open := func(conns int, writes bool, met func(context.Context, driver.Conn) error) *sql.DB {
+		db := sql.OpenDB(&connector{Connector: raw, d: s.d, start: start, met: met, age: &s.age, scoping: s.scoping, writes: writes})
 		db.SetMaxOpenConns(conns)
 		db.SetMaxIdleConns(conns)
 		// Sooner than the server gives up on one.
@@ -154,7 +159,7 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 	}
 	// One writer, as with SQLite. What says that this server is there goes beside it and beside the
 	// reads: a large write must not make it look gone.
-	s.w, s.r, s.side = open(1, s.noteSession), open(min(16, max(4, runtime.NumCPU())), nil), open(2, nil)
+	s.w, s.r, s.side = open(1, true, s.noteSession), open(min(16, max(4, runtime.NumCPU())), false, nil), open(2, true, nil)
 	if migrate {
 		if err := s.Migrate(ctx); err != nil {
 			s.Close()
@@ -382,6 +387,9 @@ type connector struct {
 	// age goes up when the server that takes writes is another one: older connections are to the
 	// one before, which may go on answering as a copy that falls behind.
 	age *atomic.Int64
+	// scoping holds what is read to what a person sees; writes is of the connection that writes.
+	scoping *scoping
+	writes  bool
 }
 
 func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
@@ -403,7 +411,7 @@ func (c *connector) Connect(ctx context.Context) (driver.Conn, error) {
 			return nil, err
 		}
 	}
-	return &conn{Conn: raw, d: c.d, age: age, now: c.age}, nil
+	return &conn{Conn: raw, d: c.d, age: age, now: c.age, scoping: c.scoping, writes: c.writes}, nil
 }
 
 // conn is a connection of a driver, with each statement put into the database's SQL on its way.
@@ -416,6 +424,9 @@ type conn struct {
 	// age is the connector's when this was made, and now what that is now.
 	age int64
 	now *atomic.Int64
+	// scoping holds what is read to what a person sees; writes is of the connection that writes.
+	scoping *scoping
+	writes  bool
 }
 
 // old is whether the servers have changed since the connection was made.
@@ -426,6 +437,10 @@ func (c *conn) Prepare(query string) (driver.Stmt, error) {
 }
 
 func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	query, err := c.scoping.sql(ctx, query, c.writes)
+	if err != nil {
+		return nil, err
+	}
 	return c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, c.d.SQL(query))
 }
 
@@ -439,6 +454,10 @@ func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 }
 
 func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	query, err := c.scoping.sql(ctx, query, c.writes)
+	if err != nil {
+		return nil, err
+	}
 	query = c.d.SQL(query)
 	res, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, query, args)
 	return res, c.explain(err, query)
@@ -489,6 +508,10 @@ func demoted(err error) bool {
 const returning = " RETURNING id"
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	query, err := c.scoping.sql(ctx, query, c.writes)
+	if err != nil {
+		return nil, err
+	}
 	insert, ok := strings.CutSuffix(query, returning)
 	if !ok || c.d == dialect.Postgres {
 		query = c.d.SQL(query)

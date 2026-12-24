@@ -26,7 +26,7 @@ type Item struct {
 // others goes first. The example's checks of racks are not in it: an ended check is the record of
 // what was found and is never deleted by itself, so those go with their racks.
 var removeOrder = []string{"work_order", "alert_channel", "cluster", "power_circuit", "power_panel", "power_source", "reservation", "prefix", "cable", "rack_reservation", "device", "device_model", "credential_rule", "access_path",
-	"credential", "room_object", "spare", "rack", "custom_field", "role", "room", "site"}
+	"credential", "room_object", "spare", "rack", "team", "custom_field", "role", "room", "site"}
 
 // Remove deletes the things items name. A thing that is gone already is passed over. Someone's
 // own things are a problem each, and the caller rolls the whole write back, as half an example
@@ -97,6 +97,34 @@ func (r *remover) carriedAlong() error {
 			if !ours("room_object", o.ID) {
 				r.problem("room_object", strings.TrimSpace(o.Kind+" "+o.Label), "in_use",
 					fmt.Sprintf("it is drawn in the example's room %s and is not part of the example", room.Name))
+			}
+		}
+	}
+	// Someone's own racks and devices would be of no team without it.
+	for id := range r.ours["team"] {
+		team, err := st.GetTeamFields(ctx, tx, id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		racks, err := st.ListRacks(ctx, tx, store.RackFilter{TeamID: id})
+		if err != nil {
+			return err
+		}
+		for _, k := range racks {
+			if !ours("rack", k.ID) {
+				r.problem("rack", k.Name, "in_use", "it is of the example's team "+team.Name)
+			}
+		}
+		devices, _, err := st.ListDevices(ctx, tx, store.DeviceFilter{TeamID: id})
+		if err != nil {
+			return err
+		}
+		for _, d := range devices {
+			if d.TeamID != nil && !ours("device", d.ID) {
+				r.problem("device", d.Name, "in_use", "it is of the example's team "+team.Name)
 			}
 		}
 	}
@@ -334,6 +362,12 @@ func (r *remover) find(entity string, id int64) (thing, func(version int64) erro
 			return thing{}, nil, err
 		}
 		return thing{x.Version, strings.Trim(x.RoomName+"/"+x.Name, "/"), x}, func(v int64) error { return st.DeleteRack(ctx, tx, id, v) }, nil
+	case "team":
+		x, err := st.GetTeamFields(ctx, tx, id)
+		if err != nil {
+			return thing{}, nil, err
+		}
+		return thing{x.Version, x.Name, x}, func(v int64) error { return st.DeleteTeam(ctx, tx, id, v) }, nil
 	case "custom_field":
 		x, err := st.GetCustomField(ctx, tx, id)
 		if err != nil {

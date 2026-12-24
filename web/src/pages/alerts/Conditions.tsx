@@ -130,7 +130,7 @@ export function What({ f, set, start }: { f: Form; set: (v: Partial<Form>) => vo
 
 
 // Where is by what an issue is of: a line for each condition, all of which have to hold.
-export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "racks" | "roles", Option<number>[]> }) {
+export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "teams" | "racks" | "roles", Option<number>[]> }) {
   const { t } = useT();
   // What there is to pick by: the fields of its own that an installation has come after those that all have. One is told
   // from another by its name, a custom one by its key.

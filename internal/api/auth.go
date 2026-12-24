@@ -18,6 +18,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/sso"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -102,31 +103,53 @@ func (s *Server) tokenPrincipal(ctx context.Context, text string) (*auth.Princip
 	}
 	// The token's rights are capped by its owner's role as it is now: a token made by an admin
 	// who is later made a viewer is a viewer's token from then on.
-	role := auth.Lower(t.Scope, u.Role)
-	if role == "" {
-		return nil, unknown
+	access, role, err := s.accessOf(ctx, s.store.Read(), u, t.Scope)
+	if err != nil {
+		return nil, s.unread(err)
 	}
 	s.touchToken(ctx, t.ID)
-	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Via: "token", TokenID: t.ID, TokenName: t.Name}, nil
+	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Access: access, Via: "token", TokenID: t.ID, TokenName: t.Name}, nil
+}
+
+// accessOf is what a user may see and change, with a scope at most, and the highest role in it.
+func (s *Server) accessOf(ctx context.Context, q store.Querier, u *model.User, scope string) (*store.Access, string, error) {
+	// By what there is and not by what they see of it: the groups of a provider are for admins alone.
+	a, err := s.store.AccessFor(store.Everything(ctx), q, u, sso.SameGroup)
+	if err != nil {
+		return nil, "", err
+	}
+	a = a.At(scope)
+	role := a.Role()
+	if role == "" {
+		// Somebody who is given nothing yet signs in and sees nothing.
+		role = viewer
+	}
+	return a, role, nil
 }
 
 // stillSignedIn is whether what let a request in still would: the session not ended, the token
 // not revoked or expired, the user not disabled. For requests that last, the event stream.
+// One who sees other places by now is to ask anew: what the request goes by is what it began with.
 func (s *Server) stillSignedIn(ctx context.Context, p *auth.Principal) bool {
-	role, err := s.roleNow(ctx, p)
-	return err == nil && role != ""
+	role, access, err := s.roleNow(ctx, p)
+	return err == nil && role != "" && access.Same(p.Access)
 }
 
-// roleNow is the role that a request which lasts would be let in with now, empty when it would not
+// roleNow is the role that a request which lasts would be let in with now and where it holds, empty when it would not
 // be. An error is a database that did not say.
-func (s *Server) roleNow(ctx context.Context, p *auth.Principal) (string, error) {
+func (s *Server) roleNow(ctx context.Context, p *auth.Principal) (string, *store.Access, error) {
 	q := s.store.Read()
+	ctx = store.Everything(ctx)
 	// What is not there any more is an answer: it was ended.
-	gone := func(err error) (string, error) {
+	gone := func(err error) (string, *store.Access, error) {
 		if errors.Is(err, store.ErrNotFound) {
 			err = nil
 		}
-		return "", err
+		return "", nil, err
+	}
+	is := func(u *model.User, scope string) (string, *store.Access, error) {
+		a, role, err := s.accessOf(ctx, q, u, scope)
+		return role, a, err
 	}
 	u, err := s.store.GetUser(ctx, q, p.UserID)
 	if err != nil || u.Disabled {
@@ -138,15 +161,15 @@ func (s *Server) roleNow(ctx context.Context, p *auth.Principal) (string, error)
 		if err != nil || !time.Now().Before(sess.CreatedAt.Time().Add(s.maxSessionAge(u))) {
 			return gone(err)
 		}
-		return u.Role, nil
+		return is(u, admin)
 	case "token":
 		t, err := s.store.GetToken(ctx, q, p.TokenID)
 		if err != nil || t.RevokedAt != nil || (t.ExpiresAt != nil && *t.ExpiresAt <= model.Now()) {
 			return gone(err)
 		}
-		return auth.Lower(t.Scope, u.Role), nil
+		return is(u, t.Scope)
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 // touchToken notes that a token was used, at most once a minute per token.
@@ -195,7 +218,11 @@ func (s *Server) sessionPrincipal(ctx context.Context, cookie string) (p *auth.P
 			maxAge = int(expires.Sub(now).Seconds())
 		}
 	}
-	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: u.Role, Via: "session", SessionHash: hash, CSRF: sess.CSRF}, maxAge, nil
+	access, role, err := s.accessOf(ctx, s.store.Read(), u, admin)
+	if err != nil {
+		return nil, 0, s.unread(err)
+	}
+	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Access: access, Via: "session", SessionHash: hash, CSRF: sess.CSRF}, maxAge, nil
 }
 
 // sessionLife is how long a session lasts without use.
@@ -268,6 +295,79 @@ type Me struct {
 	CanPower bool `json:"can_power"`
 	// CanConsole says the same of consoles and the console.role setting.
 	CanConsole bool `json:"can_console"`
+	// Where is where the role holds. A page asks it whether to show a button on a thing.
+	Where Where `json:"where"`
+}
+
+// Where is where a person's roles hold.
+type Where struct {
+	Everywhere string    `json:"everywhere" enum:",viewer,operator,admin" doc:"The role in every place; empty for somebody who is given some places and sees nothing else."`
+	Sites      []HasRole `json:"sites" nullable:"false" doc:"The sites with all their rooms."`
+	Rooms      []HasRole `json:"rooms" nullable:"false" doc:"The rooms, those of the sites among them."`
+	Teams      []HasRole `json:"teams" nullable:"false" doc:"The teams whose racks and devices they see."`
+}
+
+// HasRole is a role for one place or team.
+type HasRole struct {
+	ID   int64  `json:"id"`
+	Role string `json:"role" enum:"viewer,operator"`
+}
+
+// hasRole adds a role for a place or a team to a list, in which each stands once with the highest.
+func hasRole(list []HasRole, id int64, role string) []HasRole {
+	for i := range list {
+		if list[i].ID == id {
+			if model.RoleRank(role) > model.RoleRank(list[i].Role) {
+				list[i].Role = role
+			}
+			return list
+		}
+	}
+	return append(list, HasRole{ID: id, Role: role})
+}
+
+// whereOf is where an access holds, each place once with the highest role in it.
+func whereOf(a *store.Access) Where {
+	w := Where{Everywhere: a.Everywhere, Sites: []HasRole{}, Rooms: []HasRole{}, Teams: []HasRole{}}
+	add := func(list *[]HasRole, id int64, role string) { *list = hasRole(*list, id, role) }
+	for _, g := range a.Grants {
+		switch {
+		case g.Site != 0:
+			add(&w.Sites, g.Site, g.Role)
+		case g.Room != 0:
+			add(&w.Rooms, g.Room, g.Role)
+		case g.Team != 0:
+			add(&w.Teams, g.Team, g.Role)
+		}
+	}
+	return w
+}
+
+// me is who signed in or asks, with what they may do.
+func (s *Server) me(ctx context.Context, q store.Querier, u *model.User, p *auth.Principal) (*Me, error) {
+	one := []model.User{*u}
+	if err := s.store.FillUsers(store.Everything(ctx), q, sso.SameGroup, one); err != nil {
+		return nil, err
+	}
+	where := whereOf(p.Access)
+	for _, site := range where.Sites {
+		// A page knows the room of a rack and of a device, and not the site.
+		rooms, err := s.store.RoomIDsOf(store.Everything(ctx), q, site.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range rooms {
+			where.Rooms = hasRole(where.Rooms, id, site.Role)
+		}
+	}
+	return &Me{User: one[0], Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName,
+		CanPower: s.roleCanPower(p.Role), CanConsole: s.roleCanConsole(p.Role), Where: where}, nil
+}
+
+// signedIn is the principal of somebody whose session begins.
+func (s *Server) signedIn(ctx context.Context, tx *sql.Tx, u *model.User, csrf string) (*auth.Principal, error) {
+	a, role, err := s.accessOf(ctx, tx, u, admin)
+	return &auth.Principal{UserID: u.ID, Username: u.Username, Role: role, Access: a, Via: "session", CSRF: csrf}, err
 }
 
 // LoginInput is a username and password.
@@ -363,11 +463,19 @@ func (s *Server) registerAuth(api huma.API) {
 				if err != nil {
 					return err
 				}
-				out.SetCookie, out.Body = c, Me{User: *u, Role: u.Role, Via: "session", CSRF: csrf, CanPower: s.roleCanPower(u.Role), CanConsole: s.roleCanConsole(u.Role)}
+				p, err := s.signedIn(ctx, tx, u, csrf)
+				if err != nil {
+					return err
+				}
+				me, err := s.me(ctx, tx, u, p)
+				if err != nil {
+					return err
+				}
+				out.SetCookie, out.Body = c, *me
 				// A sign-in is in the audit log, by whom and from where, in the same write as the
 				// session. Failed ones go to the server log only: anyone can send them, and the
 				// database is not where a flood of them should go.
-				who := context.WithValue(ctx, principalKey, &auth.Principal{UserID: u.ID, Username: u.Username, Role: u.Role, Via: "session"})
+				who := context.WithValue(ctx, principalKey, p)
 				return s.audit(who, tx, &edit{Action: "login", Entity: "user", ID: u.ID, Summary: u.Username})
 			})
 			if err != nil {
@@ -407,7 +515,11 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			return &One[Me]{ETag: etag(u.Version), Body: &Me{User: *u, Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName, CanPower: s.roleCanPower(p.Role), CanConsole: s.roleCanConsole(p.Role)}}, nil
+			me, err := s.me(ctx, s.store.Read(), u, p)
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
+			return &One[Me]{ETag: etag(u.Version), Body: me}, nil
 		})
 
 	type PasswordInput struct {
@@ -484,7 +596,7 @@ func (s *Server) registerAuth(api huma.API) {
 			p := principal(ctx)
 			var out *model.User
 			_, err = s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				before, err := s.store.GetUser(ctx, tx, p.UserID)
+				before, err := s.store.GetUser(ctx, store.Seen(tx), p.UserID)
 				if err != nil {
 					return nil, err
 				}
@@ -496,7 +608,8 @@ func (s *Server) registerAuth(api huma.API) {
 				if err := s.store.UpdatePrefs(ctx, tx, p.UserID, version, prefs); err != nil {
 					return nil, err
 				}
-				if out, err = s.store.GetUser(ctx, tx, p.UserID); err != nil {
+				// Their own places have their names, whatever else they see of them.
+				if out, err = s.user(store.Everything(ctx), tx, p.UserID); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "prefs", Entity: "user", ID: p.UserID, Summary: out.Username, Before: before, After: out}, nil
@@ -561,7 +674,7 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if out, err = s.store.GetToken(ctx, tx, id); err != nil {
+			if out, err = s.store.GetToken(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
 			return &edit{Action: "create", Entity: "token", ID: id, Summary: out.Name, After: out}, nil
@@ -577,7 +690,7 @@ func (s *Server) registerAuth(api huma.API) {
 	huma.Register(api, rt, func(ctx context.Context, in *IDInput) (*Empty, error) {
 		p := principal(ctx)
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			t, err := s.store.GetToken(ctx, tx, in.ID)
+			t, err := s.store.GetToken(ctx, store.Seen(tx), in.ID)
 			if err != nil {
 				return nil, err
 			}

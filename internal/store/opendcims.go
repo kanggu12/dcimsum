@@ -42,12 +42,12 @@ func (s *Store) CreateOpenDCIM(ctx context.Context, tx *sql.Tx, in *model.OpenDC
 // UpdateOpenDCIM replaces an openDCIM's settings, not its key or password, if it is still at version.
 func (s *Store) UpdateOpenDCIM(ctx context.Context, tx *sql.Tx, id, version int64, in *model.OpenDCIMFields) error {
 	tidyOpenDCIM(in)
-	return updateRow(ctx, tx, "opendcims", id, version, in, func() (any, error) { return s.GetOpenDCIM(ctx, tx, id) })
+	return updateRow(ctx, tx, "opendcims", id, version, in, func() (any, error) { return s.GetOpenDCIM(ctx, seen{tx}, id) })
 }
 
 // DeleteOpenDCIM forgets an openDCIM and its key or password. What came from it stays.
 func (s *Store) DeleteOpenDCIM(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "opendcims", id, version, func() (any, error) { return s.GetOpenDCIM(ctx, tx, id) })
+	return deleteRow(ctx, tx, "opendcims", id, version, func() (any, error) { return s.GetOpenDCIM(ctx, seen{tx}, id) })
 }
 
 // OpenDCIMSecret is an openDCIM's sealed key or password; empty when it has none.

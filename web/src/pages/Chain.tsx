@@ -21,6 +21,7 @@ import { Failure } from "./chain/Failure";
 import { CircuitForm, MoveDialog, PanelForm, PlugDialog, SourceForm } from "./chain/forms";
 import { LoadCells, LoadWords, Reach, reachOf, UPSWords, WorstWords, loadOf, useChain } from "./chain/parts";
 import { below, keyOf, treeRows, troubleOf, type Hidden, type Level, type Node, type Row } from "./chain/tree";
+import { everywhere, mayNear, narrow, noneFor } from "../lib/where";
 
 // What is open over the page: a sheet that records a part, or a dialog that plugs a PDU.
 type Open =
@@ -137,7 +138,7 @@ export default function Chain({ me }: { me: S["Me"] }) {
           ) : (
             !nothing && (
               <>
-                {add("source")}
+                {everywhere(me, "operator") && add("source")}
                 {add("panel")}
                 {lacking === "circuit" && add("circuit")}
               </>
@@ -152,11 +153,11 @@ export default function Chain({ me }: { me: S["Me"] }) {
           <Empty
             title={
               <span className="flex flex-col items-center gap-1.5">
-                <span className="text-ink">{t("chain.none")}</span>
-                <span className="max-w-[560px] text-balance">{t(operator ? "chain.none.body" : "chain.none.viewer")}</span>
+                <span className="text-ink">{t(noneFor(me, "chain.none"))}</span>
+                <span className="max-w-[560px] text-balance">{t(everywhere(me, "operator") ? "chain.none.body" : narrow(me) ? "where.none.rooms" : "chain.none.viewer")}</span>
               </span>
             }
-            action={operator ? add("source") : undefined}
+            action={everywhere(me, "operator") ? add("source") : undefined}
           />
         </div>
       ) : (
@@ -183,6 +184,7 @@ export default function Chain({ me }: { me: S["Me"] }) {
             data={data}
             arrive={arrive}
             operator={operator}
+            mayPart={(n) => (n.level === "source" ? everywhere(me, "operator") : mayNear(me, "operator", n.room_id))}
             failing={failing}
             at={at}
             only={only}
@@ -218,6 +220,7 @@ function Tree({
   data,
   arrive,
   operator,
+  mayPart,
   failing,
   at,
   only,
@@ -231,6 +234,8 @@ function Tree({
   data?: S["PowerChain"];
   arrive: string;
   operator: boolean;
+  // mayPart is whether a part may be changed by who is signed in: a source is no place's, and the rest are of a room.
+  mayPart: (n: Node) => boolean;
   failing: { level: Level; id: number } | null;
   at: string;
   only: boolean;
@@ -256,7 +261,7 @@ function Tree({
     const drawn = rows.slice(0, Math.max(0, left));
     left -= rows.length;
     return drawn.map((r) => (
-      <Line key={r.key} row={r} folds={tree.folds} onFold={() => onFold(r.key, !!r.hidden)} operator={operator} gone={gone.has(r.key)} chosen={r.key === failKey} pointed={at === r.key} roomName={roomName} onFail={onFail} onOpen={onOpen} />
+      <Line key={r.key} row={r} folds={tree.folds} onFold={() => onFold(r.key, !!r.hidden)} operator={operator} may={mayPart(r.node)} gone={gone.has(r.key)} chosen={r.key === failKey} pointed={at === r.key} roomName={roomName} onFail={onFail} onOpen={onOpen} />
     ));
   };
   const group = (title: string, rows: Row[]) =>
@@ -358,6 +363,7 @@ function Line({
   folds,
   onFold,
   operator,
+  may,
   gone,
   chosen,
   pointed,
@@ -370,6 +376,7 @@ function Line({
   folds: boolean;
   onFold: () => void;
   operator: boolean;
+  may: boolean;
   gone: boolean;
   chosen: boolean;
   pointed: boolean;
@@ -384,7 +391,7 @@ function Line({
     if (pointed) self.current?.scrollIntoView({ block: "center" });
   }, [pointed]);
   const actions: Action[] = [];
-  if (operator) {
+  if (may) {
     if (n.level === "source") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "source", id: n.id }) }, { label: t("chain.add.panel_of", { name: n.name }), icon: Plus, run: () => onOpen({ form: "panel", source: n.id }) });
     if (n.level === "panel") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "panel", id: n.id }) }, { label: t("chain.add.circuit_of", { name: n.name }), icon: Plus, run: () => onOpen({ form: "circuit", panel: n.id }) });
     if (n.level === "circuit") actions.push({ label: t("chain.edit_of", { name: n.name }), icon: Pencil, run: () => onOpen({ form: "circuit", id: n.id }) }, { label: t("chain.plug_of", { name: n.name }), icon: Plus, run: () => onOpen({ plug: { id: n.id, name: n.name } }) });
@@ -401,7 +408,7 @@ function Line({
   // How far in a line of the row stands, by its level, past extra px of its own and extraSm on a phone.
   const indent = (extra: number, extraSm = extra) => ({ "--in": `${depth * 20 + extra}px`, "--in-sm": `${depth * 12 + extraSm}px` }) as CSSProperties;
   // A load summed from only some of its devices says so in words, which a phone cannot hover for.
-  const partly = !n.measured && n.read < n.devices ? t("chain.read.part", { read: n.read, n: n.devices }) : n.known || !n.devices ? "" : t("chain.racks.unread");
+  const partly = n.partial ? t("teams.partial") : !n.measured && n.read < n.devices ? t("chain.read.part", { read: n.read, n: n.devices }) : n.known || !n.devices ? "" : t("chain.racks.unread");
   // Past the sign for folding (24 px), the dot's slot (16 px) and the level's word (64 px): where the
   // name is. On a phone the word is narrower, and in a tree that folds the three stand closer, or its
   // last button went past the side.
@@ -449,7 +456,7 @@ function Line({
       </td>
       <td className={cols.side}>{n.side}</td>
       <td className={`${cols.where} text-ink-2`}>{where}</td>
-      <LoadCells load={loadOf(n)} rated={n.rated_w} worst={n.worst_w} className={cols.load} title={n.measured ? t("chain.measured") : t("chain.read", { read: n.read, n: n.devices })} note={partly} />
+      <LoadCells load={loadOf(n)} rated={n.rated_w} worst={n.worst_w} className={cols.load} title={n.partial ? t("teams.partial.why") : n.measured ? t("chain.measured") : t("chain.read", { read: n.read, n: n.devices })} note={partly} />
       <td className={cols.worst}>
         <WorstWords node={n} />
       </td>

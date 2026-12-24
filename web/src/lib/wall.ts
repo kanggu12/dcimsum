@@ -66,7 +66,7 @@ export const WIDEST = 96;
 
 // slotOf is where a device is in its rack's drawing, in pixels: its units from the top, and its
 // part of the width when it shares them.
-export function slotOf(d: WallDevice, height: number, w: number, u: number): { x: number; y: number; w: number; h: number } {
+export function slotOf(d: Pick<WallDevice, "u" | "h" | "bays" | "bay">, height: number, w: number, u: number): { x: number; y: number; w: number; h: number } {
   const top = Math.min(height, d.u + d.h - 1);
   const bays = d.bays ?? 1;
   const each = w / bays;

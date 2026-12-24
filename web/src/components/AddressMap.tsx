@@ -162,7 +162,7 @@ function Who({ use }: { use: S["AddressUse"] }) {
       <ul className="mt-1.5 grid gap-1">
         {use.uses.map((u, i) => (
           <li key={i} className="flex items-baseline gap-2">
-            <span className="min-w-0 truncate">{u.device_name || u.name || t("ip.use.reserved")}</span>
+            <span className="min-w-0 truncate">{u.device_name || u.name || t(u.kind === "elsewhere" ? "teams.elsewhere" : "ip.use.reserved")}</span>
             <span className="ml-auto flex-none text-ink-3">{t(`ip.use.${u.kind}`, { iface: u.interface ?? "" })}</span>
           </li>
         ))}

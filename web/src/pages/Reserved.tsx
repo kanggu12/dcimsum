@@ -21,6 +21,7 @@ import { daysLeft, daysOn, spanOf, type Kept } from "../lib/reserve";
 import { kgText } from "../lib/weight";
 import { RackTabs } from "./rack/RackTabs";
 import { DayPicks, EndReservations, FillReservation, ReservationSheet, useExtend, useKeptSheets, useToday } from "./rack/Reservation";
+import { noneFor } from "../lib/where";
 
 const shows = ["mine", "over"] as const;
 
@@ -235,7 +236,7 @@ export default function Reserved({ me }: { me: S["Me"] }) {
             </table>
             {all && rows.length === 0 && (
               <Empty
-                title={filtered ? t("reserved.none_match") : t("reserved.none")}
+                title={filtered ? t("reserved.none_match") : t(noneFor(me, "reserved.none"))}
                 action={
                   filtered ? (
                     <button className="btn" onClick={clear}>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -172,6 +173,23 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	} {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err
+		}
+	}
+	if a := AccessOf(ctx); a != nil && a.Narrow() {
+		// The units that devices of others take in their racks are not free either, as in the list of racks.
+		mine, err := ids(ctx, q, "SELECT id FROM racks")
+		if err != nil {
+			return nil, err
+		}
+		o.UnitsUsed = 0
+		for part := range slices.Chunk(mine, 1000) {
+			used, err := unitsUsed(Everything(ctx), q, " AND rack_id IN ("+inList(part)+")")
+			if err != nil {
+				return nil, err
+			}
+			for _, n := range used {
+				o.UnitsUsed += n
+			}
 		}
 	}
 	if err := q.QueryRowContext(ctx, "SELECT count(*) FROM alert_channels c WHERE "+channelFailing, model.Now()-model.Millis(silentFor.Milliseconds())).Scan(&o.ChannelsFailing); err != nil {

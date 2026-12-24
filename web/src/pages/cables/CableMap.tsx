@@ -20,6 +20,7 @@ import { FollowButton, TraceSheet, useTrace } from "../../components/Trace";
 import { useT } from "../../i18n";
 import { draw, touching, type Drawing, type MapBox } from "../../lib/cablemap";
 import { CableTabs } from "./Tabs";
+import { mayCable } from "../../lib/where";
 
 export function CableMap({ me }: { me: S["Me"] }) {
   const { t } = useT();
@@ -95,7 +96,9 @@ export function CableMap({ me }: { me: S["Me"] }) {
   const differ = cables.filter((c) => c.differs).length;
   const planned = cables.filter((c) => c.status === "planned").length;
   const kinds = cableKinds.map((k) => [k, cables.filter((c) => c.kind === k).length] as const).filter(([, n]) => n > 0);
-  const loose = cables.filter((c) => !c.b).length;
+  const loose = cables.filter((c) => !c.b && !c.elsewhere).length;
+  // With the other end at a device that who is signed in does not see: there is nothing to draw the line to.
+  const away = cables.filter((c) => c.elsewhere).length;
   const waiting = !map.data && (map.isLoading || rooms.isLoading);
   const arrive = useArrive(!!map.data);
   const error = map.data ? null : (map.error ?? rooms.error);
@@ -109,6 +112,7 @@ export function CableMap({ me }: { me: S["Me"] }) {
           ) : (
             <>
               <span>{t("cables.map.count", { n: cables.length, devices: devices.length })}</span>
+              {away > 0 && <span>{t("teams.elsewhere.n", { n: away })}</span>}
               {loose > 0 && <span>{t("cables.map.loose", { n: loose })}</span>}
               {differ > 0 && (
                 <span className="inline-flex items-center gap-2 text-warn">
@@ -209,7 +213,8 @@ export function CableMap({ me }: { me: S["Me"] }) {
             cables={cables}
             devices={devices}
             picked={picked}
-            operator={operator}
+            may={(c) => operator && !c.elsewhere}
+            me={me}
             alone={device}
             followed={follow}
             onFollow={(id) => (setFollow(id), setSheet(true))}
@@ -395,12 +400,13 @@ const Box = memo(function Box({ box: b, own, on, marked, pressed, onOver, onPick
 
 // Cabling lists the cables of what is picked across the foot of the window, where the other lists
 // have the bar of what is selected.
-function Cabling({ drawing, cables, devices, picked, operator, alone, followed, onFollow, onOnly, onClose }: {
+function Cabling({ drawing, cables, devices, picked, may, me, alone, followed, onFollow, onOnly, onClose }: {
   drawing: Drawing;
   cables: S["MapCable"][];
   devices: S["MapDevice"][];
   picked: string;
-  operator: boolean;
+  may: (c: S["MapCable"]) => boolean;
+  me: S["Me"];
   alone: number;
   followed: number;
   onFollow: (id: number) => void;
@@ -428,7 +434,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, followed, 
   };
   // The picked device's own end first, whichever end it was written as.
   const left = new Set(box?.device ? [box.device.id] : (box?.rack ?? drawing.boxes.find((b) => b.key === line?.a)?.rack)?.devices.map((d) => d.id) ?? [drawing.boxes.find((b) => b.key === line?.a)?.device?.id]);
-  const end = (e: S["MapEnd"] | undefined): ReactNode =>
+  const end = (e: S["MapEnd"] | undefined, elsewhere?: boolean): ReactNode =>
     e ? (
       <span className="flex items-center gap-x-2 max-sm:flex-wrap max-sm:py-1.5">
         <Link to={`/devices/${e.device_id}`} className="font-medium hover:underline max-sm:w-full" onClick={(x) => x.stopPropagation()}>
@@ -437,7 +443,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, followed, 
         <span className="mono text-ink-2">{e.port}</span>
       </span>
     ) : (
-      <span className="text-ink-3">{t("cables.open_end")}</span>
+      <span className="text-ink-3">{t(elsewhere ? "teams.elsewhere.device" : "cables.open_end")}</span>
     );
   return (
     <div ref={bar} role="region" aria-label={t("cables.title")} className="glass-strong fixed inset-x-0 bottom-[var(--dock)] z-30 border-x-0 border-b-0 [animation:fade-in_150ms_ease-out]">
@@ -467,9 +473,9 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, followed, 
               {list.map((c) => {
                 const flip = !!c.b && !left.has(c.a.device_id) && left.has(c.b.device_id);
                 return (
-                  <tr key={c.id} className={`${operator ? "cursor-default" : ""} ${c.id === followed ? "row-marked" : ""}`} onClick={operator ? () => setEditing(c.id) : undefined} tabIndex={operator ? 0 : undefined} onKeyDown={operator ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c.id) : undefined}>
+                  <tr key={c.id} className={`${may(c) ? "cursor-default" : ""} ${c.id === followed ? "row-marked" : ""}`} onClick={may(c) ? () => setEditing(c.id) : undefined} tabIndex={may(c) ? 0 : undefined} onKeyDown={may(c) ? (e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c.id) : undefined}>
                     <td className="!pl-4 lg:!pl-6">{end(flip ? c.b : c.a)}</td>
-                    <td>{end(flip ? c.a : c.b)}</td>
+                    <td>{end(flip ? c.a : c.b, c.elsewhere)}</td>
                     <td className="hidden text-ink-2 md:table-cell"><WireKind kind={c.kind} /></td>
                     <td className="max-sm:py-2 max-sm:whitespace-normal">{c.differs ? <span className="text-warn">{t("cables.lldp_sees", { what: c.differs })}</span> : <CableStatus status={c.status} />}</td>
                     <td className="w-[1%] !py-0 !pr-3 text-right lg:!pr-5">
@@ -483,7 +489,7 @@ function Cabling({ drawing, cables, devices, picked, operator, alone, followed, 
           </table>
         </div>
       </div>
-      {editing > 0 && whole.data && <CableForm cable={whole.data} onClose={() => setEditing(0)} />}
+      {editing > 0 && whole.data && mayCable(me, whole.data) && <CableForm cable={whole.data} onClose={() => setEditing(0)} />}
     </div>
   );
 }

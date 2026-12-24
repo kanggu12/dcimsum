@@ -105,6 +105,13 @@ func viewFilters(v savedView, now time.Time) (url.Values, error) {
 			v.Page == "audit" && slices.Contains([]string{"q", "entity", "action"}, k),
 			v.Page == "racks" && k == "q":
 			q.Set(k, x)
+		// The pages write what is of no team as -1.
+		case (v.Page == "devices" || v.Page == "racks" || v.Page == "issues") && k == "team":
+			if x == "-1" && v.Page != "issues" {
+				q.Set("no_team", "true")
+			} else {
+				q.Set("team", x)
+			}
 		// By custom fields, which may be several.
 		case (v.Page == "devices" || v.Page == "racks") && k == "field":
 			q[k] = kept[k]
@@ -244,6 +251,17 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage, fields ...cus
 			c = inOrder(a.r.Name, b.r.Name)
 		case key == "room":
 			c = inOrder(a.r.RoomName, b.r.RoomName)
+		case key == "team" && a.r.Team != nil && b.r.Team != nil:
+			c = inOrder(a.r.Team.Name, b.r.Team.Name)
+		case key == "team":
+			// One of no team is last either way.
+			switch {
+			case a.r.Team != nil:
+				return -1
+			case b.r.Team != nil:
+				return 1
+			}
+			return 0
 		case x == nil || y == nil:
 			// Not turned round with the rest.
 			switch {

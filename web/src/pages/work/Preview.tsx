@@ -11,7 +11,7 @@ import { Segmented } from "../../components/Fields";
 import { useKept } from "../../components/kept";
 import { SkeletonElevation } from "../../components/Skeleton";
 import { useT } from "../../i18n";
-import { blockers, fitRack, type Face } from "../../lib/rackfit";
+import { blockers, fitRack, othersIn, type Face } from "../../lib/rackfit";
 import { restOf } from "../../lib/reserve";
 import { plannedAt, racksOf, type Step } from "../../lib/work";
 
@@ -70,7 +70,7 @@ function RackPlan({ id, name, steps, face, compact }: { id: number; name: string
   });
   const devices = useMemo(() => there.data?.items ?? [], [there.data]);
   const planned = useMemo(() => plannedAt(steps, id), [steps, id]);
-  const fit = useMemo(() => fitRack(rack.data?.height_u ?? 42, devices), [rack.data?.height_u, devices]);
+  const fit = useMemo(() => fitRack(rack.data?.height_u ?? 42, [...devices, ...othersIn(rack.data?.taken)]), [rack.data?.height_u, rack.data?.taken, devices]);
   const byId = useMemo(() => new Map<number, S["Device"]>(devices.map((d) => [d.id, d])), [devices]);
   // What stays, under what comes: those are in the way.
   const bad = useMemo(() => new Set(blockers(devices.filter((d) => !planned.goes.has(d.id)), planned.comes).map((d) => d.id)), [devices, planned]);

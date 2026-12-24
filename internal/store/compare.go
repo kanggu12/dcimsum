@@ -83,7 +83,7 @@ func recordOf(d *model.Device) map[string]any {
 		tags[i] = t
 	}
 	r := map[string]any{
-		"kind": d.Kind, "status": d.Status, "role": d.RoleName, "manufacturer": d.RecordedManufacturer, "model": d.RecordedModel,
+		"kind": d.Kind, "status": d.Status, "role": d.RoleName, "team": teamName(d), "manufacturer": d.RecordedManufacturer, "model": d.RecordedModel,
 		"serial": d.RecordedSerial, "asset_tag": d.AssetTag, "hostname": d.RecordedHostname, "height_u": d.HeightU, "tags": tags,
 		"access_path": d.AccessPathName, "bmc_protocol": d.BMCProtocol, "bmc_access_path": d.BMCAccessPathName,
 		"snmp_enabled": d.SNMPEnabled, "collect_enabled": d.CollectEnabled, "serial_log": d.SerialLog, "description": d.Description,
@@ -108,4 +108,12 @@ func recordOf(d *model.Device) map[string]any {
 		}
 	}
 	return r
+}
+
+// teamName is the name of the team a device is of, empty for none.
+func teamName(d *model.Device) string {
+	if d.Team == nil {
+		return ""
+	}
+	return d.Team.Name
 }

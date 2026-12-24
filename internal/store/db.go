@@ -78,6 +78,8 @@ type Store struct {
 	away sync.Map
 	// compacting is while the file is written anew (Compact).
 	compacting atomic.Bool
+	// scoping holds what is read to what a person sees (scope.go).
+	scoping *scoping
 	// writing is how many writes of this server hold the writer now: while one does, the
 	// database is taking writes.
 	writing atomic.Int32
@@ -172,6 +174,12 @@ func (s *Store) Migrate(ctx context.Context) error {
 	if err := s.migrate(ctx); err != nil {
 		return fmt.Errorf("bringing the database up to date: %w", err)
 	}
+	if err := s.learnColumns(ctx); err != nil {
+		return err
+	}
+	if err := s.noteOldThings(ctx); err != nil {
+		return err
+	}
 	return s.keepSeries(ctx)
 }
 
@@ -179,7 +187,8 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	if err := makeFile(path); err != nil {
 		return nil, err
 	}
-	w, err := sql.Open("sqlite", dsn(path, false, migrate))
+	rules := &scoping{here: "main.", hint: "NOT MATERIALIZED "}
+	w, err := openFile(dsn(path, false, migrate), rules, true)
 	if err != nil {
 		return nil, err
 	}
@@ -188,7 +197,7 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	// Keep it open: a new connection would have to set every pragma again.
 	w.SetMaxIdleConns(1)
 	w.SetConnMaxLifetime(0)
-	s := &Store{path: path, kind: SQLite, shown: path, w: w}
+	s := &Store{path: path, kind: SQLite, shown: path, w: w, scoping: rules}
 	if migrate {
 		if err := s.migrate(ctx); err != nil {
 			w.Close()
@@ -196,7 +205,7 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 		}
 	}
 	// The read pool is opened after the schema exists: a read connection cannot make it.
-	r, err := sql.Open("sqlite", dsn(path, true, false))
+	r, err := openFile(dsn(path, true, false), rules, false)
 	if err != nil {
 		w.Close()
 		return nil, err
@@ -207,6 +216,14 @@ func openDB(ctx context.Context, path string, migrate bool) (*Store, error) {
 	s.r = r
 	if migrate {
 		if err := s.keepSeries(ctx); err != nil {
+			s.Close()
+			return nil, err
+		}
+		if err := s.learnColumns(ctx); err != nil {
+			s.Close()
+			return nil, err
+		}
+		if err := s.noteOldThings(ctx); err != nil {
 			s.Close()
 			return nil, err
 		}
@@ -277,8 +294,11 @@ func (s *Store) beginFile(ctx context.Context) (*sql.Tx, func(), error) {
 // one before it left: code checks something and then writes on the strength of it. SQLite's BEGIN
 // IMMEDIATE sees to that. On a server the first thing is to change one row that is there for this
 // alone, at the isolation at which what is read afterwards is what is there by then (see turn).
+//
+// A write of somebody who may not change everything has to have looked at whether they may change this
+// (MayChange), or it is refused.
 func (s *Store) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	if err := s.write(ctx, fn); err != nil {
+	if err := s.write(ctx, lookedAt(ctx, fn)); err != nil {
 		return err
 	}
 	if s.newSeries.Swap(false) {
@@ -312,7 +332,8 @@ func (s *Store) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if err := fn(tx); err != nil {
 		return err
 	}
-	if err := s.tellLeft(ctx, tx); err != nil {
+	// Whoever deleted something, what is told of it is for everybody.
+	if err := s.tellLeft(Everything(ctx), tx); err != nil {
 		return err
 	}
 	return tx.Commit()

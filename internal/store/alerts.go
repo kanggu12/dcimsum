@@ -128,11 +128,12 @@ func tidyChannel(ctx context.Context, q querier, id int64, in *model.AlertChanne
 		ids          *[]int64
 		table, field string
 	}{{&in.RoomIDs, "rooms", "room_ids"}, {&in.Except.RoomIDs, "rooms", "except.room_ids"}, {&in.Only.RackIDs, "racks", "only.rack_ids"}, {&in.Except.RackIDs, "racks", "except.rack_ids"},
-		{&in.Only.RoleIDs, "device_roles", "only.role_ids"}, {&in.Except.RoleIDs, "device_roles", "except.role_ids"}} {
+		{&in.Only.RoleIDs, "device_roles", "only.role_ids"}, {&in.Except.RoleIDs, "device_roles", "except.role_ids"},
+		{&in.Only.TeamIDs, "teams", "only.team_ids"}, {&in.Except.TeamIDs, "teams", "except.team_ids"}} {
 		slices.Sort(*r.ids)
 		*r.ids = slices.Compact(*r.ids)
 		for _, v := range *r.ids {
-			// A rack or a role that was deleted since stays named: without it, a channel limited to one rack would
+			// A rack, a role or a team that was deleted since stays named: without it, a channel limited to one rack would
 			// tell of all of them.
 			if ok, err := exists(ctx, q, r.table, v); err != nil {
 				return err
@@ -248,7 +249,7 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 			return err
 		}
 	}
-	if err := updateRow(ctx, tx, "alert_channels", id, version, in, func() (any, error) { return s.GetAlertChannel(ctx, tx, id) }); err != nil {
+	if err := updateRow(ctx, tx, "alert_channels", id, version, in, func() (any, error) { return s.GetAlertChannel(ctx, seen{tx}, id) }); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM alert_channel_rooms WHERE channel_id = ?", id); err != nil {
@@ -304,7 +305,7 @@ func (s *Store) DeleteAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET pass_to = NULL, pass_after_minutes = 0 WHERE pass_to = ?", id); err != nil {
 		return err
 	}
-	return deleteRow(ctx, tx, "alert_channels", id, version, func() (any, error) { return s.GetAlertChannel(ctx, tx, id) })
+	return deleteRow(ctx, tx, "alert_channels", id, version, func() (any, error) { return s.GetAlertChannel(ctx, seen{tx}, id) })
 }
 
 // AlertSecret is a channel's sealed address and secret; empty when it has none.
@@ -382,6 +383,9 @@ func channelScope(c *model.AlertChannel) (string, []any) {
 	if len(o.RoleIDs) > 0 {
 		add(oneOf("d.role_id", o.RoleIDs, &args))
 	}
+	if len(o.TeamIDs) > 0 {
+		add(oneOf(teamOf, o.TeamIDs, &args))
+	}
 	if len(o.Kinds) > 0 {
 		add(oneOf("d.kind", o.Kinds, &args))
 	}
@@ -411,6 +415,9 @@ func channelScope(c *model.AlertChannel) (string, []any) {
 	}
 	if len(x.RoleIDs) > 0 {
 		add("NOT " + oneOf("ifnull(d.role_id, 0)", x.RoleIDs, &args))
+	}
+	if len(x.TeamIDs) > 0 {
+		add("NOT " + oneOf("ifnull("+teamOf+", 0)", x.TeamIDs, &args))
 	}
 	if len(x.Kinds) > 0 {
 		add("NOT " + oneOf("ifnull(d.kind, '')", x.Kinds, &args))

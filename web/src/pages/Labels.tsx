@@ -301,10 +301,10 @@ function Chooser({ tab, onTab, ids, onChoose, q, onQ }: { tab: Entity; onTab: (e
   const racks = useQuery({ queryKey: ["racks", "labels", query], queryFn: () => call(api.GET("/racks", { params: { query } })), enabled: tab === "rack", placeholderData: keepPreviousData });
   const devices = useQuery({ queryKey: ["devices", "labels", query], queryFn: () => call(api.GET("/devices", { params: { query } })), enabled: tab === "device", placeholderData: keepPreviousData });
   const list = tab === "cable" ? cables : tab === "rack" ? racks : devices;
-  const end = (e?: S["CableEnd"] | null) => (e ? `${e.device_name} ${e.port}` : t("cables.open_end"));
+  const end = (e?: S["CableEnd"] | null, elsewhere?: boolean) => (e ? `${e.device_name} ${e.port}` : t(elsewhere ? "teams.elsewhere.device" : "cables.open_end"));
   const rows: Row[] | undefined =
     tab === "cable"
-      ? cables.data?.items.map((c) => ({ id: c.id, name: c.label || `#${c.id}`, a: end(c.a), b: end(c.b) }))
+      ? cables.data?.items.map((c) => ({ id: c.id, name: c.label || `#${c.id}`, a: end(c.a), b: end(c.b, c.elsewhere) }))
       : tab === "rack"
         ? racks.data?.items.map((r) => ({ id: r.id, name: r.name, a: r.room_name, b: r.row_label ?? "" }))
         : devices.data?.items.map((d) => ({ id: d.id, name: d.name, a: d.rack_name ? `${d.rack_name}${d.position_u ? ` U${d.position_u}` : ""}` : "", b: d.recorded_serial ?? "" }));

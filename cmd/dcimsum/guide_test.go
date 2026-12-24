@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,10 @@ func TestGuideCommands(t *testing.T) {
 		if args[0] != "dcimsum" {
 			t.Errorf("no command of dcimsum: %s", line)
 			continue
+		}
+		// Accounts are made on a page, and here is nobody but the admin.
+		if i := slices.Index(args, "mina"); i > 0 {
+			args[i] = "admin"
 		}
 		// The first work order of a new installation is 1; here the example's were before it.
 		if strings.HasPrefix(line, "dcimsum work step 1 ") {

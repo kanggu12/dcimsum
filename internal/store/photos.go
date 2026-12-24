@@ -173,17 +173,20 @@ func (s *Store) CreatePhoto(ctx context.Context, tx *sql.Tx, in *NewPhoto) (*mod
 	if err != nil {
 		return nil, err
 	}
+	if err := stays(ctx, tx, "photos", id); err != nil {
+		return nil, err
+	}
 	return s.GetPhoto(ctx, tx, id)
 }
 
 // UpdatePhoto changes what is said of a photo, if it is still at version.
 func (s *Store) UpdatePhoto(ctx context.Context, tx *sql.Tx, id, version int64, in *model.PhotoInput) error {
-	return updateRow(ctx, tx, "photos", id, version, in, func() (any, error) { return s.GetPhoto(ctx, tx, id) })
+	return updateRow(ctx, tx, "photos", id, version, in, func() (any, error) { return s.GetPhoto(ctx, seen{tx}, id) })
 }
 
 // DeletePhoto deletes a photo, if it is still at version.
 func (s *Store) DeletePhoto(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "photos", id, version, func() (any, error) { return s.GetPhoto(ctx, tx, id) })
+	return deleteRow(ctx, tx, "photos", id, version, func() (any, error) { return s.GetPhoto(ctx, seen{tx}, id) })
 }
 
 // SmallSide is how long the long side of a photo's small one is, in pixels.

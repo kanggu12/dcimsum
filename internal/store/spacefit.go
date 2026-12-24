@@ -445,7 +445,7 @@ func (f *placer) try(r *spaceRack, used []int) *fits {
 	}
 	if v.OneFeed {
 		if f.q.TwoFeeds {
-			no("one_feed", "", f.shared(r).name, nil, nil)
+			no("one_feed", "", f.state.sight.name(f.shared(r)), nil, nil)
 		}
 		// When its one part fails, nothing of it is left.
 		v.Holds = new(bool)
@@ -540,7 +540,7 @@ func (f *placer) hangs(r *spaceRack) []hung {
 
 // feeds works out what the parts of the chain of power that a rack hangs on carry with w watts more in it.
 func (f *placer) feeds(r *spaceRack, v *fits, w float64, no func(code, what, name string, need, left *float64)) {
-	holds, known := true, true
+	holds, known, rated := true, true, 0
 	for _, h := range f.hangs(r) {
 		one := h.feed
 		one.NowW, one.AfterW = math.Round(h.p.now), math.Round(h.p.now+w*h.share+f.added[h.p])
@@ -548,15 +548,21 @@ func (f *placer) feeds(r *spaceRack, v *fits, w float64, no func(code, what, nam
 			// It feeds devices that do not say what they draw: what it carries is not known.
 			known = false
 		}
+		told := f.state.sight.load(h.p)
 		if one.AfterW > one.RatedW {
 			left := one.RatedW - one.NowW
 			need := one.AfterW - one.NowW
-			no("power", one.Level, one.Name, &need, &left)
+			if told {
+				no("power", one.Level, one.Name, &need, &left)
+			} else {
+				// That it does not take them they are told, and not what others have on it.
+				no("power", one.Level, f.state.sight.name(h.p), nil, nil)
+			}
 		}
 		one.FailsW = one.AfterW
 		worse := func(by *powerPart, watts float64) {
 			if watts = math.Round(watts); watts > one.FailsW {
-				one.FailsW, one.IfFails = watts, by.ref()
+				one.FailsW, one.IfFails = watts, f.state.sight.ref(by)
 			}
 		}
 		for _, g := range h.gone {
@@ -571,9 +577,11 @@ func (f *placer) feeds(r *spaceRack, v *fits, w float64, no func(code, what, nam
 		}
 		one.Holds = one.FailsW <= one.RatedW
 		holds = holds && one.Holds
-		v.Feeds = append(v.Feeds, one)
+		if rated++; told && f.state.sight.moves(h.p) {
+			v.Feeds = append(v.Feeds, one)
+		}
 	}
-	if len(v.Feeds) > 0 && (known || !holds) {
+	if rated > 0 && (known || !holds) {
 		v.Holds = &holds
 	}
 }

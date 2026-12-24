@@ -110,7 +110,7 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 		Items []hit    `json:"items"`
 		More  []string `json:"more"`
 	}
-	if err := c.get(ctx, "/search", query("q", in.Query, "kind", "cable,power_source,power_panel,power_circuit,work_order,spare", "limit", num(in.Limit)), &labelled); err != nil {
+	if err := c.get(ctx, "/search", query("q", in.Query, "kind", "team,cable,power_source,power_panel,power_circuit,work_order,spare", "limit", num(in.Limit)), &labelled); err != nil {
 		return nil, err
 	}
 	has := func(texts ...string) bool {
@@ -118,6 +118,15 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 	}
 	foundRooms := slices.DeleteFunc(rooms.Items, func(r room) bool { return !has(r.Name, r.SiteName, r.Description) })
 	foundNets := slices.DeleteFunc(nets.Items, func(n network) bool { return !has(n.CIDR, n.Name, n.VLANName, n.Description) })
+	var teams, others []hit
+	for _, h := range labelled.Items {
+		if h.Entity == "team" {
+			h.Entity = ""
+			teams = append(teams, h)
+		} else {
+			others = append(others, h)
+		}
+	}
 	foundHeld := slices.DeleteFunc(held.Items, func(r reservation) bool { return !has(r.Address, r.Name, r.Description, r.DeviceName) })
 	// Each kind with how many there are, as the lists stop at the limit.
 	type found struct {
@@ -128,13 +137,14 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 		Devices  *found `json:"devices,omitempty"`
 		Racks    *found `json:"racks,omitempty"`
 		Rooms    *found `json:"rooms,omitempty"`
+		Teams    []hit  `json:"teams,omitempty"`
 		Networks *found `json:"networks,omitempty"`
 		Reserved *found `json:"reserved_addresses,omitempty"`
 		Labelled []hit  `json:"cables_power_work_and_spares,omitempty"`
 		// More are the kinds of those that have others than the ones given.
 		More []string `json:"more,omitempty"`
 		Note string   `json:"note,omitempty"`
-	}{Labelled: labelled.Items, More: labelled.More}
+	}{Teams: teams, Labelled: others, More: labelled.More}
 	if devs.Total > 0 {
 		out.Devices = &found{devs.Total, deviceRows(devs.Items)}
 	}
@@ -150,7 +160,7 @@ func search(ctx context.Context, c *call, in *searchAllInput) (any, error) {
 	if n := len(foundHeld); n > 0 {
 		out.Reserved = &found{int64(n), foundHeld[:min(n, in.Limit)]}
 	}
-	if out.Devices == nil && out.Racks == nil && out.Rooms == nil && out.Networks == nil && out.Reserved == nil && len(out.Labelled) == 0 {
+	if out.Devices == nil && out.Racks == nil && out.Rooms == nil && out.Networks == nil && out.Reserved == nil && len(out.Labelled)+len(out.Teams) == 0 {
 		out.Note = "Nothing has this text."
 	}
 	return out, nil
@@ -163,6 +173,7 @@ type deviceRow struct {
 	Kind       string   `json:"kind"`
 	Status     string   `json:"status"`
 	Role       string   `json:"role"`
+	Team       string   `json:"team,omitempty"`
 	Room       string   `json:"room"`
 	Rack       string   `json:"rack"`
 	PositionU  *int64   `json:"position_u"`
@@ -199,6 +210,9 @@ func deviceRows(devs []device) []deviceRow {
 			Health: d.Health, Drift: d.DriftCount, Power: d.Observed.PowerState, PowerW: rounded(d.Observed.PowerWatts),
 			CPUBusy: rounded(d.Observed.CPUBusy), MemoryUsed: rounded(d.Observed.MemoryUsed), InletC: rounded(d.Observed.InletC),
 			WarrantyEnds: d.WarrantyEnds, SupportEnds: d.EndOfSupport, Fields: d.Fields}
+		if d.Team != nil {
+			r.Team = d.Team.Name
+		}
 		// What was recorded is what people call it; what was seen stands in for a gap.
 		if r.Model = strings.TrimSpace(d.RecordedManufacturer + " " + d.RecordedModel); d.RecordedModel == "" {
 			r.Model = strings.TrimSpace(d.Observed.Manufacturer + " " + d.Observed.Model)

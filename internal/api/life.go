@@ -121,14 +121,14 @@ func (s *Server) registerLife(api huma.API) {
 			func(ctx context.Context, in *SpareMoveInput) (*One[model.Spare], error) {
 				var out *model.Spare
 				_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-					before, err := s.store.GetSpare(ctx, tx, in.ID)
+					before, err := s.store.GetSpare(ctx, store.Seen(tx), in.ID)
 					if err != nil {
 						return nil, err
 					}
 					if err := s.store.MoveSpare(ctx, tx, in.ID, sign*in.Body.Count, in.Body.DeviceID); err != nil {
 						return nil, err
 					}
-					if out, err = s.store.GetSpare(ctx, tx, in.ID); err != nil {
+					if out, err = s.store.GetSpare(ctx, store.Seen(tx), in.ID); err != nil {
 						return nil, err
 					}
 					// The entry says how many, to or from which device and why, beside the count
@@ -138,7 +138,7 @@ func (s *Server) registerLife(api huma.API) {
 					// where took opening it.
 					said := strconv.FormatInt(in.Body.Count, 10) + " × " + out.Name + " (" + out.RoomName + ")"
 					if in.Body.DeviceID != nil {
-						d, err := s.store.GetStoredDevice(ctx, tx, *in.Body.DeviceID)
+						d, err := s.store.GetStoredDevice(ctx, store.Seen(tx), *in.Body.DeviceID)
 						if err != nil {
 							return nil, err
 						}

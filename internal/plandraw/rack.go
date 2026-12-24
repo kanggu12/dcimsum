@@ -52,6 +52,10 @@ func tintOf(paint string, d *model.Device, roles []model.DeviceRole, most float6
 		if d.RoleID != nil {
 			return roleColour(roles, *d.RoleID)
 		}
+	case "team":
+		if d.Team != nil {
+			return roleColour(roles, d.Team.ID)
+		}
 	case "power":
 		if o.PowerState != "off" && o.PowerWatts != nil {
 			share := *o.PowerWatts / float64(max(1, d.HeightU)) / math.Max(1, most)
@@ -116,6 +120,16 @@ func slatsOf(in Plan) map[int64][]slat {
 	}
 	most := densest(in.Paint, in.Devices)
 	out := map[int64][]slat{}
+	// What devices of others take, which whoever the picture is for does not see, is not drawn as free.
+	for i := range in.Racks {
+		r := &in.Racks[i]
+		for _, t := range r.Taken {
+			if behind := t.Face == "rear"; !behind || t.FullDepth {
+				units, bays := float64(max(1, r.HeightU)), max(1, t.Bays)
+				out[r.ID] = append(out[r.ID], slat{float64(t.PositionU-1) / units, math.Min(1, float64(t.PositionU-1+t.HeightU)/units), float64(max(1, t.Bay)-1) / float64(bays), 1 / float64(bays), bareTint, behind})
+			}
+		}
+	}
 	for i := range in.Devices {
 		d := &in.Devices[i]
 		if d.RackID == nil || d.PositionU == nil || d.HeightU < 1 || high[*d.RackID] < 1 {

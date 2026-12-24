@@ -129,7 +129,7 @@ func (s *Server) registerDiscover(api huma.API) {
 				if err != nil {
 					return err
 				}
-				if d, err = s.store.GetDevice(ctx, tx, id); err != nil {
+				if d, err = s.store.GetDevice(ctx, store.Seen(tx), id); err != nil {
 					return err
 				}
 				return s.audit(ctx, tx, &edit{Action: "create", Entity: "device", ID: id, Summary: d.Name, After: d})
@@ -197,7 +197,7 @@ func (s *Server) registerDiscover(api huma.API) {
 					p.Blockers = []store.Ref{*m.Device}
 					return nil, p
 				}
-				if before[i], err = s.store.GetDevice(ctx, tx, id); err != nil {
+				if before[i], err = s.store.GetDevice(ctx, store.Seen(tx), id); err != nil {
 					return nil, err
 				}
 				if err := rep.Free(ctx, s.store, tx, m); err != nil {

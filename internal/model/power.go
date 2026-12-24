@@ -71,9 +71,10 @@ type PowerCircuit struct {
 	SourceID   *int64     `db:"-" json:"source_id" doc:"What feeds its panel."`
 	SourceName string     `db:"-" json:"source_name"`
 	PDUs       []PowerRef `db:"-" json:"pdus" nullable:"false" doc:"The PDUs plugged into it."`
+	Others     int64      `db:"-" json:"others,omitempty" doc:"How many PDUs are plugged into it that you do not see."`
 }
 
-// PowerRef names a part of the chain, or a device.
+// PowerRef names a part of the chain, or a device. One in a place that the person does not see has its level alone.
 type PowerRef struct {
 	Level string `json:"level,omitempty" enum:"source,panel,circuit,pdu"`
 	ID    int64  `json:"id"`
@@ -110,6 +111,8 @@ type PowerNode struct {
 	RoomID   *int64 `json:"room_id" doc:"The room of a panel, or of a PDU's rack."`
 	RackID   *int64 `json:"rack_id" doc:"The rack of a PDU."`
 	RackName string `json:"rack_name,omitempty"`
+	// Partial is a part that others hang on too.
+	Partial bool `json:"partial,omitempty" doc:"It also feeds something in a place that you do not see. What it carries is told only of a PDU that measures it itself, and devices are those you see."`
 	// UPS is what the device of a source says.
 	UPS *UPSState `json:"ups,omitempty" doc:"What the UPS of a source says over SNMP, when it is a device that is read."`
 }
@@ -135,7 +138,8 @@ type RackPower struct {
 	BudgetW  *float64 `json:"budget_w" doc:"Power the rack may draw; null when nobody has said."`
 	LoadW    *float64 `json:"load_w" doc:"What its devices draw, of those whose BMC says; null when none does."`
 	Read     int64    `json:"read" doc:"How many devices load_w is the sum of."`
-	LeftW    *float64 `json:"left_w" doc:"The budget less the load; null without a budget, and while nothing says what the devices in it draw."`
+	LeftW    *float64 `json:"left_w" doc:"The budget less the load; null without a budget, while nothing says what the devices in it draw, and with devices of others in it."`
+	Others   int64    `json:"others,omitempty" doc:"How many devices are in it that you do not see. What they draw is not in load_w."`
 }
 
 // PowerChain is the chain from the sources down to the PDUs, with what each part carries.

@@ -15,6 +15,7 @@ import { LayerSwitch } from "./Layers";
 import type { Layer } from "./layers";
 import { COLD, paints, topOf, type LegendRow, type Paint } from "./paint";
 import { Swatch } from "./RackTop";
+import { useTeams } from "../../components/Teams";
 
 // KEY is how wide the card is, with the space to its left and right.
 export const KEY = 244;
@@ -65,9 +66,10 @@ export function Legend({
   onHide: (l: Layer, hide: boolean) => void;
 }) {
   const { t } = useT();
+  const teamed = !!useTeams().data?.items.length;
   const layers = <LayerSwitch there={there} hidden={hidden} onHide={onHide} />;
   const chooser = (
-    <Combo label={t("plan.paint")} value={paint} onChange={onPaint} options={paints.map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))} />
+    <Combo label={t("plan.paint")} value={paint} onChange={onPaint} options={paints.filter((p) => p !== "team" || teamed || paint === "team").map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))} />
   );
   const lines = rows.map((r) => (
     <button
