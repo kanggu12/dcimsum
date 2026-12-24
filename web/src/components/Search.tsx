@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
+import { Activity, ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -45,6 +45,7 @@ export const icons: Record<string, LucideIcon> = {
   "/power": Zap,
   "/photos": Images,
   "/devices": Server,
+  "/monitor": Activity,
   "/issues": TriangleAlert,
   "/cables": Cable,
   "/ip": Network,

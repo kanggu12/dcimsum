@@ -24,6 +24,7 @@ export const main: Item[] = [
   { to: "/racks", key: "nav.racks" },
   { to: "/power", key: "nav.power" },
   { to: "/devices", key: "nav.devices" },
+  { to: "/monitor", key: "nav.monitor" },
   { to: "/issues", key: "nav.issues" },
   { to: "/cables", key: "nav.cables" },
   { to: "/ip", key: "nav.ip" },

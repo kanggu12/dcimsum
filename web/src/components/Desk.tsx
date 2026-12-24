@@ -9,7 +9,7 @@ import { useLocation } from "react-router";
 const kinds = ["units", "lines", "sheets"] as const;
 
 // By the first part of the address; what is not named keeps the trays.
-const deskOf: Record<string, (typeof kinds)[number]> = { devices: "units", racks: "units", drift: "units", power: "lines", cables: "lines", ip: "lines", plan: "sheets" };
+const deskOf: Record<string, (typeof kinds)[number]> = { devices: "units", racks: "units", drift: "units", monitor: "lines", power: "lines", cables: "lines", ip: "lines", plan: "sheets" };
 
 export function Desk() {
   const { pathname, search } = useLocation();

@@ -44,6 +44,7 @@ const Cables = later<Mine>(() => import("./pages/Cables"));
 const Addresses = later<Mine>(() => import("./pages/Addresses"));
 const Drift = later<Mine>(() => import("./pages/Drift"));
 const Issues = later<Mine>(() => import("./pages/Issues"));
+const Monitor = later<Mine>(() => import("./pages/Monitor"));
 const Clusters = later<Mine>(() => import("./pages/Clusters"));
 const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
@@ -71,6 +72,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   ip: Addresses,
   drift: Drift,
   issues: Issues,
+  monitor: Monitor,
   clusters: Clusters,
   work: Work,
   spares: Spares,
@@ -278,6 +280,8 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/ip" element={<Addresses me={me} />} />
               <Route path="/ip/:prefix" element={<Addresses me={me} />} />
               <Route path="/drift" element={<Drift me={me} />} />
+              <Route path="/monitor" element={<Navigate to="/monitor/os" replace />} />
+              <Route path="/monitor/:side" element={<Monitor me={me} />} />
               <Route path="/issues" element={<Issues me={me} />} />
               <Route path="/drift/:part" element={<Drift me={me} />} />
               <Route path="/clusters" element={<Clusters me={me} />} />

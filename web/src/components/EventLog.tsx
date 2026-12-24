@@ -1,0 +1,140 @@
+// The log of one side of a machine, or of that side of all machines: how many entries there were over time, by how bad
+// they are, and under it the entries themselves, the newest first. A BMC writes of the hardware and the kernel of what
+// it met while it ran; each has a log of its own, on the page where that side is looked at.
+import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
+import { useState, type ReactNode } from "react";
+import { Link } from "react-router";
+import { api, call, type S } from "../api/client";
+import { formatTime, useT } from "../i18n";
+import { olderThan, shownOf } from "../lib/pages";
+import { ErrorNote } from "./Bits";
+import { usePointer } from "./Chart";
+import { Counts, type Part } from "./Counts";
+import { Combo, Segmented } from "./Fields";
+import { HealthDot } from "./Health";
+import { Sk } from "./Skeleton";
+
+type Source = "bmc" | "os";
+type Event = S["DeviceEvent"];
+
+// The kinds each side writes of, in the order the server has them (signs.Kinds).
+const kindsOf: Record<Source, Event["kind"][]> = {
+  bmc: ["memory", "cpu", "pcie", "gpu", "storage", "power", "temperature", "fan", "voltage", "network", "system", "on", "off", "boot", "access", "other"],
+  os: ["memory", "cpu", "pcie", "gpu", "storage", "temperature", "network", "system", "boot", "other"],
+};
+
+const spans = ["24", "168", "720"] as const;
+type Span = (typeof spans)[number];
+
+const colourOf = { critical: "var(--bad-dot)", warning: "var(--warn-dot)", info: "var(--off-dot)" } as const;
+
+export function EventLog({ source, title, device, room, page = 12, span: first = "168", aside, className = "" }: {
+  source: Source;
+  title: string;
+  // Of one device, whose entries then have no name, or of a room, or of all.
+  device?: number;
+  room?: number;
+  page?: number;
+  span?: Span;
+  aside?: ReactNode;
+  className?: string;
+}) {
+  const ctx = useT();
+  const { t } = ctx;
+  const [span, setSpan] = useState<Span>(first);
+  const [kind, setKind] = useState<Event["kind"] | "">("");
+  // Of all machines most entries are of no matter: a start, somebody who signed in. Of one they tell its story.
+  const [bad, setBad] = useState(!device);
+  const what = { source, device, room: room || undefined, kind: kind || undefined, bad: bad || undefined };
+  const graph = useQuery({
+    queryKey: ["device-events", "graph", what, span],
+    queryFn: () => call(api.GET("/device-events/graph", { params: { query: { ...what, hours: Number(span) } } })),
+    placeholderData: keepPreviousData,
+  });
+  const g = graph.data;
+  const [at, setAt] = usePointer(`${span}${kind}${bad}`);
+  const list = useInfiniteQuery({
+    queryKey: ["device-events", "list", what, span, page],
+    queryFn: ({ pageParam }) => call(api.GET("/device-events", { params: { query: { ...what, from: Math.floor(Date.now() / 60_000) * 60_000 - Number(span) * 3_600_000, before: pageParam || undefined, limit: page + 1 } } })),
+    initialPageParam: 0,
+    getNextPageParam: (last) => olderThan(last.items, page),
+    placeholderData: keepPreviousData,
+  });
+  const items = list.data?.pages.flatMap((p) => shownOf(p.items, page)) ?? [];
+  const parts: Part[] = g
+    ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
+    : [];
+  return (
+    <section className={`panel flex min-w-0 flex-col ${className}`} aria-label={title}>
+      <div className="pane-head flex-wrap gap-x-7 gap-y-2 py-2.5">
+        <h2 className="mr-auto">{title}</h2>
+        {aside}
+        <div className="w-[148px]">
+          <Combo<Event["kind"] | ""> value={kind} onChange={(v) => setKind(v)} options={[{ value: "", label: t("event.kind.all") }, ...kindsOf[source].map((k) => ({ value: k, label: t(`event.kind.${k}`) }))]} label={t("event.kind")} />
+        </div>
+        <Segmented value={bad ? "bad" : "all"} onChange={(v) => setBad(v === "bad")} label={t("event.level")} options={[{ value: "bad", label: t("event.bad") }, { value: "all", label: t("event.all") }]} />
+        <Segmented value={span} onChange={setSpan} label={t("event.span")} options={spans.map((s) => ({ value: s, label: t(`event.span.${s}`) }))} />
+      </div>
+      {graph.error && !g ? (
+        <div className="px-5 pb-4">
+          <ErrorNote error={graph.error} retry={() => graph.refetch()} />
+        </div>
+      ) : (
+        <div className="border-t border-line-soft px-4 pt-3 pb-3 sm:px-5">
+          <div className="mb-1.5 min-h-5">{g && <Counts.Names parts={parts} at={at} format={(v) => String(v)} />}</div>
+          <div style={{ height: 104 }}>{g && <Counts title={title} frame={{ from: new Date(g.from).getTime(), step: g.step, count: g.count }} parts={parts} height={104} at={at} onAt={setAt} />}</div>
+        </div>
+      )}
+      <ul className="border-t border-line">
+        {!list.data &&
+          !list.error &&
+          [62, 48, 71, 55].map((w, i) => (
+            <li key={i} className="border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5">
+              <span className="flex h-5 items-center">
+                <Sk w={`${w}%`} h={10} />
+              </span>
+            </li>
+          ))}
+        {list.error && !list.data && (
+          <li className="px-5 py-4">
+            <ErrorNote error={list.error} retry={() => list.refetch()} />
+          </li>
+        )}
+        {list.data && items.length === 0 && <li className="px-4 py-6 text-center text-ink-2 sm:px-5">{t(bad ? "event.none.bad" : "event.none")}</li>}
+        {items.map((e) => (
+          <Entry key={e.id} event={e} named={!device} time={formatTime(ctx, e.at)} />
+        ))}
+      </ul>
+      {list.hasNextPage && (
+        <div className="border-t border-line-soft px-4 py-3 sm:px-5">
+          <button className="btn btn-sm" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
+            {t("detail.history.older")}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// Entry is one line: when, how bad, on which machine, of what, and the words of the machine itself.
+function Entry({ event: e, named, time }: { event: Event; named: boolean; time: string }) {
+  const { t } = useT();
+  const words = e.message || (["on", "off", "boot"].includes(e.kind) ? t(`event.did.${e.kind}`) : e.private ? t("event.private") : t(`event.kind.${e.kind}`));
+  return (
+    <li className={`grid items-baseline gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5 ${named ? "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[112px_84px_132px_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[112px_132px_minmax(0,1fr)]"}`}>
+      <span className="flex items-baseline gap-2.5 whitespace-nowrap text-ink-3 tabular-nums">
+        <span className="self-center">
+          <HealthDot state={e.level === "info" ? "unknown" : e.level} />
+        </span>
+        {time}
+      </span>
+      {named && (
+        <Link to={`/devices/${e.device_id}/${e.source === "bmc" ? "bmc" : "software"}`} className="truncate font-medium hover:underline">
+          {e.device_name}
+        </Link>
+      )}
+      <span className={`truncate text-ink-2 ${named ? "max-md:col-start-1" : ""}`}>{e.part || t(`event.kind.${e.kind}`)}</span>
+      <span className={`min-w-0 break-words ${named ? "max-md:col-start-2" : "max-md:col-span-2"} ${e.level === "info" ? "text-ink-2" : ""}`}>{words}</span>
+    </li>
+  );
+}

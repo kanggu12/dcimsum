@@ -1,0 +1,79 @@
+// Monitoring: all machines at once, by each of the two that watch them. The operating system says how busy a machine is
+// and what it waits for; the BMC how its hardware is, also when the system is gone. They have a page each, as what is
+// looked for differs: work on the one, what wears out on the other.
+import { useQuery } from "@tanstack/react-query";
+import { Navigate, useParams, useSearchParams } from "react-router";
+import { api, call, type S } from "../api/client";
+import { Empty, ErrorNote, PageHead } from "../components/Bits";
+import { Combo } from "../components/Fields";
+import { NothingYet } from "../components/NothingYet";
+import { SkeletonSections, SkText, useArrive } from "../components/Skeleton";
+import { Tabs } from "../components/Tabs";
+import { useT } from "../i18n";
+import { Bmcs } from "./monitor/Bmcs";
+import { Systems } from "./monitor/Systems";
+
+export default function Monitor({ me }: { me: S["Me"] }) {
+  const { t } = useT();
+  const { side } = useParams();
+  const [params, setParams] = useSearchParams();
+  const room = Number(params.get("room")) || 0;
+  const query = { room: room || undefined };
+  const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => call(api.GET("/settings")) });
+  const systems = useQuery({ queryKey: ["monitoring", "systems", query], queryFn: () => call(api.GET("/monitoring/systems", { params: { query } })), enabled: side === "os" });
+  const bmcs = useQuery({ queryKey: ["monitoring", "bmcs", query], queryFn: () => call(api.GET("/monitoring/bmcs", { params: { query } })), enabled: side === "bmc" });
+  const q = side === "bmc" ? bmcs : systems;
+  const items = q.data?.items;
+  // With nothing read, whether there is anything that could be.
+  const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: items?.length === 0 && !room });
+  const arrive = useArrive(!!items);
+  if (side !== "os" && side !== "bmc") return <Navigate to="/monitor/os" replace />;
+  const limit = (key: string) => {
+    const v = settings.data?.items.find((s) => s.key === key)?.value;
+    return typeof v === "number" ? v : undefined;
+  };
+  const answering = items?.filter((r) => r.answers).length ?? 0;
+  const search = room ? `?room=${room}` : "";
+  return (
+    <>
+      <PageHead
+        title={t("nav.monitor")}
+        facts={items ? <span>{t("monitor.answering", { n: answering, all: items.length })}</span> : !q.error && <SkText w={140} />}
+        actions={
+          (rooms.data?.items.length ?? 0) > 1 && (
+            <div className="w-[200px]">
+              <Combo<number>
+                value={room}
+                onChange={(v) => {
+                  const n = new URLSearchParams(params);
+                  if (v) n.set("room", String(v));
+                  else n.delete("room");
+                  setParams(n, { replace: true });
+                }}
+                options={[{ value: 0, label: t("monitor.all_rooms") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
+                label={t("device.room")}
+              />
+            </div>
+          )
+        }
+      />
+      <Tabs label={t("nav.monitor")} items={[{ to: `/monitor/os${search}`, label: t("monitor.tab.os") }, { to: `/monitor/bmc${search}`, label: t("monitor.tab.bmc") }]} />
+      {q.error && !q.data ? (
+        <ErrorNote error={q.error} retry={() => q.refetch()} />
+      ) : !items ? (
+        <SkeletonSections n={3} lines={5} />
+      ) : (
+        <div className={arrive}>
+          {items.length === 0 ? (
+            <div className="panel">{room ? <Empty title={t(`monitor.none.${side}.room`)} /> : overview.data && <NothingYet me={me} devices={overview.data.devices} words={t(`monitor.none.${side}`)} />}</div>
+          ) : side === "bmc" ? (
+            <Bmcs rows={bmcs.data!.items} room={room} />
+          ) : (
+            <Systems rows={systems.data!.items} limits={limit} room={room} />
+          )}
+        </div>
+      )}
+    </>
+  );
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -69,6 +70,12 @@ func noteBMC(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation) 
 	}
 	fans, spin := 0, 0
 	margin, at, name := math.Inf(1), 0.0, ""
+	// The air that goes in has limits of its own and a place of its own on the page; it stands here only for a machine
+	// that tells of nothing else.
+	inside := slices.ContainsFunc(sensors, func(s map[string]any) bool {
+		_, limited := floatIn(s["upper_critical"])
+		return word(s, "kind") == "temperature" && limited && !reIntake.MatchString(word(s, "name"))
+	})
 	for _, s := range sensors {
 		v, ok := floatIn(s["value"])
 		if !ok {
@@ -82,6 +89,9 @@ func noteBMC(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation) 
 				spin++
 			}
 		case "temperature":
+			if inside && reIntake.MatchString(word(s, "name")) {
+				continue
+			}
 			// Against the maker's own limit: 80 degrees are much for the air and little for a processor.
 			limit, ok := floatIn(s["upper_critical"])
 			if !ok {
@@ -99,6 +109,9 @@ func noteBMC(ctx context.Context, tx *sql.Tx, deviceID int64, obs *Observation) 
 	_, err := tx.ExecContext(ctx, "UPDATE bmc_now SET fans = ?, fans_ok = ?, margin_c = ?, margin_sensor = ?, margin_at = ? WHERE device_id = ?", fans, spin, left, truncate(name, 200), read, deviceID)
 	return err
 }
+
+// reIntake are the names of sensors of the air in front of a machine.
+var reIntake = regexp.MustCompile(`(?i)inlet|intake|ambient`)
 
 // SystemRow is a machine as its operating system says it is. Its numbers are null while it does not answer.
 type SystemRow struct {
