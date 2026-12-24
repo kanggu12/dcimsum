@@ -122,7 +122,7 @@ dcimsum quiet add --rack A01 --rack A02 --from 02:00 --for 1h --weekly tue,thu -
 |:--|:--|
 | access | `ssh`, `bmc`, `snmp` (a device does not answer or refuses), `power_off`, `link`, `ib_port` |
 | hardware | `drive`, `array`, `raid_controller`, `psu`, `gpu_lost`, `gpu_ecc`, `gpu_link`, `sensor`, `bmc_health` |
-| power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `inlet`, `gpu_temp` |
+| power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `snmp.bank_over` (a phase or a breaker of a PDU carries more than a share of its rating, or more than the limit set on the PDU), `snmp.battery_replace` (a UPS says that its battery is to be replaced), `snmp.self_test` (the last self-test of a UPS failed), `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `snmp.smoke`, `inlet`, `gpu_temp` |
 | capacity | `filesystem`, `filesystem.filling` (full within the days of the setting `health.disk_full_days`, going on as over the last week), `memory`, `rack.weight_over`, `spare.low` |
 | software | `cluster_node`, `cluster_alert`, `service`, `certificate`, `clock` |
 | warranty | `life.warranty_ending`, `life.end_of_support`, `check.overdue` |
@@ -469,10 +469,22 @@ or an SNMP v3 user it lets write. The credential for reading (`snmp`) is not use
 | APC, rPDU2 (PowerNet-MIB) | `rPDU2OutletSwitchedControlCommand`, 1.3.6.1.4.1.318.1.1.26.9.2.4.1.5: 1 on, 2 off, 3 reboot | `rPDU2OutletSwitchedStatusState`, 1.3.6.1.4.1.318.1.1.26.9.2.3.1.5: 1 off, 2 on |
 | APC, older rPDU (PowerNet-MIB) | `rPDUOutletControlOutletCommand`, 1.3.6.1.4.1.318.1.1.12.3.3.1.1.4: 1 on, 2 off, 3 reboot | `rPDUOutletStatusOutletState`, 1.3.6.1.4.1.318.1.1.12.3.5.1.1.4: 1 on, 2 off |
 | Raritan (PDU2-MIB) | `switchingOperation`, 1.3.6.1.4.1.13742.6.4.1.2.1.2: 0 off, 1 on, 2 cycle | `outletSwitchingState`, 1.3.6.1.4.1.13742.6.4.1.2.1.3: 7 on, 8 off |
+| Vertiv Geist (VERTIV-V5-MIB) | `pduOutletSwitchControl`: 2 on, 4 off, 6 reboot | `pduOutletSwitchState`: 1 on, 2 off |
+| Vertiv Liebert (LIEBERT-GP-PDU-MIB) | `lgpPduRcpEntryControl`: 0 off, 1 on, 2 cycle-power | `lgpPduRcpEntryPwrState`: 1 off, 2 on |
+| Eaton (EATON-EPDU-MIB) | `outletControlOnCmd`, `outletControlOffCmd`, `outletControlRebootCmd`: 0, which is now | `outletControlStatus`: 0 off, 1 on |
+| Server Technology (Sentry3-MIB) | `outletControlAction`: 1 on, 2 off, 3 reboot | `outletStatus`: 0 off, 1 on |
+| Server Technology (Sentry4-MIB) | `st4OutletControlAction`: 1 on, 2 off, 3 reboot | `st4OutletState`: 1 on, 2 off |
+| CyberPower (CPS-MIB, both lists) | `ePDU2OutletSwitchedControlCommand`, `ePDUOutletControlOutletCommand`: 1 on, 2 off, 3 reboot | `ePDU2OutletSwitchedStatusState`, `ePDUOutletStatusOutletState`: 1 on, 2 off |
+| Panduit (PANDUIT-MIB) | `pdug5OutletControlOnCmd`, `OffCmd`, `RebootCmd`: 0, which is now | `pdug5OutletControlStatus`: 1 off, 2 on |
+| Enlogic (ENLOGIC-PDU2-MIB) | `pduOutletSwitchedControlCommand`: 1 off, 2 on, 5 reboot | `pduOutletSwitchedStatusState`: 0 off, 1 on |
+| Tripp Lite (TRIPPLITE-PRODUCTS) | `tlpPduOutletCommand`: 1 off, 2 on, 3 cycle | `tlpPduOutletState`: 1 off, 2 on |
+
+The lists of APC and Raritan are the makers' documents, held against recorded answers, and those of the others the
+documents alone.
 
 Off and on again is the PDU's own reboot of the outlet, which waits the time set on the PDU (APC
 `rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
-`outletPowerCyclingPowerOffPeriod`). Each outlet is read back after the order, until it is in the state asked for or the
+`outletPowerCyclingPowerOffPeriod`, and the reboot delay of the others, which Tripp Lite does not tell). Each outlet is read back after the order, until it is in the state asked for or the
 wait for it is over, and the order is done when every outlet is. A device on outlets of several PDUs has all of them
 switched at once. Every PDU is reached with its `snmp_write` credential and its outlets are read first, and before the
 nodes are taken out of work when the order does that: a PDU that does not answer, refuses the credential, switches no

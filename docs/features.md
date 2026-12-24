@@ -160,8 +160,23 @@ UDP, which SSH does not carry: those need a way from the dcimsum server itself.
 ### Switches and PDUs
 
 Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic and errors, its VLANs, neighbors and
-PoE, and a PDU the watts and amps of the whole and of each outlet that measures them. Power supplies, fans and
-temperatures become issues like those of a server.
+PoE. Power supplies, fans and temperatures become issues like those of a server.
+
+A PDU gives its watts and amps, those of each outlet that is measured, and what each phase and breaker carries of its
+rating: a breaker that is close to it is an issue before it trips. PDUs of APC, Raritan, Vertiv, Eaton, Server Technology,
+CyberPower, Panduit, Enlogic, Tripp Lite and Rittal are read by the makers' own lists
+([what is read from which](collection.md#what-is-read-from-which-maker)), and one of any other maker by a definition: which
+of its values is what, looked for in what the device answers and tried on it before it is saved.
+
+These devices have weak processors. The reading every few minutes asks for what moves alone, in two to five questions as a
+rule, and one that loses answers is left to rest.
+
+### Sensors of the room
+
+Temperature, humidity, water, smoke and doors, from units of APC NetBotz, AKCP, Vertiv Geist and Rittal and from probes
+plugged into a PDU, a UPS or a cooling unit. A sensor on the floor plan stands for a unit or for one of its probes and
+shows what it reads there. Water and smoke are critical issues, a reading past the limits of its sensor is one too, and an
+open door is shown as such.
 
 ### Clusters
 
@@ -184,7 +199,7 @@ the clock down: its power limit, heat or a brake from outside. A port has the sh
 and columns for when it counted errors. A strip over all of them says when the device answered, when it failed and when
 it was off, and what was wrong with it. A disk that fills up says when it is full, going on as it did over the last
 seven days, and one that will be within a week is an issue already: the list of issues shows those of all devices, and
-alerts tell of them. A PDU that measures its outlets has a strip for each, by the device in it. A UPS shows its charge,
+alerts tell of them. A PDU has the load of its breakers against their limit, and where it measures its outlets a strip for each, by the device in it. A UPS shows its charge,
 its load and how long its battery lasts, with the times it ran on it, and a cooling unit the air it gives and takes
 back, its fans and the heat it takes away.
 
@@ -215,10 +230,11 @@ large chain opens with its panels folded, each with its load and what is over it
   <img alt="The Power page of the example: UPS-A and UPS-B on mains with about 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 89 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.png" width="100%">
 </p>
 
-UPSes and cooling units are devices, read over SNMP (UPS-MIB and APC InRow), and leak detectors are read over Redfish.
+UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
+CyberPower, cooling units of APC, Vertiv, Stulz and Rittal. Leak detectors are read over Redfish.
 A UPS or a cooling unit drawn on the plan and tied to its device shows what it reads, on the plan and in 3D, and the
-Power page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low and a cooling
-unit's alarm are issues and alerts.
+Power page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low, a battery
+to be replaced, a self-test that failed and a cooling unit's alarm are issues and alerts.
 
 ### Issues and alerts
 

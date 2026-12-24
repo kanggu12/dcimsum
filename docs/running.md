@@ -503,6 +503,13 @@ sum by (site, room) (dcimsum_device_power_watts * on (device) group_left (site, 
 dcimsum_pdu_power_watts / dcimsum_pdu_rated_watts
 dcimsum_ups_on_battery == 1
 
+# The breakers of the PDUs that carry more than 80% of their rating.
+dcimsum_pdu_part_load_ratio{kind="breaker"} > 0.8
+
+# The warmest sensor of the room, and any that has found water or smoke.
+max(dcimsum_sensor_temperature_celsius)
+dcimsum_sensor_found{kind=~"water|smoke"} == 1
+
 # How much warmer the air comes back to each cooling unit than it leaves.
 dcimsum_cooling_return_temperature_celsius - dcimsum_cooling_supply_temperature_celsius
 
