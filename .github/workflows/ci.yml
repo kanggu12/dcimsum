@@ -55,7 +55,7 @@ jobs:
         # The oldest and the newest release of each that docs/running.md names.
         image: ["postgres:14-alpine", "postgres:19-alpine", "mysql:8.0.21", "mysql:26.10", "mariadb:10.11", "mariadb:13.1"]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,12 +128,13 @@ jobs:
     name: flows in ${{ matrix.browser }}, ${{ matrix.part }}
     runs-on: ubuntu-latest
     # About a quarter of an hour of checks each on a runner's two to four processors, and before them
-    # the pulls of the Node, Go and Playwright images and two builds.
-    timeout-minutes: 35
+    # the pulls of the Node, Go and Playwright images and two builds. The tickets take twelve minutes by themselves, as
+    # two lie between two messages, and have them again in Firefox after a check that failed.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: [1/2, 2/2]
+        part: [1/3, 2/3, 3/3]
         browser: [chromium, firefox]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

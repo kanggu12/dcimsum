@@ -319,7 +319,8 @@ await step("what is not there", async () => {
   await sheet.getByLabel("Email of the account").fill("me@example.com");
   await sheet.getByLabel("API token").fill("anything");
   await sheet.getByLabel("Name").click();
-  await check("not there: and so does the form of a Jira", await waitFor(() => sheet.getByText("This is not in the demo").isVisible(), 20_000));
+  // The server starts again with each page that is opened by its address, and takes its time for it on a small machine.
+  await check("not there: and so does the form of a Jira", await waitFor(() => sheet.getByText("This is not in the demo").isVisible(), 90_000));
   await check("not there: and nothing was sent", !v.wrong.filter((w) => !/ 501 /.test(w)).length, v.wrong.join(" | "));
   await v.c.close();
 });

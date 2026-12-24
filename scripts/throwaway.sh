@@ -13,7 +13,7 @@
 # What Go fetched stays in the volumes dcimsum-go-mod and dcimsum-go-cache.
 set -eu
 cd "$(dirname "$0")/.."
-[ $# -gt 0 ] || set -- go test -race -gcflags=modernc.org/sqlite/lib=-race=false -timeout 20m -count=1 ./...
+[ $# -gt 0 ] || set -- go test -race -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc=-race=false -gcflags=modernc.org/memory=-race=false -timeout 60m -count=1 ./...
 version=$(sed -n 's/^toolchain go//p' go.mod)
 files=$(mktemp)
 trap 'rm -f "$files"' EXIT

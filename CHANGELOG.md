@@ -5,11 +5,12 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [0.9.0] - 2026-12-25
+## [0.9.1] - 2026-12-25
 
 Teams, and people who see some rooms alone; custom fields for devices and racks; tickets in Jira and ServiceNow and six
 more services for alerts; sign-in with SAML; and a demo that runs in the browser. Days and times are picked in a
-calendar of dcimsum's own, and several devices are changed in one dialog.
+calendar of dcimsum's own, and several devices are changed in one dialog. There is no 0.9.0: it was tagged and not
+published, as the checks of its release took longer than they were given.
 
 ### Added
 

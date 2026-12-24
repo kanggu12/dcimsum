@@ -15,7 +15,7 @@ cd "$(dirname "$0")/.."
 image=${1:?usage: scripts/dbtest.sh IMAGE [COMMAND...]}
 shift
 # Making a database with every table takes a server a moment, and the tests make many hundred.
-[ $# -gt 0 ] || set -- go test -count=1 -timeout 40m ./...
+[ $# -gt 0 ] || set -- go test -count=1 -timeout 75m ./...
 name=dcimsum-dbtest-$$
 # The data is in memory and need not outlive a power cut.
 case $image in
