@@ -233,11 +233,10 @@ func (s *Server) fail(ctx context.Context, err error) error {
 	}
 	var pe *store.PlaceError
 	if errors.As(err, &pe) {
-		code := "other_place"
 		if pe.Homeless {
-			code = "no_place_of_yours"
+			return problem(http.StatusForbidden, "no_place_of_yours", pe.Detail)
 		}
-		return problem(http.StatusForbidden, code, pe.Detail)
+		return problem(http.StatusForbidden, "other_place", pe.Detail)
 	}
 	var ve *store.VersionError
 	if errors.As(err, &ve) {

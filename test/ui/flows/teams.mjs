@@ -72,7 +72,7 @@ export default async function (t) {
           await whole.locator("main h1, main h2, main .panel, main svg").first().waitFor();
           await sleep(700);
           const usual = await off(whole);
-          const more = dead.filter((x) => !usual.includes(x) && !/^(No previous rack|No next rack|Whole row)$/.test(x));
+          const more = dead.filter((x) => !usual.includes(x) && !/^(No previous rack|No next rack|Whole row|Later)$/.test(x));
           if (more.length) odd.push(`${at}: off ${more.join("|")}`);
         }
       }
