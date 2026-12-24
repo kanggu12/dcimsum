@@ -99,6 +99,8 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.
 - **Follows the power** from each UPS through its panels and circuits to the plug, and says what a failure takes down.
+- **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
+  temperature, humidity, water, smoke and doors. One of any other maker is described on a page.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
@@ -133,7 +135,7 @@ start from what a NetBox or an openDCIM has.
 ## What it runs on
 
 Linux on x64 or arm64, or a container. It collects from Linux machines over SSH, from BMCs with Redfish or IPMI 2.0, and
-from switches and PDUs with SNMP 2c or 3. [The lab](lab/README.md) starts pretend ones in Docker to try it with.
+from switches, PDUs, UPSes, cooling units and room sensors with SNMP 2c or 3. [The lab](lab/README.md) starts pretend ones in Docker to try it with.
 
 ## Documentation
 
