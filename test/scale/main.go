@@ -54,7 +54,7 @@ func main() {
 	where := fs.String("database", "", "the database, where it is not the file in the data folder")
 	pid := fs.Int("pid", 0, "the server's process, for its memory")
 	n := fs.Int("n", 15, "how often each read is made")
-	as := fs.String("as", "", "who reads: room, team or site for somebody who sees one room, what is of one team or every site by itself; empty for the admin")
+	as := fs.String("as", "", "who reads: room, team, both or site for somebody who sees one room, what is of one team, the two together or every site by itself; empty for the admin")
 	fs.Parse(os.Args[2:])
 	var err error
 	switch os.Args[1] {
@@ -258,7 +258,7 @@ func signInAs(base, name string) (*client, error) {
 }
 
 // somebody is a viewer who does not see everything, made by the admin when they are not there yet: of the first room, of a
-// team that has every eighth rack, or of every site.
+// team that has every eighth rack, of the two, or of every site.
 func somebody(base, as string, admin *client) (*client, error) {
 	type list struct {
 		Items []struct {
@@ -272,16 +272,20 @@ func somebody(base, as string, admin *client) (*client, error) {
 	places := []map[string]any{}
 	switch as {
 	case "team":
-	case "room", "site":
+	case "room", "both", "site":
+		kind := map[string]string{"site": "site"}[as]
+		if kind == "" {
+			kind = "room"
+		}
 		var all list
-		if err := admin.send("GET", "/"+as+"s", nil, &all); err != nil {
+		if err := admin.send("GET", "/"+kind+"s", nil, &all); err != nil {
 			return nil, err
 		}
-		if as == "room" {
+		if kind == "room" {
 			all.Items = all.Items[:1]
 		}
 		for _, x := range all.Items {
-			places = append(places, map[string]any{as + "_id": x.ID, "role": "viewer"})
+			places = append(places, map[string]any{kind + "_id": x.ID, "role": "viewer"})
 		}
 	default:
 		return nil, fmt.Errorf("nobody is of a %q", as)
@@ -290,13 +294,18 @@ func somebody(base, as string, admin *client) (*client, error) {
 	if err := admin.send("POST", "/users", map[string]any{"username": name, "password": password, "role": "viewer", "everywhere": false, "places": places}, &user); err != nil {
 		return nil, err
 	}
-	if as == "team" {
+	if as == "team" || as == "both" {
 		var racks list
 		if err := admin.send("GET", "/racks", nil, &racks); err != nil {
 			return nil, err
 		}
 		var own []int64
-		for i := 0; i < len(racks.Items); i += 8 {
+		// Each of the two teams has racks of its own.
+		first := 0
+		if as == "both" {
+			first = 4
+		}
+		for i := first; i < len(racks.Items); i += 8 {
 			own = append(own, racks.Items[i].ID)
 		}
 		if err := admin.send("POST", "/teams", map[string]any{"name": name, "members": []int64{user.ID}}, &team); err != nil {
