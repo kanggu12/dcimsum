@@ -5,7 +5,7 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-24
 
 Monitoring of all machines at once, by their operating systems and by their BMCs; racks found and reserved for what is
 to come; PDUs, UPSes, cooling units and room sensors of many more makers; and a library of 5,796 device models. A

@@ -1,7 +1,7 @@
 // Consoles: a shell, a serial port and a BMC's command line in the browser, on the machines of the
 // example, which answer a few commands and show themselves start.
 import { readFileSync } from "node:fs";
-import { Api, password, sleep, waitFor } from "./lib.mjs";
+import { Api, password, sleep, still, waitFor } from "./lib.mjs";
 
 export const fresh = true;
 
@@ -53,9 +53,13 @@ export default async function (t) {
     await page.getByRole("navigation").getByRole("link", { name: "Racks" }).first().click();
     await page.waitForURL(/\/racks/);
     await t.check("shell: it stays when the page changes", await says(page, "a/b?"));
+    // A page that is still being filled grows after it was scrolled.
+    await page.locator("main tbody tr").first().waitFor();
+    await still(page.locator("main"));
     const foot = await page.evaluate(() => {
       window.scrollTo(0, document.body.scrollHeight);
-      const last = [...document.querySelectorAll("main *")].reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
+      // A list scrolls in its own box: its rows go on below the foot of that.
+      const last = [...document.querySelectorAll("main *")].filter((e) => !e.parentElement.closest("main .overflow-auto")).reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0);
       return [last, document.querySelector(".dock").getBoundingClientRect().top];
     });
     await t.check("shell: a page scrolled to its end is not under the dock", foot[0] <= foot[1], foot.join(" "));
