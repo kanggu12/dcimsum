@@ -555,8 +555,8 @@ var tableRules = map[string]rule{
 	// The chain of the power: the panels of a room with their circuits, and by name what feeds them.
 	"power_panels":   {needs: []string{"my_rooms"}, sql: "SELECT * FROM @power_panels WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"power_circuits": {needs: []string{"power_panels"}, sql: "SELECT * FROM @power_circuits WHERE panel_id IN (SELECT id FROM power_panels)"},
-	"power_sources": {needs: []string{"power_panels"}, sql: "SELECT {*} FROM @power_sources t WHERE 1 = 0/*seen*/ OR id IN (SELECT source_id FROM power_panels)/*end*/",
-		shows: "1 = 0", empty: map[string]string{"description": "''"}},
+	"power_sources": {needs: []string{"power_panels", "my_rooms", "my_devices"}, sql: "SELECT {*} FROM @power_sources t WHERE 1 = 0/*seen*/ OR id IN (SELECT source_id FROM power_panels)/*end*/",
+		shows: sourceAlone, empty: map[string]string{"description": "''", "rated_w": "NULL", "device_id": "NULL"}},
 
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
@@ -654,6 +654,10 @@ var tableRules = map[string]rule{
 // deviceSeen is the condition for a device: in a rack of a room that the person is given, or of one of their teams. One
 // that has no team of its own is of the team that its rack is of.
 const deviceSeen = "rack_id IN (SELECT id FROM room_racks)/*team*/ OR team_id IN ({T}) OR team_id IS NULL AND rack_id IN (SELECT id FROM @racks WHERE team_id IN ({T}))/*end*/"
+
+// sourceAlone is a source that feeds nothing which the person does not see: they are told what it can give as well.
+const sourceAlone = "(t.device_id IS NULL OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)) AND NOT EXISTS (SELECT 1 FROM @power_panels p WHERE p.source_id = t.id AND (p.room_id NOT IN (SELECT id FROM my_rooms)" +
+	" OR EXISTS (SELECT 1 FROM @power_circuits c JOIN @pdu_circuits l ON l.circuit_id = c.id WHERE c.panel_id = p.id AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = l.device_id))))"
 
 // neighborFacts are the facts that name other devices.
 const neighborFacts = "('lldp.neighbors', 'ib.neighbors')"

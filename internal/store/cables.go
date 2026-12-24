@@ -656,8 +656,9 @@ type AddressUse struct {
 type AddressUser struct {
 	// Kind is host (a device's host_ip), bmc (its BMC address), snmp (where it answers SNMP, when
 	// that is an address of its own), seen (collection saw the device have it), reserved, or
-	// gateway (the network's record names it as its router).
-	Kind       string `json:"kind" enum:"host,bmc,snmp,seen,reserved,gateway"`
+	// gateway (the network's record names it as its router), or elsewhere (something in a place that the person does not
+	// see).
+	Kind       string `json:"kind" enum:"host,bmc,snmp,seen,reserved,gateway,elsewhere"`
 	DeviceID   int64  `json:"device_id,omitempty"`
 	DeviceName string `json:"device_name,omitempty"`
 	Interface  string `json:"interface,omitempty"`
@@ -665,8 +666,34 @@ type AddressUser struct {
 }
 
 // AddressesInUse gathers every address something has: devices' host, BMC and SNMP addresses, what
-// collection saw on interfaces, reservations, and the networks' gateways.
+// collection saw on interfaces, reservations, and the networks' gateways. An address that is in use in a place that the
+// person does not see is in use for them too, and by what is not said.
 func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
+	a := AccessOf(ctx)
+	if a == nil || !a.Narrow() {
+		return addressesInUse(ctx, q)
+	}
+	all, err := addressesInUse(Everything(ctx), q)
+	if err != nil {
+		return nil, err
+	}
+	theirs, err := addressesInUse(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for address, uses := range all {
+		own := theirs[address]
+		// Several users of one address elsewhere are one here. Beside one of their own it is said when the two clash, and
+		// not when it is a reservation for that device or the network's word for its router.
+		if len(own) == 0 || len(own) < len(uses) && Conflicting(uses) {
+			own = append(own, AddressUser{Kind: "elsewhere"})
+		}
+		all[address] = own
+	}
+	return all, nil
+}
+
+func addressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
 	out := map[string][]AddressUser{}
 	rows, err := q.QueryContext(ctx, `SELECT id, name, host_ip, bmc_address, CASE snmp_enabled WHEN 1 THEN snmp_address END FROM devices
 		WHERE host_ip IS NOT NULL OR bmc_address IS NOT NULL OR snmp_address IS NOT NULL`)

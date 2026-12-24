@@ -139,6 +139,8 @@ type spaceDevice struct {
 	status, kind string
 	model        string
 	watts        *float64
+	// others is a device that the person does not see: it takes its units, and what it draws and weighs is not known to them.
+	others bool
 }
 
 // spaceRack is a rack with what is in it and what is to come.
@@ -169,6 +171,8 @@ type spaceState struct {
 	shifts map[*powerPart]map[*powerPart]float64
 	to     map[*powerPart]map[*powerPart]float64
 	power  bool
+	// sight is what the person sees of the chain of power.
+	sight *powerSight
 }
 
 // FindSpace looks for racks that take what q asks for.
@@ -342,7 +346,8 @@ func alike(items []spaceItem) bool {
 	})
 }
 
-// loadSpace reads the racks. The reads are independent and go side by side: one after another they took as long as
+// loadSpace reads the racks. A place is looked for in those that the person sees whole, and with everything that is in
+// them: units that a device of others takes are not free, and a panel carries what hangs on it in another room. The reads are independent and go side by side: one after another they took as long as
 // all of them together.
 func (s *Store) loadSpace(ctx context.Context, db *sql.DB, q *SpaceQuery, power bool) (*spaceState, error) {
 	var (
@@ -355,16 +360,28 @@ func (s *Store) loadSpace(ctx context.Context, db *sql.DB, q *SpaceQuery, power 
 		inlets  map[int64]float64
 		limits  map[int64]float64
 		usual   float64
+		whole   map[int64]bool
+		seen    map[int64]bool
+		orders  map[int64]bool
 	)
+	all := Everything(ctx)
+	a := AccessOf(ctx)
+	narrow := a != nil && a.Narrow()
 	reads := []func() error{
-		func() (err error) { st.racks, err = readSpaceRacks(ctx, db); return },
-		func() (err error) { devices, err = readSpaceDevices(ctx, db); return },
+		func() (err error) { st.racks, err = readSpaceRacks(all, db); return },
+		func() (err error) { devices, err = readSpaceDevices(all, db); return },
 		func() (err error) { draws, err = rackDraws(ctx, db, 0, answering); return },
-		func() (err error) { plan, err = readSpacePlan(ctx, db, power); return },
-		func() (err error) { held, err = queryAll[model.RackReservation](ctx, db, reservationQuery); return },
-		func() (err error) { steps, err = readComing(ctx, db); return },
+		func() (err error) { plan, err = readSpacePlan(all, db, power); return },
+		func() (err error) { held, err = queryAll[model.RackReservation](all, db, reservationQuery); return },
+		func() (err error) { steps, err = readComing(all, db); return },
 		func() (err error) { inlets, err = readInlets(ctx, db); return },
 		func() (err error) { usual, limits, err = inletLimits(ctx, db); return },
+	}
+	if narrow {
+		reads = append(reads,
+			func() (err error) { whole, err = s.AllIDs(Wholly(ctx), db, "racks"); return },
+			func() (err error) { seen, err = s.AllIDs(ctx, db, "devices"); return },
+			func() (err error) { orders, err = s.AllIDs(ctx, db, "work_orders"); return })
 	}
 	errs := make([]error, len(reads))
 	var wg sync.WaitGroup
@@ -394,7 +411,9 @@ func (s *Store) loadSpace(ctx context.Context, db *sql.DB, q *SpaceQuery, power 
 	// The most that one device of each model draws now, for those that do not say.
 	most := map[string]float64{}
 	for i := range devices {
-		if d := &devices[i]; d.watts != nil && d.model != "" {
+		d := &devices[i]
+		d.others = narrow && !seen[d.id]
+		if !d.others && d.watts != nil && d.model != "" {
 			most[d.model] = max(most[d.model], *d.watts)
 		}
 	}
@@ -442,10 +461,16 @@ func (s *Store) loadSpace(ctx context.Context, db *sql.DB, q *SpaceQuery, power 
 		if r == nil || slices.Contains(q.Devices, c.device) {
 			continue
 		}
+		c.others = narrow && !orders[c.order]
 		r.expect(&c, at[c.device], most)
 	}
 	st.feed(plan, at, q.Devices)
-	return st, nil
+	if narrow {
+		st.racks = slices.DeleteFunc(st.racks, func(r *spaceRack) bool { return !whole[r.RackID] })
+	}
+	var err error
+	st.sight, err = sightOf(ctx, db, plan)
+	return st, err
 }
 
 // readSpaceRacks reads the racks with their rooms.
@@ -512,6 +537,10 @@ func (r *spaceRack) put(d *spaceDevice, draw *rackDraw, most map[string]float64)
 			r.taken[u-1] |= need
 		}
 	}
+	if d.others {
+		r.unweighed, r.unread = r.unweighed+1, r.unread+1
+		return
+	}
 	if d.kg != nil {
 		r.kg += *d.kg
 	} else {
@@ -541,6 +570,8 @@ type comingStep struct {
 	at           Placement
 	kg           *float64
 	model        string
+	// others is a step of a work order that the person does not see.
+	others bool
 }
 
 // readComing reads the steps still to be done that put a device in or move one: of drafts too, as somebody counts on
@@ -586,11 +617,19 @@ func (r *spaceRack) expect(c *comingStep, d *spaceDevice, most map[string]float6
 	if slices.ContainsFunc(r.reserved, func(p Placement) bool { return Overlaps(p, c.at) }) {
 		return
 	}
+	if c.others {
+		// Its units are taken, and by what is not said.
+		c.order, c.title, c.name = 0, "", ""
+	}
 	if c.at.HeightU > 0 {
 		r.Planned = append(r.Planned, model.SpaceStep{WorkOrderID: c.order, WorkOrder: c.title, Name: c.name, PositionU: c.at.PositionU, HeightU: c.at.HeightU, Face: c.at.Face, FullDepth: c.at.FullDepth})
 	}
 	if d != nil && d.rack == r.RackID {
 		// It stands in this rack already, in other units.
+		return
+	}
+	if c.others {
+		r.unweighed, r.unread = r.unweighed+1, r.unread+1
 		return
 	}
 	if c.kg != nil {

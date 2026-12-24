@@ -259,8 +259,16 @@ func fillCircuits(ctx context.Context, q querier, list []model.PowerCircuit) err
 	for _, p := range plugs {
 		pdus[p.Circuit] = append(pdus[p.Circuit], model.PowerRef{Level: "pdu", ID: p.ID, Name: p.Name})
 	}
+	others := map[int64]int64{}
+	if a := AccessOf(ctx); a != nil && a.Narrow() {
+		// A circuit that a PDU elsewhere is on is not free.
+		if others, err = countBy(Everything(ctx), q, "SELECT circuit_id, count(*) FROM pdu_circuits GROUP BY circuit_id"); err != nil {
+			return err
+		}
+	}
 	for i := range list {
 		c := &list[i]
+		c.Others = max(0, others[c.ID]-int64(len(pdus[c.ID])))
 		p := of[c.PanelID]
 		c.PanelName, c.RoomID, c.SourceID, c.SourceName = p.Name, p.RoomID, p.SourceID, p.Source.String
 		c.PDUs = pdus[c.ID]

@@ -110,7 +110,7 @@ func Conflicting(uses []AddressUser) bool {
 	}
 	holders := len(devices)
 	for _, u := range uses {
-		if u.Kind == "reserved" && u.DeviceID == 0 && !names[strings.ToLower(strings.TrimSpace(u.Name))] {
+		if u.Kind == "reserved" && u.DeviceID == 0 && !names[strings.ToLower(strings.TrimSpace(u.Name))] || u.Kind == "elsewhere" {
 			holders++
 		}
 	}

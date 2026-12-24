@@ -243,6 +243,9 @@ func (s *Server) registerAccess(api huma.API) {
 	}
 	huma.Register(api, op("getDeviceCredentials", http.MethodGet, "/devices/{id}/credentials", operator, "Which credential each way of collecting uses for a device, and why", "Access"),
 		func(ctx context.Context, in *IDInput) (*ResolvedOutput, error) {
+			// That they may ask for the device was seen (narrow.go). The rules and the credentials are no place's: which of
+			// them is this device's is worked out as dcimsum does before it signs in.
+			ctx = store.Program(ctx)
 			m, err := s.store.ResolveCredentials(ctx, s.store.Read(), in.ID)
 			if err != nil {
 				return nil, s.fail(ctx, err)

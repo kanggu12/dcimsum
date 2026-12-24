@@ -322,7 +322,7 @@ func TestTools(t *testing.T) {
 	do("list_netboxes", nil, `"total":0`)
 	l.api("POST", "/netboxes", obj{"name": "Lab", "url": nb.URL, "token": netboxtest.Token, "partly": true})
 	do("preview_netbox", nil, `"netbox":"Lab"`, `"applied":false`, `"did":"created"`, `"problems_total":93`)
-	do("run_netbox", obj{"netbox": "lab"}, `"state":"done"`, `"applied":true`, `"DM-Akron"`, `"changes_total":475`)
+	do("run_netbox", obj{"netbox": "lab"}, `"state":"done"`, `"applied":true`, `"DM-Akron"`, `"changes_total":486`)
 	do("list_netboxes", nil, `"outcome":"partly"`, `"software":"4.7.7"`, `"created":`)
 	l.fails(admin, "run_netbox", obj{"netbox": "other"}, "There is no followed NetBox")
 	l.fails(operator, "list_netboxes", nil, `"status":403`)

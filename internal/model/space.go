@@ -91,7 +91,7 @@ type SpaceFeed struct {
 
 // SpaceStep is units that a step of an open work order will fill.
 type SpaceStep struct {
-	WorkOrderID int64  `json:"work_order_id"`
+	WorkOrderID int64  `json:"work_order_id" doc:"0 for a work order that you do not see, of which only the units are told."`
 	WorkOrder   string `json:"work_order" doc:"Its title."`
 	Name        string `json:"name" doc:"The device's."`
 	PositionU   int64  `json:"position_u" doc:"Its lowest unit."`

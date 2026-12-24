@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -192,7 +193,7 @@ func newWorld(t *testing.T) *world {
 		}
 		w.keep("prefixes", "", w.make("/prefixes", map[string]any{"cidr": fmt.Sprintf("10.%d.0.0/16", 70+len(w.things["prefixes"])), "name": w.say("the network", net, true), "site_id": w.id[in]}), net, true)
 		a.shown = nil
-		w.keep("power_sources", "source "+key, w.make("/power/sources", map[string]any{"name": w.word("a source", a), "description": w.word("of the source", at{}), "rated_w": 40000}), a, false)
+		w.keep("power_sources", "source "+key, w.make("/power/sources", map[string]any{"name": w.word("a source", a), "description": w.word("of the source", a), "rated_w": 40000}), a, false)
 		w.keep("power_panels", "panel "+key, w.make("/power/panels", map[string]any{"room_id": w.id[key], "source_id": w.id["source "+key], "name": w.word("a panel", a), "description": w.word("of it", a), "volts": 400, "amps": 100}), a, false)
 		w.keep("power_circuits", "circuit "+key, w.make("/power/circuits", map[string]any{"panel_id": w.id["panel "+key], "name": w.word("a circuit", a), "breaker": w.word("its breaker", a), "volts": 230, "amps": 32}), a, false)
 		w.a.do("PUT", fmt.Sprintf("/rooms/%d/picture", w.id[key]), map[string]any{"file": pngOf(t, 20, 20), "width_mm": 12000}).fine(t)
@@ -515,7 +516,7 @@ func (w *world) there(p *person, table string, id int64) bool {
 // queries are the requests that need more than what is made up from the description, and paths what stands for a
 // parameter in the path that is no id.
 var narrowQueries = map[string][]string{
-	"compareDevices": {"ids={device},{device2}"}, "search": {"q=zq", "q=EX-2200", "q=10.70."}, "getModelDraw": {"model=EX-2200"}, "getModelFacts": {"model=EX-2200"},
+	"compareDevices": {"ids={device},{device2}"}, "search": {"q=zq", "q=EX-2200", "q=10.70."}, "getModelDraw": {"model=EX-2200"}, "getModelFacts": {"model=EX-2200"}, "listPrefixAddresses": {"limit=1000"},
 	"getPowerFailure": {"level=panel&id=1", "level=panel&id=2", "level=panel&id=3", "level=circuit&id=1", "level=circuit&id=2", "level=circuit&id=3", "level=source&id=1", "level=source&id=2", "level=source&id=3",
 		"level=pdu&id=5", "level=pdu&id=8", "level=pdu&id=13"},
 	"tracePort": {"port=eth0", "port={port}"}, "listLabels": {"device={device}", "rack={racks}", "cable={cables}"}, "findSpace": {"height_u=2", "height_u=2&any_room=true", "count=3&height_u=1&spread=true"},
@@ -691,6 +692,10 @@ func (w *world) ask(p *person, o *huma.Operation, path, table string, good map[s
 				request += "?" + q
 			}
 			r := p.c.do("GET", request, nil)
+			if o.OperationID == "listPrefixAddresses" {
+				// An address of a network that they see is in use, or it is not.
+				r.raw = regexp.MustCompile(`"address":"[0-9.]+"`).ReplaceAll(r.raw, nil)
+			}
 			w.look(p, request, r)
 			if r.status >= 500 {
 				w.t.Errorf("%s: %s: %d %s", p.name, request, r.status, r.raw)
