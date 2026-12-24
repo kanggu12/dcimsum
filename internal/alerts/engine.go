@@ -78,10 +78,14 @@ type Engine struct {
 	unsaved map[int64]store.AlertResult
 	busy    map[int64]bool
 	next    map[int64]time.Time
-	// reads is how the reading of each channel's tickets goes.
+	// reads is how the reading of each channel's tickets goes, and owed when each was last asked for what it still has
+	// to hear of what was deleted.
 	reads map[int64]*reading
-	// working are the work orders that a ticket is being opened for.
+	owed  map[int64]time.Time
+	// working are the work orders that a ticket is being opened for, and late until when none is opened for one whose
+	// service did not say whether it did.
 	working map[int64]bool
+	late    map[int64]time.Time
 	slots   chan struct{}
 	wake    chan struct{}
 	wg      sync.WaitGroup
@@ -119,9 +123,11 @@ func New(o Options) *Engine {
 	if o.Ticketed == nil {
 		o.Ticketed = func() {}
 	}
-	return &Engine{ticketed: o.Ticketed, standin: o.Standin, reads: map[int64]*reading{}, working: map[int64]bool{}, real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
+	e := &Engine{ticketed: o.Ticketed, standin: o.Standin, reads: map[int64]*reading{}, owed: map[int64]time.Time{}, working: map[int64]bool{}, late: map[int64]time.Time{}, real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
 		seen: map[int64]map[news]time.Time{}, unsaved: map[int64]store.AlertResult{}, busy: map[int64]bool{}, next: map[int64]time.Time{},
 		slots: make(chan struct{}, atOnce), wake: make(chan struct{}, 1)}
+	e.store.OnLeft(e.left)
+	return e
 }
 
 // Standin answers in the place of a service that is not there.
@@ -222,6 +228,9 @@ func (e *Engine) look(ctx context.Context) error {
 		if err := e.alive(ctx, c, pace, now); err != nil {
 			errs = append(errs, err)
 		}
+		if err := e.queueOwed(ctx, c, pace, now); err != nil {
+			errs = append(errs, err)
+		}
 		news, err := e.store.AlertsDue(ctx, e.store.Read(), c, at)
 		if err != nil {
 			errs = append(errs, err)
@@ -243,6 +252,11 @@ func (e *Engine) look(ctx context.Context) error {
 	for id := range e.seen {
 		if !hasChannel(channels, id) {
 			delete(e.seen, id)
+		}
+	}
+	for id := range e.owed {
+		if !hasChannel(channels, id) {
+			delete(e.owed, id)
 		}
 	}
 	return errors.Join(errs...)

@@ -269,6 +269,9 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET failed_at = NULL WHERE id = ?", id); err != nil {
 		return err
 	}
+	if _, err := tx.ExecContext(ctx, "UPDATE alert_sends SET tried_at = NULL WHERE channel_id = ? AND state = 'failed' AND key LIKE '"+leftKey+"%'", id); err != nil {
+		return err
+	}
 	if cur.Enabled && !in.Enabled {
 		// What was on its way was not told.
 		if err := loseAlerts(ctx, tx, "SELECT id FROM alert_sends WHERE channel_id = ? AND state = 'waiting'", id); err != nil {
@@ -558,8 +561,9 @@ func (s *Store) passedOn(ctx context.Context, q querier, c *model.AlertChannel, 
 // them, before AlertsDue is asked.
 func (s *Store) SettleAlerts(ctx context.Context, tx *sql.Tx, channels []model.AlertChannel, now model.Millis) error {
 	// A channel that is off, or does not tell of ends, drops those that are over; and any channel those that it
-	// never heard of, as the message was given up.
-	if _, err := tx.ExecContext(ctx, `DELETE FROM alert_told WHERE end_send_id IS NULL AND (lost = 1 OR channel_id IN (SELECT id FROM alert_channels WHERE enabled = 0 OR tell_ended = 0))
+	// never heard of, as the message was given up. One with something of its own for each issue keeps them until it is
+	// on again: a ticket is still open then, where a message in a messenger is of the past.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM alert_told WHERE end_send_id IS NULL AND (lost = 1 OR channel_id IN (SELECT id FROM alert_channels WHERE enabled = 0 AND kind NOT IN ('pagerduty', 'jira', 'servicenow') OR tell_ended = 0))
 		AND issue_id IN (SELECT id FROM issues WHERE closed_at IS NOT NULL)`); err != nil {
 		return err
 	}
