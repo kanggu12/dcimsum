@@ -19,7 +19,7 @@ import (
 // leaves the stored ones as they are.
 
 // channelStatus are the fields of a channel that say how it is doing, which nobody sets.
-var channelStatus = []string{"id", "version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting"}
+var channelStatus = []string{"id", "version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting", "read_at", "read_error", "read_detail"}
 
 // channelFile is what a file says a channel is.
 func channelFile(name string, stdin io.Reader) (map[string]any, error) {
@@ -67,7 +67,11 @@ func alertsShow(names []string, stdout io.Writer) error {
 // and stores nothing.
 func alertsPut(fs *flag.FlagSet, try bool, args []string, stdin io.Reader, stdout io.Writer) error {
 	address := fs.String("address-file", "", "a file with the webhook's address, in place of address in FILE")
-	secret := fs.String("secret-file", "", "a file with the signing secret, or the password for the mail server, in place of secret in FILE")
+	secret := fs.String("secret-file", "", "a file with the signing secret, the token, or the password for the mail server, in place of secret in FILE")
+	var existing *bool
+	if !try {
+		existing = fs.Bool("existing", false, "with pagerduty, jira and servicenow: also for the issues that there are now")
+	}
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -87,6 +91,9 @@ func alertsPut(fs *flag.FlagSet, try bool, args []string, stdin io.Reader, stdou
 			return err
 		}
 	}
+	if existing != nil && *existing {
+		in["existing"] = true
+	}
 	c, err := loadClient()
 	if err != nil {
 		return err
@@ -104,6 +111,8 @@ func alertsPut(fs *flag.FlagSet, try bool, args []string, stdin io.Reader, stdou
 		var got struct {
 			State, Error, Detail string
 			Status               int64
+			Key                  string `json:"ticket_key"`
+			URL                  string `json:"ticket_url"`
 		}
 		if _, err := c.do(http.MethodPost, "/alert-channels/test", in, &got); err != nil {
 			return err
@@ -114,6 +123,10 @@ func alertsPut(fs *flag.FlagSet, try bool, args []string, stdin io.Reader, stdou
 				status = nil
 			}
 			return fmt.Errorf("the test did not arrive: %s", visible(why(status, got.Error, got.Detail)))
+		}
+		if got.Key != "" {
+			fmt.Fprintf(stdout, "Opened the test ticket %s: %s\n", visible(got.Key), visible(got.URL))
+			return nil
 		}
 		fmt.Fprintln(stdout, "The test arrived. Nothing is stored.")
 		return nil
@@ -137,6 +150,68 @@ func alertsPut(fs *flag.FlagSet, try bool, args []string, stdin io.Reader, stdou
 	}
 	fmt.Fprintf(stdout, "Changed %s.\n", visible(name))
 	return nil
+}
+
+// alertsChoices says what the fields of a channel can be, as its service has them.
+func alertsChoices(l *look, args []string, stdin io.Reader) error {
+	secret := l.String("secret-file", "", "a file with the token or the password, in place of secret in FILE")
+	find := l.String("find", "", "only the people and groups with this in their name")
+	names, err := parseFlags(l.FlagSet, args)
+	if err != nil {
+		return err
+	}
+	if len(names) != 1 {
+		return errors.New("name one file with the channel as far as it is set, or - for standard input")
+	}
+	in, err := channelFile(names[0], stdin)
+	if err != nil {
+		return err
+	}
+	if *secret != "" {
+		if in["secret"], err = fileText(*secret, stdin); err != nil {
+			return err
+		}
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	// One that is stored is asked with the secret that it has.
+	list, _, err := listOf[alertChannel](c, "/alert-channels")
+	if err != nil {
+		return err
+	}
+	for _, a := range list {
+		if name, _ := in["name"].(string); strings.EqualFold(a.Name, strings.TrimSpace(name)) {
+			in["id"] = a.ID
+		}
+	}
+	var raw json.RawMessage
+	if _, err := c.do(http.MethodPost, "/alert-channels/choices?"+url.Values{"find": {*find}}.Encode(), in, &raw); err != nil {
+		return err
+	}
+	var got map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &got); err != nil {
+		return err
+	}
+	var wrong, detail string
+	_, _ = json.Unmarshal(got["error"], &wrong), json.Unmarshal(got["detail"], &detail)
+	if wrong != "" {
+		return fmt.Errorf("the service did not say: %s", visible(why(nil, wrong, detail)))
+	}
+	if *l.asJSON {
+		return l.json(raw)
+	}
+	var rows [][]string
+	for _, f := range [][2]string{{"targets", "target"}, {"projects", "ticket.project"}, {"types", "ticket.type"}, {"priorities", "ticket.priority_critical"}, {"states", "ticket.over_state"},
+		{"resolutions", "ticket.resolution"}, {"assignees", "ticket.assignee"}, {"groups", "ticket.group"}} {
+		var list []struct{ Value, Label string }
+		_ = json.Unmarshal(got[f[0]], &list)
+		for _, v := range list {
+			rows = append(rows, []string{f[1], v.Value, v.Label})
+		}
+	}
+	return l.table([]string{"FIELD", "VALUE", "NAME"}, rows)
 }
 
 // alertsPreview says what a channel would have told of late, and how a message of it reads.
@@ -196,7 +271,14 @@ func alertsPreview(fs *flag.FlagSet, args []string, stdin io.Reader, stdout, std
 		return err
 	}
 	fmt.Fprintf(stdout, "%s\n\n%s\n", visible(got.Preview.Title), visibleLines(got.Preview.Plain))
-	fmt.Fprintf(stdout, "In the last %d days it would have told of %d issues, by %d messages.\n", *days, got.Total, got.Messages)
+	how := "it would have told of %d issues, by %d messages"
+	switch kind, _ := in["kind"].(string); kind {
+	case "jira", "servicenow":
+		how = "it would have opened tickets for %d issues, %d in all"
+	case "pagerduty":
+		how = "it would have told of %d issues, by %d alerts"
+	}
+	fmt.Fprintf(stdout, "In the last %d days "+how+".\n", *days, got.Total, got.Messages)
 	l := newLook("alerts preview", stdout, stderr)
 	var rows [][]string
 	for _, i := range got.Issues {

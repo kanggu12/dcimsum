@@ -113,7 +113,7 @@ Devices and how they are doing:
                                         did over the last week
   dcimsum alerts list | test CHANNEL | log [CHANNEL] | resend ID
                                         where issues are told, a test message, and what was sent
-  dcimsum alerts show CHANNEL | save FILE | try FILE | preview CHANNEL | ack LINK
+  dcimsum alerts show CHANNEL | save FILE | try FILE | choices FILE | preview CHANNEL | ack LINK
                                         a channel as a file, what it would have told, and saying that
                                         what an alert told of is known
   dcimsum limits list | set | clear     limits of a room or a device in place of those of the settings
@@ -121,7 +121,7 @@ Devices and how they are doing:
                                         or anything (dcimsum quiet -h for how to add one)
   dcimsum quiet calendar                your address at which a calendar program reads them and
                                         the work orders
-  dcimsum work list | show ID | add | set ID | step ID ... | done ID N
+  dcimsum work list | show ID | add | set ID | ticket ID | step ID ... | done ID N
                                         work orders: work at the racks in steps, each of which makes
                                         its change in the records when it is done (dcimsum work -h)
   dcimsum checks list | racks | show ID | start RACK | mark ID DEVICE ... | end ID | settle ID N ...

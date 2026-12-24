@@ -34,6 +34,36 @@ type issue struct {
 	ClosedAt *string  `json:"closed_at"`
 	AckedBy  string   `json:"acked_by"`
 	AckNote  string   `json:"ack_note"`
+	Tickets  []ticket `json:"tickets"`
+}
+
+// ticket is a ticket in a Jira or a ServiceNow.
+type ticket struct {
+	Key   string `json:"key"`
+	URL   string `json:"url"`
+	State string `json:"state"`
+	Gone  bool   `json:"gone"`
+}
+
+// says is a ticket in one cell: its key and its state.
+func (t ticket) says() string {
+	switch {
+	case t.Key == "":
+		return "not opened yet"
+	case t.Gone:
+		return t.Key + " (gone)"
+	case t.State == "":
+		return t.Key
+	}
+	return t.Key + " (" + t.State + ")"
+}
+
+func ticketsText(list []ticket) string {
+	out := make([]string, len(list))
+	for i, t := range list {
+		out[i] = t.says()
+	}
+	return strings.Join(out, ", ")
 }
 
 // of is what the fault is of: a device, a rack, a room, or dcimsum itself.
@@ -172,7 +202,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		return printJSON(stdout, list)
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tLEVEL\tOF\tRACK\tKIND\tWHAT\tSINCE\tACKNOWLEDGED")
+	fmt.Fprintln(w, "ID\tLEVEL\tOF\tRACK\tKIND\tWHAT\tSINCE\tACKNOWLEDGED\tTICKET")
 	for _, i := range list {
 		since := i.OpenedAt
 		if at, err := time.Parse(time.RFC3339, since); err == nil {
@@ -182,7 +212,7 @@ func issuesCmd(args []string, stdout, stderr io.Writer) error {
 		if i.AckNote != "" {
 			known += ": " + i.AckNote
 		}
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", i.ID, visible(i.Level), visible(i.of()), visible(place("", i.Rack, i.Position)), visible(i.Code), visible(i.what()), visible(since), visible(known))
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", i.ID, visible(i.Level), visible(i.of()), visible(place("", i.Rack, i.Position)), visible(i.Code), visible(i.what()), visible(since), visible(known), visible(ticketsText(i.Tickets)))
 	}
 	if err := w.Flush(); err != nil {
 		return err

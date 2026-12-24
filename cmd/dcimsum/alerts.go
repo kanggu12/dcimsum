@@ -18,11 +18,17 @@ const alertsUsage = `Usage:
   dcimsum alerts test CHANNEL           send a test message now and say how it went
   dcimsum alerts show CHANNEL           all that is set of one, as JSON for alerts save; never its
                                         address or secret
-  dcimsum alerts save FILE [--address-file FILE] [--secret-file FILE]
+  dcimsum alerts save FILE [--address-file FILE] [--secret-file FILE] [--existing]
                                         add the channel in FILE, or change the one of its name; -
-                                        is standard input
+                                        is standard input. One that opens tickets or alerts of its
+                                        own for each issue begins with what comes after; --existing
+                                        takes in those that there are
   dcimsum alerts try FILE [--address-file FILE] [--secret-file FILE]
-                                        send a test message by it, and store nothing
+                                        send a test message by it, or open a test ticket, and store
+                                        nothing
+  dcimsum alerts choices FILE [--secret-file FILE] [--find TEXT] [--json]
+                                        what its fields can be, as its service says: the projects of
+                                        a Jira, the groups of a ServiceNow, the chats of a bot
   dcimsum alerts preview (CHANNEL | --file FILE) [--days N] [--json]
                                         what it would have told in the last days, and how a message
                                         of it reads
@@ -72,11 +78,41 @@ type alertChannel struct {
 	Enabled     bool     `json:"enabled"`
 	Level       string   `json:"level"`
 	AddressHint string   `json:"address_hint"`
+	Server      string   `json:"server"`
+	Target      string   `json:"target"`
 	MailTo      []string `json:"mail_to"`
 	LastSentAt  string   `json:"last_sent_at"`
 	LastError   string   `json:"last_error"`
 	LastDetail  string   `json:"last_detail"`
 	Waiting     int64    `json:"waiting"`
+	ReadError   string   `json:"read_error"`
+	ReadDetail  string   `json:"read_detail"`
+	// Ticket is what the tickets it opens are like.
+	Ticket struct {
+		Project string `json:"project"`
+	} `json:"ticket"`
+}
+
+// to is where a channel goes, as far as that may be shown.
+func (a alertChannel) to() string {
+	switch {
+	case a.Kind == "email":
+		return strings.Join(a.MailTo, ", ")
+	case a.AddressHint != "":
+		return a.AddressHint
+	}
+	return strings.TrimSpace(a.Server + " " + a.Target + a.Ticket.Project)
+}
+
+// wrong is what does not work with it: its last message, or else the reading of its tickets.
+func (a alertChannel) wrong() string {
+	if s := why(nil, a.LastError, a.LastDetail); s != "" {
+		return s
+	}
+	if a.ReadError != "" {
+		return "states of tickets: " + why(nil, a.ReadError, a.ReadDetail)
+	}
+	return ""
 }
 
 // alertSend is the part of a message of the log the command line shows.
@@ -92,6 +128,8 @@ type alertSend struct {
 	Error     string `json:"error"`
 	Detail    string `json:"detail"`
 	CreatedAt string `json:"created_at"`
+	// Ticket is the one it opened or added to.
+	Ticket *ticket `json:"ticket"`
 }
 
 // why says in one cell why a message did not arrive.
@@ -140,11 +178,7 @@ func alertsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			if !a.Enabled {
 				on = "no"
 			}
-			to := a.AddressHint
-			if a.Kind == "email" {
-				to = strings.Join(a.MailTo, ", ")
-			}
-			rows = append(rows, []string{a.Name, a.Kind, on, a.Level, to, when(a.LastSentAt), strconv.FormatInt(a.Waiting, 10), why(nil, a.LastError, a.LastDetail)})
+			rows = append(rows, []string{a.Name, a.Kind, on, a.Level, a.to(), when(a.LastSentAt), strconv.FormatInt(a.Waiting, 10), a.wrong()})
 		}
 		if err := l.table([]string{"CHANNEL", "KIND", "ON", "FROM", "TO", "LAST SENT", "WAITING", "WRONG"}, rows); err != nil {
 			return err
@@ -185,6 +219,8 @@ func alertsCmd(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		return alertsShow(names, stdout)
 	case "save", "try":
 		return alertsPut(fs, what == "try", rest, stdin, stdout)
+	case "choices":
+		return alertsChoices(newLook("alerts choices", stdout, stderr), rest, stdin)
 	case "preview":
 		return alertsPreview(fs, rest, stdin, stdout, stderr)
 	case "ack":
@@ -253,9 +289,13 @@ func alertsLog(l *look, args []string) error {
 		if m.Error != "" || m.Detail != "" {
 			reason = why(m.Status, m.Error, m.Detail)
 		}
-		rows = append(rows, []string{strconv.FormatInt(m.ID, 10), when(m.CreatedAt), m.Channel, m.Title, m.State, strconv.FormatInt(m.Attempts, 10), when(m.NextAt), reason})
+		key := ""
+		if m.Ticket != nil {
+			key = m.Ticket.Key
+		}
+		rows = append(rows, []string{strconv.FormatInt(m.ID, 10), when(m.CreatedAt), m.Channel, m.Title, key, m.State, strconv.FormatInt(m.Attempts, 10), when(m.NextAt), reason})
 	}
-	if err := l.table([]string{"ID", "MADE", "CHANNEL", "MESSAGE", "STATE", "TRIES", "NEXT TRY", "WHY"}, rows); err != nil {
+	if err := l.table([]string{"ID", "MADE", "CHANNEL", "MESSAGE", "TICKET", "STATE", "TRIES", "NEXT TRY", "WHY"}, rows); err != nil {
 		return err
 	}
 	l.counted(len(list), "message", "messages")

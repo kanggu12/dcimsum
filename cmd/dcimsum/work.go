@@ -22,12 +22,15 @@ const workUsage = `Usage:
   dcimsum work show ID [--json]         one with its steps, and what changed in the records since
                                         each was planned
   dcimsum work add TITLE [--kind move|install|remove|other] [--state STATE] [--assignee USER]
-              [--at TIME [--until TIME] | --window ID] [--ticket ADDRESS] [--notes TEXT]
+              [--at TIME [--until TIME] | --window ID] [--ticket KEY|ADDRESS] [--notes TEXT]
                                         add one; TIME is 18:00 or "2026-12-24 18:00", in this
                                         machine's time zone, and --window a maintenance window's id
-                                        (dcimsum quiet list)
+                                        (dcimsum quiet list). A ticket in the Jira or the ServiceNow
+                                        of an alert channel shows its state
   dcimsum work set ID [the flags of add, and --title TEXT]
                                         change one; --state done or called_off ends it
+  dcimsum work ticket ID [CHANNEL]      open a ticket for one, in the Jira or the ServiceNow of an
+                                        alert channel; without CHANNEL of the only one there is
   dcimsum work delete ID                delete one with its steps; what its steps did stays done
   dcimsum work step ID move DEVICE RACK UNIT [--cables] [--rear] [--text TEXT]
   dcimsum work step ID install NAME RACK UNIT [--count N] [--height N] [--kind KIND]
@@ -73,6 +76,7 @@ type workOrder struct {
 	StartsAt    *string    `json:"starts_at"`
 	EndsAt      *string    `json:"ends_at"`
 	TicketURL   string     `json:"ticket_url"`
+	Ticket      *ticket    `json:"ticket"`
 	Notes       string     `json:"notes"`
 	Assignee    string     `json:"assignee"`
 	From        *string    `json:"from"`
@@ -81,6 +85,63 @@ type workOrder struct {
 	StepsDone   int64      `json:"steps_done"`
 	Racks       []rackRef  `json:"racks"`
 	Steps       []workStep `json:"steps"`
+}
+
+// ticket is the ticket of a work order: its key and its state before its address, when they are known.
+func (w workOrder) ticket() string {
+	if w.Ticket == nil {
+		return w.TicketURL
+	}
+	return w.Ticket.says() + " " + w.TicketURL
+}
+
+// workTicket opens a ticket for a work order.
+func workTicket(args []string, stdout, stderr io.Writer) error {
+	fs := flag.NewFlagSet("dcimsum work ticket", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	names, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 || len(names) > 2 {
+		return errors.New("work ticket takes the id of a work order and the name of an alert channel")
+	}
+	id, err := oneID(names[:1], "work ticket", "dcimsum work list")
+	if err != nil {
+		return err
+	}
+	c, err := loadClient()
+	if err != nil {
+		return err
+	}
+	list, _, err := listOf[alertChannel](c, "/alert-channels")
+	if err != nil {
+		return err
+	}
+	var in []alertChannel
+	for _, a := range list {
+		if (a.Kind == "jira" || a.Kind == "servicenow") && a.Enabled && (len(names) == 1 || strings.EqualFold(a.Name, strings.TrimSpace(names[1]))) {
+			in = append(in, a)
+		}
+	}
+	switch {
+	case len(in) == 0 && len(names) == 2:
+		return fmt.Errorf("there is no alert channel %q that opens tickets", names[1])
+	case len(in) == 0:
+		return errors.New("no alert channel opens tickets")
+	case len(in) > 1:
+		var all []string
+		for _, a := range in {
+			all = append(all, a.Name)
+		}
+		return fmt.Errorf("say in which: %s", strings.Join(all, ", "))
+	}
+	var w workOrder
+	if _, err := c.do(http.MethodPost, "/work-orders/"+id+"/ticket", map[string]any{"channel_id": in[0].ID}, &w); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "Opened %s for work order %d: %s\n", visible(w.Ticket.Key), w.ID, visible(w.TicketURL))
+	return nil
 }
 
 // rackRef is a rack by its id and name.
@@ -222,14 +283,20 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 			for _, r := range w.Racks {
 				racks = append(racks, r.Name)
 			}
+			key := ""
+			if w.Ticket != nil {
+				key = w.Ticket.says()
+			}
 			rows = append(rows, []string{strconv.FormatInt(w.ID, 10), w.State, w.Title, workTime(w), w.Assignee,
-				fmt.Sprintf("%d/%d", w.StepsDone, w.StepCount), strings.Join(racks, ", ")})
+				fmt.Sprintf("%d/%d", w.StepsDone, w.StepCount), strings.Join(racks, ", "), key})
 		}
-		if err := l.table([]string{"ID", "STATE", "TITLE", "WHEN", "ASSIGNEE", "DONE", "RACKS"}, rows); err != nil {
+		if err := l.table([]string{"ID", "STATE", "TITLE", "WHEN", "ASSIGNEE", "DONE", "RACKS", "TICKET"}, rows); err != nil {
 			return err
 		}
 		l.counted(len(list), "work order", "work orders")
 		return nil
+	case "ticket":
+		return workTicket(rest, stdout, stderr)
 	case "show":
 		words, err := parseFlags(l.FlagSet, rest)
 		if err != nil {
@@ -255,7 +322,7 @@ func workCmd(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(stdout, "%s (%s, %s)\n", visible(w.Title), strings.ReplaceAll(w.State, "_", " "), w.Kind)
-		for _, line := range [][2]string{{"When", workTime(w)}, {"Assignee", w.Assignee}, {"Ticket", w.TicketURL}, {"Notes", w.Notes}} {
+		for _, line := range [][2]string{{"When", workTime(w)}, {"Assignee", w.Assignee}, {"Ticket", w.ticket()}, {"Notes", w.Notes}} {
 			if line[1] != "" {
 				fmt.Fprintf(stdout, "%-9s %s\n", line[0]+":", visible(line[1]))
 			}
@@ -397,7 +464,7 @@ func workWrite(l *look, what string, args []string) error {
 	from := l.String("at", "", "when it is done, like 18:00 or \"2026-12-24 18:00\"; \"\" for no time")
 	until := l.String("until", "", "until when")
 	window := l.String("window", "", "the id of the maintenance window it is done in; \"\" for none")
-	ticket := l.String("ticket", "", "the address of its ticket in another system")
+	ticket := l.String("ticket", "", "the address of its ticket, or the key of one in the Jira or the ServiceNow of an alert channel")
 	notes := l.String("notes", "", "notes")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {

@@ -10,6 +10,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/kanggu12/dcimsum/internal/alerts/alertstest"
 )
 
 // The channels, a test and the log, from the command line.
@@ -33,7 +35,7 @@ func TestAlertsCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, errs, code := cli(t, "", "alerts", "list")
-	if code != 0 || !strings.Contains(out, "Night shift  webhook  yes  warning  "+in.URL+"/…") || !strings.Contains(errs, "1 channel\n") {
+	if code != 0 || !strings.Contains(strings.Join(strings.Fields(out), " "), "Night shift webhook yes warning "+in.URL+"/…") || !strings.Contains(errs, "13 channels\n") {
 		t.Fatalf("%d %s %s", code, out, errs)
 	}
 	if out, errs, code := cli(t, "", "alerts", "test", "night shift"); code != 0 || out != "Sent to Night shift.\n" {
@@ -63,6 +65,57 @@ func TestAlertsCommand(t *testing.T) {
 	if out, _, code := cli(t, "", "alerts", "-h"); code != 0 || out != alertsUsage {
 		t.Errorf("%d %s", code, out)
 	}
+}
+
+// A channel that opens tickets, from what there is to choose to the ticket of a work order.
+func TestTicketsCommand(t *testing.T) {
+	jira := alertstest.NewJira(t, true)
+	ownConfig(t)
+	base := serverOf(t, nil, true)
+	t.Setenv("DCIMSUM_SERVER", "")
+	t.Setenv("DCIMSUM_TOKEN", "")
+	run := func(want string, args ...string) string {
+		t.Helper()
+		out, errs, code := cli(t, "", args...)
+		if code != 0 || !strings.Contains(out, want) {
+			t.Fatalf("%q: %d %s %s", args, code, out, errs)
+		}
+		return out
+	}
+	if _, errs, code := cli(t, "correct horse battery\n", "login", "--user", "admin", base); code != 0 {
+		t.Fatalf("%d %s", code, errs)
+	}
+	dir := t.TempDir()
+	file, token := filepath.Join(dir, "tickets.json"), filepath.Join(dir, "token")
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(name, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(token, alertstest.JiraToken+"\n")
+	write(file, `{"name": "Tickets", "kind": "jira", "enabled": true, "tell_ended": true, "server": "`+jira.URL+`", "account": "`+alertstest.JiraUser+`", "ticket": {"edition": "cloud"}}`)
+	// The example has two that open them.
+	if _, errs, code := cli(t, "", "work", "ticket", "1"); code != 1 || !strings.Contains(errs, "say in which: Facilities desk, Hardware tickets") {
+		t.Fatalf("%d %s", code, errs)
+	}
+	out := run("ticket.project", "alerts", "choices", file, "--secret-file", token)
+	if !strings.Contains(out, "OPS") || !strings.Contains(out, "Operations (OPS)") {
+		t.Errorf("%s", out)
+	}
+	write(file, `{"name": "Tickets", "kind": "jira", "enabled": true, "tell_ended": true, "server": "`+jira.URL+`", "account": "`+alertstest.JiraUser+`", "ticket": {"edition": "cloud", "project": "OPS", "type": "Task"}}`)
+	run("Opened the test ticket OPS-1: "+jira.URL+"/browse/OPS-1", "alerts", "try", file, "--secret-file", token)
+	run("Added Tickets.", "alerts", "save", file, "--secret-file", token)
+	run("it would have opened tickets for", "alerts", "preview", "Tickets")
+	run(jira.URL+" OPS", "alerts", "list")
+	run("Added work order", "work", "add", "Swap a disk", "--ticket", "ops-1")
+	run("OPS-1", "work", "show", "3")
+	run("Added work order 4", "work", "add", "Move a server")
+	run("Opened OPS-2 for work order 4: "+jira.URL+"/browse/OPS-2", "work", "ticket", "4", "tickets")
+	run("OPS-2 (To Do)", "work", "list")
+	run("OPS-2 (To Do) "+jira.URL+"/browse/OPS-2", "work", "show", "4")
+	run("TICKET", "issues")
+	run("TICKET", "alerts", "log")
 }
 
 // A quiet time is added for a device, a rack, a room or everything, and ended.
