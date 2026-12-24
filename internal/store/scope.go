@@ -750,11 +750,12 @@ var tableRules = map[string]rule{
 		"/*change*/ AND NOT EXISTS (SELECT 1 FROM @quiet_targets g WHERE g.quiet_time_id = t.id AND NOT (" + quietSeen("g") + "))/*end*/"},
 	"quiet_targets": {needs: []string{"my_racks", "my_rooms", "my_devices"}, sql: "SELECT * FROM @quiet_targets t WHERE " + quietSeen("t")},
 
-	// A work order is seen by whoever sees all that its steps name (workthings.go). One that names nothing yet, or something
-	// that is deleted, is its maker's and of who is to do it: where a thing was that is gone nobody can say any more.
-	"work_orders": {needs: []string{"named_racks", "my_devices"}, sql: "SELECT * FROM @work_orders t WHERE NOT EXISTS (SELECT 1 FROM @work_steps s WHERE s.work_order_id = t.id AND (s.things_known = 0 OR EXISTS (SELECT 1 FROM @work_step_things g" +
-		" WHERE g.step_id = s.id AND (g.kind = 'device' AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = g.thing_id) AND (NOT " + ownWork + " OR EXISTS (SELECT 1 FROM @devices d WHERE d.id = g.thing_id))" +
-		" OR g.kind = 'rack' AND NOT EXISTS (SELECT 1 FROM named_racks v WHERE v.id = g.thing_id) AND (NOT " + ownWork + " OR EXISTS (SELECT 1 FROM @racks r WHERE r.id = g.thing_id))))))" +
+	// A work order is seen by whoever sees all that its steps name (workthings.go), and of what is deleted the room that it
+	// stood in or the team that it was of. One that names nothing yet, or something of which nobody can say that any more, is
+	// its maker's and of who is to do it.
+	"work_orders": {needs: []string{"named_racks", "my_devices", "my_rooms"}, sql: "SELECT * FROM @work_orders t WHERE NOT EXISTS (SELECT 1 FROM @work_steps s WHERE s.work_order_id = t.id AND (s.things_known = 0 OR EXISTS (SELECT 1 FROM @work_step_things g" +
+		" WHERE g.step_id = s.id AND (g.kind = 'device' AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = g.thing_id) AND (NOT " + goneTheirs + " OR EXISTS (SELECT 1 FROM @devices d WHERE d.id = g.thing_id))" +
+		" OR g.kind = 'rack' AND NOT EXISTS (SELECT 1 FROM named_racks v WHERE v.id = g.thing_id) AND (NOT " + goneTheirs + " OR EXISTS (SELECT 1 FROM @racks r WHERE r.id = g.thing_id))))))" +
 		" AND (" + ownWork + " OR EXISTS (SELECT 1 FROM @work_step_things g JOIN @work_steps s ON s.id = g.step_id WHERE s.work_order_id = t.id))"},
 	"work_step_things": {needs: []string{"work_orders"}, sql: "SELECT * FROM @work_step_things WHERE step_id IN (SELECT id FROM @work_steps WHERE work_order_id IN (SELECT id FROM work_orders))"},
 	"work_steps":       {needs: []string{"work_orders"}, sql: "SELECT * FROM @work_steps WHERE work_order_id IN (SELECT id FROM work_orders)"},
@@ -862,6 +863,10 @@ func sourceShared(id string) string {
 
 // ownWork is that a work order was made by the person, or is theirs to do.
 const ownWork = "(coalesce(t.user_id, 0) = {U} OR coalesce(t.assignee_id, 0) = {U})"
+
+// goneTheirs is that something which a step names and which is deleted stood in a room of the person, or was of a team of
+// theirs, or that the work order is their own. It is never null, as its opposite is asked for.
+const goneTheirs = "(" + ownWork + " OR coalesce(g.room_id, 0) IN (SELECT id FROM my_rooms)/*team*/ OR coalesce(g.team_id, 0) IN ({T})/*end*/)"
 
 // chainCodes are the faults that name a part of the chain of power.
 var chainCodes = "('" + strings.Join(health.ChainCodes, "', '") + "')"

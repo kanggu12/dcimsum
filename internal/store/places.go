@@ -238,20 +238,48 @@ func (s *Store) UpdateRoomObject(ctx context.Context, tx *sql.Tx, id, version in
 	if err := mayChange(ctx, tx, "room_objects", id); err != nil {
 		return err
 	}
-	var was *int64
-	if err := tx.QueryRowContext(ctx, "SELECT device_id FROM room_objects WHERE id = ?", id).Scan(&was); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	was, err := s.GetRoomObject(ctx, tx, id)
+	if err != nil {
 		return err
 	}
-	if err := checkObjectDevice(ctx, tx, in, was); err != nil {
+	if err := checkObjectDevice(ctx, tx, in, &was.RoomObjectInput); err != nil {
 		return err
 	}
+	theirs := onTheFloor(ctx, tx, was.DeviceID)
 	sizeWords(in)
-	return updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, seen{tx}, id) })
+	if err := updateRow(ctx, tx, "room_objects", id, version, in, func() (any, error) { return s.GetRoomObject(ctx, seen{tx}, id) }); err != nil {
+		return err
+	}
+	return theirs()
+}
+
+// onTheFloor asks whether a device that the plan shows is the person's, and gives what asks it again once the plan is
+// another: one that has no other place would be lost to them, and they could not put it back.
+func onTheFloor(ctx context.Context, tx *sql.Tx, device *int64) func() error {
+	if device == nil || !limited(ctx) || mayChange(ctx, tx, "devices", *device) != nil {
+		return func() error { return nil }
+	}
+	return func() error {
+		err := stays(ctx, tx, "devices", *device)
+		var pe *PlaceError
+		if errors.As(err, &pe) && pe.Homeless {
+			return &PlaceError{Homeless: true, Detail: "The plan is the only place that its device has: it is in no rack, and of no team of yours. Off the plan it would be seen by those alone who see everything."}
+		}
+		return err
+	}
 }
 
 // DeleteRoomObject deletes a floor object.
 func (s *Store) DeleteRoomObject(ctx context.Context, tx *sql.Tx, id, version int64) error {
-	return deleteRow(ctx, tx, "room_objects", id, version, func() (any, error) { return s.GetRoomObject(ctx, seen{tx}, id) })
+	var device *int64
+	if err := tx.QueryRowContext(ctx, "SELECT device_id FROM room_objects WHERE id = ?", id).Scan(&device); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	theirs := onTheFloor(ctx, tx, device)
+	if err := deleteRow(ctx, tx, "room_objects", id, version, func() (any, error) { return s.GetRoomObject(ctx, seen{tx}, id) }); err != nil {
+		return err
+	}
+	return theirs()
 }
 
 // Racks
@@ -687,7 +715,7 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	if len(blockers) > 0 {
 		return &InUseError{Detail: "units of the rack are reserved", Blockers: blockers}
 	}
-	if err := errors.Join(s.endQuietOf(ctx, tx, "rack_id", id), s.leaving(ctx, tx, "rack_id", id)); err != nil {
+	if err := errors.Join(s.endQuietOf(ctx, tx, "rack_id", id), s.leaving(ctx, tx, "rack_id", id), leavePlace(ctx, tx, "rack", id)); err != nil {
 		return err
 	}
 	return deleteRow(ctx, tx, "racks", id, version, func() (any, error) { return s.GetRack(ctx, seen{tx}, id) })

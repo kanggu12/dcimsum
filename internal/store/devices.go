@@ -890,8 +890,8 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 			return err
 		}
 	}
-	stays := staysPut(was, in)
-	if err := checkPlacement(ctx, tx, id, in, force || stays); err != nil {
+	put := staysPut(was, in)
+	if err := checkPlacement(ctx, tx, id, in, force || put); err != nil {
 		return err
 	}
 	// How the device was reached before, to tell whether this write changes it.
@@ -945,7 +945,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err := panelChanged(ctx, tx, id, ways); err != nil {
 		return err
 	}
-	if !stays {
+	if !put {
 		// Put into units reserved for it, it takes them out of the reservation.
 		var from *Placement
 		if was != nil && was.RackID != nil && was.PositionU != nil && sameID(was.RackID, in.RackID) {
@@ -956,7 +956,12 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 		}
 	}
 	if kind != in.Kind {
+		// As another kind it leaves the plan, which can be the only place that it has.
+		theirs := onTheFloor(ctx, tx, &id)
 		if err := s.loosen(ctx, tx, id, in.Kind); err != nil {
+			return err
+		}
+		if err := theirs(); err != nil {
 			return err
 		}
 	}
@@ -1042,7 +1047,7 @@ func (s *Store) DeleteDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if _, err := tx.ExecContext(ctx, "UPDATE ip_reservations SET device_id = NULL, version = version + 1, updated_at = ? WHERE device_id = ?", model.Now(), id); err != nil {
 		return err
 	}
-	if err := errors.Join(s.endQuietOf(ctx, tx, "device_id", id), s.leaving(ctx, tx, "device_id", id)); err != nil {
+	if err := errors.Join(s.endQuietOf(ctx, tx, "device_id", id), s.leaving(ctx, tx, "device_id", id), leavePlace(ctx, tx, "device", id)); err != nil {
 		return err
 	}
 	if err := deleteRow(ctx, tx, "devices", id, version, func() (any, error) { return s.GetDevice(ctx, seen{tx}, id) }); err != nil {
