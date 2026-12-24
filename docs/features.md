@@ -480,7 +480,8 @@ An account sees everything, or only what it is given: sites, server rooms, and w
 room it is a viewer or an operator, and somebody who sees all of it can be an operator in one room. The rest is left out
 for them wherever it could show: in the lists and their numbers, the search, the plan, the issues, exports, the
 calendar, the API, the command line and what an agent is told. An address of something else says that there is nothing
-there.
+there. Where a rack stands in a room and how large it is are for the operators of the room; its team has its name, its
+tags and the devices in it.
 
 A team is who a rack or a device belongs to. A device is of the team of its rack unless it has one of its own, so that a
 rack can hold the switch of the network team among the servers of another. Whoever sees only a part of a rack sees the
