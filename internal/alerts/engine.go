@@ -37,6 +37,9 @@ const (
 	atOnce = 4
 	// spacing is the pause between two messages to one channel: Slack takes about one a second.
 	spacing = time.Second
+	// unheard is how long a service is left alone after a ticket that it did not say it opened: it may still be at it,
+	// and what it opened takes a while to be found.
+	unheard = time.Minute
 	// keepTrying is how old a message gets before it is given up.
 	keepTrying = 24 * time.Hour
 	// probe is how often a channel whose message was given up is tried with a new one, which says what is wrong then.
@@ -527,10 +530,15 @@ func (e *Engine) dispatch(ctx context.Context) (time.Duration, error) {
 func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 	now := e.now()
 	gap := gapAfter(m.Attempts + 1)
+	next := now.Add(gap)
+	if m.TicketID != nil {
+		// What asks a Jira for a ticket and hears nothing may have it all the same, a little later.
+		next = now.Add(eachWait + max(gap, unheard))
+	}
 	// Noted before it is sent: were the server to die now, the try counts, and the next one waits
 	// its time. Without the note the message is not sent at all.
 	err := e.store.Write(ctx, func(tx *sql.Tx) error {
-		return e.store.TryAlert(ctx, tx, m.ID, model.Millis(now.UnixMilli()), model.Millis(now.Add(gap).UnixMilli()))
+		return e.store.TryAlert(ctx, tx, m.ID, model.Millis(now.UnixMilli()), model.Millis(next.UnixMilli()))
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return true
@@ -563,7 +571,11 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 	}
 	r := store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status), Step: out.Step, Ticket: out.Ticket}
 	if out.Error != "" && out.Again && m.Kind != "alive" && now.Sub(m.CreatedAt.Time()) < keepTrying {
-		r.NextAt = model.Millis(now.Add(max(gap, out.After)).UnixMilli())
+		if m.TicketID != nil && (d == nil || d.Ticket == nil || d.Ticket.Key == "") {
+			gap = max(gap, unheard)
+		}
+		// From when the answer came, or was waited for in vain: a try may take longer than the wait after it.
+		r.NextAt = model.Millis(e.now().Add(max(gap, out.After)).UnixMilli())
 	}
 	switch {
 	case out.More:

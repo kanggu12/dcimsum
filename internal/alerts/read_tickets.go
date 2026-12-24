@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -211,6 +212,10 @@ func (e *Engine) WorkTicket(ctx context.Context, channel int64, w *model.WorkOrd
 		if now, out = with.find(ctx, t.Ref); out.Error != "" {
 			return nil, refused(out)
 		}
+		if now == nil && e.isLate(w.ID) {
+			// The service may still be at the first one.
+			return nil, ErrOpening
+		}
 	} else {
 		t = &model.Ticket{ChannelID: &channel, Kind: d.Channel.Kind, Ref: NewRef(mark), By: by, CreatedAt: model.Millis(e.now().UnixMilli())}
 		if err := e.store.Write(ctx, func(tx *sql.Tx) (err error) { t.ID, err = e.store.AddTicket(ctx, tx, t); return }); err != nil {
@@ -224,6 +229,11 @@ func (e *Engine) WorkTicket(ctx context.Context, channel int64, w *model.WorkOrd
 	if out.Error != "" || now == nil {
 		if out.Error == "" {
 			out = strange(out.Status)
+		}
+		if out.Again && out.Status != http.StatusTooManyRequests {
+			e.mu.Lock()
+			e.late[w.ID] = e.now().Add(unheard)
+			e.mu.Unlock()
 		}
 		if !out.Again {
 			// It was refused: nothing is there to be found the next time.
@@ -273,6 +283,20 @@ func (e *Engine) done(order int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	delete(e.working, order)
+}
+
+// isLate is whether a service was asked for the ticket of a work order a moment ago and did not say what came of it.
+func (e *Engine) isLate(order int64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.now()
+	for id, until := range e.late {
+		if !until.After(now) {
+			delete(e.late, id)
+		}
+	}
+	_, late := e.late[order]
+	return late
 }
 
 // workDraft is the ticket of a work order.
