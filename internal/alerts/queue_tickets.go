@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -14,55 +16,131 @@ import (
 // minutes later: a hundred at once would be nobody's to work on.
 const ticketsAtOnce = 20
 
+// near is how far apart two issues may have begun that are taken for one thing that happened: a rack that lost its power
+// is found by collections that are minutes apart. What has been wrong since last week is another matter, also when the
+// channel hears of both together, as at the beginning of its hours.
+const near = 5 * time.Minute
+
+// spell are issues that began one soon after the other, by when the first and the last of them did.
+type spell struct{ from, to model.Millis }
+
+// spells puts times into spells, and says of each time which it is in.
+func spells(times []model.Millis) []spell {
+	slices.Sort(times)
+	var out []spell
+	for _, at := range times {
+		if n := len(out); n > 0 && at-out[n-1].to <= model.Millis(near.Milliseconds()) {
+			out[n-1].to = at
+			continue
+		}
+		out = append(out, spell{at, at})
+	}
+	return out
+}
+
+// spellOf is the one that a time is in, -1 for none.
+func spellOf(list []spell, at model.Millis) int {
+	return slices.IndexFunc(list, func(s spell) bool { return s.from <= at && at <= s.to })
+}
+
 // together puts new issues into the groups that get a ticket each. What fails together in a rack, three devices or
-// more, is one thing that happened, and so is what fails in three racks of a room or more that way. All other issues
-// are apart, but for those that say in several ways that one device does not answer.
+// more within minutes, is one thing that happened, and so is what fails in three racks of a room or more that way. All
+// other issues are apart, but for those that say in several ways that one device does not answer.
 func together(list []model.Issue) [][]model.Issue {
-	rack := func(i *model.Issue) int64 {
-		if i.RackID == nil {
+	id := func(p *int64) int64 {
+		if p == nil {
 			return 0
 		}
-		return *i.RackID
+		return *p
 	}
-	room := func(i *model.Issue) int64 {
-		if i.RoomID == nil {
-			return 0
-		}
-		return *i.RoomID
-	}
-	// The devices with something wrong in each rack, the rack itself as device 0.
-	things := map[int64]map[int64]bool{}
-	in := map[int64]int64{}
+	// When something of each rack began, and the devices of each such spell, the rack itself as device 0.
+	began := map[int64][]model.Millis{}
 	for i := range list {
-		if r := rack(&list[i]); r != 0 {
-			if things[r] == nil {
-				things[r] = map[int64]bool{}
-			}
-			things[r][list[i].DeviceID], in[r] = true, room(&list[i])
+		if r := id(list[i].RackID); r != 0 {
+			began[r] = append(began[r], list[i].OpenedAt)
 		}
 	}
-	racks := map[int64]int{}
-	for r, t := range things {
-		if len(t) >= wave {
-			racks[in[r]]++
+	type part struct {
+		rack int64
+		n    int
+	}
+	of := map[int64][]spell{}
+	for r, times := range began {
+		of[r] = spells(times)
+	}
+	in := func(i *model.Issue) part {
+		r := id(i.RackID)
+		return part{r, spellOf(of[r], i.OpenedAt)}
+	}
+	things := map[part]map[int64]bool{}
+	room := map[int64]int64{}
+	for i := range list {
+		if r := id(list[i].RackID); r != 0 {
+			p := in(&list[i])
+			if things[p] == nil {
+				things[p] = map[int64]bool{}
+			}
+			things[p][list[i].DeviceID], room[r] = true, id(list[i].RoomID)
+		}
+	}
+	// The same of each room, by the spells of its racks in which enough failed.
+	ends := map[int64][]model.Millis{}
+	for p, t := range things {
+		if len(t) >= wave && room[p.rack] != 0 {
+			s := of[p.rack][p.n]
+			// Its whole length is part of the room's: a rack that went over ten minutes leaves no gap.
+			for at := s.from; ; at += model.Millis(near.Milliseconds()) {
+				if ends[room[p.rack]] = append(ends[room[p.rack]], min(at, s.to)); at >= s.to {
+					break
+				}
+			}
+		}
+	}
+	halls := map[int64][]spell{}
+	for m, times := range ends {
+		halls[m] = spells(times)
+	}
+	hall := func(p part) part {
+		m := room[p.rack]
+		return part{m, spellOf(halls[m], of[p.rack][p.n].from)}
+	}
+	racks := map[part]map[int64]bool{}
+	for p, t := range things {
+		if len(t) >= wave && room[p.rack] != 0 {
+			h := hall(p)
+			if racks[h] == nil {
+				racks[h] = map[int64]bool{}
+			}
+			racks[h][p.rack] = true
 		}
 	}
 	type key struct {
 		what string
 		id   int64
+		n    int
 	}
 	var out [][]model.Issue
 	at := map[key]int{}
 	for i := range list {
 		is := &list[i]
-		k := key{"issue", is.ID}
-		switch r, m := rack(is), room(is); {
-		case m != 0 && racks[m] >= wave && (len(things[r]) >= wave || r == 0 && is.DeviceID == 0):
-			k = key{"room", m}
-		case r != 0 && len(things[r]) >= wave:
-			k = key{"rack", r}
+		k := key{"issue", is.ID, 0}
+		r, m := id(is.RackID), id(is.RoomID)
+		p := in(is)
+		many := r != 0 && len(things[p]) >= wave
+		h := part{m, -1}
+		if many && m != 0 {
+			h = hall(p)
+		} else if r == 0 && is.DeviceID == 0 {
+			// Of the room itself, while its racks went.
+			h.n = spellOf(halls[m], is.OpenedAt)
+		}
+		switch {
+		case m != 0 && h.n >= 0 && len(racks[h]) >= wave:
+			k = key{"room", m, h.n}
+		case many:
+			k = key{"rack", r, p.n}
 		case is.DeviceID != 0 && waysIn[is.Code] != "":
-			k = key{"device", is.DeviceID}
+			k = key{"device", is.DeviceID, 0}
 		}
 		n, ok := at[k]
 		if !ok {
