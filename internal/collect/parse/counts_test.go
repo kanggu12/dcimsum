@@ -108,6 +108,10 @@ func TestPowerMeter(t *testing.T) {
 	if r := ParseStatus(counted(1, nil), nil); r.Missing["system.power_watts"] != Unsupported {
 		t.Fatalf("no meter: %q", r.Missing["system.power_watts"])
 	}
+	// The firmware of some machines writes errors into the kernel's log each time, and gives no number.
+	if r := ParseStatus(counted(1, map[string]string{"power-meter": "/sys/class/hwmon/hwmon2/name:power_meter"}), nil); r.Missing["system.power_watts"] != Failed {
+		t.Fatalf("a meter that could not say: %q", r.Missing["system.power_watts"])
+	}
 }
 
 // TestLinksOfPCIDevices: a link is as wide as the card and the slot can be; one of eight lanes in a slot of

@@ -16,10 +16,11 @@ const maxAsked = 48 << 20
 // not tried, and the number of connections at once is the same. No run is kept of it. The error is an
 // *Error.
 func (m *Manager) Ask(ctx context.Context, device int64, script string) ([]byte, error) {
-	if err := m.sshLimit.acquire(ctx, func() int { return m.setting(SettingSSHConcurrency, DefaultSSHConcurrency) }); err != nil {
+	leave, err := m.sshLimit.acquire(ctx, asked, func() int { return m.setting(SettingSSHConcurrency, DefaultSSHConcurrency) })
+	if err != nil {
 		return nil, Errorf(Busy, "every connection was in use")
 	}
-	defer m.sshLimit.release()
+	defer leave()
 	w, err := m.wayTo(ctx, device, SourceSSH)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {

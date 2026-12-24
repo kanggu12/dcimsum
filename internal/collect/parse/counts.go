@@ -1,11 +1,13 @@
 package parse
 
 import (
+	"bytes"
 	"maps"
 	"net"
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -182,7 +184,11 @@ func parsePowerMeter(r *run) {
 		r.fail([]string{"system.power_watts"}, "power-meter")
 		return
 	}
-	watts := 0.0
+	watts, why := 0.0, Unsupported
+	if bytes.Contains(s.Out, []byte("/name:power_meter")) {
+		// It has a meter, whose firmware could not say.
+		why = Failed
+	}
 	for _, line := range hwmonLines(s.Out, "power_meter") {
 		_, value, _ := strings.Cut(line, " ")
 		// More than one is one for each of several supplies or nodes; none draws more than a hundred kilowatts.
@@ -194,7 +200,7 @@ func parsePowerMeter(r *run) {
 		r.set("system.power_watts", watts)
 		return
 	}
-	r.miss(Unsupported, false, "system.power_watts")
+	r.miss(why, false, "system.power_watts")
 }
 
 // pciLink is how wide and how fast a PCI link is, and could be.
@@ -296,6 +302,20 @@ func parseOwnBMC(r *run) {
 // selTimes are how versions of ipmitool write the day and the time of an entry of the log.
 var selTimes = []string{"01/02/2006 15:04:05", "01/02/06 15:04:05"}
 
+// selSeverity is how bad a limit is that a sensor went past, which over the network the event itself says.
+func selSeverity(event string, over bool) string {
+	e := strings.ToLower(event)
+	switch {
+	case over:
+		return ""
+	case strings.Contains(e, "non-critical"):
+		return "warning"
+	case strings.Contains(e, "critical going"), strings.Contains(e, "non-recoverable"):
+		return "critical"
+	}
+	return ""
+}
+
 // selEvents reads the lines of ipmitool sel elist:
 //
 //	1a | 12/24/2026 | 03:12:01 | Memory DIMM_A3 | Uncorrectable ECC | Asserted
@@ -326,7 +346,12 @@ func selEvents(out []byte) []collect.Event {
 		if len(f) > 6 && f[6] != "" {
 			msg += ", " + f[6]
 		}
-		events = append(events, collect.Event{ID: f[0], At: at, Sensor: f[3], Message: msg, Ref: f[0] + " " + f[1] + " " + f[2] + " " + msg})
+		// ipmitool writes the number of an entry in hex.
+		id, err := strconv.ParseUint(f[0], 16, 16)
+		if err != nil {
+			continue
+		}
+		events = append(events, collect.Event{ID: strconv.FormatUint(id, 10), At: at, Severity: selSeverity(f[4], len(f) > 5 && f[5] == "Deasserted"), Sensor: f[3], Message: msg, Ref: collect.SELRef(uint16(id), at)})
 	}
 	return events
 }

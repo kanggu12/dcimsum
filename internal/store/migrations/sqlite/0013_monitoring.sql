@@ -24,7 +24,7 @@ CREATE TABLE device_events (
 ) STRICT;
 CREATE UNIQUE INDEX device_events__ref ON device_events (device_id, source, ref);
 CREATE INDEX device_events_device ON device_events (device_id, at);
-CREATE INDEX device_events_at ON device_events (at);
+CREATE INDEX device_events_at ON device_events (at, level, source);
 -- What is worth a look over all devices is a small part of them.
 CREATE INDEX device_events_bad ON device_events (at) WHERE level <> 'info';
 
@@ -34,8 +34,9 @@ ALTER TABLE device_now ADD COLUMN power_from TEXT NOT NULL DEFAULT '' CHECK (pow
 ALTER TABLE device_now ADD COLUMN power_ok INTEGER NOT NULL DEFAULT 0 CHECK (power_ok IN (0, 1));
 ALTER TABLE device_now ADD COLUMN power_seen_at INTEGER;
 UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc_seen_at WHERE power_watts IS NOT NULL;
--- When the machine started last, as its system said.
+-- When the machine started last, as its system said, and how many times it was seen to.
 ALTER TABLE device_now ADD COLUMN booted_at INTEGER;
+ALTER TABLE device_now ADD COLUMN boots INTEGER NOT NULL DEFAULT 0;
 -- How much of the time, in percent, something on it waited for a processor, for memory and for a disk, and
 -- what went through all its ports, in bytes a second.
 ALTER TABLE device_now ADD COLUMN stall_cpu REAL;

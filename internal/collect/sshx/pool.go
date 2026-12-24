@@ -31,7 +31,7 @@ type pool struct {
 	idle time.Duration
 	// slots is how many channels a chain carries at once.
 	slots int
-	// wait is how long the last host may take to open a connection; dialTimeout when zero.
+	// wait is how long the last host may take to open a connection; that of the device (patience) when zero.
 	wait time.Duration
 }
 
@@ -59,6 +59,8 @@ type chain struct {
 	// mu guards clients.
 	mu      sync.Mutex
 	clients []*ssh.Client
+	// seen are the keys that the hosts showed when they were connected.
+	seen []*seenKey
 	// users is how many runs hold the chain; guarded by pool.mu.
 	users int
 	timer *time.Timer
@@ -170,7 +172,7 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 		p.put(ch)
 		return nil, nil, f.err
 	}
-	clients, err := p.connect(ctx, hops, keys)
+	clients, seen, err := p.connect(ctx, hops, keys)
 	if err != nil {
 		p.put(ch)
 		// A run that was stopped says nothing about the host: it is not remembered.
@@ -187,7 +189,7 @@ func (p *pool) take(ctx context.Context, hops []collect.Hop, keys collect.HostKe
 	}
 	last := clients[len(clients)-1]
 	ch.mu.Lock()
-	ch.clients = clients
+	ch.clients, ch.seen = clients, seen
 	ch.mu.Unlock()
 	// When any host of the chain goes away, the last connection ends with it; the chain is
 	// then connected again by the next run.
@@ -234,13 +236,14 @@ func (ch *chain) drop(last *ssh.Client) {
 }
 
 // connect signs in to each host in turn, each through the one before.
-func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) ([]*ssh.Client, error) {
+func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.HostKeys) ([]*ssh.Client, []*seenKey, error) {
 	var clients []*ssh.Client
-	fail := func(i int, err error) ([]*ssh.Client, error) {
+	var seen []*seenKey
+	fail := func(i int, err error) ([]*ssh.Client, []*seenKey, error) {
 		for j := len(clients) - 1; j >= 0; j-- {
 			clients[j].Close()
 		}
-		return nil, &collect.HopError{Hop: i, Address: hops[i].Address, Err: err}
+		return nil, nil, &collect.HopError{Hop: i, Address: hops[i].Address, Err: err}
 	}
 	for i, hop := range hops {
 		var dial func(ctx context.Context) (net.Conn, error)
@@ -249,22 +252,51 @@ func (p *pool) connect(ctx context.Context, hops []collect.Hop, keys collect.Hos
 		// sign-in; the chain as a whole has the run's time.
 		if i == 0 {
 			dial = func(ctx context.Context) (net.Conn, error) {
-				return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+				return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
 			}
 		} else {
 			prev := clients[i-1]
 			dial = func(ctx context.Context) (net.Conn, error) {
-				return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return prev.DialContext(ctx, "tcp", target) })
+				return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return prev.DialContext(ctx, "tcp", target) })
 			}
 		}
 		// Each host's key is checked as reached through the hosts before it.
-		c, err := connectHost(ctx, dial, hop.Address, hop.Port, hop.Auth, collect.KeysVia(keys, hops[:i]), false)
+		key := &seenKey{HostKeys: collect.KeysVia(keys, hops[:i])}
+		var check collect.HostKeys = key
+		if key.HostKeys == nil {
+			check = nil
+		}
+		c, err := connectHost(ctx, dial, hop.Address, hop.Port, hop.Auth, check, false)
 		if err != nil {
 			return fail(i, err)
 		}
-		clients = append(clients, c)
+		clients, seen = append(clients, c), append(seen, key)
 	}
-	return clients, nil
+	return clients, seen, nil
+}
+
+// trusted tells whether the keys that the hosts of a chain showed are still the trusted ones. One that is not
+// connected has none to ask about.
+func (ch *chain) trusted(ctx context.Context, keys collect.HostKeys) bool {
+	ch.mu.Lock()
+	seen := ch.seen
+	if len(ch.clients) == 0 {
+		seen = nil
+	}
+	ch.mu.Unlock()
+	for i, k := range seen {
+		if !trusted(ctx, collect.KeysVia(keys, ch.hops[:i]), ch.hops[i].Address, ch.hops[i].Port, k.keyType, k.key) {
+			return false
+		}
+	}
+	return true
+}
+
+// end closes the connections of a chain, whoever uses them, so that the next one signs in to its hosts again.
+func (ch *chain) end() {
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	ch.close()
 }
 
 // dialThrough opens a TCP connection to address through a chain, holding one of its slots until
@@ -294,7 +326,7 @@ func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect
 		}
 		wait := p.wait
 		if wait == 0 {
-			wait = dialTimeout
+			wait = patience(ctx)
 		}
 		dctx, cancel := context.WithTimeout(ctx, wait)
 		conn, err := last.DialContext(dctx, "tcp", address)

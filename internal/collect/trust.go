@@ -85,6 +85,17 @@ func (h *HostKeyStore) Check(ctx context.Context, address string, port int, keyT
 	return verdict
 }
 
+// Trusted tells whether a key is the trusted one of an address and port.
+func (h *HostKeyStore) Trusted(ctx context.Context, address string, port int, keyType string, key []byte) (bool, error) {
+	keys, err := h.s.HostKeysFor(ctx, h.s.Read(), h.via, address, int64(port))
+	for _, k := range keys {
+		if k.KeyType == keyType && bytes.Equal(k.PublicKey, key) {
+			return true, nil
+		}
+	}
+	return false, err
+}
+
 // KnownTypes are the key types trusted for an address and port.
 func (h *HostKeyStore) KnownTypes(ctx context.Context, address string, port int) ([]string, error) {
 	keys, err := h.s.HostKeysFor(ctx, h.s.Read(), h.via, address, int64(port))

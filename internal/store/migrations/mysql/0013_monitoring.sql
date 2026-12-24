@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS device_events (
   private BIGINT NOT NULL DEFAULT 0 CHECK (private IN (0, 1)),
   UNIQUE KEY device_events__ref (device_id, source, ref),
   KEY device_events_device (device_id, at),
-  KEY device_events_at (at),
+  KEY device_events_at (at, level, source),
   KEY device_events_bad (level, at),
   FOREIGN KEY (device_id) REFERENCES devices (id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4 COLLATE {text};
@@ -47,6 +47,13 @@ UPDATE device_now SET power_from = 'bmc', power_ok = bmc_ok, power_seen_at = bmc
 SET @add_column = (SELECT if(count(*) = 0,
   'ALTER TABLE device_now ADD COLUMN booted_at BIGINT',
   'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'booted_at');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE device_now ADD COLUMN boots BIGINT NOT NULL DEFAULT 0',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_now' AND column_name = 'boots');
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;

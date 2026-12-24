@@ -249,10 +249,11 @@ func (m *Manager) hand(ctx context.Context, id int64, o Order) (*hand, error) {
 // device may take.
 func (h *hand) with(ctx context.Context, do func(ctx context.Context, s BMCSession) error) error {
 	m := h.m
-	if err := m.bmcLimit.acquire(ctx, func() int { return m.setting(SettingBMCConcurrency, DefaultBMCConcurrency) }); err != nil {
+	leave, err := m.bmcLimit.acquire(ctx, asked, func() int { return m.setting(SettingBMCConcurrency, DefaultBMCConcurrency) })
+	if err != nil {
 		return &Error{Class: Timeout, Detail: "stopped while waiting for a turn", Err: err}
 	}
-	defer m.bmcLimit.release()
+	defer leave()
 	ctx, cancel := m.budget(ctx)
 	defer cancel()
 	return m.guard(h.d.ID, func() error {

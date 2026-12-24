@@ -11,12 +11,25 @@
 # module and how often each processor was slowed down for its heat. A machine without such counters has no
 # such files.
 #
+# Of the sensors only those are read that are used, by the name of what they are of: reading the temperature of an
+# NVMe disk sends it a command, and that of a network card its firmware. What the machine draws is worked out by
+# its firmware, which some answer with errors in the kernel's log, so a short read leaves it out where nobody
+# needs it (DCIMSUM_WATTS).
+#
 # Then the counters of the network and the disks. A counter says nothing by itself: the server takes the
 # difference from the reading before this one. Where it has none (DCIMSUM_TWICE) they are read again a second
 # later.
-_p=/proc _s=/sys/devices/system
+_p=/proc _s=/sys/devices/system _h=
+for _d in /sys/class/hwmon/hwmon*; do
+	_n=
+	read -r _n 2>/dev/null <"$_d/name"
+	case $_n in
+	coretemp | k10temp | zenpower | cpu_thermal) _h="$_h $_d/name $_d/temp*_input" ;;
+	power_meter) [ "${DCIMSUM_WATTS:-1}" != 1 ] || _h="$_h $_d/name $_d/power1_average $_d/device/power1_average" ;;
+	esac
+done
 sec files grep -s -H "" $_p/uptime $_p/loadavg $_p/meminfo $_p/mdstat $_p/pressure/cpu $_p/pressure/memory $_p/pressure/io \
-	/sys/class/hwmon/hwmon*/name /sys/class/hwmon/hwmon*/temp*_input /sys/class/hwmon/hwmon*/power1_average /sys/class/hwmon/hwmon*/device/power1_average \
+	$_h \
 	$_s/edac/mc/mc*/ce_count $_s/edac/mc/mc*/ue_count $_s/edac/mc/mc*/*/dimm_label $_s/edac/mc/mc*/*/dimm_ce_count $_s/edac/mc/mc*/*/dimm_ue_count \
 	$_s/cpu/cpu[0-9]*/thermal_throttle/package_throttle_count $_s/cpu/cpu[0-9]*/topology/physical_package_id \
 	$_p/net/dev $_p/diskstats

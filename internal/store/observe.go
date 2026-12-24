@@ -220,6 +220,13 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 	if err != nil {
 		return err
 	}
+	// When this side answered last before now, which its being up is held against.
+	var seen sql.NullInt64
+	if facts.SourceOf(source) == "ssh" {
+		if err := tx.QueryRowContext(ctx, "SELECT ssh_seen_at FROM device_now WHERE device_id = ?", deviceID).Scan(&seen); err != nil && err != sql.ErrNoRows {
+			return err
+		}
+	}
 	if err := s.noteSeen(ctx, tx, deviceID, source, outcome != "failed" && obs != nil, obs, now); err != nil {
 		return err
 	}
@@ -227,7 +234,7 @@ func (s *Store) FinishRun(ctx context.Context, tx *sql.Tx, runID, deviceID int64
 		if err := notePower(ctx, tx, runID, deviceID, obs, now); err != nil {
 			return err
 		}
-		if err := noteEvents(ctx, tx, deviceID, source, obs, now); err != nil {
+		if err := noteEvents(ctx, tx, deviceID, source, obs, model.Millis(seen.Int64), now); err != nil {
 			return err
 		}
 	}
@@ -569,6 +576,13 @@ func truncate(s string, n int) string {
 // ListFacts lists a device's facts by key.
 func (s *Store) ListFacts(ctx context.Context, q querier, deviceID int64) ([]model.Fact, error) {
 	return queryAll[model.Fact](ctx, q, selectFrom[model.Fact]("facts")+" WHERE device_id = ? ORDER BY key", deviceID)
+}
+
+// Tells is whether a device told of a fact, and why it could not where it did not.
+func (s *Store) Tells(ctx context.Context, q querier, deviceID int64, key string) (told bool, missing string, err error) {
+	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM facts WHERE device_id = ? AND key = ?),
+		ifnull((SELECT reason FROM fact_missing WHERE device_id = ? AND key = ?), '')`, deviceID, key, deviceID, key).Scan(&told, &missing)
+	return told, missing, err
 }
 
 // ListMissing lists the facts a device's last runs could not read.

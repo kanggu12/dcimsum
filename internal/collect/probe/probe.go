@@ -46,6 +46,9 @@ type Options struct {
 	// OwnBMC has the machine ask its own BMC, over the wires between the two, where nothing else does. A BMC
 	// takes a while for each question, and so does the kernel that waits for it.
 	OwnBMC bool
+	// NoWatts leaves out what the machine says that it draws. Its firmware works that out, and that of some
+	// machines writes errors into the kernel's log each time it is asked.
+	NoWatts bool
 	// Status asks for the short script that reads only how the machine is doing. It never uses
 	// sudo, whatever the settings above say.
 	Status bool
@@ -88,7 +91,7 @@ func choices(b *bytes.Buffer, o Options) {
 	for _, c := range []struct {
 		name string
 		on   bool
-	}{{"TWICE", !o.Once}, {"CAREFUL", o.Careful}, {"OWN_BMC", o.OwnBMC}} {
+	}{{"TWICE", !o.Once}, {"CAREFUL", o.Careful}, {"OWN_BMC", o.OwnBMC}, {"WATTS", !o.NoWatts}} {
 		v := "0"
 		if c.on {
 			v = "1"

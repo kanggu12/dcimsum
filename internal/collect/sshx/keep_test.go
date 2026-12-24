@@ -217,7 +217,7 @@ func TestKeeperLimits(t *testing.T) {
 		if len(k.lines) != 2 || len(gone) != 1 || gone[0] != 2 {
 			t.Fatalf("%d kept, %v closed", len(k.lines), gone)
 		}
-		time.Sleep(keepIdle - time.Minute)
+		time.Sleep(collect.KeepIdle - time.Minute)
 		if l := k.take("1"); l == nil {
 			t.Fatal("closed before its time")
 		} else {

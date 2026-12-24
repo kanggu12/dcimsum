@@ -28,7 +28,7 @@ func (e *env) bmcReads() int {
 	return len(e.bmc.scopes)
 }
 
-// TestTheBMCIsReadWhenTheSystemGoesSilent: at once, once in ten minutes for a device, and for no more devices in a
+// TestTheBMCIsReadWhenTheSystemGoesSilent: at once, once for each time that it does, and for no more devices in a
 // minute than the limit when all of them go at the same time.
 func TestTheBMCIsReadWhenTheSystemGoesSilent(t *testing.T) {
 	e := newEnv(t)
@@ -58,8 +58,17 @@ func TestTheBMCIsReadWhenTheSystemGoesSilent(t *testing.T) {
 	}
 	pass(6 * time.Minute)
 	silent(one)
+	if n := e.bmcReads(); n != 1 {
+		t.Fatalf("read %d times after ten minutes in which it said nothing new, want once", n)
+	}
+	// It answers again, and goes silent another time.
+	was := e.ssh.fn
+	e.ssh.fn = func(context.Context, SSHTarget) (*Result, error) { return okResult("n0"), nil }
+	silent(one)
+	e.ssh.fn = was
+	silent(one)
 	if n := e.bmcReads(); n != 2 {
-		t.Fatalf("read %d times after ten minutes, want twice", n)
+		t.Fatalf("read %d times once it went silent again, want twice", n)
 	}
 	// A room loses its network.
 	pass(time.Hour)
@@ -175,5 +184,72 @@ func TestTheProbeIsToldWhatIsKnown(t *testing.T) {
 	var busy float64
 	if err := e.s.Read().QueryRow("SELECT cpu_busy FROM device_now WHERE device_id = ?", dev).Scan(&busy); err != nil || busy != 25 {
 		t.Errorf("busy %v, %v", busy, err)
+	}
+}
+
+// TestWakesOfThoseWithoutABMC: machines that have no other side to ask leave what there is of it to the others.
+func TestWakesOfThoseWithoutABMC(t *testing.T) {
+	e := newEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	ssh := e.cred("ssh", "ssh_password", "root", "none", vault.Secret{Secret: "pw"})
+	bmc := e.cred("bmc", "bmc", "admin", "none", vault.Secret{Secret: "pw"})
+	e.ssh.fn = func(context.Context, SSHTarget) (*Result, error) {
+		return nil, Errorf(Unreachable, "the connection failed")
+	}
+	e.m.base = e.ctx
+	for i := range wakesPerMinute {
+		dev := e.device(fmt.Sprintf("vm%d", i), func(d *model.DeviceInput) { d.HostIP = ptr(fmt.Sprintf("192.0.2.%d", i+100)) })
+		e.give(dev, "ssh", ssh)
+		e.m.collectOne(e.ctx, dev, SourceSSH, Status, nil, false, true)
+	}
+	e.m.wg.Wait()
+	one := bothSides(e, 0, ssh, bmc)
+	e.m.collectOne(e.ctx, one, SourceSSH, Status, nil, false, true)
+	e.m.wg.Wait()
+	if n := e.bmcReads(); n != 1 {
+		t.Errorf("the BMC of one that stopped was read %d times after %d without one", n, wakesPerMinute)
+	}
+}
+
+// TestWakesOfThoseLongDead: nor do those say anything new that have not answered for an hour.
+func TestWakesOfThoseLongDead(t *testing.T) {
+	e := newEnv(t)
+	now := time.Now()
+	e.m.now = func() time.Time { return now }
+	ssh := e.cred("ssh", "ssh_password", "root", "none", vault.Secret{Secret: "pw"})
+	bmc := e.cred("bmc", "bmc", "admin", "none", vault.Secret{Secret: "pw"})
+	dead := map[string]bool{}
+	e.ssh.fn = func(_ context.Context, t SSHTarget) (*Result, error) {
+		if t.Name == "n200" && !dead[t.Name] {
+			return okResult("n200"), nil
+		}
+		return nil, Errorf(Unreachable, "the connection failed")
+	}
+	e.m.base = e.ctx
+	var old []int64
+	for i := range wakesPerMinute {
+		old = append(old, bothSides(e, i, ssh, bmc))
+	}
+	fresh := bothSides(e, 200, ssh, bmc)
+	round := func(ids ...int64) {
+		for _, id := range ids {
+			e.m.collectOne(e.ctx, id, SourceSSH, Status, nil, false, true)
+		}
+		e.m.wg.Wait()
+	}
+	round(append(old, fresh)...)
+	for range 5 {
+		now = now.Add(11 * time.Minute)
+		round(append(old, fresh)...)
+	}
+	// And now n200 stops.
+	now = now.Add(11 * time.Minute)
+	round(old...)
+	before := e.bmcReads()
+	dead["n200"] = true
+	round(fresh)
+	if n := e.bmcReads() - before; n != 1 {
+		t.Errorf("the BMC of one that just stopped was read %d times after %d dead ones", n, wakesPerMinute)
 	}
 }

@@ -300,3 +300,45 @@ func TestDeadFileServer(t *testing.T) {
 		t.Error("the probe did not come to its end")
 	}
 }
+
+// TestOnlyTheSensorsThatAreUsed: an NVMe disk gets a command for each read of its temperature, so its file is not
+// opened, and the meter of a machine is not where nobody needs it.
+func TestOnlyTheSensorsThatAreUsed(t *testing.T) {
+	dir := t.TempDir()
+	for i, chip := range []string{"nvme", "coretemp", "mlx5", "power_meter", "k10temp"} {
+		at := filepath.Join(dir, fmt.Sprintf("hwmon%d", i))
+		if err := os.MkdirAll(filepath.Join(at, "device"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, v := range map[string]string{"name": chip, "temp1_input": "41000", "temp2_input": "52000", "device/power1_average": "310000000"} {
+			if err := os.WriteFile(filepath.Join(at, name), []byte(v+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	files := func(o Options) string {
+		t.Helper()
+		o.Nonce, o.Status, o.Once = "n1", true, true
+		script := strings.ReplaceAll(string(Script(o)), "/sys/class/hwmon", dir)
+		out, err := exec.Command("sh", "-c", script).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		s, _ := Split(out, "n1").Get("files")
+		var got []string
+		for _, line := range strings.Split(string(s.Out), "\n") {
+			if rest, ok := strings.CutPrefix(line, dir+"/"); ok {
+				got = append(got, rest)
+			}
+		}
+		return strings.Join(got, " ")
+	}
+	const cpus = "hwmon1/name:coretemp hwmon1/temp1_input:41000 hwmon1/temp2_input:52000 "
+	const amd = "hwmon4/name:k10temp hwmon4/temp1_input:41000 hwmon4/temp2_input:52000"
+	if got := files(Options{}); got != cpus+"hwmon3/name:power_meter hwmon3/device/power1_average:310000000 "+amd {
+		t.Errorf("read: %s", got)
+	}
+	if got := files(Options{NoWatts: true}); got != cpus+amd {
+		t.Errorf("read without the watts: %s", got)
+	}
+}

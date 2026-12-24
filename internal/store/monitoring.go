@@ -287,28 +287,34 @@ func (s *Store) GetEventsGraph(ctx context.Context, q querier, f EventFilter, fr
 	first := model.Millis(start)
 	f.From, f.To, f.Before = &first, &to, 0
 	where, args := f.where()
-	rows, err := q.QueryContext(ctx, "SELECT e.at, e.level"+eventFrom+where, args...)
+	of := eventFrom
+	if f.RoomID == 0 && f.RackID == 0 && strings.TrimSpace(f.Q) == "" {
+		// Counted from the index alone.
+		of = " FROM device_events e"
+	}
+	rows, err := q.QueryContext(ctx, "SELECT (e.at - ?) - (e.at - ?) % ? AS since, e.level, count(*)"+of+where+" GROUP BY since, e.level", append([]any{start, start, step}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
-		var at int64
+		var since int64
+		var n int
 		var level string
-		if err := rows.Scan(&at, &level); err != nil {
+		if err := rows.Scan(&since, &level, &n); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		i := int((at - start) / step)
+		i := int(since / step)
 		if i < 0 || i >= g.Count {
 			continue
 		}
 		switch level {
 		case "critical":
-			g.Critical[i]++
+			g.Critical[i] += n
 		case "warning":
-			g.Warning[i]++
+			g.Warning[i] += n
 		default:
-			g.Info[i]++
+			g.Info[i] += n
 		}
 	}
 	return g, closeRows(rows)

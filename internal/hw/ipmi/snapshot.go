@@ -128,7 +128,13 @@ func (s *Snapshot) Result(scope collect.Scope) *collect.Result {
 			f["bmc.clock_offset_seconds"] = ahead.Seconds()
 		}
 	}
-	res.Events = bmc.Handed(selEvents(append(slices.Clone(s.SEL), s.Recent...), s.Sensors), ahead)
+	log := selEvents(append(slices.Clone(s.SEL), s.Recent...), s.Sensors)
+	res.Events = bmc.Handed(log, ahead)
+	for i, e := range log {
+		// The same entry is read from inside the machine as well, where its words are another program's.
+		id, _ := strconv.Atoi(e.ID)
+		res.Events[i].Ref = collect.SELRef(uint16(id), e.Time)
+	}
 	bmc.Finish(res, scope)
 	return res
 }

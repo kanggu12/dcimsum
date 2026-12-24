@@ -20,8 +20,6 @@ import (
 // that may no longer sign in, and an sshd that no longer answers, are noticed within that time.
 
 const (
-	// keepIdle is how long a connection waits for the next run. A device that is read less often signs in each time.
-	keepIdle = 15 * time.Minute
 	// keepMost is how many are kept at once, and keepPerChain how many of them go through one chain of jump hosts:
 	// each is a socket of the last host, whose sshd may have a thousand of them.
 	keepMost     = 2000
@@ -48,14 +46,14 @@ type keeper struct {
 	lines map[string]*line
 	// chains counts those that go through each chain of jump hosts.
 	chains map[*chain]int
-	// idle and most are keepIdle and keepMost; tests shorten them.
+	// idle and most are collect.KeepIdle and keepMost; tests shorten them.
 	idle   time.Duration
 	most   int
 	closed bool
 }
 
 func newKeeper() *keeper {
-	return &keeper{lines: map[string]*line{}, chains: map[*chain]int{}, idle: keepIdle, most: keepMost}
+	return &keeper{lines: map[string]*line{}, chains: map[*chain]int{}, idle: collect.KeepIdle, most: keepMost}
 }
 
 // lineKey names a connection by the device, the hosts in front of it and who signs in, the secrets hashed into it: with
@@ -171,12 +169,26 @@ func (c *Collector) fit(ctx context.Context, l *line, t collect.SSHTarget, keys 
 	if s, ok := l.conn.(*slotConn); ok && s.wake(ctx) != nil {
 		return false
 	}
-	// An admin may have taken the trust in its key away. What a sign-in finds then is for that sign-in to say.
-	if collect.KeysVia(keys, t.Hops).Check(ctx, t.Address, t.Port, l.keyType, l.key) != nil {
+	// An admin may have taken the trust in its key away, or in that of a host on the way. What a sign-in finds then is
+	// for that sign-in to say, and is not found over a chain that goes through such a host.
+	if s, ok := l.conn.(*slotConn); ok && !s.chain.trusted(ctx, keys) {
+		s.chain.end()
+		return false
+	}
+	if !trusted(ctx, collect.KeysVia(keys, t.Hops), t.Address, t.Port, l.keyType, l.key) {
 		return false
 	}
 	// A machine that lost its power says nothing of it: without the question the run would wait for its whole time.
 	return aliveIn(l.client, min(aliveWithin, dialTimeout))
+}
+
+// trusted tells whether a key is trusted now, without a word of it anywhere.
+func trusted(ctx context.Context, keys collect.HostKeys, address string, port int, keyType string, key []byte) bool {
+	if k, ok := keys.(collect.HostKeyTrust); ok {
+		yes, err := k.Trusted(ctx, address, port, keyType, key)
+		return err == nil && yes
+	}
+	return keys != nil && keys.Check(ctx, address, port, keyType, key) == nil
 }
 
 // seenKey is a check of host keys that remembers the key it was shown.

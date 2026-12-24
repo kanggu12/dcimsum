@@ -25,10 +25,11 @@ const (
 func (m *Manager) wake(ctx context.Context, id int64, runSource string, obs *store.Observation, outcome, class string) {
 	var other string
 	scope := Status
+	first := m.firstSilence(runKey{id, facts.SourceOf(runSource)}, outcome == OutcomeFailed && noAnswer(class))
 	switch facts.SourceOf(runSource) {
 	case SourceSSH:
 		// It stopped answering, started again, or its hardware counted errors.
-		if silent := outcome == OutcomeFailed && (class == Unreachable || class == Timeout); !silent && (obs == nil || !obs.News.Any()) {
+		if !first && (obs == nil || !obs.News.Any()) {
 			return
 		}
 		other = SourceBMC
@@ -45,17 +46,35 @@ func (m *Manager) wake(ctx context.Context, id int64, runSource string, obs *sto
 	if m.setting(SettingEnabled, 1) == 0 {
 		return
 	}
+	// Looked at before it is counted: a room of machines without a BMC would use up what there is for the others.
+	d, err := m.store.GetDevice(ctx, m.store.Read(), id)
+	if err != nil || !d.CollectEnabled || d.Status == "planned" || !hasWay(d, other) || needsPerson(d.Observed.LastSSHError) && other == SourceSSH || needsPerson(d.Observed.LastBMCError) && other == SourceBMC {
+		return
+	}
 	base, ok := m.mayWake(id, other)
 	if !ok {
 		return
 	}
 	defer m.wg.Done()
-	d, err := m.store.GetDevice(ctx, m.store.Read(), id)
-	if err != nil || !d.CollectEnabled || d.Status == "planned" || !hasWay(d, other) || needsPerson(d.Observed.LastSSHError) && other == SourceSSH || needsPerson(d.Observed.LastBMCError) && other == SourceBMC {
-		return
-	}
 	m.log.Debug("reading the other side of a device at once", "device", d.Name, "told by", runSource, "reading", other)
 	m.launch(base, id, other, scope, m.now())
+}
+
+// firstSilence keeps whether a side of a device answered, and tells whether it is the first time that it did not: one
+// that has been dead for days says nothing new each time. Of the first run since the start of this server that is what
+// was stored before it.
+func (m *Manager) firstSilence(k runKey, silent bool) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !silent {
+		m.silent[k] = 0
+		return false
+	}
+	if m.silent[k]++; m.silent[k] > 1 {
+		return false
+	}
+	m.wentSilent = append(m.lately(), m.now())
+	return true
 }
 
 // mayWake tells whether a side of a device may be read at once, and counts it. It adds one to what Stop waits for,

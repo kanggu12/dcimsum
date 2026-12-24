@@ -156,9 +156,14 @@ type Manager struct {
 	finished  map[runKey]bool
 	// took is how long the last short read of each took, and woken when a read of one side last had the other
 	// read at once. wakes are the times of those over all devices.
-	took  map[runKey]time.Duration
-	woken map[int64]time.Time
-	wakes []time.Time
+	took map[runKey]time.Duration
+	// silent is how many times in a row a side did not answer, and queued ends the wait of a scheduled run for a place.
+	silent map[runKey]int
+	queued map[runKey]context.CancelFunc
+	// wentSilent are when sides that had answered before did not, those of the last minute.
+	wentSilent []time.Time
+	woken      map[int64]time.Time
+	wakes      []time.Time
 	// base is the context of the schedule, for what is read at once; nil while there is no schedule.
 	base context.Context
 	// nextStart is when the next machine may be turned on or restarted.
@@ -192,7 +197,7 @@ func New(s *store.Store, v *vault.Vault, j *jobs.Manager, ev *events.Broker, ssh
 		sshLimit: newLimiter(), bmcLimit: newLimiter(), snmpLimit: newLimiter(),
 		// Once a minute: the shortest interval is the BMC status read's five minutes.
 		tick: time.Minute, now: time.Now, stopWait: StopWait, powerTimes: defaultPowerTimes,
-		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
+		running: map[runKey]chan struct{}{}, started: map[runKey]time.Time{}, startedFull: map[runKey]time.Time{}, counters: map[runKey]*Counters{}, countedAt: map[runKey]time.Time{}, finished: map[runKey]bool{}, took: map[runKey]time.Duration{}, silent: map[runKey]int{}, queued: map[runKey]context.CancelFunc{}, woken: map[int64]time.Time{}, ended: map[[2]string]int64{},
 	}
 }
 
@@ -611,6 +616,91 @@ func (m *Manager) CollectNow(ctx context.Context, deviceIDs []int64, sources []s
 	})
 }
 
+// inLine waits for a place for a run.
+func (m *Manager) inLine(ctx context.Context, lim *limiter, k runKey, manual bool, limit func() int) (func(), error) {
+	if manual {
+		return lim.acquire(ctx, asked, limit)
+	}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	in := usual
+	m.mu.Lock()
+	m.queued[k] = stop
+	if m.silent[k] > 0 {
+		in = silent
+	}
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		delete(m.queued, k)
+		m.mu.Unlock()
+	}()
+	return lim.acquire(ctx, in, limit)
+}
+
+// noWatts tells whether a read leaves out what the machine says that it draws: a short one where its BMC says so, or
+// where it never said, and any where its firmware was asked and could not tell.
+func (m *Manager) noWatts(ctx context.Context, d *model.Device, scope Scope) bool {
+	told, missing, err := m.store.Tells(ctx, m.store.Read(), d.ID, "system.power_watts")
+	if err != nil || missing == "error" {
+		return err == nil
+	}
+	return scope == Status && (!told || d.Observed.PowerFrom == "bmc")
+}
+
+// keepFor is how long the connection of a device may be used by the runs after this one: not at all where the next one
+// comes when it would be closed again.
+func (m *Manager) keepFor(k runKey) time.Duration {
+	keep := time.Duration(m.setting(SettingSSHKeep, DefaultSSHKeep)) * time.Minute
+	every := time.Duration(m.setting(SettingSSHStatusInterval, DefaultSSHStatusInterval)) * time.Minute
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if every <= 0 || max(every, spared(m.took[k]))+m.tick > KeepIdle {
+		return 0
+	}
+	return keep
+}
+
+// lastOf is how the last run of a side of a device ended, and why it failed.
+func lastOf(o *model.Glance, source string) (outcome, class string) {
+	switch source {
+	case SourceBMC:
+		return o.LastBMC, o.LastBMCError
+	case SourceSNMP:
+		return o.LastSNMP, o.LastSNMPError
+	}
+	return o.LastSSH, o.LastSSHError
+}
+
+// noAnswer tells whether a failure is that nothing came back at all.
+func noAnswer(class string) bool { return class == Unreachable || class == Timeout }
+
+// shortPatience is how long a machine that did not answer the last time is waited for. TCP asks again after a second
+// and after three; every fourth time it has as long as any, for one that is only slow.
+const shortPatience = 3500 * time.Millisecond
+
+// outage is how many that went silent within a minute say that something larger is dark.
+const outage = 8
+
+// patience is how long a scheduled run waits for a side to answer, 0 for as long as any. While a room goes dark that
+// is short for every machine: the first round over a thousand dead ones kept those that are well waiting for ten
+// minutes.
+func (m *Manager) patience(k runKey) time.Duration {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if n := m.silent[k]; n > 0 && n%4 != 0 || n == 0 && len(m.lately()) >= outage {
+		return shortPatience
+	}
+	return 0
+}
+
+// lately are the times at which sides went silent within the last minute. Called with mu held.
+func (m *Manager) lately() []time.Time {
+	now := m.now()
+	m.wentSilent = slices.DeleteFunc(m.wentSilent, func(at time.Time) bool { return now.Sub(at) > time.Minute })
+	return m.wentSilent
+}
+
 // claim marks a run of a device and source as going on. wait says to wait for one going on to
 // end (a person asked); otherwise a busy device is skipped (the schedule will come back).
 func (m *Manager) claim(ctx context.Context, k runKey, wait bool) (func(), bool) {
@@ -632,6 +722,12 @@ func (m *Manager) claim(ctx context.Context, k runKey, wait bool) (func(), bool)
 		if !wait {
 			return nil, false
 		}
+		m.mu.Lock()
+		if stop := m.queued[k]; stop != nil {
+			// It only waits for its turn, and this one is before it.
+			stop()
+		}
+		m.mu.Unlock()
 		select {
 		case <-busy:
 		case <-ctx.Done():
@@ -655,10 +751,11 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	case SourceSNMP:
 		lim, def, key = m.snmpLimit, DefaultSNMPConcurrency, SettingSNMPConcurrency
 	}
-	if err := lim.acquire(ctx, func() int { return m.setting(key, def) }); err != nil {
+	leave, err := m.inLine(ctx, lim, runKey{id, source}, manual, func() int { return m.setting(key, def) })
+	if err != nil {
 		return OutcomeSkipped
 	}
-	defer lim.release()
+	defer leave()
 	w, err := m.wayTo(ctx, id, source)
 	if err != nil {
 		// Deleted since it was asked for: nothing to run, nowhere to store a run.
@@ -676,6 +773,14 @@ func (m *Manager) collectOne(ctx context.Context, id int64, source string, scope
 	}
 	began := time.Now()
 	k := runKey{id, source}
+	m.mu.Lock()
+	if _, known := m.silent[k]; !known {
+		// The first run since this server started: as it was stored before.
+		if last, class := lastOf(&d.Observed, source); last == OutcomeFailed && noAnswer(class) {
+			m.silent[k] = 1
+		}
+	}
+	m.mu.Unlock()
 	_, careful := m.known(k)
 	var out string
 	switch source {
@@ -955,9 +1060,13 @@ func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64,
 	t.target.Once, t.target.Careful = m.known(k)
 	// Its own BMC is asked from inside where nothing reads it over the network.
 	t.target.OwnBMC = !hasWay(d, SourceBMC) || d.Observed.LastBMC == OutcomeFailed
+	if !manual {
+		t.target.NoWatts = m.noWatts(ctx, d, scope)
+	}
 	// Who asks for a device to be read wants to know whether it can be signed in to.
 	if !manual {
-		t.target.Keep = time.Duration(m.setting(SettingSSHKeep, DefaultSSHKeep)) * time.Minute
+		t.target.Keep = m.keepFor(k)
+		t.target.Patience = m.patience(k)
 	}
 	rctx, cancel := m.budget(ctx)
 	var res *Result
@@ -966,6 +1075,10 @@ func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64,
 		return err
 	})
 	cancel()
+	if res != nil && t.target.NoWatts {
+		// Not asked for, and so not gone.
+		delete(res.Missing, "system.power_watts")
+	}
 	m.mu.Lock()
 	m.finished[k] = cerr == nil && res != nil && !res.Partial
 	m.mu.Unlock()
@@ -1185,42 +1298,89 @@ func sourceOr(s string) string {
 	return "redfish"
 }
 
-// limiter lets at most a number of runs go at once; the number is read at every wait, so a
-// changed setting applies to the next run.
+// lane is which of those that wait for a place go first.
+type lane int
+
+const (
+	// asked is for what a person waits for.
+	asked lane = iota
+	usual
+	// silent is for those that did not answer the last time: each holds its place until the time it has to answer is
+	// over, and a room that is dark would keep the rooms that are well from being read.
+	silent
+	lanes
+)
+
+// limiter lets at most a number of runs go at once, those of a lane in the order they came. The number is read at each
+// arrival and at each end of a run, so that a changed setting applies to the next one.
 type limiter struct {
-	mu   sync.Mutex
-	used int
-	wake chan struct{}
+	mu    sync.Mutex
+	limit func() int
+	// used are the places taken, and still those of them taken by silent ones.
+	used, still int
+	// queue are those that wait, the longest first. Only the next one is woken: with all of them woken at each end of a
+	// run, twenty thousand of them took seconds of processor time for each second.
+	queue [lanes][]chan struct{}
+	given int
 }
 
-func newLimiter() *limiter { return &limiter{wake: make(chan struct{})} }
+func newLimiter() *limiter { return &limiter{} }
 
-// acquire waits for a place.
-func (l *limiter) acquire(ctx context.Context, limit func() int) error {
-	for {
-		l.mu.Lock()
-		if l.used < max(limit(), 1) {
-			l.used++
-			l.mu.Unlock()
-			return nil
-		}
-		w := l.wake
-		l.mu.Unlock()
-		select {
-		case <-w:
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(5 * time.Second):
-			// The limit may have been raised meanwhile.
-		}
-	}
-}
-
-// release gives a place back and wakes those waiting.
-func (l *limiter) release() {
+// acquire waits for a place. What it gives back frees it.
+func (l *limiter) acquire(ctx context.Context, in lane, limit func() int) (release func(), err error) {
+	w := make(chan struct{})
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.used--
-	close(l.wake)
-	l.wake = make(chan struct{})
+	l.limit = limit
+	l.queue[in] = append(l.queue[in], w)
+	l.next()
+	l.mu.Unlock()
+	release = func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.used--; in == silent {
+			l.still--
+		}
+		l.next()
+	}
+	select {
+	case <-w:
+		return release, nil
+	case <-ctx.Done():
+	}
+	l.mu.Lock()
+	if i := slices.Index(l.queue[in], w); i >= 0 {
+		l.queue[in] = slices.Delete(l.queue[in], i, i+1)
+		l.mu.Unlock()
+		return nil, ctx.Err()
+	}
+	l.mu.Unlock()
+	// It was given a place at the same moment.
+	release()
+	return nil, ctx.Err()
+}
+
+// next gives the places that are free to those who are next. Silent ones have a quarter of the places at most, and of
+// those that are given each fourth, so that they come to their turn as well where the others never leave one free.
+// Called with mu held.
+func (l *limiter) next() {
+	most := max(l.limit(), 1)
+	for l.used < most {
+		in, may := asked, l.still < max(most/4, 1) && len(l.queue[silent]) > 0
+		switch {
+		case len(l.queue[asked]) > 0:
+		case may && (l.given%4 == 3 || len(l.queue[usual]) == 0):
+			in = silent
+			l.still++
+		case len(l.queue[usual]) > 0:
+			in = usual
+		default:
+			return
+		}
+		if in != asked {
+			l.given++
+		}
+		l.used++
+		close(l.queue[in][0])
+		l.queue[in] = l.queue[in][1:]
+	}
 }

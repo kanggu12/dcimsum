@@ -122,11 +122,14 @@ func open(ctx context.Context, p *pool, t collect.SSHTarget, keys collect.HostKe
 		return nil, collect.Errorf(collect.NotConfigured, "the credential for %s has no username", t.Name)
 	}
 	target := hostPort(t.Address, t.Port)
+	if t.Patience > 0 {
+		ctx = context.WithValue(ctx, patienceKey{}, t.Patience)
+	}
 	// The last connection made: a server that has another type of key than the trusted one is connected to twice.
 	var conn net.Conn
 	dial := func(ctx context.Context) (c net.Conn, err error) {
 		if len(t.Hops) == 0 {
-			c, err = dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+			c, err = dialWithin(ctx, patience(ctx), func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
 		} else {
 			// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
 			// chain have the run's time; the chain bounds each of its own steps.

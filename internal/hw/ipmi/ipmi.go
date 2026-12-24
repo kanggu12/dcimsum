@@ -123,7 +123,7 @@ func (r *Reader) Read(ctx context.Context, t collect.BMCTarget, scope collect.Sc
 			r.log.Warn("closing the IPMI session failed", "device", t.Name, "err", err)
 		}
 	}()
-	s := &session{c: c, sdr: c, log: r.log, name: t.Name, marks: &r.marks, key: net.JoinHostPort(host, strconv.Itoa(port)), snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
+	s := &session{c: c, sdr: c, log: r.log, name: t.Name, marks: &r.marks, key: fmt.Sprint(t.DeviceID, " ", net.JoinHostPort(host, strconv.Itoa(port))), snap: &Snapshot{Suite: uint8(suite), Missing: map[string]string{}}}
 	if err := s.read(ctx, scope); err != nil {
 		return nil, err
 	}
@@ -397,7 +397,7 @@ func (s *session) walk(ctx context.Context, from uint16) ([]*types.SEL, error) {
 	return list, nil
 }
 
-// logMarks are the marks of all BMCs a reader has read, by address.
+// logMarks are the marks of all BMCs a reader has read, by device and address.
 type logMarks struct {
 	mu sync.Mutex
 	at map[string]logMark

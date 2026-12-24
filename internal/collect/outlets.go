@@ -281,10 +281,10 @@ func (p *standinPrepared) Close() {}
 // snmpTurn waits for a turn inside the limit on devices talked to over SNMP at once; done gives
 // it back.
 func (m *Manager) snmpTurn(ctx context.Context) (done func(), err error) {
-	if err := m.snmpLimit.acquire(ctx, func() int { return m.setting(SettingSNMPConcurrency, DefaultSNMPConcurrency) }); err != nil {
+	if done, err = m.snmpLimit.acquire(ctx, asked, func() int { return m.setting(SettingSNMPConcurrency, DefaultSNMPConcurrency) }); err != nil {
 		return nil, &Error{Class: Timeout, Detail: "stopped while waiting for a turn", Err: err}
 	}
-	return m.snmpLimit.release, nil
+	return done, nil
 }
 
 // preparePDU makes one PDU ready to be sent the order for outlets: reached with the credential for

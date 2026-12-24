@@ -204,9 +204,21 @@ func connectHost(ctx context.Context, dial func(context.Context) (net.Conn, erro
 	return c, err
 }
 
-// dialWithin runs one TCP connect within dialTimeout.
-func dialWithin(ctx context.Context, dial func(context.Context) (net.Conn, error)) (net.Conn, error) {
-	dctx, cancel := context.WithTimeout(ctx, dialTimeout)
+// patienceKey is the key of how long a device is waited for in place of dialTimeout, for one that did not answer the
+// last time. It is the context's, as jump hosts on the way have a time of their own.
+type patienceKey struct{}
+
+// patience is how long a device may take to open a connection.
+func patience(ctx context.Context) time.Duration {
+	if d, _ := ctx.Value(patienceKey{}).(time.Duration); d > 0 {
+		return min(d, dialTimeout)
+	}
+	return dialTimeout
+}
+
+// dialWithin runs one TCP connect within a time.
+func dialWithin(ctx context.Context, wait time.Duration, dial func(context.Context) (net.Conn, error)) (net.Conn, error) {
+	dctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	return dial(dctx)
 }
@@ -373,7 +385,7 @@ func runProbe(ctx context.Context, client *ssh.Client, t collect.SSHTarget) (*co
 	// Sudo with a password needs the account's password; a key-only credential has none,
 	// and sudo is then tried without one and found refused.
 	n := nonce()
-	script := text(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status, Once: t.Once, Careful: t.Careful, OwnBMC: t.OwnBMC})
+	script := text(probe.Options{Nonce: n, Sudo: t.Sudo, Password: t.Auth.Password, Status: t.Scope == collect.Status, Once: t.Once, Careful: t.Careful, OwnBMC: t.OwnBMC, NoWatts: t.NoWatts})
 	sess.Stdin = bytes.NewReader(script)
 	sess.Stdout = out
 	sess.Stderr = stderr

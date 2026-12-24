@@ -16,6 +16,6 @@ type DeviceEvent struct {
 	Level      string `json:"level" enum:"info,warning,critical"`
 	Part       string `json:"part" doc:"The part of the machine it names, such as DIMM A3, PSU 2 or the address of a PCI device; empty when it names none."`
 	Message    string `json:"message" doc:"The device's own words; empty for one that was turned on or off or started again."`
-	Fault      bool   `json:"fault" doc:"The hardware reports an error of its own."`
+	Fault      bool   `json:"fault" doc:"It opens an issue: the hardware reports an error of its own, or the system stopped."`
 	Private    bool   `json:"private" doc:"The words are a kernel's, which only operators and admins get."`
 }

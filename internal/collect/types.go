@@ -142,6 +142,15 @@ type Result struct {
 	Hostname string
 }
 
+// SELRef names an entry of an IPMI event log, however it was read: by its number and its time by the BMC's own clock,
+// as numbers begin again once a log is cleared. at is zero for an entry from before that clock was set.
+func SELRef(id uint16, at time.Time) string {
+	if at.IsZero() {
+		return fmt.Sprintf("SEL %d", id)
+	}
+	return fmt.Sprintf("SEL %d %d", id, at.Unix())
+}
+
 // Event is an entry of a BMC's log of what happened to the hardware.
 type Event struct {
 	// ID is the log's own number of it, which begins again when the log is cleared.
@@ -189,17 +198,30 @@ type SSHTarget struct {
 	Scope Scope
 	// Once, Careful and OwnBMC are what the probe does or leaves out (probe.Options): Once where the counters
 	// of an earlier run are known, Careful after a run that did not come to its end, OwnBMC where the BMC is
-	// not read over the network.
-	Once, Careful, OwnBMC bool
+	// not read over the network, NoWatts where nobody needs what the machine says that it draws.
+	Once, Careful, OwnBMC, NoWatts bool
 	// Keep is how long after its sign-in the connection may be used by the next runs. 0 closes it after this one.
 	Keep time.Duration
+	// Patience is how long it may take to answer at all, 0 for as long as any.
+	Patience time.Duration
 }
+
+// KeepIdle is how long a connection that is kept waits for the next run. A device that is read less often signs in
+// each time.
+const KeepIdle = 15 * time.Minute
 
 // HostKeys checks SSH host keys: the first key seen for an address and port is trusted and
 // kept, and a different one later is refused with an *Error of class HostKeyChanged (the new key
 // is kept aside for an admin to accept).
 type HostKeys interface {
 	Check(ctx context.Context, address string, port int, keyType string, key []byte) error
+}
+
+// HostKeyTrust is what a HostKeys may also do: say whether a key is the one that is trusted now, and change nothing. A
+// connection that is open already is asked about so: checked like a new one, its key would be kept again after an admin
+// had deleted it, or be put aside as a changed one beside the new key that was accepted.
+type HostKeyTrust interface {
+	Trusted(ctx context.Context, address string, port int, keyType string, key []byte) (bool, error)
 }
 
 // TLSPins checks BMC certificates the same way, for devices whose bmc_tls is "pin".

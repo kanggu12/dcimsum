@@ -201,3 +201,149 @@ func TestWattsOfEitherSide(t *testing.T) {
 		t.Errorf("the BMC is silent: %s", got)
 	}
 }
+
+func countKind(t *testing.T, s *Store, id int64, kind string) int {
+	t.Helper()
+	var n int
+	if err := s.Read().QueryRow("SELECT count(*) FROM device_events WHERE device_id = ? AND kind = ?", id, kind).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestAClockThatDrifts: a machine whose clock runs five seconds a day slow has not started again a month later, and one
+// whose clock was set has not either.
+func TestAClockThatDrifts(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	up := 1_000_000.0
+	logged(t, s, id, "ssh", map[string]any{"uptime.seconds": up})
+	booted := 0
+	for day := 1; day <= 30; day++ {
+		write(t, s, func(tx *sql.Tx) error {
+			_, err := tx.Exec("UPDATE device_now SET booted_at = booted_at - 86400000, ssh_seen_at = ssh_seen_at - 86400000 WHERE device_id = ?", id)
+			return err
+		})
+		up += 86400 - 5
+		if n := logged(t, s, id, "ssh", map[string]any{"uptime.seconds": up}); n.Booted {
+			booted++
+			t.Logf("day %d: up for %.0f s and still going", day, up)
+		}
+	}
+	if booted > 0 {
+		t.Errorf("%d starts of a machine that never did", countKind(t, s, id, "boot"))
+	}
+	// Started again, it is up for less long.
+	if n := logged(t, s, id, "ssh", map[string]any{"uptime.seconds": 60.0}); !n.Booted || countKind(t, s, id, "boot") != 1 {
+		t.Errorf("one that did: %+v", n)
+	}
+}
+
+// TestKernelLinesOfTheUptime: lines that say only how long the machine was up are the same ones however long a read takes.
+func TestKernelLinesOfTheUptime(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	var rows []any
+	for i := range 40 {
+		when := fmt.Sprintf("%d.5 s", 1000+i*97)
+		rows = append(rows, map[string]any{"entry": when, "time": when, "message": fmt.Sprintf("blk_update_request: I/O error, dev sdb, sector %d", i)})
+	}
+	// The uptime is read first and stored last.
+	for _, took := range []float64{3, 9, 20, 5} {
+		logged(t, s, id, "ssh", map[string]any{"uptime.seconds": 9000 - took, "kernel.errors": rows})
+	}
+	if n := countKind(t, s, id, "storage"); n != 40 {
+		t.Errorf("40 lines became %d entries", n)
+	}
+	// It starts again, and the same line comes as many seconds after that.
+	logged(t, s, id, "ssh", map[string]any{"uptime.seconds": 1200.0, "kernel.errors": rows[:1]})
+	if n := countKind(t, s, id, "storage"); n != 41 {
+		t.Errorf("with one of another start there are %d", n)
+	}
+}
+
+// TestUndatedEntriesOfAFirstRead: nobody knows of when they are, so they are listed and open no issue; those that come
+// later are of now.
+func TestUndatedEntriesOfAFirstRead(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	n := logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on"},
+		LogEntry{Severity: "critical", Sensor: "DIMM_A3", Message: "Uncorrectable ECC", Ref: "SEL 1"},
+		LogEntry{At: time.Unix(700, 0), Severity: "critical", Sensor: "DIMM_B1", Message: "Uncorrectable ECC", Ref: "SEL 2 700"},
+		LogEntry{At: time.Now().AddDate(-1, 0, 0), Severity: "critical", Sensor: "DIMM_C1", Message: "Uncorrectable ECC", Ref: "SEL 3 9"})
+	issues, _, err := s.ListIssues(context.Background(), s.Read(), IssueFilter{DeviceID: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range issues {
+		t.Errorf("an issue: %s %s %s", i.Code, i.Subject, i.Level)
+	}
+	if n.Bad != 0 {
+		t.Errorf("%d were news", n.Bad)
+	}
+	if got := countKind(t, s, id, "memory"); got != 3 {
+		t.Errorf("%d are listed, want all three", got)
+	}
+	n = logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on"}, LogEntry{At: time.Unix(900, 0), Severity: "critical", Sensor: "DIMM_A4", Message: "Uncorrectable ECC", Ref: "SEL 4 900"})
+	if issues, _, err = s.ListIssues(context.Background(), s.Read(), IssueFilter{DeviceID: id}); err != nil || len(issues) != 1 || n.Bad != 1 {
+		t.Errorf("one that came since: %d news, issues %+v, %v", n.Bad, issues, err)
+	}
+}
+
+// TestOffIsWrittenOnce: that a machine was turned off is seen in its state and written in the log of its BMC.
+func TestOffIsWrittenOnce(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on"})
+	logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "off"},
+		LogEntry{At: time.Now().Add(-2 * time.Minute), Severity: "info", Sensor: "Power Unit #0x01", Message: "Power Off / Power Down", Ref: "SEL 12 1"})
+	if n := countKind(t, s, id, "off"); n != 1 {
+		t.Errorf("%d entries of one:\n%s", n, happened(t, s, EventFilter{DeviceID: id}))
+	}
+	// The state first, and the log at a later read.
+	logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on"})
+	if n := countKind(t, s, id, "on"); n != 1 {
+		t.Errorf("%d entries of its being turned on", n)
+	}
+	logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on"},
+		LogEntry{At: time.Now().Add(-time.Minute), Severity: "info", Sensor: "System Boot Initiated #0x09", Message: "Initiated by power up", Ref: "SEL 13 2"})
+	if got := happened(t, s, EventFilter{DeviceID: id}); countKind(t, s, id, "on") != 1 || !strings.Contains(got, "Initiated by power up") {
+		t.Errorf("the entry of the log should stand for both:\n%s", got)
+	}
+}
+
+// TestOneLogReadInTwoWays: over IPMI, from inside the machine and over Redfish, as when the BMC did not answer for a
+// while. The clock of the BMC is two hours ahead.
+func TestOneLogReadInTwoWays(t *testing.T) {
+	s := open(t)
+	id, _ := watched(t, s, "n1")
+	at := time.Now().Add(-3 * time.Hour).Truncate(time.Second)
+	const ahead = 2 * time.Hour
+	raw := at.Add(ahead).Unix()
+	ref := func(n int) string { return fmt.Sprintf("SEL %d %d", n, raw) }
+	logged(t, s, id, "ipmi", map[string]any{"bmc.power_state": "on", "bmc.clock_offset_seconds": ahead.Seconds()},
+		LogEntry{At: at, Severity: "critical", Sensor: "DIMM_A3", Message: "Uncorrectable ECC", Ref: ref(1)},
+		LogEntry{Severity: "info", Sensor: "PSU1", Message: "Presence detected", Ref: "SEL 2"})
+	// From inside, the time is that of the BMC's clock.
+	logged(t, s, id, "ssh", nil,
+		LogEntry{At: at.Add(ahead), Sensor: "Memory DIMM_A3", Message: "Uncorrectable ECC", Ref: ref(1)},
+		LogEntry{Sensor: "Power Supply PSU1", Message: "Presence detected", Ref: "SEL 2"},
+		LogEntry{At: at.Add(ahead + time.Hour), Sensor: "Fan FAN2", Message: "Lower Critical going low", Severity: "critical", Ref: fmt.Sprintf("SEL 3 %d", raw+3600)})
+	if got := happened(t, s, EventFilter{DeviceID: id}); strings.Count(got, "\n") != 2 {
+		t.Errorf("three entries came in two ways:\n%s", got)
+	}
+	logged(t, s, id, "redfish", map[string]any{"bmc.power_state": "on"},
+		LogEntry{At: at.Add(2 * time.Second), Severity: "critical", Message: "An uncorrectable memory error was detected in DIMM_A3.", Ref: "1 x An uncorrectable memory error was detected in DIMM_A3."},
+		LogEntry{At: at.Add(2 * time.Hour), Severity: "critical", Message: "Power supply 2 failed.", Ref: "4 y Power supply 2 failed."})
+	got := happened(t, s, EventFilter{DeviceID: id})
+	if strings.Count(got, "\n") != 3 || !strings.Contains(got, "Power supply 2 failed.") || strings.Contains(got, "An uncorrectable") {
+		t.Errorf("and the one that is new by Redfish:\n%s", got)
+	}
+	var when int64
+	if err := s.Read().QueryRow("SELECT at FROM device_events WHERE device_id = ? AND kind = 'fan'", id).Scan(&when); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.UnixMilli(when).Sub(at.Add(time.Hour)).Abs(); d > time.Second {
+		t.Errorf("the time of an entry read from inside is %v off", d)
+	}
+}

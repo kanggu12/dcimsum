@@ -150,7 +150,7 @@ func (c *Collector) Identify(ctx context.Context, t collect.SSHTarget, keys, hop
 	target := hostPort(t.Address, t.Port)
 	dial := func(ctx context.Context) (net.Conn, error) {
 		if len(t.Hops) == 0 {
-			return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return c.pool.dial(ctx, "tcp", target) })
+			return dialWithin(ctx, dialTimeout, func(ctx context.Context) (net.Conn, error) { return c.pool.dial(ctx, "tcp", target) })
 		}
 		return c.pool.dialThrough(ctx, t.Hops, hopKeys, target)
 	}
