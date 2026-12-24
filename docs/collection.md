@@ -161,8 +161,8 @@ no list here; [a definition](#a-device-of-another-maker) reads them.
 The card in a PDU, a UPS, a cooling unit or a sensor has a weak processor and loses packets when it is hurried. So a
 full reading, every 6 hours, finds out which rows there are, with their names and ratings. The short one every few
 minutes asks by name for what moves alone, 20 values to a question. After each answer the device has as long a rest as
-the answer took, up to a quarter of a second. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the
-reading ends with what there is, and goes on from there the next time.
+the answer took, up to a quarter of a second. When an answer is lost, the question is asked once more after 3 seconds;
+when a second one is, the reading ends with what there is, and goes on from there the next time.
 
 How many questions that takes is in the tables above, as counted with the recorded answers. Against a device that takes
 20 ms over an answer, a full reading of 20 questions lasts 0.8 seconds and one of 62 lasts 2.6, and a short one of 2 to
@@ -279,10 +279,10 @@ processor time while they rest. No connection is kept that the next read would c
 last.
 
 **A BMC** is asked every 5 minutes for its power, its health, its sensors and the entries of its log that are new. When
-nothing is, that is six questions over Redfish between a sign-in and a sign-out, over the TLS session of the time before,
-as measured with the recorded answers of a server with one chassis. Its parts, its firmware and
-its whole log are read once a day. PDUs, UPSes, cooling units and sensors are asked for what moves alone ([How little a
-device is asked](#how-little-a-device-is-asked)).
+nothing is, that is six questions over Redfish between a sign-in and a sign-out, over the TLS session of the time
+before, as measured with the recorded answers of a server with one chassis. Its parts, its firmware and its whole log
+are read once a day. PDUs, UPSes, cooling units and sensors are asked for what moves alone ([How little a device is
+asked](#how-little-a-device-is-asked)).
 
 What goes wrong is kept from getting worse:
 
@@ -296,7 +296,8 @@ What goes wrong is kept from getting worse:
   minute over all of them: a room that loses its power is no storm of reads.
 - Machines that do not answer do not hold up the others. From the second time on each has 3.5 seconds to answer in place
   of 10, with the full time at every fourth try, and all of them together take a quarter of the places at most. While
-  many go silent in the same minute, that is so from the first time.
+  many go silent in the same minute, that is so from the first time. With 1,000 of 2,000 made-up machines dark, 95 of
+  100 of the others were read again within 6 minutes 12 seconds just after, and within 5 minutes 5 seconds from then on.
 - A read that a person asks for goes before everything that is scheduled.
 - A machine's own BMC is asked from inside, with `ipmitool`, only where nothing reads it over the network.
 

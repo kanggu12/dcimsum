@@ -94,6 +94,8 @@ machine is read with half the work and one sign-in an hour.
   processes, runs at the lowest priority, and is one sign-in an hour and not one every five minutes. A BMC is asked for
   new log entries only. A machine or a BMC that is slow is read less often by itself.
 - When one side of a machine goes silent or reports a fault, the other is read at once and not at its next turn.
+- Machines that do not answer no longer hold up the others. With 1,000 of 2,000 dark, a machine that is well was read
+  again after up to 23 minutes; now after 6 at the most. What a person asks for goes before everything on the schedule.
 - The racks in the API have `reserved_u`, `reserved_w`, `reserved_kg`, their `reservations`, and `own_issues`, the kinds
   of the issues that are open on the rack itself. A rack with units that are reserved cannot be deleted before they are
   released.
@@ -113,6 +115,9 @@ machine is read with half the work and one sign-in an hour.
 
 - One dead NFS server left all disks of a machine without a reading. Its own disks are read on without it.
 - A rack over its power budget or its weight limit was listed as one whose check is due.
+- With thousands of machines waiting for their turn to be read, most of the server's own processor time went into the
+  queue: 100 seconds for 20,000 of them, and half a second now.
+- A request that the browser broke off, as when one goes on to the next page, was a warning in the server's log.
 
 ## [0.7.4] - 2026-12-24
 
