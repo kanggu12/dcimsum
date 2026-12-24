@@ -161,9 +161,9 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
     setStart(next);
     setF(next);
     setSeek(true);
+    // To the device, which is what the next one is another of; before the list comes again, when somebody may be typing.
+    requestAnimationFrame(() => first.current?.querySelector("button")?.focus());
     await refresh();
-    // To the device, which is what the next one is another of.
-    first.current?.querySelector("button")?.focus();
   };
   const send = (version: number, body: S["WorkStepInput"], cables = false) =>
     step

@@ -370,7 +370,7 @@ function NewCircuits({ panel, onAdded, onPlug, onClose }: { panel?: number; onAd
   // The names the panel has already are said before they are sent.
   const there = new Set((circuits ?? []).filter((c) => c.panel_id === panelId).map((c) => c.name.toLowerCase()));
   const taken = names.filter((x) => there.has(x.toLowerCase()));
-  const state = useSave<{ id: number; name: string }[]>({
+  const state = useSave<S["PowerCircuit"][]>({
     run: async () => {
       const body = { volts: volts(v.volts).value ?? 0, amps: amps(v.amps).value ?? 0, phases: v.phases as 1 | 3, description: f.description.trim() };
       if (n === 1) return [await call(api.POST("/power/circuits", { body: { ...body, panel_id: panelId ?? 0, name: v.name, breaker: v.breaker } }))];
@@ -382,19 +382,22 @@ function NewCircuits({ panel, onAdded, onPlug, onClose }: { panel?: number; onAd
       const on = another.current;
       // The next step of one circuit is the PDU on it.
       toast(one ? t("chain.created.circuit", { name: one.name }) : t("chain.created.circuits", { n: made.length }), "ok", one && !on ? { action: { label: t("chain.plug"), run: () => onPlug({ id: one.id, name: one.name }) } } : undefined);
-      again();
       if (panelId) onAdded(panelId);
-      if (!on) return onClose();
+      if (!on) {
+        again();
+        return onClose();
+      }
       another.current = false;
       state.ended.current = false;
-      // The next name is counted on from the circuits there are now.
-      void qc.invalidateQueries({ queryKey: ["power-circuits"] }).then(() => {
-        const blank = newForm(panelId);
-        setStart(blank);
-        setF(blank);
-        nameField.current?.focus();
-        requestAnimationFrame(() => nameField.current?.select());
-      });
+      // The next name is counted on from the circuits there are now. The new one is put among them here: with the form
+      // emptied only once the list had come again, what somebody had typed for the next circuit by then was gone.
+      qc.setQueryData<{ items: S["PowerCircuit"][] }>(["power-circuits"], (was) => was && { ...was, items: [...was.items.filter((c) => !made.some((m) => m.id === c.id)), ...made] });
+      again();
+      const blank = newForm(panelId);
+      setStart(blank);
+      setF(blank);
+      nameField.current?.focus();
+      requestAnimationFrame(() => nameField.current?.select());
     },
     words: (field, code) => (field === "name" && code === "taken" ? t("chain.error.name") : undefined),
   });

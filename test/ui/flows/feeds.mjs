@@ -65,11 +65,19 @@ export default async function (t) {
     await s.getByLabel("Name", { exact: true }).fill("A-01");
     await s.getByLabel(/^Breaker number/).fill("1");
     await s.getByLabel(/^Breaker \(A\)/).fill("20");
+    // The list of circuits comes late, as on a slow line: the form does not wait for it, and leaves what is typed next.
+    const list1 = (u) => u.pathname.endsWith("/power/circuits");
+    await page.route(list1, async (r) => {
+      if (r.request().method() === "GET") await sleep(1500);
+      await r.continue().catch(() => {});
+    });
     await s.getByRole("button", { name: "Save and add another" }).click();
-    await waitFor(async () => (await v("Name")) === "A-02");
+    await waitFor(async () => (await v("Name")) === "A-02", 1200);
     await t.check("circuits: the next one is like the last, one on", (await v("Name")) === "A-02" && (await v(/^Breaker number/)) === "2" && (await v(/^Voltage/)) === "220" && (await v(/^Breaker \(A\)/)) === "20", `${await v("Name")} ${await v(/^Breaker number/)} ${await v(/^Voltage/)} ${await v(/^Breaker \(A\)/)}`);
     await s.getByLabel("How many").fill("11");
-    await t.check("circuits: several say their first and last name", await s.getByText("A-02 to A-12").isVisible());
+    await sleep(2500);
+    await page.unroute(list1);
+    await t.check("circuits: several say their first and last name", (await s.getByText("A-02 to A-12").count()) === 1, `${await v("Name")}, ${await v("How many")}`);
     await s.getByRole("button", { name: "Add 11 circuits" }).click();
     await s.waitFor({ state: "detached" });
     const list = (await api.get("/power/circuits")).items;

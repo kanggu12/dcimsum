@@ -5,6 +5,13 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
+## [Unreleased]
+
+### Fixed
+
+- Of circuits added one after the other with **Save and add another**, what was typed for the next one was gone when the
+  list of circuits came late, as on a slow line. A step of a work order took the cursor away then.
+
 ## [0.9.1] - 2026-12-25
 
 Teams, and people who see some rooms alone; custom fields for devices and racks; tickets in Jira and ServiceNow and six

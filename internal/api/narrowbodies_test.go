@@ -370,6 +370,8 @@ var (
 	moreParam = regexp.MustCompile(`\{[a-z]+\}`)
 	// A step of a graph with nothing in it: how many there are is another a moment later.
 	noReading = regexp.MustCompile(`null,?`)
+	// The steps with nothing before the first that has something, and after the last.
+	noneBefore, noneAfter = regexp.MustCompile(`\[(0,)+`), regexp.MustCompile(`(,0)+\]`)
 )
 
 // answers is every answer to a person, for all that they may read, without the times in it.
@@ -438,6 +440,8 @@ func (w *world) answers(p *person, mine [2]int64) map[string]string {
 				text := anyTime.ReplaceAllString(string(r.raw), "T")
 				if strings.Contains(at, "graph") || strings.Contains(at, "timeline") {
 					text = strings.ReplaceAll(noReading.ReplaceAllString(text, ""), ",]", "]")
+					// And where in it the hours are in which there was nothing, as one may end between two answers.
+					text = noneAfter.ReplaceAllString(noneBefore.ReplaceAllString(text, "["), "]")
 				}
 				out[request] = fmt.Sprintf("%d %s", r.status, text)
 			}
