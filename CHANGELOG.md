@@ -60,6 +60,21 @@ date when the release is tagged.
 - A PDU, a UPS, a cooling unit or a sensor of any other maker is read by a definition: on the Access page, with
   `dcimsum snmp` or over MCP, one looks at what the device answers, says what each value is and tries it before it is saved.
   A definition can be exported and imported as a small file.
+- 5,796 device models of 300 makers are known to dcimsum, from the device type library of the NetBox community. A few
+  letters in the form of a device find one, the models in use here first, and picking it fills in the kind, height,
+  depth, weight, power inlets, outlets or paired ports. A numbered row of new devices, a sheet and the machines added
+  from a network scan get the same, and say where it came from.
+- The page Models, under Manage: every model in use with how many devices are of it, its height, weight and maximum
+  power, the highest that was measured here in the last 30 days, the end of its sale and support, and what its devices
+  lack. What is entered there goes before the library, for all devices of the model at once, and models of your own are
+  added there with their ports.
+- Devices without a weight or a number of power inlets, or with another height or weight than their model, are filled in
+  together, after a look at the list of them.
+- A switch, a PDU or a patch panel that nothing is read from has the ports of its model, so that cables are recorded at
+  them by name.
+- A device has a number of power inlets, in its form, in a sheet (`power_inlets`) and in the API.
+- `dcimsum models`, `model`, `set-model` and `fill-model` on the command line, the operations under `/device-models` in
+  the API, and the tools `list_models`, `get_model`, `update_model` and `fill_model_devices` for agents.
 
 ### Changed
 
@@ -78,6 +93,11 @@ date when the release is tagged.
   place of 20 to 60, the device has a rest after each answer, and one that loses answers gets no burst of questions.
 - The phases of a PDU and the sensors plugged into it are tables of their own, `pdu.loads` and `env.sensors`. They were in
   `snmp.sensors`.
+- The end of sale and support of a model are entered with everything else of it: on the page Models, or by Model details
+  on the page of a device.
+- dcimsum's own file has all that was entered of a model, and the device types of a NetBox that are in use come in as
+  models with their height, weight and ports.
+- `dcimsum add` takes the height, weight and power inlets of a known model where they are not given.
 
 ### Fixed
 

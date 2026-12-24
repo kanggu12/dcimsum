@@ -461,13 +461,13 @@ func TestFollowWeights(t *testing.T) {
 	f.nb.types[0].Weight, f.nb.types[0].WeightUnit = ptr(30.5), kg
 	f.nb.racks[0].MaxWeight, f.nb.racks[0].WeightUnit = ptr(1000.0), kg
 	f.good()
-	f.want("filled in", f.changes(), "rack S1/Hall/A01 updated max_weight_kg >1000", "device cn01 updated weight_kg >30.5", "device cn02 updated weight_kg >30.5", "device cn03 updated weight_kg >30.5")
+	f.want("filled in", f.changes(), "rack S1/Hall/A01 updated max_weight_kg >1000", "device_model Dell R650 updated weight_kg >30.5", "device cn01 updated weight_kg >30.5", "device cn02 updated weight_kg >30.5", "device cn03 updated weight_kg >30.5")
 	// One that a person weighed stays, the others are corrected.
 	f.edit("cn02", func(in *model.DeviceInput) { in.WeightKG = ptr(28.0) })
 	f.nb.types[0].Weight, f.nb.racks[0].MaxWeight = ptr(31.0), ptr(900.0)
 	f.good()
 	f.want("a person's", f.kept(), "device cn02 weight_kg 28|31")
-	if got := f.rows("SELECT count(*) || '' FROM devices WHERE weight_kg = 31"); got != "2" || f.rep.ChangesTotal != 3 {
+	if got := f.rows("SELECT count(*) || '' FROM devices WHERE weight_kg = 31"); got != "2" || f.rep.ChangesTotal != 4 {
 		t.Errorf("%s corrected, %q", got, f.changes())
 	}
 	// And they go as NetBox empties them.

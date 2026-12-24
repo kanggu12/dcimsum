@@ -34,16 +34,29 @@ export function DevicesFile({ query, n, operator, onClose }: { query: Query; n?:
       : []),
   ];
   return (
-    <Sheet title={t("devices.file.title")} subtitle={n === undefined ? undefined : t("devices.file.n", { n })} onClose={onClose} width={460}>
+    <FileList
+      title={t("devices.file.title")}
+      subtitle={n === undefined ? undefined : t("devices.file.n", { n })}
+      onClose={onClose}
+      files={files.map((f) => ({ name: t(`devices.file.${f.key}`), body: t(`devices.file.${f.key}.body`), href: f.href }))}
+    />
+  );
+}
+
+// FileList is a list as the files it can be taken as, each with what is in it.
+export function FileList({ title, subtitle, files, onClose }: { title: string; subtitle?: string; files: { name: string; body: string; href: string }[]; onClose: () => void }) {
+  const { t } = useT();
+  return (
+    <Sheet title={title} subtitle={subtitle} onClose={onClose} width={460}>
       <ul className="border border-line">
         {files.map((f) => (
-          <li key={f.key} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0">
+          <li key={f.href} className="flex items-center gap-4 border-b border-line px-4 py-3 last:border-b-0">
             <span className="min-w-0 flex-1">
-              <span className="block font-medium">{t(`devices.file.${f.key}`)}</span>
-              <span className="block text-ink-2">{t(`devices.file.${f.key}.body`)}</span>
+              <span className="block font-medium">{f.name}</span>
+              <span className="block text-ink-2">{f.body}</span>
             </span>
             {/* A plain link: the browser saves the answer under the name the server gives it. */}
-            <a className="btn flex-none" href={f.href} download aria-label={`${t("devices.file.get")}: ${t(`devices.file.${f.key}`)}`}>
+            <a className="btn flex-none" href={f.href} download aria-label={`${t("devices.file.get")}: ${f.name}`}>
               <Download size={14} /> {t("devices.file.get")}
             </a>
           </li>

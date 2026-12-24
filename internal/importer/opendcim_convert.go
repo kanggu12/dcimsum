@@ -20,7 +20,7 @@ package importer
 //   - A device is a device: label, kind (from its type: Server is server, Switch switch, Storage
 //     Array storage, CDU pdu, Sensor sensor, Patch Panel patch_panel, the others other), status, cabinet and
 //     unit, back side (face rear), half depth, manufacturer and model of its template, weight
-//     (its own, else its template's), serial, asset tag and notes. Its primary IP is its address,
+//     (its own, else its template's), power supplies, serial, asset tag and notes. Its primary IP is its address,
 //     or its host name when it is a name. Status: Production, Test, Development and QA are active,
 //     Reserved planned, Spare offline, Disposed decommissioning; any other is active, said in a
 //     note. A device in the storage room comes over in no rack. Its warranty's last day is the end
@@ -882,6 +882,10 @@ func (c *odConverter) devicesOver() {
 		}
 		if odDay(v.InstallDate.s()) != "" {
 			installed++
+		}
+		// Of a PDU the same number is its outlets.
+		if n := v.PowerSupplyCount.int(); n >= 1 && n <= 32 && kind != "pdu" && kind != "patch_panel" {
+			out.PowerInlets, out.Has["power_inlets"] = &n, true
 		}
 		if kind == "pdu" {
 			c.pdu(key, v, &out)

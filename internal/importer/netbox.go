@@ -80,6 +80,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -444,7 +445,7 @@ const (
 	locationFields   = "id,name,site,parent,description"
 	rackFields       = "id,name,site,location,status,u_height,starting_unit,desc_units,weight,max_weight,weight_unit,description,tags"
 	roleFields       = "id,name,slug,color,description"
-	deviceTypeFields = "id,slug,model,manufacturer,u_height,is_full_depth,weight,weight_unit,end_of_life"
+	deviceTypeFields = "id,slug,model,manufacturer,part_number,u_height,is_full_depth,subdevice_role,airflow,weight,weight_unit,end_of_life"
 	deviceFields     = "id,name,device_type,role,status,site,rack,position,face,primary_ip4,primary_ip6,oob_ip,serial,asset_tag,parent_device,device_bay_count,description,tags"
 	cableFields      = "id,type,status,a_terminations,b_terminations,label,color,length,length_unit,description"
 	prefixFields     = "id,prefix,vrf,scope_type,scope,vlan,description"
@@ -521,6 +522,10 @@ type nbDeviceType struct {
 	Manufacturer nbRef   `json:"manufacturer"`
 	UHeight      float64 `json:"u_height"`
 	IsFullDepth  bool    `json:"is_full_depth"`
+	PartNumber   string  `json:"part_number"`
+	// SubdeviceRole is child for what stands in a chassis, which has no height of its own.
+	SubdeviceRole *nbChoice `json:"subdevice_role"`
+	Airflow       *nbChoice `json:"airflow"`
 	// Weight is of one device of the type, in WeightUnit: kg, g, lb or oz.
 	Weight     *float64  `json:"weight"`
 	WeightUnit *nbChoice `json:"weight_unit"`
@@ -1130,19 +1135,39 @@ func (c *converter) roles() {
 	}
 }
 
-// models carries the day each device type is no longer supported over as the end of support of
-// its model. Every type goes into the file, also one with no day, so that a day taken away in
-// NetBox is taken away here too; a model with no day that is not kept here is passed over.
+// models carries each device type over as a model: its height, its weight and the day it is no longer
+// supported. Every type goes into the file, also one of which there is nothing to say, so that a day taken
+// away in NetBox is taken away here too; such a model that is not kept here is passed over. Of a type that no
+// device is of only the day is said: many a NetBox has the types of whole makers in it.
 func (c *converter) models() {
+	used := map[int64]bool{}
+	for _, d := range c.in.devices {
+		used[d.DeviceType.ID] = true
+	}
 	for _, t := range c.in.types {
 		m := Model{Ref: ref("devicetype", t.ID), Manufacturer: t.Manufacturer.Name, Model: t.Model}
 		if t.EndOfLife != nil {
 			m.EndOfSupport = *t.EndOfLife
 		}
+		if used[t.ID] {
+			deep := t.IsFullDepth
+			m.PartNumber, m.FullDepth, m.WeightKG = t.PartNumber, &deep, weightIn(t.Weight, t.WeightUnit)
+			if t.SubdeviceRole == nil || t.SubdeviceRole.Value != "child" {
+				// Whole units, as its devices get.
+				high := int64(math.Ceil(t.UHeight))
+				m.HeightU = &high
+			}
+			if t.Airflow != nil && slices.Contains(airflows, t.Airflow.Value) {
+				m.Airflow = t.Airflow.Value
+			}
+		}
 		c.doc.Models = append(c.doc.Models, m)
 		c.has("devicetype", t.ID)
 	}
 }
+
+// airflows are the ways the air goes through a device that a model here can have, which are NetBox's.
+var airflows = []string{"front-to-rear", "rear-to-front", "left-to-right", "right-to-left", "side-to-rear", "rear-to-side", "bottom-to-top", "top-to-bottom", "passive", "mixed"}
 
 // deviceKey names a NetBox device in a problem or a note.
 func deviceKey(v nbDevice) string {

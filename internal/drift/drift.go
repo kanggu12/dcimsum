@@ -4,7 +4,8 @@
 //
 // A disagreement is only reported when both sides have a value worth comparing: a field nobody
 // filled in, or a placeholder a vendor left in the firmware ("To Be Filled By O.E.M."), is not a
-// disagreement, it is a gap, and gaps are shown elsewhere.
+// disagreement, it is a gap, and gaps are shown elsewhere. Nor are two names of one maker or one
+// model, which the list of models (internal/catalog) knows.
 package drift
 
 import (
@@ -14,6 +15,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/catalog"
 )
 
 // Recorded is what people said about a device.
@@ -96,10 +99,10 @@ func Compute(r Recorded, o Observed) []Item {
 	if known(r.Serial) && known(o.Serial) && !sameSerial(r.Serial, o.Serial) {
 		add("identity", "serial", r.Serial, o.Serial)
 	}
-	if known(r.Manufacturer) && known(o.Manufacturer) && !sameVendor(r.Manufacturer, o.Manufacturer) {
+	if known(r.Manufacturer) && known(o.Manufacturer) && !sameVendor(r.Manufacturer, o.Manufacturer) && !catalog.SameMaker(r.Manufacturer, o.Manufacturer) {
 		add("identity", "manufacturer", r.Manufacturer, o.Manufacturer)
 	}
-	if known(r.Model) && known(o.Model) && !sameModel(r.Model, o.Model) {
+	if known(r.Model) && known(o.Model) && !sameModel(r.Model, o.Model) && !catalog.SameModel(r.Manufacturer, r.Model, o.Manufacturer, o.Model) {
 		add("identity", "model", r.Model, o.Model)
 	}
 

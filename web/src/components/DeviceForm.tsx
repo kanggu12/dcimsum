@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { mergeMine } from "../lib/merge";
+import { fromFacts, whatText, type Taken } from "../lib/models";
 import { freePlace, inWay, namesFrom, type Mount } from "../lib/rackfit";
 import { isKept } from "../lib/reserve";
 import { PickPlace } from "../pages/space/PickPlace";
@@ -18,7 +19,7 @@ import { useKept } from "./kept";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
 import { useUnsaved } from "./Unsaved";
-import { ModelField } from "./ModelField";
+import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
 
 type In = S["DeviceInput"];
@@ -40,6 +41,7 @@ export const blankDevice = (): In => ({
   position_u: null,
   height_u: 1,
   weight_kg: null,
+  power_inlets: null,
   face: "front",
   full_depth: true,
   bays: 1,
@@ -101,6 +103,8 @@ const deviceWords = (t: (k: string, v?: Record<string, string | number>) => stri
       return t("field.range", { min: 1, max: 200 });
     case "panel_ports":
       return t("device.error.panel_ports");
+    case "power_inlets":
+      return t("models.error.inlets");
     case "host_ip":
       return t("field.ip");
     case "ssh_port":
@@ -187,7 +191,7 @@ export function DeviceForm({
   // reservation is the units that a new device comes for: they are its own, and the reservation ends with it.
   reservation?: number;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   // What the form starts from, so that a new device with fields filled in is not "changed"
@@ -278,8 +282,46 @@ export function DeviceForm({
   const tooHigh = !!rack && !!f.position_u && mount.height_u > 0 && f.position_u + mount.height_u - 1 > rack.height_u;
   // Where the device stands now may overlap another on purpose: nothing is said until it moves.
   const moved = !device || device.rack_id !== f.rack_id || device.position_u !== f.position_u || device.height_u !== f.height_u || device.face !== f.face || device.bay !== f.bay || device.bays !== f.bays || device.full_depth !== f.full_depth;
-  // A model taken from the list brings how the others of it stand; said under the field.
-  const [filled, setFilled] = useState(false);
+  // A model that is picked brings what is known of it, which is said under the field, with where it is from.
+  const [filled, setFilled] = useState<{ from: Taken["from"]; what: string } | null>(null);
+  const last = useRef<Partial<In>>({});
+  const take = (m: Taken, typed = false) => {
+    // A new device gets all of it, over what a model picked before brought; typed and not picked, only what
+    // the person has not set. One that is there already gets what it has none of: how it stands is not
+    // changed by the name of its model.
+    // What the model before this one brought goes with it, where nobody changed it since.
+    const x: In = { ...f };
+    for (const [k, v] of Object.entries(last.current)) if (JSON.stringify(x[k as keyof In]) === JSON.stringify(v)) (x as Record<string, unknown>)[k] = start[k as keyof In];
+    const free = (k: keyof In) => (device ? x[k] == null : !typed || JSON.stringify(x[k]) === JSON.stringify(start[k]));
+    const kind = !device && m.kind && free("kind") ? (m.kind as In["kind"]) : x.kind;
+    const brought: Partial<In> = {
+      ...(kind !== x.kind ? { kind } : {}),
+      ...(!device && m.height_u != null && free("height_u") ? { height_u: m.height_u } : {}),
+      ...(!device && m.full_depth != null && free("full_depth") ? { full_depth: m.full_depth } : {}),
+      ...(!device && free("bays") ? { bays: m.bays, bay: m.bays === x.bays ? x.bay : 1 } : {}),
+      ...(m.weight_kg != null && free("weight_kg") ? { weight_kg: m.weight_kg } : {}),
+      ...(m.power_inlets != null && free("power_inlets") ? { power_inlets: m.power_inlets } : {}),
+      ...(kind === "pdu" && m.pdu_outlets != null && free("pdu_outlets") ? { pdu_outlets: m.pdu_outlets } : {}),
+      ...(kind === "patch_panel" && m.panel_ports != null && free("panel_ports") ? { panel_ports: m.panel_ports } : {}),
+    };
+    last.current = brought;
+    setF({ ...x, ...(typed ? {} : { recorded_model: m.model, recorded_manufacturer: m.manufacturer || x.recorded_manufacturer }), ...brought });
+    const what = whatText(t, locale, { ...(brought as Partial<Taken>), kind });
+    setFilled(what ? { from: m.from, what } : null);
+  };
+  // A model that was typed whole is asked for once its field is left.
+  const asked = useRef("");
+  const lookUp = async () => {
+    const maker = (f.recorded_manufacturer ?? "").trim();
+    const model = (f.recorded_model ?? "").trim();
+    const key = `${maker}\n${model}`;
+    if (!model || filled || asked.current === key || (device && model === (device.recorded_model ?? "") && maker === (device.recorded_manufacturer ?? ""))) return;
+    asked.current = key;
+    const known = await call(api.GET("/device-models/facts", { params: { query: { manufacturer: maker || undefined, model } } })).catch(() => undefined);
+    // Not once the person has gone on to another model. Of one that nobody knows nothing comes, and what the
+    // model before it brought goes.
+    if (known && asked.current === key) take(fromFacts(known) ?? { manufacturer: maker, model, bays: 1, from: "library" }, true);
+  };
 
   const rackOptions: Option<number | null>[] = [
     { value: null, label: t("device.no_rack") },
@@ -295,7 +337,7 @@ export function DeviceForm({
     setErr(null);
     try {
       // Only a patch panel has paired ports: one changed to another kind sends none.
-      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null, weight_kg: v.weight_kg || null, panel_ports: v.kind === "patch_panel" ? v.panel_ports : null };
+      const body = { ...v, name: v.name.trim(), position_u: v.rack_id && v.height_u !== 0 ? v.position_u : null, weight_kg: v.weight_kg || null, power_inlets: v.kind === "patch_panel" || v.kind === "pdu" ? null : v.power_inlets || null, panel_ports: v.kind === "patch_panel" ? v.panel_ports : null };
       let id: number;
       if (device) {
         await call(api.PUT("/devices/{id}", { params: { path: { id: device.id }, query: { force } }, body, headers: ifMatch(from) }));
@@ -367,6 +409,14 @@ export function DeviceForm({
     </>
   );
 
+  // A patch panel has no power, and what a PDU is fed by is its circuit.
+  const powered = f.kind !== "patch_panel" && f.kind !== "pdu";
+  const inlets = powered && (
+    <Field label={t("device.power_inlets")} hint={t("device.power_inlets.hint")} error={fe("power_inlets")}>
+      {(id) => <input id={id} className="field mono" type="number" min={1} max={32} value={f.power_inlets ?? ""} onChange={num("power_inlets")} aria-invalid={!!fe("power_inlets")} />}
+    </Field>
+  );
+
   return (
     <Sheet
       title={device ? device.name : (plan?.title ?? t("devices.add"))}
@@ -419,30 +469,22 @@ export function DeviceForm({
         </Field>
         {/* The model is asked for before the place, as it can fill in how high and deep it is. */}
         <Field label={t("device.manufacturer")} error={fe("recorded_manufacturer")}>
-          {(id) => <input id={id} className="field" value={f.recorded_manufacturer ?? ""} onChange={text("recorded_manufacturer")} aria-invalid={!!fe("recorded_manufacturer")} />}
+          {(id) => <MakerField id={id} value={f.recorded_manufacturer ?? ""} invalid={!!fe("recorded_manufacturer")} onChange={(v) => (set("recorded_manufacturer", v), setFilled(null))} onLeave={() => void lookUp()} />}
         </Field>
-        <Field label={t("device.model")} hint={filled ? t("model.filled") : undefined} error={fe("recorded_model")}>
+        <Field label={t("device.model")} hint={filled ? t(`model.filled.${filled.from}`, { what: filled.what }) : undefined} error={fe("recorded_model")}>
           {(id) => (
             <ModelField
               id={id}
+              maker={f.recorded_manufacturer ?? ""}
               value={f.recorded_model ?? ""}
               invalid={!!fe("recorded_model")}
               onChange={(v) => {
+                asked.current = "";
                 set("recorded_model", v);
-                setFilled(false);
+                setFilled(null);
               }}
-              onTake={(m) => {
-                // How a device that is there already stands is not changed by the name of its model.
-                setF((x) => ({
-                  ...x,
-                  recorded_model: m.model,
-                  recorded_manufacturer: m.manufacturer || x.recorded_manufacturer,
-                  ...(device ? {} : { kind: m.kind as In["kind"], height_u: m.height_u, full_depth: m.full_depth, bays: m.bays, bay: m.bays === x.bays ? x.bay : 1 }),
-                  // Its weight is that of its model, also when the device is there already and has none.
-                  ...(device && x.weight_kg != null ? {} : { weight_kg: m.weight_kg ?? x.weight_kg }),
-                }));
-                setFilled(!device);
-              }}
+              onTake={(m) => take(m)}
+              onLeave={() => void lookUp()}
             />
           )}
         </Field>
@@ -545,9 +587,10 @@ export function DeviceForm({
                 setF((x) => ({ ...x, bays, bay }));
               }} />}
             </Field>
-            <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className="col-span-2">
+            <Field label={t("device.full_depth")} hint={t("device.full_depth.hint")} className={powered ? "" : "col-span-2"}>
               {(id) => <Toggle id={id} checked={f.full_depth ?? true} onChange={(v) => set("full_depth", v)} />}
             </Field>
+            {inlets}
           </>
         )}
         {standing && (
@@ -556,6 +599,7 @@ export function DeviceForm({
           </Field>
         )}
         {standing && weight}
+        {standing && inlets}
       </Section>
 
       {/* Only a PDU has these; a device changed to another kind keeps them out of sight. */}

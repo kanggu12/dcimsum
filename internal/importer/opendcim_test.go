@@ -101,6 +101,10 @@ func TestReadOpenDCIM(t *testing.T) {
 		*sw.WeightKG != 9.979 || sw.Status != "active" || sw.Face != "front" || !*sw.FullDepth {
 		t.Fatalf("%s", asJSON(t, sw))
 	}
+	// How many power supplies it has; those of a PDU are its outlets.
+	if pdu := dcimDevice(t, read, "NRTH-PDU-A1"); sw.PowerInlets == nil || *sw.PowerInlets != 2 || pdu.PowerInlets != nil || dcimDevice(t, read, "NRTH-SHELF01").PowerInlets != nil {
+		t.Fatalf("%s %s", asJSON(t, sw), asJSON(t, pdu))
+	}
 	// A primary IP that is a name is the host name.
 	if v := dcimDevice(t, read, "NRTH-R660-02"); v.HostIP != "" || v.Hostname != "nrth-r660-02.example.net" || v.Status != "planned" {
 		t.Fatalf("%s", asJSON(t, v))

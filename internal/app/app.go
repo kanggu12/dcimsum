@@ -467,10 +467,15 @@ func rollPlaces(ctx context.Context, st *store.Store, log *slog.Logger) {
 		if err != nil && ctx.Err() == nil {
 			log.Warn("adding up the power of racks and rooms", "error", err)
 		}
+		// And the most that each device drew, for the list of models.
+		again, err2 := st.RollPeaks(ctx, time.Now())
+		if err2 != nil && ctx.Err() == nil {
+			log.Warn("looking for the highest power of the devices", "error", err2)
+		}
 		// Between two days of the past others have their turn; an hour that is over is found soon enough
 		// by looking every few minutes, as a graph adds it up by itself until then.
 		wait := 5 * time.Minute
-		if more && err == nil {
+		if more && err == nil || again && err2 == nil {
 			wait = 200 * time.Millisecond
 		}
 		select {

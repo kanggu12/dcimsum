@@ -6,7 +6,7 @@ import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
-import { ModelDays } from "../../components/ModelDays";
+import { ModelSheet } from "../../components/ModelForm";
 import { Copyable } from "../../components/Copyable";
 import { PhotoPane } from "../../components/photos/album";
 import { ShellCopy } from "../../components/ShellCopy";
@@ -412,8 +412,8 @@ function Collection({ wide = false }: { wide?: boolean }) {
 }
 
 // LifeRows are the days of the device's life in the list of what people wrote about it: when it
-// was bought, the end of its warranty, its support contract, and the days kept for its model, which
-// an operator changes here for all the devices of the model at once.
+// was bought, the end of its warranty, its support contract, and the days of its model, with the way to
+// all that is known of that.
 function LifeRows() {
   const { t } = useT();
   const { device: d, operator } = useDevice();
@@ -457,16 +457,14 @@ function LifeRows() {
             {d.end_of_support ? <span className="mono">{d.end_of_support}</span> : <Dash />}
             {unsupported && <span className="tag tag-warn">{t("life.unsupported")}</span>}
             {d.end_of_sale && <span className="text-ink-3">{t("life.sold_until", { day: d.end_of_sale })}</span>}
-            {operator && (
-              // Named for what it edits: the device's own Edit is on the same page.
-              <button className="btn btn-quiet btn-sm" onClick={() => setEditing(true)} aria-label={t("life.model.edit", { model: d.recorded_model })}>
-                {t("action.edit")}
-              </button>
-            )}
+            {/* All that is known of the model, which an operator changes there for every device of it. */}
+            <button className="btn btn-quiet btn-sm" onClick={() => setEditing(true)} aria-label={`${t("device.model.open")}: ${d.recorded_model}`}>
+              {t("device.model.open")}
+            </button>
           </dd>
         </>
       )}
-      {editing && <ModelDays maker={d.recorded_manufacturer ?? ""} model={d.recorded_model ?? ""} onClose={() => setEditing(false)} />}
+      {editing && <ModelSheet maker={d.recorded_manufacturer ?? ""} model={d.recorded_model ?? ""} operator={operator} onClose={() => setEditing(false)} />}
     </>
   );
 }
@@ -521,6 +519,12 @@ function About({ wide = false }: { wide?: boolean }) {
           <>
             <dt className="text-ink-3">{t("device.weight")}</dt>
             <dd>{kgText(ctx.locale, d.weight_kg, 3)} kg</dd>
+          </>
+        )}
+        {d.power_inlets != null && (
+          <>
+            <dt className="text-ink-3">{t("device.power_inlets")}</dt>
+            <dd>{d.power_inlets}</dd>
           </>
         )}
         <LifeRows />

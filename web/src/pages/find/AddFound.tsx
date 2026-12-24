@@ -14,13 +14,15 @@ import { SkeletonRows } from "../../components/Skeleton";
 import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
 import { idOfMachine, itemOf, type Machine } from "../../lib/found";
+import { nameOf } from "../../lib/models";
+import { kgText } from "../../lib/weight";
 import { KindIcon } from "../../components/KindIcon";
 
 const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 
 export function AddFound({ machines, scan, admin, onClose }: { machines: Machine[]; scan: S["Scan"]; admin: boolean; onClose: () => void }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
@@ -211,6 +213,12 @@ export function AddFound({ machines, scan, admin, onClose }: { machines: Machine
                         }}
                       />
                       {bad && <div className="error-text">{r.problems.map(why).join(" ")}</div>}
+                      {/* The model it said it is, with the height and the weight that are known of that. */}
+                      {!bad && r.model && (
+                        <div className="hint">
+                          {[nameOf({ manufacturer: r.manufacturer, model: r.model }), r.height_u != null && `${r.height_u}U`, r.weight_kg != null && `${kgText(locale, r.weight_kg, 2)} kg`].filter(Boolean).join(", ")}
+                        </div>
+                      )}
                     </td>
                     {/* The lines of the cells stand with the words in the field beside them. */}
                     <td className="mono py-[11px] align-top">

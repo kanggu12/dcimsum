@@ -16,6 +16,8 @@ import { Confirm, Sheet, useToast } from "../components/Layer";
 import { useT } from "../i18n";
 import { base64, MOST_IMPORT, MOST_SHEET } from "../lib/file";
 import { base } from "../lib/base";
+import { nameOf } from "../lib/models";
+import { kgText } from "../lib/weight";
 import { NetBoxes } from "./transfer/NetBoxes";
 import { OpenDCIMImport } from "./transfer/OpenDCIM";
 import { Notes, Problems, useNetBoxHas, useNetboxKey } from "./transfer/Problems";
@@ -630,7 +632,7 @@ const metres = (w: number, d: number) => ({ w: w / 1000, d: d / 1000 });
 // Outcome is what an import did or would do: a line of counts, then every problem.
 // canMake: the import may be told to make what is missing, and was not.
 export function Outcome({ result, canMake }: { result: Result; canMake?: boolean }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const rows = entities.filter((e) => result.counts[e]).map((e) => [e, result.counts[e]!] as const);
   const problems = result.problems ?? [];
   return (
@@ -675,6 +677,22 @@ export function Outcome({ result, canMake }: { result: Result; canMake?: boolean
           {t("transfer.grown", { room: g.room, was: t("plan.room.size", metres(g.was_width_mm, g.was_depth_mm)), now: t("plan.room.size", metres(g.width_mm, g.depth_mm)) })}
         </p>
       ))}
+      {/* What new devices got that the sheet does not say, by model. */}
+      {(result.filled ?? []).length > 0 && (
+        <p className="text-ink-2">
+          {t("transfer.filled", {
+            models: result
+              .filled!.map((f) =>
+                t("transfer.filled.one", {
+                  model: nameOf(f),
+                  n: f.devices,
+                  what: [f.height_u != null && `${f.height_u}U`, f.weight_kg != null && `${kgText(locale, f.weight_kg, 2)} kg`, ...f.fields.filter((x) => x !== "height_u" && x !== "weight_kg").map((x) => t(x === "pdu_outlets" ? "device.pdu_outlets" : `transfer.field.${x}`))].filter(Boolean).join(", "),
+                }),
+              )
+              .join(", "),
+          })}
+        </p>
+      )}
       {(result.no_token ?? []).length > 0 && (
         <p className="text-ink-2">
           <Link to="/access/stores" className="hover:text-ink hover:underline">

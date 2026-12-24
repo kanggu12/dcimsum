@@ -226,7 +226,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 		if v.Kind == "pdu" {
 			dev.PDUVolts, dev.PDUAmps, dev.PDUPhases, dev.PDUOutlets = v.PDUVolts, v.PDUAmps, v.PDUPhases, v.PDUOutlets
 		}
-		dev.PanelPorts, dev.BMCSSHPort, dev.SerialLog = v.PanelPorts, v.BMCSSHPort, v.SerialLog
+		dev.PanelPorts, dev.BMCSSHPort, dev.SerialLog, dev.PowerInlets = v.PanelPorts, v.BMCSSHPort, v.SerialLog, v.PowerInlets
 		if v.StandSide != "auto" {
 			dev.StandSide = v.StandSide
 		}

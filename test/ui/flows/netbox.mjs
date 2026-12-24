@@ -39,7 +39,8 @@ export default async function (t) {
     await sheet.getByRole("button", { name: "Start" }).click();
     await closed();
     // Its first run begins within seconds, and the page hears how it went.
-    await t.check("add: the first run goes by itself, and the line says what it did", await waitFor(async () => /Added 11/.test((await row.textContent()) ?? "") && /Not imported 1/.test((await row.textContent()) ?? ""), 20000), await row.textContent());
+    // The device type its devices are of is among them, as a model.
+    await t.check("add: the first run goes by itself, and the line says what it did", await waitFor(async () => /Added 12/.test((await row.textContent()) ?? "") && /Not imported 1/.test((await row.textContent()) ?? ""), 20000), await row.textContent());
     const nb01 = await named("nb01");
     await t.check("run: the devices are in their racks", nb01?.rack_name === "N01" && nb01.position_u === 10 && nb01.host_ip === "198.51.100.11" && (await devices()).length === 4, JSON.stringify(nb01));
     await t.check("run: the addresses wait for an admin, and who entered them is named", nb01.reach_unconfirmed && nb01.reach_changed_by === "NetBox Main", nb01.reach_changed_by);

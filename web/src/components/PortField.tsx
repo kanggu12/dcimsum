@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
+import { portType } from "../lib/models";
 import { farSeen } from "../lib/ports";
 import { DropPane } from "./DropPane";
 import { composing, usePointed } from "./listKeys";
@@ -120,9 +121,9 @@ export function PortField({ id, device, cable, value, onChange, onPick, placehol
                 onClick={() => pick(p)}
               >
                 <span className={`mono flex-1 ${far !== undefined ? "text-ink-3" : ""}`}>{p.port}</span>
-                {/* Taken, and by what; or else what is seen at it. */}
+                {/* Taken, and by what; or else what is seen at it, or what plugs in by its model. */}
                 <span className="drop-hint max-w-[240px]">
-                  {far !== undefined ? (far ? t("cables.port.taken", { far }) : t("cables.port.taken.open")) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : ""}
+                  {far !== undefined ? (far ? t("cables.port.taken", { far }) : t("cables.port.taken.open")) : seen ? t("cables.port.seen", { far: [seen.device_name || seen.system_name || seen.chassis_id, seen.port].filter(Boolean).join(" ") }) : portType(p.type)}
                 </span>
                 <Check size={14} className="drop-check" />
               </div>

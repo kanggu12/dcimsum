@@ -203,7 +203,7 @@ func counted(res *Result) (created, updated, unchanged int) {
 // what is kept of them, and not the audit log.
 func TestFollowTwice(t *testing.T) {
 	f := follow(t, small())
-	if c, u, n := counted(f.good()); c != 11 || u != 0 || n != 0 {
+	if c, u, n := counted(f.good()); c != 12 || u != 0 || n != 0 {
 		t.Fatalf("created %d, updated %d, unchanged %d", c, u, n)
 	}
 	if d := f.device("cn01"); d.RecordedSerial != "SN-cn01" || *d.PositionU != 10 || d.RecordedModel != "R650" || *d.HostIP != "192.0.2.21" {
@@ -211,7 +211,7 @@ func TestFollowTwice(t *testing.T) {
 	}
 	version := f.device("cn01").Version
 	for range 2 {
-		if c, u, n := counted(f.good()); c != 0 || u != 0 || n != 11 {
+		if c, u, n := counted(f.good()); c != 0 || u != 0 || n != 12 {
 			t.Errorf("created %d, updated %d, unchanged %d", c, u, n)
 		}
 		if f.changed != 0 || len(f.audits) != 0 || f.rep.ChangesTotal != 0 || f.device("cn01").Version != version {

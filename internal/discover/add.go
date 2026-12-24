@@ -73,6 +73,11 @@ type AddRow struct {
 	AddItem
 	Problems []AddProblem `json:"problems" nullable:"false" doc:"What keeps it from being recorded; none when it can be, or was."`
 	DeviceID *int64       `json:"device_id" required:"false" doc:"The device that was made."`
+	// What it said it is, and what is known of that.
+	Manufacturer string   `json:"manufacturer,omitempty" doc:"The maker it is recorded with, when the scan learned it."`
+	Model        string   `json:"model,omitempty"`
+	HeightU      *int64   `json:"height_u" doc:"The units it is recorded with, when its model's height is known; null for one, as nobody knows."`
+	WeightKG     *float64 `json:"weight_kg" doc:"What it is recorded to weigh, when that is known of its model."`
 	// The credentials are null for a side it does not have, and for one nothing gives any.
 	SSHCredential *AddCredential `json:"ssh_credential" required:"false"`
 	BMCCredential *AddCredential `json:"bmc_credential" required:"false"`
@@ -146,6 +151,11 @@ func Prepare(ctx context.Context, s *store.Store, q store.Querier, req *AddReque
 	for i := range known {
 		names[strings.ToLower(known[i].Name)] = &known[i]
 	}
+	// What is known of the models of the machines that said theirs.
+	book, err := s.ModelBook(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	next := numbers(req.Naming, names)
 	rows := make([]AddRow, len(req.Items))
 	for i, it := range req.Items {
@@ -162,7 +172,7 @@ func Prepare(ctx context.Context, s *store.Store, q store.Querier, req *AddReque
 				r.bad(ProblemRecorded, "", "this machine is "+m.Device.Name+" already", m.Device)
 			}
 		}
-		r.fill(req, machines, next)
+		r.fill(req, machines, next, book)
 		r.addresses(known)
 		r.credentials(rules, rep.Scan, own && !req.RulesOnly)
 	}
@@ -221,7 +231,7 @@ func numbers(n Naming, names map[string]*store.Known) func() string {
 }
 
 // fill makes the device of a row.
-func (r *AddRow) fill(req *AddRequest, machines map[int64]*Machine, next func() string) {
+func (r *AddRow) fill(req *AddRequest, machines map[int64]*Machine, next func() string, book *store.ModelBook) {
 	// Both sides together, also when the request joined two that the scan could not.
 	m := Machine{SSH: r.ssh, BMC: r.bmc}
 	m.describe()
@@ -253,6 +263,13 @@ func (r *AddRow) fill(req *AddRequest, machines map[int64]*Machine, next func() 
 	if m.Hostname != "" && !strings.EqualFold(shortName(m.Hostname), r.Name) {
 		// Without it the name is taken for the hostname, and would differ from what is seen.
 		r.in.RecordedHostname = m.Hostname
+	}
+	// The model it said it is, by the names it goes by here, with what is known of it: its height, its weight.
+	if m.Model != "" {
+		f := book.Facts(m.Manufacturer, m.Model)
+		r.in.RecordedManufacturer, r.in.RecordedModel = book.Names(m.Manufacturer, m.Model)
+		store.FillFrom(&r.in, f, func(field string) bool { return field == "kind" })
+		r.Manufacturer, r.Model, r.HeightU, r.WeightKG = r.in.RecordedManufacturer, r.in.RecordedModel, f.HeightU, f.WeightKG
 	}
 	if r.ssh != nil {
 		r.in.HostIP, r.in.SSHPort, r.in.AccessPathID = &r.ssh.Address, r.ssh.Port, r.scan.AccessPathID

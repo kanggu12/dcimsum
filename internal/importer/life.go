@@ -4,6 +4,7 @@ package importer
 // support contract of a device.
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,7 +17,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// Model is the days kept for a model of device, once for all the devices of it. Its maker and its
+// Model is what was entered of a model of device, once for all the devices of it. Its maker and its
 // name are as the devices record them.
 type Model struct {
 	Ref          string `json:"-"`
@@ -24,6 +25,38 @@ type Model struct {
 	Model        string `json:"model"`
 	EndOfSale    string `json:"end_of_sale,omitempty" doc:"The last day it is sold, written as 2027-03-31."`
 	EndOfSupport string `json:"end_of_support,omitempty" doc:"The last day its maker supports it, written as 2027-03-31."`
+	// What it is like itself. A model there already keeps what the file does not say of these.
+	Kind                string             `json:"kind,omitempty"`
+	PartNumber          string             `json:"part_number,omitempty"`
+	HeightU             *int64             `json:"height_u,omitempty" doc:"The units one takes; 0 for one that stands along the rack."`
+	FullDepth           *bool              `json:"full_depth,omitempty"`
+	WeightKG            *float64           `json:"weight_kg,omitempty" doc:"In kilograms."`
+	MaxWatts            *int64             `json:"max_watts,omitempty" doc:"The most one draws, in watts."`
+	PowerInlets         *int64             `json:"power_inlets,omitempty"`
+	Airflow             string             `json:"airflow,omitempty"`
+	Ports               []model.ModelPorts `json:"ports,omitempty" nullable:"false" doc:"Its ports, those that count on in one line: Ethernet1/[1-48]."`
+	LibraryManufacturer string             `json:"library_manufacturer,omitempty" doc:"The model of the library in the binary that it is, where somebody said so."`
+	LibraryModel        string             `json:"library_model,omitempty"`
+}
+
+// spec puts what the file says of a model itself into what is kept of it.
+func (m *Model) spec(in *model.ModelSpec) {
+	for _, t := range []struct {
+		to *string
+		v  string
+	}{{&in.Kind, m.Kind}, {&in.PartNumber, m.PartNumber}, {&in.Airflow, m.Airflow}} {
+		if t.v != "" {
+			*t.to = t.v
+		}
+	}
+	in.HeightU, in.FullDepth, in.WeightKG = cmp.Or(m.HeightU, in.HeightU), cmp.Or(m.FullDepth, in.FullDepth), cmp.Or(m.WeightKG, in.WeightKG)
+	in.MaxWatts, in.PowerInlets = cmp.Or(m.MaxWatts, in.MaxWatts), cmp.Or(m.PowerInlets, in.PowerInlets)
+	if len(m.Ports) > 0 {
+		in.Ports = m.Ports
+	}
+	if m.LibraryModel != "" {
+		in.LibraryManufacturer, in.LibraryModel = m.LibraryManufacturer, m.LibraryModel
+	}
 }
 
 // key names a model in problems and in the audit log, as people write it.
@@ -148,7 +181,7 @@ func tableLife(v *Device, set func(string, func(string) bool), bad func(field, v
 	set("support_number", func(s string) bool { v.SupportNumber = s; return true })
 }
 
-// models keeps the days of each model of the file. A model with no days that is not kept here is
+// models keeps what the file says of each model. A model it says nothing of that is not kept here is
 // passed over: there is nothing of it to keep. A source that is followed lists every model it has,
 // so that a day it no longer has is taken away here too.
 func (a *applier) models(d *Document) error {
@@ -158,13 +191,26 @@ func (a *applier) models(d *Document) error {
 		find := func() (int64, error) {
 			return a.lookup("device_model", key, m.Ref, func() (int64, error) { return a.st.StoredModelID(a.ctx, a.tx, m.Manufacturer, m.Model) })
 		}
-		if in.EndOfSale == nil && in.EndOfSupport == nil {
+		m.spec(&in.ModelSpec)
+		if in.EndOfSale == nil && in.EndOfSupport == nil && !in.Said() {
 			// Also one whose days were deleted here: there is nothing to say of it either.
 			if _, err := find(); errors.Is(err, store.ErrNotFound) || errors.Is(err, errDeletedHere) {
 				return nil
 			}
 		}
-		src := source{ref: m.Ref, doc: m, said: says("manufacturer", m.Manufacturer, "model", m.Model, "end_of_sale", m.EndOfSale, "end_of_support", m.EndOfSupport)}
+		// A file that is taken in once says nothing of what it leaves out.
+		if a.f == nil {
+			if id, err := find(); err == nil {
+				was, err := a.st.GetStoredModel(a.ctx, a.tx, id)
+				if err != nil {
+					return err
+				}
+				in.ModelSpec = was.ModelSpec
+				m.spec(&in.ModelSpec)
+			}
+		}
+		src := source{ref: m.Ref, doc: m, said: says("manufacturer", m.Manufacturer, "model", m.Model, "end_of_sale", m.EndOfSale, "end_of_support", m.EndOfSupport,
+			"part_number", m.PartNumber, "height_u", m.HeightU, "full_depth", m.FullDepth, "weight_kg", m.WeightKG, "airflow", m.Airflow)}
 		_, _, err := a.put("device_model", key, src, find,
 			func() (int64, error) { return a.st.CreateStoredModel(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -213,7 +259,7 @@ func (a *applier) spares(d *Document) error {
 	return nil
 }
 
-// exportLife writes the days kept for models and the spare parts of the rooms into the file. Of one
+// exportLife writes what was entered of models and the spare parts of the rooms into the file. Of one
 // room, its spare parts, and the models of its devices.
 func exportLife(ctx context.Context, st *store.Store, q store.Querier, d *Document, roomID int64) error {
 	models, err := st.ListStoredModels(ctx, q)
@@ -228,7 +274,9 @@ func exportLife(ctx context.Context, st *store.Store, q store.Querier, d *Docume
 		if roomID != 0 && !ofRoom[strings.ToLower(m.Manufacturer+"\x00"+m.Model)] {
 			continue
 		}
-		d.Models = append(d.Models, Model{Manufacturer: m.Manufacturer, Model: m.Model, EndOfSale: deref(m.EndOfSale), EndOfSupport: deref(m.EndOfSupport)})
+		d.Models = append(d.Models, Model{Manufacturer: m.Manufacturer, Model: m.Model, EndOfSale: deref(m.EndOfSale), EndOfSupport: deref(m.EndOfSupport),
+			Kind: m.Kind, PartNumber: m.PartNumber, HeightU: m.HeightU, FullDepth: m.FullDepth, WeightKG: m.WeightKG, MaxWatts: m.MaxWatts, PowerInlets: m.PowerInlets,
+			Airflow: m.Airflow, Ports: m.Ports, LibraryManufacturer: m.LibraryManufacturer, LibraryModel: m.LibraryModel})
 	}
 	spares, err := st.ListSpares(ctx, q, store.SpareFilter{RoomID: roomID})
 	if err != nil {

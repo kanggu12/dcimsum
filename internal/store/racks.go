@@ -675,7 +675,7 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 		n := model.DeviceInput{Name: c.Name, Kind: d.Kind, RoleID: d.RoleID, Status: "planned", RackID: &rack, PositionU: d.PositionU,
 			HeightU: d.HeightU, Face: d.Face, FullDepth: d.FullDepth, StandSide: d.StandSide, Bays: d.Bays, Bay: d.Bay, WeightKG: d.WeightKG, SSHPort: d.SSHPort, BMCSSHPort: d.BMCSSHPort,
 			BMCProtocol: d.BMCProtocol, BMCTLS: d.BMCTLS, RecordedManufacturer: d.RecordedManufacturer, RecordedModel: d.RecordedModel,
-			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets,
+			Tags: d.Tags, PDUVolts: d.PDUVolts, PDUAmps: d.PDUAmps, PDUPhases: d.PDUPhases, PDUOutlets: d.PDUOutlets, Inlets: d.Inlets,
 			PanelPairs: d.PanelPairs}
 		// Two devices the first rack holds in one place on purpose are in one place in the copy.
 		did, err := s.CreateDevice(ctx, tx, &n, true)
@@ -877,77 +877,3 @@ func abs(n int64) int64 {
 
 // maxModels is the most models listed: a form offers them, and nobody reads past that.
 const maxModels = 1000
-
-// DeviceModels lists the models devices are recorded with, the most used first, each as the most
-// of its devices are mounted. A model written in two cases (PowerEdge, POWEREDGE) is one, in the
-// way most devices have it.
-func (s *Store) DeviceModels(ctx context.Context, q querier) ([]model.DeviceModel, error) {
-	rows, err := q.QueryContext(ctx, `SELECT recorded_manufacturer, recorded_model, kind, height_u, full_depth, bays, count(*) AS n
-		FROM devices WHERE recorded_model <> '' GROUP BY 1, 2, 3, 4, 5, 6 ORDER BY n DESC, 2, 1, 3, 4, 5, 6`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []model.DeviceModel
-	at := map[string]int{}
-	for rows.Next() {
-		var m model.DeviceModel
-		if err := rows.Scan(&m.Manufacturer, &m.Model, &m.Kind, &m.HeightU, &m.FullDepth, &m.Bays, &m.Devices); err != nil {
-			return nil, err
-		}
-		key := strings.ToLower(m.Manufacturer + "\x00" + m.Model)
-		// The first of a model is how the most of them are; the others only count.
-		if i, ok := at[key]; ok {
-			out[i].Devices += m.Devices
-			continue
-		}
-		if len(out) < maxModels {
-			at[key] = len(out)
-			out = append(out, m)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	// Closed here: the weights are asked for on the same connection where this is a write.
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := modelWeights(ctx, q, func(maker, name string) *model.DeviceModel {
-		if i, ok := at[strings.ToLower(maker+"\x00"+name)]; ok {
-			return &out[i]
-		}
-		return nil
-	}); err != nil {
-		return nil, err
-	}
-	// The days kept for each, and the models kept that no device is of (life.go).
-	if out, err = addKeptModels(ctx, q, out, at); err != nil {
-		return nil, err
-	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Devices > out[j].Devices })
-	return out, nil
-}
-
-// modelWeights gives each model the weight that most of its devices with one have. Not all of them
-// have one, so it is counted apart from how they are mounted.
-func modelWeights(ctx context.Context, q querier, find func(maker, name string) *model.DeviceModel) error {
-	rows, err := q.QueryContext(ctx, `SELECT recorded_manufacturer, recorded_model, weight_kg, count(*) AS n
-		FROM devices WHERE recorded_model <> '' AND weight_kg IS NOT NULL GROUP BY 1, 2, 3 ORDER BY n DESC, 2, 1, 3`)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var maker, name string
-		var kg float64
-		var n int64
-		if err := rows.Scan(&maker, &name, &kg, &n); err != nil {
-			rows.Close()
-			return err
-		}
-		if m := find(maker, name); m != nil && m.WeightKG == nil {
-			m.WeightKG = &kg
-		}
-	}
-	return closeRows(rows)
-}

@@ -40,6 +40,10 @@ func (s *Store) rolledHours(ctx context.Context, q querier) (from, to int64, err
 // forgetPlaces drops what is added up of places, to be added up again: for a write that changes the
 // readings of hours that are over, as the example does when it comes and goes.
 func (s *Store) forgetPlaces(ctx context.Context, tx *sql.Tx) error {
+	// The highest of each device is of the same hours (peaks.go).
+	if err := s.forgetPeaks(ctx, tx); err != nil {
+		return err
+	}
 	if v, err := s.GetMeta(ctx, tx, placesRolled); err != nil || v == "" {
 		return err
 	}

@@ -94,7 +94,8 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
 </tr>
 </table>
 
-- **Finds what is there.** A scan lists the servers and BMCs of a network, and cables come from LLDP and MAC tables.
+- **Finds what is there.** A scan lists the servers and BMCs of a network, cables come from LLDP and MAC tables, and the
+  height, weight and ports of a device from its model.
 - **Says what broke.** A failing disk or a lost GPU goes to Slack, Teams, mail or a webhook.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.

@@ -89,7 +89,7 @@ func recordOf(d *model.Device) map[string]any {
 	if d.WeightKG != nil {
 		r["weight_kg"] = *d.WeightKG
 	}
-	numbers := map[string]*int64{"collect_interval_min": d.CollectIntervalMin, "panel_ports": d.PanelPorts, "bmc_ssh_port": d.BMCSSHPort}
+	numbers := map[string]*int64{"collect_interval_min": d.CollectIntervalMin, "panel_ports": d.PanelPorts, "bmc_ssh_port": d.BMCSSHPort, "power_inlets": d.PowerInlets}
 	// What a PDU gives has a value on every device, and means something on a PDU alone.
 	if d.Kind == "pdu" {
 		numbers["pdu_volts"], numbers["pdu_amps"], numbers["pdu_phases"], numbers["pdu_outlets"] = d.PDUVolts, d.PDUAmps, &d.PDUPhases, d.PDUOutlets

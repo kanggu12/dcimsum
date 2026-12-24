@@ -139,7 +139,9 @@ var groups = map[string][]group{
 		single("description", "description", `""`)},
 	"reservation": {single("address", "address"), single("name", "name", `""`), single("device", "device_id", "null"), single("description", "description", `""`)},
 	// A NetBox says when a device type is no longer supported, and not when it stops being sold.
-	"device_model": {single("manufacturer", "manufacturer", `""`), single("model", "model"), single("end_of_support", "end_of_support", "null")},
+	"device_model": {single("manufacturer", "manufacturer", `""`), single("model", "model"), single("end_of_support", "end_of_support", "null"),
+		single("part_number", "part_number", `""`), single("height_u", "height_u", "null"), single("full_depth", "full_depth", "null"),
+		single("weight_kg", "weight_kg", "null"), single("airflow", "airflow", `""`)},
 }
 
 // tables are where the things of a source are, to see at once which of them are there and unchanged.

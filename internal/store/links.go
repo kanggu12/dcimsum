@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kanggu12/dcimsum/internal/catalog"
 	"github.com/kanggu12/dcimsum/internal/drift"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
@@ -258,6 +259,8 @@ type DevicePort struct {
 	// cable, and nothing to hold against it). A MAC table can match a cable, and never differs.
 	// free is a port with nothing at it, given only when asked for.
 	State string `json:"state" enum:"matches,differs,unrecorded,learned,unseen,free"`
+	// Type is known of a port that nothing was read from, by the device's model.
+	Type string `json:"type,omitempty" doc:"What plugs in, by NetBox's name for the type, for a port that is known from the device's model. Only when the free ports are asked for."`
 }
 
 // seenAt is one neighbor with the device that saw it and whether its last collection worked.
@@ -572,12 +575,15 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 	}
 
 	if free {
-		has, err := portsOf(ctx, q, d)
+		has, err := s.portsOf(ctx, q, d)
 		if err != nil {
 			return nil, err
 		}
-		for _, name := range has {
-			at(name)
+		for _, h := range has {
+			// The type is its model's word, for a port that nothing is read from.
+			if p := at(h.name); p.Type == "" {
+				p.Type = h.kind
+			}
 		}
 	}
 
@@ -595,10 +601,13 @@ func (s *Store) DevicePorts(ctx context.Context, q querier, d *model.Device, por
 	return list, nil
 }
 
-// portsOf is the ports a device is known to have: a switch's own list, or the network ports a
-// machine has that are real ones; the outlets of a PDU, by its own names or as many as are on
-// record; and the power supplies.
-func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) {
+// hasPort is a port a device has, with what plugs in where its model says so.
+type hasPort struct{ name, kind string }
+
+// portsOf is the ports a device is known to have: a switch's own list, or the network ports a machine has
+// that are real ones; the outlets of a PDU, by its own names or as many as are on record; and the power
+// supplies. Of a device that nothing is read from they are those of its model (models.go).
+func (s *Store) portsOf(ctx context.Context, q querier, d *model.Device) ([]hasPort, error) {
 	rows, err := q.QueryContext(ctx, "SELECT key, value FROM facts WHERE device_id = ? AND key IN ('switch.ports', 'net.interfaces', 'ib.ports', 'pdu.outlets', 'bmc.psus')", d.ID)
 	if err != nil {
 		return nil, err
@@ -619,11 +628,11 @@ func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) 
 	if err := closeRows(rows); err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []hasPort
 	add := func(key, column string) {
 		for _, r := range said[key] {
 			if name, _ := r[column].(string); name != "" {
-				out = append(out, name)
+				out = append(out, hasPort{name: name})
 			}
 		}
 	}
@@ -656,18 +665,62 @@ func portsOf(ctx context.Context, q querier, d *model.Device) ([]string, error) 
 		}) {
 			continue
 		}
-		out = append(out, port)
+		out = append(out, hasPort{name: port})
+	}
+	// What its model has, where the device itself said nothing. A server that is read has other names for its
+	// ports than the ones on its back, so that those of the model are for one that is not reached.
+	of, err := s.modelPorts(ctx, q, d)
+	if err != nil {
+		return nil, err
+	}
+	group := func(groups ...string) []hasPort {
+		var list []hasPort
+		for _, p := range of {
+			if slices.Contains(groups, p.Group) {
+				for _, name := range catalog.Unfold(p.Names) {
+					list = append(list, hasPort{name, p.Type})
+				}
+			}
+		}
+		return list
+	}
+	if len(out) == 0 && (d.Kind != "server" || d.HostIP == nil) {
+		out = append(out, group("network", "console")...)
 	}
 	n := len(out)
-	if add("pdu.outlets", "outlet"); len(out) == n && d.PDUOutlets != nil {
-		for i := range *d.PDUOutlets {
-			out = append(out, strconv.FormatInt(i+1, 10))
+	if add("pdu.outlets", "outlet"); len(out) == n {
+		// As many as are on record, by the names its model has for them when it has as many.
+		named := group("outlet")
+		switch {
+		case d.PDUOutlets == nil || int64(len(named)) == *d.PDUOutlets:
+			out = append(out, named...)
+		default:
+			for i := range *d.PDUOutlets {
+				out = append(out, hasPort{name: strconv.FormatInt(i+1, 10)})
+			}
 		}
 	}
-	add("bmc.psus", "name")
-	// A patch panel with paired ports has them all, front and rear (patch.go).
-	if d.Kind == "patch_panel" && d.PanelPorts != nil {
-		out = append(out, panelPorts(*d.PanelPorts)...)
+	n = len(out)
+	if add("bmc.psus", "name"); len(out) == n && d.Kind != "pdu" {
+		// Whatever its model calls them, they are numbered as a power cable is: PSU1.
+		inlets := int64(len(group("inlet")))
+		if d.PowerInlets != nil {
+			inlets = *d.PowerInlets
+		}
+		for i := range inlets {
+			out = append(out, hasPort{name: "PSU" + strconv.FormatInt(i+1, 10)})
+		}
+	}
+	// A patch panel with paired ports has them all, front and rear (patch.go). One whose ports are not
+	// paired has them by its model's names.
+	if d.Kind == "patch_panel" {
+		if d.PanelPorts != nil {
+			for _, name := range panelPorts(*d.PanelPorts) {
+				out = append(out, hasPort{name: name})
+			}
+		} else {
+			out = append(out, group("front", "rear")...)
+		}
 	}
 	return out, nil
 }

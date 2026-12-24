@@ -80,8 +80,26 @@ the API, on the command line (`dcimsum space`, `dcimsum reserve`) and over [MCP]
 
 A device has a weight and a rack the weight it can carry. The rack's page, the racks list, the plan and the overview say
 how much of it is taken and which racks are over it, and how many devices have no weight yet; a weight is entered once
-for all devices of a model. Adding or moving a device says when its rack would be over the limit, and goes through all
-the same.
+for all devices of a [model](#models). Adding or moving a device says when its rack would be over the limit, and goes
+through all the same.
+
+### Models
+
+What a device is like comes from its model. A few letters in the form of a new device find it, first among the models
+in use here and then in a library of 5,796 models of 300 makers that is part of dcimsum, and picking one fills in the
+kind, the height, the depth, the weight and the power inlets, each of which can still be changed. A numbered row of new
+devices, a sheet with a column for the model and machines added from a network scan get the same. The page Models lists
+every model in use, with how many devices are of it, its height and weight, its maximum power and the highest that was
+measured here in the last 30 days, the end of its sale and support, and what its devices lack. What is entered there
+goes before the library, for all devices of the model at once; a model that the library does not have is added with its
+own values and ports. Devices recorded without a weight or a number of inlets, or with another height, are filled in
+together after a look at the list of them.
+
+The ports of a switch, a PDU or a patch panel that nothing is read from are those of its model, and a cable is recorded
+at them by name. The library is made from the
+[device type library of the NetBox community](https://github.com/netbox-community/devicetype-library), which is in the
+public domain. It has the weight of seven in ten of its models and the most that the power supplies draw of four in ten;
+where it has none, the field stays empty.
 
 ### Patch panels and labels
 
@@ -95,8 +113,8 @@ devices it puts in.
 
 ### Warranties and spare parts
 
-A device has its purchase day, the last day of its warranty and its support contract, and a model the end of its sale
-and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of support
+A device has its purchase day, the last day of its warranty and its support contract, and a [model](#models) the end of
+its sale and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of support
 are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month of the
 coming year, each month a link to its devices (`warranty_month=2027-03` in the API, `--warranty-month` on the command
 line). Spare parts are kept by room, and those below their minimum are marked. One that is taken out says which device
@@ -153,14 +171,15 @@ memory module, disk, GPU and port. What differs is marked, and what is the same 
 
 Cables are recorded from what LLDP sees, one or many at once, and drawn by switch and rack. A switch that nothing is
 collected from still has its ports, as the machines plugged into it see them. A machine that does not speak LLDP is
-found by its MAC address, in the tables of the switches. The ports of InfiniBand are read as those of Ethernet are.
+found by its MAC address, in the tables of the switches. A switch that nothing is seen of has the ports of its
+[model](#models). The ports of InfiniBand are read as those of Ethernet are.
 
 ### Network scan
 
 Give a network and dcimsum lists the SSH servers and BMCs that answer there, also behind jump hosts. With a credential
 picked for it, it signs in once to each and knows the model and the serial, puts a server and its BMC together, and
 says which are recorded already and which moved to another address. The rest are named, given a role and added at
-once.
+once, with the height and the weight of their [model](#models).
 
 ## Collection
 
@@ -367,8 +386,10 @@ NetBox or from an openDCIM, which names what it cannot carry over by its openDCI
 with its paired ports from each of them: a sheet has a column for how many pairs it has, and a NetBox panel whose front
 ports each go to one rear port becomes one with as many pairs. A sheet may say where a device is by its lowest unit or
 by all of them (14-15), the columns nothing is read from are named, and rows that cannot come in can be left out while
-the rest goes in. The whole record, or one room of it, goes out as one JSON
-file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory. The database is backed
+the rest goes in. A sheet with the models of its devices needs no heights or weights, and the device types of a NetBox
+that are in use come in as [models](#models). The whole record, or one room of it, goes out as one JSON
+file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
+out as a spreadsheet too. The database is backed
 up every day.
 
 ### Following a NetBox

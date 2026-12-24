@@ -6,16 +6,9 @@ import (
 	"strings"
 )
 
-// lifeTools read and keep how long devices are looked after: the days kept for each model, and
-// the spare parts kept in each room. The days of a device itself are fields of update_devices.
+// lifeTools read and keep the spare parts kept in each room. The days of a device itself are fields of update_devices.
 func lifeTools() []*tool {
 	return []*tool{
-		define("list_models", "List models",
-			"Lists the models devices are recorded with, the most used first, with how many devices are of each and the days kept for it: when its maker stops selling it and stops supporting it.",
-			reads, viewer, listModels),
-		define("update_model", "Keep a model's days",
-			"Keeps the days a model is sold and supported until, once for all its devices. From the day its support ends every device of it has an issue. An empty text takes a day away.",
-			repeats, operator, updateModel),
 		define("list_spares", "List spare parts",
 			"Lists the spare parts kept in each room: what each is, how many there are, where they are kept, and the minimum to keep. low is set on those of which there are fewer.",
 			reads, viewer, listSpares),
@@ -64,102 +57,6 @@ type LifeFilter struct {
 	WarrantyMonth  string `json:"warranty_month,omitempty" pattern:"^[0-9]{4}-(0[1-9]|1[0-2])$" doc:"Only devices whose warranty ends in this month, as 2027-03."`
 	WarrantyEnded  bool   `json:"warranty_ended,omitempty" doc:"Only devices whose warranty has ended."`
 	SupportEnded   bool   `json:"support_ended,omitempty" doc:"Only devices whose model its maker no longer supports."`
-}
-
-// modelDays is a model as the API lists it, with the days kept for it.
-type modelDays struct {
-	ID           int64   `json:"id"`
-	Version      int64   `json:"version"`
-	Manufacturer string  `json:"manufacturer"`
-	Model        string  `json:"model"`
-	Kind         string  `json:"kind"`
-	Devices      int64   `json:"devices"`
-	EndOfSale    *string `json:"end_of_sale"`
-	EndOfSupport *string `json:"end_of_support"`
-}
-
-type listModelsInput struct {
-	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the maker or the model."`
-	Pages
-}
-
-func listModels(ctx context.Context, c *call, in *listModelsInput) (any, error) {
-	var page paged[modelDays]
-	if err := c.get(ctx, "/device-models", nil, &page); err != nil {
-		return nil, err
-	}
-	var found []modelDays
-	for _, m := range page.Items {
-		if matches(m.Manufacturer+" "+m.Model, in.Query) {
-			found = append(found, m)
-		}
-	}
-	return &list{total: int64(len(found)), rows: rows(cutTo(&in.Pages, found)), offset: in.Offset, narrow: "limit and query"}, nil
-}
-
-// matches tells whether every word of a query is in a text, in any case.
-func matches(text, q string) bool {
-	text = strings.ToLower(text)
-	for _, w := range strings.Fields(strings.ToLower(q)) {
-		if !strings.Contains(text, w) {
-			return false
-		}
-	}
-	return true
-}
-
-type updateModelInput struct {
-	Model        string  `json:"model" minLength:"1" doc:"The model, as list_models names it."`
-	Manufacturer string  `json:"manufacturer,omitempty" doc:"Its maker, where two makers have a model of the name."`
-	EndOfSale    *string `json:"end_of_sale,omitempty" doc:"The day its maker stops selling it, as 2027-03-31; empty for none."`
-	EndOfSupport *string `json:"end_of_support,omitempty" doc:"The last day its maker supports it, as 2027-03-31; empty for none."`
-}
-
-func updateModel(ctx context.Context, c *call, in *updateModelInput) (any, error) {
-	if in.EndOfSale == nil && in.EndOfSupport == nil {
-		return nil, wrong("", "Nothing to change was given.")
-	}
-	var page paged[modelDays]
-	if err := c.get(ctx, "/device-models", nil, &page); err != nil {
-		return nil, err
-	}
-	var found []modelDays
-	for _, m := range page.Items {
-		if same(m.Model, strings.TrimSpace(in.Model)) && (in.Manufacturer == "" || same(m.Manufacturer, strings.TrimSpace(in.Manufacturer))) {
-			found = append(found, m)
-		}
-	}
-	if len(found) > 1 {
-		return nil, wrong("manufacturer", strings.TrimSpace(in.Model)+" is a model of more than one maker: say which.")
-	}
-	one := modelDays{Manufacturer: strings.TrimSpace(in.Manufacturer), Model: strings.TrimSpace(in.Model)}
-	if len(found) == 1 {
-		one = found[0]
-	}
-	// A day left out keeps the one kept, and an empty one takes it away.
-	for _, d := range []struct {
-		to **string
-		v  *string
-	}{{&one.EndOfSale, in.EndOfSale}, {&one.EndOfSupport, in.EndOfSupport}} {
-		if d.v != nil {
-			*d.to = nil
-			if v := strings.TrimSpace(*d.v); v != "" {
-				*d.to = &v
-			}
-		}
-	}
-	body := map[string]any{"manufacturer": one.Manufacturer, "model": one.Model, "end_of_sale": one.EndOfSale, "end_of_support": one.EndOfSupport}
-	var out modelDays
-	var err error
-	if one.ID == 0 {
-		err = c.post(ctx, "/device-models", body, &out)
-	} else {
-		err = c.send(ctx, http.MethodPut, byID("/device-models", one.ID), nil, one.Version, body, &out)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
 }
 
 // spare is a spare part as the API has it.

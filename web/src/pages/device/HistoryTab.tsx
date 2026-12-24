@@ -445,6 +445,7 @@ const fieldWords: Record<string, string> = {
   bays: "device.bays",
   bay: "device.bay",
   weight_kg: "device.weight",
+  power_inlets: "device.power_inlets",
   pdu_volts: "device.pdu_volts",
   pdu_amps: "device.pdu_amps",
   pdu_phases: "device.pdu_phases",

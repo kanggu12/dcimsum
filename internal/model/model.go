@@ -459,6 +459,8 @@ type DeviceInput struct {
 	DeviceLife
 	// How many paired ports a patch panel has (patch.go).
 	PanelPairs
+	// How many power supplies it has (models.go).
+	Inlets
 }
 
 // Device is a stored device, with the names of what it points at and a short view of what
@@ -1102,9 +1104,11 @@ type DeviceModel struct {
 	FullDepth    bool     `json:"full_depth"`
 	Bays         int64    `json:"bays"`
 	Devices      int64    `json:"devices" doc:"How many devices are of this model."`
-	WeightKG     *float64 `json:"weight_kg" required:"false" doc:"What most of those with a weight weigh, in kilograms; null when none has one."`
+	WeightKG     *float64 `json:"weight_kg" required:"false" doc:"What one weighs, in kilograms: as entered here for the model, or what most of its devices with a weight weigh, or as the library has it; null when nobody knows. So are kind, height_u and full_depth; from says which it is."`
 	// The days kept for the model (life.go).
 	ModelRecord
+	// What it is like itself, and which of its devices are not on record so (models.go).
+	ModelMore
 }
 
 // Kilos is a sum of weights to the gram: tenths of a kilogram added up are a hair more or less than

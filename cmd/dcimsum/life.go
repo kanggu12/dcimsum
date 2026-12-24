@@ -1,7 +1,6 @@
 package main
 
-// How long devices are looked after: the days of their warranties and of their models, and the
-// spare parts kept in each room.
+// How long devices are looked after: the days of their warranties, and the spare parts kept in each room.
 
 import (
 	"encoding/json"
@@ -216,127 +215,6 @@ func warrantyCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stderr, "%d %s\n", len(rows), plural(len(rows), "device"))
 	return nil
-}
-
-// keptModel is a model as the list of models gives it, with the days kept for it.
-type keptModel struct {
-	ID           int64   `json:"id"`
-	Version      int64   `json:"version"`
-	Manufacturer string  `json:"manufacturer"`
-	Model        string  `json:"model"`
-	Devices      int64   `json:"devices"`
-	EndOfSale    *string `json:"end_of_sale"`
-	EndOfSupport *string `json:"end_of_support"`
-}
-
-// modelsCmd lists the models devices are recorded with, and the days kept for each.
-func modelsCmd(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("dcimsum models", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
-	text, err := parseFlags(fs, args)
-	if err != nil {
-		return err
-	}
-	c, err := loadClient()
-	if err != nil {
-		return err
-	}
-	list, raw, err := listOf[keptModel](c, "/device-models")
-	if err != nil {
-		return err
-	}
-	find := strings.ToLower(strings.Join(text, " "))
-	var rows [][]string
-	var items []json.RawMessage
-	for i, m := range list {
-		name := strings.TrimSpace(m.Manufacturer + " " + m.Model)
-		if find != "" && !strings.Contains(strings.ToLower(name), find) {
-			continue
-		}
-		items = append(items, raw[i])
-		rows = append(rows, []string{visible(m.Manufacturer), visible(m.Model), strconv.FormatInt(m.Devices, 10), day(m.EndOfSale), day(m.EndOfSupport)})
-	}
-	if *asJSON {
-		return printItems(stdout, items)
-	}
-	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "MAKER\tMODEL\tDEVICES\tSOLD UNTIL\tSUPPORTED UNTIL")
-	for _, r := range rows {
-		fmt.Fprintln(w, strings.Join(r, "\t"))
-	}
-	return w.Flush()
-}
-
-// setModelCmd keeps the days of a model, for all its devices at once.
-func setModelCmd(args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("dcimsum set-model", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	maker := fs.String("maker", "", "the maker, where two makers have a model of the name")
-	sale := fs.String("end-of-sale", "", "the day the maker stops selling it, as 2027-03-31; none takes it away")
-	support := fs.String("end-of-support", "", "the last day the maker supports it, as 2027-03-31; none takes it away")
-	names, err := parseFlags(fs, args)
-	if err != nil {
-		return err
-	}
-	if len(names) != 1 {
-		return errors.New("name one model, as dcimsum models lists them")
-	}
-	if *sale == "" && *support == "" {
-		return errors.New("say what to keep: --end-of-sale or --end-of-support")
-	}
-	c, err := loadClient()
-	if err != nil {
-		return err
-	}
-	list, _, err := listOf[keptModel](c, "/device-models")
-	if err != nil {
-		return err
-	}
-	var found []keptModel
-	for _, m := range list {
-		if strings.EqualFold(m.Model, strings.TrimSpace(names[0])) && (*maker == "" || strings.EqualFold(m.Manufacturer, strings.TrimSpace(*maker))) {
-			found = append(found, m)
-		}
-	}
-	if len(found) > 1 {
-		return fmt.Errorf("%q is a model of %d makers: give --maker", names[0], len(found))
-	}
-	one := keptModel{Manufacturer: strings.TrimSpace(*maker), Model: strings.TrimSpace(names[0])}
-	if len(found) == 1 {
-		one = found[0]
-	}
-	// A day left out keeps the one kept; none takes it away.
-	set := func(to **string, v string) {
-		switch v {
-		case "":
-		case "none":
-			*to = nil
-		default:
-			*to = &v
-		}
-	}
-	set(&one.EndOfSale, *sale)
-	set(&one.EndOfSupport, *support)
-	body := map[string]any{"manufacturer": one.Manufacturer, "model": one.Model, "end_of_sale": one.EndOfSale, "end_of_support": one.EndOfSupport}
-	if one.ID == 0 {
-		_, err = c.do(http.MethodPost, "/device-models", body, nil)
-	} else {
-		_, err = c.ask(http.MethodPut, "/device-models/"+strconv.FormatInt(one.ID, 10), one.Version, body, nil)
-	}
-	if err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "Kept for %s: sold until %s, supported until %s.\n", visible(strings.TrimSpace(one.Manufacturer+" "+one.Model)), orNone(one.EndOfSale), orNone(one.EndOfSupport))
-	return nil
-}
-
-// orNone is a day, or "none said" when there is none.
-func orNone(d *string) string {
-	if d == nil {
-		return "none said"
-	}
-	return *d
 }
 
 // spare is a spare part as the command line uses it.

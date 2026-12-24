@@ -222,11 +222,21 @@ Rooms and racks:
                                         devices with the day they were bought, the end of their
                                         warranty, their support contract and their model's support
   dcimsum warranty --by-month [--json]  how many warranties end in each month of the year to come
-  dcimsum models [TEXT] [--json]        the models devices are recorded with, and the days kept for
-                                        each
-  dcimsum set-model MODEL [--maker M] [--end-of-sale DAY] [--end-of-support DAY]
-                                        keep when a model is sold and supported until, for all its
-                                        devices at once; none takes a day away
+  dcimsum models [TEXT] [--kind K] [--gaps] [--out FILE.csv|FILE.xlsx] [--json]
+                                        the models devices are recorded with: height, weight, what
+                                        one draws, how long it is supported, and what its devices
+                                        lack; --library TEXT looks in the library of models instead
+  dcimsum model MODEL [--maker M] [--json]
+                                        all that is known of one model, with its ports
+  dcimsum set-model MODEL [--maker M] [--height U] [--weight KG] [--watts W] [--inlets N] [--end-of-sale DAY]
+                    [--end-of-support DAY] ...
+                                        enter what a model is like, for all its devices at once
+                                        (dcimsum set-model -h for all of it); none takes a value
+                                        away, and --remove forgets the model
+  dcimsum fill-model MODEL [--maker M] [--weight] [--other-weight] [--height] [--inlets] [--record]
+                     [--dry-run] [--yes]
+                                        put what is known of a model into the devices of it that
+                                        lack it, after showing which
   dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
@@ -480,8 +490,12 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = warrantyCmd(args[1:], stdout, stderr)
 	case "models":
 		err = modelsCmd(args[1:], stdout, stderr)
+	case "model":
+		err = modelCmd(args[1:], stdout, stderr)
 	case "set-model":
 		err = setModelCmd(args[1:], stdout, stderr)
+	case "fill-model":
+		err = fillModelCmd(args[1:], stdin, stdout, stderr)
 	case "spares":
 		err = sparesCmd(args[1:], stdout, stderr)
 	case "space":

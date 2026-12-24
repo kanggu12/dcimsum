@@ -47,6 +47,7 @@ so. This is where they are.
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
 | `internal/snmp` | Reading switches, PDUs, UPSes and cooling units over SNMP, and switching PDU outlets. |
+| `internal/catalog` | The models of many makers, their heights, weights and ports, and how the names that machines say are matched to them. |
 | `internal/discover` | The look around a network for SSH servers and BMCs. |
 | `internal/clusters` | What Kubernetes, Slurm and Prometheus say of the machines, put on the devices they are. |
 | `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
@@ -137,6 +138,9 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
   not change: databases out there are already past it.
 - **A new fact** goes into the list in `internal/facts`, and into the section of `internal/collect/parse` or the BMC
   reader that finds it, with the device output that shows it as a test case.
+- **New device models** are added to the
+  [device type library](https://github.com/netbox-community/devicetype-library) they come from. `scripts/devicetypes.sh`,
+  with a newer commit of it, writes the list in the binary again.
 - **Words on the pages** go into `web/src/i18n/areas`, in English and in Korean. A test checks that both have every
   word.
 - **A new setting of the server** goes into `internal/config`, and into the table of [docs/running.md](../docs/running.md#settings).

@@ -610,6 +610,7 @@ type DeviceFields struct {
 	PDUAmps      *int64   `json:"pdu_amps,omitempty" minimum:"1" doc:"For a PDU."`
 	PDUPhases    *int64   `json:"pdu_phases,omitempty" enum:"1,3" doc:"For a PDU."`
 	PDUOutlets   *int64   `json:"pdu_outlets,omitempty" minimum:"1" doc:"For a PDU."`
+	PowerInlets  *int64   `json:"power_inlets,omitempty" minimum:"0" maximum:"32" doc:"How many power supplies with a cable of their own it has; 0 for none on record."`
 	PanelPorts   *int64   `json:"panel_ports,omitempty" minimum:"0" maximum:"512" doc:"For a patch panel: how many of its front ports are wired to the rear port of the same number, F1 to R1; 0 for none on record."`
 	// When it was bought, its warranty and its support contract (life.go).
 	LifeFields
@@ -652,6 +653,12 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 		record["bmc_ssh_port"] = *f.BMCSSHPort
 		if *f.BMCSSHPort == 0 {
 			record["bmc_ssh_port"] = nil
+		}
+	}
+	if f.PowerInlets != nil {
+		record["power_inlets"] = *f.PowerInlets
+		if *f.PowerInlets == 0 {
+			record["power_inlets"] = nil
 		}
 	}
 	if f.PanelPorts != nil {
@@ -698,17 +705,6 @@ type newDevice struct {
 	DeviceFields
 }
 
-// deviceModel is a model devices are recorded with, and how they are mounted.
-type deviceModel struct {
-	Manufacturer string   `json:"manufacturer"`
-	Model        string   `json:"model"`
-	Kind         string   `json:"kind"`
-	HeightU      int64    `json:"height_u"`
-	FullDepth    bool     `json:"full_depth"`
-	Bays         int64    `json:"bays"`
-	WeightKG     *float64 `json:"weight_kg"`
-}
-
 type addDevicesInput struct {
 	Items []newDevice `json:"items" minItems:"1" maxItems:"500"`
 	Force bool        `json:"force,omitempty" doc:"Place them even where they overlap another device, or where units are reserved for something else."`
@@ -718,31 +714,27 @@ type addDevicesInput struct {
 
 func addDevices(ctx context.Context, c *call, in *addDevicesInput) (any, error) {
 	items := make([]map[string]any, len(in.Items))
-	var models []deviceModel
+	models := map[string]*modelFacts{}
 	var racks []rack
 	for i, d := range in.Items {
 		where := "items[" + strconv.Itoa(i) + "]."
 		it := map[string]any{"name": d.Name, "kind": "server"}
 		if d.Model != nil && *d.Model != "" {
-			if models == nil {
-				var page paged[deviceModel]
-				if err := c.get(ctx, "/device-models", nil, &page); err != nil {
+			// What is not given is as it is known of the model: entered for it, as its devices are, or the library's.
+			maker := ""
+			if d.Manufacturer != nil {
+				maker = *d.Manufacturer
+			}
+			key := maker + "\x00" + *d.Model
+			m := models[key]
+			if m == nil {
+				m = &modelFacts{}
+				if err := c.get(ctx, "/device-models/facts", query("manufacturer", maker, "model", *d.Model), m); err != nil {
 					return nil, err
 				}
-				models = page.Items
+				models[key] = m
 			}
-			for _, m := range models {
-				if same(m.Model, strings.TrimSpace(*d.Model)) && (d.Manufacturer == nil || *d.Manufacturer == "" || same(m.Manufacturer, strings.TrimSpace(*d.Manufacturer))) {
-					it["kind"], it["height_u"], it["full_depth"], it["recorded_manufacturer"] = m.Kind, m.HeightU, m.FullDepth, m.Manufacturer
-					if m.Bays > 1 && d.Bays == 0 {
-						it["bays"] = m.Bays
-					}
-					if m.WeightKG != nil {
-						it["weight_kg"] = *m.WeightKG
-					}
-					break
-				}
-			}
+			m.fill(it, d.Bays)
 		}
 		if d.Kind != "" {
 			it["kind"] = d.Kind

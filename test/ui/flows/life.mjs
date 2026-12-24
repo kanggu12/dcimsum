@@ -41,10 +41,10 @@ export default async function (t) {
     const { page } = await t.open("admin", `/devices/${gpu.id}`);
     const about = page.locator("#life");
     // Named for the model, as the device's own Edit is on the same page.
-    await about.getByRole("button", { name: /^Edit when .+ is sold and supported$/ }).click();
-    // A question of the page is an alert dialog; the sheets are dialogs.
-    const dialog = page.getByRole("alertdialog");
-    await t.check("life: the dialog says it is for both devices of the model", await waitFor(() => dialog.getByText("For all 2 devices of this model at once.").isVisible()));
+    const way = about.getByRole("button", { name: "Model details: EX-4400G" });
+    await way.click();
+    const dialog = page.getByRole("dialog");
+    await t.check("life: the sheet says it is for both devices of the model", await waitFor(() => dialog.getByText("Applies to all 2 devices of this model.").isVisible()), await dialog.innerText());
     // A day that is none is said at its field, and Escape does not throw typed days away unasked.
     await dialog.getByLabel("Sold until").fill("2027-02-31");
     await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -62,9 +62,9 @@ export default async function (t) {
     const other = (await api.get("/devices?q=gpu02")).items[0];
     await t.check("life: the other device of the model has the issue too", await waitFor(async () => (await api.get(`/devices/${other.id}`)).issues.some((i) => i.code === "life.end_of_support")));
     // Opened again, the day reads as the page writes days, whatever the browser's language.
-    await about.getByRole("button", { name: /^Edit when .+ is sold and supported$/ }).click();
-    const again = page.getByRole("alertdialog").getByLabel("Supported until");
-    await t.check("life: the dialog writes the day as 2027-03-31", await waitFor(async () => (await again.inputValue()) === after(today, -1)), await again.inputValue());
+    await way.click();
+    const again = dialog.getByLabel("Supported until");
+    await t.check("life: the sheet writes the day as 2027-03-31", await waitFor(async () => (await again.inputValue()) === after(today, -1)), await again.inputValue());
     await page.keyboard.press("Escape");
   });
 

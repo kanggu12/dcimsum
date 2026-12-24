@@ -8056,12 +8056,14 @@
    }
   ]
  },
- "/api/dcim/device-types/?fields=id%2Cslug%2Cmodel%2Cmanufacturer%2Cu_height%2Cis_full_depth%2Cweight%2Cweight_unit%2Cend_of_life&limit=50": {
+ "/api/dcim/device-types/?fields=id%2Cslug%2Cmodel%2Cmanufacturer%2Cpart_number%2Cu_height%2Cis_full_depth%2Csubdevice_role%2Cairflow%2Cweight%2Cweight_unit%2Cend_of_life&limit=50": {
   "count": 16,
   "next": null,
   "previous": null,
   "results": [
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 8,
     "is_full_depth": false,
     "manufacturer": {
@@ -8073,13 +8075,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/11/"
     },
     "model": "AP7901",
+    "part_number": "AP7901B",
     "slug": "ap7901",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 16,
     "is_full_depth": false,
     "manufacturer": {
@@ -8091,13 +8096,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/11/"
     },
     "model": "Half-U cable shelf",
+    "part_number": "",
     "slug": "half-u-cable-shelf",
+    "subdevice_role": null,
     "u_height": 0.5,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 7,
     "is_full_depth": true,
     "manufacturer": {
@@ -8109,13 +8117,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/3/"
     },
     "model": "C9200-48P",
+    "part_number": "C9200-48P",
     "slug": "c9200-48p",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 6,
     "is_full_depth": false,
     "manufacturer": {
@@ -8127,13 +8138,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/3/"
     },
     "model": "ISR 1111-8P",
+    "part_number": "C1111-8P",
     "slug": "isr1111",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 11,
     "is_full_depth": false,
     "manufacturer": {
@@ -8145,13 +8159,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/13/"
     },
     "model": "48-Pair Fiber Panel",
+    "part_number": "",
     "slug": "48-pair-fiber-panel",
+    "subdevice_role": null,
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 4,
     "is_full_depth": true,
     "manufacturer": {
@@ -8163,13 +8180,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "EX4200-48T",
+    "part_number": "",
     "slug": "ex4200-48t",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 3,
     "is_full_depth": true,
     "manufacturer": {
@@ -8181,13 +8201,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "EX9214",
+    "part_number": "",
     "slug": "ex9214",
+    "subdevice_role": null,
     "u_height": 16.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 1,
     "is_full_depth": true,
     "manufacturer": {
@@ -8199,13 +8222,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "MX480",
+    "part_number": "",
     "slug": "mx480",
+    "subdevice_role": null,
     "u_height": 8.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 2,
     "is_full_depth": true,
     "manufacturer": {
@@ -8217,13 +8243,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "MX80",
+    "part_number": "",
     "slug": "mx80",
+    "subdevice_role": null,
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 13,
     "is_full_depth": true,
     "manufacturer": {
@@ -8235,13 +8264,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "QFX10002-36Q",
+    "part_number": "",
     "slug": "qfx10002-36q",
+    "subdevice_role": null,
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 5,
     "is_full_depth": true,
     "manufacturer": {
@@ -8253,13 +8285,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "QFX5100-48T-6Q",
+    "part_number": "",
     "slug": "qfx5100-48t-6q",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 12,
     "is_full_depth": true,
     "manufacturer": {
@@ -8271,13 +8306,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/7/"
     },
     "model": "QFX5110-48S-4C",
+    "part_number": "",
     "slug": "qfx5110-48s-4c",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 14,
     "is_full_depth": true,
     "manufacturer": {
@@ -8289,13 +8327,19 @@
      "url": "http://netbox.example/api/dcim/manufacturers/14/"
     },
     "model": "Flex system",
+    "part_number": "8721W3X",
     "slug": "flex-system",
+    "subdevice_role": {
+     "label": "Parent",
+     "value": "parent"
+    },
     "u_height": 10.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 15,
     "is_full_depth": true,
     "manufacturer": {
@@ -8307,13 +8351,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/14/"
     },
     "model": "ThinkSystem SR630",
+    "part_number": "",
     "slug": "thinksystem-sr630",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 9,
     "is_full_depth": false,
     "manufacturer": {
@@ -8325,13 +8372,16 @@
      "url": "http://netbox.example/api/dcim/manufacturers/12/"
     },
     "model": "24-Port Patch Panel",
+    "part_number": "",
     "slug": "24-port-patch-panel",
+    "subdevice_role": null,
     "u_height": 1.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    },
    {
+    "airflow": null,
+    "end_of_life": null,
     "id": 10,
     "is_full_depth": false,
     "manufacturer": {
@@ -8343,11 +8393,12 @@
      "url": "http://netbox.example/api/dcim/manufacturers/12/"
     },
     "model": "48-Port Patch Panel",
+    "part_number": "",
     "slug": "48-port-patch-panel",
+    "subdevice_role": null,
     "u_height": 2.0,
     "weight": null,
-    "weight_unit": null,
-    "end_of_life": null
+    "weight_unit": null
    }
   ]
  },
