@@ -282,8 +282,10 @@ dcimsum spares take "Power supply 1600 W" --room "Hall A" --device cn017
    team as well.
 4. To have a team told of its own issues, add a channel under **Alerts** and pick the team under **Where**.
 
-A device of a team in the rack of another shows them that rack with the other units as taken. To see what somebody sees,
-sign in as an account that has the same.
+A device of a team in the rack of another shows them that rack with the other units as taken, and stays in its units:
+moving it there is for the operators of that rack. Whoever has a room alone deletes a device that goes, or gives it to a
+team first: in no rack and no team it would be seen by those alone who see everything. To see what somebody sees, sign in
+as an account that has the same.
 
 ```sh
 dcimsum teams add "AI research" --mark AI

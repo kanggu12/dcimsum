@@ -489,6 +489,12 @@ calendar, the API, the command line and what an agent is told. An address of som
 there. Where a rack stands in a room and how large it is are for the operators of the room; its team has its name, its
 tags and the devices in it.
 
+A device of a team in a rack of others keeps the units it has: its team can take it out or make it smaller, and to other
+units it goes by the operators of that rack. A device in no rack is seen by its team, and by whoever has the room whose
+plan it is drawn on. So an operator of a room alone does not take a device out of its rack without deleting it or giving
+it to a team, and does not take the only place on the plan from a cooling unit. A network that such an operator writes
+down says nothing of the addresses in it that others have.
+
 A team is who a rack or a device belongs to. A device is of the team of its rack unless it has one of its own, so that a
 rack can hold the switch of the network team among the servers of another. Whoever sees only a part of a rack sees the
 units of the others as taken, without a name. The lists of racks, devices and issues are narrowed and sorted by team,
