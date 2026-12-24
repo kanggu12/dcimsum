@@ -477,7 +477,7 @@ export default {
     "plan.minimap": "서버룸 미니맵. 클릭한 위치로 이동합니다.",
     "plan.panel": "선택한 항목",
     "plan.panel.open": "자세히 보기",
-    "plan.zoom": "확대",
+    "plan.zoom": "배율",
     "plan.zoom_in": "확대",
     "plan.zoom_out": "축소",
     "plan.fit": "전체 보기",

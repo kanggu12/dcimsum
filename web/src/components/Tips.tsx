@@ -16,9 +16,13 @@ type Tip = { of: Element; words: string; x: number; y: number };
 
 // said is whether the words are on the screen already: a title that says what is written there is for where that is cut.
 function said(el: Element, words: string): boolean {
-  if ((el.textContent ?? "").trim() !== words.trim()) return false;
+  const plain = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+  const want = plain(words);
   const cut = (x: Element) => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflowX !== "visible";
-  return !cut(el) && ![...el.querySelectorAll("*")].some(cut);
+  const all = [el, ...el.querySelectorAll("*")];
+  // By one part of it, as the name on a device in its rack; or by all of it together, with none of it cut.
+  if (all.some((x) => plain(x.textContent) === want && !cut(x) && x.getClientRects().length > 0)) return !cut(el);
+  return el instanceof HTMLElement && plain(el.innerText).includes(want) && !all.some(cut);
 }
 
 export function Tips() {
@@ -56,8 +60,16 @@ export function Tips() {
       shown = false;
       setTip(null);
     };
+    // Where the pointer was last. What comes up under one at rest, as the cross of a sheet that opened there, is not
+    // pointed at.
+    let [px, py] = [-1, -1];
     const over = (e: PointerEvent) => {
       if (e.pointerType !== "mouse" || !(e.target instanceof Element)) return;
+      if (e.clientX === px && e.clientY === py) {
+        if (on && e.target.closest("[title], [data-tip]") !== on) leave();
+        return;
+      }
+      [px, py] = [e.clientX, e.clientY];
       const el = e.target.closest("[title], [data-tip]");
       if (el === on) return;
       leave();
@@ -84,6 +96,7 @@ export function Tips() {
     };
     const gone = window.setInterval(() => on && !on.isConnected && leave(), 250);
     document.addEventListener("pointerover", over);
+    document.addEventListener("pointermove", over);
     document.documentElement.addEventListener("pointerleave", leave);
     document.addEventListener("pointerdown", press, true);
     document.addEventListener("keydown", press, true);
@@ -92,6 +105,7 @@ export function Tips() {
       leave();
       window.clearInterval(gone);
       document.removeEventListener("pointerover", over);
+      document.removeEventListener("pointermove", over);
       document.documentElement.removeEventListener("pointerleave", leave);
       document.removeEventListener("pointerdown", press, true);
       document.removeEventListener("keydown", press, true);

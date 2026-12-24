@@ -52,7 +52,7 @@ export default {
     "custom.bulk.hint": "What is not picked stays as it is.",
     "custom.bulk.pick": "Pick a field",
     "custom.bulk.more": "Another field",
-    "custom.bulk.empties": "Its value is taken away.",
+    "custom.bulk.empties": "Take the value away",
     "custom.bulk.remove": "Leave {name} as it is",
 
     "fields.title": "Custom fields",
@@ -171,7 +171,7 @@ export default {
     "custom.bulk.hint": "선택하지 않은 항목은 그대로 둡니다.",
     "custom.bulk.pick": "항목 선택",
     "custom.bulk.more": "항목 추가",
-    "custom.bulk.empties": "값을 지웁니다.",
+    "custom.bulk.empties": "값 지우기",
     "custom.bulk.remove": "{name} 그대로 두기",
 
     "fields.title": "사용자 정의 항목",

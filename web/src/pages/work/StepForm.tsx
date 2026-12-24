@@ -19,10 +19,10 @@ import { useToast } from "../../components/Layer";
 import { PortField } from "../../components/PortField";
 import { useT } from "../../i18n";
 import { ownKind } from "../../lib/cablekind";
-import { blockers, namesFrom, roomFor, type Face } from "../../lib/rackfit";
+import { blockers, namesFrom, roomFor, type Face, type Mount } from "../../lib/rackfit";
 import { plannedAt, stepKinds, type Order, type Step } from "../../lib/work";
 import { racksFor } from "../../lib/where";
-import { ManySheet, PlaceDrawing, Sides, useRackDevices } from "../rack/Place";
+import { ManySheet, PlaceDrawing, Sides, useRackDevices, wayOf } from "../rack/Place";
 
 type Kind = (typeof stepKinds)[number];
 type StepCable = NonNullable<S["WorkStepInput"]["cable"]>;
@@ -220,7 +220,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   // Where units are reserved no place is offered, and one that somebody else reserved is named: said at the rack alone, the
   // cables were out by then.
   const kept = useKept(f.kind === "move" ? f.rack : null);
-  const inWayOf = useMemo(() => blockers([...takes, ...kept.theirs], ghost).map((d) => d.name), [takes, kept.theirs, ghost]);
+  const { names: inWayOf, reserved } = useMemo(() => wayOf(blockers<Mount & { name: string }>([...takes, ...kept.theirs], ghost)), [takes, kept.theirs, ghost]);
   const above = !!rack && ghost.some((g) => g.height_u > 0 && g.position_u + g.height_u - 1 > rack.height_u);
   // A rack picked with no unit yet gets the first one the device fits in, once both are known.
   const [seek, setSeek] = useState(!start.unit);
@@ -383,10 +383,10 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   );
   // What is in the way where the device is drawn, said before Save: the server takes the plan,
   // and the step says so again when it is done.
-  const clash: ReactNode = (inWayOf.length > 0 || above) && (
+  const clash: ReactNode = (inWayOf.length > 0 || reserved.length > 0 || above) && (
     <p className="flex items-start gap-2.5" role="status">
       <span className="dot dot-bad mt-1.5" aria-hidden="true" />
-      <span className="min-w-0 [overflow-wrap:anywhere]">{above ? t("rack.place.above") : t("rack.place.blocked", { names: inWayOf.join(", ") })}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{above ? t("rack.place.above") : [inWayOf.length && t("rack.place.blocked", { names: inWayOf.join(", ") }), reserved.length && t("rack.place.reserved", { names: reserved.join(", ") })].filter(Boolean).join(" ")}</span>
     </p>
   );
   // The cables it leaves plugged in, and whether the steps for them are planned with the move.

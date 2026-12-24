@@ -72,6 +72,7 @@ export function Combo<V extends string | number | null>({
   label,
   onFind,
   picked,
+  shows,
 }: {
   id?: string;
   value: V;
@@ -88,6 +89,8 @@ export function Combo<V extends string | number | null>({
   // picked are those that are chosen, of a list that takes several: each row has a box, and the list stays open while
   // they are ticked. onChange is then told which was pressed.
   picked?: V[];
+  // shows is what a list that takes several has on its button once something is picked, where nothing else says it.
+  shows?: string;
 }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -178,7 +181,7 @@ export function Combo<V extends string | number | null>({
         onKeyDown={onKey}
       >
         {chosen?.icon}
-        <span className={`min-w-0 flex-1 truncate ${chosen ? "" : "text-ink-3"}`}>{chosen ? chosen.label : placeholder}</span>
+        <span className={`min-w-0 flex-1 truncate ${chosen || shows ? "" : "text-ink-3"}`}>{shows || (chosen ? chosen.label : placeholder)}</span>
         <ChevronDown size={14} className="drop-sign" />
       </button>
       {open && (
@@ -320,6 +323,8 @@ export function Segmented<V extends string>({ value, options, onChange, label, m
     e.stopPropagation();
     all[at]?.focus();
     onChange(options[at]!.value);
+    // A field that the choice brings takes the keyboard as it comes: not from who is still choosing.
+    requestAnimationFrame(() => all[at]?.focus());
   };
   return (
     <div onKeyDown={keys} className={many ? "grid w-full grid-cols-4 gap-x-2 gap-y-1 sm:inline-flex sm:w-auto sm:gap-x-4" : "inline-flex flex-wrap items-center gap-x-3 align-top sm:gap-x-4"} role="radiogroup" aria-label={label}>

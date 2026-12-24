@@ -129,9 +129,9 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   await boxes.nth(1).check();
   await page.getByRole("button", { name: L("Change", "정보 변경"), exact: true }).click();
   const many = page.getByRole("alertdialog");
-  await many.getByLabel(L("Pick a field", "항목 선택")).click();
+  await many.getByLabel(L("Custom fields", "사용자 정의 항목")).click();
   await page.getByRole("option", { name: "Owner", exact: true }).click();
-  await many.getByLabel(L("Another field", "항목 추가")).click();
+  await many.getByLabel(L("Custom fields", "사용자 정의 항목")).click();
   await page.getByRole("option", { name: "Rent per month", exact: true }).click();
   await many.getByLabel("Rent per month", { exact: true }).fill("310");
   await take("fields-many");

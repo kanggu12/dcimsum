@@ -8,11 +8,12 @@ import { ProblemLine } from "./Bits";
 import { CustomControl, customWords } from "./Custom";
 import { useFieldText } from "./EditSheet";
 import { ApiError } from "../api/client";
-import { Combo, Field } from "./Fields";
+import { Combo, Field, Toggle } from "./Fields";
 import { Dialog } from "./Layer";
 
-// valuesOf are the values that were given, with none for a field that was picked and left empty.
-export const valuesOf = (fields: CustomField[], values: Values): Values => Object.fromEntries(fields.map((f) => [f.key, values[f.key] === "" ? null : (values[f.key] ?? null)]));
+// valuesOf are the values that were given: null for a field whose value is taken away, and nothing for one that was picked
+// and left empty, which stays as it is.
+export const valuesOf = (fields: CustomField[], values: Values): Values => Object.fromEntries(fields.flatMap((f) => (f.key in values && values[f.key] !== "" ? [[f.key, values[f.key]!]] : [])));
 
 // ManyFields are the fields that were picked, each with its value and a way to leave it as it is, and the list to pick
 // another from.
@@ -24,14 +25,17 @@ export function ManyFields({ fields, picked, onPicked, values, onValues, fe }: {
     <div className="flex flex-col gap-4">
       {now.map((f) => {
         const v = values[f.key];
-        const none = v === null || v === undefined || v === "";
         const error = fe(`fields.${f.key}`);
         return (
-          <Field key={f.key} label={f.name} hint={none ? t("custom.bulk.empties") : undefined} error={error}>
+          <Field key={f.key} label={f.name} error={error}>
             {(id) => (
               <div className="flex items-start gap-1.5">
                 <div className="min-w-0 flex-1">
-                  <CustomControl id={id} f={f} value={v} invalid={!!error || undefined} onChange={(x) => onValues({ ...values, [f.key]: x })} />
+                  {/* Emptied again it is left as it is; to take the values away is said by its own switch. */}
+                  <CustomControl id={id} f={f} value={v} invalid={!!error || undefined} onChange={(x) => onValues({ ...values, [f.key]: x ?? "" })} />
+                  <div className="mt-2">
+                    <Toggle checked={v === null} onChange={(on) => onValues({ ...values, [f.key]: on ? null : "" })} label={t("custom.bulk.empties")} />
+                  </div>
                 </div>
                 <button type="button" className="btn btn-quiet btn-icon" aria-label={t("custom.bulk.remove", { name: f.name })} title={t("custom.bulk.remove", { name: f.name })} onClick={() => onPicked(picked.filter((k) => k !== f.key))}>
                   <X size={14} />
@@ -42,13 +46,17 @@ export function ManyFields({ fields, picked, onPicked, values, onValues, fe }: {
         );
       })}
       {rest.length > 0 && (
-        <Combo<string>
-          label={t(now.length ? "custom.bulk.more" : "custom.bulk.pick")}
-          value=""
-          placeholder={t(now.length ? "custom.bulk.more" : "custom.bulk.pick")}
-          onChange={(k) => k && onPicked([...picked, k])}
-          options={rest.map((f) => ({ value: f.key, label: f.name }))}
-        />
+        <Field label={t("nav.fields")}>
+          {(id) => (
+            <Combo<string>
+              id={id}
+              value=""
+              placeholder={t(now.length ? "custom.bulk.more" : "custom.bulk.pick")}
+              onChange={(k) => k && onPicked([...picked, k])}
+              options={rest.map((f) => ({ value: f.key, label: f.name }))}
+            />
+          )}
+        </Field>
       )}
     </div>
   );
@@ -86,7 +94,7 @@ export function CustomMany({ target, fields, n, save, onClose }: { target: Targe
           <button className="btn" onClick={onClose} disabled={busy}>
             {t("action.cancel")}
           </button>
-          <button className="btn btn-primary" disabled={busy || wrong || !now.length} onClick={go}>
+          <button className="btn btn-primary" disabled={busy || wrong || !Object.keys(valuesOf(now, values)).length} onClick={go}>
             {busy ? t("action.saving") : t("action.apply")}
           </button>
         </>

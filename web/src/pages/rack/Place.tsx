@@ -61,7 +61,7 @@ export function PlaceDrawing({ rack, inRack, ghosts, face, kept, onStart }: { ra
 }
 
 // wayOf parts what is in the way: the devices, and the reservations of others.
-const wayOf = (list: Ghost[]) => ({ names: list.filter((d) => !isKept(d)).map((d) => d.name), reserved: list.filter(isKept).map((d) => d.name) });
+export const wayOf = (list: Ghost[]) => ({ names: list.filter((d) => !isKept(d)).map((d) => d.name), reserved: list.filter(isKept).map((d) => d.name) });
 
 // Why is what stands in the way of the devices where they are drawn, with the switch that puts
 // them there anyway.

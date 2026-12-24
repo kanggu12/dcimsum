@@ -78,10 +78,10 @@ export function linesOf<R extends { name: string; row_label?: string }>(racks: r
 // sizeOf is how wide a rack and how high a unit is drawn: as large as lets every rack stand in one
 // row, between what can still be pressed and what is still a rack and not a slab. Past that the
 // racks go on in a second line, and row is how many stand in the longest. It ends with the pane: what
-// rounding the racks left over goes between them.
-export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number; gap: number; row: number } {
+// rounding the racks left over goes between them. one is whether the rooms all stand beside each other.
+export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number; gap: number; row: number; one: boolean } {
   const n = rooms.reduce((a, r) => a + r.racks.length, 0);
-  if (!n || !width) return { w: 0, u: 0, gap: 0, row: 0 };
+  if (!n || !width) return { w: 0, u: 0, gap: 0, row: 0, one: true };
   let gap = n > 40 ? 4 : 6;
   // Never so narrow that a name of up to five letters does not go under its rack: cut to its last
   // two, A12 and B12 were both "12".
@@ -102,7 +102,7 @@ export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number
     if (w < WIDEST && all - gap < 1 && linesAt(width, rooms, w, all) === lines) gap = all;
     row = most;
   }
-  return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap, row };
+  return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap, row, one: linesAt(width, rooms, w, gap) === 1 };
 }
 export const ROOM_GAP = 36;
 

@@ -659,7 +659,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
-                      <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>{t(`status.${d.status}`)}</td>
+                      <td className={`hidden md:table-cell ${d.status === "failed" ? "text-bad" : "text-ink-2"}`}>
+                        {/* One long word of a few takes no room from what is wrong with all the others. */}
+                        <span className="block truncate max-[1439px]:max-w-[92px]" title={t(`status.${d.status}`)}>
+                          {t(`status.${d.status}`)}
+                        </span>
+                      </td>
                       {clustered && (
                         <td className="hidden xl:table-cell">
                           <DeviceNodes nodes={d.nodes} />

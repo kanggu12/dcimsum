@@ -112,10 +112,27 @@ export default async function (t) {
     await sheet(page).getByRole("button", { name: "Choose a day and a time" }).first().click();
     await page.getByRole("button", { name: "Next month" }).click();
     await day(page, 3).click();
-    await page.getByRole("listbox", { name: "Time" }).getByRole("option", { name: "07:00" }).click();
+    await page.getByRole("listbox", { name: "Time" }).getByRole("option", { name: "22:00" }).click();
+    // Its end by a time alone is the first one after that, on the day after where it has to be.
+    const ends = sheet(page).getByLabel(/^Until/);
+    const pick = async (clock) => {
+      await sheet(page).getByRole("button", { name: "Choose a day and a time" }).last().click();
+      await page.getByRole("listbox", { name: "Time" }).getByRole("option", { name: clock }).click();
+      return ends.inputValue();
+    };
+    const after = await pick("02:00");
+    await ends.fill("");
+    const same = await pick("23:30");
+    await t.check("controls: an end by its time alone comes after the start", /-04 02:00$/.test(after) && /-03 23:30$/.test(same), `${after}, ${same}`);
+    // It is in the sheet, also for a field at its left side.
+    await sheet(page).getByRole("button", { name: "Choose a day and a time" }).first().click();
+    await sleep(300);
+    const out = await page.locator(".drop").evaluate((d) => Math.round(document.querySelector("aside[role=dialog]").getBoundingClientRect().left - d.getBoundingClientRect().left));
+    await t.check("controls: the calendar of a field at the left keeps in the sheet", out <= 0, `${out} px out of it`);
+    await page.keyboard.press("Escape");
     await sheet(page).getByRole("button", { name: "Create", exact: true }).click();
     const w = await waitFor(async () => (await api.get("/work-orders")).items.find((x) => x.title === "Swap a disk"));
-    await t.check("controls: a work order's time is picked as a window's is", /-03T07:00:00/.test(w?.starts_at ?? ""), JSON.stringify(w ?? null).slice(0, 200));
+    await t.check("controls: a work order's time is picked as a window's is", /-03T22:00:00/.test(w?.starts_at ?? ""), JSON.stringify(w ?? null).slice(0, 200));
   });
 
   // One stop for the keyboard in a row of choices, and the arrows from one to the next.

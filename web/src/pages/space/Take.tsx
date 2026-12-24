@@ -37,7 +37,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
   // Devices on record have names of their own; new ones are counted on from the first.
   const own = !!devices?.length;
   const names = own ? racks.flatMap((r) => r.places.map((p) => p.name ?? "")) : f.first.trim() ? namesFrom(f.first.trim(), total) : [];
-  const title = f.title.trim() || t("take.work.title.value", { names: namesText(names) || wish.model || t("take.work.go", { n: total }) });
+  const title = f.title.trim() || t("take.work.title.value", { names: namesText(names) || wish.model || t("plan.racks.devices", { n: total }) });
   const at = readTime(f.start, tz, new Date());
   const example = `${wallOf(new Date(Date.now() + 86_400_000), tz).slice(0, 10)} 09:00`;
   const people = useQuery({ queryKey: ["work-orders", "people"], queryFn: () => call(api.GET("/work-orders/people")), enabled: as === "work" });
@@ -127,6 +127,8 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
   const late = err instanceof ApiError && (err.code === "reserved" || err.code === "overlap" || !!err.problem.fields?.some((p) => p.code === "overlap" || p.code === "reserved"));
 
   const used = (err?.problem.fields ?? []).flatMap((p) => (p.code === "taken" && /\.(host_ip|bmc_address)$/.test(p.field) ? ((p.field.endsWith("host_ip") ? hosts : bmcs)?.[Number(/\[(\d+)\]/.exec(p.field)?.[1] ?? -1)] ?? []) : []));
+  // Said under the field, and not by the server's own name of it at the top as well.
+  placed.forEach((_, i) => (fe(`items[${i}].host_ip`), fe(`items[${i}].bmc_address`)));
   const address = (key: "host" | "bmc", list: string[] | null, label: string) => (
     <Field
       label={label}
@@ -135,7 +137,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
       error={!list ? t("field.ip") : used.some((x) => list.includes(x)) ? t("rack.many.address_taken", { names: used.filter((x) => list.includes(x)).join(", ") }) : undefined}
       hint={list && list.length > 1 ? t("rack.many.names", { first: list[0]!, last: list[list.length - 1]! }) : undefined}
     >
-      {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={f[key]} onChange={(e) => set({ [key]: e.target.value })} aria-invalid={!list || undefined} />}
+      {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" value={f[key]} onChange={(e) => set({ [key]: e.target.value })} aria-invalid={!list || used.some((x) => list.includes(x)) || undefined} />}
     </Field>
   );
   const addresses = (

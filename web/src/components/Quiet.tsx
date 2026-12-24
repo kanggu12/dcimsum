@@ -123,8 +123,12 @@ function QuietList({ items, about, operator, waiting, onChange }: { items: S["Qu
                 )}
                 {!about && q.place && <span className="text-ink-3">{q.place}</span>}
                 <span className={`py-[3px] leading-5 ${about && !wider && q.scope !== "many" ? "font-medium" : ""}`}>{t("quiet.span", spanOf(q.starts_at!, q.ends_at, tz))}</span>
-                {!!q.weekdays?.length && <span className="tag">{t("quiet.every", { days: daysText(t, q.weekdays) })}</span>}
-                {q.state === "coming" && <span className="tag">{t("quiet.coming")}</span>}
+                {(!!q.weekdays?.length || q.state === "coming") && (
+                  <span className="inline-flex gap-2">
+                    {!!q.weekdays?.length && <span className="tag">{t("quiet.every", { days: daysText(t, q.weekdays) })}</span>}
+                    {q.state === "coming" && <span className="tag">{t("quiet.coming")}</span>}
+                  </span>
+                )}
               </div>
               <div className="text-ink-2">{[q.reason, q.created_by].filter(Boolean).join(", ")}</div>
               {/* The work orders to be done in it, by name, before it is ended. */}
@@ -267,7 +271,7 @@ function QuietForm({ about, was, rows, any, onClose }: { about?: QuietFor; was?:
           <Segmented<string> label={t("quiet.field.end")} value={f.length} onChange={(v) => set({ length: v })} options={[...lengths, "set"].map((v) => ({ value: v, label: t(v === "set" ? "quiet.set" : `quiet.${v}`) }))} />
           {f.length === "set" ? (
             <Field className="mt-2.5" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? ends : zone} error={endError}>
-              {(id) => <MomentField id={id} autoFocus placeholder={example} value={f.end} invalid={!!endError} onChange={(v) => set({ end: v })} onLeave={() => setLeft((x) => ({ ...x, end: true }))} />}
+              {(id) => <MomentField id={id} autoFocus after={f.later ? f.start : wallOf(now, tz)} placeholder={example} value={f.end} invalid={!!endError} onChange={(v) => set({ end: v })} onLeave={() => setLeft((x) => ({ ...x, end: true }))} />}
             </Field>
           ) : (
             <div className="hint">{ends}</div>

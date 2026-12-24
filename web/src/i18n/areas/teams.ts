@@ -13,7 +13,7 @@ const words = {
     "teams.racks_of_none_one": "1 rack without a team",
     "teams.add": "Add team",
     "teams.any": "Any team",
-    "teams.any_place": "Any room or team",
+    "teams.any_place": "Any place",
     "teams.filter.place": "Room or team",
     "teams.none": "No team",
     "teams.of_rack": "The rack's team ({name})",

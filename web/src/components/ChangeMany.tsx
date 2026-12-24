@@ -32,13 +32,14 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
   const [values, setValues] = useState<Values>({});
   const has = [...new Set(devices.flatMap((d) => d.tags ?? []))].sort();
   const mine = picked.map((k) => fields.find((f) => f.key === k)).filter((f): f is CustomField => !!f);
+  const given = valuesOf(mine, values);
   const set: S["BulkSet"] = {
     ...(role !== AS_IS ? { role_id: role } : {}),
     ...(team !== AS_IS ? { team_id: team } : {}),
     ...(warranty ? { warranty_ends: warranty } : {}),
     ...(add.length ? { tags_add: add } : {}),
     ...(remove.length ? { tags_remove: remove } : {}),
-    ...(mine.length ? { fields: valuesOf(mine, values) } : {}),
+    ...(Object.keys(given).length ? { fields: given } : {}),
   };
   const go = useMutation({ mutationFn: () => save(set), onSuccess: onClose });
   const err = go.error instanceof ApiError ? go.error : null;
@@ -86,7 +87,8 @@ export function ChangeMany({ devices, fields, save, onClose }: { devices: S["Dev
                   id={id}
                   value=""
                   picked={remove}
-                  placeholder={remove.length ? remove.join(", ") : t("devices.change.as_is")}
+                  placeholder={t("devices.change.as_is")}
+                  shows={remove.join(", ")}
                   onChange={(x) => setRemove((r) => (r.includes(x) ? r.filter((y) => y !== x) : [...r, x]))}
                   options={has.map((x) => ({ value: x, label: x, text: x }))}
                 />

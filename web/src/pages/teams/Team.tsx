@@ -86,7 +86,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
       {x && theirs && (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-3 lg:grid-rows-[auto_auto_1fr]">
           <Trend id={id} />
-          <section className="panel overflow-hidden pb-2 lg:col-span-2 lg:row-span-2" aria-label={t("teams.racks")}>
+          <section className="panel overflow-hidden pb-2 lg:col-span-2 lg:row-span-2 lg:self-start" aria-label={t("teams.racks")}>
             <div className="pane-head">
               <h2>{t("teams.racks")}</h2>
               {x.racks_in > x.racks && <span className="text-ink-3">{t("teams.racks_in", { n: x.racks_in - x.racks })}</span>}
@@ -109,7 +109,7 @@ export function TeamPage({ me }: { me: S["Me"] }) {
                         </td>
                         <td className="text-ink-2">{r.room_name}</td>
                         <td className="w-[40%]">
-                          <span className="flex items-center gap-3">
+                          <span className="flex items-center gap-3 max-sm:justify-end">
                             <span data-drawing className="track hidden h-2.5 min-w-0 flex-1 sm:block" aria-hidden="true">
                               <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
                             </span>

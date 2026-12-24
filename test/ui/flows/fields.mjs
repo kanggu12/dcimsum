@@ -199,11 +199,21 @@ export default async function (t) {
     for (const n of ["cn03", "cn04", "cn05"]) await page.getByRole("checkbox", { name: `Select ${n}` }).check();
     await page.getByRole("button", { name: "Change", exact: true }).click();
     const d = page.getByRole("alertdialog");
-    await pick(page, d, "Pick a field", "Cost Center");
+    await pick(page, d, "Custom fields", "Cost Center");
     await pick(page, d, "Cost Center", "CC-1000");
     await d.getByRole("button", { name: "Apply" }).click();
     const all = async (key, v) => (await Promise.all([2, 3, 4].map(async (i) => (await fieldsOf(made[i].id))[key]))).every((x) => x === v);
     await t.check("fields: the three have the value", await waitFor(() => all("cost_center", "CC-1000")));
+    // A value is taken away by its own switch; a field that was picked and left empty changes nothing.
+    await page.getByRole("checkbox", { name: "Select cn05" }).check();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await pick(page, d, "Custom fields", "Cost Center");
+    const idle = await d.getByRole("button", { name: "Apply" }).isDisabled();
+    await d.getByText("Take the value away").click();
+    await d.getByRole("button", { name: "Apply" }).click();
+    await t.check("fields: a value is taken away only where that is said", idle && (await waitFor(async () => !(await fieldsOf(made[4].id)).cost_center)), `${idle}`);
+    await api.post("/devices/bulk", { items: [{ id: made[4].id, version: (await api.get(`/devices/${made[4].id}`)).version }], set: { fields: { cost_center: "CC-1000" } } });
+    await page.reload();
     // Tags, a role and a warranty in the same dialog, with one press: what is left alone stays.
     for (const n of ["cn03", "cn04"]) await page.getByRole("checkbox", { name: `Select ${n}` }).check();
     await page.getByRole("button", { name: "Change", exact: true }).click();

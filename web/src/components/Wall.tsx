@@ -54,8 +54,9 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
   let nth = 0;
   return (
     <div ref={box} className="relative" onPointerMove={point} onPointerLeave={() => setOver(null)} onClick={() => over && go(`/devices/${over.d.id}`)}>
-      {/* The rooms share out what rounding the racks left over, so that the last ends with the pane. */}
-      <div className={`flex flex-wrap gap-y-6 ${size.w < WIDEST ? "justify-between" : ""}`} style={{ columnGap: ROOM_GAP }}>
+      {/* The rooms share out what rounding the racks left over, so that the last ends with the pane. In several lines they
+          stand as they come: a room would float in the middle of a line, over one that begins at the edge. */}
+      <div className={`flex flex-wrap gap-y-6 ${size.one && size.w < WIDEST ? "justify-between" : ""}`} style={{ columnGap: ROOM_GAP }}>
         {width > 0 &&
           halls.map((h) => {
             const from = nth;

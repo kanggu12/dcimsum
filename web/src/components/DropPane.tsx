@@ -76,6 +76,9 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
     if (!at.width) return;
     const vw = document.documentElement.clientWidth;
     const EDGE = edge(vw);
+    // What is in a sheet or a dialog keeps within it where it can.
+    const within = by.current?.closest("[role=dialog], [role=alertdialog]")?.getBoundingClientRect();
+    const [lo, hi] = [Math.max(EDGE, within?.left ?? 0), Math.min(vw - EDGE, within?.right ?? vw)];
     if (!natural.current) natural.current = fixed ? min : Math.max(min, Math.ceil(ref.current?.getBoundingClientRect().width ?? 0));
     const want = hug && Math.abs(natural.current - at.width) < 48 ? at.width : hug && natural.current < at.width ? natural.current : natural.current <= at.width ? at.width : Math.max(natural.current, at.width + WIDER);
     // Cut by the window to nearly the field's own width it is as wide as the field: their edges almost met.
@@ -85,10 +88,12 @@ export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by
     // From the side asked for, from the other where it would run out of the window there, and
     // within the window in any case.
     let left = side === "left" ? at.left : right - width;
+    if (left + width > hi && right - width >= lo) left = right - width;
+    else if (left < lo && at.left + width <= hi) left = at.left;
     if (left + width > vw - EDGE) left = right - width;
     if (left < EDGE) left = Math.min(Math.max(EDGE, at.left), vw - EDGE - width);
     setBox((was) => (was?.left === left && was.width === width ? was : { left, width }));
-  }, [at.left, at.width, min, fixed, hug, side, ref]);
+  }, [at.left, at.width, min, fixed, hug, side, ref, by]);
   const place: CSSProperties = {
     left: box?.left ?? at.left,
     // Until it is measured it is as wide as its words.

@@ -21,14 +21,15 @@ export function useThisDay(): string {
 }
 
 // Calendar is one month of days to press, and by its name the twelve months of the year. to makes a stretch of it: value is
-// its first day and to its last. latest is the last day there is to pick.
-export function Calendar({ value, to, onPick, latest, hold }: { value: string; to?: string; onPick: (day: string) => void; latest?: string; hold?: boolean }) {
+// its first day and to its last. latest is the last day there is to pick, and opens the day it is opened on where none is
+// picked yet.
+export function Calendar({ value, to, onPick, latest, hold, opens }: { value: string; to?: string; onPick: (day: string) => void; latest?: string; hold?: boolean; opens?: string }) {
   const { t, locale } = useT();
   const today = useThisDay();
   const picked = isDay(value) ? value : "";
   const end = to && isDay(to) ? to : "";
   // The day the arrows are on, and the month that is drawn, which is that day's.
-  const [at, setAt] = useState(picked || today);
+  const [at, setAt] = useState(picked || opens || today);
   const [year, setYear] = useState<number | null>(null);
   const month = monthOf(at);
   const grid = useRef<HTMLDivElement>(null);
@@ -146,12 +147,12 @@ export function Calendar({ value, to, onPick, latest, hold }: { value: string; t
 }
 
 // Clocks is a column of the times of a day, the one that is set in its middle as it opens.
-function Clocks({ value, onPick, className = "" }: { value: string; onPick: (clock: string) => void; className?: string }) {
+function Clocks({ value, onPick, className = "", opens = "09:00" }: { value: string; onPick: (clock: string) => void; className?: string; opens?: string }) {
   const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
   const all = clocks(value);
-  // The nearest one before what is set is where the list opens, and the morning where nothing is.
-  const near = Math.max(0, all.findLastIndex((c) => c <= (isClock(value) ? value : "09:00")));
+  // The nearest one before what is set is where the list opens, and the morning or what goes before it where nothing is.
+  const near = Math.max(0, all.findLastIndex((c) => c <= (isClock(value) ? value : opens)));
   useLayoutEffect(() => {
     const box = list.current;
     const row = box?.children[near] as HTMLElement | undefined;
@@ -307,22 +308,30 @@ const partsOf = (s: string): [day: string, clock: string] => {
 };
 
 // MomentField is a day with its time, "2026-12-24 18:00". A day that is picked keeps the time, and a time the day: where
-// there is none yet, a day comes with the next half hour, and a time is of today.
-export function MomentField({ id, value, onChange, onLeave, invalid, placeholder, autoFocus }: { id?: string; value: string; onChange: (v: string) => void; onLeave?: () => void; invalid?: boolean; placeholder: string; autoFocus?: boolean }) {
+// there is none yet, a day comes with the next half hour, and a time is of today. after is the moment that this one comes
+// after, the end of something after its start: a time alone is then the first one after it, and a day the start's own has the
+// half hour after it.
+export function MomentField({ id, value, onChange, onLeave, invalid, placeholder, autoFocus, after = "" }: { id?: string; value: string; onChange: (v: string) => void; onLeave?: () => void; invalid?: boolean; placeholder: string; autoFocus?: boolean; after?: string }) {
   const { t, tz } = useT();
   const today = useThisDay();
   const [day, clock] = partsOf(value);
-  const soon = () => {
+  const [firstDay, firstClock] = partsOf(after);
+  const soon = (d: string) => {
+    if (firstClock) return d === (firstDay || today) ? (clocks().find((c) => c > firstClock) ?? "23:59") : firstClock;
     const now = wallOf(new Date(), tz).slice(11);
     return clocks().find((c) => c > now) ?? "00:00";
+  };
+  const dayFor = (c: string) => {
+    const from = firstDay || today;
+    return firstClock && c <= firstClock ? daysOn(from, 1) : from;
   };
   return (
     <Typed id={id} value={value} onChange={onChange} onLeave={onLeave} invalid={invalid} placeholder={placeholder} autoFocus={autoFocus} say={t("field.pick_moment")} sign={<CalendarDays size={16} />}>
       {(close) => (
         <div className="cal-moment">
-          <Calendar value={day} hold onPick={(d) => onChange(`${d} ${clock || soon()}`)} />
+          <Calendar value={day} hold opens={firstDay || undefined} onPick={(d) => onChange(`${d} ${clock || soon(d)}`)} />
           <div className="cal-beside">
-            <Clocks value={clock} onPick={(c) => (onChange(`${day || today} ${c}`), close())} />
+            <Clocks value={clock} opens={firstClock || undefined} onPick={(c) => (onChange(`${day || dayFor(c)} ${c}`), close())} />
           </div>
         </div>
       )}
