@@ -160,8 +160,9 @@ A move, an install or a removal is planned as a work order in steps: move a devi
 connect or disconnect a cable, or a note. Several new servers are planned at once, their names and units counting on,
 and a cable can be planned to one of them before it is on record. A move to another rack says which cables the device
 has plugged in, and plans the steps that disconnect them before it and connect them again after it. A work order has
-an assignee, a time and a link to the ticket, and the racks are drawn as it will leave them. A phone goes through the
-steps one at a time, and each step changes the record when it is marked done, after saying what changed since it was
+an assignee, a time and a link to the ticket, and the racks are drawn as it will leave them. Where an alert channel goes
+to a Jira or a ServiceNow, a press opens the ticket there, or its key is typed, and its state is shown. A phone goes
+through the steps one at a time, and each step changes the record when it is marked done, after saying what changed since it was
 planned. A move or a connect marked done by mistake is taken back while the records are as it left them; an install or
 a disconnect asks first. A device that a step puts in with an address, or moves to where another credential fits it,
 waits for an admin to confirm how it is reached, whoever marks the step done. Work orders with a time are in the
@@ -318,7 +319,8 @@ to be replaced, a self-test that failed and a cooling unit's alarm are issues an
 ### Issues and alerts
 
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
-credential that is a year old. They go to a webhook, Slack, Microsoft Teams or mail. Each channel picks or leaves out
+credential that is a year old. They go to Slack, Microsoft Teams, Discord, Google Chat, Mattermost, Telegram, PagerDuty,
+ntfy, mail or a webhook, each in the form that shows best there. Each channel picks or leaves out
 kinds, rooms, racks, roles, tags and names, has its hours, and shows while it is set up what it would have told in the
 last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that fail together, as when a
 rack loses its power, come as one message, a message that does not get through is tried again for a day, and a
@@ -327,6 +329,12 @@ have the windows and the work orders in their own calendar program, which subscr
 health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the units and the
 limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over are listed by
 when they ended, for any time, under how many began in each hour of it.
+
+A channel to a Jira, in the cloud or a Data Center, or to a ServiceNow opens a ticket for each issue, with the project, type,
+priority, assignee, labels or group that are picked from what the service has. What fails together in a rack is one
+ticket, and an issue that comes and goes stays the same one. It gets a comment when the issue gets worse, is
+acknowledged or is over, and is moved to a state of your choice then. Wherever an issue is shown, its ticket stands
+beside it with a link and its state, which is read back every few minutes.
 
 <p>
   <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 30 issues in 34 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.png" width="100%">

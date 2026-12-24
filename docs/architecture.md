@@ -36,7 +36,7 @@ of that folder, for those who run one or want several servers of dcimsum on it.
 | Scheduler and collectors | Decide when each device is due, and read it over SSH, Redfish, IPMI or SNMP. |
 | Clusters, NetBoxes and openDCIMs | Ask each Kubernetes, Slurm and Prometheus every minute how its nodes are, take in what is new in a NetBox on its schedule, and read an openDCIM when asked. |
 | Consoles | Hold the connections to shells and serial ports, with the last of what each printed, for whoever looks at them, and pass the screen of a BMC on to the browser. |
-| Health and alerts | Turn what was read into issues, and tell the channels that want to know. |
+| Health and alerts | Turn what was read into issues, tell the channels that want to know, and read back the states of the tickets that were opened, in one request for all of a channel each five minutes at most. |
 | Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders through BMCs or PDU outlets with the drains of their nodes. |
 | Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
 | Store | The database, with one writer and many readers: an SQLite file, or one on a PostgreSQL, MySQL or MariaDB server. |
@@ -161,9 +161,12 @@ rack stays in the graph of that rack when a device moves on or is deleted.
 - **The secrets of clusters, secret stores, NetBoxes and openDCIMs** are sealed in the same way, and go only to the
   address, certificate authority and check of the certificate they were given for: with another one they have to be
   given again.
-- **Addresses people type in** (a webhook, an identity provider, a secret store, a cluster, a NetBox, an openDCIM)
+- **Addresses people type in** (a webhook, a Jira, an identity provider, a secret store, a cluster, a NetBox, an openDCIM)
   cannot be link-local ones, such as a cloud's metadata service, nor this machine itself unless the server is started
   with `--allow-this-host`.
+- **What a Jira, a ServiceNow or a messenger answers** is text from outside. The keys and ids of tickets are taken only in
+  the form they have there, the link to a ticket is made from the address that an admin typed, and the name of a state is
+  shown as text and nothing else.
 - **The first admin** is made with a setup code that only the server's own output and data folder have.
 
 [Security](../.github/SECURITY.md) says what counts as a vulnerability and how to report one.
