@@ -161,7 +161,7 @@ no list here; [a definition](#a-device-of-another-maker) reads them.
 The card in a PDU, a UPS, a cooling unit or a sensor has a weak processor and loses packets when it is hurried. So a
 full reading, every 6 hours, finds out which rows there are, with their names and ratings. The short one every few
 minutes asks by name for what moves alone, 20 values to a question. After each answer the device has as long a rest as
-the answer took. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the
+the answer took, up to a quarter of a second. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the
 reading ends with what there is, and goes on from there the next time.
 
 How many questions that takes is in the tables above, as counted with the recorded answers. Against a device that takes
@@ -253,7 +253,10 @@ asked once a minute until it answers.
 Watching a machine must not slow it down, and least of all one that is in trouble already.
 
 **A server** is read in short every 5 minutes, for how it is doing, and in full every 6 hours. The short read is files
-of `/proc` and `/sys`, taken by two commands, and six small tools beside them. It runs at the lowest priority for the
+of `/proc` and `/sys`, taken by two commands, and six small tools beside them. Of the sensors under `/sys` only those of
+the processors are read, as an NVMe disk gets a command for each look at its temperature. What the machine draws by its
+own firmware is read in short only where no BMC says it, and by no scheduled read once the firmware had no answer: that
+of some machines writes errors into the kernel's log each time. The short read runs at the lowest priority for the
 processor and the disks. The connection is kept for an hour, so that twelve reads are one sign-in, which costs a machine
 far more than the reading: systemd starts a session and a manager for the account, and takes both down again.
 
@@ -271,8 +274,13 @@ with what it shares with other programs. **SSH connection reuse** in Settings (`
 is kept, and 0 signs in for each read, for a site where no session may stay open. A read that a person asks for always
 signs in anew, and so does the first one after an hour, so that an account that no longer works is noticed.
 
+**dcimsum itself** takes about 70 KiB for each connection that it keeps: 136 MiB with 2,000 machines, and next to no
+processor time while they rest. No connection is kept that the next read would come too late for, 15 minutes after the
+last.
+
 **A BMC** is asked every 5 minutes for its power, its health, its sensors and the entries of its log that are new. When
-nothing is, that is seven questions over Redfish, over the TLS session of the time before. Its parts, its firmware and
+nothing is, that is six questions over Redfish between a sign-in and a sign-out, over the TLS session of the time before,
+as measured with the recorded answers of a server with one chassis. Its parts, its firmware and
 its whole log are read once a day. PDUs, UPSes, cooling units and sensors are asked for what moves alone ([How little a
 device is asked](#how-little-a-device-is-asked)).
 
@@ -284,8 +292,12 @@ What goes wrong is kept from getting worse:
   stuck, is not started a second time, and the issue **Command does not answer** names it.
 - When a file server is gone, the machine's own disks are read without it, and **File server does not answer** names the
   mount and the server.
-- When a machine goes silent its BMC is read at once, and no device more often than once in ten minutes for that, nor
-  more than thirty in a minute over all of them: a room that loses its power is no storm of reads.
+- When a machine goes silent its BMC is read at once, once for each time that it does, and not more than thirty in a
+  minute over all of them: a room that loses its power is no storm of reads.
+- Machines that do not answer do not hold up the others. From the second time on each has 3.5 seconds to answer in place
+  of 10, with the full time at every fourth try, and all of them together take a quarter of the places at most. While
+  many go silent in the same minute, that is so from the first time.
+- A read that a person asks for goes before everything that is scheduled.
 - A machine's own BMC is asked from inside, with `ipmitool`, only where nothing reads it over the network.
 
 ## When a collection does not work
