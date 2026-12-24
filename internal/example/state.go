@@ -504,9 +504,13 @@ func (w *World) bmcState(m machine, at time.Time) map[string]any {
 		psus = append(psus, row{"name": "PSU" + strconv.Itoa(i+1), "state": st, "capacity_watts": supply, "input_watts": in,
 			"model": "EXP-" + strconv.Itoa(int(supply)), "serial": fmt.Sprintf("EXP%07d", mix(m.seed, ofSerial, int64(500+i))%10_000_000)})
 	}
+	// What a BMC says of the machine is the worst of its parts.
 	health := "ok"
-	if m.name == deadPSU {
+	switch m.name {
+	case deadPSU:
 		health = "critical"
+	case badModule:
+		health = "warning"
 	}
 	f := map[string]any{
 		"bmc.power_state": state, "bmc.power_watts": total, "bmc.inlet_temp_c": inlet, "bmc.health": health,

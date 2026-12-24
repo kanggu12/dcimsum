@@ -5720,7 +5720,7 @@
    "height_u": 4,
    "full_depth": true,
    "weight_kg": 47.5,
-   "max_watts": 5200,
+   "max_watts": 7200,
    "power_inlets": 4,
    "airflow": "front-to-rear"
   },
