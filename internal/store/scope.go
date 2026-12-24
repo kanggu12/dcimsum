@@ -925,11 +925,11 @@ func auditOf(entity, table string) string {
 	return " OR entity = '" + entity + "' AND entity_id IN (SELECT id FROM " + table + ")"
 }
 
-// shortOf is a name up to its first dot in small letters, as short_name of what LLDP saw. It is cut where no name of a
-// machine goes on: MariaDB joins by an index of what it worked out for texts of so many characters, and without one it
-// went through all names for every neighbor.
+// shortOf is a name up to its first dot in small letters, as short_name of what LLDP saw. The databases join by an index of
+// what they worked out, and where they make none they go through all names for every neighbor: SQLite makes one for what
+// is said to be text, and MariaDB for texts of so many characters, which no name of a machine has.
 func shortOf(column string) string {
-	return "substr(lower(substr(" + column + ", 1, instr(" + column + " || '.', '.') - 1)), 1, 200)"
+	return "CAST(substr(lower(substr(" + column + ", 1, instr(" + column + " || '.', '.') - 1)), 1, 200) AS TEXT)"
 }
 
 // order has a view after those that it reads.
