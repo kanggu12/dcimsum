@@ -6,6 +6,7 @@ is `ghcr.io/kanggu12/dcimsum`.
 
 | To | Take |
 |:---|:---|
+| look at it first, with nothing installed | [the demo](https://kanggu12.github.io/dcimsum/), which runs in the browser |
 | try it on this machine | the [install script](#with-the-install-script), then `dcimsum serve` |
 | run it on a server of its own | the install script, then a [systemd service](#as-a-systemd-service) |
 | run it beside other containers | the [image](#container) or [Docker Compose](#docker-compose) |

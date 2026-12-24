@@ -9,6 +9,9 @@ date when the release is tagged.
 
 ### Added
 
+- **[A demo in the browser](https://kanggu12.github.io/dcimsum/)**: dcimsum itself with its example data center, and nothing
+  to install. The server runs in the page, so everything works that needs no network, consoles too, and changes are gone
+  with a reload.
 - **Monitoring**, a page for all machines at once, with a tab for each of the two that watch them. The operating systems:
   how the machines are spread over the use of processors, memory, disks and GPUs and over the time that work waited, every
   machine in its rack in the shade of it, and the ten with the most or the least. The BMCs: the power, the distance of the

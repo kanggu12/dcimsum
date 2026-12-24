@@ -29,6 +29,15 @@
 </p>
 
 <p align="center">
+  <a href="https://kanggu12.github.io/dcimsum/"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/badges/demo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/badges/demo-light.svg">
+    <img alt="Try it in the browser" src="docs/assets/badges/demo-light.svg" height="40">
+  </picture></a><br>
+  An example data center to look around in, with nothing to install.
+</p>
+
+<p align="center">
   <img alt="The overview of a sample data center: 110 devices, 83.2 kilowatts, the warmest inlet at 34.2 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
 </p>
 

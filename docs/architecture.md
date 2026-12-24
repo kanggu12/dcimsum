@@ -12,6 +12,7 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
 - [Trust and secrets](#trust-and-secrets)
 - [Size and load](#size-and-load)
 - [Availability](#availability)
+- [The demo](#the-demo)
 - [Design decisions](#design-decisions)
 
 ## The parts
@@ -253,6 +254,36 @@ three of the database, everything on one machine:
 Of the changes that were confirmed in these runs, ten to twenty thousand in each, none was missing at the end.
 
 The servers in the racks do not depend on dcimsum: while it is down, they lose nothing but its readings.
+
+## The demo
+
+[The demo](https://kanggu12.github.io/dcimsum/) is this server in the visitor's browser: the same Go code compiled to
+WebAssembly, in a worker of the page, with SQLite in memory, the example data center in it and the visitor signed in.
+The pages are those of the release too. A script in front of them carries what they ask to the worker in place of the
+network, so an operation or a page that is new is in the demo with nothing done for it. It is a folder of files on
+GitHub Pages, and nothing that a visitor does leaves the browser.
+
+- **The first page does not wait for the server**, which is 9 MB on the line and takes some seconds to start. When the
+  site is built, every page is opened once and what the server answers is recorded. Until the visitor's own is up they
+  get those answers, with the times in them moved to now. A change waits for it.
+- **It begins with a database** that is made with the site, with the example in it as after the first run, and moves its
+  times to now as well. The readings of the weeks before are made up in the tab: they would be more than all the rest.
+- **Changes are in the memory of the tab**, and gone with a reload. A console in a window of its own has the server of
+  the window it came from; any other tab has another.
+- **What needs a file or a network says so**: a backup, an alert, a sign-in provider, another cluster, a machine that the
+  visitor added. The machines of the example answer out of the program, as they do on any server, with their consoles.
+
+| On one PC, in Chromium | 50 Mbps | 1.6 Mbps and 150 ms | 10 Mbps, one processor for the whole browser |
+|:---|:---|:---|:---|
+| The first page is whole | 0.6 s, 573 KB | 3.5 s | 1.5 s |
+| The server answers, and a change is stored | 8 s | 56 s | 23 s |
+| The graphs have their weeks | 15 s | 63 s | 34 s |
+
+Safari's engine is as quick. Firefox runs the server several times slower: it answers there some seconds later, and has the weeks of
+the graphs after about a minute.
+
+`scripts/demo.sh` builds the site and `scripts/demotest.sh` opens every page of it, with the server and without. CI does
+both for each change, and the [release](../.github/CONTRIBUTING.md#release) publishes it.
 
 ## Design decisions
 

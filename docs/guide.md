@@ -7,7 +7,8 @@ a script or for a list that is already in a terminal; `dcimsum login URL` signs 
 The bar at the top has what is looked at every day. **Models**, **Import and export**, **Access**, **Alerts**,
 **Users**, **Labels** and **Spare parts** are in its menu **Manage**.
 
-To look around first, let the setup fill in its example data center. It is taken out again under **Import and export**.
+To look around first, open [the demo](https://kanggu12.github.io/dcimsum/), which runs in the browser, or let the setup
+fill in the same example data center. It is taken out again under **Import and export**.
 
 **Put in**
 
