@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -494,4 +495,49 @@ func TestPlacesAfterAFill(t *testing.T) {
 	if n := drawn(); n != 0 {
 		t.Errorf("%d hours of machines that never were", n)
 	}
+}
+
+// TestPlacePowerFromTheSystem: a machine whose BMC gives no power says to its operating system what it draws, and that
+// is in the rack's power as it is now, over an hour and over a day; once its BMC says it, it is not counted twice.
+func TestPlacePowerFromTheSystem(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, _, rack := fixture(t, s)
+	a, readA := watched(t, s, "a")
+	b, readB := watched(t, s, "b")
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.Exec("UPDATE devices SET rack_id = ?, position_u = 1 WHERE id = ?", rack, a); err != nil {
+			return err
+		}
+		_, err := tx.Exec("UPDATE devices SET rack_id = ?, position_u = 5 WHERE id = ?", rack, b)
+		return err
+	})
+	is := func(when string, want float64) {
+		t.Helper()
+		stats, err := s.RackStatsOf(ctx, s.Read(), rack)
+		if err != nil || stats[rack] == nil || stats[rack].PowerW == nil || *stats[rack].PowerW != want {
+			t.Errorf("%s, now: %s %v", when, text(t, stats[rack]), err)
+		}
+		now := model.Now()
+		for _, back := range []model.Millis{1, 24} {
+			g, err := s.GetPlaceGraph(ctx, s.Read(), 0, rack, now-back*hourMS, now, 300_000)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w := g.Watts[g.Count-1]; w == nil || *w != want || g.Devices[g.Count-1] != 2 {
+				t.Errorf("%s, over %d hours: %s", when, back, text(t, g))
+			}
+			d, err := s.GetRackDevicesGraph(ctx, s.Read(), "power", rack, now-back*hourMS, now, 300_000)
+			if err != nil || len(d.Devices) != 2 {
+				t.Errorf("%s, each over %d hours: %s %v", when, back, text(t, d), err)
+			}
+		}
+	}
+	readA("redfish", "full", "ok", "", map[string]any{"bmc.power_watts": 300.0, "bmc.inlet_temp_c": 23.0})
+	readB("redfish", "full", "ok", "", map[string]any{"bmc.inlet_temp_c": 24.0})
+	readB("ssh", "full", "ok", "", map[string]any{"system.power_watts": 200.0})
+	is("said by the system", 500)
+	time.Sleep(2 * time.Millisecond)
+	readB("redfish", "full", "ok", "", map[string]any{"bmc.power_watts": 210.0, "bmc.inlet_temp_c": 24.0})
+	is("said by its BMC since", 510)
 }

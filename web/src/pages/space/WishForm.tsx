@@ -47,7 +47,7 @@ export function WishForm({ asked: f, set, wish, devices, rooms }: { asked: Asked
     );
   };
   const from = wish?.power_from;
-  const power = from ? t(from.devices === 1 ? "space.power.from_one" : "space.power.from", { days: from.days, n: from.devices, name: from.device_name }) : !picked && f.model.trim() && wish && wish.model === f.model.trim() && !f.power && wish.power_w == null ? t("space.power.none") : undefined;
+  const power = from && from.from !== "measured" ? t(`space.power.rated.${from.from}`) : from ? t(from.devices === 1 ? "space.power.from_one" : "space.power.from", { days: from.days, n: from.devices, name: from.device_name }) : !picked && f.model.trim() && wish && wish.model === f.model.trim() && !f.power && wish.power_w == null ? t("space.power.none") : undefined;
   const manySites = new Set((rooms ?? []).map((r) => r.site_id)).size > 1;
   return (
     <form className="flex flex-col gap-6 p-4 sm:p-5" onSubmit={(e) => e.preventDefault()} aria-label={t("space.title")}>
@@ -78,7 +78,7 @@ export function WishForm({ asked: f, set, wish, devices, rooms }: { asked: Asked
                   value={f.model}
                   onChange={(v) => set({ model: v, maker: "" })}
                   // Its height, weight and power are the server's to fill in: what was typed for another model goes.
-                  onTake={(m) => set({ model: m.model, maker: m.manufacturer, height: undefined, power: undefined, weight: undefined, bays: undefined, shallow: !m.full_depth })}
+                  onTake={(m) => set({ model: m.model, maker: m.manufacturer, height: undefined, power: undefined, weight: undefined, bays: undefined, shallow: m.full_depth === false })}
                 />
               )}
             </Field>

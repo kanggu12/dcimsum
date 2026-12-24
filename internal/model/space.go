@@ -14,17 +14,21 @@ type SpaceWish struct {
 	Manufacturer string     `json:"manufacturer"`
 	Model        string     `json:"model"`
 	Kind         string     `json:"kind"`
-	PowerFrom    *ModelDraw `json:"power_from" doc:"What was measured of the model, when power_w is from there; null when it was said, or when nothing was measured."`
+	PowerFrom    *ModelDraw `json:"power_from" doc:"What is known of the model, when power_w is from there; null when it was said, or when nothing is known."`
 }
 
-// ModelDraw is the most that devices of a model drew here.
+// FromMeasured is a draw that devices here had; the others are those of a model's facts.
+const FromMeasured = "measured"
+
+// ModelDraw is the most that devices of a model drew here, or what one may draw when none was measured.
 type ModelDraw struct {
 	Manufacturer string  `json:"manufacturer"`
 	Model        string  `json:"model"`
-	Watts        float64 `json:"watts" doc:"The most that one of them drew."`
+	Watts        float64 `json:"watts" doc:"The most that one of them drew, or may draw."`
+	From         string  `json:"from" enum:"measured,own,library" doc:"measured: by the devices of it here; own: as entered here for the model; library: as the library has its power supplies. What follows is of what was measured."`
 	Devices      int64   `json:"devices" doc:"How many devices of the model it was read from."`
 	Days         int64   `json:"days" doc:"Over how many days back."`
-	DeviceID     int64   `json:"device_id" doc:"The device that drew it."`
+	DeviceID     int64   `json:"device_id" doc:"The device that drew it; 0 when none was measured."`
 	DeviceName   string  `json:"device_name"`
 }
 

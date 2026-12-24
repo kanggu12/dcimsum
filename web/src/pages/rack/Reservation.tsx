@@ -211,9 +211,9 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
                   onChange={(v) => set({ model: v })}
                   onTake={(m) => {
                     const n = Math.max(1, f.devices ?? 0);
-                    set({ model: m.model, manufacturer: m.manufacturer, kind: m.kind as In["kind"], devices: n, device_u: m.height_u, device_bays: m.bays, full_depth: m.full_depth, weight_kg: m.weight_kg ? Math.round(m.weight_kg * n * 1000) / 1000 : f.weight_kg });
+                    set({ model: m.model, manufacturer: m.manufacturer, kind: (m.kind ?? "server") as In["kind"], devices: n, device_u: m.height_u ?? f.device_u, device_bays: m.bays, full_depth: m.full_depth !== false, weight_kg: m.weight_kg ? Math.round(m.weight_kg * n * 1000) / 1000 : f.weight_kg });
                     void call(api.GET("/device-models/draw", { params: { query: { model: m.model, manufacturer: m.manufacturer || undefined } } }))
-                      // What it draws is known when others of it are measured; typed by then, it stays.
+                      // What it draws, as measured here or as its maker says; typed by then, it stays.
                       .then((r) => r.draw && setF((x) => (x.power_w ? x : { ...x, power_w: Math.round(r.draw!.watts * Math.max(1, x.devices ?? 0)) })))
                       .catch(() => undefined);
                   }}

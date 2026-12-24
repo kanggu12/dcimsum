@@ -23,8 +23,9 @@ const peaksRolled = "peaks.rolled"
 // peaksAtOnce is how many devices are looked at anew in one go, of those whose highest is too old.
 const peaksAtOnce = 200
 
-// drawn is the SQL for whose power counts: what a PDU or a UPS says is what goes through it.
-const drawn = "(h.source = 'bmc' OR h.source = 'snmp' AND d.kind NOT IN ('pdu', 'ups'))"
+// drawn is the SQL for whose power counts: what a PDU or a UPS says is what goes through it. A machine says its own to
+// its operating system where its BMC does not.
+const drawn = "(h.source <> 'snmp' OR d.kind NOT IN ('pdu', 'ups'))"
 
 type peak struct {
 	watts float64

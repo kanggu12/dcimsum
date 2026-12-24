@@ -157,6 +157,20 @@ const peakBins = 12
 // waits for it. The hours that are kept have it from RollPlaces, which nobody waits for.
 const mostPeakHours = 20000
 
+// ofSystems is the SQL for the devices, as d, that say what they draw to their operating system alone: the BMC of the
+// others says it, and there the readings of the system need not be looked through.
+const ofSystems = "d.id IN (SELECT device_id FROM device_now WHERE power_from = 'ssh')"
+
+// saidBySystem are the ids of those devices.
+func saidBySystem(ctx context.Context, q querier) (map[int64]bool, error) {
+	list, err := ids(ctx, q, "SELECT device_id FROM device_now WHERE power_from = 'ssh'")
+	out := make(map[int64]bool, len(list))
+	for _, id := range list {
+		out[id] = true
+	}
+	return out, err
+}
+
 // addUpPlaces adds up the hours from one to another of the devices of a scope: every rack among them,
 // and the rooms and everything as far as the scope holds all of their devices. peaks looks for the
 // highest power as well, in the readings themselves, as far as they are kept.
@@ -218,11 +232,16 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 		return sums[rack]
 	}
 	// The average power of a device in each hour, for the hours in which its readings are gone.
-	avgs := map[string]map[int64][]float32{"bmc": {}, "snmp": {}}
+	avgs := map[string]map[int64][]float32{"bmc": {}, "ssh": {}, "snmp": {}}
 	const theirs = " AND device_id IN (SELECT d.id FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE "
-	devices := map[string]string{"bmc": theirs + "1 = 1" + where + ")", "snmp": theirs + ofPDUs + where + ")"}
-	for _, source := range []string{"bmc", "snmp"} {
-		if source == "snmp" && len(pdus) == 0 {
+	devices := map[string]string{"bmc": theirs + "1 = 1" + where + ")", "ssh": theirs + ofSystems + where + ")", "snmp": theirs + ofPDUs + where + ")"}
+	systems, err := saidBySystem(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	told := map[[2]int64]bool{}
+	for _, source := range []string{"bmc", "ssh", "snmp"} {
+		if source == "snmp" && len(pdus) == 0 || source == "ssh" && len(systems) == 0 {
 			continue
 		}
 		rows, err := q.QueryContext(ctx, "SELECT device_id, hour, data FROM sample_hours WHERE source = '"+source+"' AND hour >= ? AND hour <= ?"+devices[source], append([]any{from, to}, args...)...)
@@ -241,7 +260,13 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			metrics.EachSpan(data, func(id uint64, sp metrics.Span) {
 				switch names[id].Metric {
 				case "power.draw":
-					if source == "bmc" {
+					// In the hour in which one side took over from the other, both said it.
+					if systems[dev] && source == "bmc" {
+						told[[2]int64{dev, hour}] = true
+					} else if source == "ssh" && told[[2]int64{dev, hour}] {
+						return
+					}
+					if source != "snmp" {
 						h.said, h.devices = h.said+sp.Avg(), h.devices+1
 					} else {
 						h.measured, h.read = h.measured+sp.Avg(), h.read+1
@@ -265,10 +290,13 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 		}
 	}
 
-	bins := map[string]map[int64][]float64{"bmc": {}, "snmp": {}}
+	bins := map[string]map[int64][]float64{"bmc": {}, "ssh": {}, "snmp": {}}
 	seen := make([]bool, n)
 	if peaks {
 		for source, avg := range avgs {
+			if len(avg) == 0 {
+				continue
+			}
 			if err := s.addUpBins(ctx, q, source, devices[source], args, from, n, names, at, avg, bins[source], seen); err != nil {
 				return nil, err
 			}
@@ -295,14 +323,18 @@ func (s *Store) addUpPlaces(ctx context.Context, q querier, scope placeScope, fr
 			}
 			hour := from + int64(i)
 			metered := rack != 0 && byPDUs(pdus[rack], h.read, h.measured, h.said)
-			watts, source := h.said, "bmc"
+			watts, sources := h.said, []string{"bmc", "ssh"}
 			if metered {
-				watts, source = h.measured, "snmp"
+				watts, sources = h.measured, []string{"snmp"}
 			}
 			known := metered || h.devices > 0
 			var mine [peakBins]float64
-			if b := bins[source][rack]; b != nil {
-				copy(mine[:], b[i*peakBins:])
+			for _, source := range sources {
+				if b := bins[source][rack]; b != nil {
+					for j := range mine {
+						mine[j] += b[i*peakBins+j]
+					}
+				}
 			}
 			into := []area{{"all", 0}}
 			if rack != 0 {
@@ -775,8 +807,11 @@ func (s *Store) deviceCells(ctx context.Context, q querier, source, metric strin
 		query, lo, hi = "SELECT device_id, at, data FROM samples WHERE source = ? AND at >= ? AND at <= ?", start, int64(to)
 	}
 	which := " AND device_id IN (SELECT id FROM devices WHERE rack_id = ?"
-	if source == "snmp" {
+	switch source {
+	case "snmp":
 		which = " AND device_id IN (SELECT d.id FROM devices d WHERE d.rack_id = ? AND " + ofPDUs
+	case "ssh":
+		which = " AND device_id IN (SELECT d.id FROM devices d WHERE d.rack_id = ? AND " + ofSystems
 	}
 	rows, err := q.QueryContext(ctx, query+which+")", source, lo, hi, rackID)
 	if err != nil {
@@ -828,7 +863,7 @@ func (s *Store) fillClose(ctx context.Context, q querier, g *PlaceGraph, rackID,
 	cells := func(source, metric string) (map[int64][]metrics.Span, error) {
 		return s.deviceCells(ctx, q, source, metric, rackID, int64(g.From), g.Step, g.Count, g.To, true, every)
 	}
-	said, err := cells("bmc", "power.draw")
+	said, err := s.saidCells(ctx, q, "power.draw", rackID, int64(g.From), g.Step, g.Count, g.To, true, every)
 	if err != nil {
 		return err
 	}
@@ -902,6 +937,28 @@ type DeviceLine struct {
 	Last   *float64   `json:"last" doc:"The newest reading in the time asked for."`
 }
 
+// saidCells are the cells of what the devices of a rack say themselves: their BMC, and of the power their operating
+// system where the BMC does not.
+func (s *Store) saidCells(ctx context.Context, q querier, metric string, rackID int64, start, step int64, count int, to model.Millis, raw bool, every int64) (map[int64][]metrics.Span, error) {
+	out, err := s.deviceCells(ctx, q, "bmc", metric, rackID, start, step, count, to, raw, every)
+	if err != nil || metric != "power.draw" {
+		return out, err
+	}
+	systems, err := s.deviceCells(ctx, q, "ssh", metric, rackID, start, step, count, to, raw, every)
+	for dev, cells := range systems {
+		if out[dev] == nil {
+			out[dev] = cells
+			continue
+		}
+		for i, sp := range cells {
+			if out[dev][i].N == 0 {
+				out[dev][i] = sp
+			}
+		}
+	}
+	return out, err
+}
+
 // GetRackDevicesGraph is a measure (RackGraphMetrics) of each device of a rack over time.
 func (s *Store) GetRackDevicesGraph(ctx context.Context, q querier, measure string, rackID int64, from, to model.Millis, every int64) (*RackDevicesGraph, error) {
 	step, start, count, raw, err := s.placeFrame(ctx, q, placeScope{rack: rackID}, from, to, every)
@@ -909,12 +966,12 @@ func (s *Store) GetRackDevicesGraph(ctx context.Context, q querier, measure stri
 		return nil, err
 	}
 	g := &RackDevicesGraph{From: model.Millis(start), To: to, Step: step, Count: count, Devices: []DeviceLine{}}
-	cells, err := s.deviceCells(ctx, q, "bmc", RackGraphMetrics[measure], rackID, start, step, count, to, raw, every)
+	cells, err := s.saidCells(ctx, q, RackGraphMetrics[measure], rackID, start, step, count, to, raw, every)
 	if err != nil {
 		return nil, err
 	}
 	// The newest reading itself, as an hour's average is not what a device says now.
-	last, err := s.deviceCells(ctx, q, "bmc", RackGraphMetrics[measure], rackID, max(start, int64(to)-2*hourMS), 60_000, 121, to, true, 60_000)
+	last, err := s.saidCells(ctx, q, RackGraphMetrics[measure], rackID, max(start, int64(to)-2*hourMS), 60_000, 121, to, true, 60_000)
 	if err != nil {
 		return nil, err
 	}

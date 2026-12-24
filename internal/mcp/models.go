@@ -124,7 +124,7 @@ type modelRow struct {
 
 type listModelsInput struct {
 	Query   string `json:"query,omitempty" maxLength:"200" doc:"Words in the maker, the model or the part number."`
-	Kind    string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
+	Kind    string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	Gaps    bool   `json:"gaps,omitempty" doc:"Only the models whose devices lack something that is known of the model, or have it otherwise."`
 	Seen    bool   `json:"seen,omitempty" doc:"Also the models that devices with none on record say they are of; unrecorded counts them."`
 	Library bool   `json:"library,omitempty" doc:"Look in the library of models instead of those in use. It needs a query."`
@@ -172,7 +172,7 @@ func getModel(ctx context.Context, c *call, in *getModelInput) (any, error) {
 type updateModelInput struct {
 	Model        string       `json:"model" minLength:"1" doc:"The model, as list_models names it."`
 	Manufacturer string       `json:"manufacturer,omitempty" doc:"Its maker, where two makers have a model of the name."`
-	Kind         *string      `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
+	Kind         *string      `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	PartNumber   *string      `json:"part_number,omitempty"`
 	HeightU      *int64       `json:"height_u,omitempty" minimum:"0" maximum:"100" doc:"The units one takes; 0 for one that stands along the rack."`
 	FullDepth    *bool        `json:"full_depth,omitempty" doc:"Whether one takes both faces of the rack."`

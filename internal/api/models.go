@@ -26,7 +26,7 @@ import (
 type ModelFilters struct {
 	Seen bool   `query:"seen" doc:"Also the models that devices with none on record say they are of themselves."`
 	Q    string `query:"q" maxLength:"200" doc:"Words in the maker, the model or the part number."`
-	Kind string `query:"kind" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" doc:"Only models of this kind."`
+	Kind string `query:"kind" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other" doc:"Only models of this kind."`
 	Gaps bool   `query:"gaps" doc:"Only the models whose devices lack a weight, a number of power inlets that is known, or a model on record, or have another weight or height than the model."`
 }
 

@@ -20,7 +20,7 @@ type RackReservationInput struct {
 	DeviceU      int64  `db:"device_u" json:"device_u,omitempty" minimum:"0" maximum:"100" doc:"How many units high each of them is; 0 where nobody has said."`
 	DeviceBays   int64  `db:"device_bays" json:"device_bays,omitempty" minimum:"1" maximum:"24" default:"1" doc:"How many of them share their units side by side."`
 	DeviceName   string `db:"device_name" json:"device_name,omitempty" maxLength:"100" doc:"The name of the next device to come; the names of the others count on from it."`
-	Kind         string `db:"kind" json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" default:"server"`
+	Kind         string `db:"kind" json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other" default:"server"`
 	Manufacturer string `db:"manufacturer" json:"manufacturer,omitempty" maxLength:"255"`
 	Model        string `db:"model" json:"model,omitempty" maxLength:"255"`
 

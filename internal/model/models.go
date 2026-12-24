@@ -59,7 +59,7 @@ func (l *ModelPortList) Scan(src any) error {
 // ModelSpec is what people entered of a model itself. What is null or empty is taken from the library when
 // it has the model.
 type ModelSpec struct {
-	Kind        string        `db:"kind" json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other" doc:"What kind of device it is; left out when nobody has said."`
+	Kind        string        `db:"kind" json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other" doc:"What kind of device it is; left out when nobody has said."`
 	PartNumber  string        `db:"part_number" json:"part_number,omitempty" maxLength:"255" doc:"The maker's part number."`
 	HeightU     *int64        `db:"height_u" json:"height_u" required:"false" minimum:"0" maximum:"100" doc:"The units one takes; 0 for one that stands along the rack; null when nobody has said."`
 	FullDepth   *bool         `db:"full_depth" json:"full_depth" required:"false" doc:"Whether one takes its units on both faces of the rack; null when nobody has said."`

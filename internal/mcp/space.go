@@ -344,7 +344,7 @@ type reserveUnitsInput struct {
 	Note         string `json:"note,omitempty" maxLength:"2000"`
 	DeviceU      int64  `json:"device_u,omitempty" minimum:"0" maximum:"100" doc:"How many units high each device is."`
 	DeviceBays   int64  `json:"device_bays,omitempty" minimum:"1" maximum:"24" doc:"How many of them share their units side by side."`
-	Kind         string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
+	Kind         string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	Manufacturer string `json:"manufacturer,omitempty"`
 	Model        string `json:"model,omitempty"`
 	Shallow      bool   `json:"shallow,omitempty" doc:"One face of the units alone."`

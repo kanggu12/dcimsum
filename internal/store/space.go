@@ -10,7 +10,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
@@ -45,82 +44,67 @@ type SpaceQuery struct {
 	Limit   int
 }
 
-// drawDays is how many days back the most that a model drew is looked for, and drawDevices in how many devices of it:
-// those that draw the most now.
-const (
-	drawDays    = 30
-	drawDevices = 40
-)
+// drawDays is how many days back the most that a model drew is looked for (device_peaks).
+const drawDays = peakHours / 24
 
-// ModelDraw is the most that one device of a model drew here in the last 30 days, nil when none of them was measured.
-// The hours have the highest reading of each. Of a model with many devices, those that draw the most now are read.
+// ModelDraw is what one device of a model draws at the most: what any of them drew here in the last 30 days, or else what
+// is entered here for the model or what the library has its power supplies at. It is nil when none of them is known.
 func (s *Store) ModelDraw(ctx context.Context, q querier, maker, name string) (*model.ModelDraw, error) {
+	d, err := s.measuredDraw(ctx, q, maker, name)
+	if err != nil || d != nil || strings.TrimSpace(name) == "" {
+		return d, err
+	}
+	f, err := s.ModelFacts(ctx, q, maker, name)
+	if err != nil {
+		return nil, err
+	}
+	return ratedDraw(f), nil
+}
+
+// ratedDraw is what a model may draw, as somebody entered it or as the library has it.
+func ratedDraw(f *model.ModelFacts) *model.ModelDraw {
+	if f.MaxWatts == nil || *f.MaxWatts <= 0 {
+		return nil
+	}
+	return &model.ModelDraw{Manufacturer: f.Manufacturer, Model: f.Model, Watts: float64(*f.MaxWatts), From: f.From["max_watts"]}
+}
+
+// measuredDraw is the most that one device of a model drew here in the last 30 days, nil when none of them was measured.
+func (s *Store) measuredDraw(ctx context.Context, q querier, maker, name string) (*model.ModelDraw, error) {
 	maker, name = strings.ToLower(strings.TrimSpace(maker)), strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return nil, nil
 	}
-	query, args := `SELECT d.id, d.name, d.recorded_manufacturer, d.recorded_model, n.power_watts FROM devices d
-		JOIN device_now n ON n.device_id = d.id WHERE n.power_watts IS NOT NULL AND lower(d.recorded_model) = ?`, []any{name}
+	// What it draws now counts too: its hour may not be over.
+	query, args := `SELECT d.id, d.name, d.recorded_manufacturer, d.recorded_model, ifnull(p.watts, 0), iif(n.power_ok = 1, n.power_watts, 0) FROM devices d
+		LEFT JOIN device_now n ON n.device_id = d.id LEFT JOIN device_peaks p ON p.device_id = d.id
+		WHERE lower(d.recorded_model) = ? AND (p.watts IS NOT NULL OR (n.power_ok = 1 AND n.power_watts IS NOT NULL))`, []any{name}
 	if maker != "" {
 		query, args = query+" AND lower(d.recorded_manufacturer) = ?", append(args, maker)
 	}
-	rows, err := q.QueryContext(ctx, query+" ORDER BY n.power_watts DESC, d.id LIMIT ?", append(args, drawDevices)...)
+	rows, err := q.QueryContext(ctx, query+" ORDER BY d.id", args...)
 	if err != nil {
 		return nil, err
 	}
-	names := map[int64]string{}
-	out := &model.ModelDraw{Days: drawDays}
-	var ids []any
+	out := &model.ModelDraw{Days: drawDays, From: model.FromMeasured}
 	for rows.Next() {
-		var id int64
-		var device string
-		var watts float64
 		var m model.ModelDraw
-		if err := rows.Scan(&id, &device, &m.Manufacturer, &m.Model, &watts); err != nil {
+		var peak float64
+		var now sql.NullFloat64
+		if err := rows.Scan(&m.DeviceID, &m.DeviceName, &m.Manufacturer, &m.Model, &peak, &now); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if len(ids) == 0 {
-			// What it draws now counts too: its hour may not be over.
-			out.Manufacturer, out.Model, out.Watts, out.DeviceID = m.Manufacturer, m.Model, watts, id
+		out.Devices++
+		if w := max(peak, now.Float64); w > out.Watts || out.Devices == 1 {
+			out.Manufacturer, out.Model, out.Watts, out.DeviceID, out.DeviceName = m.Manufacturer, m.Model, w, m.DeviceID, m.DeviceName
 		}
-		names[id], ids = device, append(ids, id)
 	}
-	if err := closeRows(rows); err != nil || len(ids) == 0 {
+	if err := closeRows(rows); err != nil || out.Devices == 0 {
 		return nil, err
 	}
-	series, err := seriesNames(ctx, q, []string{"power.draw"})
-	if err != nil {
-		return nil, err
-	}
-	since := int64(model.Now())/hourMS - drawDays*24
-	hours, err := q.QueryContext(ctx, "SELECT device_id, data FROM sample_hours WHERE device_id IN ("+marks(len(ids))+") AND source = 'bmc' AND hour >= ?", append(ids, since)...)
-	if err != nil {
-		return nil, err
-	}
-	for hours.Next() {
-		var id int64
-		var data sql.RawBytes
-		if err := hours.Scan(&id, &data); err != nil {
-			hours.Close()
-			return nil, err
-		}
-		if w, ok := highest(data, series); ok && w > out.Watts {
-			out.Watts, out.DeviceID = w, id
-		}
-	}
-	out.Watts, out.DeviceName, out.Devices = math.Round(out.Watts), names[out.DeviceID], int64(len(ids))
-	return out, closeRows(hours)
-}
-
-// highest is the highest reading in an hour's row, of the series named.
-func highest(data []byte, series map[uint64]metrics.Series) (most float64, ok bool) {
-	metrics.EachSpan(data, func(id uint64, sp metrics.Span) {
-		if _, yes := series[id]; yes && (!ok || float64(sp.Max) > most) {
-			most, ok = float64(sp.Max), true
-		}
-	})
-	return most, ok
+	out.Watts = math.Round(out.Watts)
+	return out, nil
 }
 
 // spaceItem is one device that a place is looked for.
@@ -222,28 +206,29 @@ func (s *Store) wishOf(ctx context.Context, q querier, in *SpaceQuery) (*model.S
 	}
 	in.Count = max(in.Count, 1)
 	if wish.Model != "" {
-		all, err := s.DeviceModels(ctx, q)
+		f, err := s.ModelFacts(ctx, q, wish.Manufacturer, wish.Model)
 		if err != nil {
 			return nil, nil, err
 		}
-		if i := slices.IndexFunc(all, func(m model.DeviceModel) bool {
-			return strings.EqualFold(m.Model, wish.Model) && (wish.Manufacturer == "" || strings.EqualFold(m.Manufacturer, wish.Manufacturer))
-		}); i >= 0 {
-			m := &all[i]
-			wish.Manufacturer, wish.Model, wish.Kind = m.Manufacturer, m.Model, m.Kind
-			// Said, a height is of these devices, which may not be as most of the model are.
-			if in.HeightU == 0 && m.HeightU > 0 {
-				in.HeightU, in.Bays, in.Shallow = m.HeightU, max(m.Bays, 1), !m.FullDepth
-				wish.Bays, wish.FullDepth = in.Bays, m.FullDepth
+		wish.Manufacturer, wish.Model, wish.Kind = f.Manufacturer, f.Model, cmp.Or(f.Kind, "server")
+		// Said, a height is of these devices, which may not be as most of the model are.
+		if in.HeightU == 0 && f.HeightU != nil && *f.HeightU > 0 {
+			in.HeightU, in.Bays = *f.HeightU, max(f.Bays, 1)
+			if f.FullDepth != nil {
+				in.Shallow = !*f.FullDepth
 			}
-			if in.WeightKG == 0 && m.WeightKG != nil {
-				in.WeightKG = *m.WeightKG
-			}
+			wish.Bays, wish.FullDepth = in.Bays, !in.Shallow
+		}
+		if in.WeightKG == 0 && f.WeightKG != nil {
+			in.WeightKG = *f.WeightKG
 		}
 		if in.PowerW == 0 {
-			d, err := s.ModelDraw(ctx, q, wish.Manufacturer, wish.Model)
+			d, err := s.measuredDraw(ctx, q, wish.Manufacturer, wish.Model)
 			if err != nil {
 				return nil, nil, err
+			}
+			if d == nil {
+				d = ratedDraw(f)
 			}
 			if d != nil {
 				in.PowerW, wish.PowerFrom = d.Watts, d
@@ -299,7 +284,8 @@ func (s *Store) itemsOf(ctx context.Context, q querier, in *SpaceQuery, wish *mo
 				}
 				draws[key] = m
 			}
-			if m != nil && in.PowerW == 0 {
+			// What it may draw counts for one that was never measured: beside what others of it did draw it says little.
+			if m != nil && in.PowerW == 0 && (m.From == model.FromMeasured || it.watts == 0) {
 				it.watts = max(it.watts, m.Watts)
 				if len(draws) == 1 {
 					wish.PowerFrom = m
@@ -471,7 +457,7 @@ func readSpaceRacks(ctx context.Context, q querier) ([]*spaceRack, error) {
 // chain of power.
 func readSpaceDevices(ctx context.Context, q querier) ([]spaceDevice, error) {
 	rows, err := q.QueryContext(ctx, `SELECT d.id, ifnull(d.rack_id, 0), ifnull(d.position_u, 0), d.height_u, d.face, d.full_depth, d.weight_kg, d.status, d.kind,
-		d.recorded_manufacturer, d.recorded_model, n.power_watts FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND `+counts("bmc"), seenSince(), answering)
+		d.recorded_manufacturer, d.recorded_model, n.power_watts FROM devices d LEFT JOIN device_now n ON n.device_id = d.id AND `+counts("power"), seenSince(), answering)
 	if err != nil {
 		return nil, err
 	}

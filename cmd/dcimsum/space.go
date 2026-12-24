@@ -158,6 +158,7 @@ type spaceFound struct {
 		Kind     string   `json:"kind"`
 		From     *struct {
 			Watts   float64 `json:"watts"`
+			From    string  `json:"from"`
 			Devices int64   `json:"devices"`
 			Days    int64   `json:"days"`
 			Device  string  `json:"device_name"`
@@ -309,7 +310,9 @@ func spaceCmd(args []string, stdout, stderr io.Writer) error {
 		_, err := fmt.Fprintf(stdout, "%s\n", raw)
 		return err
 	}
-	if f := found.Wish.From; f != nil {
+	if f := found.Wish.From; f != nil && f.From != "measured" {
+		fmt.Fprintf(stderr, "Taken to draw %.0f W each: %s.\n", f.Watts, map[string]string{"own": "as entered for the model"}[f.From]+map[string]string{"library": "as the library of models has it, and none was measured here"}[f.From])
+	} else if f != nil {
 		fmt.Fprintf(stderr, "Taken to draw %.0f W each: the most that one of %d here drew in the last %d days (%s).\n", f.Watts, f.Devices, f.Days, visible(f.Device))
 	}
 	t := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -587,15 +590,22 @@ func reserveCmd(args []string, stdout, stderr io.Writer) error {
 			}
 			h = heldUnits{Name: strings.TrimSpace(names[0]), Deep: true, Kind: "server"}
 			if *model != "" {
-				like, err := c.modelNamed(*maker, *model)
+				like, err := c.modelFacts(*maker, *model)
 				if err != nil {
 					return err
 				}
-				if like != nil {
-					h.DeviceU, h.Deep, h.Bays, h.Kind, h.Maker, h.Model = like.HeightU, like.FullDepth, like.Bays, like.Kind, like.Manufacturer, like.Model
-					if like.WeightKG != nil && !given["weight"] {
-						*weight, given["weight"] = *like.WeightKG, true
-					}
+				h.Bays, h.Maker, h.Model = like.Bays, like.Manufacturer, like.Model
+				if like.HeightU != nil {
+					h.DeviceU = *like.HeightU
+				}
+				if like.FullDepth != nil {
+					h.Deep = *like.FullDepth
+				}
+				if like.Kind != "" {
+					h.Kind = like.Kind
+				}
+				if like.WeightKG != nil && !given["weight"] {
+					*weight, given["weight"] = *like.WeightKG, true
 				}
 			}
 			h.Devices = 1

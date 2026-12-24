@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/metrics"
 	"github.com/kanggu12/dcimsum/internal/model"
@@ -401,13 +402,27 @@ func TestSpaceOfAModel(t *testing.T) {
 	say(b, 100, 640)
 	// Longer ago than it looks back.
 	say(b, 31*24, 2000)
+	for more := true; more; {
+		var err error
+		if more, err = s.RollPeaks(ctx, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	d, err := s.ModelDraw(ctx, s.Read(), "", "ex-2200")
-	if err != nil || d == nil || d.Watts != 812 || d.DeviceName != "a" || d.Devices != 2 || d.Days != 30 || d.Manufacturer != "Example" || d.Model != "EX-2200" {
+	if err != nil || d == nil || d.Watts != 812 || d.DeviceName != "a" || d.Devices != 2 || d.Days != 30 || d.From != model.FromMeasured || d.Manufacturer != "Example" || d.Model != "EX-2200" {
 		t.Fatalf("%+v %v", d, err)
 	}
 	v := find(t, s, SpaceQuery{Count: 2, Model: "ex-2200"})
 	if w := v.Wish; w.HeightU != 2 || *w.PowerW != 812 || *w.WeightKG != 25 || w.PowerFrom == nil || w.Manufacturer != "Example" || v.Racks[0].Power.Adds != 1624 {
 		t.Errorf("%+v", v.Wish)
+	}
+	// Of a model that nobody has here the library says how high it is, what it weighs and what it may draw.
+	lib, err := s.ModelFacts(ctx, s.Read(), "Dell", "PowerEdge R640")
+	if err != nil || lib.HeightU == nil || lib.MaxWatts == nil {
+		t.Fatalf("%+v %v", lib, err)
+	}
+	if w := find(t, s, SpaceQuery{Count: 1, Manufacturer: "Dell", Model: "PowerEdge R640"}).Wish; w.HeightU != *lib.HeightU || w.PowerFrom == nil || w.PowerFrom.From != model.FromLibrary || *w.PowerW != float64(*lib.MaxWatts) {
+		t.Errorf("%+v %+v", w, w.PowerFrom)
 	}
 	// What is said is not filled in.
 	if w := find(t, s, SpaceQuery{Count: 2, Model: "EX-2200", PowerW: 700, HeightU: 1, WeightKG: 20}).Wish; w.HeightU != 1 || *w.PowerW != 700 || *w.WeightKG != 20 || w.PowerFrom != nil {

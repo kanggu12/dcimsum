@@ -60,11 +60,11 @@ func (s *Server) registerSpace(api huma.API) {
 	}
 	type DrawOutput struct {
 		Body struct {
-			Draw *model.ModelDraw `json:"draw" doc:"Null when no device of the model is measured here."`
+			Draw *model.ModelDraw `json:"draw" doc:"Null when nothing is known of the model."`
 		}
 	}
-	draw := op("getModelDraw", http.MethodGet, "/device-models/draw", viewer, "The most that one device of a model drew here in the last 30 days", "Devices")
-	draw.Description += " From the readings of their BMCs. Of a model with more than 40 devices, the 40 that draw the most now are looked at."
+	draw := op("getModelDraw", http.MethodGet, "/device-models/draw", viewer, "The most that one device of a model draws: what was measured here in the last 30 days, or what it may draw", "Devices")
+	draw.Description += " From the readings of its devices, or else as entered for the model or as the library has its power supplies."
 	huma.Register(api, draw, func(ctx context.Context, in *DrawInput) (*DrawOutput, error) {
 		v, err := s.store.ModelDraw(ctx, s.store.Read(), in.Manufacturer, in.Model)
 		if err != nil {
