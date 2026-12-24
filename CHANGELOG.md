@@ -7,6 +7,12 @@ date when the release is tagged.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+Teams, and people who see some rooms alone; custom fields for devices and racks; tickets in Jira and ServiceNow and six
+more services for alerts; sign-in with SAML; and a demo that runs in the browser. Days and times are picked in a
+calendar of dcimsum's own, and several devices are changed in one dialog.
+
 ### Added
 
 - **[A demo in the browser](https://kanggu12.github.io/dcimsum/)**: dcimsum itself with its example data center, and
