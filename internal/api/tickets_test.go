@@ -16,6 +16,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/clusters"
 	"github.com/kanggu12/dcimsum/internal/example"
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/store"
 )
 
 func jiraChannel(j *alertstest.Jira) map[string]any {
@@ -292,4 +293,75 @@ type byExample struct {
 
 func (b byExample) AnswersFor(ctx context.Context, c *model.AlertChannel) bool {
 	return b.made(ctx, c.ID)
+}
+
+// A channel that goes to another Jira lets go of the tickets of the first, which the pages go on showing as they were.
+func TestAChannelThatGoesToAnotherServer(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	e.alerting(false)
+	one, two := alertstest.NewJira(t, true), alertstest.NewJira(t, true)
+	c := a.do("POST", "/alert-channels", jiraChannel(one)).want(t, 201)
+	w := a.do("POST", "/work-orders", map[string]any{"title": "one", "kind": "other", "state": "planned", "ticket_url": "OPS-1"}).want(t, 201)
+	path := fmt.Sprintf("/alert-channels/%v", c.body["id"])
+	order := func(id any) map[string]any {
+		tk, _ := a.do("GET", fmt.Sprintf("/work-orders/%v", id), nil).want(t, 200).body["ticket"].(map[string]any)
+		return tk
+	}
+	// Its name alone changes nothing of that.
+	in := jiraChannel(one)
+	in["name"] = "renamed"
+	r := a.do("PUT", path, in, "If-Match", c.header.Get("ETag")).want(t, 200)
+	if tk := order(w.body["id"]); tk["channel_id"] != c.body["id"] {
+		t.Fatalf("%v", tk)
+	}
+	a.do("PUT", path, jiraChannel(two), "If-Match", r.header.Get("ETag")).want(t, 200)
+	if tk := order(w.body["id"]); tk["channel_id"] != nil || tk["key"] != "OPS-1" || tk["url"] != one.URL+"/browse/OPS-1" {
+		t.Errorf("%v", tk)
+	}
+	// The same key is another ticket in the second one.
+	n := a.do("POST", "/work-orders", map[string]any{"title": "two", "kind": "other", "state": "planned", "ticket_url": "OPS-1"}).want(t, 201)
+	if tk := order(n.body["id"]); tk["channel_id"] != c.body["id"] || tk["url"] != two.URL+"/browse/OPS-1" {
+		t.Errorf("%v", tk)
+	}
+}
+
+// Whom a channel reaches is for admins: an operator reads what it tells of.
+func TestOperatorsDoNotReadWhoGetsTickets(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	a.do("POST", "/alert-channels", map[string]any{"name": "t", "kind": "servicenow", "enabled": true, "tell_ended": true, "server": "https://desk.example.com", "account": "dcimsum", "secret": "made-up-secret",
+		"ticket": map[string]any{"assignee": "5137153cc611227c000bbd1bd8cd2005", "assignee_name": "Kim Person", "group": "d625dccec0a8016700a222a0f7900d06", "group_name": "Night Crew", "fields": map[string]any{"location": "Cellar"}}}).want(t, 201)
+	a.do("POST", "/alert-channels", map[string]any{"name": "g", "kind": "telegram", "enabled": true, "tell_ended": true, "target": "-100123", "target_name": "Crew chat", "secret": "123456789:made-up-secret-of-the-bot"}).want(t, 201)
+	mine := string(a.do("GET", "/alert-channels", nil).want(t, 200).raw)
+	theirs := string(e.user(a, "o", "operator").do("GET", "/alert-channels", nil).want(t, 200).raw)
+	for _, s := range []string{"Kim Person", "Night Crew", "5137153c", "d625dcce", "Cellar", "desk.example.com", "Crew chat", "-100123"} {
+		if !strings.Contains(mine, s) {
+			t.Errorf("an admin does not read %s", s)
+		}
+		if strings.Contains(theirs, s) {
+			t.Errorf("an operator reads %s", s)
+		}
+	}
+}
+
+// A ticket that was moved to another project over there is linked by its old address a second time.
+func TestATicketByItsOldAddress(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	e.alerting(false)
+	j := alertstest.NewJira(t, true)
+	a.do("POST", "/alert-channels", jiraChannel(j)).want(t, 201)
+	w := map[string]any{"title": "one", "kind": "other", "state": "planned", "ticket_url": j.URL + "/browse/OPS-7"}
+	first := a.do("POST", "/work-orders", w).want(t, 201)
+	id := first.body["ticket"].(map[string]any)["id"]
+	if err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+		return e.st.SaveTicket(t.Context(), tx, int64(id.(float64)), &store.TicketNow{RemoteID: "10007", Key: "NET-3", URL: j.URL + "/browse/NET-3", State: "To Do", StateID: "1", Phase: "new", Read: true}, model.Now())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w["title"] = "two"
+	if tk := a.do("POST", "/work-orders", w).want(t, 201).body["ticket"].(map[string]any); tk["id"] != id || tk["key"] != "NET-3" {
+		t.Errorf("%v", tk)
+	}
 }

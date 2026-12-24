@@ -29,6 +29,9 @@ func tidyService(in *model.AlertChannelFields) error {
 	required := func(field, detail string) error { return &FieldError{Code: "required", Field: field, Detail: detail} }
 	in.Server = strings.TrimRight(strings.TrimSpace(in.Server), "/")
 	in.Account, in.Target = strings.TrimSpace(in.Account), strings.TrimSpace(in.Target)
+	if in.TargetName = strings.TrimSpace(in.TargetName); in.Kind != "telegram" || in.TargetName == in.Target {
+		in.TargetName = ""
+	}
 	switch in.Kind {
 	case "telegram":
 		if in.Target == "" {

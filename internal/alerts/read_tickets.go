@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -171,8 +172,13 @@ func (e *Engine) Choices(ctx context.Context, c *model.AlertChannel, secret vaul
 	var out outcome
 	switch {
 	case c.Kind == "telegram" && d.Made:
+		// The chat that is stored: what a form has before one is picked is none.
+		cur, err := e.store.GetAlertChannel(ctx, e.store.Read(), c.ID)
+		if err != nil {
+			return nil, store.AlertResult{Error: "protocol", Detail: err.Error()}
+		}
 		got = noChoices()
-		got.Account, got.Targets = "@dcimsum_bot", []model.TicketChoice{{Value: c.Target, Label: c.Name}}
+		got.Account, got.Targets = "@dcimsum_bot", []model.TicketChoice{{Value: cur.Target, Label: cmp.Or(cur.TargetName, cur.Name)}}
 	case c.Kind == "telegram":
 		got, out = e.sender.telegramChats(ctx, d)
 	case model.OpensTickets(c.Kind):

@@ -468,7 +468,8 @@ func maskChannel(ctx context.Context, c *model.AlertChannel) {
 	}
 	c.AddressHint, c.MailHost, c.MailUser, c.MailFrom, c.LastDetail = "", "", "", "", ""
 	c.Server, c.Account, c.Target, c.ReadDetail = "", "", "", ""
-	c.Ticket.Assignee, c.Ticket.Fields = "", nil
+	c.TargetName = ""
+	c.Ticket.Assignee, c.Ticket.AssigneeName, c.Ticket.Group, c.Ticket.GroupName, c.Ticket.Fields = "", "", "", "", nil
 	to := make(model.Tags, len(c.MailTo))
 	for i, a := range c.MailTo {
 		// Enough to know one's own by.
