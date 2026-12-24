@@ -68,7 +68,7 @@ var CompareRecord = []struct {
 
 // compareGroups is the order of the groups, that of the hardware tab with what runs on the machine
 // and its BMC behind it.
-var compareGroups = []string{"system", "power", "cooling", "cpu", "memory", "storage", "gpu", "infiniband", "network", "software", "bmc"}
+var compareGroups = []string{"system", "power", "cooling", "room", "cpu", "memory", "storage", "gpu", "infiniband", "network", "software", "bmc"}
 
 // compareLeft are the facts left out: the readings of sensors, which move all the time while the
 // table itself is not marked as moving, and how dcimsum got in, which says nothing of the machine.
