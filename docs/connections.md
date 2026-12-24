@@ -123,7 +123,7 @@ dcimsum quiet add --rack A01 --rack A02 --from 02:00 --for 1h --weekly tue,thu -
 | access | `ssh`, `bmc`, `snmp` (a device does not answer or refuses), `power_off`, `link`, `ib_port` |
 | hardware | `drive`, `array`, `raid_controller`, `psu`, `gpu_lost`, `gpu_ecc`, `gpu_link`, `sensor`, `bmc_health` |
 | power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `inlet`, `gpu_temp` |
-| capacity | `filesystem`, `filesystem.filling` (full within the days of the setting `health.disk_full_days`, going on as over the last week), `memory`, `rack.weight_over`, `spare.low` |
+| capacity | `filesystem`, `filesystem.filling` (full within the days of the setting `health.disk_full_days`, going on as over the last week), `memory`, `rack.weight_over`, `spare.low`, `space.reservation_over` (units of a rack are still reserved after the day they were reserved for) |
 | software | `cluster_node`, `cluster_alert`, `service`, `certificate`, `clock` |
 | warranty | `life.warranty_ending`, `life.end_of_support`, `check.overdue` |
 | dcimsum | `backup.failed`, `server.disk` (the disk with the data folder is filling, or has no room for the next backup), `server.lost` (one of several servers is gone without a word), `alert.failed`, `cluster.unreachable`, `netbox.failed`, `secret_store.error`, `secret.old` (a credential older than the setting `health.secret_days`) |

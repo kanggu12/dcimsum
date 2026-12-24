@@ -87,6 +87,9 @@ func (d *Document) MoveDaysTo(today string) {
 		move(&d.Models[i].EndOfSale)
 		move(&d.Models[i].EndOfSupport)
 	}
+	for i := range d.RackReservations {
+		move(&d.RackReservations[i].Until)
+	}
 }
 
 // Excel counts days from 1899-12-30: a day typed into a cell of a workbook is stored as that count.

@@ -286,6 +286,10 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 	if err != nil {
 		return err
 	}
+	kept, err := reservedIn(ctx, q, one)
+	if err != nil {
+		return err
+	}
 	for i := range racks {
 		w := heavy[racks[i].ID]
 		racks[i].WeightKG, racks[i].Unweighed = w.kg, w.without
@@ -294,7 +298,9 @@ func fillRacks(ctx context.Context, q querier, racks []model.Rack) error {
 		racks[i].UsedU = used[racks[i].ID]
 		racks[i].WorstStatus = worst[racks[i].ID]
 		racks[i].WorstHealth = ill[racks[i].ID]
-		racks[i].OwnHealth = own[racks[i].ID]
+		racks[i].OwnHealth, racks[i].OwnIssues = own[racks[i].ID].worst, nonNil(own[racks[i].ID].codes)
+		k := kept[racks[i].ID]
+		racks[i].Reservations, racks[i].ReservedU, racks[i].ReservedW, racks[i].ReservedKG = k.n, k.units, k.watts, k.kg
 		if d := draws[racks[i].ID]; d != nil && d.metered {
 			racks[i].PDUPowerW = &d.watts
 		}
@@ -414,27 +420,44 @@ func worstHealth(ctx context.Context, q querier, only string, args ...any) (map[
 	return out, closeRows(rows)
 }
 
-// rackOwnHealth is the worst issue open on each rack itself, not on a device in it (a check at the
-// rack overdue, checks.go), that nobody has said they know of.
-func rackOwnHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT rack_id, level FROM issues WHERE rack_id IS NOT NULL AND device_id IS NULL
-		AND closed_at IS NULL AND acked_at IS NULL AND level IN ('critical', 'warning')`+only, args...)
+// ownHealth is what is open on a rack itself: the worst level, and the kinds.
+type ownHealth struct {
+	worst string
+	codes []string
+}
+
+// rackOwnHealth is what is open on each rack itself, not on a device in it (a check at the rack
+// overdue, checks.go, or a reservation whose day has passed), that nobody has said they know of.
+func rackOwnHealth(ctx context.Context, q querier, only string, args ...any) (map[int64]ownHealth, error) {
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT rack_id, level, code FROM issues WHERE rack_id IS NOT NULL AND device_id IS NULL
+		AND closed_at IS NULL AND acked_at IS NULL AND level IN ('critical', 'warning')`+only+" ORDER BY rack_id, code", args...)
 	if err != nil {
 		return nil, err
 	}
-	out := map[int64]string{}
+	out := map[int64]ownHealth{}
 	for rows.Next() {
 		var rack int64
-		var level string
-		if err := rows.Scan(&rack, &level); err != nil {
+		var level, code string
+		if err := rows.Scan(&rack, &level, &code); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		if out[rack] != "critical" {
-			out[rack] = level
+		at := out[rack]
+		if at.worst != "critical" {
+			at.worst = level
 		}
+		at.codes = append(at.codes, code)
+		out[rack] = at
 	}
 	return out, closeRows(rows)
+}
+
+// nonNil is a list that is never null in JSON.
+func nonNil[T any](list []T) []T {
+	if list == nil {
+		return []T{}
+	}
+	return list
 }
 
 // RackFilter is which racks ListRacks gives; what is empty leaves nothing out.
@@ -518,6 +541,12 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 	if top.Valid && top.Int64 > in.HeightU {
 		return &FieldError{Code: "too_short", Field: "height_u", Detail: fmt.Sprintf("devices are mounted up to unit %d", top.Int64)}
 	}
+	if err := tx.QueryRowContext(ctx, "SELECT max(position_u + height_u - 1) FROM rack_reservations WHERE rack_id = ?", id).Scan(&top); err != nil {
+		return err
+	}
+	if top.Valid && top.Int64 > in.HeightU {
+		return &FieldError{Code: "too_short", Field: "height_u", Detail: fmt.Sprintf("units are reserved up to unit %d", top.Int64)}
+	}
 	// A rack taken to another room takes its devices there, and a credential rule may pick by
 	// room: someone who is not an admin moving it is a write of each device in it, judged the
 	// same way (see Writer).
@@ -571,6 +600,13 @@ func (s *Store) DeleteRack(ctx context.Context, tx *sql.Tx, id, version int64) e
 	}
 	if len(blockers) > 0 {
 		return &InUseError{Detail: "devices are still mounted in the rack", Blockers: blockers}
+	}
+	// What somebody counts on to come into the rack is not taken away without a word either.
+	if blockers, err = refs(ctx, tx, "rack_reservation", "SELECT id, name FROM rack_reservations WHERE rack_id = ? ORDER BY name, id", id); err != nil {
+		return err
+	}
+	if len(blockers) > 0 {
+		return &InUseError{Detail: "units of the rack are reserved", Blockers: blockers}
 	}
 	if err := s.endQuietOf(ctx, tx, "rack_id", id); err != nil {
 		return err

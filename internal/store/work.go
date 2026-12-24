@@ -311,6 +311,10 @@ type stepWas struct {
 	// InWay are the devices that stood in the units a device goes to. They are known to the plan:
 	// a step before may move them away.
 	InWay []int64 `json:"in_way,omitempty"`
+	// Kept are the reservations that held those units then, and For those of them that whoever planned the
+	// step made: its device comes for them, whoever marks the step done.
+	Kept []int64 `json:"kept,omitempty"`
+	For  []int64 `json:"for,omitempty"`
 	// Ports are the cables in the ports of a new cable, A then B, 0 for none, and At the names of
 	// the devices those are of, for when one is gone.
 	Ports []int64  `json:"ports,omitempty"`
@@ -526,6 +530,9 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 					return "", "", err
 				}
 				w.InWay = refIDs(way)
+				if err := w.keeps(ctx, tx, *in.RackID, t); err != nil {
+					return "", "", err
+				}
 			}
 		}
 	case "install":
@@ -559,6 +566,9 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 				return "", "", err
 			}
 			w.InWay = refIDs(way)
+			if err := w.keeps(ctx, tx, *in.RackID, t); err != nil {
+				return "", "", err
+			}
 		}
 		body = dev
 	case "connect":
@@ -652,6 +662,30 @@ func planStep(ctx context.Context, tx *sql.Tx, order int64, in *model.WorkStepIn
 	}
 	b, err := json.Marshal(w)
 	return plan, string(b), err
+}
+
+// keeps notes which reservations hold the units a step's device goes to.
+func (w *stepWas) keeps(ctx context.Context, q querier, rack int64, at Placement) error {
+	list, err := reservationsAt(ctx, q, rack, at, 0)
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		w.Kept = append(w.Kept, list[i].ID)
+		if comesFor(ctx, &list[i]) {
+			w.For = append(w.For, list[i].ID)
+		}
+	}
+	return nil
+}
+
+// StepReservations are the reservations that the device of a step comes for.
+func (s *Store) StepReservations(ctx context.Context, q querier, id int64) ([]int64, error) {
+	var was string
+	if err := q.QueryRowContext(ctx, "SELECT was FROM work_steps WHERE id = ?", id).Scan(&was); err != nil {
+		return nil, err
+	}
+	return wasOf(&model.WorkStep{Was: was}).For, nil
 }
 
 // putIn is a device that an install step puts in: the device as it is planned, and the one on
@@ -969,6 +1003,16 @@ func stepChanges(ctx context.Context, q querier, st *model.WorkStep, w stepWas, 
 			}
 			at := placeWords(name, st.PositionU)
 			add(model.StepChange{Code: "units_taken", Detail: fmt.Sprintf("%s was put at %s after the step was planned.", strings.Join(names, ", "), at), Now: at, Names: names})
+		}
+		// Units that somebody reserved since, for something else than what this work order puts in.
+		held, err := reservationsAt(ctx, q, *st.RackID, t, 0)
+		if err != nil {
+			return nil, err
+		}
+		for i := range held {
+			if r := &held[i]; !slices.Contains(w.Kept, r.ID) {
+				add(model.StepChange{Code: "units_reserved", Detail: fmt.Sprintf("%s was reserved for %s after the step was planned.", unitsOf(&r.RackReservationInput), r.Name), Now: unitsOf(&r.RackReservationInput), Names: []string{r.Name}})
+			}
 		}
 		if st.Kind == "install" && st.Device != nil {
 			var other int64

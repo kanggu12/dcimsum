@@ -193,7 +193,7 @@ type StepPlace struct {
 
 // StepChange is one thing that is different in the records from when a step was planned.
 type StepChange struct {
-	Code   string   `json:"code" enum:"device_gone,device_moved,rack_gone,units_taken,port_taken,cable_gone,cable_changed,name_taken,step_gone" doc:"What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, the cable is gone or joins other ports, the name was taken, the step that was to put in the device was deleted."`
+	Code   string   `json:"code" enum:"device_gone,device_moved,rack_gone,units_taken,units_reserved,port_taken,cable_gone,cable_changed,name_taken,step_gone" doc:"What changed: the device is gone or stands elsewhere, the rack is gone, the units or a port were taken, somebody reserved the units, the cable is gone or joins other ports, the name was taken, the step that was to put in the device was deleted."`
 	Detail string   `json:"detail" doc:"The change in a sentence."`
 	Was    string   `json:"was,omitempty" doc:"What it was, such as R03 U12."`
 	Now    string   `json:"now,omitempty" doc:"What it is now."`

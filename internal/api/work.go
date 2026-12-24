@@ -616,6 +616,12 @@ func (s *Server) applyStep(ctx context.Context, tx *sql.Tx, st *model.WorkStep, 
 	if err != nil {
 		return nil, err
 	}
+	// Its device goes into the units that whoever planned the step reserved for it.
+	mine, err := s.store.StepReservations(ctx, tx, st.ID)
+	if err != nil {
+		return nil, err
+	}
+	ctx = store.ForReservations(ctx, mine)
 	switch st.Kind {
 	case "move":
 		if st.DeviceID == nil || st.RackID == nil {

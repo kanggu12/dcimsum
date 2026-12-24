@@ -242,6 +242,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerSearch(api)
 	s.registerDiscover(api)
 	s.registerRacks(api)
+	s.registerReservations(api)
 	s.registerNetwork(api)
 	s.registerLinks(api)
 	s.registerPatch(api)
@@ -518,7 +519,7 @@ func (s *Server) authorize(ctx huma.Context, next func(huma.Context)) {
 	}
 	// The store marks a device whose way of being reached someone who is not an admin chose,
 	// whichever operation writes it; it learns who writes from the context.
-	ctx = huma.WithContext(ctx, store.WithWriter(ctx.Context(), store.Writer{Name: p.Actor(), Admin: p.Can(admin)}))
+	ctx = huma.WithContext(ctx, store.WithWriter(ctx.Context(), store.Writer{Name: p.Actor(), UserID: p.UserID, Admin: p.Can(admin)}))
 	next(huma.WithValue(ctx, principalKey, p))
 }
 

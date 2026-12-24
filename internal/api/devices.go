@@ -70,9 +70,11 @@ type DeviceWriteInput struct {
 
 // DeviceCreateInput is a new device.
 type DeviceCreateInput struct {
-	Force   bool `query:"force" doc:"Place the device even where it overlaps another."`
-	Body    model.DeviceInput
-	RawBody []byte
+	Force bool `query:"force" doc:"Place the device even where it overlaps another, or where units are reserved for something else."`
+	// Reservation is what the device comes for.
+	Reservation int64 `query:"reservation" minimum:"0" doc:"The reservation of units that the device comes for: it takes its units out of it, and the last device ends it."`
+	Body        model.DeviceInput
+	RawBody     []byte
 }
 
 // switchesOn turns on the device's switches that are on unless said otherwise, when the request
@@ -138,10 +140,19 @@ func (s *Server) registerDevices(api huma.API) {
 		switchesOn(in.RawBody, &in.Body)
 		var out *model.Device
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			id, err := s.store.CreateDevice(ctx, tx, &in.Body, in.Force)
-			if err != nil {
+			var id int64
+			create := func(ctx context.Context) (err error) {
+				id, err = s.store.CreateDevice(ctx, tx, &in.Body, in.Force)
+				return err
+			}
+			var ended []int64
+			if in.Reservation != 0 {
+				ended = []int64{in.Reservation}
+			}
+			if err := s.comeFor(ctx, tx, ended, []*int64{in.Body.RackID}, create); err != nil {
 				return nil, err
 			}
+			var err error
 			if out, err = s.store.GetDevice(ctx, tx, id); err != nil {
 				return nil, err
 			}
