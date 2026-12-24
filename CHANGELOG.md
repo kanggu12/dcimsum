@@ -64,6 +64,24 @@ date when the release is tagged.
 - The example data has an alert channel of each kind, with what each was told and the tickets that were opened. Nothing
   is sent for any of them.
 
+### Changed
+
+- Days and times are picked in a calendar of dcimsum's own and not in the browser's: a day, a day with its time for a
+  maintenance window, and a stretch of days for the graphs and the issues. A press on the month's name shows the twelve
+  of the year, the arrow keys go from day to day, and typing works as before.
+- The time of the graphs can be today, this or last week and this or last month by one press.
+- A list that takes several, such as the rooms of a maintenance window or of an alert channel, has a box in each row and
+  stays open while they are ticked.
+- What a sign or a cut word says under the pointer comes sooner and in a small pane of dcimsum's own.
+- The overview fills its width with the racks of the largest room, and goes on in a second line between two rows of the
+  room.
+- With the floor plan turned, the words of a sensor stand where no rack is, and the fans of a cooling unit leave free
+  what it reads.
+
+### Fixed
+
+- The setting for how long the logs of BMCs and kernels are kept was shown by its key.
+
 ## [0.8.0] - 2026-12-24
 
 Monitoring of all machines at once, by their operating systems and by their BMCs; racks found and reserved for what is
