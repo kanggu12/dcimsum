@@ -11,7 +11,8 @@ import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
 import { ChannelForm, ChannelView, usePlaces } from "./ChannelForm";
-import { tellsText, whyText } from "./words";
+import { opensTickets, type Kind } from "./form";
+import { tellsText, toText, whyText } from "./words";
 
 // useTest sends a test message and says how it went, as nobody should have to look for it.
 export function useTest() {
@@ -20,8 +21,8 @@ export function useTest() {
   const toast = useToast();
   const problem = useProblemText();
   return useMutation({
-    mutationFn: (c: { id: number; name: string }) => call(api.POST("/alert-channels/{id}/test", { params: { path: { id: c.id } } })),
-    onSuccess: (s, c) => (s.state === "sent" ? toast(t("alerts.test.ok", { name: c.name })) : toast(t("alerts.test.bad", { name: c.name, why: whyText(t, s) }), "bad")),
+    mutationFn: (c: { id: number; name: string; kind: string }) => call(api.POST("/alert-channels/{id}/test", { params: { path: { id: c.id } } })),
+    onSuccess: (s, c) => (s.state === "sent" ? toast(t(opensTickets(c.kind as Kind) ? "alerts.test.opened" : "alerts.test.ok", { name: c.name })) : toast(t("alerts.test.bad", { name: c.name, why: whyText(t, s) }), "bad")),
     onError: (e) => toast(problem(e), "bad"),
     onSettled: () => {
       for (const k of ["alert-channels", "alert-sends"]) qc.invalidateQueries({ queryKey: [k] });
@@ -67,8 +68,8 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                     </span>
                   </td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`alerts.kind.${c.kind}`)}</td>
-                  <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={c.kind === "email" ? c.mail_to?.join(", ") : undefined}>
-                    {c.kind === "email" ? c.mail_to?.join(", ") : c.address_hint}
+                  <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={toText(c)}>
+                    {toText(c)}
                   </td>
                   <td className="hidden max-w-[230px] truncate text-ink-2 md:table-cell min-[1440px]:max-w-[340px] min-[1680px]:max-w-[520px]" title={tellsText(t, c, names, items)}>
                     {tellsText(t, c, names, items)}
@@ -78,6 +79,12 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                       <span className="inline-flex items-center gap-2 text-bad" title={c.last_detail || undefined}>
                         <span className="dot dot-bad" />
                         {whyText(t, { error: c.last_error })}
+                      </span>
+                    ) : c.read_error ? (
+                      // It still sends: what became of its tickets is not known.
+                      <span className="inline-flex items-center gap-2" title={c.read_detail || undefined}>
+                        <span className="dot dot-warn" />
+                        {t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) })}
                       </span>
                     ) : c.last_sent_at ? (
                       <span className="text-ink-2" title={formatTime(ctx, c.last_sent_at, "long")}>

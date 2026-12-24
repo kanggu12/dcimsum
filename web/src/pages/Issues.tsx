@@ -15,6 +15,7 @@ import { can } from "../components/Header";
 import { AckButton, AckDialog, AckedBy, FaultText, HealthDot } from "../components/Health";
 import { NothingYet } from "../components/NothingYet";
 import { QuietMark, QuietSheet, QuietTag } from "../components/Quiet";
+import { Tickets } from "../components/Tickets";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { TimeFilter } from "../components/TimeBar";
@@ -122,6 +123,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
       return n;
     });
   const ended = state !== "open" || byLink;
+  // A column for them where there are any: most installations open none.
+  const ticketed = items.some((i) => i.tickets.length > 0);
   // The link in an alert opens the question by itself; nothing is said until its button is pressed.
   const [asked, setAsked] = useState(false);
   const askTold = !!told && operator && get("ack") === "1" && !asked && open.length > 0;
@@ -225,6 +228,7 @@ export default function Issues({ me }: { me: S["Me"] }) {
                   <th className="hidden sm:table-cell">{t("issues.col.device")}</th>
                   <th>{t("issues.col.what")}</th>
                   <th className="hidden md:table-cell">{t("issues.col.place")}</th>
+                  {ticketed && <th className="hidden lg:table-cell">{t("issues.col.ticket")}</th>}
                   <th className="hidden sm:table-cell">{t("issues.col.since")}</th>
                   <th className="hidden w-[17%] xl:table-cell 2xl:w-[24%]">
                     <span className="flex justify-between font-normal text-ink-3">
@@ -272,6 +276,8 @@ export default function Issues({ me }: { me: S["Me"] }) {
                             </span>
                           </span>
                         </Link>
+                        {/* Beside the link and not in it: it leads elsewhere. */}
+                        <Tickets list={i.tickets} className="ml-[18px] pb-2 text-xs lg:!hidden" />
                       </td>
                       <td className="hidden md:table-cell">
                         {i.rack_name ? (
@@ -286,6 +292,11 @@ export default function Issues({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">{i.device_id ? t("device.no_rack") : i.device_name || i.room_name !== ofIssue(i) ? i.room_name : ""}</span>
                         )}
                       </td>
+                      {ticketed && (
+                        <td className="hidden max-w-[200px] lg:table-cell">
+                          <Tickets list={i.tickets} />
+                        </td>
+                      )}
                       <td className="hidden text-ink-2 sm:table-cell" title={formatTime(ctx, i.opened_at, "long")}>
                         {ago(ctx, i.opened_at)}
                       </td>

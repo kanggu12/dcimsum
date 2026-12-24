@@ -854,21 +854,35 @@ func fillNow(ctx context.Context, q querier, devs []model.Device, pos map[int64]
 		return err
 	}
 	levels := map[int64][]string{}
+	var issues []any
 	for rows.Next() {
-		var i model.DeviceIssue
+		i := model.DeviceIssue{Tickets: []model.Ticket{}}
 		var dev int64
 		if err := rows.Scan(&i.ID, &dev, &i.Code, &i.Subject, &i.Level, &i.Value, &i.Limit, &i.Unit, &i.Detail, &i.OpenedAt, &i.Acked); err != nil {
 			rows.Close()
 			return err
 		}
 		d := &devs[pos[dev]]
-		d.Issues = append(d.Issues, i)
+		d.Issues, issues = append(d.Issues, i), append(issues, i.ID)
 		if !i.Acked {
 			levels[dev] = append(levels[dev], i.Level)
 		}
 	}
 	if err := closeRows(rows); err != nil {
 		return err
+	}
+	tickets, err := issueTickets(ctx, q, issues)
+	if err != nil {
+		return err
+	}
+	if tickets != nil {
+		for i := range devs {
+			for j := range devs[i].Issues {
+				if t := tickets[devs[i].Issues[j].ID]; t != nil {
+					devs[i].Issues[j].Tickets = t
+				}
+			}
+		}
 	}
 	for i := range devs {
 		devs[i].Health = health.Worst(levels[devs[i].ID], seen[devs[i].ID] >= fresh, devs[i].Status == "failed")

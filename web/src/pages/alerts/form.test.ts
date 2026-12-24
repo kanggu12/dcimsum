@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../../api/client";
 import { translate } from "../../i18n";
-import { bodyOf, isWhole, shape } from "./form";
+import { bodyOf, fieldsOf, isCloud, isWhole, reaches, shape, signsIn } from "./form";
 import { hoursText, whatText, whereText } from "./words";
 
 const channel = (c: Partial<S["AlertChannel"]>) => ({ name: "ops", kind: "slack", enabled: true, level: "warning", tell_ended: true, language: "en", mail_port: 0, ...c }) as S["AlertChannel"];
@@ -43,5 +43,51 @@ describe("a channel in its form", () => {
     expect(whereText(said("ko"), f.where, names)).toBe("서버룸 Hall A, 랙 A01, 역할 GPU node, 태그 ml, 장비 종류 서버, 이름 gpu*, 서버룸 삭제됨 제외, 태그 test 제외, 이름 gpu9* 제외".replace("삭제됨", translate("ko", "views.gone")));
     expect(hoursText(said("en"), f.hours)).toBe("Mon, Tue 22:00 to 06:00, critical only at other times");
     expect(hoursText(said("ko"), shape(undefined, "ko").hours)).toBe("항상");
+  });
+});
+
+// What each kind of channel is asked for, and what of it is sent.
+describe("a channel to a service", () => {
+  const jira = channel({ kind: "jira", server: "https://example.atlassian.net", account: "ops@example.com", ticket: { edition: "cloud", project: "OPS", type: "Task", priority_critical: "High", labels: ["dc"], over_state: "Done", same_hours: 48, fields: { components: [{ name: "DC" }] } } });
+  it("comes back as it went in, without what other kinds have", () => {
+    const b = bodyOf(shape(jira, "en"), true);
+    expect([b.server, b.account]).toEqual([jira.server, jira.account]);
+    expect(b.ticket).toEqual({ ...jira.ticket, priority_warning: "", assignee: "", assignee_name: "", group: "", group_name: "", resolution: "" });
+    // The token is not sent when it was not typed, and stays as it is.
+    for (const k of ["secret", "address", "mail_host", "existing"]) expect(b, k).not.toHaveProperty(k);
+    expect(bodyOf(shape(channel({ kind: "slack" }), "en"), true)).not.toHaveProperty("ticket");
+    expect(bodyOf(shape(channel({ kind: "ntfy", target: " duty " }), "en"), true)).toMatchObject({ target: "duty", server: "" });
+  });
+  it("takes in the issues there are only when that was asked for", () => {
+    const f = shape(jira, "en");
+    expect(bodyOf({ ...f, existing: true }, false).existing).toBe(true);
+    expect(bodyOf({ ...f, kind: "telegram", existing: true }, false)).not.toHaveProperty("existing");
+  });
+  it("signs in to a Jira Cloud with an account, and to a Data Center with a token alone", () => {
+    const f = { ...shape(jira, "en"), secret: "t" };
+    expect(signsIn(f, false)).toBe(true);
+    expect(signsIn({ ...f, account: "" }, false)).toBe(false);
+    expect(signsIn({ ...f, account: "", ticket: { ...f.ticket, edition: "data_center" } }, false)).toBe(true);
+    expect(signsIn({ ...f, server: "example" }, false)).toBe(false);
+    expect(signsIn({ ...f, secret: "" }, false)).toBe(false);
+    expect(signsIn({ ...f, secret: "" }, true)).toBe(true);
+    expect(["https://example.atlassian.net/", "http://jira.example.com", "https://atlassian.net.example.com"].map(isCloud)).toEqual([true, false, false]);
+  });
+  it("is saved once it is said where it goes", () => {
+    const f = shape(undefined, "en");
+    expect(reaches({ ...f, kind: "telegram", secret: "t" }, false)).toBe(false);
+    expect(reaches({ ...f, kind: "telegram", secret: "t", target: "-1" }, false)).toBe(true);
+    expect(reaches({ ...f, kind: "ntfy", target: "duty" }, false)).toBe(true);
+    expect(reaches({ ...f, kind: "pagerduty" }, false)).toBe(false);
+    const j = { ...shape(jira, "en"), secret: "t" };
+    expect(reaches(j, false)).toBe(true);
+    expect(reaches({ ...j, ticket: { ...j.ticket, project: " " } }, false)).toBe(false);
+  });
+  it("is not saved with fields that are no JSON object", () => {
+    expect([fieldsOf(""), fieldsOf('{"a":1}'), fieldsOf("[1]"), fieldsOf("{a"), fieldsOf("null")]).toEqual([{}, { a: 1 }, null, null, null]);
+    const f = shape(jira, "en");
+    expect(isWhole({ ...f, ticket: { ...f.ticket, fields: "{" } })).toBe(false);
+    // What is in the box of another kind does not hold this one up.
+    expect(isWhole({ ...f, kind: "ntfy", ticket: { ...f.ticket, fields: "{" } })).toBe(true);
   });
 });

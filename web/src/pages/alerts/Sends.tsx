@@ -11,6 +11,7 @@ import { FaultText, HealthDot } from "../../components/Health";
 import { Sheet, useToast } from "../../components/Layer";
 import { ListBox } from "../../components/ListBox";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
+import { TicketLink } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
 import type { Fault } from "../../lib/health";
 import { olderThan, shownOf } from "../../lib/pages";
@@ -148,6 +149,7 @@ function SendSheet({ send: listed, admin, onClose }: { send: S["AlertSend"]; adm
   const facts: [string, ReactNode][] = [
     [t("alerts.log.col.channel"), [s.channel_name, t(`alerts.kind.${s.channel_kind}`)].join(", ")],
     [t("alerts.log.col.result"), <Result key="r" send={{ ...s, error: "" }} />],
+    [t("alerts.log.ticket"), s.ticket && <TicketLink key="k" ticket={s.ticket} />],
     [t("alerts.log.reason"), s.error && whyText(t, { error: s.error })],
     [t("alerts.log.answer"), s.status && <span className="mono">{s.status}</span>],
     [t("alerts.log.server"), s.detail && <span className="mono break-words">{s.detail}</span>],

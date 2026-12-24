@@ -577,6 +577,7 @@ type DeviceIssue struct {
 	Detail   string   `json:"detail"`
 	OpenedAt Millis   `json:"opened_at"`
 	Acked    bool     `json:"acked" doc:"Someone said they know of it: it no longer counts."`
+	Tickets  []Ticket `json:"tickets" nullable:"false" doc:"The tickets that alert channels opened for it."`
 }
 
 // Issue is a fault with where it is, open or over: of a device, of a rack, of a room, or of the

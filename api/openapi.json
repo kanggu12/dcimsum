@@ -5687,6 +5687,13 @@
           "subject": {
             "type": "string"
           },
+          "tickets": {
+            "description": "The tickets that alert channels opened for it.",
+            "items": {
+              "$ref": "#/components/schemas/Ticket"
+            },
+            "type": "array"
+          },
           "unit": {
             "type": "string"
           },
@@ -5708,7 +5715,8 @@
           "unit",
           "detail",
           "opened_at",
-          "acked"
+          "acked",
+          "tickets"
         ],
         "type": "object"
       },

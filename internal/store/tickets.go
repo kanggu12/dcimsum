@@ -67,35 +67,29 @@ func ticketsByID(ctx context.Context, q querier, ids []int64) (map[int64]*model.
 	return out, nil
 }
 
-// fillIssueTickets adds to issues the tickets that are about them, the oldest first.
-func fillIssueTickets(ctx context.Context, q querier, list []model.Issue) error {
-	at := make(map[int64]*model.Issue, len(list))
-	ids := make([]any, len(list))
-	for i := range list {
-		list[i].Tickets = []model.Ticket{}
-		at[list[i].ID], ids[i] = &list[i], list[i].ID
-	}
+// issueTickets are the tickets that are about some issues, by the issues' ids, the oldest first.
+func issueTickets(ctx context.Context, q querier, issues []any) (map[int64][]model.Ticket, error) {
 	type link struct{ ticket, issue int64 }
 	var links []link
-	for part := range slices.Chunk(ids, 500) {
+	for part := range slices.Chunk(issues, 500) {
 		rows, err := q.QueryContext(ctx, "SELECT ticket_id, issue_id FROM ticket_issues WHERE issue_id IN ("+marks(len(part))+") ORDER BY ticket_id", part...)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		for rows.Next() {
 			var l link
 			if err := rows.Scan(&l.ticket, &l.issue); err != nil {
 				rows.Close()
-				return err
+				return nil, err
 			}
 			links = append(links, l)
 		}
 		if err := closeRows(rows); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	if len(links) == 0 {
-		return nil
+		return nil, nil
 	}
 	tickets := make([]int64, len(links))
 	for i, l := range links {
@@ -103,14 +97,30 @@ func fillIssueTickets(ctx context.Context, q querier, list []model.Issue) error 
 	}
 	found, err := ticketsByID(ctx, q, tickets)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	out := map[int64][]model.Ticket{}
 	for _, l := range links {
 		if t := found[l.ticket]; t != nil {
-			at[l.issue].Tickets = append(at[l.issue].Tickets, *t)
+			out[l.issue] = append(out[l.issue], *t)
 		}
 	}
-	return nil
+	return out, nil
+}
+
+// fillIssueTickets adds to issues the tickets that are about them.
+func fillIssueTickets(ctx context.Context, q querier, list []model.Issue) error {
+	ids := make([]any, len(list))
+	for i := range list {
+		ids[i] = list[i].ID
+	}
+	found, err := issueTickets(ctx, q, ids)
+	for i := range list {
+		if list[i].Tickets = found[list[i].ID]; list[i].Tickets == nil {
+			list[i].Tickets = []model.Ticket{}
+		}
+	}
+	return err
 }
 
 // AddTicket puts a ticket that is to be opened, or one there is, with the issues it is about.

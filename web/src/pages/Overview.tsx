@@ -18,6 +18,7 @@ import { peakOf, PlaceTrend, RackHeat, usePlaceGraph, useRackHeat } from "../com
 import { Sk, SkText, useArrive } from "../components/Skeleton";
 import { TimeBar, useRange } from "../components/TimeBar";
 import { useWall, Wall, WallKey } from "../components/Wall";
+import { Tickets } from "../components/Tickets";
 import { ago, formatNumber, useT } from "../i18n";
 import { nodePaint, nodeStates } from "../lib/cluster";
 import { kwText } from "../lib/facts";
@@ -489,6 +490,7 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
   const q = useQuery({ queryKey: ["issues", { front: shown }], queryFn: () => call(api.GET("/issues", { params: { query: { acked: "no", limit: shown } } })), placeholderData: keepPreviousData });
   const items = q.data?.items ?? [];
   const rest = (q.data?.total ?? 0) - items.length;
+  const ticketed = items.some((i) => i.tickets.length > 0);
   return (
     <section className={`panel flex min-w-0 flex-col ${wide ? "lg:col-span-2" : ""}`}>
       <div className="pane-head">
@@ -520,7 +522,7 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
       ) : (
         // The names take the width of the longest, so that the fault has what is left of the row. The
         // rows reach out to the pane's edges: a padding of their own would be taken off the columns.
-        <ul className="grid grid-cols-[8px_minmax(0,1fr)_auto] gap-x-3 border-t border-line-soft px-4 sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto] sm:px-5">
+        <ul className={`grid gap-x-3 border-t border-line-soft px-4 sm:px-5 ${ticketed ? "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto_auto]" : "grid-cols-[8px_minmax(0,1fr)_auto] sm:grid-cols-[8px_fit-content(190px)_minmax(0,1fr)_auto]"}`}>
           {items.map((i, n) => (
             <li key={i.id} className="col-span-full -mx-4 grid grid-cols-subgrid border-b border-line-soft px-4 last:border-b-0 sm:-mx-5 sm:px-5">
               {/* The last row has the pane's foot in it, so that its tone under the pointer runs to
@@ -528,10 +530,10 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
                   pane with fewer rows than it has room for, the list ends above the foot, and the
                   last row is as high as the others: taller, its tone ended 4 px past the line of
                   the other pane's row beside it. */}
-              <Link
-                to={issueLink(i)}
-                className={`col-span-full -mx-4 grid grid-cols-subgrid items-center px-4 sm:-mx-5 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}
-              >
+              {/* The whole row leads to the issue, by a link that lies over it: its ticket, which leads
+                  elsewhere, lies over that one and not in it. */}
+              <div className={`relative col-span-full -mx-4 grid grid-cols-subgrid items-center px-4 sm:-mx-5 sm:px-5 hover:bg-[var(--hover)] ${n < items.length - 1 || (beside && items.length < shown) ? "min-h-9 py-1.5" : "min-h-10 pt-1.5 pb-2.5 max-sm:pb-3.5"}`}>
+                <Link to={issueLink(i)} aria-label={`${ofIssue(i)}, ${faultLine(t, ctx.locale, i)}`} className="absolute inset-0 focus-visible:outline-offset-[-3px]" />
                 <HealthDot state={i.level} />
                 <span className="min-w-0 truncate sm:pr-4">
                   {/* A fault of a rack names the rack alone; a device's has its rack beside it. */}
@@ -549,10 +551,15 @@ function OpenIssues({ wide, failed, room }: { wide: boolean; failed: number; roo
                 <span title={faultLine(t, ctx.locale, i)} className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2">
                   <FaultLine fault={i} />
                 </span>
+                {ticketed && (
+                  <span className="min-w-0 max-sm:order-last max-sm:col-span-2 max-sm:col-start-2">
+                    <Tickets list={i.tickets} short className="relative z-[1]" />
+                  </span>
+                )}
                 {/* At the pane's edge, under what its head has there: from the left each ended at a place of
                     its own. */}
                 <span className="text-right text-ink-3">{ago(ctx, i.opened_at)}</span>
-              </Link>
+              </div>
             </li>
           ))}
         </ul>
