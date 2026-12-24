@@ -19,10 +19,10 @@ read is in [Reading your machines](collection.md), and people who sign in with a
 ## Alerts
 
 An admin adds channels on the Alerts page, to the messengers and services [below](#where-it-sends), to mail or to a
-webhook, and to a Jira or a ServiceNow that then has a [ticket](#tickets) for each issue. Operators read what each channel
-tells of and what was sent, without its address. While a channel is set up, its sheet shows which issues of the last
-seven days it would have told of, by how many messages, and how a message of it reads, and "Send test" tries it before
-it is saved.
+webhook, and to a Jira or a ServiceNow that then has a [ticket](#tickets) for each issue. Operators read what each
+channel tells of and what was sent, without its address. While a channel is set up, its sheet shows which issues of the
+last seven days it would have told of, by how many messages, and how a message of it reads, and "Send test" tries it
+before it is saved.
 
 ### What a channel tells of
 
@@ -90,8 +90,8 @@ that the page was opened at. The key is left out of dcimsum's own log; a proxy i
 | Jira, ServiceNow | See [Tickets](#tickets) | A ticket for each issue |
 
 A message that is longer than a service takes has as many lines as fit and says how many issues there are besides. A
-service that asks to wait, with 429 and `Retry-After` or a time in its answer, is asked again no sooner, and after an hour
-at the latest.
+service that asks to wait, with 429 and `Retry-After` or a time in its answer, is asked again no sooner, and after an
+hour at the latest.
 
 Two more:
 
@@ -159,9 +159,9 @@ memory_warning_percent=99`; 0 turns one off.
 
 ## Tickets
 
-A channel to a Jira or a ServiceNow opens a ticket for each issue, by the same conditions, hours, escalation and maintenance
-windows as any other channel. What is asked for is who signs in; the projects, types, priorities, people, groups and
-states are then picked from what the service has.
+A channel to a Jira or a ServiceNow opens a ticket for each issue, by the same conditions, hours, escalation and
+maintenance windows as any other channel. What is asked for is who signs in; the projects, types, priorities, people,
+groups and states are then picked from what the service has.
 
 | | Jira Cloud | Jira Data Center | ServiceNow |
 |:--|:--|:--|:--|
@@ -173,19 +173,20 @@ states are then picked from what the service has.
 ### One issue, one ticket
 
 - An issue gets its ticket when it would be told, thirty seconds after it began or later. SSH and BMC of one device that
-  do not answer are one ticket. Three devices or more that fail together in a rack are one, and three such racks of a room
-  are one for the room.
-- The ticket gets a comment when an issue of it gets worse, with the priority of critical ones, when somebody acknowledges
-  one, and when one is over. Once all of them are over it is moved to the state that was picked, or stays where it is when
-  none was.
-- An issue counts as over for its ticket after ten minutes. One that is back before that is not mentioned. One that is back
-  later, within a day or the time that is set, is a comment on the same ticket, which goes back to the state it had; after
-  that time it is a new ticket.
+  do not answer are one ticket. Three devices or more that fail together in a rack are one, and three such racks of a
+  room are one for the room.
+- The ticket gets a comment when an issue of it gets worse, with the priority of critical ones, when somebody
+  acknowledges one, and when one is over. Once all of them are over it is moved to the state that was picked, or stays
+  where it is when none was.
+- An issue counts as over for its ticket after ten minutes. One that is back before that is not mentioned. One that is
+  back later, within a day or the time that is set, is a comment on the same ticket, which goes back to the state it
+  had; after that time it is a new ticket.
 - A new channel begins with the issues that come after it. Those that are there can be taken in when it is made, and are
   otherwise opened when they turn critical. Twenty tickets at most are opened in one go, and more a few minutes later.
 - A ticket whose opening was not answered is looked for before it is tried again, by a mark that each has: a label
   `dcimsum-...` in a Jira, the correlation ID in a ServiceNow.
-- A ticket that somebody deletes is not opened again. One that somebody closes while the issue is still there stays closed.
+- A ticket that somebody deletes is not opened again. One that somebody closes while the issue is still there stays
+  closed.
 
 A field that the project does not take, such as a priority that is on no screen, is left out, and the log of the channel
 says so. Fields that a project asks for and dcimsum knows nothing of are given as JSON under More fields, as
@@ -193,11 +194,11 @@ says so. Fields that a project asks for and dcimsum knows nothing of are given a
 
 ### Where a ticket shows
 
-An issue has the key of its ticket beside it, with a link and its state: in the list of issues, on the front page, in the
-list of devices, on the page of its device and in its history, in the API as `tickets`, in `dcimsum issues` and in the
-answers of MCP. A viewer sees them as well. The state is read back with one request for up to a hundred tickets of a
-channel, five minutes apart at least: twelve requests an hour. A service that does not answer is asked less and less, down
-to once an hour, and one that is over here and there is not read after two days.
+An issue has the key of its ticket beside it, with a link and its state: in the list of issues, on the front page, in
+the list of devices, on the page of its device and in its history, in the API as `tickets`, in `dcimsum issues` and in
+the answers of MCP. A viewer sees them as well. The state is read back with one request for up to a hundred tickets of a
+channel, five minutes apart at least: twelve requests an hour. A service that does not answer is asked less and less,
+down to once an hour, and one that is over here and there is not read after two days.
 
 A work order can have a ticket too. "Open a ticket" in its menu makes one with its title, notes, time and steps, and a
 ticket that is there is linked by typing its key, as `OPS-231`, or its address. An operator may do both.
@@ -242,8 +243,9 @@ The passwords and keys that dcimsum signs in to devices with are sealed in its o
 Vault or an OpenBao. An admin adds the store under Access, Stores, or with `dcimsum stores add`, and a credential then
 names a place in it: the path with its mount in front, as `vault kv get` takes it, and the field. Both versions of the
 KV engine are read. The token of a cluster or a NetBox, the password of an openDCIM and the secret of an identity
-provider can be there too, and so can the address, token or password of an alert channel: their forms offer it once there
-is a store, and the API and the command line take `store://Vault/secret/dc/kubernetes#token` in the place of the secret.
+provider can be there too, and so can the address, token or password of an alert channel: their forms offer it once
+there is a store, and the API and the command line take `store://Vault/secret/dc/kubernetes#token` in the place of the
+secret.
 
 - The secrets are read every minute. A password that is changed in the store is used here a minute later, and nothing
   of it is written into dcimsum's database, its backups or its log.
@@ -472,8 +474,8 @@ is tried again after an hour and counted on the overview.
 
 ## Importing from openDCIM
 
-The data centers, cabinets, devices and connections of an openDCIM 26.01 or 26.02 come in through its API. An admin stores the
-openDCIM on the Import and export page, or here:
+The data centers, cabinets, devices and connections of an openDCIM 26.01 or 26.02 come in through its API. An admin
+stores the openDCIM on the Import and export page, or here:
 
 ```sh
 dcimsum opendcim add north --address https://dcim.example.net --user dcimsum --secret-file password
@@ -585,14 +587,14 @@ documents alone.
 
 Off and on again is the PDU's own reboot of the outlet, which waits the time set on the PDU (APC
 `rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
-`outletPowerCyclingPowerOffPeriod`, and the reboot delay of the others, which Tripp Lite does not tell). Each outlet is read back after the order, until it is in the state asked for or the
-wait for it is over, and the order is done when every outlet is. A device on outlets of several PDUs has all of them
-switched at once. Every PDU is reached with its `snmp_write` credential and its outlets are read first, and before the
-nodes are taken out of work when the order does that: a PDU that does not answer, refuses the credential, switches no
-outlets or lacks one of the device's stops the order before anything is switched. A PDU that refuses the order itself
-after another took it leaves the device switched on one side only. An off or an off and on then switches back on what
-went off, and an order whose outlets could not all be put back ends as `half_switched` with the outlets left switched in
-its detail. A PDU takes one order at a time.
+`outletPowerCyclingPowerOffPeriod`, and the reboot delay of the others, which Tripp Lite does not tell). Each outlet is
+read back after the order, until it is in the state asked for or the wait for it is over, and the order is done when
+every outlet is. A device on outlets of several PDUs has all of them switched at once. Every PDU is reached with its
+`snmp_write` credential and its outlets are read first, and before the nodes are taken out of work when the order does
+that: a PDU that does not answer, refuses the credential, switches no outlets or lacks one of the device's stops the
+order before anything is switched. A PDU that refuses the order itself after another took it leaves the device switched
+on one side only. An off or an off and on then switches back on what went off, and an order whose outlets could not all
+be put back ends as `half_switched` with the outlets left switched in its detail. A PDU takes one order at a time.
 
 ## MCP clients
 
