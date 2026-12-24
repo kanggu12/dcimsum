@@ -4,35 +4,15 @@ How dcimsum is built and why: for whoever decides whether it fits their network,
 it is in [What dcimsum does](features.md), and the folders of the code are in
 [Contributing](../.github/CONTRIBUTING.md#how-the-pieces-fit).
 
-What it is made of:
-
-- [The parts](#the-parts)
-- [The two ways through it](#the-two-ways-through-it)
-- [What the data is made of](#what-the-data-is-made-of)
-
-What happens in it:
-
-- [One read of a device](#one-read-of-a-device)
-- [What the record is and what was seen](#what-the-record-is-and-what-was-seen)
-- [From an issue to a ticket](#from-an-issue-to-a-ticket)
-
-Who gets at it:
-
-- [The ways in](#the-ways-in)
-- [Consoles](#consoles)
-- [Who sees what](#who-sees-what)
-- [Trust and secrets](#trust-and-secrets)
-
-What it keeps, and what it withstands:
-
-- [What is kept, and where](#what-is-kept-and-where)
-- [Size and load](#size-and-load)
-- [Availability](#availability)
-
-And besides:
-
-- [The demo](#the-demo)
-- [Design decisions](#design-decisions)
+- What it is made of: [The parts](#the-parts), [The two ways through it](#the-two-ways-through-it), [What the data is
+  made of](#what-the-data-is-made-of)
+- What happens in it: [One read of a device](#one-read-of-a-device), [What the record is and what was
+  seen](#what-the-record-is-and-what-was-seen), [From an issue to a ticket](#from-an-issue-to-a-ticket)
+- Who gets at it: [The ways in](#the-ways-in), [Consoles](#consoles), [Who sees what](#who-sees-what), [Trust and
+  secrets](#trust-and-secrets)
+- What it keeps, and what it withstands: [What is kept, and where](#what-is-kept-and-where), [Size and
+  load](#size-and-load), [Availability](#availability)
+- And besides: [The demo](#the-demo), [Design decisions](#design-decisions)
 
 ## The parts
 
