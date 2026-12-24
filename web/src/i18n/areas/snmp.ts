@@ -369,7 +369,7 @@ export default {
     "defs.browse.none": "이 OID 아래에 값이 없습니다.",
     "defs.browse.use": "{oid} 추가",
     "defs.browse.values": "값 {n}개",
-    "defs.browse.filter": "거르기",
+    "defs.browse.filter": "검색",
     "defs.browse.col.value": "값",
     "defs.browse.col.type": "형식",
     "defs.browse.taken": "추가됨",

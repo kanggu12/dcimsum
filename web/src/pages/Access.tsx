@@ -114,6 +114,7 @@ export default function Access({ me }: { me: S["Me"] }) {
         }
       />
       <Tabs
+        pairs
         label={t("access.title")}
         items={[
           { to: "/access/credentials", label: t("access.tab.credentials"), badge: <Count n={creds.data?.items.length} /> },

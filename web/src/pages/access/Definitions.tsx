@@ -158,7 +158,7 @@ export function ImportButton({ onRead }: { onRead: (d: Input) => void }) {
 function ExportButton({ d }: { d: Input }) {
   const { t } = useT();
   return (
-    <button className="btn" onClick={() => save(new Blob([JSON.stringify(fileOf(d), null, 2) + "\n"], { type: "application/json" }), `${d.name.trim().replace(/[^\p{L}\p{N}._-]+/gu, "-") || "snmp"}.json`)} aria-label={t("defs.export")} title={t("defs.export")}>
+    <button className="btn btn-icon-phone" onClick={() => save(new Blob([JSON.stringify(fileOf(d), null, 2) + "\n"], { type: "application/json" }), `${d.name.trim().replace(/[^\p{L}\p{N}._-]+/gu, "-") || "snmp"}.json`)} aria-label={t("defs.export")} title={t("defs.export")}>
       <Download size={14} /> <span className="max-sm:hidden">{t("defs.export")}</span>
     </button>
   );
@@ -515,7 +515,7 @@ function Browse({ on, taken, onTake, full, onClose }: { on: { id: number; name: 
   };
   const reading = q.isFetching;
   return (
-    <Sheet title={t("defs.browse.title", { name: on.name })} onClose={onClose} width={720}>
+    <Sheet title={t("defs.browse.title", { name: on.name })} onClose={onClose} width={760}>
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t("defs.browse.below")} className="min-w-0 flex-1 basis-60" error={isOID(typed) ? undefined : t("defs.error.oid")}>
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} data-find="" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && isOID(typed) && !reading && go(typed)} />}
@@ -550,7 +550,7 @@ function Browse({ on, taken, onTake, full, onClose }: { on: { id: number; name: 
                   <span className="mono min-w-0 text-xs leading-5 break-all text-ink-2">{v.oid}</span>
                   <span className="min-w-0 truncate" title={`${v.type}: ${v.value}`}>{v.value || <span className="text-ink-3">-</span>}</span>
                 </span>
-                <button className="btn btn-sm flex-none" disabled={has || full} onClick={() => onTake(oid)} title={t("defs.browse.use", { oid })} aria-label={t("defs.browse.use", { oid })}>
+                <button className="btn btn-sm min-w-[88px] flex-none justify-center" disabled={has || full} onClick={() => onTake(oid)} title={t("defs.browse.use", { oid })} aria-label={t("defs.browse.use", { oid })}>
                   {t(has ? "defs.browse.taken" : oid === v.oid ? "defs.browse.one" : "defs.browse.column")}
                 </button>
               </li>
