@@ -111,6 +111,8 @@ func openServer(ctx context.Context, where string, migrate bool) (*Store, error)
 			// A server of dcimsum that is gone without a word, as with its machine, holds the writer
 			// (see Write) until the database notices or another server of dcimsum ends its connections.
 			"SET idle_in_transaction_session_timeout = 60000",
+			// Until 19 it compiles the long questions for people of some places, which takes longer than answering them.
+			"SET jit = off",
 			"SET tcp_keepalives_idle = 5", "SET tcp_keepalives_interval = 3", "SET tcp_keepalives_count = 3"}
 	}
 	if err := s.meet(ctx, raw); err != nil {
