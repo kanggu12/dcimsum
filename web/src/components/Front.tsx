@@ -16,11 +16,13 @@ export const Front = memo(function Front({ kind, u, w, h, gpu, outlets, bays, be
   );
 });
 
-// Meter is a share of a measure's scale, in slats of the measure's colour.
-export function Meter({ share, colour }: { share: number; colour: string }) {
+// Meter is a share of a measure's scale, in slats of the measure's colour. coming is the share after it of what is
+// still to come, and ink what that is drawn with.
+export function Meter({ share, colour, coming = 0, ink }: { share: number; colour: string; coming?: number; ink?: string }) {
   return (
-    <span className="track block h-2.5" aria-hidden="true">
+    <span className="track flex h-2.5" aria-hidden="true">
       <span className="block h-full transition-[width] duration-300" style={{ width: `${share * 100}%`, background: colour }} />
+      {coming > 0 && <span data-coming="" className="block h-full" style={{ width: `${Math.min(coming, 1 - share) * 100}%`, background: ink }} />}
     </span>
   );
 }

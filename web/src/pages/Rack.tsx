@@ -595,7 +595,7 @@ function RackView({ me }: { me: S["Me"] }) {
               25 px below the drawings' foot. Never under 260 px: beside a wall rack of six units
               it showed one row. Stacked on a narrower window it is as tall as it is. */}
           <aside className="panel flex min-w-0 flex-col self-stretch lg:mt-[30px] lg:min-h-[260px] lg:[contain:size]" aria-label={t("rack.list")}>
-            {!devicesWaiting && devices.length > 0 && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
+            {!devicesWaiting && (devices.length > 0 || kept.length > 0) && <RackVitals rack={rack} sum={sum} onWeigh={operator ? () => setOpen("weigh") : undefined} />}
             <div className="flex items-center gap-2.5 px-4 pt-3 pb-2 sm:px-5">
               {devices.length > 0 && (
                 <input

@@ -57,6 +57,7 @@ export default async function (t) {
     await t.check("rack: the units are drawn as reserved", await waitFor(async () => (await page.locator("[data-kept]").count()) > 0));
     const head = await page.locator("main").innerText();
     await t.check("rack: its head says how many units are", head.includes("16 U reserved"), head.slice(0, 300));
+    await t.check("rack: what is to come counts toward its power", await waitFor(async () => (await page.locator("aside").innerText()).includes("6.4 kW reserved")) && (await page.locator("aside [data-coming]").count()) === 1, await page.locator("aside").innerText());
     await t.check("no errors on the pages", page.errors.length === 0, page.errors.join(" | "));
     await ctx.close();
   });
@@ -222,6 +223,19 @@ export default async function (t) {
     await t.check("rack: units are reserved from there too", await waitFor(async () => (await reserved()).some((r) => r.name === "Test bench" && r.rack_id === weak.id && r.height_u === 5)), JSON.stringify(await reserved()));
     await t.check("no errors on the pages", p.errors.length === 0, p.errors.join(" | "));
     await c.close();
+  });
+
+  await t.step("what is wrong with a rack itself, in the list", async () => {
+    const heavy = await rack("A09", 6, { max_weight_kg: 10 });
+    await api.post("/devices", device("anvil", { rack_id: heavy.id, position_u: 1, weight_kg: 50 }));
+    await waitFor(async () => (await api.get(`/racks/${heavy.id}`)).own_issues.length === 1);
+    const { page, ctx } = await t.open("vera", "/racks", wide);
+    const row = page.locator("tbody tr", { hasText: "A09" });
+    await row.waitFor();
+    await t.check("racks: one over its weight limit says so", /Too heavy/.test(await row.innerText()) && !/Check due/.test(await row.innerText()), await row.innerText());
+    const weakRow = await page.locator("tbody tr", { hasText: "A02" }).innerText();
+    await t.check("racks: the units that are reserved are counted in the head", (await page.getByText("5 U reserved").count()) >= 1, weakRow);
+    await ctx.close();
   });
 
   await t.step("a viewer on a phone", async () => {
