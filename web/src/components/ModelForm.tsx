@@ -20,7 +20,7 @@ import { LibraryField, MakerField, ModelField } from "./ModelField";
 import { PortList, PortsEditor, type Line } from "./ModelPorts";
 import { SkText } from "./Skeleton";
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 const airs = ["front-to-rear", "rear-to-front", "left-to-right", "right-to-left", "side-to-rear", "rear-to-side", "bottom-to-top", "top-to-bottom", "passive", "mixed"] as const;
 
 // What a page that shows models or their dates reads again once one changes.

@@ -34,8 +34,9 @@ it is saved.
 Devices that fail together, as when a rack loses its power, come as one message, and a device that answers neither over
 SSH nor by its BMC is one line of it.
 
-A channel made before 0.6.0 tells of what it did before: the kinds of issue that are new since are left out of one that
-told of every kind, and "What" shows them.
+A channel that told of every kind before an upgrade also tells of the new kinds that say that something is broken, such
+as `bmc.log` or `dimm`. Other new kinds are left out of it, and "What" shows them, to be taken in there: those that came
+with 0.6.0, and with 0.8.0 `snmp.battery_replace`, `snmp.self_test` and `space.reservation_over`.
 
 ### How it tells
 
@@ -55,8 +56,8 @@ told of every kind, and "What" shows them.
 A message that a receiver does not take for now is sent again with growing gaps for a day, also after a restart of the
 server; one that it refuses, as with 404, is given up. What a message that was given up told of counts as not told: the
 channel is tried once an hour, and gets what is wrong then in one message. It gets it at once when the channel is
-changed or a test arrives. A channel that does not work is under "Needs a look" on the overview, and an issue that the
-other channels are told of.
+changed or a test arrives. A channel that does not work is under "Needs attention" on the overview, and an issue that
+the other channels are told of.
 
 ### Maintenance windows
 
@@ -78,7 +79,7 @@ that the page was opened at. The key is left out of dcimsum's own log; a proxy i
 - Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages. The strip beside an
   issue is red for critical, yellow for a warning and green for what is resolved.
 - Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received". The
-  message is an Adaptive Card of version 1.2 in the colour of the worst of it.
+  message is an Adaptive Card of version 1.2 in the color of the worst of it.
 - Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them. A mail has the message as text
   and as HTML, and one about issues that were told of before answers that mail.
 - Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`. `event` is `issues`, `test`, or
@@ -122,7 +123,7 @@ dcimsum quiet add --rack A01 --rack A02 --from 02:00 --for 1h --weekly tue,thu -
 |:--|:--|
 | access | `ssh`, `bmc`, `snmp` (a device does not answer or refuses), `bmc.other_machine`, `power_off`, `link`, `ib_port` |
 | hardware | `drive`, `array`, `raid_controller`, `psu`, `gpu_lost`, `gpu_fault`, `gpu_ecc`, `gpu_link`, `pci_link`, `dimm`, `bmc.log`, `kernel.hardware`, `sensor`, `bmc_health` |
-| power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `snmp.bank_over` (a phase or a breaker of a PDU carries more than a share of its rating, or more than the limit set on the PDU), `snmp.battery_replace` (a UPS says that its battery is to be replaced), `snmp.self_test` (the last self-test of a UPS failed), `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `snmp.smoke`, `inlet`, `gpu_temp` |
+| power | `power.over` (a PDU, a UPS, a circuit, a panel or a source carries more than its rating), `power.failover_over`, `power.single_source`, `power.on_battery`, `power.battery_low`, `power.ups_load`, `snmp.bank_over` (a phase or a breaker of a PDU carries more than 80% of its rating, the setting `health.bank_warning_percent`, or more than the limit set on the PDU), `snmp.battery_replace` (a UPS says that its battery is to be replaced), `snmp.self_test` (the last self-test of a UPS failed), `rack.power_over` (a rack draws more than its budget), `cooling.alarm`, `leak.detected`, `snmp.smoke`, `inlet`, `gpu_temp` |
 | capacity | `filesystem.hung` (its server does not answer), `filesystem`, `filesystem.filling` (full within the days of the setting `health.disk_full_days`, going on as over the last week), `memory`, `rack.weight_over`, `spare.low`, `space.reservation_over` (units of a rack are still reserved after the day they were reserved for) |
 | software | `cluster_node`, `cluster_alert`, `tool.stuck`, `service`, `certificate`, `clock` |
 | warranty | `life.warranty_ending`, `life.end_of_support`, `check.overdue` |
@@ -326,9 +327,9 @@ dcimsum clusters set gpu --drain yes
 ```
 
 In a Slurm, `scontrol update` is run on the same machine with the same account, which then has to be root, the
-`SlurmUser`, or a user with the admin level `admin` in the accounting database
-(`sacctmgr modify user NAME set adminlevel=admin`): Slurm lets an `operator` change jobs and reservations, and no node.
-The jobs on each node are counted with `squeue`, which needs no rights.
+`SlurmUser`, or a user with the admin level `admin` in the accounting database (`sacctmgr modify user NAME set
+adminlevel=admin`): Slurm lets an `operator` change jobs and reservations, and no node. The jobs on each node are
+counted with `squeue`, which needs no rights.
 
 ```sh
 dcimsum clusters set hpc --drain yes
@@ -371,8 +372,8 @@ is tried again after an hour and counted on the overview.
 
 ## Importing from openDCIM
 
-The data centers, cabinets, devices and connections of an openDCIM 26.01 or 26.02 come in through its API. An admin stores the
-openDCIM on the Import and export page, or here:
+The data centers, cabinets, devices and connections of an openDCIM 26.01 or 26.02 come in through its API. An admin
+stores the openDCIM on the Import and export page, or here:
 
 ```sh
 dcimsum opendcim add north --address https://dcim.example.net --user dcimsum --secret-file password
@@ -484,14 +485,14 @@ documents alone.
 
 Off and on again is the PDU's own reboot of the outlet, which waits the time set on the PDU (APC
 `rPDU2OutletSwitchedConfigRebootDuration` or `rPDUOutletConfigRebootDuration`, Raritan
-`outletPowerCyclingPowerOffPeriod`, and the reboot delay of the others, which Tripp Lite does not tell). Each outlet is read back after the order, until it is in the state asked for or the
-wait for it is over, and the order is done when every outlet is. A device on outlets of several PDUs has all of them
-switched at once. Every PDU is reached with its `snmp_write` credential and its outlets are read first, and before the
-nodes are taken out of work when the order does that: a PDU that does not answer, refuses the credential, switches no
-outlets or lacks one of the device's stops the order before anything is switched. A PDU that refuses the order itself
-after another took it leaves the device switched on one side only. An off or an off and on then switches back on what
-went off, and an order whose outlets could not all be put back ends as `half_switched` with the outlets left switched in
-its detail. A PDU takes one order at a time.
+`outletPowerCyclingPowerOffPeriod`, and the reboot delay of the others, which Tripp Lite does not tell). Each outlet is
+read back after the order, until it is in the state asked for or the wait for it is over, and the order is done when
+every outlet is. A device on outlets of several PDUs has all of them switched at once. Every PDU is reached with its
+`snmp_write` credential and its outlets are read first, and before the nodes are taken out of work when the order does
+that: a PDU that does not answer, refuses the credential, switches no outlets or lacks one of the device's stops the
+order before anything is switched. A PDU that refuses the order itself after another took it leaves the device switched
+on one side only. An off or an off and on then switches back on what went off, and an order whose outlets could not all
+be put back ends as `half_switched` with the outlets left switched in its detail. A PDU takes one order at a time.
 
 ## MCP clients
 

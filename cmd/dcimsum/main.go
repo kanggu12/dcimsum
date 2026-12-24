@@ -159,7 +159,7 @@ Devices and how they are doing:
   dcimsum screen NAME [--openbmc] [--port N] [--password] [--listen ADDR]
                                         a device's graphical console, for a VNC viewer on this
                                         machine; --list for the ones that are open
-  dcimsum identify NAME on|off [--yes]  switch the light that tells a device from its neighbours
+  dcimsum identify NAME on|off [--yes]  switch the light that tells a device from its neighbors
   dcimsum drift [--duplicates | --outliers] [--json]
                                         where records and what collection saw disagree; or the
                                         serials and hostnames that several devices have, or the
@@ -213,9 +213,9 @@ Rooms and racks:
                                         move devices, all of them or none
   dcimsum delete NAME... [--with-cables] [--yes]
                                         delete devices, all of them or none, after asking
-  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T] [--collect on|off] [--snmp on|off]
-                    [--serial-log on|off]
-                    [--bought DAY] [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
+  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T]
+                    [--collect on|off] [--snmp on|off] [--serial-log on|off] [--bought DAY]
+                    [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
                                         change many devices at once
   dcimsum warranty [TEXT] [--warranty-within DAYS] [--warranty-month YYYY-MM] [--warranty-ended]
                    [--support-ended] [--json]
@@ -228,8 +228,8 @@ Rooms and racks:
                                         lack; --library TEXT looks in the library of models instead
   dcimsum model MODEL [--maker M] [--json]
                                         all that is known of one model, with its ports
-  dcimsum set-model MODEL [--maker M] [--height U] [--weight KG] [--watts W] [--inlets N] [--end-of-sale DAY]
-                    [--end-of-support DAY] ...
+  dcimsum set-model MODEL [--maker M] [--height U] [--weight KG] [--watts W] [--inlets N]
+                    [--end-of-sale DAY] [--end-of-support DAY] ...
                                         enter what a model is like, for all its devices at once
                                         (dcimsum set-model -h for all of it); none takes a value
                                         away, and --remove forgets the model
@@ -250,8 +250,9 @@ Rooms and racks:
                                         what goes dark when one part fails and the load that moves;
                                         or where a device's power comes from, cord by cord
   dcimsum power-chain units [--room ROOM] [--json]
-                                        the UPSes and cooling units with what each says: on
-                                        battery, charge and minutes left, supply air, a leak, alarms
+                                        the UPSes, cooling units and room sensors with what each
+                                        says: on battery, charge and minutes left, supply air, a
+                                        leak, alarms, temperature, water, smoke
   dcimsum power-chain tie --room ROOM OBJECT DEVICE | OBJECT --none
                                         which device a UPS or cooling unit on the plan stands for
   dcimsum power-chain add | set | remove | plug

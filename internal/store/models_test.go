@@ -301,6 +301,20 @@ func TestFillModelFromTheOthers(t *testing.T) {
 	}
 }
 
+// Every kind that a device can have, a model can have: the list in the database is its own.
+func TestModelOfEveryKind(t *testing.T) {
+	s := open(t)
+	for _, k := range model.DeviceKinds {
+		write(t, s, func(tx *sql.Tx) error {
+			_, err := s.CreateStoredModel(context.Background(), tx, &model.DeviceModelInput{Manufacturer: "X", Model: "of kind " + k, ModelSpec: model.ModelSpec{Kind: k}})
+			if err != nil {
+				err = fmt.Errorf("%s: %w", k, err)
+			}
+			return err
+		})
+	}
+}
+
 func TestModelSpecIsChecked(t *testing.T) {
 	s := open(t)
 	port := func(names ...string) model.ModelSpec {

@@ -275,6 +275,10 @@ func (c *apiClient) spareNamed(name, roomName string) (*spare, error) {
 
 // sparesCmd lists, adds, changes, takes out and puts back spare parts.
 func sparesCmd(args []string, stdout, stderr io.Writer) error {
+	if asksHelp(args) {
+		fmt.Fprint(stderr, sparesUsage)
+		return flag.ErrHelp
+	}
 	what := "list"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
@@ -284,7 +288,6 @@ func sparesCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	fs := flag.NewFlagSet("dcimsum spares "+what, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, sparesUsage) }
 	roomName := fs.String("room", "", "the room, as ROOM or SITE/ROOM")
 	switch what {
 	case "list":

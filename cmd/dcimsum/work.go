@@ -34,7 +34,7 @@ const workUsage = `Usage:
               [--model TEXT] [--serial TEXT] [--status STATUS] [--rear] [--text TEXT]
   dcimsum work step ID remove DEVICE [--delete] [--text TEXT]
   dcimsum work step ID connect DEVICE PORT [DEVICE PORT] [--cable-kind KIND] [--label TEXT]
-              [--length METRES] [--text TEXT]
+              [--length METERS] [--text TEXT]
   dcimsum work step ID disconnect DEVICE PORT [--text TEXT]
   dcimsum work step ID note TEXT
                                         plan a step at the end; RACK takes --room when two rooms
@@ -554,7 +554,7 @@ func workStepAdd(l *look, args []string) error {
 	cables := l.Bool("cables", false, "move: plan the steps for the cables of the device too")
 	cableKind := l.String("cable-kind", "", "connect: the kind of cable; left out, power when an end is in an outlet of a PDU or a UPS, and copper for others")
 	label := l.String("label", "", "connect: the label of the cable")
-	length := l.Float64("length", 0, "connect: how long the cable is, in metres")
+	length := l.Float64("length", 0, "connect: how long the cable is, in meters")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {
 		return err

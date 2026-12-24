@@ -24,7 +24,7 @@ with them. Report any of these:
   script from a name or a note someone else wrote;
 - a credential sent to a device it is not set for, or a connection that goes on to a host or BMC whose key or
   certificate changed;
-- an answer from a device (the probe's output over SSH, a Redfish or IPMI reply) or an imported file that makes the
+- an answer from a device (the probe's output over SSH, a Redfish, IPMI or SNMP reply) or an imported file that makes the
   server run a command, read or write a file, or hang, crash or run out of memory;
 - a request that keeps the server from answering others.
 

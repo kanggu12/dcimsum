@@ -47,8 +47,8 @@ By default the data is in `dcimsum.db`, an SQLite file in the data folder: there
 What someone saves is on the disk before the page says so, and a server that loses its power still has it; only readings
 of the last half a minute can be missing.
 
-It can be on a database server instead, for one that you run and back up already, or for
-[several servers](#several-servers):
+It can be on a database server instead, for one that you run and back up already, or for [several
+servers](#several-servers):
 
 | Database | From | Address |
 |:---|:---|:---|
@@ -294,9 +294,8 @@ The proxy may pass the path on or take it away: dcimsum answers with it and with
 reverse_proxy @dcim 127.0.0.1:8740
 ```
 
-The command line takes the whole address, as in
-`dcimsum login https://example.com/dcim`, an MCP client `https://example.com/dcim/mcp`, and Prometheus finds
-`/dcim/metrics`.
+The command line takes the whole address, as in `dcimsum login https://example.com/dcim`, an MCP client
+`https://example.com/dcim/mcp`, and Prometheus finds `/dcim/metrics`.
 
 ## HTTPS without a proxy
 
@@ -467,10 +466,10 @@ docker run -d --name dcimsum -p 8740:8740 -v dcimsum-data:/data --restart unless
 ## Prometheus
 
 `/metrics` has the health, the open issues and the last readings of every device, what its operating system waits for
-and what its BMC says of its supplies, fans and temperatures, what the PDUs, UPSes and cooling units
-say, the height, the units in use, the power, the power limit, the weight and the weight limit of every rack, the state
-of the clusters and their nodes, and the state of the server itself, with what its database takes and how full its disk
-is, in Prometheus' text format. It takes an API token with the role viewer, made on the Account page:
+and what its BMC says of its supplies, fans and temperatures, what the PDUs, UPSes, cooling units and room sensors say,
+the height, the units in use and reserved, the power, the power limit, the weight and the weight limit of every rack,
+the state of the clusters and their nodes, and the state of the server itself, with what its database takes and how full
+its disk is, in Prometheus' text format. It takes an API token with the role viewer, made on the Account page:
 
 ```yaml
 scrape_configs:
@@ -518,7 +517,7 @@ count by (model, firmware) (dcimsum_device_bmc_info)
 # The breakers of the PDUs that carry more than 80% of their rating.
 dcimsum_pdu_part_load_ratio{kind="breaker"} > 0.8
 
-# The warmest sensor of the room, and any that has found water or smoke.
+# The warmest reading of all room sensors, and any that has found water or smoke.
 max(dcimsum_sensor_temperature_celsius)
 dcimsum_sensor_found{kind=~"water|smoke"} == 1
 
@@ -538,5 +537,4 @@ dcimsum_rack_units - dcimsum_rack_units_used - dcimsum_rack_units_reserved
 
 [deploy/grafana/dcimsum.json](../deploy/grafana/dcimsum.json) is a Grafana dashboard of them: the state of the devices,
 the power and the space of each rack, the UPSes, PDUs and cooling units, temperatures, GPUs, the operating systems and
-BMCs, and collection. Import it
-under Dashboards, New, Import.
+BMCs, and collection. Import it under Dashboards, New, Import.

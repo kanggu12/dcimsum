@@ -20,7 +20,7 @@ it is in [What dcimsum does](features.md), and the folders of the code are in
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="assets/how-it-works-light.png">
-    <img alt="A browser, the command line and scripts, agents and editors, Prometheus and calendars reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, consoles, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes and cooling units over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM over HTTPS or SSH." src="assets/how-it-works-dark.png" width="100%">
+    <img alt="A browser, the command line and scripts, agents and editors, Prometheus and calendars reach dcimsum over HTTP on one port. Inside are the pages and the API, sign-in, the scheduler, consoles, trust, the database and alerts. dcimsum reads servers over SSH, servers and BMCs in closed networks through jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes, cooling units and room sensors over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM over HTTPS or SSH." src="assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
@@ -40,7 +40,7 @@ of that folder, for those who run one or want several servers of dcimsum on it.
 | Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders through BMCs or PDU outlets with the drains of their nodes. |
 | Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
 | Store | The database, with one writer and many readers: an SQLite file, or one on a PostgreSQL, MySQL or MariaDB server. |
-| Models | The heights, weights, inlets and ports of 5,796 device models, a list of 115 KiB in the program that is unpacked when it is first asked for. What is entered of a model is in the database and goes before it. |
+| Models | The heights, weights, inlets and ports of 5,796 device models, a list of 115 KiB in the program that is unpacked when it is first asked for. What is entered of a model is in the database and wins over it. |
 | Vault | Seals passwords and keys with a key that is not in the database. |
 
 ## One read of a device
@@ -55,22 +55,22 @@ of that folder, for those who run one or want several servers of dcimsum on it.
 
 1. **Due.** Every device and every way to it (SSH, BMC, SNMP) has its own time. Up to 32 of each way are read at once
    and the others wait their turn, so a thousand devices are not a thousand connections. A full read that could not
-   reach the device is tried again after half an hour. A device that is slow is read less often, so that a read is a tenth
-   of its time at the most. When the operating system goes silent, starts or counts an error, the BMC is read at once, and
-   the system when the BMC writes of a fault: each device once in ten minutes, and thirty in a minute over all of them, so
-   that a room that goes dark is no storm of reads.
+   reach the device is tried again after half an hour. A device that is slow is read less often, so that it is being
+   read a tenth of the time at the most. When an operating system goes silent, starts or counts an error, its BMC is
+   read at once, and when a BMC writes of a fault, its operating system is: each device once in ten minutes, and thirty
+   in a minute over all of them, so that a room that goes dark is no storm of reads.
 2. **Credential.** A device has a credential of its own, or rules decide: by role, tag, room, name or network. A
    password goes only to an address that an admin has set or confirmed, so an operator cannot point a device at a
    machine of their own and receive it.
 3. **Identity.** The host key or the BMC's certificate has to be the one seen the first time. With another one, nothing
    is sent until an admin has compared the two.
 4. **Read.** Over SSH it is one POSIX shell script, sent over the connection and run by `sh` at the lowest priority. It
-   changes nothing on the server and leaves no file there, and the connection serves the short reads of an hour
-   ([What a read costs](collection.md#what-a-read-costs)). Its output goes back as it is and is parsed in dcimsum. Each
-   part of it and the whole have a limit of time and size, so a device that hangs or pours out data holds up only itself.
+   changes nothing on the server and leaves no file there, and the connection serves the short reads of an hour ([What a
+   read costs](collection.md#what-a-read-costs)). Its output goes back as it is and is parsed in dcimsum. Each part of
+   it and the whole have a limit of time and size, so a device that hangs or pours out data holds up only itself.
 5. **Store.** Facts, what changed since the last time, new entries of the log of the BMC or the kernel, and the readings
-   for the graphs go in as one write. Drift and issues are worked out from them in the same step. Of several servers the one
-   that leads reads and wakes, and the others take over with what is stored.
+   for the graphs go in as one write. Drift and issues are worked out from them in the same step. With several servers
+   the one that leads does all of this, and another goes on from what is stored.
 
 After three refused sign-ins in a row the pair of device and credential rests until someone collects by hand, because
 many BMCs and servers lock an account that fails too often.
@@ -103,8 +103,7 @@ different from "has no disks".
 
 There are three roles. A viewer reads, an operator also changes the record and collects, and an admin also manages
 users, credentials, connections and settings. Power control and consoles are for admins, or for operators too when a
-setting says so.
-A token has its own role, never above the one of its user.
+setting says so. A token has its own role, never above the one of its user.
 
 A text console is a WebSocket on the same address. The server holds the connection to the device and the last of what it
 printed, so a page that comes back, a second window and a colleague see the same console, and one of them at a time has
@@ -136,11 +135,10 @@ those about the database.
 
 The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
 has about fifty readings, which are packed into one row; what is counted, as the errors of a memory module, takes room
-only where there were some. Changes of facts and the entries of the BMCs' and kernels' logs stay for a year and the audit
-log for two.
-Each of these times is a setting, and [what they come to](running.md#what-the-data-takes) is on the Settings page. The
-tables are not split into partitions, nor the data over several databases: a day of 20,000 servers is deleted in seconds
-beside the ones who write, and one database has room for them.
+only where there were some. Changes of facts and the entries of the BMCs' and kernels' logs stay for a year and the
+audit log for two. Each of these times is a setting, and [what they come to](running.md#what-the-data-takes) is on the
+Settings page. The tables are not split into partitions, nor the data over several databases: a day of 20,000 servers is
+deleted in seconds beside the ones who write, and one database has room for them.
 
 The power and the air of racks, rooms and everything are added up from the hours of their devices once each hour is
 over, and kept as long. After an update the hours that were there before are added up a day at a time, the newest first,

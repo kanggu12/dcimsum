@@ -21,7 +21,7 @@ Then comes [the first start](#the-first-start) and [setting it up](#setting-it-u
 
 To take it off again, or to begin anew: [Start over](#start-over), [Uninstall](#uninstall).
 
-In the commands below, `X.Y.Z` is the release, such as `0.4.0`.
+In the commands below, `X.Y.Z` is the release, such as `0.8.0`.
 
 ## With the install script
 
@@ -87,8 +87,8 @@ The commands of the binary run in the container too, on a stopped server's volum
 docker run --rm -v dcimsum-data:/data --entrypoint /usr/local/bin/dcimsum ghcr.io/kanggu12/dcimsum:X.Y.Z backup --data /data
 ```
 
-The image has a signed record as the archives do:
-`gh attestation verify oci://ghcr.io/kanggu12/dcimsum:X.Y.Z --repo kanggu12/dcimsum`.
+The image has a signed record as the archives do: `gh attestation verify oci://ghcr.io/kanggu12/dcimsum:X.Y.Z --repo
+kanggu12/dcimsum`.
 
 ## Docker Compose
 

@@ -29,12 +29,11 @@ rack on it, with the device marked. A deep room is turned to lie across a wide w
 ### Drawing the plan
 
 One drag lays a row of racks, named and numbered, or several rows that face each other over their aisles, and the next
-row put down or copied faces the one before it. Walls,
-zones, doors, columns, cooling units and UPS cabinets are drawn to size, and edges snap to what stands near them. Rows
-are copied, lined up, spaced and numbered at once, distances are read off the drawing, and all of it can be undone
-until it is saved in one step. A rack put where something stands is marked on the floor and named beside it. A drawing
-left unsaved is offered again the next time, the names of who else has the room open stand beside its name, and two
-people changing the same rack get asked whose version to keep.
+row put down or copied faces the one before it. Walls, zones, doors, columns, cooling units and UPS cabinets are drawn
+to size, and edges snap to what stands near them. Rows are copied, lined up, spaced and numbered at once, distances are
+read off the drawing, and all of it can be undone until it is saved in one step. A rack put where something stands is
+marked on the floor and named beside it. A drawing left unsaved is offered again the next time, the names of who else
+has the room open stand beside its name, and two people changing the same rack get asked whose version to keep.
 
 ### Background picture, export and print
 
@@ -63,11 +62,10 @@ are drawn along the rear, on the side on record or the one their names say.
 
 What is about to come is typed once: how many, how high, what each draws and weighs, or the model, whose height and
 weight are known and whose draw is the highest of the last 30 days here, or else the most that its power supplies may
-draw. The racks that
-take it are listed, the best first, each drawn with the units it would take and with what is left after it: units,
-power, weight, and what each circuit would carry if the other side failed. The devices go into one rack or over several,
-in one room, with two power feeds or in racks below their inlet limit, and the racks that do not take them say why, in
-numbers. Devices that are on record and in no rack yet are placed the same way.
+draw. The racks that take it are listed, the best first, each drawn with the units it would take and with what is left
+after it: units, power, weight, and what each circuit would carry if the other side failed. The devices go into one rack
+or over several, in one room, with two power feeds or in racks below their inlet limit, and the racks that do not take
+them say why, in numbers. Devices that are on record and in no rack yet are placed the same way.
 
 <p>
   <img alt="Eight servers of the model EX-2200 looked for: the fields at the left with the power, the height and the weight filled in from the model, and at the right the racks that take them, each drawn with the units they would take and with bars of its units, power, weight and circuits." src="assets/screen-find-dark.png" width="100%">
@@ -90,13 +88,13 @@ through all the same.
 
 ### Models
 
-What a device is like comes from its model. A few letters in the form of a new device find it, first among the models
-in use here and then in a library of 5,796 models of 300 makers that is part of dcimsum, and picking one fills in the
-kind, the height, the depth, the weight and the power inlets, each of which can still be changed. A numbered row of new
+What a device is like comes from its model. A few letters in the form of a new device find it, first among the models in
+use here and then in a library of 5,796 models of 300 makers that is part of dcimsum, and picking one fills in the kind,
+the height, the depth, the weight and the power inlets, each of which can still be changed. A numbered row of new
 devices, a sheet with a column for the model and machines added from a network scan get the same. The page Models lists
 every model in use, with how many devices are of it, its height and weight, its maximum power and the highest that was
 measured here in the last 30 days, the end of its sale and support, and what its devices lack. What is entered there
-goes before the library, for all devices of the model at once; a model that the library does not have is added with its
+wins over the library, for all devices of the model at once; a model that the library does not have is added with its
 own values and ports. Devices recorded without a weight or a number of inlets, or with another height, are filled in
 together after a look at the list of them.
 
@@ -105,10 +103,10 @@ together after a look at the list of them.
 </p>
 
 The ports of a switch, a PDU or a patch panel that nothing is read from are those of its model, and a cable is recorded
-at them by name. The library is made from the
-[device type library of the NetBox community](https://github.com/netbox-community/devicetype-library), which is in the
-public domain. It has the weight of seven in ten of its models and the most that the power supplies draw of four in ten;
-where it has none, the field stays empty.
+at them by name. The library is made from the [device type library of the NetBox
+community](https://github.com/netbox-community/devicetype-library), which is in the public domain. It has the weight of
+seven in ten of its models and the most that the power supplies draw of four in ten; where it has none, the field stays
+empty.
 
 ### Patch panels and labels
 
@@ -123,11 +121,11 @@ devices it puts in.
 ### Warranties and spare parts
 
 A device has its purchase day, the last day of its warranty and its support contract, and a [model](#models) the end of
-its sale and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of support
-are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month of the
-coming year, each month a link to its devices (`warranty_month=2027-03` in the API, `--warranty-month` on the command
-line). Spare parts are kept by room, and those below their minimum are marked. One that is taken out says which device
-it went into, and is listed there and with the part.
+its sale and of its support, entered once for all devices of it. A warranty that ends within 90 days and a model out of
+support are issues, the device list filters and sorts by both, and a chart shows the warranties that end in each month
+of the coming year, each month a link to its devices (`warranty_month=2027-03` in the API, `--warranty-month` on the
+command line). Spare parts are kept by room, and those below their minimum are marked. One that is taken out says which
+device it went into, and is listed there and with the part.
 
 ### Photos
 
@@ -198,10 +196,10 @@ Over SSH it runs one read-only script, every 5 minutes for load and health and e
 operating system, disks with their partitions, LVM, RAID and file systems, RAID controllers with their arrays, GPUs and
 the CUDA version, InfiniBand ports, network addresses and neighbors, listening ports, services, and who is signed in. It
 reads what it can as the account it signs in with, and uses sudo for the rest when the credential says the account has
-it. BMCs are read over Redfish or IPMI: power, health, power supplies, memory modules, GPUs, drives, firmware and the event
-log. How little that asks of a machine is measured in [What a read costs](collection.md#what-a-read-costs). SSH and
-Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP are
-UDP, which SSH does not carry: those need a way from the dcimsum server itself.
+it. BMCs are read over Redfish or IPMI: power, health, power supplies, memory modules, GPUs, drives, firmware and the
+event log. How little that asks of a machine is measured in [What a read costs](collection.md#what-a-read-costs). SSH
+and Redfish go through jump hosts, and the same private address can be two machines behind two of them. IPMI and SNMP
+are UDP, which SSH does not carry: those need a way from the dcimsum server itself.
 
 ### Switches and PDUs
 
@@ -209,20 +207,20 @@ Over SNMP, version 2c or 3, a switch gives its ports with their speed, traffic a
 PoE. Power supplies, fans and temperatures become issues like those of a server.
 
 A PDU gives its watts and amps, those of each outlet that is measured, and what each phase and breaker carries of its
-rating: a breaker that is close to it is an issue before it trips. PDUs of APC, Raritan, Vertiv, Eaton, Server Technology,
-CyberPower, Panduit, Enlogic, Tripp Lite and Rittal are read by the makers' own lists
-([what is read from which](collection.md#what-is-read-from-which-maker)), and one of any other maker by a definition: which
-of its values is what, looked for in what the device answers and tried on it before it is saved.
+rating: a breaker that is close to it is an issue before it trips. PDUs of APC, Raritan, Vertiv, Eaton, Server
+Technology, CyberPower, Panduit, Enlogic, Tripp Lite and Rittal are read by the makers' own lists ([what is read from
+which](collection.md#what-is-read-from-which-maker)), and one of any other maker by a definition: which of its values is
+what, looked for in what the device answers and tried on it before it is saved.
 
-These devices have weak processors. The reading every few minutes asks for what moves alone, in two to five questions as a
-rule, and one that loses answers is left to rest.
+The card in a PDU has a weak processor. The reading every few minutes asks it for what moves alone, in two to five
+questions as a rule, and one that loses answers is left to rest.
 
-### Sensors of the room
+### Room sensors
 
 Temperature, humidity, water, smoke and doors, from units of APC NetBotz, AKCP, Vertiv Geist and Rittal and from probes
 plugged into a PDU, a UPS or a cooling unit. A sensor on the floor plan stands for a unit or for one of its probes and
-shows what it reads there. Water and smoke are critical issues, a reading past the limits of its sensor is one too, and an
-open door is shown as such.
+shows what it reads there. Water and smoke are critical issues, a reading past the limits of its sensor is one too, and
+an open door is shown as such.
 
 ### Clusters
 
@@ -239,19 +237,19 @@ other, and the nodes that no device was found for are listed.
 
 ### Operating systems and BMCs
 
-A machine is watched from two sides, and each has a page of its own under **Monitoring**. The operating system says where
-the work is: processors, memory, the fullest disk, GPUs, and how long work waited for a processor, for memory or for a
-disk. The page shows how all machines are spread over each of these, every machine in its rack in the shade of it, the
-ten with the most or the least, and what the kernels wrote of memory, disks, GPUs and PCI.
+A machine is watched from two sides, and each has a page of its own under **Monitoring**. The operating system says
+where the work is: processors, memory, the fullest disk, GPUs, and how long work waited for a processor, for memory or
+for a disk. The page shows how all machines are spread over each of these, every machine in its rack in the shade of it,
+the ten with the most or the least, and what the kernels wrote of memory, disks, GPUs and PCI.
 
 <p>
   <img alt="The operating systems of 86 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, beside that the ten that are the busiest, and the kernel log of the last seven days." src="assets/screen-monitor-os-dark.png" width="100%">
 </p>
 
-The BMC says how the hardware is, also of a machine that is off or whose system hangs. Its page has the power that all of
-them draw, how far the sensors are from the limits their makers set, the air in front of the machines, the power supplies
-and fans that failed, the logs of the BMCs, and which firmware the machines of each model run, so that one left out of an
-update is seen.
+The BMC says how the hardware is, also of a machine that is off or whose system hangs. Its page has the power that all
+of them draw, how far the sensors are from the limits their makers set, the air in front of the machines, the power
+supplies and fans that failed, the logs of the BMCs, and which firmware the machines of each model run, so that one left
+out of an update is seen.
 
 <p>
   <img alt="The BMCs of 74 machines: 72 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, under them the ten sensors nearest to their limits, the log of the BMCs over seven days, and the BMC and BIOS versions of each model." src="assets/screen-monitor-bmc-dark.png" width="100%">
@@ -261,14 +259,15 @@ update is seen.
   <img alt="The BMC of the GPU server gpu03: its temperatures on one scale with their limits, six fans, four power supplies by their load, the voltages in their bands, and its memory modules, GPUs and drives as slots, of which the sixth GPU is critical." src="assets/screen-device-bmc-dark.png" width="100%">
 </p>
 
-A device has the same two as tabs. **BMC** draws its temperatures on one scale with their limits, its fans, power supplies
-and voltages, and its memory modules, GPUs and drives as the slots they sit in, each with its part number and serial.
-**Software** starts with what the system waited for and what its kernel counted over a day: memory errors by module, PCI
-errors, slowdowns for heat, and programs that were ended for lack of memory.
+A device has the same two as tabs. **BMC** draws its temperatures on one scale with their limits, its fans, power
+supplies and voltages, and its memory modules, GPUs and drives as the slots they sit in, each with its part number and
+serial. **Software** starts with what the system waited for and what its kernel counted over a day: memory errors by
+module, PCI errors, slowdowns for heat, and programs that were ended for lack of memory.
 
 Both logs are kept for a year and read for what they mean: a memory error that was not corrected, a failed supply, a GPU
-that fell off the bus or a disk with bad sectors is an issue of its part, and leads to those entries. The entries are at
-`/device-events` in the API, and with `dcimsum events` and `dcimsum monitor os` or `bmc` on the command line.
+that fell off the bus or a disk with bad sectors is an issue of its part, and leads to those entries. In a terminal,
+`dcimsum events` prints the logs and `dcimsum monitor os` or `bmc` the machines; in the API the logs are at
+`/device-events`.
 
 ### Metrics
 
@@ -278,9 +277,9 @@ the clock down: its power limit, heat or a brake from outside. A port has the sh
 and columns for when it counted errors. A strip over all of them says when the device answered, when it failed and when
 it was off, and what was wrong with it. A disk that fills up says when it is full, going on as it did over the last
 seven days, and one that will be within a week is an issue already: the list of issues shows those of all devices, and
-alerts tell of them. A PDU has the load of its breakers against their limit, and where it measures its outlets a strip for each, by the device in it. A UPS shows its charge,
-its load and how long its battery lasts, with the times it ran on it, and a cooling unit the air it gives and takes
-back, its fans and the heat it takes away.
+alerts tell of them. A PDU has the load of its breakers against their limit, and where it measures its outlets a strip
+for each, by the device in it. A UPS shows its charge, its load and how long its battery lasts, with the times it ran on
+it, and a cooling unit the air it gives and takes back, its fans and the heat it takes away.
 
 A stretch dragged out in any graph, or chosen by its two ends, by "last night" or by a step back, is what the page
 shows then. The day or the week before lies behind the graphs as a thin line. The time is in the address, so that what
@@ -310,10 +309,10 @@ large chain opens with its panels folded, each with its load and what is over it
 </p>
 
 UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
-CyberPower, cooling units of APC, Vertiv, Stulz and Rittal. Leak detectors are read over Redfish.
-A UPS or a cooling unit drawn on the plan and tied to its device shows what it reads, on the plan and in 3D, and the
-Power page shows each UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low, a battery
-to be replaced, a self-test that failed and a cooling unit's alarm are issues and alerts.
+CyberPower, cooling units of APC, Vertiv, Stulz and Rittal. Leak detectors are read over Redfish. A UPS or a cooling
+unit drawn on the plan and tied to its device shows what it reads, on the plan and in 3D, and the Power page shows each
+UPS on mains or on battery with the minutes left. A leak, a UPS on battery or low, a battery to be replaced, a self-test
+that failed and a cooling unit's alarm are issues and alerts.
 
 ### Issues and alerts
 
@@ -400,10 +399,9 @@ with its paired ports from each of them: a sheet has a column for how many pairs
 ports each go to one rear port becomes one with as many pairs. A sheet may say where a device is by its lowest unit or
 by all of them (14-15), the columns nothing is read from are named, and rows that cannot come in can be left out while
 the rest goes in. A sheet with the models of its devices needs no heights or weights, and the device types of a NetBox
-that are in use come in as [models](#models). The whole record, or one room of it, goes out as one JSON
-file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
-out as a spreadsheet too. The database is backed
-up every day.
+that are in use come in as [models](#models). The whole record, or one room of it, goes out as one JSON file, and any
+filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes out as a
+spreadsheet too. The database is backed up every day.
 
 ### Following a NetBox
 

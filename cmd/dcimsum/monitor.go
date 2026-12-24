@@ -19,7 +19,7 @@ import (
 func monitorCmd(args []string, stdout, stderr io.Writer) error {
 	l := newLook("monitor", stdout, stderr)
 	room := l.String("room", "", "only the machines of this room, by name or SITE/ROOM")
-	by := l.String("sort", "", "what to sort by, the most first: cpu, memory, disk, gpu, wait or traffic for os; margin, inlet or power for bmc")
+	by := l.String("sort", "", "what to sort by, the most first: cpu, memory, disk, gpu, wait or traffic for os; margin (the least first), inlet or power for bmc")
 	most := l.Int("limit", 0, "at most so many machines")
 	words, err := parseFlags(l.FlagSet, args)
 	if err != nil {

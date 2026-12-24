@@ -182,7 +182,7 @@ type StepFields struct {
 	ToPort    string  `json:"to_port,omitempty" maxLength:"100" doc:"connect: its port."`
 	CableKind string  `json:"cable_kind,omitempty" enum:"copper,fiber,dac,aoc,infiniband,power,other" doc:"connect: left out, power when an end is in an outlet of a PDU or a UPS, and copper for others."`
 	Label     string  `json:"label,omitempty" maxLength:"100" doc:"connect: the cable's label."`
-	LengthM   float64 `json:"length_m,omitempty" minimum:"0" doc:"connect: how long the cable is, in metres."`
+	LengthM   float64 `json:"length_m,omitempty" minimum:"0" doc:"connect: how long the cable is, in meters."`
 }
 
 // puts are the devices that install steps put in, by their names in lower case, with the id of the

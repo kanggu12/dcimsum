@@ -4,7 +4,7 @@ labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: For a server, BMC, switch or PDU that is read wrong or not at all, use "A device is read wrong" instead.
+      value: For a device that is read wrong or not at all, use "A device is read wrong" instead.
   - type: textarea
     id: what
     attributes:

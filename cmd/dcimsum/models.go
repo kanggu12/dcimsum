@@ -117,7 +117,7 @@ func (m *modelRow) lacks() string {
 func modelsCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum models", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	kind := fs.String("kind", "", "only models of this kind: server, switch, storage, pdu, patch_panel, ups, cooling or other")
+	kind := fs.String("kind", "", "only models of this kind: server, switch, storage, pdu, patch_panel, ups, cooling, sensor or other")
 	gaps := fs.Bool("gaps", false, "only those whose devices lack something that is known, or have it otherwise")
 	seen := fs.Bool("seen", false, "also the models that devices with none on record say they are of")
 	library := fs.Bool("library", false, "look in the library of models that comes with dcimsum instead")
@@ -310,7 +310,7 @@ func setModelCmd(args []string, stdout, stderr io.Writer) error {
 	maker := fs.String("maker", "", "the maker, where two makers have a model of the name")
 	// Each by its name in the API. A flag that was not given leaves what was entered before.
 	text := map[string]*string{
-		"kind":        fs.String("kind", "", "server, switch, storage, pdu, patch_panel, ups, cooling or other; none for what the devices or the library say"),
+		"kind":        fs.String("kind", "", "server, switch, storage, pdu, patch_panel, ups, cooling, sensor or other; none for what the devices or the library say"),
 		"part_number": fs.String("part", "", "the maker's part number"),
 		"airflow":     fs.String("airflow", "", "front-to-rear, rear-to-front, left-to-right, right-to-left, side-to-rear, passive or mixed"),
 	}

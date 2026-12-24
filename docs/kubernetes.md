@@ -22,12 +22,12 @@ machine as it is printed, when there is no Ingress.
 
 ## One server or several
 
-Without a database of its own, dcimsum runs as one copy: the data is a file on one volume that one server has open.
-When the pod ends or its node fails, Kubernetes starts it again, on another node if need be and on the same volume, and
+Without a database of its own, dcimsum runs as one copy: the data is a file on one volume that one server has open. When
+the pod ends or its node fails, Kubernetes starts it again, on another node if need be and on the same volume, and
 dcimsum does not answer until it has. Two things decide how long that takes. The volume has to be one that other nodes
 can attach. And a node that has only stopped answering may still run the pod, so Kubernetes starts no other until the
-node is back, or until someone says that it is off, with `kubectl delete node NODE` or
-`kubectl taint node NODE node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`.
+node is back, or until someone says that it is off, with `kubectl delete node NODE` or `kubectl taint node NODE
+node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`.
 
 With the data in [PostgreSQL, MySQL or MariaDB](running.md#the-database) there can be [several
 servers](running.md#several-servers), which all work at once, on nodes of their own where there are enough:

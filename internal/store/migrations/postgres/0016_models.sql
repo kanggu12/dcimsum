@@ -1,6 +1,6 @@
 -- The schema of sqlite/0016_models.sql for PostgreSQL. What the tables and columns are is said there.
 
-ALTER TABLE device_models ADD COLUMN kind TEXT COLLATE "C" NOT NULL DEFAULT '' CHECK (kind IN ('', 'server', 'switch', 'storage', 'pdu', 'patch_panel', 'ups', 'cooling', 'other'));
+ALTER TABLE device_models ADD COLUMN kind TEXT COLLATE "C" NOT NULL DEFAULT '' CHECK (kind IN ('', 'server', 'switch', 'storage', 'pdu', 'patch_panel', 'ups', 'cooling', 'sensor', 'other'));
 ALTER TABLE device_models ADD COLUMN part_number TEXT COLLATE "C" NOT NULL DEFAULT '';
 ALTER TABLE device_models ADD COLUMN height_u BIGINT CHECK (height_u IS NULL OR height_u BETWEEN 0 AND 100);
 ALTER TABLE device_models ADD COLUMN full_depth BIGINT CHECK (full_depth IS NULL OR full_depth IN (0, 1));

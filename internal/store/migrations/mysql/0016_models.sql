@@ -2,7 +2,7 @@
 -- there, and how a column is added in 0008_ops.sql.
 
 SET @add_column = (SELECT if(count(*) = 0,
-  'ALTER TABLE device_models ADD COLUMN kind VARCHAR(32) NOT NULL DEFAULT '''' CHECK (kind IN ('''', ''server'', ''switch'', ''storage'', ''pdu'', ''patch_panel'', ''ups'', ''cooling'', ''other''))',
+  'ALTER TABLE device_models ADD COLUMN kind VARCHAR(32) NOT NULL DEFAULT '''' CHECK (kind IN ('''', ''server'', ''switch'', ''storage'', ''pdu'', ''patch_panel'', ''ups'', ''cooling'', ''sensor'', ''other''))',
   'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'device_models' AND column_name = 'kind');
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;

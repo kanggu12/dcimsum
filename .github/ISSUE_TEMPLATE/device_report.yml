@@ -1,5 +1,5 @@
 name: A device is read wrong
-description: A server, BMC, switch or PDU that dcimsum cannot read, or shows a wrong value for.
+description: A server, BMC, switch, PDU, UPS, cooling unit or sensor that dcimsum cannot read, or shows a wrong value for.
 labels: [bug]
 body:
   - type: input
@@ -32,7 +32,7 @@ body:
     id: raw
     attributes:
       label: What the device answered
-      description: The part of the Raw output tab, of the BMC's answer or of `snmpwalk` that has the value. Serials, names and addresses can be replaced.
+      description: The part of the Raw output tab, of the BMC's answer or of `dcimsum snmp walk NAME 1.3.6.1.4.1` that has the value. Serials, names and addresses can be replaced.
       render: text
   - type: input
     id: version

@@ -17,8 +17,8 @@ made-up BMCs, switches and PDUs, and real OpenSSH servers in throwaway container
 
 - **Try it on your equipment.** A server, BMC, switch or PDU that is read wrong or not at all is the most useful report
   there is, with what the device answered.
-- **A fact it should know.** What a command or a BMC tells that dcimsum does not read yet
-  ([a new fact](#make-a-change)).
+- **A fact it should know.** What a command or a BMC tells that dcimsum does not read yet ([a new
+  fact](#make-a-change)).
 - **Another sign-in.** An OpenID Connect provider or a directory that needs a setting the [guide](../docs/sign-in.md)
   does not have.
 - **Docs.** If something made you stop and search, add what you were looking for.
@@ -46,7 +46,8 @@ so. This is where they are.
 | `internal/secretstore` | Reads the secrets that credentials have in a HashiCorp Vault or an OpenBao, and keeps them in memory. |
 | `internal/collect` | Collection over SSH: `sshx` connects, through jump hosts too; `probe` is the script that runs on a device; `parse` turns its output into facts. Host keys and BMC certificates are trusted on first use. |
 | `internal/hw` | Reading BMCs: `redfish`, `ipmi`, and what both share in `bmc`. |
-| `internal/snmp` | Reading switches, PDUs, UPSes and cooling units over SNMP, and switching PDU outlets. |
+| `internal/signs` | What the lines of a BMC's or a kernel's log are signs of: which part, and how bad. |
+| `internal/snmp` | Reading switches, PDUs, UPSes, cooling units and room sensors over SNMP, by the makers' lists or by a definition, and switching PDU outlets. |
 | `internal/catalog` | The models of many makers, their heights, weights and ports, and how the names that machines say are matched to them. |
 | `internal/discover` | The look around a network for SSH servers and BMCs. |
 | `internal/clusters` | What Kubernetes, Slurm and Prometheus say of the machines, put on the devices they are. |
@@ -62,6 +63,7 @@ so. This is where they are.
 | `internal/facts` | The list of everything collection finds, with each fact's kind and meaning. |
 | `internal/drift` | Where what people recorded and what collection saw disagree, devices unlike the others of their kind, and a few devices beside each other. |
 | `internal/importer` | dcimsum's own JSON file in and out, tables, NetBox and openDCIM. |
+| `internal/peers` | What several servers on one database have to do with each other: who leads, and what is passed on. |
 | `internal/netboxes` | The NetBoxes that are followed: when each is read, and the job that takes in what changed. |
 | `internal/jobs`, `internal/events` | Long work outside the request that asks for it, and telling open pages what changed. |
 | `internal/example` | What the machines of the example say of themselves, made up from their names and the time. |
@@ -70,7 +72,7 @@ so. This is where they are.
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
 | `examples` | The example installation a first run can start with. |
 | `deploy` | The Helm chart, a Compose file with PostgreSQL, and the Grafana dashboard, one file that the chart has in it too. |
-| `lab` | Pretend equipment in Docker (a jump host, Redfish and IPMI BMCs, a switch, a PDU, a UPS, a cooling unit, a BMC's screen and a Slurm cluster) for tests and for trying dcimsum out. |
+| `lab` | Pretend equipment in Docker (a jump host, Redfish and IPMI BMCs, a switch, PDUs, UPSes, cooling units and room sensors of many makers, a BMC's screen and a Slurm cluster) for tests and for trying dcimsum out. |
 | `test` | Tests of the whole: the first run through the API, the installer, the systemd service, screenshots of the pages. |
 
 ## Build and try it
@@ -138,12 +140,12 @@ IMAGE=your-image-with-go-node-and-shellcheck scripts/throwaway.sh make check
   not change: databases out there are already past it.
 - **A new fact** goes into the list in `internal/facts`, and into the section of `internal/collect/parse` or the BMC
   reader that finds it, with the device output that shows it as a test case.
-- **New device models** are added to the
-  [device type library](https://github.com/netbox-community/devicetype-library) they come from. `scripts/devicetypes.sh`,
-  with a newer commit of it, writes the list in the binary again.
+- **New device models** are added to the [device type library](https://github.com/netbox-community/devicetype-library)
+  they come from. `scripts/devicetypes.sh`, with a newer commit of it, writes the list in the binary again.
 - **Words on the pages** go into `web/src/i18n/areas`, in English and in Korean. A test checks that both have every
   word.
-- **A new setting of the server** goes into `internal/config`, and into the table of [docs/running.md](../docs/running.md#settings).
+- **A new setting of the server** goes into `internal/config`, and into the table of
+  [docs/running.md](../docs/running.md#settings).
 - **A new dependency** has a license of the MIT, BSD, Apache-2.0, ISC or MPL-2.0 kind. `make notices` writes
   [docs/THIRD_PARTY_NOTICES.md](../docs/THIRD_PARTY_NOTICES.md) again, and CI fails while the file is out of date.
 

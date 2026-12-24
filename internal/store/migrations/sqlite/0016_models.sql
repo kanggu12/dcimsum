@@ -3,7 +3,7 @@
 -- device_models had the days its maker sells and supports a model until. What it is as a thing in a rack
 -- stands beside them now, each value null (or empty) where nobody has said: then what the library in the
 -- binary (internal/catalog) has of the model goes for it. max_watts is the most one draws.
-ALTER TABLE device_models ADD COLUMN kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('', 'server', 'switch', 'storage', 'pdu', 'patch_panel', 'ups', 'cooling', 'other'));
+ALTER TABLE device_models ADD COLUMN kind TEXT NOT NULL DEFAULT '' CHECK (kind IN ('', 'server', 'switch', 'storage', 'pdu', 'patch_panel', 'ups', 'cooling', 'sensor', 'other'));
 ALTER TABLE device_models ADD COLUMN part_number TEXT NOT NULL DEFAULT '';
 ALTER TABLE device_models ADD COLUMN height_u INTEGER CHECK (height_u IS NULL OR height_u BETWEEN 0 AND 100);
 ALTER TABLE device_models ADD COLUMN full_depth INTEGER CHECK (full_depth IS NULL OR full_depth IN (0, 1));

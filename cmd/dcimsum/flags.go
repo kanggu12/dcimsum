@@ -42,12 +42,19 @@ func parseFlags(fs *flag.FlagSet, args []string) ([]string, error) {
 		}
 	}
 	// The help of the command names its words as well as its flags. NewFlagSet sets a Usage of
-	// its own, so there is no unset one to tell apart: no command sets another.
+	// its own, so there is no unset one to tell apart: a command that has more to say about its parts
+	// says it before it gets here (asksHelp).
 	fs.Usage = func() { printUsage(fs) }
 	if err := fs.Parse(flags); err != nil {
 		return nil, err
 	}
 	return rest, nil
+}
+
+// asksHelp is whether a command with parts of its own was asked for its help without naming one: that help
+// has all of its parts, and one of them only its own flags.
+func asksHelp(args []string) bool {
+	return len(args) > 0 && (args[0] == "-h" || args[0] == "-help" || args[0] == "--help")
 }
 
 // synopsis is the words each command takes besides its flags, as the usage writes them; flag
@@ -136,6 +143,34 @@ var synopsis = map[string]string{
 	"dcimsum mcp":                  "",
 	"dcimsum backup":               "",
 	"dcimsum restore":              "FILE",
+	"dcimsum check":                "NAME...",
+	"dcimsum console":              "NAME | --list | --join ID",
+	"dcimsum events":               "[NAME]",
+	"dcimsum fill-model":           "MODEL",
+	"dcimsum issues":               "[TEXT]",
+	"dcimsum metrics":              "NAME",
+	"dcimsum model":                "MODEL",
+	"dcimsum models":               "[TEXT]",
+	"dcimsum monitor":              "os | bmc",
+	"dcimsum reserve add":          "NAME --rack RACK --u N",
+	"dcimsum reserve end":          "NAME|ID...",
+	"dcimsum reserve export":       "[TEXT] --out FILE",
+	"dcimsum reserve fill":         "NAME|ID",
+	"dcimsum reserve list":         "[TEXT]",
+	"dcimsum reserve set":          "NAME|ID",
+	"dcimsum screen":               "NAME | --list",
+	"dcimsum search":               "TEXT",
+	"dcimsum set-model":            "MODEL",
+	"dcimsum space":                "[NAME...]",
+	"dcimsum spares add":           "NAME --room ROOM --quantity N",
+	"dcimsum spares delete":        "NAME",
+	"dcimsum spares list":          "[TEXT]",
+	"dcimsum spares moves":         "[NAME]",
+	"dcimsum spares put":           "NAME",
+	"dcimsum spares set":           "NAME",
+	"dcimsum spares take":          "NAME",
+	"dcimsum trace":                "NAME PORT | --cable CABLE",
+	"dcimsum warranty":             "[TEXT]",
 	"dcimsum admin reset-password": "USER",
 	"dcimsum admin change-key":     "",
 	"dcimsum admin forget-secrets": "",

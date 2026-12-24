@@ -94,8 +94,8 @@ give it a community of its own or, better, a version 3 user with authentication 
 turn SNMP on for the device in dcimsum, on its form or with `dcimsum set NAME --snmp on`: it is not guessed, so that no
 community goes to a device that has nothing to do with it.
 
-To switch the outlets of a PDU, dcimsum uses a second credential that may write
-([Switching PDU outlets](connections.md#switching-pdu-outlets)).
+To switch the outlets of a PDU, dcimsum uses a second credential that may write ([Switching PDU
+outlets](connections.md#switching-pdu-outlets)).
 
 The kind a device is recorded with (PDU, UPS, cooling unit, room sensor) decides which lists it is asked for. A room
 sensor is a unit that has sensors of its own or takes probes. Sensors that are plugged into a PDU, a UPS or a cooling
@@ -103,91 +103,94 @@ unit are read with it.
 
 ### What is read from which maker
 
-Which list a device speaks is taken from its sysObjectID, and asked for when that belongs to somebody else, as with a PDU
-sold under another name. "Recorded answers" are what a real device of that model once answered, published by others: the
-reader was run against them and its values were held against theirs. "Document" means that only the maker's MIB was read.
-Neither is the device itself: write in when yours says something else.
+Each maker has a list of its own for what its devices say, a MIB. dcimsum knows the list by the device's sysObjectID,
+and where that is somebody else's, as with a PDU sold under another name, it tries the lists it has. "Recorded answers"
+are what a real device of that model once answered, published by others: the reader was run against them and its values
+were held against theirs. "Document" means that only the MIB was read. Neither is the device itself, so [open an
+issue](https://github.com/kanggu12/dcimsum/issues/new/choose) when yours shows something else. "Full read" and "Short
+read" are how many questions the device is asked, every 6 hours and every 5 minutes.
 
 A PDU gives the watts and amps of the whole, and each of its phases and breakers with its load against its rating where
 the list has one. What it gives of each outlet, and whether it can switch them, is in the table.
 
-| PDUs | Each outlet | Switches | Read from | Questions, full and short |
-|:---|:---|:---|:---|:---|
-| APC (rPDU2, and the older rPDU) | name, state, and amps and watts where it measures them | yes | recorded answers of AP8853, AP8959EU3, AP7900B | 23 to 37, 2 |
-| Raritan PX | name, state, amps, watts | yes | recorded answers of PX2, PX3, PX4 | 21 to 56, 3 to 9 |
-| Vertiv Geist | name, state, amps, watts | yes | recorded answers of MN03EDR1, MG02E4W1, GTHD; the outlets from the document | 20 to 36, 2 |
-| Vertiv Liebert MPH, MPX | name, state, amps, watts | yes | recorded answers of MPH2 | 46, 4 |
-| Eaton ePDU G2, G3, several in a chain | name, state, amps, watts | yes | recorded answers of two models | 46, 5; three in a chain with 72 outlets 61, 15 |
-| Server Technology Sentry3 | name, state, amps, watts | yes | recorded answers of three models | 28 to 47, 3 or 4 |
-| Server Technology Sentry4, PRO2 | name, state, amps, watts | yes | recorded answers of two models | 47, 3 or 4 |
-| CyberPower | name, state, amps, watts | yes | recorded answers of PDU81005 | 27, 3 |
-| Panduit G5 | name, state, amps, watts | yes | recorded answers of two models; the outlets from the document | 18 to 32, 4 |
-| Enlogic | name, state, amps, watts | yes | recorded answers of one model; the outlets from the document | 18, 3 |
-| Tripp Lite | name, state, amps, watts | yes | recorded answers of PDUMV30HVNETLX | 38, 3 |
-| Rittal PDU, at a CMC III | name, state, amps, watts | no | recorded answers of a PDU controller | 62, 7 |
+| PDUs | Each outlet | Switches | Read from | Full read | Short read |
+|:---|:---|:---|:---|---:|---:|
+| APC (rPDU2, and the older rPDU) | name, state, and amps and watts where it measures them | yes | recorded answers of AP8853, AP8959EU3, AP7900B | 23 to 37 | 2 |
+| Raritan PX | name, state, amps, watts | yes | recorded answers of PX2, PX3, PX4 | 21 to 56 | 3 to 9 |
+| Vertiv Geist | name, state, amps, watts | yes | recorded answers of MN03EDR1, MG02E4W1, GTHD; the outlets from the document | 20 to 36 | 2 |
+| Vertiv Liebert MPH, MPX | name, state, amps, watts | yes | recorded answers of MPH2 | 46 | 4 |
+| Eaton ePDU G2, G3, several in a chain | name, state, amps, watts | yes | recorded answers of two models | 46; 61 for three in a chain, 72 outlets | 5; 15 |
+| Server Technology Sentry3 | name, state, amps, watts | yes | recorded answers of three models | 28 to 47 | 3 or 4 |
+| Server Technology Sentry4, PRO2 | name, state, amps, watts | yes | recorded answers of two models | 47 | 3 or 4 |
+| CyberPower | name, state, amps, watts | yes | recorded answers of PDU81005 | 27 | 3 |
+| Panduit G5 | name, state, amps, watts | yes | recorded answers of two models; the outlets from the document | 18 to 32 | 4 |
+| Enlogic | name, state, amps, watts | yes | recorded answers of one model; the outlets from the document | 18 | 3 |
+| Tripp Lite | name, state, amps, watts | yes | recorded answers of PDUMV30HVNETLX | 38 | 3 |
+| Rittal PDU, at a CMC III | name, state, amps, watts | no | recorded answers of a PDU controller | 62 | 7 |
 
-An order to an outlet was tried on pretend devices alone, whose lists follow the makers' documents.
+Outlet orders were tried on pretend devices alone, which follow the makers' documents.
 
-| UPSes | Beside what UPS-MIB has | Read from | Questions, full and short |
-|:---|:---|:---|:---|
-| any that speaks UPS-MIB (RFC 1628) | battery, charge, minutes left, input, output, load, alarms, temperature | | as those below |
-| APC (PowerNet) | battery to be replaced, temperature, last self-test and its day; all of it where the UPS lacks UPS-MIB | recorded answers of SMT750X, Smart-UPS 1500, Symmetra LX | 18 to 32, 2 |
-| Eaton, Powerware (XUPS), MGE | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of 9PX, 93PS and two older ones | 31 to 37, 3 to 7 |
-| Vertiv Liebert | battery to be replaced, temperature, last self-test | recorded answers of GXT5, APM | 14 to 28, 2 or 3 |
-| CyberPower | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of two models | 13 to 34, 2 or 3 |
+| UPSes | Beside what UPS-MIB has | Read from | Full read | Short read |
+|:---|:---|:---|---:|---:|
+| any that speaks UPS-MIB (RFC 1628) | battery, charge, minutes left, input, output, load, alarms, temperature |  | as below | as below |
+| APC (PowerNet) | battery to be replaced, temperature, last self-test and its day; all of it where the UPS lacks UPS-MIB | recorded answers of SMT750X, Smart-UPS 1500, Symmetra LX | 18 to 32 | 2 |
+| Eaton, Powerware (XUPS), MGE | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of 9PX, 93PS and two older ones | 31 to 37 | 3 to 7 |
+| Vertiv Liebert | battery to be replaced, temperature, last self-test | recorded answers of GXT5, APM | 14 to 28 | 2 or 3 |
+| CyberPower | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of two models | 13 to 34 | 2 or 3 |
 
-| Cooling units | What they give | Read from | Questions, full and short |
-|:---|:---|:---|:---|
-| APC InRow RC, RD, DX, and Uniflair | mode, supply, return and rack air, humidity, fans, heat removed, leak, alarms | recorded answers of ACRC103, RC, DX, Uniflair SP | 9 to 50, 3 or 4 |
-| Vertiv Liebert | mode, supply and return air, humidity, fans, leak, alarms | recorded answers of one unit behind a web card | 15, 3 |
-| Stulz WIB 8000, several units behind one card | mode, supply and return air, humidity, fans, alarms of each unit | recorded answers | 30, 4 |
-| Rittal LCP | supply and return air, fans, heat removed, leak | recorded answers of an LCP at a CMC III | 55, 5 |
+| Cooling units | What they give | Read from | Full read | Short read |
+|:---|:---|:---|---:|---:|
+| APC InRow RC, RD, DX, and Uniflair | mode, supply, return and rack air, humidity, fans, heat removed, leak, alarms | recorded answers of ACRC103, RC, DX, Uniflair SP | 9 to 50 | 3 or 4 |
+| Vertiv Liebert | mode, supply and return air, humidity, fans, leak, alarms | recorded answers of one unit behind a web card | 15 | 3 |
+| Stulz WIB 8000, several units behind one card | mode, supply and return air, humidity, fans, alarms of each unit | recorded answers | 30 | 4 |
+| Rittal LCP | supply and return air, fans, heat removed, leak | recorded answers of an LCP at a CMC III | 55 | 5 |
 
-| Room sensors | What they give | Read from | Questions, full and short |
-|:---|:---|:---|:---|
-| APC NetBotz, Environmental Manager, and the probes of APC's cards | temperature, humidity, dew point, airflow, water, smoke, door, motion, contacts | recorded answers of NetBotz 750 and 250, an Environmental Manager and a UPS card with a probe | 29 to 36, 2 to 5 |
-| AKCP sensorProbe, securityProbe, sensorProbe+ | temperature, humidity, water, smoke, door, motion, airflow, contacts | recorded answers of a securityProbe; sensorProbe+ from the document | 56, 11 |
-| Vertiv Geist Watchdog | temperature, humidity, dew point, airflow, door, water | recorded answers of GTHD; the Watchdog itself from the document | 15, 2 |
-| Rittal CMC III | temperature, humidity, water, smoke, door, motion | recorded answers of a CMC III and a CMC III Compact | 32 to 73, 2 to 6 |
+| Room sensors | What they give | Read from | Full read | Short read |
+|:---|:---|:---|---:|---:|
+| APC NetBotz, Environmental Manager, and the probes of APC's cards | temperature, humidity, dew point, airflow, water, smoke, door, motion, contacts | recorded answers of NetBotz 750 and 250, an Environmental Manager and a UPS card with a probe | 29 to 36 | 2 to 5 |
+| AKCP sensorProbe, securityProbe, sensorProbe+ | temperature, humidity, water, smoke, door, motion, airflow, contacts | recorded answers of a securityProbe; sensorProbe+ from the document | 56 | 11 |
+| Vertiv Geist Watchdog | temperature, humidity, dew point, airflow, door, water | recorded answers of GTHD; the Watchdog itself from the document | 15 | 2 |
+| Rittal CMC III | temperature, humidity, water, smoke, door, motion | recorded answers of a CMC III and a CMC III Compact | 32 to 73 | 2 to 6 |
 
-The limits that are set on a sensor decide whether its reading is a warning or critical. Water and smoke are critical, and
-a door is a state and no fault. PDUs of Schleifenbauer, Bachmann, Chatsworth, HPE and Dell and the APC Easy PDU have no list
-here; [a definition](#a-device-of-another-maker) reads them.
+The limits that are set on a sensor decide whether its reading is a warning or critical. Water and smoke are critical,
+and a door is a state and no fault. PDUs of Schleifenbauer, Bachmann, Chatsworth, HPE and Dell and the APC Easy PDU have
+no list here; [a definition](#a-device-of-another-maker) reads them.
 
 ### How little a device is asked
 
-The card in a PDU, a UPS, a cooling unit or a sensor has a weak processor and loses packets when it is hurried. So a full
-reading, every 6 hours, finds out which rows there are, with their names and ratings. The short one every few minutes
-asks by name for what moves alone, 20 values to a question. After each answer the device has as long a rest as the answer
-took. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the reading ends with
-what there is, and goes on from there the next time.
+The card in a PDU, a UPS, a cooling unit or a sensor has a weak processor and loses packets when it is hurried. So a
+full reading, every 6 hours, finds out which rows there are, with their names and ratings. The short one every few
+minutes asks by name for what moves alone, 20 values to a question. After each answer the device has as long a rest as
+the answer took. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the
+reading ends with what there is, and goes on from there the next time.
 
 How many questions that takes is in the tables above, as counted with the recorded answers. Against a device that takes
-20 ms over an answer, a full reading of 20 questions lasts 0.8 seconds and one of 62 lasts 2.6, and a short one of 2 to 5
-questions lasts 0.04 to 0.2 seconds; the longest short one, of 72 outlets, 0.6. A switch is not among them: it is asked as
-fast as it answers.
+20 ms over an answer, a full reading of 20 questions lasts 0.8 seconds and one of 62 lasts 2.6, and a short one of 2 to
+5 questions lasts 0.04 to 0.2 seconds; the longest short one, of 72 outlets, 0.6. A switch is not among them: it is
+asked as fast as it answers.
 
 ### A device of another maker
 
 A PDU, a UPS, a cooling unit or a sensor that none of these lists fits is read by a definition: which devices it is for,
-and what each of their values is. **Access**, **SNMP definitions** has them, for an admin to change, and the page of a device that answers
-and says nothing of its kind leads there:
+and what each of their values is. **Access**, **SNMP definitions** has them, for an admin to change, and the page of a
+device that answers and says nothing of its kind leads there:
 
 1. **New definition**, and under **Try on** one of the devices, which has its address and credential already.
 2. **Browse** shows what the device answers under the maker's own numbers. **Add** takes a value, and **Add column** the
    whole column of a table, as the watts of all outlets.
-3. Each is told what it is: the output power, the name, state, amps or watts of an outlet, the amps and the rating of a
-   breaker, the charge of a battery, the air of a cooling unit, a temperature. A number is multiplied (0.1 where the
-   device counts tenths) and has its unit, and a state is told which number means what.
+3. Say what each of them is: the power of the whole, the name, state, amps or watts of an outlet, the amps and rating of
+   a breaker, the charge and load of a UPS, the air of a cooling unit, or a sensor for temperature, humidity, water,
+   smoke or a door. Give a number its unit and what to multiply it by (0.1 where the device counts tenths), and a state
+   the number of each word. `dcimsum snmp facts` lists them all.
 4. **Try** asks the device and shows what came back for each beside what it was read as.
 5. The definition is for every device whose sysObjectID begins as this one's, or for those picked by hand.
 
-What a definition names goes before what a maker's list has. It is read only: nothing is ever set by one. **Export** gives
+What a definition names wins over a maker's list. It is read only: nothing is ever set by one. **Export** gives
 it as a small file, and **Import** takes one in.
 
-A definition has 60 values at most, a column 64 rows, and the short reading asks for 200 values at most. Looking around and
-trying take 20 seconds at most, 200 values at a time, one at a time for each device and never while it is being read. What a
-look gave is shown and kept nowhere; the audit log has who looked where.
+A definition has 60 values at most, a column 64 rows, and the short reading asks for 200 values at most. Looking around
+and trying take 20 seconds at most, 200 values at a time, one at a time for each device and never while it is being
+read. What a look gave is shown and kept nowhere; the audit log has who looked where.
 
 In a terminal:
 
@@ -198,17 +201,19 @@ dcimsum snmp try pdu-x --file example-pdu.json
 dcimsum snmp import example-pdu.json
 ```
 
-with a file such as this one:
+with a file such as this one, which fits the PDU at port 1183 of [the
+lab](../lab/README.md#the-devices-of-the-other-makers):
 
 ```json
 {
   "name": "Example PDU",
   "object_id": "1.3.6.1.4.1.32473.9",
   "entries": [
-    { "fact": "pdu.power_watts", "oid": "1.3.6.1.4.1.32473.9.2.3.0", "scale": 0.1 },
+    { "fact": "outlet.name", "oid": "1.3.6.1.4.1.32473.9.2.4.1.2" },
     { "fact": "outlet.state", "oid": "1.3.6.1.4.1.32473.9.2.4.1.3", "states": { "1": "on", "2": "off" } },
-    { "fact": "breaker.current_amps", "oid": "1.3.6.1.4.1.32473.9.2.5.1.2", "unit": "milliamps" },
-    { "fact": "room.temperature", "oid": "1.3.6.1.4.1.32473.9.2.6.0", "name": "Cold aisle", "unit": "fahrenheit" }
+    { "fact": "outlet.power_watts", "oid": "1.3.6.1.4.1.32473.9.2.4.1.4" },
+    { "fact": "breaker.current_amps", "oid": "1.3.6.1.4.1.32473.9.2.3.1.3", "unit": "milliamps" },
+    { "fact": "room.temperature", "oid": "1.3.6.1.4.1.32473.9.2.5.0", "name": "Cold aisle", "unit": "fahrenheit", "scale": 0.1 }
   ]
 }
 ```
@@ -240,17 +245,17 @@ dcimsum collect cn001
 ```
 
 From then on each device is read every 5 minutes for how it is doing, and in full every 6 hours over SSH and SNMP and
-once a day through its BMC. Settings changes each of them. A device that was turned on or restarted from dcimsum is asked
-once a minute until it answers.
+once a day through its BMC. Settings changes each of them. A device that was turned on or restarted from dcimsum is
+asked once a minute until it answers.
 
 ## What a read costs
 
 Watching a machine must not slow it down, and least of all one that is in trouble already.
 
-**A server** is read in short every 5 minutes, for how it is doing, and in full every 6 hours. The short read is files of
-`/proc` and `/sys`, taken by two commands, and six small tools beside them. It runs at the lowest priority for the processor
-and the disks. The connection is kept for an hour, so that twelve reads are one sign-in, which costs a machine far more
-than the reading: systemd starts a session and a manager for the account, and takes both down again.
+**A server** is read in short every 5 minutes, for how it is doing, and in full every 6 hours. The short read is files
+of `/proc` and `/sys`, taken by two commands, and six small tools beside them. It runs at the lowest priority for the
+processor and the disks. The connection is kept for an hour, so that twelve reads are one sign-in, which costs a machine
+far more than the reading: systemd starts a session and a manager for the account, and takes both down again.
 
 | Each read | Processor time | Processes started | Lines in the journal |
 |:---|---:|---:|---:|
@@ -259,28 +264,28 @@ than the reading: systemd starts a session and a manager for the account, and ta
 | Short, Rocky Linux 9, over the connection that is there | 174 ms | 54 | 0 |
 | The same with a sign-in of its own | 435 ms | 70 | 51 |
 
-These were virtual machines, in which starting a process costs several times what it does on a real one: in a container on
-the machine that they ran on, the same short read took 17 ms. A full read took 0.9 s of processor time on the Rocky Linux
-and started 226 processes. The kept connection takes about 30 MiB on the server, counted with what it shares with other
-programs. **SSH connection reuse** in Settings (`collect.ssh_keep_min`) says how long it is kept, and 0 signs in for each
-read, for a site where no session may stay open. A read that a person asks for always signs in anew, and so does the
-first one after an hour, so that an account that no longer works is noticed.
+These were virtual machines, in which starting a process costs several times what it does on a real one: in a container
+on the machine that they ran on, the same short read took 17 ms. A full read took 0.9 s of processor time on the Rocky
+Linux and started 226 processes. The kept connection takes about 30 MiB of memory on the machine that is read, counted
+with what it shares with other programs. **SSH connection reuse** in Settings (`collect.ssh_keep_min`) says how long it
+is kept, and 0 signs in for each read, for a site where no session may stay open. A read that a person asks for always
+signs in anew, and so does the first one after an hour, so that an account that no longer works is noticed.
 
 **A BMC** is asked every 5 minutes for its power, its health, its sensors and the entries of its log that are new. When
-nothing is, that is seven questions over Redfish, over the TLS session of the time before. Its parts, its firmware and its
-whole log are read once a day. PDUs, UPSes, cooling units and sensors are asked for
-what moves alone ([How little a device is asked](#how-little-a-device-is-asked)).
+nothing is, that is seven questions over Redfish, over the TLS session of the time before. Its parts, its firmware and
+its whole log are read once a day. PDUs, UPSes, cooling units and sensors are asked for what moves alone ([How little a
+device is asked](#how-little-a-device-is-asked)).
 
 What goes wrong is kept from getting worse:
 
-- A device is read for a tenth of the time at the most. One whose read took a minute is read every ten, and never less often
-  than every 20 minutes.
-- A command that hangs is stopped after 10 seconds. One that the kernel does not let go of, as with a driver that is stuck,
-  is not started a second time, and the issue **Command does not answer** names it.
+- A device is read for a tenth of the time at the most. One whose read took a minute is read every ten, and never less
+  often than every 20 minutes.
+- A command that hangs is stopped after 10 seconds. One that the kernel does not let go of, as with a driver that is
+  stuck, is not started a second time, and the issue **Command does not answer** names it.
 - When a file server is gone, the machine's own disks are read without it, and **File server does not answer** names the
   mount and the server.
-- When a machine goes silent its BMC is read at once, and no device more often than once in ten minutes for that, nor more
-  than thirty in a minute over all of them: a room that loses its power is no storm of reads.
+- When a machine goes silent its BMC is read at once, and no device more often than once in ten minutes for that, nor
+  more than thirty in a minute over all of them: a room that loses its power is no storm of reads.
 - A machine's own BMC is asked from inside, with `ipmitool`, only where nothing reads it over the network.
 
 ## When a collection does not work
@@ -308,7 +313,8 @@ what is open now.
 
 A value that could not be read says why in its place on the device's page. The usual reasons:
 
-- **It needs root.** Serial numbers, memory modules and disk health of a server come with [sudo](#linux-servers).
+- **It needs root.** Serial numbers, memory modules, disk health and the kernel's log of a server come with
+  [sudo](#linux-servers). A viewer sees that the kernel wrote something and of which part; operators see its words.
 - **The tool is not there.** See the [list](#linux-servers).
 - **LLDP is off.** Neighbors come from `lldpd` on a server or from the switch. One side is enough, and a device that
   speaks no LLDP is found by its MAC address in the tables of a switch read over SNMP.

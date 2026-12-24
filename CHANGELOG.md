@@ -7,92 +7,102 @@ date when the release is tagged.
 
 ## [Unreleased]
 
+Monitoring of all machines at once, by their operating systems and by their BMCs; racks found and reserved for what is
+to come; PDUs, UPSes, cooling units and room sensors of many more makers; and a library of 5,796 device models. A
+machine is read with half the work and one sign-in an hour.
+
 ### Added
 
-- **Monitoring**, a page for all machines at once, with a tab for each of the two that watch them. The operating systems:
-  how the machines are spread over the use of processors, memory, disks and GPUs and over the time that work waited, every
-  machine in its rack in the shade of it, and the ten with the most or the least. The BMCs: the power, the distance of the
-  sensors from the limits of their makers, the air in front, the power supplies and fans that failed, and which firmware
-  the machines of each model run.
-- What a BMC and a kernel write is kept for a year and read for what it means: memory errors by module, disks, GPUs, PCI,
-  power supplies, temperatures, starts. An error in either is an issue of its part and leads to those entries. They are at
-  `/device-events`, with `dcimsum events`, and as the MCP tool `list_events`.
-- From the operating system: how long work waited for a processor, for memory and for a disk, memory errors by module, PCI
-  errors and links that are slower than both ends can, slowdowns for heat, and programs ended for lack of memory, all with
-  their graphs. A command that hangs is named and not started again.
-- A file system whose server does not answer is an issue that names the mount and the server, and the disks of the machine
-  itself are watched on. One dead NFS server left all of them without a reading.
+- **Monitoring**, a page for all machines at once, with a tab for each of the two that watch them. The operating
+  systems: how the machines are spread over the use of processors, memory, disks and GPUs and over the time that work
+  waited, every machine in its rack in the shade of it, and the ten with the most or the least. The BMCs: the power, the
+  distance of the sensors from the limits of their makers, the air in front, the power supplies and fans that failed,
+  and which firmware the machines of each model run. The same is at `/monitoring/systems` and `/monitoring/bmcs`, with
+  `dcimsum monitor os` and `dcimsum monitor bmc`, and as the MCP tools `monitor_systems` and `monitor_bmcs`.
+- What a BMC and a kernel write is kept for a year and read for what it means: memory errors by module, disks, GPUs,
+  PCI, power supplies, temperatures, starts. An error in either is an issue of its part and leads to those entries. They
+  are at `/device-events`, with `dcimsum events`, and as the MCP tool `list_events`.
+- From the operating system: how long work waited for a processor, for memory and for a disk, memory errors by module,
+  PCI errors and links that are slower than both ends can, slowdowns for heat, and programs ended for lack of memory,
+  all with their graphs. A command that hangs is named and not started again.
+- A file system whose server does not answer is an issue that names the mount and the server.
 - From the BMC: memory modules and GPUs with their health, part number and serial, and how far off its clock is.
 - An issue for a BMC that belongs to another machine than the one it is recorded for, by serial number, UUID and MAC.
 - A machine whose BMC cannot be reached over the network says who and where its BMC is from inside, its last log entries
   and the power it draws.
-- `/metrics` has what each operating system waits for, its network traffic and when it started, and of each BMC the power
-  state, the power supplies and fans by whether they work, the margin of the nearest sensor and the versions of the
-  firmware. The Grafana dashboard has a row of them.
+- `/metrics` has what each operating system waits for, its network traffic and when it started, and of each BMC the
+  power state, the power supplies and fans by whether they work, the margin of the nearest sensor and the versions of
+  the firmware. The Grafana dashboard has a row of them.
 - An openDCIM 26.02 can be imported, as a 26.01 can.
 - The setting `collect.ssh_keep_min`: how long an SSH connection is used again.
 - **Find a place** on the racks page: type how many devices come, how high they are and what each draws and weighs, and
   see which racks take them, best first, with the units they would take and what is left of the units, the power, the
   weight and each circuit when one side fails. In one rack or over several, and the racks that do not take them say why.
-  For a model that is here already the height, the weight and the highest draw of the last 30 days are filled in. The way
-  in is also in the form of a device and, for devices that are in no rack yet, in the list of devices.
+  For a model that is here already the height, the weight and the highest draw of the last 30 days are filled in. The
+  way in is also in the form of a device and, for devices that are in no rack yet, in the list of devices.
 - Units of a rack can be reserved for what is to come, with what for, for whom and until when. They are hatched in the
   rack, in its row and on the plan, count toward what is left of the rack, and are listed beside the racks. The devices
-  go in with one step when they come and end the reservation. Someone else's device is refused there with whose the units
-  are, and can go in all the same.
-- A new kind of issue, `space.reservation_over`: a reservation whose day has passed. Channels that tell of everything do
-  not tell of it until it is picked.
+  go in with one step when they come and end the reservation. Someone else's device is refused there with whose the
+  units are, and can go in all the same.
+- A new kind of issue, `space.reservation_over`: a reservation whose day has passed.
 - `GET /space`, `GET /device-models/draw` and `/rack-reservations` in the API, `dcimsum space` and `dcimsum reserve` on
-  the command line, and five MCP tools: `find_free_space`, `list_reservations`, `reserve_units`, `update_reservation` and
-  `end_reservations`. Reservations are in dcimsum's own file and go out as CSV, XLSX or JSON.
+  the command line, and four MCP tools: `list_reservations`, `reserve_units`, `update_reservation` and
+  `end_reservations`. `find_free_space` finds racks in the same way now. Reservations are in dcimsum's own file and go
+  out as CSV, XLSX or JSON.
 - The picture of a rack and the plan as SVG have the reserved units hatched, and `/metrics` has
   `dcimsum_rack_units_reserved`, which the Grafana dashboard takes off the free units.
-- PDUs of Vertiv (Geist and Liebert), Eaton, Server Technology, CyberPower, Panduit, Enlogic, Tripp Lite and Rittal are read
-  by their makers' own lists, as those of APC and Raritan were: watts and amps, each outlet with its name, state and draw,
-  and switching where the PDU allows it.
-- What each phase and breaker of a PDU carries of its rating, with its graph. Past 80% it is an issue of its own, and past
-  100% a critical one; the limits are in the settings, or a device's own.
-- UPSes of APC, Eaton, Vertiv and CyberPower say when their battery is to be replaced, how warm they are and how their last
-  self-test went. Cooling units of Vertiv, Stulz and Rittal are read as those of APC were.
-- Room sensors are a kind of device: APC NetBotz, AKCP, Vertiv Geist and Rittal CMC III give temperature, humidity, water,
-  smoke and doors. A sensor on the floor plan stands for one, or for a probe of a PDU, a UPS or a cooling unit, and shows
-  what it reads. Smoke is an issue of its own.
-- A PDU, a UPS, a cooling unit or a sensor of any other maker is read by a definition: on the Access page, with
-  `dcimsum snmp` or over MCP, one looks at what the device answers, says what each value is and tries it before it is saved.
-  A definition can be exported and imported as a small file.
+- PDUs of Vertiv (Geist and Liebert), Eaton, Server Technology, CyberPower, Panduit, Enlogic, Tripp Lite and Rittal are
+  read by their makers' own lists, as those of APC and Raritan were: watts and amps, each outlet with its name, state
+  and draw, and switching where the PDU allows it.
+- What each phase and breaker of a PDU carries of its rating, with its graph. Past 80% it is an issue of its own, and
+  past 100% a critical one; the limits are in the settings, or a device's own.
+- UPSes of APC, Eaton, Vertiv and CyberPower say when their battery is to be replaced, how warm they are and how their
+  last self-test went. Cooling units of Vertiv, Stulz and Rittal are read as those of APC were.
+- Room sensors are a kind of device: APC NetBotz, AKCP, Vertiv Geist and Rittal CMC III give temperature, humidity,
+  water, smoke and doors. A sensor on the floor plan stands for one, or for a probe of a PDU, a UPS or a cooling unit,
+  and shows what it reads. Smoke is an issue of its own.
+- A PDU, a UPS, a cooling unit or a sensor of any other maker is read by a definition: on the Access page, with `dcimsum
+  snmp` or over MCP, one looks at what the device answers, says what each value is and tries it before it is saved. A
+  definition can be exported and imported as a small file.
 - 5,796 device models of 300 makers are known to dcimsum, from the device type library of the NetBox community. A few
   letters in the form of a device find one, the models in use here first, and picking it fills in the kind, height,
   depth, weight, power inlets, outlets or paired ports. A numbered row of new devices, a sheet and the machines added
   from a network scan get the same, and say where it came from.
 - The page Models, under Manage: every model in use with how many devices are of it, its height, weight and maximum
   power, the highest that was measured here in the last 30 days, the end of its sale and support, and what its devices
-  lack. What is entered there goes before the library, for all devices of the model at once, and models of your own are
+  lack. What is entered there wins over the library, for all devices of the model at once, and models of your own are
   added there with their ports.
 - Devices without a weight or a number of power inlets, or with another height or weight than their model, are filled in
   together, after a look at the list of them.
 - A switch, a PDU or a patch panel that nothing is read from has the ports of its model, so that cables are recorded at
   them by name.
 - A device has a number of power inlets, in its form, in a sheet (`power_inlets`) and in the API.
-- `dcimsum models`, `model`, `set-model` and `fill-model` on the command line, the operations under `/device-models` in
-  the API, and the tools `list_models`, `get_model`, `update_model` and `fill_model_devices` for agents.
+- `dcimsum models`, `model`, `set-model` and `fill-model` on the command line, more operations under `/device-models` in
+  the API, and the MCP tools `get_model` and `fill_model_devices`; `list_models` and `update_model` have all of it too.
 
 ### Changed
 
-- The BMC tab of a device draws its sensors by kind: temperatures on one scale with their limits, fans side by side, power
-  supplies by their load, voltages in their band, and memory modules, GPUs and drives as the slots they sit in. The table
-  with every limit is one press away. The Software tab starts with what the system waited for and with its kernel's log.
+- An alert channel that tells of every kind of issue now also tells of the new ones that say that something is broken:
+  `bmc.log`, `kernel.hardware`, `dimm`, `gpu_fault`, `pci_link`, `bmc.other_machine`, `filesystem.hung` and
+  `tool.stuck`. It does not tell of `snmp.battery_replace`, `snmp.self_test` and `space.reservation_over` until they are
+  taken in under "What" of the channel.
+- The BMC tab of a device draws its sensors by kind: temperatures on one scale with their limits, fans side by side,
+  power supplies by their load, voltages in their band, and memory modules, GPUs and drives as the slots they sit in.
+  The table with every limit is one press away. The Software tab starts with what the system waited for and with its
+  kernel's log.
 - Reading asks less of the machines. The short read of a server takes half the processor time and starts half as many
-  processes, runs at the lowest priority, and is one sign-in an hour and not one every five minutes. A BMC is asked for new
-  log entries only. A machine or a BMC that is slow is read less often by itself.
+  processes, runs at the lowest priority, and is one sign-in an hour and not one every five minutes. A BMC is asked for
+  new log entries only. A machine or a BMC that is slow is read less often by itself.
 - When one side of a machine goes silent or reports a fault, the other is read at once and not at its next turn.
 - The racks in the API have `reserved_u`, `reserved_w`, `reserved_kg`, their `reservations`, and `own_issues`, the kinds
   of the issues that are open on the rack itself. A rack with units that are reserved cannot be deleted before they are
   released.
 - Racks with free units, in the list of racks and on the command line, are those with units that are not reserved.
-- PDUs, UPSes, cooling units and sensors are asked far less: the reading every few minutes takes 2 to 5 questions as a rule in
-  place of 20 to 60, the device has a rest after each answer, and one that loses answers gets no burst of questions.
-- The phases of a PDU and the sensors plugged into it are tables of their own, `pdu.loads` and `env.sensors`. They were in
-  `snmp.sensors`.
+- PDUs, UPSes, cooling units and sensors are asked far less: the reading every few minutes takes 2 to 5 questions as a
+  rule in place of 20 to 60, the device has a rest after each answer, and one that loses answers gets no burst of
+  questions.
+- The phases of a PDU and the sensors plugged into it are tables of their own, `pdu.loads` and `env.sensors`. They were
+  in `snmp.sensors`.
 - The end of sale and support of a model are entered with everything else of it: on the page Models, or by Model details
   on the page of a device.
 - dcimsum's own file has all that was entered of a model, and the device types of a NetBox that are in use come in as
@@ -101,6 +111,7 @@ date when the release is tagged.
 
 ### Fixed
 
+- One dead NFS server left all disks of a machine without a reading. Its own disks are read on without it.
 - A rack over its power budget or its weight limit was listed as one whose check is due.
 
 ## [0.7.4] - 2026-12-24

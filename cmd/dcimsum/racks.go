@@ -957,8 +957,8 @@ func addRacksCmd(args []string, stdout, stderr io.Writer) error {
 	room := fs.String("room", "", "the server room they go into")
 	count := fs.Int("count", 1, "how many; the names count on from the first")
 	height := fs.Int64("height", 0, "how many units high; as the room's last rack when not given")
-	width := fs.Int64("width", 0, "how wide, in millimetres; as the room's last rack when not given")
-	depth := fs.Int64("depth", 0, "how deep, in millimetres; as the room's last rack when not given")
+	width := fs.Int64("width", 0, "how wide, in millimeters; as the room's last rack when not given")
+	depth := fs.Int64("depth", 0, "how deep, in millimeters; as the room's last rack when not given")
 	status := fs.String("status", "active", "active, planned, staged, offline, decommissioning or failed")
 	names, err := parseFlags(fs, args)
 	if err != nil {

@@ -73,7 +73,8 @@ dcimsum import servers.csv --room "Hall A"
 ```
 
 The model says the most of a device: its height, weight and power inlets come from it where the list does not say them,
-for the 5,796 models dcimsum knows and for those of your own under **Models**. The review names what each model filled in.
+for the 5,796 models dcimsum knows and for those of your own under **Models**. The review names what each model filled
+in.
 
 ## 3. The first collection
 
@@ -81,8 +82,8 @@ for the 5,796 models dcimsum knows and for those of your own under **Models**. T
 to dcimsum under **Access**, with a rule that says which devices each is for, try one device with **Collect now** on its
 page, and then leave it to the schedule.
 
-A device that does not answer is under **Issues** with the reason.
-[When a collection does not work](collection.md#when-a-collection-does-not-work) goes through them.
+A device that does not answer is under **Issues** with the reason. [When a collection does not
+work](collection.md#when-a-collection-does-not-work) goes through them.
 
 ## 4. What differs
 
@@ -134,15 +135,16 @@ only one way for their power.
 
 ## Look over the machines
 
-**Monitoring** has two tabs, as there are two that watch a machine.
+**Monitoring** has a tab for each of the two that watch a machine: its operating system and its BMC.
 
-- **Operating systems**: pick what to look at, CPU, memory, the fullest disk, GPU or waiting. Every machine is a cell in
-  the row of its rack, in the shade of it, and **Ranking** has the ten at either end. A GPU server that does nothing and a
-  rack that works alone are seen at once. The kernel log below has what the machines met in the last week.
+- **Operating systems**: pick CPU, memory, the fullest disk, GPU or waiting. Every machine is a cell in the row of its
+  rack, darker or lighter by that value, and **Ranking** has the ten highest or lowest. An idle GPU server and a rack
+  that does all the work stand out. The kernel log below has the errors of the last week, from servers read with
+  [sudo](collection.md#linux-servers).
 - **BMCs**: power supplies and fans that failed, the sensors nearest to their limits, and the logs of the BMCs. Under
-  **Firmware versions** the last block of each bar is who was left out of an update: press it for the names.
+  **Firmware versions**, the last block of a bar is the machines with the oldest version: press it for their names.
 
-A cell, a name or an entry of a log leads to the machine, where **BMC** and **Software** have the same two for it alone.
+A cell, a name or a log entry leads to the machine, whose tabs **Software** and **BMC** have the same for it alone.
 
 ```sh
 dcimsum monitor os --sort wait
@@ -167,6 +169,9 @@ dcimsum reserve fill "Order 1182" --first web01
 ```
 
 ## Put new servers in
+
+Servers whose units are reserved go in with **Mount the devices**, as above. A work order is for when somebody else does
+the work at the rack, a step at a time.
 
 1. **Work orders**, **New work order**. Give it a title, a time and who does it.
 2. Add a step of the kind install. For ten servers, say how many: the names and units count on, and each becomes a step.
@@ -198,8 +203,8 @@ record.
    cluster allows it, dcimsum drains the node first and puts it back after.
 3. **Console**, the serial port or the screen, shows it start again.
 
-A server without a BMC is switched through its PDU outlets, once the PDU has
-[a credential that may write](connections.md#switching-pdu-outlets).
+A server without a BMC is switched through its PDU outlets, once the PDU has [a credential that may
+write](connections.md#switching-pdu-outlets).
 
 ```sh
 dcimsum quiet add --device cn017 --for 2h --reason "new memory"
@@ -236,7 +241,7 @@ when each was last checked.
 
 **Models** lists what is in use, with what its devices lack. **Fill in** shows the devices that would change, and puts
 the weight, the height or the power inlets of the model into those that are left ticked. Opening a model shows what the
-library has of it; what is entered there goes before that, for all devices of the model.
+library has of it; what is entered there wins over it, for all devices of the model.
 
 ```sh
 dcimsum models --gaps
@@ -247,9 +252,9 @@ dcimsum fill-model "EX-2200" --weight --inlets --dry-run
 ## Warranties and spare parts
 
 A device has the last day of its warranty and a model the end of its support, entered once for all devices of it under
-**Models**.
-**Devices**, **Other filters** draws how many warranties end in each month of the coming year. **Spare parts** keeps
-what each room has: take one out and say which device it went into, and the part and the device both remember it.
+**Models**. **Devices**, **Other filters** draws how many warranties end in each month of the coming year. **Spare
+parts** keeps what each room has: take one out and say which device it went into, and the part and the device both
+remember it.
 
 ```sh
 dcimsum warranty --warranty-within 90

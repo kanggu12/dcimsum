@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img alt="The overview of a sample data center: 110 devices, 83.2 kilowatts, the warmest inlet at 34.2 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
+  <img alt="The overview of a sample data center: 111 devices, 83.2 kilowatts, the warmest inlet at 34.2 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
 </p>
 
 dcimsum keeps the floor plan, racks, devices, cables and addresses of a server room, and checks them against the
@@ -94,19 +94,19 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
 </tr>
 </table>
 
-- **Finds what is there.** A scan lists the servers and BMCs of a network, cables come from LLDP and MAC tables, and the
-  height, weight and ports of a device from its model.
-- **Finds a place for what comes.** So many servers of a model, and the racks that take them by units, power, weight and
-  feeds. The units stay reserved until they arrive.
-- **Says what broke.** A failing disk, a bad memory module or a lost GPU, also from what the BMC and the kernel wrote,
-  goes to Slack, Teams, mail or a webhook.
-- **Goes easy on the machines.** One sign-in an hour for twelve reads, less often where a machine is slow, and
+- **Finds what is there.** A scan lists the servers and BMCs of a network, LLDP and MAC tables give the cables, and a
+  device's model its height, weight and ports.
+- **Finds a place for new servers.** Say how many of which model, and it lists the racks with the units, power, weight
+  and feeds for them, and keeps the units until they arrive.
+- **Says what broke.** A failing disk, a bad memory module or a lost GPU, from readings or from the logs of BMC and
+  kernel, goes to Slack, Teams, mail or a webhook.
+- **Goes easy on the machines.** Twelve reads take one sign-in, a slow machine is read less often, and
   [what a read costs](docs/collection.md#what-a-read-costs) is measured.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.
 - **Follows the power** from each UPS through its panels and circuits to the plug, and says what a failure takes down.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
-  temperature, humidity, water, smoke and doors. One of any other maker is described on a page.
+  temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
@@ -122,7 +122,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works-light.png">
-    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP, Prometheus and calendars reach one program on port 8740, which has the pages, the API, sign-in, the scheduler, consoles of shells, serial ports and screens, and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes and cooling units over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
+    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP, Prometheus and calendars reach one program on port 8740, which has the pages, the API, sign-in, the scheduler, consoles of shells, serial ports and screens, and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes, cooling units and room sensors over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
@@ -141,7 +141,8 @@ start from what a NetBox or an openDCIM has.
 ## What it runs on
 
 Linux on x64 or arm64, or a container. It collects from Linux machines over SSH, from BMCs with Redfish or IPMI 2.0, and
-from switches, PDUs, UPSes, cooling units and room sensors with SNMP 2c or 3. [The lab](lab/README.md) starts pretend ones in Docker to try it with.
+from switches, PDUs, UPSes, cooling units and room sensors with SNMP 2c or 3. [The lab](lab/README.md) has pretend ones
+in Docker.
 
 ## Documentation
 

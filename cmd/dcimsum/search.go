@@ -17,7 +17,7 @@ var hitWords = map[string]string{"power_source": "power source", "power_panel": 
 // searchCmd finds things of every kind by what is written on them.
 func searchCmd(args []string, stdout, stderr io.Writer) error {
 	l := newLook("search", stdout, stderr)
-	kind := l.String("kind", "", "only these kinds, separated by commas: room, rack, device, cable, power_source, power_panel, power_circuit, work_order, spare")
+	kind := l.String("kind", "", "only these kinds, separated by commas: room, rack, device, cable, power_source, power_panel, power_circuit, work_order, spare, rack_reservation")
 	limit := l.Int("limit", 10, "how many of each kind at most, from 1 to 50")
 	text, err := parseFlags(l.FlagSet, args)
 	if err != nil {

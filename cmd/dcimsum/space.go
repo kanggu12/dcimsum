@@ -487,6 +487,10 @@ func heldVersions(list []heldUnits) []map[string]any {
 
 // reserveCmd lists reservations, makes, changes and ends them, and puts their devices in.
 func reserveCmd(args []string, stdout, stderr io.Writer) error {
+	if asksHelp(args) {
+		fmt.Fprint(stderr, reserveUsage)
+		return flag.ErrHelp
+	}
 	what := "list"
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		switch args[0] {
@@ -496,7 +500,6 @@ func reserveCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	fs := flag.NewFlagSet("dcimsum reserve "+what, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, reserveUsage) }
 	switch what {
 	case "list", "export":
 		room := fs.String("room", "", "only those in this room, as ROOM or SITE/ROOM")
