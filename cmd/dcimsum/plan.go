@@ -210,6 +210,7 @@ func setRacksCmd(args []string, stdout, stderr io.Writer) error {
 	fs.Int64("depth", 0, "their depth in mm")
 	fs.String("tags", "", "all their tags, with commas between; an empty text takes them away")
 	fs.Bool("lock", false, "hold them where they are in the plan editor; --lock=false lets go")
+	custom := fieldSetFlag(fs)
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -238,12 +239,19 @@ func setRacksCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		set[key] = v
 	})
-	if len(set) == 0 {
+	fielded := false
+	fs.Visit(func(f *flag.Flag) { fielded = fielded || f.Name == "field" })
+	if len(set) == 0 && !fielded {
 		return errors.New("say what to change (dcimsum set-racks -h lists the flags)")
 	}
 	c, err := loadClient()
 	if err != nil {
 		return err
+	}
+	if fields, err := custom(c); err != nil {
+		return err
+	} else if fields != nil {
+		set["fields"] = fields
 	}
 	q := url.Values{}
 	if *in != "" {

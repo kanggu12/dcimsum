@@ -16,7 +16,8 @@ import (
 const opendcimUsage = `Usage:
   dcimsum opendcim list [--json]        the openDCIMs things are taken in from
   dcimsum opendcim add NAME --address URL --user USER [--sign-in basic|key] [--secret-file FILE]
-                [--weights lb|kg] [--ca-file FILE] [--insecure yes|no] [--description TEXT]
+                [--weights lb|kg] [--attribute LABEL]... [--ca-file FILE] [--insecure yes|no]
+                [--description TEXT]
                                         store one, with the user's password or API key in a file,
                                         on standard input (-) or in OPENDCIM_SECRET
   dcimsum opendcim set NAME [--name NEW] and the flags of add
@@ -31,7 +32,10 @@ const opendcimUsage = `Usage:
 --sign-in basic sends the user name and password to the web server in front of openDCIM, which is
 openDCIM's default; key sends the user and the API key openDCIM shows on the user's page, for an
 openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). The user needs global read access.
---weights is the unit openDCIM's weights are in, as its configuration sets it.
+--weights is the unit openDCIM's weights are in, as its configuration sets it. --attribute is a
+custom attribute to read of the devices, by its label as openDCIM has it, given once for each: its
+API does not say which there are. It goes into the custom field here of that name or key (dcimsum
+fields), or into a new one of text; an empty one alone reads none.
 `
 
 // opendcim is the part of a stored openDCIM the command line shows and sends back changed.
@@ -55,6 +59,8 @@ type opendcimIn struct {
 	Weights     string  `json:"weights"`
 	Description string  `json:"description,omitempty"`
 	Secret      *string `json:"secret,omitempty"`
+	// Attributes are the custom attributes to read, by their labels.
+	Attributes []string `json:"attributes,omitempty"`
 }
 
 func (o *opendcim) path() string { return "/opendcims/" + strconv.FormatInt(o.ID, 10) }
@@ -206,6 +212,8 @@ func opendcimPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 	ca := fs.String("ca-file", "", "a file with the certificate of the authority that signed the address's; - is standard input, and an empty name takes it away")
 	insecure := fs.String("insecure", "no", "yes or no: read an openDCIM whose TLS certificate cannot be verified, such as a self-signed one")
 	text := fs.String("description", "", "a line about it")
+	var attributes wordsFlag
+	fs.Var(&attributes, "attribute", "a custom attribute to read, by its label in openDCIM; given once for each, and an empty one alone reads none")
 	names, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -254,6 +262,13 @@ func opendcimPut(fs *flag.FlagSet, adding bool, args []string, stdin io.Reader, 
 			in.InsecureTLS = set.InsecureTLS
 		case "description":
 			in.Description = *text
+		case "attribute":
+			in.Attributes = nil
+			for _, a := range attributes {
+				if a = strings.TrimSpace(a); a != "" {
+					in.Attributes = append(in.Attributes, a)
+				}
+			}
 		case "ca-file":
 			in.CA, err = fileText(*ca, stdin)
 			wrong = errors.Join(wrong, err)

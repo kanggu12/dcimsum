@@ -216,7 +216,13 @@ Rooms and racks:
   dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T]
                     [--collect on|off] [--snmp on|off] [--serial-log on|off] [--bought DAY]
                     [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
+                    [--field KEY=VALUE]...
                                         change many devices at once
+  dcimsum fields [add | set | order | remove]
+                                        the custom fields of devices and racks, such as a cost
+                                        center, and defining them (dcimsum fields -h for how);
+                                        --field KEY=VALUE sets one with add, set and set-racks,
+                                        and narrows devices, racks and what is made of them
   dcimsum warranty [TEXT] [--warranty-within DAYS] [--warranty-month YYYY-MM] [--warranty-ended]
                    [--support-ended] [--json]
                                         devices with the day they were bought, the end of their
@@ -494,6 +500,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setCmd(args[1:], stdout, stderr)
 	case "warranty":
 		err = warrantyCmd(args[1:], stdout, stderr)
+	case "fields":
+		err = fieldsCmd(args[1:], stdout, stderr)
 	case "models":
 		err = modelsCmd(args[1:], stdout, stderr)
 	case "model":
