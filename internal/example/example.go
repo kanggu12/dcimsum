@@ -43,6 +43,10 @@ type World struct {
 	out outOfWork
 	// st is the installation it is in, for the clusters; nil until Know.
 	st *store.Store
+	// closeStep and farStep are the time between two readings of the weeks that Load makes up, and rest is called
+	// between them where Fill does that part of it (Later).
+	closeStep, farStep time.Duration
+	rest               func()
 }
 
 // unrecorded are cables no one has put on record, and that LLDP does not tell of either: what is
@@ -85,7 +89,7 @@ func New(file []byte, made func(ctx context.Context, id int64) bool) (*World, er
 		return nil, fmt.Errorf("the example data: %w", err)
 	}
 	w := &World{made: made, peers: map[string]map[string]end{}, kinds: map[string]machine{}, outlets: map[string]map[string]end{}, behind: map[string][]string{},
-		orders: orders{told: map[int64]*told{}, pace: time.Second}}
+		orders: orders{told: map[int64]*told{}, pace: time.Second}, closeStep: closeStep, farStep: farStep}
 	racks := map[string][]string{}
 	for _, d := range doc.Devices {
 		w.kinds[d.Name] = machineOf(d.Name, d.Kind, d.Model)
