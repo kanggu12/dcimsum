@@ -325,6 +325,12 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO device_events (device_id, source, ref, at, seen_at, kind, level, part, message, fault, private, twin) SELECT min(id), 'bmc', 'i:x', 9007199254740993, 1, 'memory', 'critical', 'DIMM A3', '모듈 ''A3'' \\ ', 1, 0, 1 FROM devices", nil},
 			{"INSERT INTO snmp_definitions (id, name, object_id, description, entries, created_at, updated_at) VALUES (1, '랙 PDU  ', '1.3.6.1.4.1.32473', 'trailing  ', '[{\"fact\":\"pdu.power_watts\",\"oid\":\"1.3.6.1.4.1.32473.1\"}]', 1, 1)", nil},
 			{"INSERT INTO snmp_definition_devices (device_id, definition_id) SELECT min(id), 1 FROM devices", nil},
+			{"INSERT INTO saml_keys (id, certificate, sealed, created_at) VALUES (1, '-----BEGIN CERTIFICATE-----\n', ?, 9007199254740993)", []any{every}},
+			{"INSERT INTO saml_answers (token_hash, provider_id, user_id, request, answer, expires_at) VALUES ('h', 1, 1, 'r', '{\"이름\":\"김\"}', 9999999999999)", nil},
+			{"INSERT INTO saml_used (provider_id, assertion, expires_at) VALUES (1, '_a  ', 9999999999999)", nil},
+			{"INSERT INTO tickets (id, channel_id, kind, ref, remote_id, ticket_key, url, title, state, phase, created_by, created_at) VALUES (1, 1, 'jira', 'r  ', '10042', 'OPS-42', 'https://jira.example.com/browse/OPS-42', 'cn036 메모리 ''B1''', '진행 중', 'doing', 'Kim', 1)", nil},
+			{"INSERT INTO ticket_issues (ticket_id, issue_id) SELECT 1, min(id) FROM issues", nil},
+			{"UPDATE work_orders SET ticket_id = 1 WHERE id = 1", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
