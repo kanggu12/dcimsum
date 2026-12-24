@@ -11,6 +11,8 @@ date when the release is tagged.
 
 - Of circuits added one after the other with **Save and add another**, what was typed for the next one was gone when the
   list of circuits came late, as on a slow line. A step of a work order took the cursor away then.
+- A command that needs the database for itself, as a restore, could say that another dcimsum is at work when the last
+  server had just been gone long enough.
 
 ## [0.9.1] - 2026-12-25
 

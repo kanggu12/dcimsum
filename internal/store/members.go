@@ -191,6 +191,7 @@ func (h *HeldError) Unwrap() error { return ErrHeld }
 // counts as that for some seconds, in which this waits.
 func (s *Store) Alone(ctx context.Context) (release func(), err error) {
 	seen := map[string]model.Millis{}
+	nobody := false
 	for {
 		release, err = s.takeAlone(ctx)
 		if !errors.Is(err, ErrHeld) {
@@ -217,8 +218,15 @@ func (s *Store) Alone(ctx context.Context) (release func(), err error) {
 			return nil, held
 		}
 		if !silent {
-			return nil, err
+			// The last one's time may have run out since it was in the way above. Held once more with nobody there, it is
+			// by a version that is in no list.
+			if nobody {
+				return nil, err
+			}
+			nobody = true
+			continue
 		}
+		nobody = false
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
