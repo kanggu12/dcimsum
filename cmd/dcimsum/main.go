@@ -74,11 +74,11 @@ The rest talk to a server, from any machine that reaches it. A list takes --json
 
   dcimsum search TEXT [--kind K,K] [--limit N] [--json]
                                         find rooms, racks, devices, cables, circuits, panels, work
-                                        orders, spare parts and reservations by what is written on
-                                        them
+                                        orders, spare parts, reservations and teams by what is
+                                        written on them
 
 Devices and how they are doing:
-  dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--tag T]
+  dcimsum devices [TEXT] [--health H] [--status S] [--kind K] [--room R] [--role R] [--team T] [--tag T]
                   [--cluster C] [--node STATE] [--warranty-within DAYS] [--warranty-month YYYY-MM]
                   [--warranty-ended] [--support-ended] [--view NAME] [--json]
                                         list devices, all of them, those that match TEXT, or those
@@ -92,7 +92,7 @@ Devices and how they are doing:
   dcimsum compare NAME NAME... [--all] [--fact FACT] [--json]
                                         two to eight devices beside each other: what is not alike in
                                         their records and facts, or with --all every line
-  dcimsum issues [TEXT] [--level critical|warning] [--group GROUP] [--closed]
+  dcimsum issues [TEXT] [--level critical|warning] [--group GROUP] [--team TEAM] [--closed]
                  [--since 12h] [--by-time] [--json]
                                         what is wrong, or was; --ack ID says one is
                                         known, and --by-time how many began and ended when
@@ -174,7 +174,7 @@ Rooms and racks:
                                         take away or save the one there
   dcimsum plan ROOM [--out FILE] [--paint P] [--lang en|ko] [--hide L,L]
                                         write a room's plan as an SVG picture
-  dcimsum racks [TEXT] [--room ROOM] [--json]
+  dcimsum racks [TEXT] [--room ROOM] [--team TEAM] [--json]
                                         list racks: units, power, the warmest inlet, what needs a look
   dcimsum wall [--room ROOM] [--by health|busy|power|inlet] [--width N] [--json]
                                         every rack beside the others, a letter for each unit: what
@@ -213,7 +213,7 @@ Rooms and racks:
                                         move devices, all of them or none
   dcimsum delete NAME... [--with-cables] [--yes]
                                         delete devices, all of them or none, after asking
-  dcimsum set NAME... | --rack R [--status S] [--role R] [--tag T] [--untag T]
+  dcimsum set NAME... | --rack R [--status S] [--role R] [--team T] [--tag T] [--untag T]
                     [--collect on|off] [--snmp on|off] [--serial-log on|off] [--bought DAY]
                     [--warranty DAY] [--contract TEXT] [--contract-number TEXT]
                                         change many devices at once
@@ -237,6 +237,10 @@ Rooms and racks:
                      [--dry-run] [--yes]
                                         put what is known of a model into the devices of it that
                                         lack it, after showing which
+  dcimsum teams list | show | usage | add | set | give | delete
+                                        the teams that racks and devices are of, what the devices of
+                                        each drew over a month, and giving racks and devices to one
+                                        (dcimsum teams -h for how)
   dcimsum spares list | add | set | take | put | moves | delete
                                         the spare parts kept in each room, and taking them out and
                                         putting them back (dcimsum spares -h for how)
@@ -502,6 +506,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = setModelCmd(args[1:], stdout, stderr)
 	case "fill-model":
 		err = fillModelCmd(args[1:], stdin, stdout, stderr)
+	case "teams":
+		err = teamsCmd(args[1:], stdout, stderr)
 	case "spares":
 		err = sparesCmd(args[1:], stdout, stderr)
 	case "space":

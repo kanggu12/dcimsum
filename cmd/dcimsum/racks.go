@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -35,6 +36,11 @@ type rackRow struct {
 	ReservedU int64  `json:"reserved_u"`
 	Devices   int64  `json:"devices"`
 	Budget    *int64 `json:"power_budget_w"`
+	// Team is the team that it is of, and Taken the units that devices of others take, which this sign-in does not see.
+	Team *struct {
+		Name string `json:"name"`
+	} `json:"team"`
+	Taken []mounted `json:"taken,omitempty"`
 	// WeightKG is of the devices whose weight is recorded, and Unweighed counts the others.
 	WeightKG    *float64 `json:"weight_kg"`
 	Unweighed   int64    `json:"unweighed"`
@@ -51,6 +57,14 @@ type rackRow struct {
 	// Checked is when it was last checked at the rack, in milliseconds, 0 when never: the list of
 	// racks does not say, so it is filled in from the checks when a view is ordered by it.
 	Checked *int64 `json:"checked_ms,omitempty"`
+}
+
+// team is the name of the rack's team, empty for none.
+func (r *rackRow) team() string {
+	if r.Team == nil {
+		return ""
+	}
+	return r.Team.Name
 }
 
 // mounted is a device with its place in a rack and what else the commands here need of it.
@@ -223,6 +237,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("dcimsum racks", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	in := fs.String("room", "", "only the racks of this room, as ROOM or SITE/ROOM")
+	team := teamFlag(fs, "racks")
 	ofView := viewFlag(fs, "racks")
 	asJSON := fs.Bool("json", false, "print JSON, one array, for scripts")
 	text, err := parseFlags(fs, args)
@@ -244,6 +259,9 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		}
 		q.Set("room_id", strconv.FormatInt(r.ID, 10))
 	}
+	if err := team(c, q); err != nil {
+		return err
+	}
 	q, view, err := ofView(c, q)
 	if err != nil {
 		return err
@@ -260,7 +278,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		return printItems(stdout, raw)
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tROOM\tSTATUS\tUNITS\tRESERVED\tDEVICES\tKW\tKG\tINLET C\tCRITICAL\tWARNING\tDRIFT")
+	fmt.Fprintln(w, "NAME\tROOM\tTEAM\tSTATUS\tUNITS\tRESERVED\tDEVICES\tKW\tKG\tINLET C\tCRITICAL\tWARNING\tDRIFT")
 	for _, r := range list {
 		power, inlet, critical, warning, drift := "", "", "", "", ""
 		var watts *float64
@@ -274,7 +292,7 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 		if r.Budget != nil {
 			power = over(ofLimit(watts, float64(*r.Budget), kw), watts != nil && *watts > float64(*r.Budget))
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d of %d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.Status), r.UsedU, r.HeightU, some(r.ReservedU), r.Devices, power, over(r.weight(), r.overWeight()), inlet, critical, warning, drift)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d of %d\t%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n", visible(r.Name), visible(r.RoomName), visible(r.team()), visible(r.Status), r.UsedU, r.HeightU, some(r.ReservedU), r.Devices, power, over(r.weight(), r.overWeight()), inlet, critical, warning, drift)
 	}
 	if err := w.Flush(); err != nil {
 		return err
@@ -330,6 +348,11 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	seen := devices
+	for _, d := range r.Taken {
+		d.Name = "(another team)"
+		devices = append(slices.Clip(devices), d)
+	}
 	var links struct {
 		Items []struct {
 			Device   string  `json:"device_name"`
@@ -362,9 +385,12 @@ func rackCmd(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *asJSON {
-		return printJSON(stdout, map[string]any{"rack": r, "devices": devices, "uplinks": links.Items, "reservations": rawHeld})
+		return printJSON(stdout, map[string]any{"rack": r, "devices": seen, "uplinks": links.Items, "reservations": rawHeld})
 	}
 	fmt.Fprintf(stdout, "%s in %s: %d of %d units used by %d devices\n", visible(r.Name), visible(r.RoomName), r.UsedU, r.HeightU, len(devices))
+	if r.Team != nil {
+		fmt.Fprintf(stdout, "Team: %s\n", visible(r.Team.Name))
+	}
 	if holds := r.weight(); holds != "" {
 		without := ""
 		// The sum is not the whole where a device has no weight.
@@ -779,6 +805,7 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
 	status := fs.String("status", "", "active, planned, staged, offline, decommissioning or failed")
 	role := fs.String("role", "", "a role by its name, or none")
+	team := fs.String("team", "", "a team by its name, or none for the one their rack is of")
 	collect := fs.String("collect", "", "on or off: whether the schedule collects from them")
 	snmp := fs.String("snmp", "", "on or off: whether they are read over SNMP too")
 	serial := fs.String("serial-log", "", "on or off: whether what their serial ports print is kept")
@@ -823,8 +850,8 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 		set["weight_kg"] = *weight
 	}
 	life(set)
-	if len(set) == 0 && *role == "" {
-		return errors.New("say what to change: --status, --role, --weight, --tag, --untag, --collect, --snmp, --serial-log, --bought, --warranty, --contract or --contract-number")
+	if len(set) == 0 && *role == "" && *team == "" {
+		return errors.New("say what to change: --status, --role, --team, --weight, --tag, --untag, --collect, --snmp, --serial-log, --bought, --warranty, --contract or --contract-number")
 	}
 	c, err := loadClient()
 	if err != nil {
@@ -836,6 +863,15 @@ func setCmd(args []string, stdout, stderr io.Writer) error {
 		if set["role_id"], err = c.roleNamed(*role); err != nil {
 			return err
 		}
+	}
+	if *team == "none" {
+		set["team_id"] = 0
+	} else if *team != "" {
+		t, err := c.teamNamed(*team)
+		if err != nil {
+			return err
+		}
+		set["team_id"] = t.ID
 	}
 	devices, err := c.devicesNamed(names)
 	if err != nil {

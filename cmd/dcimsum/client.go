@@ -420,6 +420,7 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 	in := fs.String("room", "", "only what is in this server room, as ROOM or SITE/ROOM")
 	tag := fs.String("tag", "", "only devices with this tag")
 	of := fs.String("cluster", "", "only devices that are nodes of this cluster")
+	team := teamFlag(fs, "devices")
 	node := fs.String("node", "", "only devices a cluster says are down, firing, drained, unknown or ready; none is those that are no node")
 	return func(c *apiClient) (url.Values, error) {
 		q := url.Values{}
@@ -427,6 +428,9 @@ func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 			if v != "" {
 				q.Set(k, v)
 			}
+		}
+		if err := team(c, q); err != nil {
+			return nil, err
 		}
 		if *in != "" {
 			r, err := findRoom(c, *in)

@@ -545,7 +545,8 @@
               "snmp",
               "seen",
               "reserved",
-              "gateway"
+              "gateway",
+              "elsewhere"
             ],
             "type": "string"
           },
@@ -806,7 +807,7 @@
           },
           "only": {
             "$ref": "#/components/schemas/AlertDevices",
-            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."
+            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind, and one of a room no team."
           },
           "pass_after_minutes": {
             "format": "int64",
@@ -1070,7 +1071,7 @@
           },
           "only": {
             "$ref": "#/components/schemas/AlertDevices",
-            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."
+            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind, and one of a room no team."
           },
           "pass_after_minutes": {
             "format": "int64",
@@ -1198,6 +1199,15 @@
             },
             "maxItems": 100,
             "type": "array"
+          },
+          "team_ids": {
+            "description": "The team that the device is of, by itself or by its rack, or the rack for a fault of a rack.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "type": "array"
           }
         },
         "type": "object"
@@ -1282,6 +1292,15 @@
             "description": "One of these tags; for a fault of a rack, of the rack.",
             "items": {
               "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "team_ids": {
+            "description": "The team that the device is of, by itself or by its rack, or the rack for a fault of a rack.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
             },
             "maxItems": 100,
             "type": "array"
@@ -1693,7 +1712,7 @@
           },
           "only": {
             "$ref": "#/components/schemas/AlertDevices",
-            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind."
+            "description": "Only faults of these. Of each list that has something in it one has to hold. A fault of no device has no role and no kind, and one of a room no team."
           },
           "pass_after_minutes": {
             "format": "int64",
@@ -1766,6 +1785,59 @@
           "kind",
           "enabled",
           "tell_ended"
+        ],
+        "type": "object"
+      },
+      "AssignInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "Devices, by their ids, to be of the team whatever rack they are in.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "racks": {
+            "description": "Racks, by their ids. The devices in them that have no team of their own go with them.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 5000,
+            "type": "array"
+          },
+          "team_id": {
+            "description": "The team; 0 takes them from the one they are of.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      },
+      "AssignOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "description": "How many devices are.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "racks": {
+            "description": "How many racks are of another team than before.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "racks",
+          "devices"
         ],
         "type": "object"
       },
@@ -2332,6 +2404,12 @@
               "array",
               "null"
             ]
+          },
+          "team_id": {
+            "description": "0 leaves them to the team of their rack.",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
           },
           "warranty_ends": {
             "description": "The last day of their warranty, as 2027-03-31; empty takes it away.",
@@ -7388,6 +7466,7 @@
           "entity": {
             "enum": [
               "room",
+              "team",
               "rack",
               "device",
               "cable",
@@ -15697,6 +15776,11 @@
             "minLength": 1,
             "type": "string"
           },
+          "others": {
+            "description": "How many PDUs are plugged into it that you do not see.",
+            "format": "int64",
+            "type": "integer"
+          },
           "panel_id": {
             "format": "int64",
             "minimum": 1,
@@ -16117,6 +16201,10 @@
               "integer",
               "null"
             ]
+          },
+          "partial": {
+            "description": "It also feeds something in a place that you do not see. What it carries is told only of a PDU that measures it itself, and devices are those you see.",
+            "type": "boolean"
           },
           "rack_id": {
             "description": "The rack of a PDU.",
@@ -18359,7 +18447,7 @@
             ]
           },
           "left_w": {
-            "description": "The budget less the load; null without a budget, and while nothing says what the devices in it draw.",
+            "description": "The budget less the load; null without a budget, while nothing says what the devices in it draw, and with devices of others in it.",
             "format": "double",
             "type": [
               "number",
@@ -18373,6 +18461,11 @@
               "number",
               "null"
             ]
+          },
+          "others": {
+            "description": "How many devices are in it that you do not see. What they draw is not in load_w.",
+            "format": "int64",
+            "type": "integer"
           },
           "rack_id": {
             "format": "int64",
@@ -22343,6 +22436,7 @@
             "type": "string"
           },
           "work_order_id": {
+            "description": "0 for a work order that you do not see, of which only the units are told.",
             "format": "int64",
             "type": "integer"
           }
@@ -31647,6 +31741,28 @@
             }
           },
           {
+            "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices of no team.",
+            "explode": false,
+            "in": "query",
+            "name": "no_team",
+            "schema": {
+              "description": "Only devices of no team.",
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "room",
@@ -31837,12 +31953,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
             }
           },
@@ -32322,6 +32438,28 @@
             }
           },
           {
+            "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices of no team.",
+            "explode": false,
+            "in": "query",
+            "name": "no_team",
+            "schema": {
+              "description": "Only devices of no team.",
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "room",
@@ -32512,12 +32650,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
             }
           },
@@ -35028,6 +35166,28 @@
             }
           },
           {
+            "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices of no team.",
+            "explode": false,
+            "in": "query",
+            "name": "no_team",
+            "schema": {
+              "description": "Only devices of no team.",
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "room",
@@ -35218,12 +35378,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
             }
           },
@@ -35400,6 +35560,28 @@
             }
           },
           {
+            "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only devices of this team: its own, and those in its racks that are of no other.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only devices of no team.",
+            "explode": false,
+            "in": "query",
+            "name": "no_team",
+            "schema": {
+              "description": "Only devices of no team.",
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "room",
@@ -35590,12 +35772,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, team, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
               "type": "string"
             }
           },
@@ -36995,6 +37177,18 @@
             }
           },
           {
+            "description": "Only faults of the devices and the racks of this team.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only faults of the devices and the racks of this team.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
             "description": "Only faults that began or ended since this time, in milliseconds since 1970.",
             "explode": false,
             "in": "query",
@@ -37249,6 +37443,18 @@
             "in": "query",
             "name": "rack",
             "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only faults of the devices and the racks of this team.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only faults of the devices and the racks of this team.",
               "format": "int64",
               "minimum": 0,
               "type": "integer"
@@ -43535,6 +43741,28 @@
             }
           },
           {
+            "description": "Only the racks of this team.",
+            "explode": false,
+            "in": "query",
+            "name": "team",
+            "schema": {
+              "description": "Only the racks of this team.",
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Only the racks of no team.",
+            "explode": false,
+            "in": "query",
+            "name": "no_team",
+            "schema": {
+              "description": "Only the racks of no team.",
+              "type": "boolean"
+            }
+          },
+          {
             "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
             "explode": false,
             "in": "query",
@@ -46359,6 +46587,7 @@
               "items": {
                 "enum": [
                   "room",
+                  "team",
                   "rack",
                   "device",
                   "cable",
@@ -48938,6 +49167,56 @@
           }
         ],
         "summary": "Create a team",
+        "tags": [
+          "Teams"
+        ]
+      }
+    },
+    "/teams/assign": {
+      "post": {
+        "description": "Needs the operator role.",
+        "operationId": "assignTeam",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Give racks and devices to a team, all of them or none",
         "tags": [
           "Teams"
         ]
