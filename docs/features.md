@@ -443,8 +443,12 @@ server without a browser near it.
 ### Users and sign-in
 
 Admins, operators and viewers, with a password here or with the account they have already: an OpenID Connect provider
-such as Keycloak, or a directory such as Active Directory and OpenLDAP. Groups there decide the role at each sign-in.
-[Sign-in](sign-in.md) has the steps for each.
+such as Keycloak, a SAML 2.0 provider such as Okta or AD FS, or a directory such as Active Directory and OpenLDAP. Groups
+there decide the role at each sign-in.
+
+A SAML provider is set up from its metadata, which shows its certificates with their ends, and an admin can try a sign-in
+before anybody uses it: the page lists what the provider sent and the role that follows, or why it would be refused. A
+new certificate at the provider is taken over by itself. [Sign-in](sign-in.md) has the steps for each.
 
 ### The API and the command line
 

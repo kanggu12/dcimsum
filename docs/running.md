@@ -26,7 +26,7 @@ name. A flag wins over the variable. A variable or flag that dcimsum does not kn
 | `--secret-key-file` | `DCIMSUM_SECRET_KEY_FILE` | | A file with the credentials' key, 32 bytes in base64, instead of `secret.key` in the data folder. |
 | | `DCIMSUM_SECRET_KEY` | | That key itself. |
 | `--listen` | `DCIMSUM_LISTEN` | `:8740` | The address to serve on; `127.0.0.1:8740` for this machine only. |
-| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com` or, [under a path](#under-a-path), `https://example.com/dcim`, for links. When it is https, or dcimsum serves TLS itself, the sign-in cookie goes over https only. |
+| `--public-url` | `DCIMSUM_PUBLIC_URL` | | The address people open, such as `https://dcim.example.com` or, [under a path](#under-a-path), `https://example.com/dcim`, for links. [SAML](sign-in.md#saml-20) needs it. When it is https, or dcimsum serves TLS itself, the sign-in cookie goes over https only. |
 | `--trusted-proxies` | `DCIMSUM_TRUSTED_PROXIES` | | Addresses or networks of reverse proxies, comma-separated, whose `X-Forwarded-For` names the client. |
 | `--tls-cert`, `--tls-key` | `DCIMSUM_TLS_CERT`, `DCIMSUM_TLS_KEY` | | A certificate and its key, to serve https itself. |
 | `--log-format` | `DCIMSUM_LOG_FORMAT` | `text` | `text` or `json`. |
@@ -423,8 +423,9 @@ sudo systemctl start dcimsum
 
 It empties the stored secrets, keeping the credentials' names and users, and the server starts with a new key; the
 secrets are then typed again: those of credentials on the Access page, the others where the alert channel, identity
-provider, cluster, NetBox or openDCIM is edited. Neither command runs while a server uses the folder, which holds a lock
-on `dcimsum.lock` there as long as it runs.
+provider, cluster, NetBox or openDCIM is edited. dcimsum's own certificate for
+[SAML](sign-in.md#certificates-that-change) is another one after it, so SAML providers are given its metadata again.
+Neither command runs while a server uses the folder, which holds a lock on `dcimsum.lock` there as long as it runs.
 
 ## Upgrade
 

@@ -9,6 +9,16 @@ date when the release is tagged.
 
 ### Added
 
+- **Sign-in with SAML 2.0**, for organizations whose identity provider has no OpenID Connect or whose security team hands
+  out SAML. An admin gives the address or the file of the provider's metadata, and sees its entity ID, its sign-in address
+  and its certificates with their ends. Groups decide the role as with the other providers. It was run against Keycloak
+  and SimpleSAMLphp; [Sign-in](docs/sign-in.md#saml-20) has their steps, and those of Entra ID, Okta and AD FS after their
+  documentation.
+- **Try a sign-in** shows what a SAML provider sends, who the person would be here and with which role, or why the answer
+  would be refused, before anybody uses the provider. Nobody is signed in by it.
+- A SAML provider's new certificate is taken over by itself from metadata at an `https://` address, and the list of
+  providers says when the last certificate of one is about to end.
+- `dcimsum providers` lists the identity providers and how each is set, and writes dcimsum's SAML metadata to a file.
 - **Monitoring**, a page for all machines at once, with a tab for each of the two that watch them. The operating systems:
   how the machines are spread over the use of processors, memory, disks and GPUs and over the time that work waited, every
   machine in its rack in the shade of it, and the ten with the most or the least. The BMCs: the power, the distance of the

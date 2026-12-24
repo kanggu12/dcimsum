@@ -19,7 +19,7 @@ made-up BMCs, switches and PDUs, and real OpenSSH servers in throwaway container
   there is, with what the device answered.
 - **A fact it should know.** What a command or a BMC tells that dcimsum does not read yet
   ([a new fact](#make-a-change)).
-- **Another sign-in.** An OpenID Connect provider or a directory that needs a setting the [guide](../docs/sign-in.md)
+- **Another sign-in.** An OpenID Connect or SAML provider or a directory that needs a setting the [guide](../docs/sign-in.md)
   does not have.
 - **Docs.** If something made you stop and search, add what you were looking for.
 
@@ -40,7 +40,7 @@ so. This is where they are.
 | `internal/api` | The HTTP API. The web pages use it and nothing else, so everything they do is in it. `api/openapi.json` describes it. |
 | `internal/mcp` | The same operations as tools for agents and editors, over the Model Context Protocol. Every tool is made of requests to the API. |
 | `internal/auth` | Sign-in, sessions, API tokens and roles. |
-| `internal/sso` | Sign-in with a directory (LDAP) or an OpenID Connect provider. `ssotest` has made-up ones for the tests. |
+| `internal/sso` | Sign-in with a directory (LDAP), an OpenID Connect or a SAML provider. `ssotest` has made-up ones for the tests. |
 | `internal/outbound`, `internal/bound` | What is asked of addresses that people type in: which are refused, and how much of an answer is read. |
 | `internal/vault` | Seals credentials with `secret.key`, which lives beside the database and not in it. |
 | `internal/secretstore` | Reads the secrets that credentials have in a HashiCorp Vault or an OpenBao, and keeps them in memory. |
@@ -99,7 +99,7 @@ scripts/throwaway.sh go test ./internal/store/...
 scripts/dbtest.sh postgres:18-alpine        # the Go tests with the data in PostgreSQL, MySQL or MariaDB
 scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through the API
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
-scripts/ssotest.sh                          # sign-in against a real Keycloak, OpenLDAP and Samba domain
+scripts/ssotest.sh                          # sign-in against a real Keycloak, SimpleSAMLphp, OpenLDAP and Samba domain
 scripts/vaulttest.sh                        # secrets read from a real HashiCorp Vault and a real OpenBao
 scripts/clustertest.sh                      # the cluster readers against a real Slurm, Prometheus and Kubernetes (kind)
 scripts/web.sh check                        # type-check and test the web app
