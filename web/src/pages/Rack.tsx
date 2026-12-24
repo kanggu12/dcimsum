@@ -55,7 +55,7 @@ import { Uplinks } from "./rack/Uplinks";
 import { RackVitals } from "./rack/Vitals";
 import { WeightDialog } from "./rack/WeightDialog";
 import { useMover, useMoves, type Over } from "./rack/move";
-import { useMeAt } from "../lib/where";
+import { mayAt, useMeAt } from "../lib/where";
 import { OfTeam } from "../components/Teams";
 
 const none: S["Device"][] = [];
@@ -418,7 +418,7 @@ function RackView({ me }: { me: S["Me"] }) {
                 ...(operator && !phone ? [{ label: t("check.start"), icon: ListChecks, run: () => void check.start() }] : []),
                 ...(operator && phone ? [{ label: t("rack.collect"), icon: RefreshCw, run: collectRack }] : []),
                 ...(operator && phone ? [{ label: t("rack.edit"), icon: Pencil, run: () => setEditing(true) }] : []),
-                ...(operator ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
+                ...(operator && mayAt(me, "operator", { room_id: rack.room_id }) ? [{ label: t("rack.copy"), icon: Copy, run: () => setOpen("copy") }] : []),
                 ...(operator ? [{ label: t("photos.add"), icon: ImagePlus, run: album.pick }] : []),
                 ...(operator && sum.unweighed > 0 ? [{ label: t("rack.weigh.title"), icon: Weight, run: () => setOpen("weigh") }] : []),
                 ...(operator ? [{ label: t("quiet.title"), icon: BellOff, run: () => setOpen("quiet") }] : []),

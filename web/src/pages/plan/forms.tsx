@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { Link } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { useMe } from "../../api/queries";
 import { ErrorNote, Status } from "../../components/Bits";
 import { CustomInputs, customWords, useCustomFields } from "../../components/Custom";
 import { FieldsNote, useFieldText } from "../../components/EditSheet";
@@ -383,7 +384,10 @@ export function RoomForm({
       onSaved?.(out);
       onClose();
     });
-  const siteOptions: Option<number>[] = sites.map((x) => ({ value: x.id, label: x.name }));
+  // To take a room to another site takes the role for both.
+  const who = useMe().data;
+  const own = (id: number) => !!who && mayAt(who, "operator", { site_id: id });
+  const siteOptions: Option<number>[] = sites.filter((x) => x.id === room?.site_id || (own(x.id) && (!room || own(room.site_id)))).map((x) => ({ value: x.id, label: x.name }));
   return (
     <>
       <FormSheet

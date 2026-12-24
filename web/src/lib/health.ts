@@ -256,11 +256,16 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
       // The detail is the level of the part, and after it the power supplies that give nothing.
       const at = i.detail.indexOf(" ");
       text = at > 0 ? say("power.single_source.out", { n: i.value ?? 0, part: i.detail.slice(at + 1) }) : say("power.single_source.n", { n: i.value ?? 0 });
-      break;
+      // The part can be in a place that somebody does not see, and has no name for them.
+      return { subject: i.subject || say("power.elsewhere"), text };
     }
     case "power.failover_over":
       // The part whose failure would put it over, with how far over.
-      text = say("power.failover_over.if", { value, part: i.detail });
+      text = say(value ? "power.failover_over.if" : "power.failover_over.over", { value, part: i.detail || say("power.elsewhere") });
+      break;
+    case "power.over":
+      // By how much is not said to who does not see all that it feeds.
+      text = !value ? say("power.over.shared") : limit ? say("limit", { value, limit }) : value;
       break;
     case "power.on_battery":
       // How long its battery lasts, when it says.

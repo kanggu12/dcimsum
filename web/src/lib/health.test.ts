@@ -50,6 +50,10 @@ describe("faults in words", () => {
     expect(faultLine(t, "en", fault({ code: "power.failover_over", subject: "pdu-b", value: 120, unit: "percent", detail: "UPS-A" }))).toBe(`${words["issue.power.failover_over"]}: pdu-b 120% when UPS-A fails`);
     expect(faultLine(t, "en", fault({ code: "power.single_source", subject: "pdu-a", value: 2, detail: "pdu" }))).toBe(`${words["issue.power.single_source"]}: pdu-a all 2 power cables through it`);
     expect(issuePath(7, fault({ code: "power.single_source", subject: "pdu-a" }))).toBe("/devices/7/hardware#feeds");
+    // Somebody of some places is not told the name of a part elsewhere, or what it carries.
+    expect(faultLine(t, "en", fault({ code: "power.single_source", value: 2, detail: "pdu" }))).toBe(`${words["issue.power.single_source"]}: a part in another place all 2 power cables through it`);
+    expect(faultLine(t, "en", fault({ code: "power.failover_over", subject: "pdu-b", unit: "percent" }))).toBe(`${words["issue.power.failover_over"]}: pdu-b when a part in another place fails`);
+    expect(faultLine(t, "en", fault({ code: "power.over", subject: "P1", unit: "watts", limit: 100, detail: "panel" }))).toBe(`${words["issue.power.over"]}: P1 with what it feeds in other places`);
     // A server left on one of its two by a dead power supply says which one is dead.
     expect(faultDetail(t, "en", fault({ code: "power.single_source", subject: "pdu-a", value: 2, detail: "pdu PSU 3" })).text).toBe("PSU 3 gives no power, the other 2 cables all through it");
     // A UPS says how long it has left on its battery, and how full that is.
