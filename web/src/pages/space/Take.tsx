@@ -66,7 +66,7 @@ export function Take({ taking, wish, devices, onClose }: { taking: Taking; wish:
   const plan = async (): Promise<S["WorkOrder"]> => {
     // The units first, as they are what somebody else may have taken; whatever fails after it leaves nothing.
     const day = at && f.hold ? wallOf(at, tz).slice(0, 10) : "";
-    const kept = f.hold ? (await call(api.POST("/rack-reservations/batch", { body: { items: reserveFound(racks, wish, { ...held, name: title, until: day }) } }))).items : [];
+    const kept = f.hold ? (await call(api.POST("/rack-reservations/batch", { body: { items: reserveFound(racks, wish, { ...held, name: title.slice(0, 100), until: day }) } }))).items : [];
     let order: S["WorkOrder"] | undefined;
     try {
       order = await call(api.POST("/work-orders", { body: { title, kind: own ? "move" : "install", state: "planned", assignee_id: f.who, starts_at: at?.toISOString() } }));

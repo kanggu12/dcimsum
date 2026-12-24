@@ -95,7 +95,13 @@ export default function Reserved({ me }: { me: S["Me"] }) {
   const over = (all ?? []).filter((r) => r.over).length;
   const units = rows.reduce((n, r) => n + (r.height_u ?? 1), 0);
   const file = { room: room || undefined, mine: show === "mine" || undefined, over: show === "over" || undefined, q: q || undefined };
-  const save = (format: string) => () => window.location.assign(fileHref("/rack-reservations/export", { format, ...file }));
+  // By a link that is pressed: going to the file as to a page cuts off what the page is waiting for.
+  const save = (format: string) => () => {
+    const a = document.createElement("a");
+    a.href = fileHref("/rack-reservations/export", { format, ...file });
+    a.download = "";
+    a.click();
+  };
   const none = <span className="text-ink-3">-</span>;
   const cols = [...(operator ? ["!pr-2.5 max-sm:hidden"] : []), "", "hidden md:table-cell", "", "hidden lg:table-cell", "num hidden xl:table-cell", "num hidden xl:table-cell", "", ...(operator ? [""] : [])];
 
