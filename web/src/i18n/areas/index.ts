@@ -37,6 +37,7 @@ import monitor from "./monitor";
 import space from "./space";
 import snmp from "./snmp";
 import models from "./models";
+import custom from "./custom";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -77,4 +78,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   space,
   snmp,
   models,
+  custom,
 ];

@@ -50,6 +50,7 @@ const Monitor = later<Mine>(() => import("./pages/Monitor"));
 const Clusters = later<Mine>(() => import("./pages/Clusters"));
 const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
 const Models = later<Mine>(() => import("./pages/Models"));
+const Fields = later<Mine>(() => import("./pages/Fields"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
 const Labels = later<Mine>(() => import("./pages/Labels"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
@@ -79,6 +80,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   clusters: Clusters,
   work: Work,
   models: Models,
+  fields: Fields,
   spares: Spares,
   labels: Labels,
   jobs: Jobs,
@@ -305,6 +307,7 @@ function Shell({ me }: { me: S["Me"] }) {
               {can(me, "operator") && <Route path="/audit" element={<Audit me={me} />} />}
               {can(me, "operator") && <Route path="/alerts/*" element={<Alerts me={me} />} />}
               {can(me, "operator") && <Route path="/import" element={<Transfer me={me} />} />}
+              {can(me, "admin") && <Route path="/fields" element={<Fields me={me} />} />}
               {can(me, "admin") && <Route path="/users/*" element={<Users me={me} />} />}
               {can(me, "admin") && <Route path="/settings/*" element={<Settings me={me} />} />}
               <Route path="/account/*" element={<Account me={me} />} />

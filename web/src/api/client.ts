@@ -1,7 +1,7 @@
 // The API client, typed from api/openapi.json: a path or field the server does not have is a
 // type error here, not a 404 in a browser. The earlier tool's hand-written client drifted from
 // its server one field at a time.
-import createClient, { type Middleware } from "openapi-fetch";
+import createClient, { createQuerySerializer, type Middleware } from "openapi-fetch";
 import type { components, paths } from "./schema";
 import { at } from "../lib/base";
 import { noteAnswer } from "../lib/line";
@@ -54,7 +54,16 @@ const withLine: Middleware = {
 // Lists in a query are one comma-separated value (?id=1,2,3), as the server's schema says of
 // every list it takes; the client's own default repeats the name, which the server reads as
 // only the first value.
-export const api = createClient<paths>({ baseUrl: at("/api/v1"), querySerializer: { array: { style: "form", explode: false } } });
+const inOne = createQuerySerializer({ array: { style: "form", explode: false } });
+export const api = createClient<paths>({
+  baseUrl: at("/api/v1"),
+  // A list is one text with commas between, but for the filters by custom fields: their values may have commas.
+  querySerializer: (query) => {
+    const { field, ...rest } = query as Record<string, unknown>;
+    if (!Array.isArray(field)) return inOne(query);
+    return [inOne(rest), ...field.map((f) => `field=${encodeURIComponent(String(f))}`)].filter(Boolean).join("&");
+  },
+});
 api.use(withCsrf, withEnd, withLine);
 
 // A problem the server answered with (RFC 9457 and a code). Pages decide by status and code.

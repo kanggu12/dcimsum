@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ApiError, api, call, type S } from "../../api/client";
+import { useFieldNames } from "../../components/Custom";
 import { ErrorNote, ServerWords, entityHref } from "../../components/Bits";
 import { Combo, Field } from "../../components/Fields";
 import { Sheet } from "../../components/Layer";
@@ -224,6 +225,8 @@ function Thing({ entity, id, name }: { entity: string; id: number; name: string 
 // FieldName is a field in the page's words: those of an import, or one of its own.
 function FieldName({ field }: { field: string }) {
   const { t } = useT();
+  const custom = useFieldNames()(field);
+  if (custom) return <div className="text-xs text-ink-3">{custom}</div>;
   const own = t(`netbox.field.${field}`);
   const shared = t(`transfer.field.${field}`);
   return <div className="text-xs text-ink-3">{own !== `netbox.field.${field}` ? own : shared !== `transfer.field.${field}` ? shared : field}</div>;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { S } from "../../api/client";
 import { translate } from "../../i18n";
 import { bodyOf, fieldsOf, isCloud, isWhole, reaches, shape, signsIn } from "./form";
-import { hoursText, whatText, whereText } from "./words";
+import { hoursText, whatText, whereText, type Names } from "./words";
 
 const channel = (c: Partial<S["AlertChannel"]>) => ({ name: "ops", kind: "slack", enabled: true, level: "warning", tell_ended: true, language: "en", mail_port: 0, ...c }) as S["AlertChannel"];
 const names = { rooms: new Map([[1, "Hall A"]]), racks: new Map([[7, "A01"]]), roles: new Map([[3, "GPU node"]]) };
@@ -21,6 +21,21 @@ describe("a channel in its form", () => {
     for (const k of ["level", "groups", "codes", "room_ids", "after_minutes", "repeat_hours", "pass_to", "pass_after_minutes", "tell_acked", "alive_minutes", "title_template", "line_template", "only", "hours"] as const) expect(b[k], k).toEqual(all[k]);
     expect(b.except).toEqual({ rack_ids: [], role_ids: [], kinds: [], groups: [], ...all.except });
     expect(b.passed_only).toBe(false);
+  });
+  it("keeps what it picks by in custom fields, each a condition of its own", () => {
+    const c = channel({ only: { fields: ["team=Operations", "contract=A=1, B", "team="] }, except: { fields: ["leased=true"] } });
+    const f = shape(c, "en");
+    expect(f.where).toEqual([
+      { field: "custom", key: "team", not: false, ids: [], words: ["Operations", ""] },
+      { field: "custom", key: "contract", not: false, ids: [], words: ["A=1, B"] },
+      { field: "custom", key: "leased", not: true, ids: [], words: ["true"] },
+    ]);
+    const b = bodyOf(f, true);
+    expect(b.only?.fields).toEqual(["team=Operations", "team=", "contract=A=1, B"]);
+    expect(b.except?.fields).toEqual(["leased=true"]);
+    const custom = new Map([["team", { key: "team", name: "Team", kind: "choice" }], ["leased", { key: "leased", name: "Leased", kind: "boolean" }]]) as unknown as NonNullable<Names["custom"]>;
+    // One that is gone is named by its key.
+    expect(whereText(said("en"), f.where, { ...names, custom })).toBe("Team: Operations, Not filled in, contract: A=1, B, not Leased: Yes");
   });
   it("keeps the kinds that an upgrade left out of one that tells of every kind", () => {
     const f = shape(channel({ except: { codes: ["backup.failed", "secret.old"] } }), "en");

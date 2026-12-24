@@ -1,6 +1,7 @@
 // What an import could not take in, in the page's words: one line for each thing that is wrong, with
 // every place it is wrong at.
 import type { S } from "../../api/client";
+import { useFieldNames } from "../../components/Custom";
 import { ServerWords } from "../../components/Bits";
 import { useT } from "../../i18n";
 
@@ -179,7 +180,10 @@ export function Problems({ problems }: { problems: S["ImportProblem"][] }) {
   const words = useProblemWords();
   const netboxKey = useNetboxKey();
   const opendcimKey = useOpenDCIMKey();
+  const nameOf = useFieldNames();
   const fieldWords = (p: S["ImportProblem"]) => {
+    const own = nameOf(p.field ?? "");
+    if (own) return own;
     const device = p.entity === "device" || (p.entity === "netbox" && p.key.startsWith("device"));
     const key = p.field === "name" && !device ? "transfer.field.name_other" : `transfer.field.${p.field}`;
     return t(key) === key ? p.field : t(key);

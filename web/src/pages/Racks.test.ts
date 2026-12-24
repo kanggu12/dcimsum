@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import type { S } from "../api/client";
 import { translate } from "../i18n";
 import { rackCodes } from "../lib/health";
-import { short, sorted } from "./Racks";
+import type { CustomField } from "../lib/custom";
+import { matching, short, sorted } from "./Racks";
 
 const rack = (id: number, name: string, more: Partial<S["Rack"]> = {}) => ({ id, name, room_name: "Hall A", height_u: 42, used_u: 0, devices: 0, ...more }) as S["Rack"];
 
@@ -32,4 +33,16 @@ test("each kind of issue of a rack itself has words of its own", () => {
     expect(translate("en", short[c]!), c).not.toBe(short[c]);
   }
   expect(new Set(rackCodes.map((c) => short[c])).size).toBe(rackCodes.length);
+});
+
+test("racks sort by a custom field and are found by its value", () => {
+  const team = { id: 1, key: "team", name: "Team", kind: "choice", targets: ["rack"], choices: ["Research", "Operations"] } as unknown as CustomField;
+  const rent = { id: 2, key: "rent", name: "Rent", kind: "number", targets: ["rack"] } as unknown as CustomField;
+  const racks = [rack(1, "A01", { fields: { team: "Operations", rent: 9 } }), rack(2, "A02"), rack(3, "A03", { fields: { team: "Research", rent: 100 } }), rack(4, "A04", { fields: { team: "Research", rent: 20 } })];
+  const by = (sort: string) => sorted(racks, sort, undefined, [team, rent]).map((r) => r.name);
+  // By the order of the choices, and one with none last either way.
+  expect(by("field.team")).toEqual(["A03", "A04", "A01", "A02"]);
+  expect(by("-field.team")).toEqual(["A01", "A03", "A04", "A02"]);
+  expect(by("field.rent")).toEqual(["A01", "A04", "A03", "A02"]);
+  expect(matching(racks, "operations").map((r) => r.name)).toEqual(["A01"]);
 });

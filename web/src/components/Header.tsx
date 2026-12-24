@@ -44,6 +44,7 @@ export const more: Item[] = [
   { to: "/audit", key: "nav.audit", role: "operator" },
   { to: "/import", key: "nav.transfer", role: "operator" },
   { to: "/alerts", key: "nav.alerts", role: "operator" },
+  { to: "/fields", key: "nav.fields", role: "admin" },
   { to: "/users", key: "nav.users", role: "admin" },
   { to: "/settings", key: "nav.settings", role: "admin" },
 ];

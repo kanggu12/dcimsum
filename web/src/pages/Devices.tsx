@@ -2,7 +2,7 @@
 // sent as a link), sorting by column, paging, and actions on a selection. A row opens a quick
 // look on the right; the name opens the device's page.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CircleQuestionMark, Download, MapPinned, Plus, Radar, RefreshCw, Search, ShieldCheck, Tag, TextCursorInput, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, collectsNothing, type S } from "../api/client";
@@ -12,6 +12,8 @@ import { DeleteDevices } from "../components/DeleteDevices";
 import { DeviceForm } from "../components/DeviceForm";
 import { DevicesFile } from "../components/DevicesFile";
 import { CompareButton } from "../components/CompareButton";
+import { CustomCell, CustomChips, CustomPress, useCustomList } from "../components/CustomList";
+import { CustomMany } from "../components/CustomMany";
 import { Combo, Field, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
 import { QuickLook } from "../components/QuickLook";
@@ -27,6 +29,7 @@ import { useWatchJob } from "../components/Watch";
 import { ago, useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { joinFilter, nodeStates, splitFilter } from "../lib/cluster";
+import { sayValue } from "../lib/custom";
 import { withUnit } from "../lib/facts";
 import { lastSeen } from "../lib/format";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
@@ -61,6 +64,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   useAdding(() => setAdding(true), can(me, "operator"));
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [fielding, setFielding] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const [taking, setTaking] = useState(false);
   const watch = useWatchJob();
@@ -121,7 +125,10 @@ export function Devices({ me }: { me: S["Me"] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typed]);
 
+  // By the fields of the installation's own, and which of them are columns.
+  const custom = useCustomList("device", params, setParams);
   const query = {
+    field: custom.asked.length ? custom.asked : undefined,
     q: q || undefined,
     status: status ? [status] : undefined,
     kind: kind ? [kind] : undefined,
@@ -150,6 +157,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     queryKey: ["devices", query],
     queryFn: () => call(api.GET("/devices", { params: { query } })),
     placeholderData: keepPreviousData,
+    enabled: custom.known,
   });
   const rooms = useQuery({ queryKey: ["rooms"], queryFn: () => call(api.GET("/rooms")) });
   // The column and the filter for what clusters say are there once there is a cluster to say it.
@@ -165,7 +173,11 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The page is no wider in a window wider than 1920 px, and with a cluster there is no room for the kind,
   // which the filter over the list says too.
   const kindAt = clustered ? "hidden" : "hidden min-[1640px]:table-cell";
-  const wattsAt = clustered ? "hidden min-[1400px]:table-cell" : "hidden min-[1360px]:table-cell";
+  // Fields that somebody picked as columns are what they came for: the readings make room for them.
+  const own = custom.columns.length > 0;
+  const busyAt = own ? "hidden min-[1800px]:table-cell" : "hidden xl:table-cell";
+  const hotAt = own ? "hidden min-[2000px]:table-cell" : "hidden 2xl:table-cell";
+  const wattsAt = own ? hotAt : clustered ? "hidden min-[1400px]:table-cell" : "hidden min-[1360px]:table-cell";
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
@@ -177,7 +189,7 @@ export function Devices({ me }: { me: S["Me"] }) {
     const shown = new Set(list.data.items.map((d) => d.id));
     setSelected((s) => ([...s].every((id) => shown.has(id)) ? s : new Set([...s].filter((id) => shown.has(id)))));
   }, [list.data, list.isPlaceholderData]);
-  const filtered = !!(q || status || kind || room || power || health || issue || show || cluster);
+  const filtered = !!(q || status || kind || room || power || health || issue || show || cluster || custom.filters.length);
   // An offset past the end (an old link, the last rows deleted) goes to the last page; until it
   // has, the list is not called empty.
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
@@ -216,7 +228,8 @@ export function Devices({ me }: { me: S["Me"] }) {
       qc.invalidateQueries({ queryKey: ["devices"] });
       qc.invalidateQueries({ queryKey: ["overview"] });
     },
-    onError: (e) => toast(problem(e), "bad"),
+    // The dialog of the fields says itself what was wrong.
+    onError: (e, set) => !set.fields && toast(problem(e), "bad"),
   });
 
   const operator = can(me, "operator");
@@ -374,7 +387,8 @@ export function Devices({ me }: { me: S["Me"] }) {
   const chosen = [status, kind, room, power, health || issue, cluster, show].filter(Boolean).length;
   const clearFilters = () => {
     setText("");
-    setParams(new URLSearchParams(sort !== "name" ? { sort } : {}), { replace: true });
+    // The order and the columns are no filters.
+    setParams(new URLSearchParams({ ...(sort !== "name" ? { sort } : {}), ...(get("cols") ? { cols: get("cols") } : {}) }), { replace: true });
   };
 
   return (
@@ -388,6 +402,7 @@ export function Devices({ me }: { me: S["Me"] }) {
             <>
               <span>{t("devices.count", { n: total })}</span>
               <ViewActions page="devices" me={me} />
+              <CustomPress list={custom} />
               {/* Up here in a wide window, where the filters fill their row: beside them it went to
                   a row of its own once the first letter was typed, and the list jumped down. */}
               {filtered && (
@@ -459,6 +474,7 @@ export function Devices({ me }: { me: S["Me"] }) {
           ))}
         </div>
       </div>
+      <CustomChips list={custom} />
       {filtering && (
         <Sheet
           title={t("devices.filters")}
@@ -532,6 +548,13 @@ export function Devices({ me }: { me: S["Me"] }) {
                     {t("devices.col.ip")}
                   </Th>
                   <Th className={modelAt}>{t("devices.col.model")}</Th>
+                  {custom.columns.map((f) => (
+                    <Th key={f.key} col={`field.${f.key}`} className={`hidden sm:table-cell ${f.kind === "number" ? "num" : ""}`}>
+                      <span className="max-w-[180px] truncate" title={f.name}>
+                        {f.name}
+                      </span>
+                    </Th>
+                  ))}
                   {life && (
                     <>
                       <Th col="warranty" className="hidden sm:table-cell">
@@ -543,22 +566,22 @@ export function Devices({ me }: { me: S["Me"] }) {
                     </>
                   )}
                   {/* How busy, full and hot it is, each a column to sort by: the busiest first. */}
-                  <Th col="cpu" high className="num hidden xl:table-cell">
+                  <Th col="cpu" high className={`num ${busyAt}`}>
                     {t("devices.col.cpu")}
                   </Th>
-                  <Th col="memory" high className="num hidden xl:table-cell">
+                  <Th col="memory" high className={`num ${busyAt}`}>
                     {t("devices.col.memory")}
                   </Th>
-                  <Th col="disk" high className="num hidden xl:table-cell">
+                  <Th col="disk" high className={`num ${busyAt}`}>
                     {t("devices.col.disk")}
                   </Th>
-                  <Th col="gpu" high className="num hidden 2xl:table-cell">
+                  <Th col="gpu" high className={`num ${hotAt}`}>
                     {t("devices.col.gpu")}
                   </Th>
                   <Th col="power" high className={`num ${wattsAt}`}>
                     {t("devices.col.watts")}
                   </Th>
-                  <Th col="inlet" high className="num hidden 2xl:table-cell">
+                  <Th col="inlet" high className={`num ${hotAt}`}>
                     {t("devices.col.inlet")}
                   </Th>
                   {/* 72 px: in 60 the word ran past the padding, and stood 18 px right of the dots under it. */}
@@ -572,7 +595,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", "hidden lg:table-cell", modelAt, ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill("num hidden xl:table-cell"), "num hidden 2xl:table-cell", `num ${wattsAt}`, "num hidden 2xl:table-cell", "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", "hidden lg:table-cell", modelAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill(`num ${busyAt}`), `num ${hotAt}`, `num ${wattsAt}`, `num ${hotAt}`, "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -599,6 +622,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {/* On a phone the column that says it in words is not shown. */}
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                         </span>
+                        {/* On a phone the picked fields stand under the name, one after the other. */}
+                        {own && (
+                          <span className="block max-w-[40vw] truncate pl-[18px] text-xs text-ink-2 sm:hidden">
+                            {custom.columns.map((f) => sayValue(t, locale, f, d.fields?.[f.key])).filter(Boolean).join(", ")}
+                          </span>
+                        )}
                         {/* On a phone under the name, where there is no column for it. */}
                         {/* While the list is about warranties it is the day, which has no column there: the
                             fault's words took its place, and were cut before it. */}
@@ -637,6 +666,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="mono hidden lg:table-cell">{d.host_ip}</td>
                       <td className={`${modelAt} max-w-[160px] truncate text-ink-2 min-[2000px]:max-w-[180px]`}>{d.observed.model || d.recorded_model}</td>
+                      {custom.columns.map((f) => (
+                        <CustomCell key={f.key} f={f} v={d.fields?.[f.key]} />
+                      ))}
                       {life && (
                         <>
                           <td className="hidden whitespace-nowrap sm:table-cell">
@@ -647,12 +679,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                           </td>
                         </>
                       )}
-                      <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className="hidden xl:table-cell" />
-                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className="hidden xl:table-cell" />
-                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className="hidden xl:table-cell" />
-                      <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className="hidden 2xl:table-cell" />
+                      <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className={busyAt} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className={busyAt} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className={busyAt} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className={hotAt} />
                       <Read v={d.observed.power_watts} unit="watts" className={wattsAt} />
-                      <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className="hidden 2xl:table-cell" />
+                      <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className={hotAt} />
                       <td className="text-center">
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed
                             to draw. */}
@@ -752,6 +784,11 @@ export function Devices({ me }: { me: S["Me"] }) {
                   </div>
                 </>
               )}
+              {operator && custom.fields.length > 0 && (
+                <button className="btn" onClick={() => setFielding(true)}>
+                  <TextCursorInput size={14} /> {t("custom.bulk")}
+                </button>
+              )}
               {/* A place for those that are in no rack, all together. */}
               {operator && homeless.length > 0 && (
                 <Link to={`/racks/find?device=${homeless.map((d) => d.id).join(",")}`} className="btn">
@@ -783,6 +820,7 @@ export function Devices({ me }: { me: S["Me"] }) {
       )}
 
       {deleting && <DeleteDevices devices={items.filter((d) => selected.has(d.id))} onClose={() => setDeleting(false)} onDeleted={() => setSelected(new Set())} />}
+      {fielding && <CustomMany target="device" fields={custom.fields} n={selected.size} save={(fields) => bulk.mutateAsync({ fields })} onClose={() => setFielding(false)} />}
       {confirming && <ConfirmReach devices={waiting} onClose={() => setConfirming(false)} onDone={() => setSelected(new Set())} />}
       {peek && <QuickLook device={peek} me={me} onClose={() => setPeek(null)} onOpen={() => nav(`/devices/${peek.id}`)} />}
       {/* Of the whole filtered list, not only the page in sight. */}
