@@ -136,6 +136,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_model` | operator | enters what a model is like, once for all its devices |
 | `fill_model_devices` | operator | puts what is known of a model into the devices of it that lack it, or says which those are |
 | **Spare parts** | | |
+| `list_fields` | viewer | the custom fields of devices and racks: their keys, names, kinds, units and choices, and how many have a value |
+| `save_field` | admin | adds a custom field, or changes one: its name, its choices, what has it; a choice with another name gets it everywhere |
+| `delete_field` | admin | deletes a custom field, with its values where that is said |
 | `list_spares` | viewer | the spare parts kept in each room, those with fewer than the minimum to keep, and when parts were taken out and into which device |
 | `save_spare` | operator | starts keeping a spare part in a room, or changes one |
 | `move_spares` | operator | takes spare parts out, into a device or not, or puts them back |

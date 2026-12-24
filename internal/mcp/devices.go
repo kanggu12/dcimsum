@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // deviceTools look at devices and change their records.
@@ -69,8 +71,9 @@ type listDevicesInput struct {
 	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were."`
 	Unconfirmed bool     `json:"unconfirmed,omitempty" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	Unplaced    bool     `json:"unplaced,omitempty" doc:"Only devices in no rack."`
-	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, warranty, support, cpu, memory, disk, gpu, power, inlet, health, cluster or seen; with - in front for the other way, as -power."`
+	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, warranty, support, cpu, memory, disk, gpu, power, inlet, health, cluster or seen, or a custom field as field.cost_center; with - in front for the other way, as -power."`
 	LifeFilter
+	FieldFilter
 	Pages
 }
 
@@ -79,6 +82,9 @@ func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error
 		"issue", in.Issue, "node", in.Node, "power", in.Power, "drift", yes(in.Drift), "failing", yes(in.Failing), "never", yes(in.Never),
 		"unconfirmed", yes(in.Unconfirmed), "unplaced", yes(in.Unplaced), "sort", in.Sort, "limit", num(in.size()), "offset", num(in.Offset),
 		"warranty_within", num(int64(in.WarrantyWithin)), "warranty_month", in.WarrantyMonth, "warranty_ended", yes(in.WarrantyEnded), "support_ended", yes(in.SupportEnded))
+	for _, f := range in.Field {
+		q.Add("field", f)
+	}
 	if in.Role != "" {
 		r, err := c.role(ctx, "role", in.Role)
 		if err != nil {
@@ -614,6 +620,7 @@ type DeviceFields struct {
 	PanelPorts   *int64   `json:"panel_ports,omitempty" minimum:"0" maximum:"512" doc:"For a patch panel: how many of its front ports are wired to the rear port of the same number, F1 to R1; 0 for none on record."`
 	// When it was bought, its warranty and its support contract (life.go).
 	LifeFields
+	Fields model.FieldValues `json:"fields,omitempty" doc:"Values of the custom fields, by the keys of list_fields: text, a number, true or false, a day as 2027-03-31, or one of the field's choices. null takes a value away, and those left out stay."`
 }
 
 // put writes the fields given into a record as the API has it. Finding the role and the access
@@ -668,6 +675,9 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 		}
 	}
 	f.LifeFields.put(record, false)
+	if f.Fields != nil {
+		record["fields"] = f.Fields
+	}
 	for name, v := range map[string]*bool{"snmp_enabled": f.SNMPEnabled, "full_depth": f.FullDepth, "collect_enabled": f.Collect, "serial_log": f.SerialLog} {
 		if v != nil {
 			record[name] = *v
@@ -793,7 +803,7 @@ type updateDevicesInput struct {
 }
 
 // together are the fields the API changes on many devices at once, all of them or none.
-var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "serial_log", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number"}
+var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "serial_log", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number", "fields"}
 
 func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, error) {
 	set := map[string]any{}
@@ -852,8 +862,10 @@ func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, e
 		return &list{head: []any{"changed", len(changed)}, total: -1, rows: rows(deviceRows(changed))}, nil
 	}
 	var after device
+	delete(set, "fields")
 	err = c.replace(ctx, byID("/devices", devs[0].ID), "DeviceInput", func(record map[string]any) {
 		maps.Copy(record, set)
+		mergedFields(record, in.Fields)
 		record["tags"] = retagged(record["tags"], in.TagsAdd, in.TagsOff)
 	}, &after)
 	if err != nil {
