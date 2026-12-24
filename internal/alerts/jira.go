@@ -246,12 +246,33 @@ func (j *jira) get(ctx context.Context, key string) (*store.TicketNow, outcome) 
 	return now, a.out
 }
 
+// known asks a Jira who it takes this one for, and gives why it does not know them: nothing when it does. One that does
+// not know who asks may say of a ticket that it is not there, as of any that they may not see, and of a list that it is
+// empty.
+func (j *jira) known(ctx context.Context) outcome {
+	a := j.ask(ctx, http.MethodGet, "/myself", nil)
+	if !a.out.Again && (a.out.Error == "status" || a.out.Error == "recipient") {
+		// It answered, and with something else than that it does not know them.
+		return outcome{}
+	}
+	return a.out
+}
+
+// gone is what comes of an answer that a ticket is not there: that it was deleted, or that the Jira no longer knows who
+// asks for it.
+func (j *jira) gone(ctx context.Context, status int) (*store.TicketNow, outcome) {
+	if out := j.known(ctx); out.Error != "" {
+		return nil, out
+	}
+	return &store.TicketNow{Gone: true}, outcome{Status: status}
+}
+
 func (j *jira) steps(t *model.Ticket, c *change) []func(ctx context.Context) (*store.TicketNow, outcome) {
 	at := "/issue/" + t.RemoteID
 	out := []func(ctx context.Context) (*store.TicketNow, outcome){func(ctx context.Context) (*store.TicketNow, outcome) {
 		a := j.ask(ctx, http.MethodPost, at+"/comment", map[string]any{"body": j.write(c.text)})
 		if a.out.Status == http.StatusNotFound {
-			return &store.TicketNow{Gone: true}, outcome{Status: a.out.Status}
+			return j.gone(ctx, a.out.Status)
 		}
 		return nil, a.out
 	}}
@@ -355,6 +376,12 @@ func (j *jira) read(ctx context.Context, list []model.Ticket) (map[string]*store
 		found, out = v.Issues, a.out
 	} else if found, out = j.search(ctx, "id in ("+strings.Join(ids, ", ")+")", len(ids)); out.Error != "" {
 		return nil, out
+	}
+	if len(found) == 0 {
+		// All of them at once: rather this one is not known any more than that each was deleted.
+		if refused := j.known(ctx); refused.Error != "" {
+			return nil, refused
+		}
 	}
 	states := map[string]*store.TicketNow{}
 	for i := range found {

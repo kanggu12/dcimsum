@@ -60,10 +60,12 @@ type AlertChannelFields struct {
 	MailFrom     string `db:"mail_from" json:"mail_from,omitempty" maxLength:"320"`
 	MailTo       Tags   `db:"mail_to" json:"mail_to,omitempty" maxItems:"50" nullable:"false"`
 
-	Server  string      `db:"server" json:"server,omitempty" maxLength:"500" doc:"The address of the server, for jira, servicenow and ntfy (https://ntfy.sh when it is empty). For pagerduty https://events.eu.pagerduty.com is the service region EU, and empty is the US. For telegram, a Bot API server of one's own."`
-	Account string      `db:"account" json:"account,omitempty" maxLength:"320" doc:"Who the secret signs in as: the email address of an account of Jira Cloud, a user of a Jira Data Center or a ServiceNow. Without one, the secret is a personal access token of the Jira or an API key of the ServiceNow."`
-	Target  string      `db:"target" json:"target,omitempty" maxLength:"200" doc:"Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy."`
-	Ticket  AlertTicket `db:"ticket" json:"ticket,omitempty" doc:"What the tickets are like that it opens, for jira and servicenow."`
+	Server  string `db:"server" json:"server,omitempty" maxLength:"500" doc:"The address of the server, for jira, servicenow and ntfy (https://ntfy.sh when it is empty). For pagerduty https://events.eu.pagerduty.com is the service region EU, and empty is the US. For telegram, a Bot API server of one's own."`
+	Account string `db:"account" json:"account,omitempty" maxLength:"320" doc:"Who the secret signs in as: the email address of an account of Jira Cloud, a user of a Jira Data Center or a ServiceNow. Without one, the secret is a personal access token of the Jira or an API key of the ServiceNow."`
+	Target  string `db:"target" json:"target,omitempty" maxLength:"200" doc:"Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy."`
+	// The number of a chat says nothing to a person, and Telegram names a chat only while somebody writes in it.
+	TargetName string      `db:"target_name" json:"target_name,omitempty" maxLength:"200" doc:"The name of the Telegram chat, to be shown."`
+	Ticket     AlertTicket `db:"ticket" json:"ticket,omitempty" doc:"What the tickets are like that it opens, for jira and servicenow."`
 }
 
 // AlertDevices are what faults are of, by where and what they are.
@@ -175,7 +177,7 @@ type AlertChannelInput struct {
 	Secret  *string `db:"-" json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"The secret a webhook's messages are signed with, the password for the mail server, the token of a Telegram bot, a Jira or an ntfy, the integration key of a PagerDuty, or the password or API key of a ServiceNow. Left out of a change, the stored one stays; empty takes it away."`
 	// Existing is asked of those that have something of their own for each issue: three hundred old issues are one
 	// message to a chat, and three hundred tickets.
-	Existing bool `db:"-" json:"existing,omitempty" writeOnly:"true" doc:"For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message."`
+	Existing bool `db:"-" json:"existing,omitempty" writeOnly:"true" doc:"For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, that a change of its conditions takes in, or that are left when a jira or a servicenow goes to another server from now on. Without it, it begins with what comes after. The other kinds always tell of them, in one message."`
 }
 
 // AlertTryInput is a channel that is tried or looked at before it is saved.

@@ -862,6 +862,11 @@
             "maxLength": 200,
             "type": "string"
           },
+          "target_name": {
+            "description": "The name of the Telegram chat, to be shown.",
+            "maxLength": 200,
+            "type": "string"
+          },
           "tell_acked": {
             "description": "Tell who said that they know of a fault it told of.",
             "type": "boolean"
@@ -959,7 +964,7 @@
             "description": "Leave out the faults that one of these holds for."
           },
           "existing": {
-            "description": "For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message.",
+            "description": "For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, that a change of its conditions takes in, or that are left when a jira or a servicenow goes to another server from now on. Without it, it begins with what comes after. The other kinds always tell of them, in one message.",
             "type": "boolean",
             "writeOnly": true
           },
@@ -1117,6 +1122,11 @@
           },
           "target": {
             "description": "Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "target_name": {
+            "description": "The name of the Telegram chat, to be shown.",
             "maxLength": 200,
             "type": "string"
           },
@@ -1594,7 +1604,7 @@
             "description": "Leave out the faults that one of these holds for."
           },
           "existing": {
-            "description": "For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message.",
+            "description": "For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, that a change of its conditions takes in, or that are left when a jira or a servicenow goes to another server from now on. Without it, it begins with what comes after. The other kinds always tell of them, in one message.",
             "type": "boolean",
             "writeOnly": true
           },
@@ -1758,6 +1768,11 @@
           },
           "target": {
             "description": "Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "target_name": {
+            "description": "The name of the Telegram chat, to be shown.",
             "maxLength": 200,
             "type": "string"
           },
@@ -17442,6 +17457,7 @@
               "step_first",
               "has_ticket",
               "ticket_refused",
+              "other_server",
               "demo"
             ],
             "type": "string"
@@ -26387,7 +26403,7 @@
         ]
       },
       "put": {
-        "description": "Needs the admin role. Turned off, it drops what was waiting to be sent.",
+        "description": "Needs the admin role. Turned off, it drops what was waiting to be sent; a jira, a servicenow and a pagerduty hear once they are on again of what ended meanwhile. A jira or a servicenow that goes to another server, or to another table, lets go of the tickets it opened, which stay as they are: existing says whether what is still wrong has new ones opened there.",
         "operationId": "updateAlertChannel",
         "parameters": [
           {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -195,29 +196,95 @@ type Back struct {
 	Level  string
 }
 
-// TicketBefore is the ticket of a channel about the issue that this one is the return of, when that was over no
-// earlier than since; nil when there is none.
-func (s *Store) TicketBefore(ctx context.Context, q querier, channel, issue int64, since model.Millis) (*Back, error) {
-	var ticket, before int64
-	err := q.QueryRowContext(ctx, `SELECT l.ticket_id, b.id FROM issues i JOIN issues b ON `+sameThing("b", "i")+` AND b.id <> i.id
-		JOIN ticket_issues l ON l.issue_id = b.id JOIN tickets t ON t.id = l.ticket_id
-		WHERE i.id = ? AND t.channel_id = ? AND b.closed_at >= ? ORDER BY b.closed_at DESC, b.id DESC, l.ticket_id DESC LIMIT 1`, issue, channel, since).Scan(&ticket, &before)
-	if errors.Is(err, sql.ErrNoRows) {
+// thing is what an issue is of, by which one that is back is known.
+type thing struct {
+	code, subject      string
+	device, rack, room int64
+}
+
+// TicketsBefore are the tickets of a channel about the issues that some new ones are the return of, by the new ones' ids:
+// of those that were over no earlier than since, the last. The issues that ended since then are read once, for all of
+// the new ones: a hall that goes down is thousands of them, and each would otherwise go through every ticket there is.
+func (s *Store) TicketsBefore(ctx context.Context, q querier, channel int64, issues []int64, since model.Millis) (map[int64]*Back, error) {
+	if len(issues) == 0 {
 		return nil, nil
 	}
+	const of = "i.id, i.code, i.subject, ifnull(i.device_id, 0), ifnull(i.rack_id, 0), ifnull(i.room_id, 0)"
+	read := func(query string, args []any, take func(id int64, t thing, ticket int64)) error {
+		rows, err := q.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id, ticket int64
+			var t thing
+			if err := rows.Scan(&id, &t.code, &t.subject, &t.device, &t.rack, &t.room, &ticket); err != nil {
+				rows.Close()
+				return err
+			}
+			take(id, t, ticket)
+		}
+		return closeRows(rows)
+	}
+	type past struct{ issue, ticket int64 }
+	last := map[thing]past{}
+	// By the time they ended first, which has an index, and only then by whose ticket it is.
+	if err := read("SELECT "+of+`, (SELECT max(l.ticket_id) FROM ticket_issues l JOIN tickets t ON t.id = l.ticket_id WHERE l.issue_id = i.id AND t.channel_id = ?) FROM issues i
+		WHERE i.closed_at >= ? AND EXISTS (SELECT 1 FROM ticket_issues l JOIN tickets t ON t.id = l.ticket_id WHERE l.issue_id = i.id AND t.channel_id = ?) ORDER BY i.closed_at, i.id`,
+		[]any{channel, since, channel}, func(id int64, t thing, ticket int64) { last[t] = past{id, ticket} }); err != nil || len(last) == 0 {
+		return nil, err
+	}
+	found := map[int64]past{}
+	var before, tickets []int64
+	for part := range slices.Chunk(issues, 500) {
+		args := make([]any, len(part))
+		for i, id := range part {
+			args[i] = id
+		}
+		if err := read("SELECT "+of+", 0 FROM issues i WHERE i.id IN ("+marks(len(part))+")", args, func(id int64, t thing, _ int64) {
+			if p, ok := last[t]; ok && p.issue != id {
+				found[id] = p
+				before, tickets = append(before, p.issue), append(tickets, p.ticket)
+			}
+		}); err != nil {
+			return nil, err
+		}
+	}
+	byID, err := ticketsByID(ctx, q, tickets)
 	if err != nil {
 		return nil, err
 	}
-	out := &Back{Before: before}
-	if out.Ticket, err = s.GetTicket(ctx, q, ticket); err != nil {
+	levels, err := s.unsaid(ctx, q, channel, before)
+	if err != nil {
 		return nil, err
 	}
-	err = q.QueryRowContext(ctx, "SELECT level FROM alert_told WHERE channel_id = ? AND issue_id = ? AND end_send_id IS NULL", channel, before).Scan(&out.Level)
-	if errors.Is(err, sql.ErrNoRows) {
-		return out, nil
+	out := map[int64]*Back{}
+	for id, p := range found {
+		if t := byID[p.ticket]; t != nil {
+			level, unsaid := levels[p.issue]
+			// Each its own: what is said of one ticket here is not said of the others.
+			own := *t
+			out[id] = &Back{Ticket: &own, Before: p.issue, Unsaid: unsaid, Level: level}
+		}
 	}
-	out.Unsaid = err == nil
-	return out, err
+	return out, nil
+}
+
+// unsaid are the issues out of some whose end a channel was not told of, with how serious it was told that each is.
+func (s *Store) unsaid(ctx context.Context, q querier, channel int64, issues []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	for part := range slices.Chunk(issues, 500) {
+		args := []any{channel}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		levels, err := namesBy(ctx, q, "SELECT issue_id, level FROM alert_told WHERE channel_id = ? AND end_send_id IS NULL AND issue_id IN ("+marks(len(part))+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, levels)
+	}
+	return out, nil
 }
 
 // ToldAs is how a channel was told of an issue.
@@ -317,6 +384,13 @@ func passOver(ctx context.Context, tx *sql.Tx, c *model.AlertChannel, before map
 func (s *Store) OpenOf(ctx context.Context, q querier, ticket int64, now model.Millis) (open, all int64, err error) {
 	err = q.QueryRowContext(ctx, "SELECT count(CASE WHEN i.closed_at IS NULL OR i.closed_at > ? THEN 1 END), count(*) FROM ticket_issues l JOIN issues i ON i.id = l.issue_id WHERE l.ticket_id = ?", now-overFor, ticket).Scan(&open, &all)
 	return open, all, err
+}
+
+// NeverOpened are the tickets that were to be opened for issues which are all over, and that nothing waits to open.
+func (s *Store) NeverOpened(ctx context.Context, q querier) ([]int64, error) {
+	return idsOf(ctx, q, `SELECT t.id FROM tickets t WHERE t.ticket_key = '' AND EXISTS (SELECT 1 FROM ticket_issues l WHERE l.ticket_id = t.id)
+		AND NOT EXISTS (SELECT 1 FROM ticket_issues l JOIN issues i ON i.id = l.issue_id WHERE l.ticket_id = t.id AND i.closed_at IS NULL)
+		AND NOT EXISTS (SELECT 1 FROM alert_sends w WHERE w.ticket_id = t.id AND w.state = 'waiting')`)
 }
 
 // DropTicket takes away one that was to be opened and will not be.
@@ -449,13 +523,16 @@ func (s *Store) LinkWork(ctx context.Context, tx *sql.Tx, order int64, t *model.
 		_, err := tx.ExecContext(ctx, "UPDATE work_orders SET ticket_id = NULL WHERE id = ?", order)
 		return err
 	}
-	have, err := queryOne[model.Ticket](ctx, tx, ticketQuery+" WHERE channel_id = ? AND (ticket_key <> '' AND ticket_key = ? OR remote_id = ?) ORDER BY id DESC LIMIT 1", *t.ChannelID, t.Key, t.RemoteID)
+	// Its mark has the address that it was linked by in it: a Jira still knows a ticket by that after it was moved to
+	// another project and has another key.
+	ref := "linked-" + t.Kind + "-" + itoa(int(*t.ChannelID)) + "-" + t.RemoteID
+	have, err := queryOne[model.Ticket](ctx, tx, ticketQuery+" WHERE channel_id = ? AND (ticket_key <> '' AND ticket_key = ? OR remote_id = ? OR ref = ?) ORDER BY ref = ?, id DESC LIMIT 1", *t.ChannelID, t.Key, t.RemoteID, ref, ref)
 	id := int64(0)
 	switch {
 	case errors.Is(err, ErrNotFound):
 		n := *t
 		now := model.Now()
-		n.Ref, n.By, n.CreatedAt, n.CheckAt = "linked-"+t.Kind+"-"+itoa(int(*t.ChannelID))+"-"+t.RemoteID, by, now, &now
+		n.Ref, n.By, n.CreatedAt, n.CheckAt = ref, by, now, &now
 		if id, err = s.AddTicket(ctx, tx, &n); err != nil {
 			return err
 		}
@@ -478,6 +555,34 @@ func (s *Store) SetWorkTicket(ctx context.Context, tx *sql.Tx, order, ticket int
 		return errors.Join(err, ErrNotFound)
 	}
 	return nil
+}
+
+// leaveTickets lets go of the tickets of a channel that goes to another server from now on: they are still where they
+// are, and what has the same number in the other one is somebody else's. What was waiting to be sent to them is not, and
+// the channel knows of no issue any more.
+func (s *Store) leaveTickets(ctx context.Context, tx *sql.Tx, channel int64) error {
+	now := model.Now()
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{"UPDATE alert_sends SET state = 'failed', error = 'off', detail = 'the channel goes to another server now', next_at = NULL, done_at = ? WHERE channel_id = ? AND state = 'waiting' AND ticket_id IS NOT NULL", []any{now, channel}},
+		{"DELETE FROM alert_told WHERE channel_id = ?", []any{channel}},
+		{"DELETE FROM tickets WHERE channel_id = ? AND ticket_key = ''", []any{channel}},
+		// Their marks are given up as well: a ticket of the other server may be linked by the same key.
+		{"UPDATE tickets SET channel_id = NULL, check_at = NULL, ref = '" + leftKey + "' || id WHERE channel_id = ?", []any{channel}},
+	} {
+		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+			return mapError(err)
+		}
+	}
+	return nil
+}
+
+// LeaveTicket lets go of one that was opened while its channel was pointed at another server.
+func (s *Store) LeaveTicket(ctx context.Context, tx *sql.Tx, id int64) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tickets SET channel_id = NULL, check_at = NULL WHERE id = ?", id)
+	return err
 }
 
 // DropChannelTickets takes away the tickets of a channel that opened none in truth, as those of the example.

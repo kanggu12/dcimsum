@@ -97,7 +97,7 @@ func (s *Server) registerAlerts(api huma.API) {
 	})
 
 	uc := op("updateAlertChannel", http.MethodPut, "/alert-channels/{id}", admin, "Change an alert channel; its address and secret change only when they are sent", "Alerts")
-	uc.Description += " Turned off, it drops what was waiting to be sent."
+	uc.Description += " Turned off, it drops what was waiting to be sent; a jira, a servicenow and a pagerduty hear once they are on again of what ended meanwhile. A jira or a servicenow that goes to another server, or to another table, lets go of the tickets it opened, which stay as they are: existing says whether what is still wrong has new ones opened there."
 	huma.Register(api, uc, func(ctx context.Context, in *WriteInput[model.AlertChannelInput]) (*One[model.AlertChannel], error) {
 		version, err := ifMatch(in.IfMatch)
 		if err != nil {
@@ -468,7 +468,8 @@ func maskChannel(ctx context.Context, c *model.AlertChannel) {
 	}
 	c.AddressHint, c.MailHost, c.MailUser, c.MailFrom, c.LastDetail = "", "", "", "", ""
 	c.Server, c.Account, c.Target, c.ReadDetail = "", "", "", ""
-	c.Ticket.Assignee, c.Ticket.Fields = "", nil
+	c.TargetName = ""
+	c.Ticket.Assignee, c.Ticket.AssigneeName, c.Ticket.Group, c.Ticket.GroupName, c.Ticket.Fields = "", "", "", "", nil
 	to := make(model.Tags, len(c.MailTo))
 	for i, a := range c.MailTo {
 		// Enough to know one's own by.

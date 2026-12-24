@@ -37,6 +37,9 @@ const (
 	atOnce = 4
 	// spacing is the pause between two messages to one channel: Slack takes about one a second.
 	spacing = time.Second
+	// unheard is how long a service is left alone after a ticket that it did not say it opened: it may still be at it,
+	// and what it opened takes a while to be found.
+	unheard = time.Minute
 	// keepTrying is how old a message gets before it is given up.
 	keepTrying = 24 * time.Hour
 	// probe is how often a channel whose message was given up is tried with a new one, which says what is wrong then.
@@ -78,10 +81,14 @@ type Engine struct {
 	unsaved map[int64]store.AlertResult
 	busy    map[int64]bool
 	next    map[int64]time.Time
-	// reads is how the reading of each channel's tickets goes.
+	// reads is how the reading of each channel's tickets goes, and owed when each was last asked for what it still has
+	// to hear of what was deleted.
 	reads map[int64]*reading
-	// working are the work orders that a ticket is being opened for.
+	owed  map[int64]time.Time
+	// working are the work orders that a ticket is being opened for, and late until when none is opened for one whose
+	// service did not say whether it did.
 	working map[int64]bool
+	late    map[int64]time.Time
 	slots   chan struct{}
 	wake    chan struct{}
 	wg      sync.WaitGroup
@@ -119,9 +126,11 @@ func New(o Options) *Engine {
 	if o.Ticketed == nil {
 		o.Ticketed = func() {}
 	}
-	return &Engine{ticketed: o.Ticketed, standin: o.Standin, reads: map[int64]*reading{}, working: map[int64]bool{}, real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
+	e := &Engine{ticketed: o.Ticketed, standin: o.Standin, reads: map[int64]*reading{}, owed: map[int64]time.Time{}, working: map[int64]bool{}, late: map[int64]time.Time{}, real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
 		seen: map[int64]map[news]time.Time{}, unsaved: map[int64]store.AlertResult{}, busy: map[int64]bool{}, next: map[int64]time.Time{},
 		slots: make(chan struct{}, atOnce), wake: make(chan struct{}, 1)}
+	e.store.OnLeft(e.left)
+	return e
 }
 
 // Standin answers in the place of a service that is not there.
@@ -208,8 +217,23 @@ func (e *Engine) look(ctx context.Context) error {
 	}
 	now := e.now()
 	at := model.Millis(now.UnixMilli())
-	if err := e.store.Write(ctx, func(tx *sql.Tx) error { return e.store.SettleAlerts(ctx, tx, channels, at) }); err != nil {
+	never, err := e.store.NeverOpened(ctx, e.store.Read())
+	if err != nil {
 		return err
+	}
+	if err := e.store.Write(ctx, func(tx *sql.Tx) error {
+		for _, id := range never {
+			// Its issues are over, and nobody waits for it any more.
+			if err := e.store.DropTicket(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		return e.store.SettleAlerts(ctx, tx, channels, at)
+	}); err != nil {
+		return err
+	}
+	if len(never) > 0 {
+		e.ticketed()
 	}
 	var errs []error
 	for i := range channels {
@@ -220,6 +244,9 @@ func (e *Engine) look(ctx context.Context) error {
 			continue
 		}
 		if err := e.alive(ctx, c, pace, now); err != nil {
+			errs = append(errs, err)
+		}
+		if err := e.queueOwed(ctx, c, pace, now); err != nil {
 			errs = append(errs, err)
 		}
 		news, err := e.store.AlertsDue(ctx, e.store.Read(), c, at)
@@ -243,6 +270,11 @@ func (e *Engine) look(ctx context.Context) error {
 	for id := range e.seen {
 		if !hasChannel(channels, id) {
 			delete(e.seen, id)
+		}
+	}
+	for id := range e.owed {
+		if !hasChannel(channels, id) {
+			delete(e.owed, id)
 		}
 	}
 	return errors.Join(errs...)
@@ -513,10 +545,15 @@ func (e *Engine) dispatch(ctx context.Context) (time.Duration, error) {
 func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 	now := e.now()
 	gap := gapAfter(m.Attempts + 1)
+	next := now.Add(gap)
+	if m.TicketID != nil {
+		// What asks a Jira for a ticket and hears nothing may have it all the same, a little later.
+		next = now.Add(eachWait + max(gap, unheard))
+	}
 	// Noted before it is sent: were the server to die now, the try counts, and the next one waits
 	// its time. Without the note the message is not sent at all.
 	err := e.store.Write(ctx, func(tx *sql.Tx) error {
-		return e.store.TryAlert(ctx, tx, m.ID, model.Millis(now.UnixMilli()), model.Millis(now.Add(gap).UnixMilli()))
+		return e.store.TryAlert(ctx, tx, m.ID, model.Millis(now.UnixMilli()), model.Millis(next.UnixMilli()))
 	})
 	if errors.Is(err, store.ErrNotFound) {
 		return true
@@ -532,6 +569,10 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 		if d.Ticket, err = e.store.GetTicket(ctx, e.store.Read(), *m.TicketID); err != nil && !errors.Is(err, store.ErrNotFound) {
 			d, out = nil, outcome{Error: "protocol", Detail: err.Error(), Again: true}
 		}
+		if d != nil && d.Ticket != nil && (d.Ticket.ChannelID == nil || *d.Ticket.ChannelID != m.ChannelID) {
+			// The channel was pointed at another server a moment ago, which put an end to the message.
+			return true
+		}
 	}
 	if d != nil {
 		d.Step = m.Step
@@ -545,7 +586,11 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 	}
 	r := store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status), Step: out.Step, Ticket: out.Ticket}
 	if out.Error != "" && out.Again && m.Kind != "alive" && now.Sub(m.CreatedAt.Time()) < keepTrying {
-		r.NextAt = model.Millis(now.Add(max(gap, out.After)).UnixMilli())
+		if m.TicketID != nil && (d == nil || d.Ticket == nil || d.Ticket.Key == "") {
+			gap = max(gap, unheard)
+		}
+		// From when the answer came, or was waited for in vain: a try may take longer than the wait after it.
+		r.NextAt = model.Millis(e.now().Add(max(gap, out.After)).UnixMilli())
 	}
 	switch {
 	case out.More:

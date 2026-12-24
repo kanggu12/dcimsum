@@ -301,7 +301,7 @@ func (d *Delivery) change(t *model.Ticket) *change {
 	if m.TicketAll > 1 && len(m.Ended) > 0 {
 		s := fill(pick(phrases, lang, "ticket.left", m.TicketOpen), "n", m.TicketOpen, "all", m.TicketAll)
 		if over {
-			s = say(lang, "ticket.over", "all", m.TicketAll)
+			s = say(lang, map[bool]string{false: "ticket.over", true: "ticket.none"}[m.endedAs() == "removed_n"], "all", m.TicketAll)
 		}
 		c.text = append(c.text, para(run{text: s}))
 	}

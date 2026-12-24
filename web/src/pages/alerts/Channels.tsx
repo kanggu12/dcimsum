@@ -58,14 +58,19 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
               {!list.data && <SkeletonRows rows={3} cols={["", "hidden sm:table-cell", "hidden xl:table-cell", "hidden md:table-cell", "hidden sm:table-cell", ""]} />}
               {items.map((c) => (
                 <tr key={c.id} className="cursor-default" onClick={() => setEditing(c)} tabIndex={0} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && setEditing(c)}>
-                  <td>
+                  <td className="max-sm:py-2">
                     <span className="flex items-center gap-2">
                       <span className={`font-medium ${c.enabled ? "" : "text-ink-2"}`}>{c.name}</span>
                       {/* A phone has no room for the column that says it in words. */}
-                      {c.last_error && <span className="dot dot-bad sm:hidden" role="img" aria-label={whyText(t, { error: c.last_error })} />}
+                      {c.last_error ? (
+                        <span className="dot dot-bad sm:hidden" role="img" aria-label={whyText(t, { error: c.last_error })} />
+                      ) : (
+                        c.read_error && <span className="dot dot-warn sm:hidden" role="img" aria-label={t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) })} />
+                      )}
                       {!c.enabled && <span className="tag">{t("alerts.off")}</span>}
                       {c.waiting > 0 && <span className="tag">{t("alerts.waiting", { n: c.waiting })}</span>}
                     </span>
+                    <span className="block text-xs text-ink-3 sm:hidden">{t(`alerts.kind.${c.kind}`)}</span>
                   </td>
                   <td className="hidden text-ink-2 sm:table-cell">{t(`alerts.kind.${c.kind}`)}</td>
                   <td className="mono hidden max-w-[290px] truncate xl:table-cell" title={toText(c)}>
@@ -97,7 +102,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                   <td className="text-right">
                     {admin && <button
                       className="btn btn-sm btn-icon-phone"
-                      aria-label={t("alerts.test")}
+                      aria-label={t(opensTickets(c.kind as Kind) ? "alerts.test.list_ticket" : "alerts.test")}
                       disabled={test.isPending}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -105,7 +110,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                       }}
                     >
                       {/* On a phone the mark alone: with the words the button was past the edge. */}
-                      <Send size={14} /> <span className="max-sm:hidden">{t("alerts.test")}</span>
+                      <Send size={14} /> <span className="max-sm:hidden">{t(opensTickets(c.kind as Kind) ? "alerts.test.list_ticket" : "alerts.test")}</span>
                     </button>}
                   </td>
                 </tr>

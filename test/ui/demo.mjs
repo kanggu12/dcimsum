@@ -302,6 +302,24 @@ await step("what is not there", async () => {
   await refused("a machine of the visitor's", `/devices/${own}/check`);
   await refused("a look around a network", "/scan", { targets: "192.0.2.0/28" });
   await check("not there: whatever needs a network says the same", !said.length, said.join(" | "));
+  // On the pages: a ticket of the example, whose Jira is nowhere, and a Jira of the visitor's own.
+  const words = v.page.getByText("This is not in the demo, which runs in your browser and connects to nothing outside it.");
+  await v.open("/issues");
+  await v.drawn();
+  const tabs = v.c.pages().length;
+  await v.page.getByRole("link", { name: /^Open OPS-/ }).first().click();
+  await check("not there: the link of a ticket says so, and opens nothing", (await waitFor(() => words.first().isVisible(), 5000)) && v.c.pages().length === tabs, `${v.c.pages().length - tabs} more pages`);
+  await v.open("/alerts");
+  await v.drawn();
+  await v.page.getByRole("button", { name: "Add channel" }).click();
+  const sheet = v.page.locator("aside[role=dialog]");
+  await sheet.getByLabel("Type", { exact: true }).click();
+  await v.page.getByRole("option", { name: "Jira" }).click();
+  await sheet.getByLabel("Server address").fill("acme.atlassian.net");
+  await sheet.getByLabel("Email of the account").fill("me@example.com");
+  await sheet.getByLabel("API token").fill("anything");
+  await sheet.getByLabel("Name").click();
+  await check("not there: and so does the form of a Jira", await waitFor(() => sheet.getByText("This is not in the demo").isVisible(), 20_000));
   await check("not there: and nothing was sent", !v.wrong.filter((w) => !/ 501 /.test(w)).length, v.wrong.join(" | "));
   await v.c.close();
 });

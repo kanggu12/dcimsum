@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../../api/client";
 import { translate } from "../../i18n";
-import { bodyOf, fieldsOf, isCloud, isWhole, reaches, shape, signsIn } from "./form";
+import { bodyOf, fieldsOf, isCloud, isWhole, kinds, reaches, samePlace, shape, signsIn, withScheme } from "./form";
 import { hoursText, whatText, whereText, type Names } from "./words";
 
 const channel = (c: Partial<S["AlertChannel"]>) => ({ name: "ops", kind: "slack", enabled: true, level: "warning", tell_ended: true, language: "en", mail_port: 0, ...c }) as S["AlertChannel"];
@@ -104,5 +104,25 @@ describe("a channel to a service", () => {
     expect(isWhole({ ...f, ticket: { ...f.ticket, fields: "{" } })).toBe(false);
     // What is in the box of another kind does not hold this one up.
     expect(isWhole({ ...f, kind: "ntfy", ticket: { ...f.ticket, fields: "{" } })).toBe(true);
+  });
+  it("begins with the first kind there is to pick, so that its list opens at its top", () => {
+    expect(shape(undefined, "en").kind).toBe(kinds[0]);
+  });
+  it("takes an address without its scheme as it was meant", () => {
+    expect(["jira.example.com", " team.atlassian.net ", "http://jira.example.com", ""].map(withScheme)).toEqual(["https://jira.example.com", "https://team.atlassian.net", "http://jira.example.com", ""]);
+  });
+  it("knows its server however that is written, and another one", () => {
+    const at = (server: string, type = "") => ({ kind: "jira" as const, server, ticket: { ...shape(jira, "en").ticket, type } });
+    const same = (a: string, b: string) => samePlace(at(a), at(b));
+    expect([same("https://jira.example.com", "http://JIRA.example.com:443/"), same("https://a.example.com/jira", "https://a.example.com/jira/"), same("https://jira.example.com", "https://jira2.example.com"), same("https://a.example.com/one", "https://a.example.com/two")]).toEqual([true, true, false, false]);
+    // The type of a Jira's tickets is no other place, and the table of a ServiceNow is.
+    expect(samePlace(at("https://a.example.com", "Task"), at("https://a.example.com", "Bug"))).toBe(true);
+    const desk = (type: string) => ({ ...at("https://a.example.com", type), kind: "servicenow" as const });
+    expect([samePlace(desk(""), desk("incident")), samePlace(desk("incident"), desk("u_facility"))]).toEqual([true, false]);
+  });
+  it("keeps the name of a chat beside its number", () => {
+    const f = shape(channel({ kind: "telegram", target: "-100123", target_name: "Night crew" }), "en");
+    expect(bodyOf(f, true)).toMatchObject({ target: "-100123", target_name: "Night crew" });
+    expect(bodyOf({ ...f, kind: "ntfy" }, true)).not.toHaveProperty("target_name");
   });
 });
