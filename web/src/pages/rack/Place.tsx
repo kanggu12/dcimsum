@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, type S } from "../../api/client";
+import { useMe } from "../../api/queries";
 import { BayField } from "../../components/BayField";
 import { ErrorNote, Status, StatusDot } from "../../components/Bits";
 import { blankDevice } from "../../components/DeviceForm";
@@ -23,6 +24,7 @@ import { kinds } from "../../lib/kinds";
 import { blockers, fitRack, inWay, othersIn, placeAll, roomFor, rowPlaces, type Face, type Mount } from "../../lib/rackfit";
 import { isKept, type Fill, type Kept } from "../../lib/reserve";
 import { useSheetUnit } from "../../lib/unit";
+import { everywhere, mayAt, racksFor } from "../../lib/where";
 import { useUnsaved } from "../../components/Unsaved";
 import { rackKeys, type Move, type Place } from "./move";
 
@@ -108,6 +110,7 @@ const reaches = (placed: Mount[], height: number) => placed.some((d) => d.positi
 // from they are in no rack yet, or in several.
 export function SendSheet({ devices, from, move, onClose, onDone }: { devices: Device[]; from?: Pick<S["Rack"], "id">; move: Move; onClose: () => void; onDone: () => void }) {
   const { t } = useT();
+  const me = useMe().data;
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   // The rack they are in at first: its units are there to choose from at once.
   const [to, setTo] = useState<number | null>(from?.id ?? null);
@@ -143,8 +146,8 @@ export function SendSheet({ devices, from, move, onClose, onDone }: { devices: D
   const { names: bad, reserved } = useMemo(() => wayOf(blockers<Ghost>([...stays, ...kept.theirs], placed)), [stays, kept.theirs, placed]);
   const above = !!rack && reaches(placed, rack.height_u);
   const options: Option<number>[] = [
-    ...(devices.some((d) => d.rack_id != null) ? [{ value: 0, label: t("rack.place.out"), text: t("rack.place.out") }] : []),
-    ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
+    ...(devices.some((d) => d.rack_id != null) && devices.every((d) => everywhere(me, "operator") || (!!me && !!d.team && !d.team.inherited && mayAt(me, "operator", { team: d.team }))) ? [{ value: 0, label: t("rack.place.out"), text: t("rack.place.out") }] : []),
+    ...racksFor(me, racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
   ];
   const go = async () => {
     setBusy(true);

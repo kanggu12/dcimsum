@@ -1,7 +1,9 @@
 // The time graphs are of: the last hours, days or months, or any stretch from one moment to another,
 // as one that was dragged out in a graph. It is in the address of the page (?h=168, or ?from= and ?to=
 // in milliseconds), so that what is seen can be sent as a link, and Back undoes a zoom.
+import { monthOf, monthsOn, weekdayOf } from "./calendar";
 import { readTime, wallOf } from "./quiet";
+import { daysOn } from "./reserve";
 
 export const presets = ["1", "6", "24", "168", "720", "2160", "4320"] as const;
 export type Preset = (typeof presets)[number];
@@ -93,16 +95,27 @@ export function wider(r: Range, now = Date.now()): Range {
 // two would show the same hours twice.
 export const comparable = (r: Range): Compared[] => (Object.keys(lags) as Compared[]).filter((k) => lengthOf(r) <= lags[k] * 1.01);
 
-// nights are the stretches people ask for by a word, in the time zone of the server room: last night
-// from six to nine in the morning, and yesterday from midnight to midnight.
-export function named(zone: string, now = new Date()): { key: "night" | "yesterday"; from: number; to: number }[] {
+export type Named = "today" | "yesterday" | "night" | "this_week" | "last_week" | "this_month" | "last_month";
+
+// named are the stretches people ask for by a word, in the time zone of the server room: a day from midnight to midnight, a
+// week from its Monday, and last night from six to nine in the morning. What is not over yet ends now.
+export function named(zone: string, now = new Date()): { key: Named; from: number; to: number }[] {
   const today = wallOf(now, zone).slice(0, 10);
-  // By the calendar: a day is not always 24 hours long.
-  const before = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  const at = (day: string, time: string) => readTime(`${day} ${time}`, zone, now)!.getTime();
+  const before = daysOn(today, -1);
+  const monday = daysOn(today, 1 - weekdayOf(today));
+  const first = `${monthOf(today)}-01`;
+  const at = (day: string, time = "00:00") => readTime(`${day} ${time}`, zone, now)!.getTime();
+  const end = now.getTime();
+  // Just after midnight a day has not been long enough for a graph.
+  const since = (from: number) => ({ from: Math.min(from, end - LEAST), to: end });
   return [
-    { key: "night", from: at(before, "18:00"), to: Math.min(now.getTime(), at(today, "09:00")) },
-    { key: "yesterday", from: at(before, "00:00"), to: at(today, "00:00") },
+    { key: "today", ...since(at(today)) },
+    { key: "yesterday", from: at(before), to: at(today) },
+    { key: "night", from: at(before, "18:00"), to: Math.min(end, at(today, "09:00")) },
+    { key: "this_week", ...since(at(monday)) },
+    { key: "last_week", from: at(daysOn(monday, -7)), to: at(monday) },
+    { key: "this_month", ...since(at(first)) },
+    { key: "last_month", from: at(`${monthsOn(monthOf(today), -1)}-01`), to: at(first) },
   ];
 }
 

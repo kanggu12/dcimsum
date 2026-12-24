@@ -13,7 +13,8 @@ import { useToast } from "./Layer";
 export function ShellCopy({ device: d, operator: asks }: { device: S["Device"]; operator: boolean }) {
   const { t } = useT();
   // The accounts and the hosts on the way are of no place.
-  const operator = asks && everywhere(useMe().data, "operator");
+  const me = useMe().data;
+  const operator = asks && everywhere(me, "operator");
   const toast = useToast();
   const own = useQuery({ queryKey: ["device-credentials", d.id], queryFn: () => call(api.GET("/devices/{id}/credentials", { params: { path: { id: d.id } } })), enabled: operator });
   const creds = useQuery({ queryKey: ["credentials"], queryFn: () => call(api.GET("/credentials")), enabled: operator });

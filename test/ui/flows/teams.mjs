@@ -44,7 +44,7 @@ export default async function (t) {
     const hidden = [...all.racks, ...all.devices].filter((x) => !known.has(x.name)).map((x) => x.name);
     const operator = username !== "tess" && username !== "nell";
     const own = see.racks.find((x) => !x.name_only) ?? see.racks[0];
-    const paths = ["/", "/plan", "/racks", "/racks/find", "/racks/reserved", "/power", "/devices", "/devices/compare", "/photos", "/cables", "/cables/map", "/cables/trace", "/ip", "/drift", "/drift/errors", "/monitor/os", "/monitor/hardware", "/issues", "/clusters", "/work", "/models", "/spares", "/labels", "/jobs", "/teams", "/account"];
+    const paths = ["/", "/plan", "/racks", "/racks/find", "/racks/reserved", "/power", "/devices", "/devices/compare", "/photos", "/cables", "/cables/map", "/cables/trace", "/ip", "/drift", "/drift/errors", "/monitor/os", "/monitor/bmc", "/issues", "/clusters", "/work", "/models", "/spares", "/labels", "/jobs", "/teams", "/account"];
     if (operator) paths.push("/audit", "/devices/find");
     for (const x of see.racks.slice(0, 3)) paths.push(`/racks/${x.id}`, `/plan/${x.room_id}?rack=${x.id}`);
     for (const x of see.racks.filter((x) => x.name_only).slice(0, 2)) paths.push(`/racks/${x.id}`);
@@ -96,6 +96,47 @@ export default async function (t) {
     });
   }
 
+  // What a person of a team adds is theirs from the start, and what is of others is offered to nobody.
+  await t.step("somebody of a team adds a device, and puts nothing into the racks of others", async () => {
+    const mine = await login(t.base, "omar");
+    const list = (await mine.get("/racks")).items;
+    const other = list.find((x) => x.name_only);
+    const { page } = await t.open("omar", "/devices");
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    const sheet = page.locator("aside[role=dialog]");
+    await sheet.getByLabel("Name", { exact: true }).or(sheet.getByLabel("Alias", { exact: true })).first().fill("omar-new");
+    await sheet.getByRole("button", { name: "Create", exact: true }).click();
+    const made = await waitFor(async () => (await api.get("/devices?q=omar-new")).items[0]);
+    await t.check("forms: a device that one of a team adds is the team's", made?.team?.name === "AI research" && !made.team.inherited, JSON.stringify(made?.team ?? (await sheet.innerText().catch(() => "")).slice(0, 200)));
+
+    if (other) {
+      await page.goto(`${t.base}/racks`);
+      const row = page.locator("main tbody tr", { hasText: other.name }).first();
+      await t.check("racks: one of others says so in the place of its team", (await row.innerText()).includes("Another team"), await row.innerText());
+      await row.locator("input[type=checkbox]").check();
+      await t.check("racks: one of others is not given to a team", (await page.getByLabel("Set the team").count()) === 0);
+    }
+    await page.goto(`${t.base}/spares`);
+    await page.locator("main h1").waitFor();
+    await sleep(700);
+    await t.check("spares: who has a team alone is not asked to add one", (await page.getByRole("button", { name: "Add spare part" }).count()) === 0);
+  });
+
+  // A device's page asked for one thing less while it did not know yet whose the device is, and fell over in some of the times.
+  await t.step("the page of a device opens every time", async () => {
+    const mine = await login(t.base, "hana");
+    const d = (await mine.get("/devices?limit=1000")).items.find((x) => x.kind === "server" && x.host_ip);
+    const { page } = await t.open("hana", "/devices");
+    let fell = 0;
+    for (let i = 0; i < 8; i++) {
+      await page.goto(`${t.base}/devices/${d.id}`);
+      await page.locator("main h1, [data-broken]").first().waitFor();
+      await sleep(400);
+      fell += await page.locator("[data-broken]").count();
+    }
+    await t.check("devices: the page of one opens every time for an operator of its room", fell === 0, `${fell} of 8 fell over`);
+  });
+
   await t.step("a team from the list", async () => {
     const { page } = await t.open("admin", "/teams");
     await page.getByRole("button", { name: "Add team" }).click();
@@ -127,8 +168,11 @@ export default async function (t) {
     await sheet.getByRole("radio", { name: "Only some places" }).or(sheet.getByRole("button", { name: "Only some places" })).first().click();
     await sheet.getByLabel("Add site or server room").first().click();
     await page.getByRole("option", { name: "Hall A" }).click();
+    await sheet.getByLabel("Teams").first().click();
+    await page.getByRole("option", { name: "Storage" }).click();
     await sheet.getByRole("button", { name: "Create", exact: true }).click();
     const u = await waitFor(async () => (await api.get("/users")).items.find((x) => x.username === "rhea"));
+    await t.check("users: one is put into a team with the account", u?.teams.map((x) => x.name).join() === "Storage", JSON.stringify(u?.teams ?? null));
     await t.check("users: one is given a room", u && !u.everywhere && u.places.length === 1 && u.places[0].room_name === "Hall A" && u.places[0].role === "operator", JSON.stringify(u ?? null).slice(0, 200));
   });
 }

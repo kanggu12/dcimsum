@@ -131,10 +131,10 @@ only one way for their power.
 ## 7. Alerts, people and backups
 
 - **Alerts** sends issues to Slack, Teams, Discord, Telegram, mail and [others](connections.md#where-it-sends). One
-  channel for everything critical is a good start; a second one for a room or a kind of issue can come later. Send a test
-  message.
-- Where the team works in a Jira or a ServiceNow, a channel there [opens a ticket](connections.md#tickets) for each issue,
-  comments on it and closes it, and the issue shows the ticket with its state.
+  channel for everything critical is a good start; a second one for a room or a kind of issue can come later. Send a
+  test message.
+- Where the team works in a Jira or a ServiceNow, a channel there [opens a ticket](connections.md#tickets) for each
+  issue, comments on it and closes it, and the issue shows the ticket with its state.
 - **Users** makes accounts: viewers look, operators change the record, admins also hold the credentials. People can sign
   in with [the account they have](sign-in.md), with OpenID Connect, SAML or a directory. Somebody who is there for one
   room or for the machines of one team [sees those alone](#share-a-room-among-teams).
@@ -278,7 +278,9 @@ dcimsum spares take "Power supply 1600 W" --room "Hall A" --device cn017
 2. In the list of racks, tick the racks of the team and pick it under **Set the team**. Their devices are of it too. A
    device that is of another team, such as a switch of the network team, has its own in its form.
 3. On the page **Users**, set **Can see** of the people to **Only some places**. They then see what is of their teams,
-   and the sites and rooms that are added there, each as a viewer or an operator.
+   and the sites and rooms that are added there, each as a viewer or an operator. **Teams** there puts somebody into a
+   team as well.
+4. To have a team told of its own issues, add a channel under **Alerts** and pick the team under **Where**.
 
 A device of a team in the rack of another shows them that rack with the other units as taken. To see what somebody sees,
 sign in as an account that has the same.
@@ -299,8 +301,8 @@ scans of a network, models, and the raw output of a device, in which the machine
 
 ## Fields of your own
 
-What you keep of a device or a rack and there is no field for, such as a cost center or a security level, an admin
-defines under **Manage**, **Custom fields**. From then on it is in the forms and on the pages. In the lists of devices and
+What you keep of a device or a rack that has no field here, such as a cost center or a security level, an admin defines
+under **Manage**, **Custom fields**. From then on it is in the forms and on the pages. In the lists of devices and
 racks, **Columns and filters** has the ones to show as columns and to narrow the list by, and **Save as view** keeps
 both. With several devices or racks ticked, **Set fields** gives all of them a value.
 

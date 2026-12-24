@@ -82,7 +82,7 @@ export function AddRacks({ racks, rooms, room, onClose }: { racks: S["Rack"][]; 
         <Field label={t("racks.col.room")} className="col-span-2">
           {(id) => <Combo id={id} value={to} onChange={(v) => (setTo(v), setName(null), setErr(null))} options={rooms.map((r) => ({ value: r.id, label: manySites ? `${r.site_name} / ${r.name}` : r.name }))} />}
         </Field>
-        <Field label={t("rack.many.first")} hint={n > 1 && name ? t("rack.many.names", { first: list[0]!, last: list[n - 1]! }) : undefined} error={taken.length ? t("rack.many.taken", { names: taken.join(", ") }) : undefined} className="col-span-2">
+        <Field label={t("rack.many.first_rack")} hint={n > 1 && name ? t("rack.many.names", { first: list[0]!, last: list[n - 1]! }) : undefined} error={taken.length ? t("rack.many.taken", { names: taken.join(", ") }) : undefined} className="col-span-2">
           {(id) => <input id={id} className="field mono" autoFocus spellCheck={false} value={typed ?? next} onChange={(e) => setName(e.target.value)} />}
         </Field>
         <Field label={t("racks.add.count")}>

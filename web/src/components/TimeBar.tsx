@@ -2,11 +2,12 @@
 // back and forward, twice as long, a stretch by its two ends, and what to hold it against. The same is
 // done in a graph itself, by dragging out what to look at (Chart.tsx).
 import { CalendarRange, ChevronLeft, ChevronRight, ZoomOut } from "lucide-react";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { formatTime, useT } from "../i18n";
 import { readTime, wallOf } from "../lib/quiet";
 import { comparable, ends, isOwn, moved, named, presets, readRange, wider, writeRange, zoomed, type Compared, type Preset, type Range } from "../lib/range";
+import { Calendar, useThisDay } from "./Calendar";
 import { Drop } from "./Drop";
 import { Segmented } from "./Fields";
 
@@ -143,52 +144,97 @@ export function TimeFilter({ range, onChange }: { range: Range | null; onChange:
   );
 }
 
-// Pick is a stretch by its name or by its two ends, in the time zone of the server room as all times are.
+// Pick is a stretch by its name, by two days of the calendar, or by its two ends as they are typed, in the time zone of the
+// server room as all times are.
 function Pick({ range, onPick, children }: { range: Range; onPick: (r: Range) => void; children?: ReactNode }) {
   const { t, tz } = useT();
+  const today = useThisDay();
   const [from, to] = ends(range);
   const [a, setA] = useState(() => wallOf(new Date(from), tz));
   const [b, setB] = useState(() => wallOf(new Date(to), tz));
   const [tried, setTried] = useState(false);
+  // Which end the next day that is pressed is for, and whether a time was typed for either: a day that is pressed is
+  // otherwise the whole of it.
+  const [side, setSide] = useState<"from" | "to">("from");
+  const own = useRef({ from: false, to: false });
   const read = (s: string) => readTime(s, tz, new Date(0));
   const [start, end] = [read(a), read(b)];
   const good = !!start && !!end && start < end && start.getTime() < Date.now();
   const error = good ? "" : !start || !end ? t("range.error.time") : start >= end ? t("range.error.order") : t("range.error.future");
-  const field = (id: string, label: string, value: string, set: (v: string) => void, wrong: boolean) => (
-    <label className="grid gap-1" htmlFor={id}>
-      <span className="text-ink-3">{label}</span>
-      <input id={id} className="field w-full tabular-nums" value={value} onChange={(e) => set(e.target.value)} placeholder="2026-12-24 18:00" autoComplete="off" spellCheck={false} aria-invalid={tried && wrong} />
-    </label>
-  );
-  return (
+  const begins = (day: string) => `${day} ${own.current.from ? a.slice(11) : "00:00"}`;
+  const stops = (day: string) => `${day} ${own.current.to ? b.slice(11) : day === today ? wallOf(new Date(), tz).slice(11) : "23:59"}`;
+  const press = (day: string) => {
+    if (side === "to" && day >= a.slice(0, 10)) {
+      setB(stops(day));
+      setSide("from");
+      return;
+    }
+    setA(begins(day));
+    if (side === "from" || day > b.slice(0, 10)) setB(stops(day));
+    setSide("to");
+  };
+  const field = (which: "from" | "to", value: string, set: (v: string) => void, wrong: boolean) => (
     <>
-      <div className="drop-rows">
-        {children}
-        {named(tz).map((n) => (
-          <button key={n.key} type="button" className="drop-row w-full pl-3 text-left" onClick={() => onPick({ hours: range.hours, from: n.from, to: n.to })}>
-            {t(`range.${n.key}`)}
-          </button>
-        ))}
-      </div>
-      <form
-        className="grid gap-2.5 border-t border-line px-3 pt-2.5 pb-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setTried(true);
-          if (good) onPick(zoomed(range, start!.getTime(), end!.getTime()));
+      <label className="text-ink-2" htmlFor={`range-${which}`}>
+        {t(`range.${which}`)}
+      </label>
+      <input
+        id={`range-${which}`}
+        className="field w-full tabular-nums"
+        value={value}
+        data-turn={side === which || undefined}
+        onFocus={() => setSide(which)}
+        onChange={(e) => {
+          own.current[which] = true;
+          set(e.target.value);
         }}
-      >
-        {field("range-from", t("range.from"), a, setA, !start || (!!end && start >= end))}
-        {field("range-to", t("range.to"), b, setB, !end || (!!start && start >= end))}
-        {tried && error && (
-          <p className="text-bad" role="alert">
-            {error}
-          </p>
-        )}
-        <button type="submit" className="btn btn-primary justify-center">
+        placeholder="2026-12-24 18:00"
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={tried && wrong}
+      />
+    </>
+  );
+  const form = useId();
+  return (
+    // What there is to pick scrolls where the window is low, and the button under it stays.
+    <>
+      <div className="flex min-h-0 flex-auto overflow-y-auto max-sm:flex-col">
+        <div className="flex-none max-sm:grid max-sm:grid-cols-2 max-sm:border-b sm:w-[132px] sm:border-r border-line">
+          {children}
+          {named(tz).map((n) => (
+            <button key={n.key} type="button" className="drop-row w-full pl-3 text-left" onClick={() => onPick({ hours: range.hours, from: n.from, to: n.to })}>
+              {t(`range.${n.key}`)}
+            </button>
+          ))}
+        </div>
+        <form
+          id={form}
+          className="mx-auto flex-none"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setTried(true);
+            if (good) onPick(zoomed(range, start!.getTime(), end!.getTime()));
+          }}
+        >
+          <Calendar value={a.slice(0, 10)} to={b.slice(0, 10)} latest={today} onPick={press} />
+          {/* As wide as the calendar, their edges those of its days. */}
+          <div className="grid w-0 min-w-full grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2.5 px-2.5 pt-0.5 pb-3">
+            {field("from", a, setA, !start || (!!end && start >= end))}
+            {field("to", b, setB, !end || (!!start && start >= end))}
+            {tried && error && (
+              <p className="col-span-2 text-bad" role="alert">
+                {error}
+              </p>
+            )}
+          </div>
+        </form>
+      </div>
+      <div className="flex flex-none justify-end border-t border-line p-2.5">
+        <button type="submit" form={form} className="btn btn-primary btn-sm">
           {t("range.show")}
         </button>
-      </form>
+      </div>
     </>
   );
 }

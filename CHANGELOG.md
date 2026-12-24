@@ -9,16 +9,16 @@ date when the release is tagged.
 
 ### Added
 
-- **[A demo in the browser](https://kanggu12.github.io/dcimsum/)**: dcimsum itself with its example data center, and nothing
-  to install. The server runs in the page, so everything works that needs no network, consoles too, and changes are gone
-  with a reload.
-- **Sign-in with SAML 2.0**, for organizations whose identity provider has no OpenID Connect or whose security team hands
-  out SAML. An admin gives the address or the file of the provider's metadata, and sees its entity ID, its sign-in address
-  and its certificates with their ends. Groups decide the role as with the other providers. It was run against Keycloak
-  and SimpleSAMLphp; [Sign-in](docs/sign-in.md#saml-20) has their steps, and those of Entra ID, Okta and AD FS after their
-  documentation.
-- **Try a sign-in** shows what a SAML provider sends, who the person would be here and with which role, or why the answer
-  would be refused, before anybody uses the provider. Nobody is signed in by it.
+- **[A demo in the browser](https://kanggu12.github.io/dcimsum/)**: dcimsum itself with its example data center, and
+  nothing to install. The server runs in the page, so everything works that needs no network, consoles too, and changes
+  are gone with a reload.
+- **Sign-in with SAML 2.0**, for organizations whose identity provider has no OpenID Connect or whose security team
+  hands out SAML. An admin gives the address or the file of the provider's metadata, and sees its entity ID, its sign-in
+  address and its certificates with their ends. Groups decide the role as with the other providers. It was run against
+  Keycloak and SimpleSAMLphp; [Sign-in](docs/sign-in.md#saml-20) has their steps, and those of Entra ID, Okta and AD FS
+  after their documentation.
+- **Try a sign-in** shows what a SAML provider sends, who the person would be here and with which role, or why the
+  answer would be refused, before anybody uses the provider. Nobody is signed in by it.
 - A SAML provider's new certificate is taken over by itself from metadata at an `https://` address, and the list of
   providers says when the last certificate of one is about to end.
 - `dcimsum providers` lists the identity providers and how each is set, and writes dcimsum's SAML metadata to a file.
@@ -27,7 +27,8 @@ date when the release is tagged.
   or group and labels that are picked from what the service has. An issue that comes and goes stays the same ticket. The
   ticket gets a comment when the issue gets worse, is acknowledged or is over, or its device is deleted, and is moved to
   a state that is picked.
-  The issue shows its ticket with a link and its state wherever it is listed, and in `dcimsum issues`, the API and MCP.
+  The issue has its ticket with a link and its state in the list of issues and on the page of its device, and in
+  `dcimsum issues`, the API and MCP. The overview and the list of devices have the number of the ticket.
 - A work order can have a ticket opened for it, on its page, with `dcimsum work ticket` or by the MCP tool
   `open_work_ticket`, or be linked to one by its key, and shows its state.
 - Alerts to Discord, Google Chat, Mattermost, Telegram, PagerDuty and ntfy, each in its own form and within its limits.
@@ -48,11 +49,11 @@ date when the release is tagged.
   `--team` narrows the lists. The MCP tools are `list_teams`, `save_team` and `give_to_team`.
 - Teams are in dcimsum files, in the column `team` of a CSV or XLSX file, and in the example data. The tenants of a
   NetBox come in as teams and follow it.
-- **Fields of your own for devices and racks**: a cost center, a contract, a security level, or whatever else is kept and
-  there was no field for. An admin defines them under **Manage**, **Custom fields**, as text, a number with its unit, a
-  date, a choice from a list, yes or no, or a link. They are in the forms, on the pages, in the search, in the history
-  and beside each other when devices are compared, and can be set for many devices or racks at once. The lists show any
-  of them as columns, sort by them and are narrowed by them, and a saved view keeps that.
+- **Fields of your own for devices and racks**: a cost center, a contract, a security level, or whatever else is kept
+  and there was no field for. An admin defines them under **Manage**, **Custom fields**, as text, a number with its
+  unit, a date, a choice from a list, yes or no, or a link. They are in the forms, on the pages, in the search, in the
+  history and beside each other when devices are compared, and can be set for many devices or racks at once. The lists
+  show any of them as columns, sort by them and are narrowed by them, and a saved view keeps that.
 - Custom fields go with the record everywhere: as columns `field.KEY` of a CSV or XLSX file, in dcimsum files, as the
   object `fields` of devices and racks in the API, with `--field` on the command line, and to agents over MCP. An alert
   channel can pick devices by them. A name given to a choice later goes to everything that has it.

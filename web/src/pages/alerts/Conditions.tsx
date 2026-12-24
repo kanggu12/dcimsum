@@ -2,6 +2,7 @@
 // used takes no room but its line.
 import { ChevronDown, Plus, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+import { ClockField } from "../../components/Calendar";
 import { Combo, Segmented, TagInput, type Option } from "../../components/Fields";
 import { Days, Several } from "../../components/Several";
 import { useT } from "../../i18n";
@@ -207,9 +208,9 @@ export function When({ hours: h, onChange, zone }: { hours: Hours; onChange: (h:
         <>
           <Days label={t("alerts.when.days")} value={h.days} onChange={(days) => set({ days })} />
           <div className="flex items-center gap-2">
-            <input className="field mono w-[76px]" inputMode="numeric" aria-label={t("alerts.when.from")} aria-invalid={left && !isClock(h.from)} placeholder="09:00" value={h.from} onChange={(e) => set({ from: e.target.value.trim() })} onBlur={() => setLeft(true)} />
+            <ClockField label={t("alerts.when.from")} invalid={left && !isClock(h.from)} placeholder="09:00" value={h.from} onChange={(from) => set({ from })} onLeave={() => setLeft(true)} />
             <span className="text-ink-3">~</span>
-            <input className="field mono w-[76px]" inputMode="numeric" aria-label={t("alerts.when.to")} aria-invalid={left && !isClock(h.to)} placeholder="18:00" value={h.to} onChange={(e) => set({ to: e.target.value.trim() })} onBlur={() => setLeft(true)} />
+            <ClockField label={t("alerts.when.to")} invalid={left && !isClock(h.to)} placeholder="18:00" value={h.to} onChange={(to) => set({ to })} onLeave={() => setLeft(true)} />
             <span className="min-w-0 truncate text-ink-3">{zone}</span>
           </div>
           <div>

@@ -15,13 +15,14 @@ import { BayField } from "./BayField";
 import { CustomInputs, customWords, useCustomFields } from "./Custom";
 import { ErrorNote, Status } from "./Bits";
 import { FieldsNote, useFieldText } from "./EditSheet";
-import { Combo, DateField, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
+import { DateField } from "./Calendar";
+import { Combo, Field, Segmented, TagInput, Toggle, type Option } from "./Fields";
 import { useKept } from "./kept";
 import { Dialog, Sheet, useToast } from "./Layer";
 import { RackLoad } from "./RackLoad";
 import { TeamField } from "./Teams";
 import { useMe } from "../api/queries";
-import { everywhere } from "../lib/where";
+import { everywhere, racksFor } from "../lib/where";
 import { useUnsaved } from "./Unsaved";
 import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
@@ -202,7 +203,12 @@ export function DeviceForm({
   const qc = useQueryClient();
   // What the form starts from, so that a new device with fields filled in is not "changed"
   // until the person changes something.
-  const [start, setStart] = useState<In>(() => (device ? inputOf(device) : { ...blankDevice(), ...initial }));
+  const who = useMe().data;
+  // Whose role holds in some places alone puts it into a rack there, or gives it to a team of theirs: with one team that is
+  // the one, unless a rack was named that has its own.
+  const placed = !!who && !everywhere(who, "operator");
+  const ours = placed ? who.where.teams.filter((x) => x.role !== "viewer") : [];
+  const [start, setStart] = useState<In>(() => (device ? inputOf(device) : { ...blankDevice(), ...(ours.length === 1 && !initial?.rack_id ? { team_id: ours[0]!.id } : {}), ...initial }));
   const [f, setF] = useState<In>(start);
   const [err, setErr] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -235,7 +241,6 @@ export function DeviceForm({
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
   // How devices are reached is of no place: who has some places alone sees the name of the way of this one, and keeps it.
-  const who = useMe().data;
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")), enabled: everywhere(who, "operator") });
 
   const set = <K extends keyof In>(k: K, v: In[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -332,9 +337,11 @@ export function DeviceForm({
     if (known && asked.current === key) take(fromFacts(known) ?? { manufacturer: maker, model, bays: 1, from: "library" }, true);
   };
 
+  // In no rack it has to be of a team of theirs.
+  const loose = !placed || ours.length > 0 || device?.rack_id === null;
   const rackOptions: Option<number | null>[] = [
-    { value: null, label: t("device.no_rack") },
-    ...(racks.data?.items ?? []).map((r) => ({ value: r.id, label: `${r.name}`, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
+    ...(loose ? [{ value: null, label: t("device.no_rack") }] : []),
+    ...(racks.data?.items ?? []).filter((r) => r.id === f.rack_id || racksFor(who, [r]).length > 0).map((r) => ({ value: r.id, label: `${r.name}`, text: `${r.name} ${r.room_name}`, hint: r.room_name })),
   ];
   const roleOptions: Option<number | null>[] = [{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))];
   const pathOptions: Option<number | null>[] = [{ value: null, label: t("device.direct") }, ...(paths.data?.items ?? (device?.access_path_id ? [{ id: device.access_path_id, name: device.access_path_name }] : [])).map((p) => ({ value: p.id, label: p.name }))];
@@ -443,11 +450,11 @@ export function DeviceForm({
             {t("action.cancel")}
           </button>
           {!device && !one && plan?.version === undefined && (
-            <button className="btn" disabled={busy || seeking || !f.name.trim()} onClick={() => save(base, f, true)}>
+            <button className="btn" disabled={busy || seeking || !f.name.trim() || (!loose && !f.rack_id)} onClick={() => save(base, f, true)}>
               {t("device.save_another")}
             </button>
           )}
-          <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim()} onClick={() => save()}>
+          <button className="btn btn-primary" disabled={busy || seeking || !f.name.trim() || (!loose && !f.rack_id)} onClick={() => save()}>
             {busy ? t("action.saving") : device || plan?.version !== undefined ? t("action.save") : plan ? t("work.step.plan") : t("action.create")}
           </button>
         </>
@@ -513,6 +520,7 @@ export function DeviceForm({
                   setFound(v !== null);
                 }
               }}
+              placeholder={t("work.step.pick.rack")}
               options={rackOptions}
               invalid={!!fe("rack_id")}
             />

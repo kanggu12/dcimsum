@@ -348,7 +348,11 @@ func byPaint(paint string, r *model.Rack, s *stats, roles []model.DeviceRole, sc
 		if r.Team == nil {
 			return look{Mark: unsaid, Dashes: true, Key: "none"}
 		}
-		return look{Mark: roleColour(roles, r.Team.ID), Key: fmt.Sprintf("team-%d", r.Team.ID)}
+		l := look{Mark: roleColour(roles, r.Team.ID), Key: fmt.Sprintf("team-%d", r.Team.ID)}
+		if len(roles) > len(spare) {
+			l.Note = r.Team.Mark
+		}
+		return l
 	case "power", "weight":
 		if s == nil {
 			return look{Key: "empty"}
@@ -479,6 +483,30 @@ func roleColour(roles []model.DeviceRole, id int64) string {
 	return spare[max(0, i)%len(spare)]
 }
 
+// TeamKinds are the teams with the colour of each, as the page has them (teamKinds in paint.ts): a team keeps its colour
+// while others are added, as it goes by the order they were made in. With more teams than colours two have the same, and
+// the short name of each is written on its racks.
+func TeamKinds(teams []model.Team) []model.DeviceRole {
+	order := make([]int64, len(teams))
+	for i := range teams {
+		order[i] = teams[i].ID
+	}
+	slices.Sort(order)
+	slot, taken := map[int64]int{}, map[int]bool{}
+	for _, id := range order {
+		at := int((id - 1) % int64(len(spare)))
+		for taken[at] && len(taken) < len(spare) {
+			at = (at + 1) % len(spare)
+		}
+		slot[id], taken[at] = at, true
+	}
+	out := make([]model.DeviceRole, len(teams))
+	for i := range teams {
+		out[i].ID, out[i].Name, out[i].Color = teams[i].ID, teams[i].Name, spare[slot[teams[i].ID]]
+	}
+	return out
+}
+
 // kilowatts is a power as it is written on a rack.
 func kilowatts(w float64) string {
 	kw := w / 1000
@@ -501,10 +529,12 @@ type row struct {
 	look
 	words string
 	count int
+	// devices is of a team without a rack in the room: how many devices it has in those of others.
+	devices int
 }
 
 // legend lists what the racks are painted by in a fixed order, without the lines no rack has.
-func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w words, heat Heat) []row {
+func legend(paint string, looks map[int64]look, devices []model.Device, roles []model.DeviceRole, w words, heat Heat) []row {
 	counts := map[string]int{}
 	for _, l := range looks {
 		counts[l.Key]++
@@ -535,8 +565,18 @@ func legend(paint string, looks map[int64]look, roles []model.DeviceRole, w word
 		}
 		add("none", w["plan.paint.no_role"], 0)
 	case "team":
+		theirs := map[int64]int{}
+		for i := range devices {
+			if d := &devices[i]; d.Team != nil && d.RackID != nil {
+				theirs[d.Team.ID]++
+			}
+		}
 		for _, r := range roles {
-			add(fmt.Sprintf("team-%d", r.ID), r.Name, 0)
+			key := fmt.Sprintf("team-%d", r.ID)
+			add(key, r.Name, 0)
+			if n := theirs[r.ID]; n > 0 && counts[key] == 0 {
+				out = append(out, row{look: look{Mark: roleColour(roles, r.ID), Key: key}, words: r.Name, devices: n})
+			}
 		}
 		add("none", w["teams.none"], 0)
 	case "power":

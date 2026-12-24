@@ -145,7 +145,18 @@ export function TeamPage({ me }: { me: S["Me"] }) {
               <span className="text-ink-3">{x.members.length > 0 ? t("teams.people.n", { n: x.members.length }) : ""}</span>
             </div>
             <div className="px-4 pb-2 sm:px-5">
-              {x.members.length === 0 && <p className="text-ink-3">{t("teams.people.none")}</p>}
+              {x.members.length === 0 && (
+                <Empty
+                  title={t("teams.people.none")}
+                  action={
+                    admin && (
+                      <button className="btn" onClick={() => setEditing(true)}>
+                        {t("teams.people.add")}
+                      </button>
+                    )
+                  }
+                />
+              )}
               <ul className="flex flex-col">
                 {x.members.map((m) => (
                   <li key={m.user_id} className="flex min-h-9 items-center gap-3 border-b border-line-soft last:border-b-0">

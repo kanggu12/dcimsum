@@ -284,7 +284,7 @@ function Failed({ tab, me, again, as, onClose }: { tab: Tab; me: S["Me"]; again?
               {t("action.retry")}
             </button>
           )}
-          {as && code !== "consoles_off" && code !== "forbidden" && code !== "console_busy" && (
+          {as && code !== "consoles_off" && code !== "forbidden" && code !== "other_place" && code !== "console_busy" && (
             <button className={`btn ${tab.own ? "btn-primary" : ""}`} onClick={as}>
               {t("console.as")}
             </button>

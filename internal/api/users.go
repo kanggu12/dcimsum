@@ -27,6 +27,7 @@ type NewUserBody struct {
 type UserWhere struct {
 	Everywhere *bool              `json:"everywhere,omitempty" doc:"Whether the role holds in every place, as it does when this is left out. Without it, it holds for the racks and devices of their teams, and what they see beside those are the places. An admin is one everywhere."`
 	Places     []model.PlaceInput `json:"places,omitempty" nullable:"false" maxItems:"200" doc:"Sites and rooms that are given to the user, with what they may do there. With everywhere they add to the role: a viewer who is an operator in one site."`
+	TeamIDs    []int64            `json:"team_ids,omitempty" nullable:"false" maxItems:"200" doc:"The teams the user is put into, by their ids. Left out, a user who is there already stays in theirs. Those by a group of the identity provider are the provider's, and stay either way."`
 }
 
 // narrow is whether the role does not hold everywhere.
@@ -100,6 +101,9 @@ func (s *Server) registerUsers(api huma.API) {
 			if err := s.store.SetUserPlaces(ctx, tx, id, in.Body.Places); err != nil {
 				return nil, err
 			}
+			if err := s.store.SetUserTeams(ctx, tx, id, in.Body.TeamIDs); err != nil {
+				return nil, err
+			}
 			if out, err = s.user(ctx, store.Seen(tx), id); err != nil {
 				return nil, err
 			}
@@ -158,6 +162,11 @@ func (s *Server) registerUsers(api huma.API) {
 				}
 				if in.Body.Places != nil {
 					if err := s.store.SetUserPlaces(ctx, tx, in.ID, in.Body.Places); err != nil {
+						return nil, err
+					}
+				}
+				if in.Body.TeamIDs != nil {
+					if err := s.store.SetUserTeams(ctx, tx, in.ID, in.Body.TeamIDs); err != nil {
 						return nil, err
 					}
 				}

@@ -118,7 +118,7 @@ import { CableLines, Marks } from "./Marks";
 import { Here } from "./Here";
 import { PlanMenu, type MenuItem } from "./Menu";
 import { PicturePanel, usePicture } from "./Picture";
-import { densest, legend, look as lookOf, paints, rackStats, scaleOf, slatsOf, type Kind, type Paint } from "./paint";
+import { densest, legend, look as lookOf, paints, rackStats, scaleOf, slatsOf, teamKinds, type Kind, type Paint } from "./paint";
 import { HIDDEN, hiddenNow, layerOf, layerOfTool, type Layer } from "./layers";
 import { KEY, Legend } from "./Legend";
 import { linksOf } from "./links";
@@ -256,7 +256,7 @@ export function Editor({ me: anywhere, roomId }: { me: S["Me"]; roomId: number }
   });
   const teams = useTeams().data?.items;
   // What has a colour of its own in the legend: the roles, or the teams when the racks are painted by whose they are.
-  const roles = useMemo<Kind[]>(() => (paint === "team" ? teams : rolesQ.data?.items) ?? [], [paint, teams, rolesQ.data]);
+  const roles = useMemo<Kind[]>(() => (paint === "team" ? teams && teamKinds(teams) : rolesQ.data?.items) ?? [], [paint, teams, rolesQ.data]);
   // The plan drawn from above (2D) or standing up to look at (3D); kept for the next visit.
   // Editing begins on the drawing, where the tools are; 3D shows there what is drawn so far. The
   // choice for looking comes back when editing ends, whichever way editing was begun.

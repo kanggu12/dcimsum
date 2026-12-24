@@ -3,17 +3,16 @@ import { X } from "lucide-react";
 import { useT } from "../i18n";
 import { Combo, type Option } from "./Fields";
 
-// Several are some out of a list: a combo that adds one, and what was picked under it.
-export function Several<V extends string | number>({ label, options, value, onChange }: { label: string; options: Option<V>[]; value: V[]; onChange: (v: V[]) => void }) {
+// Several are some out of a list: a combo whose rows are ticked one after the other, and what was picked under it.
+export function Several<V extends string | number>({ label, options, value, onChange, placeholder }: { label: string; options: Option<V>[]; value: V[]; onChange: (v: V[]) => void; placeholder?: string }) {
   const { t } = useT();
-  const rest = options.filter((o) => !value.includes(o.value));
   const nameOf = (v: V) => {
     const o = options.find((x) => x.value === v);
     return o?.text ?? (typeof o?.label === "string" ? o.label : undefined) ?? (typeof v === "string" ? v : t("views.gone"));
   };
   return (
     <div className="flex flex-col gap-2">
-      {rest.length > 0 && <Combo<V | null> label={label} value={null} placeholder={t("alerts.where.choose")} onChange={(v) => v !== null && onChange([...value, v])} options={rest} />}
+      {options.length > 0 && <Combo<V | null> label={label} value={null} picked={value} placeholder={placeholder ?? t("alerts.where.choose")} onChange={(v) => v !== null && onChange(value.includes(v) ? value.filter((x) => x !== v) : [...value, v])} options={options} />}
       <Picked list={value.map((v) => ({ value: v, label: nameOf(v) }))} onRemove={(v) => onChange(value.filter((x) => x !== v))} />
     </div>
   );

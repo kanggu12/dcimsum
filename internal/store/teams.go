@@ -238,6 +238,41 @@ func places(ctx context.Context, q querier, column string) (map[int64][]model.Pl
 	return out, closeRows(rows)
 }
 
+// SetUserTeams puts a user into teams and takes them out of the others. Each team that has another list of people for it is
+// a newer one: somebody who has its form open is told, and does not put the list back that was there before.
+func (s *Store) SetUserTeams(ctx context.Context, tx *sql.Tx, user int64, teams []int64) error {
+	was, err := ids(ctx, tx, "SELECT team_id FROM team_members WHERE user_id = ?", user)
+	if err != nil {
+		return err
+	}
+	touch := func(team int64, query string) error {
+		if _, err := tx.ExecContext(ctx, query, team, user); err != nil {
+			return mapError(err)
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE teams SET version = version + 1, updated_at = ? WHERE id = ?", model.Now(), team)
+		return err
+	}
+	for i, t := range teams {
+		if err := mustExist(ctx, tx, "teams", &t, "team_ids["+itoa(i)+"]"); err != nil {
+			return err
+		}
+		if slices.Contains(was, t) || slices.Contains(teams[:i], t) {
+			continue
+		}
+		if err := touch(t, "INSERT INTO team_members (team_id, user_id) VALUES (?, ?)"); err != nil {
+			return err
+		}
+	}
+	for _, t := range was {
+		if !slices.Contains(teams, t) {
+			if err := touch(t, "DELETE FROM team_members WHERE team_id = ? AND user_id = ?"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // FillUsers adds to users the places they are given and the teams they are of.
 func (s *Store) FillUsers(ctx context.Context, q querier, same SameGroup, users []model.User) error {
 	of, err := places(ctx, q, "user_id")

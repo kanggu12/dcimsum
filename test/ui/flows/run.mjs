@@ -124,6 +124,11 @@ async function run(file, i, turn) {
         const at = /flows\/([a-z0-9]+\.mjs:\d+)/.exec(e.stack ?? "")?.[1];
         await t.check(name, false, `threw${at ? ` at ${at}` : ""}: ${String(e.message || e).split("\n")[0]}`);
       }
+      // A page that fell over catches its own fault and says so, and no error of it reaches the window.
+      for (const p of pages.filter((p) => !p.isClosed())) {
+        const why = await p.evaluate(() => document.querySelector("[data-broken]")?.textContent).catch(() => undefined);
+        if (why && !p.fell) await t.check(`${name}: no page falls over`, !(p.fell = true), `${p.url()}: ${why.slice(0, 200)}`);
+      }
     },
   };
   // picture keeps what the last page opened looked like when a check failed.

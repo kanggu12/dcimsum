@@ -17,7 +17,7 @@ import { ListBox } from "../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { SpareMoves } from "../components/SpareMoves";
 import { useT } from "../i18n";
-import { mayAt, noneFor } from "../lib/where";
+import { everywhere, mayAt, noneFor, placesFor } from "../lib/where";
 
 type Spare = S["Spare"];
 type In = S["SpareInput"];
@@ -77,6 +77,9 @@ export default function Spares({ me }: { me: S["Me"] }) {
     update({ room: null, low: null, q: null });
   };
   const manyRooms = (rooms.data?.items.length ?? 0) > 1;
+  // Parts are kept in a room, and so take the role for one: who has a team alone adds none.
+  const mine = useMemo(() => placesFor(me, "operator", rooms.data?.items ?? []), [me, rooms.data]);
+  const adds = operator && (everywhere(me, "operator") || mine.length > 0);
   // The parts by room, in the order the server sends them: by room, then by name.
   const byRoom = useMemo(() => {
     const out: { room: string; site: string; parts: Spare[] }[] = [];
@@ -110,7 +113,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
         }
         actions={
           // One primary button on a screen: with nothing kept yet, the empty list's own is the one.
-          operator &&
+          adds &&
           !(list.data && list.data.total === 0 && !filtered) && (
             <button className="btn btn-primary" onClick={() => setAdding(true)}>
               <Plus size={14} /> {t("spares.add")}
@@ -232,7 +235,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
                       {t("devices.clear_filters")}
                     </button>
                   ) : (
-                    operator && (
+                    adds && (
                       <button className="btn btn-primary" onClick={() => setAdding(true)}>
                         <Plus size={14} /> {t("spares.add")}
                       </button>
@@ -244,7 +247,7 @@ export default function Spares({ me }: { me: S["Me"] }) {
           </ListBox>
         </div>
       )}
-      {(adding || editing) && <SpareForm spare={editing ?? undefined} room={room} rooms={rooms.data?.items ?? []} onClose={() => (setAdding(false), setEditing(null))} />}
+      {(adding || editing) && <SpareForm spare={editing ?? undefined} room={mine.some((r) => r.id === room) ? room : 0} rooms={mine} onClose={() => (setAdding(false), setEditing(null))} />}
       {moving && <MoveDialog spare={items.find((p) => p.id === moving.spare.id) ?? moving.spare} way={moving.way} onClose={() => setMoving(null)} />}
     </>
   );

@@ -695,9 +695,10 @@ func (s *Server) readSAML(ctx context.Context, p *model.IdentityProvider, o *sso
 	if !readBefore(now, readSoon) {
 		// Whoever sent the answer did not do this.
 		quiet := context.WithValue(ctx, principalKey, (*auth.Principal)(nil))
-		if changed, rerr := s.readAgain(quiet, now); rerr != nil || !changed {
+		if _, rerr := s.readAgain(quiet, now); rerr != nil {
 			return a, err
 		}
+		// Also when nothing was changed by it: another server may have read them, and written them down, meanwhile.
 		if now, gerr = s.store.GetIdentityProvider(ctx, s.store.Read(), p.ID); gerr != nil {
 			return nil, gerr
 		}

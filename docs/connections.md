@@ -29,7 +29,7 @@ before it is saved.
 | Line | What it takes |
 |:--|:--|
 | What | every kind of issue, only some, all but some, or only what other channels pass on; warnings and critical ones, or critical ones alone. The kinds are in [groups](#kinds-of-issue), and a group takes in the kinds that join it later. |
-| Where | server room, rack, role, tag, type of device, name (`gpu*`) and each [custom field](features.md#custom-fields), each as "is" or "is not". All of them have to hold. Of the rack itself a name and a tag are the rack's. An issue of no device has no role and no type. A device with no value in a custom field has that of its rack. |
+| Where | server room, [team](features.md#teams-and-places), rack, role, tag, type of device, name (`gpu*`) and each [custom field](features.md#custom-fields), each as "is" or "is not". All of them have to hold. Of the rack itself a name and a tag are the rack's. An issue of no device has no role and no type. A device with no value in a custom field has that of its rack. |
 | When | always, or on some days of the week from one time to another, in the time zone of the installation; at other times nothing, or critical ones alone. What is held back is told when the time comes, if it is still wrong. |
 | Once it lasts | as soon as it starts, or after so many minutes, for what comes and goes. |
 
@@ -480,10 +480,11 @@ values:
 | Multiple selection, Object, Multiple objects, JSON | text: the labels or names with commas between them, or the JSON |
 
 Those that are there already are filled in as they are, and one that was deleted here is not made again. A choice that
-got another name here is still that choice when NetBox says the old one. A value that the field here does not take, as one
-of a choice that was taken away, is left out by itself: the rest of the device comes in, and a note names the value and
-what has it. A field that NetBox hides from its own pages does not come over. NetBox shows its custom fields only to a user who may view `extras > custom field`, and
-for the choices `extras > custom field choice set`; without that right the values are left out, and a note says so.
+got another name here is still that choice when NetBox says the old one. A value that the field here does not take, as
+one of a choice that was taken away, is left out by itself: the rest of the device comes in, and a note names the value
+and what has it. A field that NetBox hides from its own pages does not come over. NetBox shows its custom fields only to
+a user who may view `extras > custom field`, and for the choices `extras > custom field choice set`; without that right
+the values are left out, and a note says so.
 
 The tenant of a rack or a device becomes its [team](features.md#teams-and-places), by the tenant's name and with its
 description. A device whose tenant is that of its rack is of the rack's team, and follows it. Tenant groups are left

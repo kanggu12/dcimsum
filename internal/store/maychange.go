@@ -16,7 +16,11 @@ import (
 
 // PlaceError is a change to something that the person sees and may not change, or that would take it to where they may
 // not.
-type PlaceError struct{ Detail string }
+type PlaceError struct {
+	Detail string
+	// Homeless is set where the thing would be in no place at all that is theirs.
+	Homeless bool
+}
 
 func (e *PlaceError) Error() string { return e.Detail }
 
@@ -150,7 +154,7 @@ func stays(ctx context.Context, q querier, table string, id int64) error {
 		return err
 	}
 	if table == "devices" {
-		return &PlaceError{Detail: "It would be in no place where you have the operator role: a device in no rack, or without a team of yours, is seen by those alone who see everything."}
+		return &PlaceError{Detail: "It would be in no place where you have the operator role: a device in no rack, or without a team of yours, is seen by those alone who see everything.", Homeless: true}
 	}
 	return &PlaceError{Detail: "It would be in a place where you do not have the operator role."}
 }

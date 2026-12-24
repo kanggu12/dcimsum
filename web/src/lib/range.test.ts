@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aroundIssue, comparable, ends, isOwn, LEAST, moved, named, queryOf, readRange, wider, writeRange, zoomed } from "./range";
+import { aroundIssue, comparable, ends, isOwn, LEAST, moved, named, queryOf, readRange, wider, writeRange, zoomed, type Named } from "./range";
 
 const HOUR = 3_600_000;
 const now = Date.parse("2026-12-22T03:00:00Z");
@@ -61,15 +61,16 @@ describe("the time of the graphs", () => {
 
   it("knows last night and yesterday by the clock of the server room", () => {
     // Noon in Seoul, and still the evening before in New York.
-    const [night, yesterday] = named("Asia/Seoul", new Date(now));
+    const by = (zone: string, at = now) => Object.fromEntries(named(zone, new Date(at)).map((n) => [n.key, n])) as unknown as Record<Named, { from: number; to: number }>;
+    const { night, yesterday } = by("Asia/Seoul");
     expect(new Date(night!.from).toISOString()).toBe("2026-12-21T09:00:00.000Z");
     expect(new Date(night!.to).toISOString()).toBe("2026-12-22T00:00:00.000Z");
     expect(new Date(yesterday!.from).toISOString()).toBe("2026-12-20T15:00:00.000Z");
-    const [there] = named("America/New_York", new Date(now));
+    const { night: there } = by("America/New_York");
     expect(new Date(there!.from).toISOString()).toBe("2026-12-20T23:00:00.000Z");
     // Asked at two in the morning, the night ends now.
     const early = new Date("2026-12-21T17:00:00Z");
-    expect(named("Asia/Seoul", early)[0]!.to).toBe(early.getTime());
+    expect(by("Asia/Seoul", early.getTime()).night.to).toBe(early.getTime());
   });
 
   it("looks at an issue from before it began", () => {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
@@ -38,6 +39,8 @@ type painted struct {
 type counted struct {
 	Key   string `json:"key"`
 	Count int    `json:"count"`
+	// Devices is of a team that has no rack.
+	Devices int `json:"devices,omitempty"`
 }
 
 const casesFile = "../../web/src/pages/plan/paint.cases.json"
@@ -69,8 +72,8 @@ func paintedBy(paint string, c cases) painted {
 		l.Mark, l.Tint = "", ""
 		out.Looks[c.Racks[i].ID] = l
 	}
-	for _, r := range legend(paint, out.Looks, c.Roles, langs["en"], c.Heat) {
-		out.Legend = append(out.Legend, counted{r.Key, r.count})
+	for _, r := range legend(paint, out.Looks, c.Devices, c.Roles, langs["en"], c.Heat) {
+		out.Legend = append(out.Legend, counted{r.Key, r.count, r.devices})
 	}
 	return out
 }
@@ -96,6 +99,31 @@ func TestDevicesHaveThePagesColours(t *testing.T) {
 			if got := names[tintOf(paint, &c.Devices[i], nil, 1, c.Heat)]; got != want[i] {
 				t.Errorf("%s: device %d is %s, want %s", paint, c.Devices[i].ID, got, want[i])
 			}
+		}
+	}
+}
+
+// A team keeps its colour while others are added, and until there are more teams than colours no two have the same. The page
+// has the same cases (paint.test.ts).
+func TestTeamsKeepTheirColours(t *testing.T) {
+	of := func(ids ...int64) (out []int) {
+		teams := make([]model.Team, len(ids))
+		for i, id := range ids {
+			teams[i].ID = id
+		}
+		for _, k := range TeamKinds(teams) {
+			out = append(out, slices.Index(spare, k.Color))
+		}
+		return out
+	}
+	for _, c := range []struct{ ids, want []int64 }{
+		{[]int64{2, 1, 3}, []int64{1, 0, 2}},
+		{[]int64{5, 2, 4, 1, 3}, []int64{4, 1, 3, 0, 2}},
+		{[]int64{1, 6, 11}, []int64{0, 1, 2}},
+		{[]int64{1, 2, 3, 4, 5, 6, 7}, []int64{0, 1, 2, 3, 4, 0, 1}},
+	} {
+		if got := of(c.ids...); fmt.Sprint(got) != fmt.Sprint(c.want) {
+			t.Errorf("%v: %v, want %v", c.ids, got, c.want)
 		}
 	}
 }

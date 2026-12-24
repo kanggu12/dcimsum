@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// Racks and devices are given to a team, one at a time or many at once, and are found by it. A device in a rack of a team
-// is of that team, but for one that has its own.
 // What somebody is given comes with them also where a change of them is refused, and with a change of their own.
 func TestUsersComeWithTheirPlaces(t *testing.T) {
 	e := newEnv(t)
@@ -36,6 +34,57 @@ func TestUsersComeWithTheirPlaces(t *testing.T) {
 	given("a change of their own", kim.do("PUT", "/auth/prefs", prefs, "If-Match", kim.do("GET", "/auth/me", nil).want(t, 200).header.Get("ETag")).body)
 }
 
+// Somebody is put into teams with the account. Whoever has the form of such a team open meanwhile is told, and does not
+// put back the people that it had.
+func TestUsersArePutIntoTeams(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	id := func(r reply) int64 { return int64(r.want(t, 201).body["id"].(float64)) }
+	blue, red := id(a.do("POST", "/teams", map[string]any{"name": "Blue"})), id(a.do("POST", "/teams", map[string]any{"name": "Red"}))
+	new := map[string]any{"username": "kim", "password": "a long password", "role": "operator", "everywhere": false, "team_ids": []int64{blue, blue}}
+	u := a.do("POST", "/users", new).want(t, 201)
+	at := fmt.Sprintf("/users/%v", u.body["id"])
+	in := func(what string, want ...string) {
+		t.Helper()
+		var got []string
+		teams, _ := a.do("GET", at, nil).want(t, 200).body["teams"].([]any)
+		for _, x := range teams {
+			got = append(got, x.(map[string]any)["name"].(string))
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", what, got, want)
+		}
+	}
+	in("a new one", "Blue")
+	team := fmt.Sprintf("/teams/%d", blue)
+	was := a.do("GET", team, nil).want(t, 200)
+	change := func(more map[string]any) reply {
+		t.Helper()
+		body := map[string]any{"display_name": "Kim", "role": "operator", "disabled": false}
+		for k, v := range more {
+			body[k] = v
+		}
+		return a.do("PUT", at, body, "If-Match", a.do("GET", at, nil).want(t, 200).header.Get("ETag"))
+	}
+	// A program that knows of no teams sends none, and takes nobody out.
+	change(nil).want(t, 200)
+	in("left out", "Blue")
+	if now := a.do("GET", team, nil).want(t, 200); now.header.Get("ETag") != was.header.Get("ETag") {
+		t.Errorf("the team is another one, though nobody came or went")
+	}
+	change(map[string]any{"team_ids": []int64{red}}).want(t, 200)
+	in("another", "Red")
+	a.do("PUT", team, map[string]any{"name": "Blue", "members": []any{u.body["id"]}}, "If-Match", was.header.Get("ETag")).want(t, 409, "version_conflict")
+	if r := change(map[string]any{"team_ids": []int64{blue, 99}}).want(t, 422); !strings.Contains(string(r.raw), "team_ids[1]") {
+		t.Errorf("%s", r.raw)
+	}
+	in("one that there is not", "Red")
+	change(map[string]any{"team_ids": []int64{}}).want(t, 200)
+	in("none")
+}
+
+// Racks and devices are given to a team, one at a time or many at once, and are found by it. A device in a rack of a team
+// is of that team, but for one that has its own.
 func TestThingsOfTeams(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()

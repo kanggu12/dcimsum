@@ -231,7 +231,7 @@ func (w *world) refused(p *person, c, never change) {
 			w.t.Errorf("%s: %d %s, and with one that never was %d %s", what, r.status, r.raw, n.status, n.raw)
 		}
 	}
-	if r.status < 400 || r.status >= 500 || !slices.Contains([]string{"not_found", "forbidden", "invalid", c.code}, code) {
+	if r.status < 400 || r.status >= 500 || !slices.Contains([]string{"not_found", "other_place", "no_place_of_yours", "all_places", "forbidden", "invalid", c.code}, code) {
 		w.t.Errorf("%s was answered with %d %s", what, r.status, r.raw)
 	}
 	if n := w.one("SELECT count(*) FROM audit"); n != entries {
@@ -339,12 +339,12 @@ func TestNarrowWritesChangeNothingElsewhere(t *testing.T) {
 		for _, path := range []string{"/devices/%d", "/racks/%d", "/rooms/%d"} {
 			id := map[string]int64{"/devices/%d": cage.device, "/racks/%d": cage.rack, "/rooms/%d": cage.room}[path]
 			p.c.do("GET", fmt.Sprintf(path, id), nil).want(t, 200)
-			p.c.do("PUT", fmt.Sprintf(path, id), map[string]any{}, "If-Match", `"1"`).want(t, 403, "forbidden")
+			p.c.do("PUT", fmt.Sprintf(path, id), map[string]any{}, "If-Match", `"1"`).want(t, 403, "other_place")
 		}
 		// What takes an operator to read, too, takes one where the thing is.
 		p.c.do("GET", fmt.Sprintf("/devices/%d/power", hall.device), nil).want(t, 200)
-		p.c.do("GET", fmt.Sprintf("/devices/%d/serial-log", cage.device), nil).want(t, 403, "forbidden")
-		p.c.do("GET", "/credentials", nil).want(t, 403, "forbidden")
+		p.c.do("GET", fmt.Sprintf("/devices/%d/serial-log", cage.device), nil).want(t, 403, "other_place")
+		p.c.do("GET", "/credentials", nil).want(t, 403, "all_places")
 	}
 
 	// A name that something elsewhere has is taken, and by what is not said; so is an address.
@@ -357,10 +357,10 @@ func TestNarrowWritesChangeNothingElsewhere(t *testing.T) {
 		r = p.c.do("POST", "/devices", map[string]any{"name": "other", "kind": "server", "rack_id": hall.rack, "position_u": 30, "host_ip": "10.70.10.7"}).want(t, 409)
 		w.look(p, "an address that is taken", reply{raw: []byte(strings.ReplaceAll(string(r.raw), "10.70.10.7", ""))})
 		// Nor may they take a device out of the places they have, or put one where none of them is.
-		p.c.do("POST", "/devices", map[string]any{"name": "loose", "kind": "server"}).want(t, 403, "forbidden")
+		p.c.do("POST", "/devices", map[string]any{"name": "loose", "kind": "server"}).want(t, 403, "no_place_of_yours")
 		out := map[string]any{"items": []any{map[string]any{"id": hall.device, "version": 0, "rack_id": nil, "position_u": nil}}}
 		w.versions(out)
-		p.c.do("POST", "/devices/move", out).want(t, 403, "forbidden")
+		p.c.do("POST", "/devices/move", out).want(t, 403, "no_place_of_yours")
 	}
 
 	// The same requests with what is their own go through: of one with a room, and of one with a team.

@@ -1071,38 +1071,52 @@
     height: 22px;
     border-radius: 999px;
     border: 1px solid var(--field-line);
-    background: var(--track);
+    background: var(--field);
     transition:
       background 200ms,
       border-color 200ms;
   }
+  /* Off, its knob is a grey one in an empty field, on, one cut out of a full one: the two are told apart by more than by
+     the side the knob is on. */
   .switch::after {
     content: "";
     position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 16px;
-    height: 16px;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
     border-radius: 999px;
-    background: var(--panel);
-    box-shadow: 0 1px 2px rgb(16 16 20 / 0.25);
+    background: var(--ink-3);
     transition:
       transform 380ms var(--spring),
       width 200ms var(--glide),
       background 200ms;
   }
-  .switch:active::after {
-    width: 20px;
+  .switch:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--field-line), var(--ink) 25%);
   }
-  .switch[aria-checked="true"] {
+  .switch:hover:not(:disabled)::after {
+    background: var(--ink-2);
+  }
+  .switch:active:not(:disabled)::after {
+    width: 18px;
+  }
+  .switch:disabled,
+  .check:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .switch[aria-checked="true"],
+  .switch[aria-checked="true"]:hover:not(:disabled) {
     background: var(--primary);
     border-color: var(--primary);
   }
-  .switch[aria-checked="true"]::after {
+  .switch[aria-checked="true"]::after,
+  .switch[aria-checked="true"]:hover:not(:disabled)::after {
     transform: translateX(14px);
     background: var(--on-primary);
   }
-  .switch[aria-checked="true"]:active::after {
+  .switch[aria-checked="true"]:active:not(:disabled)::after {
     transform: translateX(10px);
   }
 
@@ -1323,6 +1337,219 @@
     color: var(--ink-3);
   }
 
+  /* The sign at the end of a field that opens something: as tall as the field inside its line. */
+  .field-sign {
+    position: absolute;
+    inset-block: 1px;
+    right: 1px;
+    display: grid;
+    width: 32px;
+    place-items: center;
+    color: var(--ink-3);
+    transition: color 150ms;
+  }
+  .field-sign:hover,
+  .field-sign[aria-expanded="true"] {
+    color: var(--ink);
+  }
+  .field-sign:focus-visible {
+    outline-offset: -3px;
+  }
+  .field-sign:disabled {
+    pointer-events: none;
+    opacity: 0.4;
+  }
+  /* The one of two fields that the next day pressed in the calendar over them is for. */
+  .field[data-turn] {
+    border-color: var(--accent);
+  }
+  .field[data-open],
+  .field[data-open]:focus {
+    border-color: var(--drop-line);
+    box-shadow: none;
+  }
+
+  /* ---- the calendar (components/Calendar.tsx): seven columns of one width, a day a square to press, and the times of the
+     day in a column beside them. What is picked is filled as a ticked box is, a stretch is a band of the colour of a choice,
+     and today has a dot under its number. */
+  .cal {
+    --day: 34px;
+    width: calc(var(--day) * 7 + 20px);
+    padding: 8px 10px 10px;
+    user-select: none;
+  }
+  /* Alone in its pane it is as wide as that, which takes the width of the field when that is near its own. */
+  .drop > .cal {
+    min-width: 100%;
+    max-width: 100%;
+  }
+  .cal-head {
+    display: flex;
+    height: 32px;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 2px;
+  }
+  /* Its first letter stands over the middle of the first column, where the numbers under it are. */
+  .cal-title {
+    display: inline-flex;
+    height: 28px;
+    align-items: center;
+    gap: 6px;
+    margin-right: auto;
+    padding: 0 8px;
+    border-radius: var(--r-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    transition: background 120ms;
+  }
+  .cal-title:hover {
+    background: var(--drop-on);
+  }
+  .cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .cal-week {
+    display: grid;
+    height: 26px;
+    place-items: center;
+    color: var(--ink-3);
+    font-size: 12px;
+  }
+  .cal-day {
+    position: relative;
+    display: grid;
+    height: var(--day);
+    place-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The number stands in a square a pixel in on each side, so that two days beside each other are two. */
+  .cal-day > span {
+    display: grid;
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    place-items: center;
+    border-radius: var(--r-sm);
+    transition: background 120ms;
+  }
+  .cal-day:hover > span {
+    background: var(--drop-on);
+  }
+  .cal-day[data-other] {
+    color: var(--ink-3);
+  }
+  .cal-day[data-within] {
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)) center / 100% calc(100% - 2px) no-repeat;
+  }
+  .cal-day[aria-current]::after {
+    content: "";
+    position: absolute;
+    bottom: 5px;
+    width: 4px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--accent);
+  }
+  .cal-day[aria-selected="true"] {
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+  .cal-day[aria-selected="true"] > span {
+    background: var(--primary);
+  }
+  .cal-day[aria-selected="true"]::after {
+    background: var(--on-primary);
+  }
+  .cal-day:disabled,
+  .cal-month:disabled {
+    color: var(--ink-3);
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .cal-day:focus-visible,
+  .cal-month:focus-visible,
+  .cal-clock:focus-visible {
+    outline-offset: -2px;
+  }
+  /* The months of a year take the height of the weeks they stand in for. */
+  .cal-months {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: 1fr;
+    gap: 2px;
+    height: calc(26px + var(--day) * 6);
+  }
+  .cal-month {
+    position: relative;
+    border-radius: var(--r-sm);
+    transition: background 120ms;
+  }
+  .cal-month:hover {
+    background: var(--drop-on);
+  }
+  .cal-month[data-today] {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .cal-month[aria-pressed="true"] {
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+  /* Its words stand under the first and the last column of the days. */
+  .cal-foot {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--line);
+    padding: 5px 9px;
+  }
+  .cal-moment {
+    display: flex;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .cal-moment > .cal {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  /* As high as the calendar beside it, whatever is in it. */
+  .cal-beside {
+    position: relative;
+    width: 72px;
+    flex: none;
+    border-left: 1px solid var(--line);
+  }
+  .cal-clocks {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--ink) 30%, transparent) transparent;
+  }
+  .cal-clocks.alone {
+    position: static;
+    height: calc(var(--drop-row) * 6.6);
+  }
+  .cal-clock {
+    display: grid;
+    width: 100%;
+    height: var(--drop-row);
+    place-items: center;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    transition: background 90ms;
+  }
+  .cal-clock:hover {
+    background: var(--drop-on);
+  }
+  .cal-clock[aria-selected="true"] {
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+  }
+
   /* A check box in the same hand as the fields. */
   /* On a touch screen what is pressed is big enough for a finger. */
   @media (pointer: coarse) {
@@ -1368,6 +1595,12 @@
       width: 20px;
       height: 20px;
     }
+    .cal {
+      --day: 40px;
+    }
+    .field-sign {
+      width: 38px;
+    }
     .drop-row,
     .drop-filter > input {
       font-size: 16px;
@@ -1396,15 +1629,20 @@
       background 140ms,
       border-color 140ms;
   }
-  .check:hover {
-    border-color: var(--ink-3);
+  .check:hover:not(:disabled) {
+    border-color: color-mix(in oklab, var(--field-line), var(--ink) 40%);
   }
-  .check:checked {
+  .check:active:not(:disabled) {
+    background: var(--press);
+  }
+  .check:checked,
+  .check[data-on] {
     background: var(--primary);
     border-color: var(--primary);
     animation: check-pop 360ms var(--spring);
   }
-  .check:checked::after {
+  .check:checked::after,
+  .check[data-on]::after {
     content: "";
     width: 9px;
     height: 5px;

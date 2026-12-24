@@ -12927,6 +12927,15 @@
             ],
             "type": "string"
           },
+          "team_ids": {
+            "description": "The teams the user is put into, by their ids. Left out, a user who is there already stays in theirs. Those by a group of the identity provider are the provider's, and stay either way.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
           "username": {
             "description": "Letters, digits and . _ @ - only, so that it can be typed anywhere.",
             "maxLength": 100,
@@ -17809,6 +17818,9 @@
               "has_ticket",
               "ticket_refused",
               "other_server",
+              "other_place",
+              "no_place_of_yours",
+              "all_places",
               "demo"
             ],
             "type": "string"
@@ -25651,6 +25663,15 @@
               "admin"
             ],
             "type": "string"
+          },
+          "team_ids": {
+            "description": "The teams the user is put into, by their ids. Left out, a user who is there already stays in theirs. Those by a group of the identity provider are the provider's, and stay either way.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 200,
+            "type": "array"
           }
         },
         "required": [

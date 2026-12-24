@@ -24,7 +24,7 @@ function BrokenNote({ error, whole }: { error: unknown; whole?: boolean }) {
   const { t } = useT();
   return (
     <div className={`mx-auto max-w-[560px] ${whole ? "px-4 pt-24" : "pt-[26px]"}`}>
-      <div className="panel flex items-start gap-3 px-5 pt-4 pb-5" role="alert">
+      <div className="panel flex items-start gap-3 px-5 pt-4 pb-5" role="alert" data-broken="">
         <span className="dot dot-bad mt-1.5" />
         <div className="min-w-0 flex-1">
           <div className="font-semibold">{t("broken.title")}</div>

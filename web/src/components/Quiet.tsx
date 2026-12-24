@@ -6,12 +6,15 @@ import { BellOff } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
+import { useMe } from "../api/queries";
 import { useT } from "../i18n";
 import { daysText } from "../lib/days";
 import { covers, dayOf, firstOf, nextTurn, quietNow, readTime, shortTime, spanOf, wallOf, type Place } from "../lib/quiet";
+import { everywhere, placesFor, racksFor, roomed } from "../lib/where";
 import { ErrorNote, useProblemText } from "./Bits";
 import { DevicePicker } from "./DevicePicker";
 import { EditSheet, FormSection, useSave } from "./EditSheet";
+import { MomentField } from "./Calendar";
 import { Field, Segmented } from "./Fields";
 import { Sheet, useToast } from "./Layer";
 import { QuietCalendar } from "./QuietCalendar";
@@ -151,8 +154,11 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
   const { t, tz } = useT();
   const qc = useQueryClient();
   const toast = useToast();
+  const me = useMe().data;
+  // All of it is for those whose role holds everywhere. Who has some rooms begins with rooms, and a team with its racks.
+  const scopes = (["all", "room", "rack", "device"] as const).filter((v) => (v === "all" ? everywhere(me, "operator") : v !== "room" || roomed(me, "operator")));
   const [start] = useState<Form>(() => ({
-    scope: about?.scope ?? "all", rooms: [], racks: [], devices: [], later: false, start: "", length: "120", end: "", weekly: false, days: [], reason: "",
+    scope: about?.scope ?? scopes[0]!, rooms: [], racks: [], devices: [], later: false, start: "", length: "120", end: "", weekly: false, days: [], reason: "",
   }));
   const [f, setF] = useState(start);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
@@ -211,10 +217,10 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
         {!about && (
           <div className="col-span-2">
             <div className="label">{t("quiet.field.scope")}</div>
-            <Segmented<Scope> label={t("quiet.field.scope")} value={f.scope} onChange={(v) => set({ scope: v })} options={(["all", "room", "rack", "device"] as const).map((v) => ({ value: v, label: t(`quiet.scope.${v}`) }))} />
+            <Segmented<Scope> label={t("quiet.field.scope")} value={f.scope} onChange={(v) => set({ scope: v })} options={scopes.map((v) => ({ value: v, label: t(`quiet.scope.${v}`) }))} />
             <div className={f.scope === "all" ? "hidden" : "mt-2.5"}>
-              {f.scope === "room" && <Several label={t("quiet.scope.room")} value={f.rooms} onChange={(v) => set({ rooms: v })} options={(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />}
-              {f.scope === "rack" && <Several label={t("quiet.scope.rack")} value={f.racks} onChange={(v) => set({ racks: v })} options={(racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name }))} />}
+              {f.scope === "room" && <Several label={t("quiet.scope.room")} value={f.rooms} onChange={(v) => set({ rooms: v })} options={(me ? placesFor(me, "operator", rooms.data?.items ?? []) : []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.site_name }))} />}
+              {f.scope === "rack" && <Several label={t("quiet.scope.rack")} value={f.racks} onChange={(v) => set({ racks: v })} options={racksFor(me, racks.data?.items ?? []).map((r) => ({ value: r.id, label: r.name, text: r.name, hint: r.room_name }))} />}
               {f.scope === "device" && (
                 <div className="flex flex-col gap-2.5">
                   {/* The field is for the next one, and what was picked stands under it. */}
@@ -230,7 +236,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <Segmented label={t("quiet.field.start")} value={f.later ? "set" : "now"} onChange={(v) => set({ later: v === "set" })} options={[{ value: "now", label: t("quiet.start.now") }, { value: "set", label: t("quiet.set") }]} />
           {f.later && (
             <Field className="mt-2.5" label={<span className="sr-only">{t("quiet.field.start")}</span>} hint={zone} error={wrong(f.start, from, left.start) ?? state.fe("starts_at")}>
-              {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.start} onChange={(e) => set({ start: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, start: true }))} />}
+              {(id) => <MomentField id={id} autoFocus placeholder={example} value={f.start} invalid={!!wrong(f.start, from, left.start)} onChange={(v) => set({ start: v })} onLeave={() => setLeft((x) => ({ ...x, start: true }))} />}
             </Field>
           )}
         </div>
@@ -239,7 +245,7 @@ function QuietForm({ about, rows, any, onClose }: { about?: QuietFor; rows: Reac
           <Segmented<string> label={t("quiet.field.end")} value={f.length} onChange={(v) => set({ length: v })} options={[...lengths, "set"].map((v) => ({ value: v, label: t(v === "set" ? "quiet.set" : `quiet.${v}`) }))} />
           {f.length === "set" ? (
             <Field className="mt-2.5" label={<span className="sr-only">{t("quiet.field.end")}</span>} hint={till && !order ? ends : zone} error={endError}>
-              {(id) => <input id={id} className="field mono" autoFocus autoComplete="off" placeholder={example} value={f.end} onChange={(e) => set({ end: e.target.value })} onBlur={() => setLeft((x) => ({ ...x, end: true }))} />}
+              {(id) => <MomentField id={id} autoFocus placeholder={example} value={f.end} invalid={!!endError} onChange={(v) => set({ end: v })} onLeave={() => setLeft((x) => ({ ...x, end: true }))} />}
             </Field>
           ) : (
             <div className="hint">{ends}</div>

@@ -39,6 +39,17 @@ export function mayCable(me: S["Me"], c: Pick<S["Cable"], "a" | "b" | "elsewhere
 // placesFor leaves of the rooms those where they have a role, for a form that puts something into one.
 export const placesFor = <T extends { id: number }>(me: S["Me"], role: Role, rooms: T[]): T[] => rooms.filter((r) => mayAt(me, role, { room_id: r.id }));
 
+// racksFor leaves of the racks those they may put something into. One of others that is told by its name alone, as a device
+// of theirs is in it, is none of them.
+export const racksFor = <T extends Thing & { name_only?: boolean }>(me: S["Me"] | null | undefined, racks: T[]): T[] => (me ? racks.filter((r) => !r.name_only && mayAt(me, "operator", r)) : []);
+
+// roomed is whether they have a role in a room at all, and not by a team alone.
+export const roomed = (me: S["Me"] | null | undefined, role: Role): boolean => everywhere(me, role) || !!me?.where.rooms.some((x) => rank[x.role] >= rank[role]);
+
+// teamsFor are the teams that they may give something to: any of them of who has a room, as what is in it stays theirs to
+// change; of who has a team alone, those where they are an operator.
+export const teamsFor = <T extends { id: number }>(me: S["Me"] | null | undefined, teams: T[]): T[] => (roomed(me, "operator") ? teams : me ? teams.filter((x) => mayAt(me, "operator", { team: x })) : []);
+
 // meAt is somebody as they are where a thing stands: a page of one thing, and all that is drawn in it, asks their role as if
 // it held everywhere. One who may not change it there is a viewer to it; until the thing is known, too.
 export const meAt = (me: S["Me"], at: Thing | null | undefined): S["Me"] => (mayAt(me, "operator", at) ? me : { ...me, role: "viewer", can_power: false, can_console: false });
@@ -48,5 +59,6 @@ export function useMeAt(me: S["Me"], at: Thing | null | undefined): S["Me"] {
   return useMemo(() => meAt(me, known ? { room_id: room, site_id: site, team: team ? { id: team } : null } : null), [me, known, room, site, team]);
 }
 
-// noneFor is what an empty list says: to somebody of some places not that there is none, which they are not told.
-export const noneFor = (me: S["Me"], key: string): string => (narrow(me) ? "where.none" : key);
+// noneFor is what an empty list says: to somebody of some places that there is none where they see, as they are not told of
+// the rest.
+export const noneFor = (me: S["Me"], key: string): string => (narrow(me) ? `where.none.${key.split(".")[0]}` : key);

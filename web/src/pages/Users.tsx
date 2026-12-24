@@ -13,7 +13,7 @@ import { EditSheet, FormSection, useSave } from "../components/EditSheet";
 import { Combo, Field, PasswordField, Segmented, Toggle } from "../components/Fields";
 import { Confirm, Dialog, useToast } from "../components/Layer";
 import { Tabs } from "../components/Tabs";
-import { Places, Where, inOf, placeName, placesOf, type PlaceIn } from "../components/Where";
+import { InTeams, Places, Where, inOf, placeName, placesOf, type PlaceIn } from "../components/Where";
 import { ago, useT } from "../i18n";
 import { useProviders } from "./users/ProviderForm";
 import { Providers } from "./users/Providers";
@@ -154,15 +154,15 @@ function NewUser({ onClose }: { onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const start = useMemo(() => ({ username: "", display_name: "", password: "", password2: "", role: "operator" as S["NewUserBody"]["role"], everywhere: true, places: [] as PlaceIn[], locale: "" as "" | "en" | "ko" }), []);
+  const start = useMemo(() => ({ username: "", display_name: "", password: "", password2: "", role: "operator" as S["NewUserBody"]["role"], everywhere: true, places: [] as PlaceIn[], team_ids: [] as number[], locale: "" as "" | "en" | "ko" }), []);
   const [f, setF] = useState(start);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
   const mismatch = f.password2 !== "" && f.password !== f.password2;
   const state = useSave({
-    run: () => call(api.POST("/users", { body: { username: f.username.trim(), display_name: f.display_name.trim(), password: f.password, role: f.role, everywhere: f.role === "admin" || f.everywhere, places: placesOf(f.role, f.everywhere, f.places), locale: f.locale } })),
+    run: () => call(api.POST("/users", { body: { username: f.username.trim(), display_name: f.display_name.trim(), password: f.password, role: f.role, everywhere: f.role === "admin" || f.everywhere, places: placesOf(f.role, f.everywhere, f.places), team_ids: f.team_ids, locale: f.locale } })),
     done: (u) => {
       toast(t("users.created", { name: u.username }));
-      qc.invalidateQueries({ queryKey: ["users"] });
+      for (const k of ["users", "teams", "team"]) qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
     words: userWords(t),
@@ -203,7 +203,8 @@ function NewUser({ onClose }: { onClose: () => void }) {
         <Field label={t("users.col.role")} hint={roleHint(t, f.role, f.everywhere)} className="col-span-2">
           {() => <Segmented value={f.role} onChange={(v) => set("role", v)} options={roles.map((r) => ({ value: r, label: t(`role.${r}`) }))} />}
         </Field>
-        <Where role={f.role} everywhere={f.everywhere} places={f.places} onChange={(v) => setF((x) => ({ ...x, ...v }))} error={state.fe("places")} />
+        <Where role={f.role} everywhere={f.everywhere} places={f.places} teams={f.team_ids.length} onChange={(v) => setF((x) => ({ ...x, ...v }))} error={state.fe("places")} />
+        <InTeams value={f.team_ids} onChange={(v) => set("team_ids", v)} error={state.fe("team_ids")} />
         <Field label={t("users.col.language")} className="col-span-2">
           {(id) => (
             <Combo
@@ -224,7 +225,7 @@ function NewUser({ onClose }: { onClose: () => void }) {
 }
 
 // userShape is what the edit sheet holds of a user.
-const userShape = (u: S["User"]) => ({ display_name: u.display_name, role: u.role, disabled: u.disabled, everywhere: u.everywhere, places: u.places.map(inOf) });
+const userShape = (u: S["User"]) => ({ display_name: u.display_name, role: u.role, disabled: u.disabled, everywhere: u.everywhere, places: u.places.map(inOf), team_ids: u.teams.filter((x) => !x.by_group).map((x) => x.id) });
 
 // roleHint is what a role may do, where it holds: a viewer of some places does not see everything.
 const roleHint = (t: (k: string) => string, role: S["User"]["role"], everywhere: boolean) => t(role === "admin" || everywhere ? `users.role.${role}.hint` : `where.role.${role}.hint`);
@@ -240,13 +241,13 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
   const [deleting, setDeleting] = useState(false);
   const [password, setPassword] = useState(false);
   const self = user.id === me.user.id;
+  const byGroup = user.teams.filter((x) => x.by_group);
   const state = useSave({
     version: user.version,
     run: (version, f) => call(api.PUT("/users/{id}", { params: { path: { id: user.id } }, body: { ...f, display_name: f.display_name.trim(), everywhere: f.role === "admin" || f.everywhere, places: placesOf(f.role, f.everywhere, f.places) }, headers: ifMatch(version) })),
     done: () => {
       toast(t("users.saved", { name: user.username }));
-      qc.invalidateQueries({ queryKey: ["users"] });
-      qc.invalidateQueries({ queryKey: ["me"] });
+      for (const k of ["users", "teams", "team", "me"]) qc.invalidateQueries({ queryKey: [k] });
       onClose();
     },
     form: { start, value: f, set: setF, from: userShape },
@@ -259,23 +260,9 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
       dirty={JSON.stringify(f) !== JSON.stringify(start)}
       state={state}
       footerStart={
-        <>
-          <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
-            <Trash2 size={14} /> {t("action.delete")}
-          </button>
-          {/* One's own password is changed on one's account page, with the current one, and the
-              session stays. Set here, as for someone who forgot theirs, it ended every session,
-              this one too, and signed the admin out. */}
-          {provider ? null : self ? (
-            <Link className="btn" to="/account">
-              <KeyRound size={14} /> {t("users.set_password")}
-            </Link>
-          ) : (
-            <button className="btn" onClick={() => setPassword(true)}>
-              <KeyRound size={14} /> {t("users.set_password")}
-            </button>
-          )}
-        </>
+        <button className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
+          <Trash2 size={14} /> {t("action.delete")}
+        </button>
       }
     >
       <FormSection>
@@ -297,19 +284,24 @@ function EditUser({ user, me, provider, onClose }: { user: S["User"]; me: S["Me"
             </Field>
           )
         ) : (
-          <Where role={f.role} everywhere={f.everywhere} places={f.places} onChange={(v) => setF({ ...f, ...v })} error={state.fe("places")} />
+          <Where role={f.role} everywhere={f.everywhere} places={f.places} teams={f.team_ids.length + byGroup.length} onChange={(v) => setF({ ...f, ...v })} error={state.fe("places")} />
         )}
-        {user.teams.length > 0 && (
-          <Field label={t("teams.title")} className="col-span-2">
-            {() => (
-              <span className="flex flex-wrap gap-x-4 gap-y-1">
-                {user.teams.map((x) => (
-                  <Link key={x.id} to={`/teams/${x.id}`} className="link">
-                    {x.name}
-                  </Link>
-                ))}
-              </span>
-            )}
+        <InTeams value={f.team_ids} byGroup={byGroup} onChange={(team_ids) => setF({ ...f, team_ids })} error={state.fe("team_ids")} />
+        {/* One's own password is changed on one's account page, with the current one, and the session stays. Set here, as
+            for someone who forgot theirs, it ended every session, this one too, and signed the admin out. */}
+        {!provider && (
+          <Field label={t("users.password")} className="col-span-2">
+            {(id) =>
+              self ? (
+                <Link id={id} className="btn" to="/account">
+                  <KeyRound size={14} /> {t("users.set_password")}
+                </Link>
+              ) : (
+                <button id={id} type="button" className="btn" onClick={() => setPassword(true)}>
+                  <KeyRound size={14} /> {t("users.set_password")}
+                </button>
+              )
+            }
           </Field>
         )}
         <Field label={t("users.turn_off")} hint={t("users.turn_off.hint")} className="col-span-2">

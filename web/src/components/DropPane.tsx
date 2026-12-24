@@ -19,6 +19,11 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   // still to come.
   min?: number;
   fixed?: boolean;
+  // many is a list that takes several of its rows.
+  many?: boolean;
+  // hug keeps to the width of what is in it under a field that is wider, as a calendar has one width. With one that is
+  // nearly as wide it takes the width of that, so that both edges are one line.
+  hug?: boolean;
   // side is the field's side the pane keeps to when it is wider.
   side?: "left" | "right";
   // by is the field or the button it hangs from, which gets the keyboard back when a pane that held
@@ -30,7 +35,7 @@ type Props = Omit<HTMLAttributes<HTMLDivElement>, "role"> & {
   lit?: number;
 };
 
-export function DropPane({ ref, at, min = 0, fixed, side = "left", by, filter, lit, role, className = "", style, children, ...rest }: Props) {
+export function DropPane({ ref, at, min = 0, fixed, hug, many, side = "left", by, filter, lit, role, className = "", style, children, ...rest }: Props) {
   const id = useId();
   const listing = role === "listbox";
   // The keyboard is in the filter, or in the field the list is of, or else in the list itself: there
@@ -72,7 +77,7 @@ export function DropPane({ ref, at, min = 0, fixed, side = "left", by, filter, l
     const vw = document.documentElement.clientWidth;
     const EDGE = edge(vw);
     if (!natural.current) natural.current = fixed ? min : Math.max(min, Math.ceil(ref.current?.getBoundingClientRect().width ?? 0));
-    const want = natural.current <= at.width ? at.width : Math.max(natural.current, at.width + WIDER);
+    const want = hug && Math.abs(natural.current - at.width) < 48 ? at.width : hug && natural.current < at.width ? natural.current : natural.current <= at.width ? at.width : Math.max(natural.current, at.width + WIDER);
     const width = Math.min(want, vw - 2 * EDGE);
     const right = at.left + at.width;
     // From the side asked for, from the other where it would run out of the window there, and
@@ -81,7 +86,7 @@ export function DropPane({ ref, at, min = 0, fixed, side = "left", by, filter, l
     if (left + width > vw - EDGE) left = right - width;
     if (left < EDGE) left = Math.min(Math.max(EDGE, at.left), vw - EDGE - width);
     setBox((was) => (was?.left === left && was.width === width ? was : { left, width }));
-  }, [at.left, at.width, min, fixed, side, ref]);
+  }, [at.left, at.width, min, fixed, hug, side, ref]);
   const place: CSSProperties = {
     left: box?.left ?? at.left,
     // Until it is measured it is as wide as its words.
@@ -92,7 +97,7 @@ export function DropPane({ ref, at, min = 0, fixed, side = "left", by, filter, l
     maxHeight: box ? at.room : undefined,
   };
   // The list is the rows, and without a field over them the whole pane.
-  const own = { role, id, "aria-label": rest["aria-label"] ?? (listing ? nameOf(by.current) : undefined) };
+  const own = { role, id, "aria-multiselectable": many || undefined, "aria-label": rest["aria-label"] ?? (listing ? nameOf(by.current) : undefined) };
   const about = { ref, "data-up": at.up || undefined, "data-apart": at.apart || undefined, className: `drop ${className}`, style: { ...place, ...style } };
   return createPortal(
     filter ? (

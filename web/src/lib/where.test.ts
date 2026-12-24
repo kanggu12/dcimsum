@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { S } from "../api/client";
-import { everywhere, mayAt, mayCable, narrow, placesFor } from "./where";
+import { everywhere, mayAt, mayCable, narrow, noneFor, placesFor, racksFor, roomed, teamsFor } from "./where";
 
 const me = (where: Partial<S["Where"]>, role: S["Me"]["role"] = "operator") => ({ role, where: { everywhere: "", sites: [], rooms: [], teams: [], ...where } }) as unknown as S["Me"];
 
@@ -47,4 +47,23 @@ test("a cable is changed by who has the role at both of its ends", () => {
   expect(mayCable(some, { a: end(1) })).toBe(true);
   expect(mayCable(me({ teams: [{ id: 5, role: "operator" }] }), { a: end(1), b: end(2) })).toBe(true);
   expect(mayCable(me({ everywhere: "viewer" }), { a: end(1), b: end(2) })).toBe(false);
+});
+
+test("a rack and a team to put something into are those that take it", () => {
+  const racks = [{ id: 1, room_id: 1 }, { id: 2, room_id: 7, team: { id: 5 } }, { id: 3, room_id: 7, name_only: true, team: null }, { id: 4, room_id: 1, name_only: true }];
+  const team = me({ teams: [{ id: 5, role: "operator" }, { id: 6, role: "viewer" }] });
+  const room = me({ rooms: [{ id: 1, role: "operator" }] });
+  expect(racksFor(team, racks).map((x) => x.id)).toEqual([2]);
+  expect(racksFor(room, racks).map((x) => x.id)).toEqual([1]);
+  expect(racksFor(me({ everywhere: "operator" }), racks.slice(0, 2)).map((x) => x.id)).toEqual([1, 2]);
+  expect(racksFor(undefined, racks)).toEqual([]);
+  const teams = [{ id: 5 }, { id: 6 }, { id: 7 }];
+  expect(teamsFor(team, teams)).toEqual([{ id: 5 }]);
+  expect(teamsFor(room, teams)).toEqual(teams);
+  expect([roomed(team, "operator"), roomed(room, "operator"), roomed(me({ rooms: [{ id: 1, role: "viewer" }] }), "operator")]).toEqual([false, true, false]);
+});
+
+test("an empty page says that there is none where they see", () => {
+  expect(noneFor(me({ teams: [{ id: 5, role: "operator" }] }), "racks.none")).toBe("where.none.racks");
+  expect(noneFor(me({ everywhere: "viewer" }), "racks.none")).toBe("racks.none");
 });

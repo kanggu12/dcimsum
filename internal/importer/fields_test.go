@@ -333,6 +333,44 @@ func TestFollowChangedCustomFields(t *testing.T) {
 	}
 }
 
+// What was left out is told by every run while it is, and comes once the field takes it: also to a device that never had
+// it, and to devices that the field was taken from for a while. What somebody picked meanwhile stays theirs.
+func TestFollowCustomFieldsTakenAgain(t *testing.T) {
+	const left = `field_unfit custom field env: it takes one of: Test, and cn01, cn02 has "Production"; the value is left out`
+	for _, wins := range []bool{false, true} {
+		nb := small()
+		withCustom(nb)
+		set(nb, 1, `{"env": {"value": "prod", "label": "Production"}}`)
+		set(nb, 2, `{"env": {"value": "prod", "label": "Production"}}`)
+		f := follow(t, nb)
+		f.good()
+		f.changeField("env", func(in *model.CustomFieldWrite) { in.Choices = model.Tags{"Test"} })
+		f.edit("cn03", func(in *model.DeviceInput) { in.Fields = in.Fields.With(model.FieldValues{"env": "Test"}) })
+		f.add(24, "cn04", 30)
+		set(nb, 3, `{"env": {"value": "prod", "label": "Production"}}`)
+		for range 3 {
+			f.want("left out", unfit(f.good()), strings.Replace(left, "cn01, cn02 has", "cn01, cn02, cn03 and 1 more has", 1))
+		}
+		f.changeField("env", func(in *model.CustomFieldWrite) { in.Choices = model.Tags{"Test", "Production"} })
+		f.wins = wins
+		f.want("left out", unfit(f.good()))
+		f.want("cn01", said(f.device("cn01").Fields), "cost_center=CC-2", "env=Production", "leased=false")
+		f.want("cn02", said(f.device("cn02").Fields), "env=Production")
+		f.want("cn03", said(f.device("cn03").Fields), map[bool]string{false: "env=Test", true: "env=Production"}[wins])
+		f.want("cn04", said(f.device("cn04").Fields), "env=Production")
+
+		f.wins = false
+		f.changeField("cost_center", func(in *model.CustomFieldWrite) { in.Targets = model.Tags{"rack"} })
+		f.good()
+		f.changeField("cost_center", func(in *model.CustomFieldWrite) { in.Targets = model.Tags{"device", "rack"} })
+		f.good()
+		f.want("cn01", said(f.device("cn01").Fields), "cost_center=CC-2", "env=Production", "leased=false")
+		if _, updated, _ := counted(f.good()); updated != 0 {
+			t.Errorf("a run after it changes %d things", updated)
+		}
+	}
+}
+
 // A field that is here already can be of another kind, and an installation can have as many as there can be: a NetBox
 // that was followed before it had custom fields is followed still.
 func TestFollowOtherCustomFields(t *testing.T) {

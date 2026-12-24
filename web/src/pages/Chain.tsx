@@ -456,7 +456,7 @@ function Line({
       </td>
       <td className={cols.side}>{n.side}</td>
       <td className={`${cols.where} text-ink-2`}>{where}</td>
-      <LoadCells load={loadOf(n)} rated={n.rated_w} worst={n.worst_w} className={cols.load} title={n.partial ? t("teams.partial.why") : n.measured ? t("chain.measured") : t("chain.read", { read: n.read, n: n.devices })} note={partly} />
+      <LoadCells load={loadOf(n)} rated={n.rated_w} worst={n.worst_w} className={cols.load} title={n.partial ? t("teams.partial.why") : n.measured ? t("chain.measured") : t("chain.read", { read: n.read, n: n.devices })} note={partly} none={n.partial ? "-" : undefined} />
       <td className={cols.worst}>
         <WorstWords node={n} />
       </td>

@@ -8,6 +8,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { useMe } from "../../api/queries";
 import { WireKind, cableKinds, type CableKind } from "../../components/CableForm";
 import { DeviceForm, inputOf } from "../../components/DeviceForm";
 import { DevicePicker, type Extra } from "../../components/DevicePicker";
@@ -19,6 +20,7 @@ import { useT } from "../../i18n";
 import { ownKind } from "../../lib/cablekind";
 import { blockers, namesFrom, roomFor, type Face } from "../../lib/rackfit";
 import { plannedAt, stepKinds, type Order, type Step } from "../../lib/work";
+import { racksFor } from "../../lib/where";
 import { ManySheet, PlaceDrawing, Sides, useRackDevices } from "../rack/Place";
 
 type Kind = (typeof stepKinds)[number];
@@ -98,6 +100,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
   const [start, setStart] = useState<Form>(() => formOf(step, firstKind(order)));
   const [f, setF] = useState(start);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
+  const who = useMe().data;
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) });
   // Several devices put in at once, each a step.
   const [many, setMany] = useState(false);
@@ -241,7 +244,7 @@ export function StepForm({ order, step, onClose }: { order: Order; step?: Step; 
     </div>
   );
   const title = step ? t("work.step.edit_title", { n: step.seq }) : t("work.step.add_title");
-  const rackOptions = (racks.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name }));
+  const rackOptions = racksFor(who, racks.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name }));
   // One device or several: a new step only, as a step being changed is about its one device.
   const howMany = (leave: (go: () => void) => void) =>
     !step && (

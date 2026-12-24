@@ -9,7 +9,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/plandraw"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
@@ -67,10 +66,7 @@ func (s *Server) registerPlanDraw(api huma.API) {
 			if err != nil {
 				return nil, s.fail(ctx, err)
 			}
-			p.Roles = make([]model.DeviceRole, len(teams))
-			for i, t := range teams {
-				p.Roles[i].ID, p.Roles[i].Name = t.ID, t.Name
-			}
+			p.Roles = plandraw.TeamKinds(teams)
 		}
 		if p.Room.Picture != nil {
 			if p.Picture, _, err = s.store.RoomPictureFile(ctx, tx, in.ID); err != nil {

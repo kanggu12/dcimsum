@@ -133,14 +133,14 @@ device it went into, and is listed there and with the part.
 
 ### Custom fields
 
-What an installation keeps of its devices and racks beside all this, such as a cost center, a contract, a security level or a
-link to a runbook, goes into fields that an admin defines: text, a number with its unit, a date, a choice from a list,
-yes or no, or a link. They stand in the forms and on the pages of what has them, two devices are compared by them, a
-search finds their values, and the history has each change. The lists of devices and racks show the ones that are picked
-as columns, sort by them and are narrowed by them, and a saved view keeps that. Many devices or racks get a value at
-once. A choice that gets another name has it everywhere, and a file, a sheet or a NetBox that still has the old one means
-the new one. Before a choice or a field with values goes, the page says how many devices and racks have it. Where none
-are defined, nothing of them shows.
+What an installation keeps of its devices and racks beside all this, such as a cost center, a contract, a security level
+or a link to a runbook, goes into fields that an admin defines: text, a number with its unit, a date, a choice from a
+list, yes or no, or a link. They stand in the forms and on the pages of what has them, two devices are compared by them,
+a search finds their values, and the history has each change. The lists of devices and racks show the ones that are
+picked as columns, sort by them and are narrowed by them, and a saved view keeps that. Many devices or racks get a value
+at once. A choice that gets another name has it everywhere, and a file, a sheet or a NetBox that still has the old one
+means the new one. Before a choice or a field with values goes, the page says how many devices and racks have it. Where
+none are defined, nothing of them shows.
 
 ### Photos
 
@@ -336,21 +336,22 @@ that failed and a cooling unit's alarm are issues and alerts.
 
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
 credential that is a year old. They go to Slack, Microsoft Teams, Discord, Google Chat, Mattermost, Telegram, PagerDuty,
-ntfy, mail or a webhook, each in the form that shows best there. Each channel picks or leaves out kinds, rooms, racks,
-roles, tags, names and [custom fields](#custom-fields), has its hours, and shows while it is set up what it would have
-told in the last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that fail together, as when a
-rack loses its power, come as one message, a message that does not get through is tried again for a day, and a
-maintenance window, once or every week, keeps devices, racks or a room silent while someone works on them. Everyone can
-have the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
-health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the units and the
-limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over are listed by
-when they ended, for any time, under how many began in each hour of it.
+ntfy, mail or a webhook, each in the form that shows best there. Each channel picks or leaves out kinds, rooms, teams,
+racks, roles, tags, names and [custom fields](#custom-fields), has its hours, and shows while it is set up what it would
+have told in the last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that fail
+together, as when a rack loses its power, come as one message, a message that does not get through is tried again for a
+day, and a maintenance window, once or every week, keeps devices, racks or a room silent while someone works on them.
+Everyone can have the windows and the work orders in their own calendar program, which subscribes to an address with a
+key in it. The health and the last readings of every device, what the UPSes, PDUs and cooling units say, the power, the
+units and the limits of every rack and the clusters' nodes are at `/metrics` for Prometheus. The issues that are over
+are listed by when they ended, for any time, under how many began in each hour of it.
 
 A channel to a Jira, in the cloud or a Data Center, or to a ServiceNow opens a ticket for each issue, with the project,
 type, priority, assignee, labels or group that are picked from what the service has. What fails together in a rack is
 one ticket, and an issue that comes and goes stays the same one. It gets a comment when the issue gets worse, is
-acknowledged or is over, and is moved to a state of your choice then. Wherever an issue is shown, its ticket stands
-beside it with a link and its state, which is read back every few minutes.
+acknowledged or is over, and is moved to a state of your choice then. The list of
+issues and the page of a device have the ticket of each with a link and its state, which is read back every few minutes,
+and the overview and the list of devices have its number.
 
 <p>
   <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 38 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
@@ -413,8 +414,8 @@ turns them off. The audit log has who opened which, who watched and who took ove
 
 `/` or Ctrl+K opens a search from any page: racks and devices by name, serial, address or the value of a custom field,
 cables by their label, power circuits and panels, work orders, spare parts, reservations, what was looked at last, every
-page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list
-are saved under a name, for yourself or for everyone, and are found here too.
+page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a
+press. The filters of a list are saved under a name, for yourself or for everyone, and are found here too.
 
 ### Import and export
 
@@ -470,9 +471,9 @@ Admins, operators and viewers, with a password here or with the account they hav
 such as Keycloak, a SAML 2.0 provider such as Okta or AD FS, or a directory such as Active Directory and OpenLDAP.
 Groups there decide the role at each sign-in, and it can hold for [some places alone](#teams-and-places).
 
-A SAML provider is set up from its metadata, which shows its certificates with their ends, and an admin can try a sign-in
-before anybody uses it: the page lists what the provider sent and the role that follows, or why it would be refused. A
-new certificate at the provider is taken over by itself. [Sign-in](sign-in.md) has the steps for each.
+A SAML provider is set up from its metadata, which shows its certificates with their ends, and an admin can try a
+sign-in before anybody uses it: the page lists what the provider sent and the role that follows, or why it would be
+refused. A new certificate at the provider is taken over by itself. [Sign-in](sign-in.md) has the steps for each.
 
 ### Teams and places
 

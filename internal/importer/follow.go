@@ -771,7 +771,9 @@ func (a *applier) merge(entity string, it *store.SourceItem, current, in any, sr
 	for _, g := range a.groupsOf(entity) {
 		was, known := it.Fields[g.name]
 		if src.unfit[g.name] {
-			if known {
+			// Where what it said went with the choice, it is the source's again once the field takes it: what somebody
+			// put there instead is theirs.
+			if known && !g.none(g.pick(now)) {
 				fields[g.name] = was
 			}
 			continue
@@ -898,7 +900,7 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 	}
 	if a.opts.Mode != "update" {
 		a.count(entity).Skipped++
-		a.remember(entity, key, src.ref, id, src.doc, version, before, it.Fields, false)
+		a.remember(entity, key, src.ref, id, src.doc, version, before, it.Fields, len(src.unfit) > 0)
 		return id, skipped, nil
 	}
 	changes, kept, fields, err := a.merge(entity, it, before, in, src)
@@ -938,7 +940,8 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 		kept = append(kept, l)
 	}
 	a.keep(entity, key, id, kept)
-	a.remember(entity, key, src.ref, id, src.doc, version, stored, fields, len(kept) > 0)
+	// One with a value that was left out is looked at again by every run: the field may take it by then.
+	a.remember(entity, key, src.ref, id, src.doc, version, stored, fields, len(kept)+len(src.unfit) > 0)
 	return id, did, nil
 }
 
@@ -968,7 +971,7 @@ func (a *applier) born(entity, key string, src source, id int64, current func(id
 	a.f.know(entity, key, id)
 	a.change(NetBoxChange{Entity: entity, Key: key, ID: id, Did: created})
 	a.keep(entity, key, id, src.lacks)
-	a.remember(entity, key, src.ref, id, src.doc, version, stored, fields, len(src.lacks) > 0)
+	a.remember(entity, key, src.ref, id, src.doc, version, stored, fields, len(src.lacks)+len(src.unfit) > 0)
 	return nil
 }
 

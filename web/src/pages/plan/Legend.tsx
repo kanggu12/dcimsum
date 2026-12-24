@@ -71,7 +71,14 @@ export function Legend({
   const chooser = (
     <Combo label={t("plan.paint")} value={paint} onChange={onPaint} options={paints.filter((p) => p !== "team" || teamed || paint === "team").map((p) => ({ value: p, label: t(`plan.paint.by.${p}`) }))} />
   );
-  const lines = rows.map((r) => (
+  const lines = rows.map((r) => r.devices ? (
+    // No rack is of it, and so there is none to show.
+    <span key={r.key} className={`flex items-center gap-2 whitespace-nowrap text-ink-2 ${aside ? "h-8" : "h-7"}`}>
+      <Swatch row={r} />
+      <span className={aside ? "min-w-0 flex-1 truncate" : ""}>{r.label}</span>
+      <span className="text-ink-3">{t("plan.legend.devices", { n: r.devices })}</span>
+    </span>
+  ) : (
     <button
       key={r.key}
       type="button"

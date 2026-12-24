@@ -5,6 +5,8 @@ import { X } from "lucide-react";
 import { api, call, type S } from "../api/client";
 import { useT } from "../i18n";
 import { Combo, Field, Segmented, type Option } from "./Fields";
+import { Several } from "./Several";
+import { useTeams } from "./Teams";
 
 export type PlaceIn = S["PlaceInput"];
 
@@ -60,13 +62,13 @@ export function Places({ value, onChange, label, only, first = "viewer", error }
 }
 
 // Where is the choice between every place and some. A role that holds everywhere can be a higher one in some places: a
-// viewer of everything who is an operator in one site.
-export function Where({ role, everywhere, places, onChange, error }: { role: S["User"]["role"]; everywhere: boolean; places: PlaceIn[]; onChange: (v: { everywhere: boolean; places: PlaceIn[] }) => void; error?: string }) {
+// viewer of everything who is an operator in one site. teams is of how many teams they are.
+export function Where({ role, everywhere, places, teams, onChange, error }: { role: S["User"]["role"]; everywhere: boolean; places: PlaceIn[]; teams?: number; onChange: (v: { everywhere: boolean; places: PlaceIn[] }) => void; error?: string }) {
   const { t } = useT();
   const admin = role === "admin";
   return (
     <>
-      <Field label={t("where.title")} hint={t(admin ? "where.admin" : everywhere ? "where.all.hint" : "where.some.hint")} className="col-span-2">
+      <Field label={t("where.title")} hint={t(admin ? "where.admin" : everywhere ? "where.all.hint" : teams === 0 && !places.length ? "where.some.none" : "where.some.hint")} className="col-span-2">
         {() => (admin ? <span>{t("where.all")}</span> : <Segmented value={everywhere ? "all" : "some"} onChange={(v) => onChange({ everywhere: v === "all", places })} options={(["all", "some"] as const).map((v) => ({ value: v, label: t(`where.${v}`) }))} />)}
       </Field>
       {!admin && (!everywhere || role === "viewer") && (
@@ -75,6 +77,24 @@ export function Where({ role, everywhere, places, onChange, error }: { role: S["
         </Field>
       )}
     </>
+  );
+}
+
+// InTeams is which teams a user is put into. Those by a group of the identity provider are the provider's, and are told alone.
+export function InTeams({ value, onChange, byGroup = [], error }: { value: number[]; onChange: (v: number[]) => void; byGroup?: S["TeamRef"][]; error?: string }) {
+  const { t } = useT();
+  const teams = useTeams().data?.items;
+  if (!teams?.length && !value.length) return null;
+  const rest = (teams ?? []).filter((x) => !byGroup.some((g) => g.id === x.id) || value.includes(x.id));
+  return (
+    <Field label={t("nav.teams")} optional error={error} className="col-span-2">
+      {() => (
+        <>
+          {byGroup.length > 0 && <p className="mb-2 text-ink-2">{t("where.by_group", { list: byGroup.map((x) => x.name).join(", ") })}</p>}
+          <Several label={t("nav.teams")} placeholder={t("where.team.add")} value={value} onChange={onChange} options={rest.map((x) => ({ value: x.id, label: x.name, text: x.name, hint: x.mark }))} />
+        </>
+      )}
+    </Field>
   );
 }
 

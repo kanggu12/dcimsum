@@ -252,7 +252,7 @@ func Draw(in Plan) []byte {
 	}
 	y := p.y0 + floorD + 42
 	if !hidden("racks") {
-		y = p.legend(in, legend(in.Paint, looks, in.Roles, w, in.Heat), notes(in.Paint, looks, sc, w, in.Heat), total, y)
+		y = p.legend(in, legend(in.Paint, looks, in.Devices, in.Roles, w, in.Heat), notes(in.Paint, looks, sc, w, in.Heat), total, y)
 	}
 	y = p.ruler(total, y)
 	body.Write(p.Bytes())
@@ -668,6 +668,12 @@ func (p *page) legend(in Plan, rows []row, notes []string, total, y float64) flo
 	for _, r := range rows {
 		words := fit(r.words, 12, total-2*margin-60)
 		count := strconv.Itoa(r.count)
+		if r.devices > 0 {
+			// Of one, English has it without the last letter.
+			if count = p.w.of("plan.legend.devices", "n", r.devices); r.devices == 1 {
+				count = strings.TrimSuffix(count, "s")
+			}
+		}
 		at := put(22 + width(words, 12) + 6 + width(count, 12))
 		dash := ""
 		if r.Dashed {

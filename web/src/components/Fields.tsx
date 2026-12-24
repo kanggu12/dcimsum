@@ -1,5 +1,5 @@
 // Form parts. One look for every field; the browser's own select is not used anywhere.
-import { CalendarDays, Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, Search, X } from "lucide-react";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { ServerWords } from "./Bits";
@@ -71,6 +71,7 @@ export function Combo<V extends string | number | null>({
   invalid,
   label,
   onFind,
+  picked,
 }: {
   id?: string;
   value: V;
@@ -84,6 +85,9 @@ export function Combo<V extends string | number | null>({
   label?: string;
   // onFind is told what is typed into the filter, for a list that is longer than the options that are here.
   onFind?: (text: string) => void;
+  // picked are those that are chosen, of a list that takes several: each row has a box, and the list stays open while
+  // they are ticked. onChange is then told which was pressed.
+  picked?: V[];
 }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -114,6 +118,7 @@ export function Combo<V extends string | number | null>({
   const pick = (i: number) => {
     const o = shown[i];
     if (o) onChange(o.value);
+    if (picked) return;
     setOpen(false);
     button.current?.focus();
   };
@@ -183,6 +188,7 @@ export function Combo<V extends string | number | null>({
           role="listbox"
           lit={active}
           aria-label={label}
+          many={!!picked}
           onKeyDown={searchable ? undefined : onKey}
           filter={
             searchable && (
@@ -204,17 +210,18 @@ export function Combo<V extends string | number | null>({
               {i > 0 && (o.rule || (i === 1 && shown.length > 2 && isAny(shown[0]!.value))) && !filter && <div role="presentation" className="drop-line" />}
               <div
                 role="option"
-                aria-selected={o.value === value}
+                aria-selected={picked ? picked.includes(o.value) : o.value === value}
                 data-active={i === active || undefined}
                 className="drop-row"
                 onMouseMove={pointed(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(i)}
               >
+                {picked && <span className="check" data-on={picked.includes(o.value) || undefined} aria-hidden="true" />}
                 {o.icon}
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
                 {o.hint !== undefined && <span className="drop-hint">{o.hint}</span>}
-                <Check size={14} className="drop-check" />
+                {!picked && <Check size={14} className="drop-check" />}
               </div>
             </Fragment>
           ))}
@@ -339,7 +346,7 @@ export function PasswordField(props: Omit<InputHTMLAttributes<HTMLInputElement>,
       {/* As tall as the field inside its line. The keyboard stays in the field when it is pressed. */}
       <button
         type="button"
-        className="absolute inset-y-px right-px grid w-8 place-items-center text-ink-3 transition-colors duration-150 hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+        className="field-sign"
         // A field that takes nothing now has nothing to show either.
         disabled={props.disabled}
         onMouseDown={(e) => e.preventDefault()}
@@ -348,62 +355,6 @@ export function PasswordField(props: Omit<InputHTMLAttributes<HTMLInputElement>,
         title={say}
       >
         {shown ? <EyeOff size={16} /> : <Eye size={16} />}
-      </button>
-    </span>
-  );
-}
-
-// DateField is a day written as the pages write days, 2027-03-31, whatever the browser's language,
-// typed or picked: the sign at its end opens the browser's own calendar. The browser's day field
-// wrote 03/31/2027 or 2027. 03. 31. beside pages that say 2027-03-31.
-export function DateField({ id, value, onChange, disabled, invalid }: { id?: string; value: string; onChange: (day: string) => void; disabled?: boolean; invalid?: boolean }) {
-  const { t } = useT();
-  const picker = useRef<HTMLInputElement>(null);
-  const say = t("field.pick_day");
-  return (
-    <span className="relative block">
-      <input
-        id={id}
-        className="field mono pr-9"
-        inputMode="numeric"
-        placeholder="YYYY-MM-DD"
-        // Longer than a day: one pasted from a sheet with a space before it lost its last figure.
-        maxLength={40}
-        autoComplete="off"
-        spellCheck={false}
-        value={value}
-        disabled={disabled}
-        aria-invalid={invalid}
-        onChange={(e) => onChange(e.target.value.trim())}
-      />
-      {/* The calendar is that of a day field out of sight, under the sign: what is picked in it is
-          written in the field. Only a whole day is handed to it. */}
-      <input
-        ref={picker}
-        type="date"
-        tabIndex={-1}
-        aria-hidden="true"
-        className="pointer-events-none absolute right-0 bottom-0 h-px w-px opacity-0"
-        value={/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : ""}
-        onChange={(e) => onChange(e.target.value)}
-      />
-      {/* As tall as the field inside its line, as the password field's sign. */}
-      <button
-        type="button"
-        className="absolute inset-y-px right-px grid w-8 place-items-center text-ink-3 transition-colors duration-150 hover:text-ink disabled:pointer-events-none disabled:opacity-40"
-        disabled={disabled}
-        onClick={() => {
-          // A browser without the call has no calendar to give; the field takes the keyboard instead.
-          try {
-            picker.current?.showPicker();
-          } catch {
-            document.getElementById(id ?? "")?.focus();
-          }
-        }}
-        aria-label={say}
-        title={say}
-      >
-        <CalendarDays size={16} />
       </button>
     </span>
   );

@@ -35,7 +35,7 @@ import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
 import { tooHeavy, weightText } from "../lib/weight";
-import { noneFor, placesFor } from "../lib/where";
+import { noneFor, placesFor, racksFor } from "../lib/where";
 
 type RackRow = S["Rack"];
 
@@ -200,6 +200,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // The racks picked to be shown side by side. One that is out of the list by now is not among them.
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const chosen = rows.filter((r) => picked.has(r.id));
+  // What changes them is there while all of them are theirs to change.
+  const ours = racksFor(me, chosen).length === chosen.length;
   const pick = (id: number) =>
     setPicked((s) => {
       const n = new Set(s);
@@ -407,7 +409,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
                       {teamed && (
                         <td className={`hidden ${teamAt}`}>
-                          <TeamMark team={r.team} />
+                          {r.name_only ? <span className="text-ink-3">{t("teams.of_others")}</span> : <TeamMark team={r.team} />}
                         </td>
                       )}
                       {custom.columns.map((f) => (
@@ -523,8 +525,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <button className="btn" disabled={chosen.length < 2 || chosen.length > MOST} onClick={() => nav(besidePath(chosen.map((r) => r.id)))}>
               <Columns3 size={14} /> {t("rack.beside.these")}
             </button>
-            {operator && teamed && <AssignTeam racks={chosen.map((r) => r.id)} onDone={() => setPicked(new Set())} />}
-            {operator && custom.fields.length > 0 && (
+            {operator && ours && teamed && <AssignTeam racks={chosen.map((r) => r.id)} onDone={() => setPicked(new Set())} />}
+            {operator && ours && custom.fields.length > 0 && (
               <button className="btn" onClick={() => setFielding(true)}>
                 <TextCursorInput size={14} /> {t("custom.bulk")}
               </button>

@@ -1,6 +1,7 @@
 // What a channel's sheet holds, and how that is read from and sent to the server. A condition that is chosen and
 // has nothing picked yet is a state of its own here: to the server an empty list says "everything".
 import type { S } from "../../api/client";
+import { isClock } from "../../lib/calendar";
 import type { Locale } from "../../i18n";
 
 // In the order they are offered: messengers, what wakes somebody, what opens tickets, and what takes anything.
@@ -167,8 +168,7 @@ export function reaches(f: Form, stored: boolean): boolean {
 export const signsIn = (f: Pick<Form, "kind" | "server" | "account" | "secret" | "ticket">, stored: boolean): boolean =>
   (!!f.secret.trim() || stored) && (f.kind === "telegram" || (/^https?:\/\/[^/]/i.test(f.server.trim()) && (f.kind !== "jira" || f.ticket.edition !== "cloud" || !!f.account.trim())));
 
-const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
-export const isClock = (s: string) => clock.test(s);
+export { isClock };
 
 // isWhole is whether every condition that was begun says something: half of one is not saved, as it would hold for
 // everything.

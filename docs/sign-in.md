@@ -15,9 +15,10 @@ makers' documentation and were not run against them.
 - [What happens at a sign-in](#what-happens-at-a-sign-in)
 - [Roles by group](#roles-by-group)
 - [OpenID Connect](#openid-connect): [Keycloak](#keycloak), [Entra ID](#entra-id), [Google](#google)
-- [SAML 2.0](#saml-20): [the attributes](#the-attributes), [Keycloak](#keycloak-with-saml),
-  [Entra ID](#entra-id-with-saml), [Okta](#okta), [AD FS](#ad-fs), [Shibboleth and SimpleSAMLphp](#shibboleth-and-simplesamlphp),
-  [what is checked](#what-is-checked), [certificates that change](#certificates-that-change)
+- [SAML 2.0](#saml-20): [the attributes](#the-attributes), [Keycloak](#keycloak-with-saml), [Entra
+  ID](#entra-id-with-saml), [Okta](#okta), [AD FS](#ad-fs), [Shibboleth and
+  SimpleSAMLphp](#shibboleth-and-simplesamlphp), [what is checked](#what-is-checked), [certificates that
+  change](#certificates-that-change)
 - [Directories](#directories): [Active Directory](#active-directory), [OpenLDAP and FreeIPA](#openldap-and-freeipa)
 - [Certificates](#certificates)
 - [Accounts, sessions and tokens](#accounts-sessions-and-tokens)
@@ -149,8 +150,8 @@ dcimsum has to know the address people open it at: the server is started with
    Save.
 5. Press **Try a sign-in**, in the note that says it was added or beside the provider in the list. You sign in there and
    come back to a list of all that the provider sent, with the user name, the groups and the role that follow, or with
-   the reason why it would be refused. Nobody is signed in by it. Change the attributes or the groups beside it and save,
-   and the same answer is read again with them, for half an hour.
+   the reason why it would be refused. Nobody is signed in by it. Change the attributes or the groups beside it and
+   save, and the same answer is read again with them, for half an hour.
 6. Turn **People can sign in with it** on.
 
 A provider without metadata is set up with three values under **Advanced**: its **Entity ID**, its **Sign-in URL** (for
@@ -275,8 +276,8 @@ Signing out ends the session in dcimsum and leaves the one at the provider: ther
 
 - **The provider's.** Metadata at an `https://` address is read again every day, and also when an answer is signed with
   a certificate that is not known yet, so a provider can change its certificate at any time. What it lists then takes
-  the place of what was there. Metadata from a file, or from an `http://` address, is read again only when an admin does it.
-  The list of providers says when the last certificate of one ends within 30 days, as does `dcimsum providers list`.
+  the place of what was there. Metadata from a file, or from an `http://` address, is read again only when an admin does
+  it. The list of providers says when the last certificate of one ends within 30 days, as does `dcimsum providers list`.
 - **dcimsum's.** It is made when it is first needed and is good for ten years. To change it, open **Advanced** in any
   SAML provider and press **Make the next one**: the metadata then has both. Give it to every provider again, and delete
   the one in use, after which dcimsum signs with the next.

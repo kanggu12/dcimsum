@@ -6,6 +6,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, Footprints, Pencil, 
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
+import { useMe } from "../../api/queries";
 import { Empty, ErrorNote, PageHead, useProblemText } from "../../components/Bits";
 import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
@@ -15,6 +16,7 @@ import { WorkTicket } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
 import { shortTime, spanOf } from "../../lib/quiet";
 import { changeText, extraOf, labelsPath, over, placeOf, racksOf, subjectOf, whenOf, type Order, type Step } from "../../lib/work";
+import { everywhere } from "../../lib/where";
 import { opensTickets, type Kind } from "../alerts/form";
 import { useDoStep } from "./DoStep";
 import { Progress, StateWord } from "./List";
@@ -29,7 +31,9 @@ export function useOrder(id: number) {
 
 // useTrackers are the alert channels that open tickets, which a work order can have one in as well.
 export function useTrackers(operator: boolean) {
-  const list = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")), enabled: operator }).data?.items ?? [];
+  // The channels are of no place.
+  const me = useMe().data;
+  const list = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")), enabled: operator && everywhere(me, "operator") }).data?.items ?? [];
   return list.filter((c) => c.enabled && opensTickets(c.kind as Kind));
 }
 

@@ -157,6 +157,20 @@ export function roleColour(roles: Kind[], id: number): string {
   return own ? own : spare[Math.max(0, i) % spare.length]!;
 }
 
+// teamKinds are the teams with the colour of each. A team keeps its colour while others are added: it goes by the order they
+// were made in, and not by their names. With more teams than colours two have the same, and the plan writes the short name
+// of each beside it.
+export function teamKinds(teams: { id: number; name: string }[]): Kind[] {
+  const slot = new Map<number, number>();
+  for (const { id } of [...teams].sort((a, b) => a.id - b.id)) {
+    let at = (id - 1) % spare.length;
+    const taken = new Set(slot.values());
+    while (taken.has(at) && taken.size < spare.length) at = (at + 1) % spare.length;
+    slot.set(id, at);
+  }
+  return teams.map((x) => ({ id: x.id, name: x.name, color: spare[slot.get(x.id)!] }));
+}
+
 // What a paint with a level measures of a rack, and the rack's own limit of it.
 const limited = (paint: Paint, rack: S["Rack"], s: RackStats | undefined) =>
   paint === "weight" ? { value: s?.kg ?? null, limit: rack.max_weight_kg || null } : { value: s?.watts ?? null, limit: rack.power_budget_w || null };
@@ -227,7 +241,7 @@ function painted(paint: Paint, rack: S["Rack"], s: RackStats | undefined, roles:
     }
     case "team":
       // The rack's own, also of one with nothing in it.
-      return rack.team ? { mark: roleColour(roles, rack.team.id), key: `team-${rack.team.id}` } : { ...unsaid, key: "none" };
+      return rack.team ? { mark: roleColour(roles, rack.team.id), key: `team-${rack.team.id}`, note: roles.length > spare.length ? rack.team.mark : undefined } : { ...unsaid, key: "none" };
     case "power":
     case "weight": {
       if (!s || s.devices.length === 0) return { key: "empty" };
@@ -320,8 +334,8 @@ const nodeLights: Record<NodeState, { mark?: string; ring?: boolean; dashes?: bo
 };
 
 // LegendRow is one line of the legend: a swatch like the racks it counts (its light, dashed for
-// a plan, or the gauge's level), its words and how many racks it has.
-export type LegendRow = { key: string; label: string; mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; gauge?: number; tint?: string; count: number };
+// a plan, or the gauge's level), its words and how many racks it has. devices is of one without a rack: how many devices.
+export type LegendRow = { key: string; label: string; mark?: string; half?: boolean; dashes?: boolean; ring?: boolean; dashed?: boolean; gauge?: number; tint?: string; count: number; devices?: number };
 
 // legend lists the entries of a paint in a fixed order, with the racks counted under each;
 // entries no rack has are left out, so the legend says only what the plan shows.
@@ -416,8 +430,11 @@ export function legend(
       ];
       break;
   }
+  // A team without a rack in the room has devices in those of others, and they have its colour as well.
+  const theirs = new Map<string, number>();
+  if (paint === "team") for (const r of racks) for (const d of stats.get(r.id)?.devices ?? []) if (d.team && !counts.has(`team-${d.team.id}`)) theirs.set(`team-${d.team.id}`, (theirs.get(`team-${d.team.id}`) ?? 0) + 1);
   if (paint !== "health" && paint !== "status") rows.splice(-1, 0, { key: "planned", label: t("status.planned"), dashed: true });
-  return rows.map((r) => ({ ...r, count: counts.get(r.key) ?? 0 })).filter((r) => r.count > 0);
+  return rows.map((r) => ({ ...r, count: counts.get(r.key) ?? 0, devices: theirs.get(r.key) })).filter((r) => r.count > 0 || r.devices);
 }
 
 // Slat is a device in its rack as the 3D view stands it: where it is, as shares of the rack's

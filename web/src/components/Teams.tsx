@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router";
 import { api, call, type S } from "../api/client";
+import { useMe } from "../api/queries";
 import { useT } from "../i18n";
+import { roomed, teamsFor } from "../lib/where";
 import { useProblemText } from "./Bits";
 import { Combo, Field, withGone, type Option } from "./Fields";
 import { useToast } from "./Layer";
@@ -41,7 +43,8 @@ export function AssignTeam({ racks, onDone }: { racks: number[]; onDone: () => v
   const toast = useToast();
   const problem = useProblemText();
   const qc = useQueryClient();
-  const teams = useTeams().data?.items ?? [];
+  const me = useMe().data;
+  const teams = teamsFor(me, useTeams().data?.items ?? []);
   const give = useMutation({
     mutationFn: (team: number) => call(api.POST("/teams/assign", { body: { team_id: team, racks } })),
     onSuccess: (r, team) => {
@@ -54,7 +57,7 @@ export function AssignTeam({ racks, onDone }: { racks: number[]; onDone: () => v
   });
   return (
     <div className="w-[150px]">
-      <Combo<number> value={-1} placeholder={t("teams.assign")} label={t("teams.assign")} disabled={give.isPending} onChange={(v) => give.mutate(v)} options={[{ value: 0, label: t("teams.none") }, ...teams.map((x) => ({ value: x.id, label: x.name, text: x.name }))]} />
+      <Combo<number> value={-1} placeholder={t("teams.assign")} label={t("teams.assign")} disabled={give.isPending} onChange={(v) => give.mutate(v)} options={[...(roomed(me, "operator") ? [{ value: 0, label: t("teams.none") }] : []), ...teams.map((x) => ({ value: x.id, label: x.name, text: x.name }))]} />
     </div>
   );
 }
@@ -109,7 +112,10 @@ export const teamQuery = (team: number) => (team === NONE ? { no_team: true } : 
 // well while it has none of its own. Without any team there is no field.
 export function TeamField({ value, onChange, rack, error, className }: { value: number | null | undefined; onChange: (v: number | null) => void; rack?: S["TeamRef"] | null; error?: string; className?: string }) {
   const { t } = useT();
-  const teams = useTeams().data?.items;
+  const me = useMe().data;
+  const all = useTeams().data?.items;
+  // The one it is of stays among them, also where it is not theirs to give.
+  const teams = all?.filter((x) => x.id === value || teamsFor(me, [x]).length > 0);
   if (!teams?.length && !value) return null;
   const none: ReactNode = rack ? t("teams.of_rack", { name: rack.name }) : t("teams.none");
   return (

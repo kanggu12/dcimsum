@@ -620,6 +620,40 @@ func TestSAMLSettings(t *testing.T) {
 	}
 }
 
+// Of two servers that read the metadata at once the one that writes last changes nothing, and lets people in all the same.
+func TestSAMLCertificateIsReadByAnotherServer(t *testing.T) {
+	e, a, p := samlEnv(t)
+	next := ssotest.NewSigner(t, "next", time.Hour)
+	other := false
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if other {
+			// The other server writes down what it read while this one still reads.
+			if err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+				_, err := tx.Exec("UPDATE identity_providers SET certificates = ?, metadata_at = ?, version = version + 1", next.PEM(), model.Now())
+				return err
+			}); err != nil {
+				t.Error(err)
+			}
+		}
+		_, _ = io.WriteString(w, p.Metadata())
+	}))
+	t.Cleanup(tls.Close)
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tls.Certificate().Raw}))
+	a.do("POST", "/identity-providers", map[string]any{"name": "Company", "kind": "saml", "enabled": true, "metadata_url": tls.URL, "ca": ca, "admin_groups": []string{"dcim-admins"}}).want(t, 201)
+	p.Signers(next)
+	if err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE identity_providers SET metadata_at = ?", model.Millis(time.Now().Add(-time.Hour).UnixMilli()))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	other = true
+	b := e.samlBrowser()
+	if to := b.post(b.begin("/")); strings.Contains(to, "provider_failed") {
+		t.Errorf("the first one is refused: %s", to)
+	}
+}
+
 // On the morning of a new certificate everybody signs in at once: the metadata is read once, and nobody is refused.
 func TestSAMLCertificateIsReplacedInACrowd(t *testing.T) {
 	e, a, p := samlEnv(t)

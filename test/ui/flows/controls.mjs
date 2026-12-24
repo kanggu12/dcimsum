@@ -1,0 +1,136 @@
+// What is picked with: the calendar of a day, a day with its time and a stretch of days, a time of day, and a list that takes
+// several. By the mouse, by the keyboard alone, and with a finger on a small window, where nothing may stand outside of it.
+// None of them is the browser's own.
+import { place, sleep, waitFor } from "./lib.mjs";
+
+const pad = (n) => String(n).padStart(2, "0");
+
+export default async function (t) {
+  const { api } = t;
+  await place(api);
+  await api.post("/rooms", { site_id: 1, name: "Hall B", width_mm: 6000, depth_mm: 6000 }).catch(() => {});
+  const now = new Date();
+  const month = `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}`;
+  const sheet = (page) => page.locator("aside[role=dialog]");
+  const cal = (page) => page.locator(".cal");
+  const day = (page, n) => cal(page).locator(".cal-day:not([data-other])").nth(n - 1);
+
+  const add = async (page) => {
+    await page.goto(`${t.base}/devices`);
+    await page.getByRole("button", { name: "Add device" }).first().click();
+    await sheet(page).getByLabel("Name", { exact: true }).fill("cal01");
+    return sheet(page).getByLabel("Warranty until");
+  };
+
+  await t.step("a day", async () => {
+    const { page } = await t.open("admin", "/devices");
+    const field = await add(page);
+    const sign = field.locator("xpath=..").getByRole("button", { name: "Choose a day" });
+    await sign.click();
+    await t.check("controls: today is marked in the calendar", (await cal(page).locator("[aria-current=date]").innerText()) === String(now.getUTCDate()));
+    await day(page, 17).click();
+    await t.check("controls: a day that is pressed is in the field, and the calendar is gone", (await field.inputValue()) === `${month}-17` && (await cal(page).count()) === 0, await field.inputValue());
+
+    // By its month: the next year, March, the last day of it that there is.
+    await sign.click();
+    await page.getByRole("button", { name: "Choose a month" }).click();
+    await page.getByRole("button", { name: "Next year" }).click();
+    await page.getByRole("button", { name: "Mar", exact: true }).click();
+    await day(page, 31).click();
+    await t.check("controls: a day of another year is four presses away", (await field.inputValue()) === `${now.getUTCFullYear() + 1}-03-31`, await field.inputValue());
+
+    // The keyboard: down opens it on the day that is in the field, the arrows go over the end of the month, Enter takes it.
+    await field.focus();
+    await page.keyboard.press("ArrowDown");
+    await cal(page).waitFor();
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await t.check("controls: the arrows go from day to day, over the end of a month", (await field.inputValue()) === `${now.getUTCFullYear() + 1}-04-08`, await field.inputValue());
+    await t.check("controls: the keyboard is back in the field after it", await field.evaluate((x) => x === document.activeElement));
+    await page.keyboard.press("ArrowDown");
+    await cal(page).waitFor();
+    await page.keyboard.press("PageUp");
+    await page.keyboard.press("Escape");
+    await t.check("controls: Escape closes the calendar alone and changes nothing", (await cal(page).count()) === 0 && (await sheet(page).count()) === 1 && (await field.inputValue()) === `${now.getUTCFullYear() + 1}-04-08`);
+    // Typed, it is taken as well, and the calendar goes where it says.
+    await field.fill("2030-02-14");
+    await page.keyboard.press("ArrowDown");
+    await t.check("controls: the calendar opens on the day that was typed", (await cal(page).locator("[aria-selected=true]").getAttribute("aria-label")) === "Thursday, February 14, 2030", await cal(page).locator("[aria-selected=true]").getAttribute("aria-label"));
+    await page.getByRole("dialog", { name: "Choose a day" }).getByRole("button", { name: "Clear" }).click();
+    await t.check("controls: a day can be taken away", (await field.inputValue()) === "");
+    await t.check("controls: nothing of the browser's own is among them", (await page.locator("select, input[type=date], input[type=time], input[type=datetime-local], input[type=month], input[type=color]").count()) === 0);
+    await t.check("controls: no page breaks", page.errors.length === 0, page.errors.join("; "));
+  });
+
+  await t.step("a day with its time, and several rooms", async () => {
+    const { page } = await t.open("admin", "/issues");
+    await page.getByRole("button", { name: "Maintenance window" }).first().click();
+    await sheet(page).getByRole("radio", { name: "Rooms" }).click();
+    await sheet(page).getByRole("button", { name: "Rooms" }).click();
+    const rows = page.getByRole("option");
+    const n = await rows.count();
+    for (let i = 0; i < n; i++) await rows.nth(i).click();
+    await t.check("controls: a list that takes several stays open while they are ticked", n > 1 && (await page.locator("[role=option][aria-selected=true]").count()) === n, `${n} rooms`);
+    await rows.nth(0).click();
+    await t.check("controls: a second press takes one back", (await page.locator("[role=option][aria-selected=true]").count()) === n - 1);
+    await page.keyboard.press("Escape");
+    await t.check("controls: what was ticked stands under the list", (await sheet(page).locator(".tag").count()) === n - 1 && (await sheet(page).count()) === 1);
+
+    await sheet(page).getByRole("radiogroup", { name: "Start" }).getByRole("radio", { name: "Set a time" }).click();
+    await sheet(page).getByRole("button", { name: "Choose a day and a time" }).click();
+    await page.getByRole("button", { name: "Next month" }).click();
+    await day(page, 9).click();
+    const field = sheet(page).locator("input[data-open]");
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 9));
+    const date = next.toISOString().slice(0, 10);
+    await t.check("controls: a day keeps the calendar open for its time", (await field.inputValue()).startsWith(`${date} `) && (await cal(page).count()) === 1, await field.inputValue());
+    await page.getByRole("listbox", { name: "Time" }).getByRole("option", { name: "22:30" }).click();
+    const starts = sheet(page).locator("input").first();
+    await t.check("controls: a time ends it", (await starts.inputValue()) === `${date} 22:30` && (await cal(page).count()) === 0, await starts.inputValue());
+    await sheet(page).getByRole("button", { name: "Add", exact: true }).click();
+    const made = await waitFor(async () => (await api.get("/quiet-times")).items[0]);
+    await t.check("controls: the window is the one that was picked", new Date(made?.starts_at).toISOString() === `${date}T22:30:00.000Z`, JSON.stringify(made ?? null).slice(0, 160));
+  });
+
+  await t.step("a stretch of days", async () => {
+    const { page } = await t.open("admin", "/issues?state=closed");
+    await page.getByRole("button", { name: /Any time/ }).click();
+    await page.getByRole("button", { name: "Previous month" }).click();
+    await day(page, 20).click();
+    await day(page, 5).click();
+    await day(page, 12).click();
+    // The second was before the first, and so the first of a new one.
+    const [from, to] = [await page.getByLabel("From", { exact: true }).inputValue(), await page.getByLabel("To", { exact: true }).inputValue()];
+    const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 5)).toISOString().slice(0, 8);
+    await t.check("controls: two days are a stretch, whole days of it", from === `${last}05 00:00` && to === `${last}12 23:59`, `${from} ${to}`);
+    await t.check("controls: the days between are one band", (await cal(page).locator("[data-within]").count()) === 8, String(await cal(page).locator("[data-within]").count()));
+    await page.getByRole("button", { name: "Show", exact: true }).click();
+    await page.waitForURL(/from=/);
+    await page.getByRole("button", { name: / ~ / }).click();
+    await page.getByRole("button", { name: "Last month" }).click();
+    const q = new URL(page.url()).searchParams;
+    await t.check("controls: a month by its name is all of it", new Date(Number(q.get("from"))).getUTCDate() === 1 && new Date(Number(q.get("to"))).getUTCDate() === 1, page.url());
+  });
+
+  await t.step("with a finger", async () => {
+    const { page } = await t.open("admin", "/devices", { ctx: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } });
+    const inside = () =>
+      page.locator(".drop").evaluate((d) => {
+        const b = d.getBoundingClientRect();
+        return { ok: b.left >= 0 && b.right <= innerWidth && b.top >= 0 && b.bottom <= innerHeight, day: Math.min(...[...d.querySelectorAll(".cal-day")].map((x) => Math.min(x.offsetWidth, x.offsetHeight))) };
+      });
+    const field = await add(page);
+    await field.locator("xpath=..").getByRole("button", { name: "Choose a day" }).click();
+    await sleep(400);
+    const one = await inside();
+    await t.check("controls: on a phone the calendar is in the window, and a day is big enough for a finger", one.ok && one.day >= 36, JSON.stringify(one));
+    await page.goto(`${t.base}/issues`);
+    await page.getByRole("button", { name: "Maintenance window" }).first().click();
+    await sheet(page).getByRole("radiogroup", { name: "Start" }).getByRole("radio", { name: "Set a time" }).click();
+    await sheet(page).getByRole("button", { name: "Choose a day and a time" }).click();
+    await sleep(400);
+    const two = await inside();
+    await t.check("controls: and with the times beside it", two.ok && two.day >= 32, JSON.stringify(two));
+  });
+}

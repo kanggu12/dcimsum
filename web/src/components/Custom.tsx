@@ -6,7 +6,8 @@ import { Fragment, useRef, type ReactNode } from "react";
 import { api, call } from "../api/client";
 import { useT } from "../i18n";
 import { isLink, ofTarget, sayValue, shortLink, type CustomField, type Target, type Values } from "../lib/custom";
-import { Combo, DateField, Field } from "./Fields";
+import { DateField } from "./Calendar";
+import { Combo, Field } from "./Fields";
 import { NumberIn } from "./NumberIn";
 
 // useCustomFields are the fields that devices, or racks, have, in their order. known is whether that was read yet.

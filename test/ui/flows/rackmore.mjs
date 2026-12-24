@@ -159,7 +159,7 @@ export default async function (t) {
     const { page } = await t.open("admin", "/racks");
     page.setDefaultTimeout(8000);
     await page.getByRole("button", { name: "Add racks" }).click();
-    const name = dialog(page).getByLabel("Start name");
+    const name = dialog(page).getByLabel("First rack name");
     await t.check("rackmore: racks are added from the list, under the next name", await waitFor(async () => (await name.inputValue()) === "RK4"), await name.inputValue());
     await dialog(page).getByLabel("How many").fill("2");
     await dialog(page).getByRole("button", { name: "Add 2 racks" }).click();

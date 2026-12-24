@@ -4,10 +4,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ReactNode } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
+import { useMe } from "../../api/queries";
 import { ErrorNote } from "../../components/Bits";
 import { DeviceForm } from "../../components/DeviceForm";
 import { EditSheet, useSave } from "../../components/EditSheet";
-import { Combo, DateField, Field, Segmented, Toggle } from "../../components/Fields";
+import { DateField } from "../../components/Calendar";
+import { Combo, Field, Segmented, Toggle } from "../../components/Fields";
 import { useKept } from "../../components/kept";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { ModelField } from "../../components/ModelField";
@@ -17,6 +19,7 @@ import { kwText } from "../../lib/facts";
 import { blockers, freePlace, namesFrom, type Face, type Mount } from "../../lib/rackfit";
 import { daysLeft, daysOn, fillOf, keptInput, spanOf, type Kept } from "../../lib/reserve";
 import { kgText } from "../../lib/weight";
+import { racksFor } from "../../lib/where";
 import { ManySheet, PlaceDrawing, Sides, useRackDevices } from "./Place";
 import { rackKeys } from "./move";
 
@@ -66,6 +69,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
   const [found, setFound] = useState(!reservation && !spot);
   const [ending, setEnding] = useState(false);
   const today = useToday();
+  const who = useMe().data;
   const set = (v: Partial<In>) => setF((x) => ({ ...x, ...v }));
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }).data?.items;
   const rack = racks?.find((r) => r.id === f.rack_id);
@@ -182,7 +186,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
                   id={id}
                   value={f.rack_id || null}
                   placeholder={t("device.rack")}
-                  options={(racks ?? []).map((r) => ({ value: r.id as number | null, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name }))}
+                  options={racksFor(who, racks ?? []).map((r) => ({ value: r.id as number | null, label: r.name, text: `${r.name} ${r.room_name}`, hint: r.room_name }))}
                   onChange={(v) => {
                     if (!v || v === f.rack_id) return;
                     // The units were those of the last rack: in another, the first that are free.

@@ -94,7 +94,7 @@ The API, the command line and the files that go in and out all have these things
 | Port, cable | A cable has two ends, each at a port of a device; the far one can be left open until somebody has followed it. Through a patch panel it is followed to the device at the far end. |
 | Source, panel, circuit | A source of power feeds panels, a panel has circuits, and a circuit feeds a PDU. From there on a power cable goes from an outlet to a supply. |
 | Team | Owns racks and devices. A device is of the team of its rack unless it has one of its own. |
-| Custom field | What you keep of a rack or a device and there is no field for. |
+| Custom field | What you keep of a rack or a device that has no field here. |
 | Facts, readings, issues | What was seen of a device: as it is now, over time, and what is wrong with it. |
 
 The [custom fields](features.md#custom-fields) are two tables: what each field is, and a row for each value with the
@@ -185,8 +185,8 @@ different from "has no disks".
 </p>
 
 An issue of a device opens in the write that stored the read it was found in, and closes in the same way. It has a kind,
-a level and the thing it is of, and stays in the history of the device when it is over. A reading has to be some way
-back under its limit for that, so that one that goes up and down at the limit is one issue.
+a level and the thing it is of, and stays in the history of the device when it is over. An issue of a
+reading closes once the reading is some way back under its limit, so that one that hovers there stays one issue.
 
 - **What to tell** is worked out every ten seconds, for each channel by its own conditions. A new issue waits thirty
   seconds for what belongs with it. When three devices or more have something new, the message waits on until 70 seconds
@@ -359,7 +359,7 @@ deleted in seconds beside the ones who write, and one database has room for them
 
 The power and the air of racks, rooms and everything are added up from the hours of their devices once each hour is
 over, and kept as long. After an update the hours that were there before are added up a day at a time, the newest first,
-and until that is done a graph adds up the rest by itself: it is slower then, and never another. What was drawn in a
+and until that is done a graph adds up the rest by itself: it is slower then, and the same. What was drawn in a
 rack stays in the graph of that rack when a device moves on or is deleted.
 
 ## Size and load
@@ -372,7 +372,7 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 | The same taken in as one file | 34 s |
 | The same with twenty custom fields filled in on each device and rack, 480,080 values | A page of 50 devices 7 ms, sorted by one of the fields 38 ms, narrowed by one 5 to 17 ms; a search over everything 170 ms; all devices as a spreadsheet 1.3 s, 0.8 s without the fields |
 | 2,000 servers whose connections are kept | 136 MiB more, and 45 ms of processor time in 20 s while they rest |
-| 20,000 reads waiting for their turn, 32 at a time | half a second of processor time for the whole queue |
+| 20,000 reads waiting for their turn, 32 at a time | Half a second of processor time for the whole queue |
 | A hall with 320 racks and 3,200 devices in 3D, on a discrete GPU | Opens in 0.34 s and turns at 240 frames a second |
 | 1,000 open pages while 20,000 changes go out, 2 CPUs and 1 GiB | Every page gets all of them; the server takes 151 MiB |
 | 300 sign-ins in the same moment, 2 CPUs and 1 GiB | 68 are checked, 232 are asked to try again; 134 MiB |
@@ -425,7 +425,7 @@ schedule, the alerts, the backups, and what lives in memory, as a console or a j
   The others end its connections as soon as its time is over.
 - **What only the leader does** is passed on to it by any server that is asked, with who asks and from where, signed
   with a key made of the installation's secret key. The leader checks the session or the token itself.
-- **What changed** is written into the database by each server, some times a second, and read there by the others, for
+- **What changed** is written into the database by each server, a few times a second, and read there by the others, for
   the pages that are open on them. A page may be told that everything may have changed, when a server was lost before it
   could say what.
 
@@ -442,7 +442,7 @@ What happens when something fails:
 | The disk is full | Nothing is lost that was confirmed. The health check fails, so a monitor sees it. |
 | A device or a whole network | Its devices are shown as not answering, with their last facts. The rest goes on. |
 
-For how long that takes is measured by `scripts/ha.sh`, which ends servers one after the other while changes are stored
+How long that takes is measured with `scripts/ha.sh`, which ends servers one after the other while changes are stored
 some twenty times a second. This is the longest time in which nothing went through, with three servers of dcimsum on
 three of the database, everything on one machine:
 

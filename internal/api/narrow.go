@@ -105,7 +105,7 @@ func (s *Server) atPlaces(ctx context.Context, p *auth.Principal, op *huma.Opera
 		if p.Everywhere(need) {
 			return nil
 		}
-		return problem(http.StatusForbidden, "forbidden", "This needs the "+need+" role everywhere; you have a role for some places.")
+		return problem(http.StatusForbidden, "all_places", "This needs the "+need+" role everywhere; you have a role for some places.")
 	}
 	if table == "" {
 		return nil

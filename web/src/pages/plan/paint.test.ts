@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { S } from "../../api/client";
 import cases from "./paint.cases.json";
-import { degrees, densest, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf, slatsOf } from "./paint";
+import { degrees, densest, deviceTint, legend, levels, look, paints, rackHealth, rackState, rackStats, rackTrouble, scaleOf, slatsOf, teamKinds } from "./paint";
 
 const rack = (id: number, status: string) => ({ id, status, height_u: 42, used_u: 0 }) as S["Rack"];
 const device = (rack_id: number, status: string) => ({ rack_id, status, drift_count: 0, height_u: 1, nodes: [], observed: {} }) as unknown as S["Device"];
@@ -110,7 +110,7 @@ test.each(paints)("painted by %s, the racks look as the picture of the plan has 
     }),
   );
   expect(looks).toEqual(want.looks);
-  expect(legend(paint, racks, stats, roles, (k) => k, cases.heat).map(({ key, count }) => ({ key, count }))).toEqual(want.legend);
+  expect(legend(paint, racks, stats, roles, (k) => k, cases.heat).map(({ key, count, devices }) => ({ key, count, ...(devices && { devices }) }))).toEqual(want.legend);
 });
 
 // And each device in its rack has the same colour in both.
@@ -136,4 +136,20 @@ test("what devices of others take in a rack is drawn, and says nothing of them",
     [0, 2, "web1"],
   ]);
   expect(rear.filter((s) => !s.name).length).toBe(rear.length - 1);
+});
+
+// The picture of the plan has the same cases (plandraw_test.go).
+test("a team keeps its colour while others are added", () => {
+  const of = (...ids: number[]) => teamKinds(ids.map((id) => ({ id, name: `t${id}` }))).map((k) => k.color);
+  const [a, b, c, d, e] = of(1, 2, 3, 4, 5);
+  expect(new Set([a, b, c, d, e]).size).toBe(5);
+  expect(of(2, 1, 3)).toEqual([b, a, c]);
+  expect(of(5, 2, 4, 1, 3)).toEqual([e, b, d, a, c]);
+  expect(of(1, 6, 11)).toEqual([a, b, c]);
+  expect(of(1, 2, 3, 4, 5, 6, 7)).toEqual([a, b, c, d, e, a, b]);
+  // Two with one colour are told apart by the short name on their racks.
+  const own = { ...rack(1, "active"), team: { id: 6, name: "Six", mark: "SIX" } } as unknown as S["Rack"];
+  const many = teamKinds([1, 2, 3, 4, 5, 6].map((id) => ({ id, name: `t${id}` })));
+  expect(look("team", own, undefined, many).note).toBe("SIX");
+  expect(look("team", own, undefined, many.slice(1)).note).toBeUndefined();
 });
