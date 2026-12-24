@@ -262,7 +262,7 @@ the limits in Settings have the colours of a warning and of trouble, as in the l
 in the address: whoever opens one machine after the other comes back to the same list, and a link shows it to others.
 
 <p>
-  <img alt="The operating systems of 86 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, and beside that the busiest." src="assets/screen-monitor-os-dark.webp" width="100%">
+  <img alt="The operating systems of 657 machines: a histogram each of CPU, memory, fullest disk, GPU and waiting, under them every machine as a cell in the row of its rack, shaded by its CPU, and beside that the busiest." src="assets/screen-monitor-os-dark.webp" width="100%">
 </p>
 
 The BMC says how the hardware is, also of a machine that is off or whose system hangs. Its page has the power that all
@@ -271,7 +271,7 @@ supplies and fans that failed, the logs of the BMCs, and which firmware the mach
 out of an update is seen.
 
 <p>
-  <img alt="The BMCs of 74 machines: 79.5 kW, 17 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.webp" width="100%">
+  <img alt="The BMCs of 605 machines: 700 kW, 13 degrees to the nearest limit, the inlet air, one power supply that failed and no fan, and under them the ten sensors nearest to their limits and the log of the BMCs over seven days." src="assets/screen-monitor-bmc-dark.webp" width="100%">
 </p>
 
 <p>
@@ -310,7 +310,7 @@ air of each rack and the new issues of everything or of one room over any time, 
 health, load, power or inlet temperature.
 
 <p>
-  <img alt="The last 24 hours of the GPU server gpu01: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
+  <img alt="The last 24 hours of the GPU server gpu02: processors, load and how long work waited, under a strip that says when it was up." src="assets/screen-trends-dark.webp" width="100%">
 </p>
 
 ### The power chain
@@ -324,7 +324,7 @@ a panel are added many at a time, on the page or with `dcimsum power-chain add c
 large chain opens with its panels folded, each with its load and what is over its rating in it.
 
 <p>
-  <img alt="The Power page of the example: UPS-A and UPS-B on mains with about 90 minutes of battery, each feeding a panel in Hall A, and under each panel its circuits with the PDU on each. Every part shows its load against its rating, what it would carry if the other side failed, 83 percent for circuit A1-02, and how many devices it feeds." src="assets/screen-power-dark.webp" width="100%">
+  <img alt="The Power page of the example: UPS-A and UPS-B on mains with 44 minutes of battery, each feeding a panel in Hall A that is folded, with 46 circuits and their PDUs. Every part shows its load against its rating, what it would carry if the other side failed, 55 percent for either UPS, and how many devices it feeds. Below, what each rack draws of its budget." src="assets/screen-power-dark.webp" width="100%">
 </p>
 
 UPSes and cooling units are devices, read over SNMP: UPSes by UPS-MIB and the lists of APC, Eaton, Vertiv and
@@ -355,7 +355,7 @@ issues and the page of a device have the ticket of each with a link and its stat
 the overview has its number, and the list of devices a mark that leads to it.
 
 <p>
-  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 38 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
+  <img alt="An alert channel being added: its name and address, what it tells of, where, when and how, and beside that what it would have sent in the last seven days, 37 issues in 41 messages, and how a message reads with a strip of color for each issue." src="assets/screen-alerts-dark.webp" width="100%">
 </p>
 
 ### Power control

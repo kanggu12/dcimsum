@@ -292,7 +292,12 @@ func TestWebhookFailures(t *testing.T) {
 		"broken address":  {"http://[::1/SECRETSECRET", "address", false},
 		"nothing but one": {"SECRETSECRET", "address", false},
 	} {
-		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		// Only the slow one is to be waited for in vain: on a busy machine a handshake takes longer than half a second.
+		wait := 30 * time.Second
+		if name == "slow" {
+			wait = 500 * time.Millisecond
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), wait)
 		out := (&Sender{ThisHost: true}).Send(ctx, delivery("webhook", c.address, ""))
 		cancel()
 		if out.Error != c.kind || out.Again != c.again || strings.Contains(out.Detail, "SECRET") || out.Detail == "" {

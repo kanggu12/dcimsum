@@ -214,6 +214,19 @@ func TestPowerAndFailingAnswers(t *testing.T) {
 	if o.Power["on"] != 1 || o.Power["off"] != 1 || o.Power["unknown"] != 3 || o.Failing != 2 || o.Collected != 4 {
 		t.Fatalf("power %v, failing %d, collected %d", o.Power, o.Failing, o.Collected)
 	}
+	// Somebody of a team is told of that team's: of three, two that said something.
+	write(t, s, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO teams (id, name, created_at, updated_at) VALUES (1, 'theirs', 1, 1)"); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE devices SET team_id = 1 WHERE name IN ('on', 'odd', 'none')")
+		return err
+	})
+	for who, want := range map[string]int64{"a team": 2, "nothing": 0} {
+		if o, err := s.GetOverview(WithAccess(ctx, everyScope()[who]), s.Read()); err != nil || o.Collected != want {
+			t.Errorf("%s: %+v and not %d collected: %v", who, o, want, err)
+		}
+	}
 	names := func(f DeviceFilter) []string {
 		f.Limit = 10
 		ds, _, err := s.ListDevices(ctx, s.Read(), f)

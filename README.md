@@ -31,7 +31,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/hero-still-dark.webp">
-    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 754 devices, 665 kilowatts, the warmest inlet at 35 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
+    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 763 devices, 711 kilowatts, the warmest inlet at 35 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
   </picture>
 </p>
 
@@ -82,12 +82,12 @@ Docker Compose and the rest.
 <table>
 <tr>
 <td width="50%" valign="top">
-<img alt="The floor plan being edited: the tools at the left, four rows of twelve racks between cooling units, and a cold aisle being drawn between the first two rows, 7.2 by 1.5 meters." src="docs/assets/readme-plan-dark.webp" width="100%"><br>
+<img alt="The floor plan being edited: the tools at the left, and the room turned so that its four rows of twelve racks stand upright, colored by health, between the cooling units, the UPSes and the sensors with what they read." src="docs/assets/readme-plan-dark.webp" width="100%"><br>
 <b>Draw the room</b><br>
 Racks, walls, aisles and cooling to scale, in 2D and 3D.
 </td>
 <td width="50%" valign="top">
-<img alt="A rack of GPU servers from the front and the rear, each with its drive bays, name, model and power light, and one of them with a critical issue." src="docs/assets/readme-rack-dark.webp" width="100%"><br>
+<img alt="A rack of 20 units from the front and the rear: two switches and a patch panel with their ports, servers, a GPU server and a storage with their drive bays, each with its name, model and power light." src="docs/assets/readme-rack-dark.webp" width="100%"><br>
 <b>Fill the racks</b><br>
 Drag a device to another unit; space, power and weight add up beside it.
 </td>
@@ -99,7 +99,7 @@ Drag a device to another unit; space, power and weight add up beside it.
 Load, memory, disks and GPUs of every one of them on a page.
 </td>
 <td width="50%" valign="top">
-<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,885 watts with the pause in the night, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
+<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 6,081 watts, low while no job ran, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
 <b>Look inside one</b><br>
 Each GPU, disk, fan and power supply, now and over 180 days.
 </td>

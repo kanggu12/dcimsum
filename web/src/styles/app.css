@@ -2017,6 +2017,10 @@
       animation: scroll-fade linear both;
       animation-timeline: scroll(self inline);
     }
+    /* A strip that stops where a rack begins has whole racks at both sides: the fade is a hint, and leaves their words. */
+    [data-strip] {
+      animation-name: strip-fade;
+    }
   }
   /* A table under the head of its pane, or under other words in it: it starts and ends where they do. */
   .table-in {
@@ -2341,6 +2345,22 @@
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
+}
+@keyframes strip-fade {
+  from {
+    --fade-l: 0px;
+    --fade-r: 10px;
+  }
+  10% {
+    --fade-l: 10px;
+  }
+  90% {
+    --fade-r: 10px;
+  }
+  to {
+    --fade-l: 10px;
+    --fade-r: 0px;
+  }
 }
 @keyframes scroll-fade {
   from {

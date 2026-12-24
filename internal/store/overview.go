@@ -84,6 +84,32 @@ type Overview struct {
 	Example bool `json:"example" doc:"Whether something of the example installation is still there."`
 }
 
+// collectedOnes are the devices that something was ever read of. Nearly every one of them holds one of the facts the
+// search looks in, so those come from the search's small index, and only the rest are looked up among all the facts: a
+// look for every device took 370 ms of the overview for 20,000 devices, this 70 ms.
+const collectedOnes = `FROM devices d
+	WHERE d.id IN (SELECT device_id FROM facts WHERE key IN ('os.hostname', 'os.fqdn', 'system.serial', 'bmc.system.serial', 'system.product'))
+	OR EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id)`
+
+// countCollected counts them. For somebody who sees some places the databases asked for every fact whether its device is
+// one of theirs, which took MySQL and MariaDB seconds for 20,000 devices: those of everybody are read, and theirs counted.
+func (s *Store) countCollected(ctx context.Context, q querier, o *Overview) error {
+	if a := AccessOf(ctx); a == nil || !a.Narrow() {
+		return q.QueryRowContext(ctx, "SELECT count(*) "+collectedOnes).Scan(&o.Collected)
+	}
+	mine, err := s.AllIDs(ctx, q, "devices")
+	if err != nil {
+		return err
+	}
+	all, err := ids(Everything(ctx), q, "SELECT d.id "+collectedOnes)
+	for _, id := range all {
+		if mine[id] {
+			o.Collected++
+		}
+	}
+	return err
+}
+
 // GetOverview counts.
 func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 	o := &Overview{ByStatus: map[string]int64{}, ByKind: map[string]int64{}, Power: map[string]int64{"on": 0, "off": 0, "unknown": 0},
@@ -147,12 +173,6 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		{&o.Drift, "SELECT count(DISTINCT device_id) FROM drift_items"},
 		{&o.Failing, "SELECT count(*) FROM (" + failing + ") f"},
 		{&o.NeverCollected, "SELECT count(*) FROM devices d WHERE collect_enabled = 1 AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.device_id = d.id)"},
-		// Nearly every device collected holds one of the facts the search looks in, so those come
-		// from the search's small index, and only the rest are looked up among all the facts: a
-		// look for every device took 370 ms of this page for 20,000 devices, this 70 ms.
-		{&o.Collected, `SELECT count(*) FROM devices d
-			WHERE d.id IN (SELECT device_id FROM facts WHERE key IN ('os.hostname', 'os.fqdn', 'system.serial', 'bmc.system.serial', 'system.product'))
-			OR EXISTS (SELECT 1 FROM facts f WHERE f.device_id = d.id)`},
 		{&o.CollectOff, "SELECT count(*) FROM devices WHERE collect_enabled = 0"},
 		{&o.Unplaced, "SELECT count(*) FROM devices WHERE rack_id IS NULL"},
 		{&o.Racks, "SELECT count(*) FROM racks"},
@@ -174,6 +194,9 @@ func (s *Store) GetOverview(ctx context.Context, q querier) (*Overview, error) {
 		if err := q.QueryRowContext(ctx, c.sql).Scan(c.dst); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.countCollected(ctx, q, o); err != nil {
+		return nil, err
 	}
 	if a := AccessOf(ctx); a != nil && a.Narrow() {
 		// The units that devices of others take in their racks are not free either, as in the list of racks.
