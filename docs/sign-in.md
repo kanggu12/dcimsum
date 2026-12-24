@@ -54,18 +54,19 @@ in, and the sessions, the API tokens and the [calendar address](connections.md#a
 
 ### Groups that see some places
 
-A provider also has a list of groups whose people see a part of the installation. Each has a role, viewer or operator, and
-the sites and server rooms it is for:
+A provider also has a list of groups whose people see a part of the installation. Each has a role for the racks and devices
+of their teams, and the sites and server rooms they see, in each as a viewer or an operator:
 
-| Group | Role | Sees |
+| Group | With what is of their teams | Places |
 |---|---|---|
-| `seoul-ops` | Operator | the site Seoul |
-| `lab-guests` | Viewer | the room Lab in the site Busan |
-| `ml-platform` | Operator | what is of their teams |
+| `seoul-ops` | Operator | the site Seoul as an operator |
+| `lab-guests` | Viewer | the room Lab of the site Busan as a viewer |
+| `ml-platform` | Operator | none: they see what is of their teams alone |
 
-Somebody in several of them has all their places. A group of the first table counts for every place, so whoever is in one
-of those as well sees everything, and the places of the second table add to it: a viewer of everything can be an operator in
-Seoul. A change of the places holds at once, also for people who are signed in.
+Somebody in several of them has all their places. A group of the first table counts for every place, and so does a role for
+everyone else: whoever has one sees everything, and the places of the second table add to it, as for a viewer of everything
+who is an operator in Seoul. A change of the places asks the people of the provider to sign in again, as every change of a
+provider does, and their API tokens have the new places at once.
 
 A team takes its people from a group in the same way, on the page **Teams**: whoever is in the group sees the racks and
 devices of the team. [Teams and places](features.md#teams-and-places) says what that comes to.

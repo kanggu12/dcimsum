@@ -342,10 +342,6 @@ func setPlaceGroups(ctx context.Context, tx *sql.Tx, provider int64, groups []mo
 		if g.Name = strings.TrimSpace(g.Name); g.Name == "" {
 			return &FieldError{Code: "required", Field: at + ".name", Detail: "the group has no name"}
 		}
-		for j := range g.Places {
-			// A group is given each of its places with its one role.
-			g.Places[j].Role = g.Role
-		}
 		if err := checkPlaces(ctx, tx, at+".places", g.Places); err != nil {
 			return err
 		}
