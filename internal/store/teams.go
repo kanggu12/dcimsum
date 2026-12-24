@@ -13,12 +13,6 @@ import (
 
 // Teams, and the places that people are given.
 
-// placeRow is a stored place that somebody is given.
-type placeRow struct {
-	UserID, TeamID, GroupID *int64
-	model.PlaceInput
-}
-
 // SameGroup is whether a group that an admin wrote down is the one a provider of a kind names (sso.SameGroup).
 type SameGroup func(kind, want, got string) bool
 

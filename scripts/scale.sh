@@ -8,6 +8,7 @@
 # BEFORE=1 reads the graphs of everything first, before the server has added up the hours of its racks.
 # DEVICES is how many servers. CPUS and MEMORY size the container (default 4 and 4g). DATA is a
 # docker volume that keeps the installation between runs; without it, it goes with the container.
+# AS=room, team or site reads as somebody who sees one room, what is of one team or every site by itself, and not as the admin.
 # Every device and rack has twenty custom fields, but for FIELDS=0.
 # The container gets a copy of the repository and no folder of this machine, and has no network.
 set -eu
@@ -17,7 +18,7 @@ git ls-files -co --exclude-standard | while IFS= read -r f; do [ -e "$f" ] && pr
   tar -c -T - | docker run --rm -i --network none \
   --security-opt no-new-privileges --memory "${MEMORY:-4g}" --memory-swap "${MEMORY:-4g}" --cpus "${CPUS:-4}" --pids-limit 4096 \
   -v dcimsum-go-mod:/go/pkg/mod -v dcimsum-go-cache:/root/.cache ${DATA:+-v "$DATA:/data"} \
-  -e DEVICES="${DEVICES:-20000}" -e GOMAXPROCS="${CPUS:-4}" -e N="${N:-15}" -e BEFORE="${BEFORE-}" -e FIELDS="${FIELDS:-1}" \
+  -e DEVICES="${DEVICES:-20000}" -e GOMAXPROCS="${CPUS:-4}" -e N="${N:-15}" -e BEFORE="${BEFORE-}" -e FIELDS="${FIELDS:-1}" -e AS="${AS-}" \
   "golang:$version-bookworm" sh -c '
     set -e
     mkdir -p /src /data && cd /src && tar -x
@@ -52,7 +53,7 @@ git ls-files -co --exclude-standard | while IFS= read -r f; do [ -e "$f" ] && pr
     /tmp/scale rolled -data /data/d
     # What the server does first of all, once a day, is over before anything is measured.
     sleep 5
-    /tmp/scale read -pid "$pid" -n "$N" "$@"
+    /tmp/scale read -pid "$pid" -n "$N" -as "${AS-}" "$@"
     kill "$pid"; wait "$pid"
     grep "level=ERROR\|level=WARN" /tmp/server.log | cut -c1-300 | sort | uniq -c | sort -rn | head -8
   ' sh "$@"

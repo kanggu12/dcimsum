@@ -709,9 +709,7 @@ func (c *scoping) view(name string, sc *scope) string {
 	if strings.Contains(text, "%s") {
 		text = fmt.Sprintf(text, name)
 	}
-	if strings.Contains(text, "{*}") {
-		text = strings.Replace(text, "{*}", c.columnsOf(name, r), 1)
-	}
+	text = strings.Replace(text, "{*}", c.columnsOf(name, r), 1)
 	text = parts(text, map[string]bool{"/*team*/": !sc.noTeams(), "/*seen*/": !sc.whole, "/*change*/": sc.whole})
 	return strings.NewReplacer("@", c.here, "{S}", sc.sites, "{R}", sc.rooms, "{T}", sc.teams, "{U}", strconv.FormatInt(sc.user, 10)).Replace(text)
 }

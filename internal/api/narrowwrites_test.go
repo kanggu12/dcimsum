@@ -89,7 +89,7 @@ func (w *world) rows() map[string]string {
 // ofWorld makes requests out of a device, a rack, a room and so on: in the test each is made once of what the person has
 // and once of what they do not, one at a time.
 type parts struct {
-	device, other, pdu, rack, room, site, cable, circuit, panel, source, spare, photo, check, order, quiet, reservation, address, team, issue int64
+	device, other, pdu, rack, room, site, cable, circuit, panel, spare, check, order, quiet, reservation, team, issue int64
 	// person is who a work order is given to.
 	person int64
 	n      string

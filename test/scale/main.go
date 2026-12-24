@@ -10,7 +10,7 @@
 //	scale fields -data DIR                   twenty custom fields, filled in on every device and rack
 //	scale use -url URL                       work orders and rack checks, over the API
 //	scale rolled -data DIR                   waits until the server has added up the hours of every rack
-//	scale read -url URL -pid PID [-n 15]     the reads, one line each
+//	scale read -url URL -pid PID [-n 15]     the reads, one line each; -as room, team or site as somebody who sees that alone
 package main
 
 import (
@@ -54,6 +54,7 @@ func main() {
 	where := fs.String("database", "", "the database, where it is not the file in the data folder")
 	pid := fs.Int("pid", 0, "the server's process, for its memory")
 	n := fs.Int("n", 15, "how often each read is made")
+	as := fs.String("as", "", "who reads: room, team or site for somebody who sees one room, what is of one team or every site by itself; empty for the admin")
 	fs.Parse(os.Args[2:])
 	var err error
 	switch os.Args[1] {
@@ -76,7 +77,7 @@ func main() {
 	case "rolled":
 		err = rolled(*data)
 	case "read":
-		err = read(*url, *pid, *n, fs.Args())
+		err = read(*url, *as, *pid, *n, fs.Args())
 	default:
 		err = fmt.Errorf("no %q", os.Args[1])
 	}
@@ -244,14 +245,68 @@ func (c *client) send(method, path string, body, into any) error {
 const password = "scale test password"
 
 // signIn signs in as the admin that take made.
-func signIn(base string) (*client, error) {
+func signIn(base string) (*client, error) { return signInAs(base, "admin") }
+
+func signInAs(base, name string) (*client, error) {
 	c := newClient(base)
 	var me struct{ CSRF string }
-	if err := c.send("POST", "/auth/login", map[string]string{"username": "admin", "password": password}, &me); err != nil {
+	if err := c.send("POST", "/auth/login", map[string]string{"username": name, "password": password}, &me); err != nil {
 		return nil, err
 	}
 	c.csrf = me.CSRF
 	return c, nil
+}
+
+// somebody is a viewer who does not see everything, made by the admin when they are not there yet: of the first room, of a
+// team that has every eighth rack, or of every site.
+func somebody(base, as string, admin *client) (*client, error) {
+	type list struct {
+		Items []struct {
+			ID int64 `json:"id"`
+		}
+	}
+	name := "scale-" + as
+	if c, err := signInAs(base, name); err == nil {
+		return c, nil
+	}
+	places := []map[string]any{}
+	switch as {
+	case "team":
+	case "room", "site":
+		var all list
+		if err := admin.send("GET", "/"+as+"s", nil, &all); err != nil {
+			return nil, err
+		}
+		if as == "room" {
+			all.Items = all.Items[:1]
+		}
+		for _, x := range all.Items {
+			places = append(places, map[string]any{as + "_id": x.ID, "role": "viewer"})
+		}
+	default:
+		return nil, fmt.Errorf("nobody is of a %q", as)
+	}
+	var user, team struct{ ID int64 }
+	if err := admin.send("POST", "/users", map[string]any{"username": name, "password": password, "role": "viewer", "everywhere": false, "places": places}, &user); err != nil {
+		return nil, err
+	}
+	if as == "team" {
+		var racks list
+		if err := admin.send("GET", "/racks", nil, &racks); err != nil {
+			return nil, err
+		}
+		var own []int64
+		for i := 0; i < len(racks.Items); i += 8 {
+			own = append(own, racks.Items[i].ID)
+		}
+		if err := admin.send("POST", "/teams", map[string]any{"name": name, "members": []int64{user.ID}}, &team); err != nil {
+			return nil, err
+		}
+		if err := admin.send("POST", "/teams/assign", map[string]any{"team_id": team.ID, "racks": own, "devices": []int64{}}, nil); err != nil {
+			return nil, err
+		}
+	}
+	return signInAs(base, name)
 }
 
 // take sets the server up with the code in its data folder and takes the file in.
@@ -593,8 +648,11 @@ var lastHours = regexp.MustCompile(`hours=(\d+)`)
 
 // read makes each read n times after one that warms it up, and prints the middle and the slow end
 // of how long they took, with the answer's size and the server's memory after them.
-func read(base string, pid, n int, only []string) error {
+func read(base, as string, pid, n int, only []string) error {
 	c, err := signIn(base)
+	if err == nil && as != "" {
+		c, err = somebody(base, as, c)
+	}
 	if err != nil {
 		return err
 	}
