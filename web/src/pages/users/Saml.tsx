@@ -246,13 +246,18 @@ export function OwnKeys() {
   );
 }
 
+// useTry sends the browser to a provider for a sign-in that signs nobody in. It comes back to the provider's sheet.
+export function useTry() {
+  return useMutation({
+    mutationFn: (id: number) => call(api.POST("/identity-providers/{id}/tries", { params: { path: { id } } })),
+    onSuccess: (r) => location.assign(r.address),
+  });
+}
+
 // Try begins a sign-in that signs nobody in, and shows what came of it when the browser is back.
 export function Try({ provider, tried, dirty }: { provider: S["IdentityProvider"]; tried?: string; dirty: boolean }) {
   const { t } = useT();
-  const begin = useMutation({
-    mutationFn: () => call(api.POST("/identity-providers/{id}/tries", { params: { path: { id: provider.id } } })),
-    onSuccess: (r) => location.assign(r.address),
-  });
+  const begin = useTry();
   const result = useQuery({
     // Read again with each version of the settings: a change of the groups shows in the same answer.
     queryKey: ["identity-providers", provider.id, "try", tried, provider.version],
@@ -269,7 +274,7 @@ export function Try({ provider, tried, dirty }: { provider: S["IdentityProvider"
     <div ref={answer} className="border-b border-line pb-5 last:border-b-0 last:pb-0 [&]:pt-4">
       <FormSection title={t("idp.saml.try.title")}>
         <div className="col-span-2">
-          <button type="button" className="btn" disabled={dirty || begin.isPending} onClick={() => begin.mutate()}>
+          <button type="button" className="btn" disabled={dirty || begin.isPending} onClick={() => begin.mutate(provider.id)}>
             <LogIn size={14} /> {t(tried ? "idp.saml.try.again" : "idp.saml.try")}
           </button>
           <div className="hint">{t(dirty ? "idp.saml.try.dirty" : "idp.saml.try.hint")}</div>

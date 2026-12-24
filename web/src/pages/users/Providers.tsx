@@ -1,7 +1,7 @@
 // The identity providers: where people sign in who have an account elsewhere, what is asked there,
 // and how many have come from it. A row opens the provider; the button in it tries it out.
 import { useMutation } from "@tanstack/react-query";
-import { PlugZap, Plus } from "lucide-react";
+import { LogIn, PlugZap, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
@@ -12,23 +12,26 @@ import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
 import { ProviderForm } from "./ProviderForm";
-import { endOf, lastEnd } from "./Saml";
+import { endOf, lastEnd, useTry } from "./Saml";
 import { variantOf, whereOf } from "./provider";
 
+// useProviderTest tries a provider. Of a SAML one the server alone can only read the metadata, which says nothing of who
+// gets in: there it is a sign-in, for which the browser goes to the provider.
 export function useProviderTest() {
   const { t } = useT();
   const toast = useToast();
   const problem = useProblemText();
-  return useMutation({
-    mutationFn: (p: Pick<S["IdentityProvider"], "id" | "name" | "kind" | "metadata_url">) => call(api.POST("/identity-providers/{id}/test", { params: { path: { id: p.id } }, body: {} })),
-    onSuccess: (r, p) => {
-      // A SAML provider without an address of its metadata was not asked: its certificate was looked at.
-      const asked = p.kind !== "saml" || !!p.metadata_url;
-      if (r.ok) toast(t(asked ? "idp.test.ok" : "idp.saml.test.ok", { name: p.name }));
-      else toast(t(asked ? "idp.test.bad" : "idp.saml.test.bad", { name: p.name, why: r.detail ?? "" }), "bad");
-    },
+  const signIn = useTry();
+  const asked = useMutation({
+    mutationFn: (p: Pick<S["IdentityProvider"], "id" | "name">) => call(api.POST("/identity-providers/{id}/test", { params: { path: { id: p.id } }, body: {} })),
+    onSuccess: (r, p) => (r.ok ? toast(t("idp.test.ok", { name: p.name })) : toast(t("idp.test.bad", { name: p.name, why: r.detail ?? "" }), "bad")),
     onError: (e) => toast(problem(e), "bad"),
   });
+  return {
+    busy: asked.isPending || signIn.isPending,
+    words: (p: Pick<S["IdentityProvider"], "kind">) => t(p.kind === "saml" ? "idp.saml.try" : "idp.test"),
+    run: (p: Pick<S["IdentityProvider"], "id" | "name" | "kind">) => (p.kind === "saml" ? signIn.mutate(p.id, { onError: (e) => toast(problem(e), "bad") }) : asked.mutate(p)),
+  };
 }
 
 export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["IdentityProvider"]>; adding: boolean; onAdd: () => void; onAdded: () => void }) {
@@ -74,14 +77,14 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
                   <td className="text-right">
                     <button
                       className="btn btn-sm btn-icon-phone"
-                      aria-label={t("idp.test")}
-                      disabled={test.isPending}
+                      aria-label={test.words(p)}
+                      disabled={test.busy}
                       onClick={(e) => {
                         e.stopPropagation();
-                        test.mutate(p);
+                        test.run(p);
                       }}
                     >
-                      <PlugZap size={14} /> <span className="max-sm:hidden">{t("idp.test")}</span>
+                      {p.kind === "saml" ? <LogIn size={14} /> : <PlugZap size={14} />} <span className="max-sm:hidden">{test.words(p)}</span>
                     </button>
                   </td>
                 </tr>
@@ -105,6 +108,8 @@ export function Providers({ list, adding, onAdd, onAdded }: { list: ListQ<S["Ide
           key={editing?.version}
           provider={editing ?? undefined}
           tried={editing && of && editing.id === of.id ? tried : undefined}
+          // With an answer on the sheet it stays: the same answer is read again with what was saved.
+          onSaved={setEditing}
           onClose={() => {
             setEditing(null);
             if (tried) setParams({}, { replace: true });
