@@ -42,6 +42,9 @@ func (s *Store) tableSizes(ctx context.Context) (map[string][2]int64, error) {
 	var q string
 	switch s.kind {
 	case SQLite:
+		if sqliteVFS != "" {
+			return s.contentSizes(ctx)
+		}
 		// Every page is looked at, which takes about a second for each gigabyte and holds up nobody.
 		q = `SELECT coalesce(m.tbl_name, d.name), sum(d.pgsize), sum(CASE WHEN d.pagetype = 'leaf' AND d.name = m.tbl_name THEN d.ncell ELSE 0 END)
 			FROM dbstat d LEFT JOIN sqlite_schema m ON m.name = d.name GROUP BY 1`
@@ -67,6 +70,37 @@ func (s *Store) tableSizes(ctx context.Context) (map[string][2]int64, error) {
 		out[name] = [2]int64{bytes, n}
 	}
 	return out, closeRows(rows)
+}
+
+// contentSizes is tableSizes for an SQLite that cannot look at its pages, as the one in a browser: what the values
+// of each table take, which is somewhat less than its pages.
+func (s *Store) contentSizes(ctx context.Context) (map[string][2]int64, error) {
+	rows, err := s.Read().QueryContext(ctx, `SELECT m.name, group_concat('ifnull(octet_length("' || c.name || '"), 0)', ' + ')
+		FROM sqlite_schema m JOIN pragma_table_info(m.name) c WHERE m.type = 'table' AND m.name NOT LIKE 'sqlite_%' GROUP BY 1`)
+	if err != nil {
+		return nil, err
+	}
+	columns := map[string]string{}
+	for rows.Next() {
+		var name, sum string
+		if err := rows.Scan(&name, &sum); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		columns[name] = sum
+	}
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	out := map[string][2]int64{}
+	for name, sum := range columns {
+		var v [2]int64
+		if err := s.Read().QueryRowContext(ctx, `SELECT ifnull(sum(`+sum+`), 0), count(*) FROM "`+name+`"`).Scan(&v[0], &v[1]); err != nil {
+			return nil, err
+		}
+		out[name] = v
+	}
+	return out, nil
 }
 
 // MeasureStorage looks at what each kind of data takes and keeps it as today's.

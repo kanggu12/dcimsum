@@ -3,22 +3,17 @@ package store
 import (
 	"cmp"
 	"errors"
-	"fmt"
 	"net"
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // CheckAddress tells whether an address of a database server can be read, without connecting.
 func CheckAddress(where string) error {
 	switch KindOf(where) {
 	case Postgres:
-		_, err := postgresConfig(where)
-		return err
+		return checkPostgres(where)
 	case MySQL, MariaDB:
 		_, err := mysqlConfig(where)
 		return err
@@ -110,27 +105,6 @@ func escaped(s string) bool {
 		}
 		s = s[i+3:]
 	}
-}
-
-// postgresConfig reads an address such as postgres://user:password@db.example.com/dcimsum?sslmode=require.
-func postgresConfig(where string) (*pgx.ConnConfig, error) {
-	if _, err := parse(where); err != nil {
-		return nil, err
-	}
-	cfg, err := pgx.ParseConfig(where)
-	if err == nil {
-		return cfg, nil
-	}
-	if u := (*url.Error)(nil); errors.As(err, &u) {
-		return nil, errAddress
-	}
-	says := err.Error()
-	// Its message begins with the address, and what is wrong comes after.
-	if bad := (*pgconn.ParseConfigError)(nil); errors.As(err, &bad) {
-		says = says[strings.LastIndex(says, "`: ")+1:]
-		says = strings.TrimPrefix(says, ": ")
-	}
-	return nil, fmt.Errorf("it cannot be used: %s", says)
 }
 
 // HostsOf are the servers in an address, each with its port, for a file none.

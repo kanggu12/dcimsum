@@ -101,12 +101,14 @@ function useCameBack() {
 // setup link opened in another browser came to a bare sign-in page, its code still in the address.
 export function Login({ midway }: { midway?: boolean }) {
   const { t } = useT();
-  const ways = useInfo().data?.sign_in ?? [];
+  const info = useInfo().data;
+  const ways = info?.sign_in ?? [];
   useEffect(() => void (midway && takeCodeFromURL()), [midway]);
   const signedIn = useSignedIn();
   const problem = useProblemText();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  // Whoever signed out of the demo has no other way back in: its one account (internal/app/demo.go).
+  const [username, setUsername] = useState(info?.demo ? "visitor" : "");
+  const [password, setPassword] = useState(info?.demo ? "try-dcimsum" : "");
   const [error, setError] = useState(useCameBack());
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {

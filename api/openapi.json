@@ -9012,6 +9012,10 @@
       "Info": {
         "additionalProperties": false,
         "properties": {
+          "demo": {
+            "description": "The demo, which runs in the browser of whoever looks at it. No server on a network says so.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -16546,7 +16550,8 @@
               "changed_since",
               "cannot_undo",
               "not_done",
-              "step_first"
+              "step_first",
+              "demo"
             ],
             "type": "string"
           },

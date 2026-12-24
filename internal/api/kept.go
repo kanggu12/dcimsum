@@ -62,3 +62,16 @@ func (k *kept[T]) get(ctx context.Context, key string, ttl time.Duration, fn fun
 		return none, ctx.Err()
 	}
 }
+
+// forget has the next one who asks get a new answer, whatever is there or being worked out.
+func (k *kept[T]) forget() {
+	k.mu.Lock()
+	k.all = nil
+	k.mu.Unlock()
+}
+
+// ForgetGraphs drops what was worked out of the readings, for when many of them have come at once.
+func (s *Server) ForgetGraphs() {
+	s.places.forget()
+	s.rackGraphs.forget()
+}
