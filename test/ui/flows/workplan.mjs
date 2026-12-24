@@ -160,7 +160,7 @@ export default async function (t) {
     const hand = await t.open("admin", `/work/${w.id}/steps`, { ctx: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } });
     const ask = hand.page.getByRole("alertdialog");
     await hand.page.getByRole("button", { name: "Done", exact: true }).click();
-    await ask.getByText(/Where does web1 PSU2 .*go\?/).waitFor();
+    await ask.getByText(/Where does web1 PSU2 go\?/).waitFor();
     // The PDU of its rack is the only one, and so it is that one.
     await t.check("outlet: the PDU of the rack is picked where there is one", await waitFor(async () => /pdu-1/.test(await ask.getByRole("button", { name: /PDU/ }).first().innerText()), 6000), await ask.innerText());
     await ask.getByLabel("Outlet").fill("7");

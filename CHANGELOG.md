@@ -72,6 +72,14 @@ date when the release is tagged.
 - The time of the graphs can be today, this or last week and this or last month by one press.
 - A list that takes several, such as the rooms of a maintenance window or of an alert channel, has a box in each row and
   stays open while they are ticked.
+- **Change** in the bar of picked devices gives them a role, a team, a warranty, tags and custom fields in one dialog, in
+  the list of devices as in a rack.
+- A maintenance window can be changed, and what it is for is asked.
+- A power cable of a work order whose outlet was left open asks for it when its step is done, at the rack on a phone too.
+- Devices that are added where **Find a place** put them get their addresses with their names, counted on from the first.
+- A step that moves a device passes over the units that somebody reserved, and says whose they are.
+- The days of an alert channel and the terms of a reservation are filled when they are on, a field that takes nothing
+  looks so, and boxes, switches and choices take a finger on a phone. The arrow keys go along a row of choices.
 - What a sign or a cut word says under the pointer comes sooner and in a small pane of dcimsum's own.
 - The overview fills its width with the racks of the largest room, and goes on in a second line between two rows of the
   room.
@@ -81,6 +89,8 @@ date when the release is tagged.
 ### Fixed
 
 - The setting for how long the logs of BMCs and kernels are kept was shown by its key.
+- A credential without a password, as after an import, was told of as none that applies.
+- The sign of a line that folds out in the form of an alert channel did not turn.
 
 ## [0.8.0] - 2026-12-24
 

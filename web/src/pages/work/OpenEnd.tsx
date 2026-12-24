@@ -49,7 +49,7 @@ export function OpenEnd({ order, step, onClose, onGo }: { order: Order; step: St
   const said = fe("cable.b.port") ?? fe("cable.b.device_id");
   return (
     <Dialog
-      title={t("work.open.title", { name: step.subject })}
+      title={t("work.open.title", { name: `${cable.a.device_name ?? from.data?.name ?? ""} ${cable.a.port}`.trim() })}
       onClose={onClose}
       hold={() => busy}
       actions={
