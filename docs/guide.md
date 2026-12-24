@@ -304,7 +304,8 @@ scans of a network, models, and the raw output of a device, in which the machine
 What you keep of a device or a rack that has no field here, such as a cost center or a security level, an admin defines
 under **Manage**, **Custom fields**. From then on it is in the forms and on the pages. In the lists of devices and
 racks, **Columns and filters** has the ones to show as columns and to narrow the list by, and **Save as view** keeps
-both. With several devices or racks ticked, **Set fields** gives all of them a value.
+both. With several devices ticked, **Change** gives all of them a value, a role, a team or tags; with racks it is
+**Set fields**.
 
 ```sh
 dcimsum fields add cost_center --name "Cost center" --for device,rack
