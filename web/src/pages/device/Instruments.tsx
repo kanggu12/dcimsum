@@ -262,7 +262,7 @@ function Slots({ fact, rows }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; 
   const ill = rows.find((r) => levelOf(r.health));
   const open = rows.find((r) => r.name === picked) ?? ledTo ?? ill;
   // All as wide as the longest name with its light, so that the second line stands under the first.
-  const wide = Math.min(180, Math.max(36, Math.ceil(Math.max(...rows.map((r) => text(r.name).length)) * 7.3) + 17 + (ill ? 14 : 0)));
+  const wide = Math.min(180, Math.max(36, Math.ceil(Math.max(...rows.map((r) => text(r.name).length)) * 7.3) + 17 + (ill ? 20 : 0)));
   const size = open && (num(open.size_bytes) ?? num(open.capacity_bytes));
   const words = open && [open.manufacturer, open.model, open.type ?? open.media, size ? bytes(size) : null].filter((v): v is string => typeof v === "string" && v !== "");
   return (

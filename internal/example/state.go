@@ -507,7 +507,7 @@ func (w *World) bmcState(m machine, at time.Time) map[string]any {
 	// What a BMC says of the machine is the worst of its parts.
 	health := "ok"
 	switch m.name {
-	case deadPSU:
+	case deadPSU, lostGPU:
 		health = "critical"
 	case badModule:
 		health = "warning"
