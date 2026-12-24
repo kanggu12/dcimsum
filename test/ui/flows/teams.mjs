@@ -96,6 +96,29 @@ export default async function (t) {
     });
   }
 
+  // The team of a rack has what it is called and what is in it; where it stands and how large it is are for its room.
+  await t.step("the form of a rack for its team and for its room", async () => {
+    const own = racks.find((x) => x.team?.name === "AI research");
+    const room = racks.find((x) => x.room_name === "Hall B");
+    const asked = ["Row", "Height", "Width", "Depth"];
+    for (const [username, rack, want] of [["omar", own, 0], ["hana", room, asked.length]]) {
+      const { page } = await t.open(username, `/racks/${rack.id}`);
+      await page.getByRole("button", { name: "Edit rack" }).first().click();
+      const sheet = page.locator("aside[role=dialog]");
+      await sheet.getByLabel("Name", { exact: true }).waitFor();
+      let there = 0;
+      for (const label of asked) there += await sheet.getByLabel(label).count();
+      await t.check(`${username}: the form asks for the place and the size of a rack of theirs only with its room`, there === want, `${there} of ${asked.length}`);
+      await sheet.getByLabel("Notes").fill("changed by " + username);
+      await sheet.getByRole("button", { name: "Save", exact: true }).click();
+      const now = await waitFor(async () => {
+        const x = await api.get(`/racks/${rack.id}`);
+        return x.description === "changed by " + username && x;
+      });
+      await t.check(`${username}: the rack is saved where it stands`, now && now.x_mm === rack.x_mm && now.width_mm === rack.width_mm && now.height_u === rack.height_u, JSON.stringify(now ?? null).slice(0, 120));
+    }
+  });
+
   await t.step("a team from the list", async () => {
     const { page } = await t.open("admin", "/teams");
     await page.getByRole("button", { name: "Add team" }).click();
