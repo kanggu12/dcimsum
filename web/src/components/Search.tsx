@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, Ruler, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -53,6 +53,7 @@ export const icons: Record<string, LucideIcon> = {
   "/consoles": SquareTerminal,
   "/work": ClipboardList,
   "/clusters": Boxes,
+  "/models": Ruler,
   "/spares": Package,
   "/labels": Tag,
   "/access": KeyRound,
@@ -70,6 +71,7 @@ const adds = [
   { to: "/cables?add=1", key: "cables.add" },
   { to: "/ip?add=1", key: "ip.add" },
   { to: "/work?add=1", key: "work.new" },
+  { to: "/models?add=1", key: "models.add" },
 ];
 
 // What the search finds besides devices and racks, which have searches of their own over all their

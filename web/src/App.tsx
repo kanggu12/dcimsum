@@ -46,6 +46,7 @@ const Drift = later<Mine>(() => import("./pages/Drift"));
 const Issues = later<Mine>(() => import("./pages/Issues"));
 const Clusters = later<Mine>(() => import("./pages/Clusters"));
 const Work = later<Mine & { steps?: boolean }>(() => import("./pages/Work"));
+const Models = later<Mine>(() => import("./pages/Models"));
 const Spares = later<Mine>(() => import("./pages/Spares"));
 const Labels = later<Mine>(() => import("./pages/Labels"));
 const Jobs = later<Mine>(() => import("./pages/Jobs"));
@@ -73,6 +74,7 @@ const pages: Record<string, LaterPage<Mine>> = {
   issues: Issues,
   clusters: Clusters,
   work: Work,
+  models: Models,
   spares: Spares,
   labels: Labels,
   jobs: Jobs,
@@ -284,6 +286,7 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/work" element={<Work me={me} />} />
               <Route path="/work/:id" element={<Work me={me} />} />
               <Route path="/work/:id/steps" element={<Work me={me} steps />} />
+              <Route path="/models" element={<Models me={me} />} />
               <Route path="/spares" element={<Spares me={me} />} />
               <Route path="/labels" element={<Labels me={me} />} />
               <Route path="/jobs" element={<Jobs me={me} />} />

@@ -31,6 +31,7 @@ export const main: Item[] = [
   { to: "/work", key: "nav.work" },
 ];
 export const more: Item[] = [
+  { to: "/models", key: "nav.models" },
   { to: "/spares", key: "nav.spares" },
   { to: "/labels", key: "nav.labels" },
   { to: "/clusters", key: "nav.clusters" },

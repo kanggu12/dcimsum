@@ -33,6 +33,7 @@ import life from "./life";
 import patch from "./patch";
 import chain from "./chain";
 import notes from "./notes";
+import models from "./models";
 
 export const areas: { en: Record<string, string>; ko: Record<string, string> }[] = [
   common,
@@ -69,4 +70,5 @@ export const areas: { en: Record<string, string>; ko: Record<string, string> }[]
   patch,
   chain,
   notes,
+  models,
 ];

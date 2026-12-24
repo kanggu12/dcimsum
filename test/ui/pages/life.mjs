@@ -1,6 +1,6 @@
 // How long devices are looked after: the spare parts of a room, the dialog that takes some out, where
 // they went at the part and at the device, and a search that finds one by its number; the devices whose warranty ends soon with the months they end in, a device's warranty, contract
-// and model's support on its page, and the dialog that keeps a model's days. The devices are their
+// and model's support on its page. The devices are their
 // own, in no rack, so that the racks of the other pictures stay as they are.
 const at = {};
 
@@ -91,8 +91,4 @@ export async function run({ page, base, width, ko, shot }) {
   await page.locator("#life").waitFor();
   await page.locator("#life").scrollIntoViewIfNeeded();
   await shot("life-device", width < 1000);
-  await page.locator("#life").getByRole("button", { name: ko ? /판매와 지원 종료일 편집$/ : /^Edit when .+ is sold and supported$/ }).click();
-  await page.getByRole("alertdialog").waitFor();
-  await shot("life-model");
-  await page.keyboard.press("Escape");
 }

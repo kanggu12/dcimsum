@@ -1,6 +1,6 @@
 // WeightDialog asks what the devices of a rack that have no weight weigh: once for each model, as
-// devices of one model weigh the same, and by its name for a device without one. A model that has
-// a weight elsewhere comes with it.
+// devices of one model weigh the same, and by its name for a device without one. A model whose weight is
+// known, from its other devices or from the library, comes with it.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState } from "react";
 import { api, call, type S } from "../../api/client";
@@ -36,7 +36,8 @@ export function WeightDialog({ devices, onClose }: { devices: Device[]; onClose:
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
-  const models = useQuery({ queryKey: ["device-models"], queryFn: () => call(api.GET("/device-models")) });
+  // With the models that machines say of themselves: a device may have none on record.
+  const models = useQuery({ queryKey: ["device-models", { seen: true }], queryFn: () => call(api.GET("/device-models", { params: { query: { seen: true } } })) });
   // As they were when this was opened: a list that is read again meanwhile does not move a field
   // away from under the one who types in it.
   const [those, setThose] = useState(devices);

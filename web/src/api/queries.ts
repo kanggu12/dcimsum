@@ -90,7 +90,7 @@ export function savePrefs(p: Partial<S["PrefsInputBody"]>): Promise<void> {
 // here is one a page asks with (a test reads the pages for them): a key no query has makes the
 // event refresh nothing.
 export const affects: Record<string, string[]> = {
-  device: ["devices", "device", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders"],
+  device: ["devices", "device", "model-facts", "limits", "device-credentials", "racks", "rack", "drift", "prefixes", "addresses", "cables", "links", "overview", "issues", "uplinks", "pdu", "device-models", "paused", "credential-rules", "fleet", "power", "scan", "cluster-nodes", "photos", "compare", "work-order", "warranties", "labels", "power-chain", "power-failure", "feeds", "rack-check", "work-orders"],
   // A label says the names and places of what it is stuck on.
   rack: ["racks", "rack", "rooms", "devices", "cables", "overview", "photos", "compare", "work-order", "labels", "power-chain", "power-failure", "work-orders", "rack-check", "rack-checks"],
   // The spare parts are listed under the rooms that keep them, and the panels and the racks' budgets
@@ -138,7 +138,7 @@ export const affects: Record<string, string[]> = {
   // A console that was opened or has ended, or whose keyboard somebody else has now.
   console: ["consoles", "screens"],
   // The days kept for a model are shown on each device of it; a spare part only on its own page.
-  device_model: ["device-models", "devices", "device", "issues", "overview", "warranties"],
+  device_model: ["device-models", "model-facts", "devices", "device", "issues", "overview", "warranties"],
   spare: ["spares", "overview"],
   job: ["jobs"],
   // A cluster that was read, and a node that was said to be a device.

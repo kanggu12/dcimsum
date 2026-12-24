@@ -4,7 +4,7 @@
 // of the server.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, call, type S } from "../../api/client";
 import { BayField } from "../../components/BayField";
 import { ErrorNote, Status, StatusDot } from "../../components/Bits";
@@ -13,7 +13,8 @@ import { Elevation, type Spot } from "../../components/Elevation";
 import { Combo, Field, Segmented, Toggle, useDebounced, type Option } from "../../components/Fields";
 import { KindIcon } from "../../components/KindIcon";
 import { Sheet, useToast } from "../../components/Layer";
-import { ModelField } from "../../components/ModelField";
+import { MakerField, ModelField } from "../../components/ModelField";
+import { fromFacts, whatText, type Taken } from "../../lib/models";
 import { RackLoad } from "../../components/RackLoad";
 import { useT } from "../../i18n";
 import { addressesFrom } from "../../lib/ip";
@@ -394,7 +395,7 @@ export type ManyPlan = {
 };
 
 export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose, plan }: { rack: S["Rack"] | null; inRack: Device[]; spot: Spot | null; mode: AddMode; onMode: (m: AddMode) => void; onClose: () => void; plan?: ManyPlan }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const toast = useToast();
   const qc = useQueryClient();
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
@@ -418,6 +419,48 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
   const [bays, setBays] = useState(spot?.bays ?? 1);
   const [bay, setBay] = useState(spot?.bay ?? 1);
   const [deep, setDeep] = useState(true);
+  // The power supplies of each; the outlets, of a PDU; the paired ports, of a patch panel.
+  const [inlets, setInlets] = useState<number | null>(null);
+  const [outlets, setOutlets] = useState<number | null>(null);
+  const [pairs, setPairs] = useState<number | null>(null);
+  // A model that is picked brings what is known of it. One that was typed whole is asked for as its field is
+  // left, and brings only what nobody has set.
+  const [filled, setFilled] = useState<{ from: Taken["from"]; what: string } | null>(null);
+  const asked = useRef("");
+  // What the last model brought: that is not what somebody set, and goes when another takes its place.
+  const brought = useRef<Partial<Taken>>({});
+  const take = (m: Taken, typed = false) => {
+    const was = brought.current;
+    const free = <T,>(now: T, blank: T, before: T | undefined) => !typed || now === blank || (before !== undefined && now === before);
+    const u = spot?.height_u ?? 1;
+    if (!typed) {
+      setModel(m.model);
+      setMaker(m.manufacturer);
+    }
+    // got is what of it goes into the form, which is said under the field.
+    const got: Partial<Taken> = {};
+    if (free(kind, "server", was.kind) && (m.kind || was.kind)) setKind(((got.kind = m.kind) ?? "server") as typeof kind);
+    if (free(height, u, was.height_u) && (m.height_u != null || was.height_u != null)) setHeight((got.height_u = m.height_u) ?? u);
+    if (free(deep, true, was.full_depth) && (m.full_depth != null || was.full_depth != null)) setDeep((got.full_depth = m.full_depth) ?? true);
+    if (free(bays, 1, was.bays)) {
+      setBays((got.bays = m.bays));
+      setBay(1);
+    }
+    if (free(weight, null, was.weight_kg)) setWeight((got.weight_kg = m.weight_kg) ?? null);
+    if (free(inlets, null, was.power_inlets)) setInlets((got.power_inlets = m.power_inlets) ?? null);
+    if (free(outlets, null, was.pdu_outlets)) setOutlets((got.pdu_outlets = m.pdu_outlets) ?? null);
+    if (free(pairs, null, was.panel_ports)) setPairs((got.panel_ports = m.panel_ports) ?? null);
+    brought.current = got;
+    const what = whatText(t, locale, { ...got, kind: got.kind ?? kind });
+    setFilled(what ? { from: m.from, what } : null);
+  };
+  const lookUp = async () => {
+    const key = `${maker.trim()}\n${model.trim()}`;
+    if (!model.trim() || filled || asked.current === key) return;
+    asked.current = key;
+    const known = await call(api.GET("/device-models/facts", { params: { query: { manufacturer: maker.trim() || undefined, model: model.trim() } } })).catch(() => undefined);
+    if (known && asked.current === key) take(fromFacts(known) ?? { manufacturer: maker, model, bays: 1, from: "library" }, true);
+  };
   const [face, setFace] = useState<Face>(spot?.face ?? "front");
   const [step, setStep] = useState<number | null>(null);
   const [start, setStart] = useState<number | null | undefined>(spot?.position_u);
@@ -451,7 +494,7 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
   const asks = { host: kind !== "patch_panel", bmc: ["server", "storage", "other"].includes(kind) };
   const hosts = asks.host && host.trim() ? addressesFrom(host, n) : [];
   const bmcs = asks.bmc && bmc.trim() ? addressesFrom(bmc, n) : [];
-  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), host.trim(), bmc.trim(), height, weight, step]);
+  const typed = JSON.stringify([name.trim(), count, kind, status, role, maker.trim(), model.trim(), host.trim(), bmc.trim(), height, weight, step, inlets, outlets, pairs]);
   const [blank] = useState(typed);
   const { hold, close, swap, question } = useUnsaved(typed !== blank, busy, onClose);
   const bad = blockers(inRack, row).map((d) => d.name);
@@ -474,6 +517,9 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
       recorded_manufacturer: maker.trim(),
       recorded_model: model.trim(),
       weight_kg: weight || null,
+      power_inlets: kind === "pdu" || kind === "patch_panel" ? null : inlets || null,
+      pdu_outlets: kind === "pdu" ? outlets || null : null,
+      panel_ports: kind === "patch_panel" ? pairs || null : null,
     }));
     setSent(items);
     try {
@@ -545,31 +591,36 @@ export function ManySheet({ rack: to, inRack: there, spot, mode, onMode, onClose
               <Field label={t("device.status")}>
                 {(id) => <Combo id={id} value={status} onChange={setStatus} options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))} />}
               </Field>
-              <Field label={t("device.manufacturer")}>{(id) => <input id={id} className="field" value={maker} onChange={(e) => setMaker(e.target.value)} />}</Field>
-              <Field label={t("device.model")}>
+              <Field label={t("device.manufacturer")}>{(id) => <MakerField id={id} value={maker} onChange={(v) => (setMaker(v), setFilled(null))} onLeave={() => void lookUp()} />}</Field>
+              <Field label={t("device.model")} hint={filled ? t(`model.filled.${filled.from}`, { what: filled.what }) : undefined}>
                 {(id) => (
                   <ModelField
                     id={id}
+                    maker={maker}
                     value={model}
-                    onChange={setModel}
-                    onTake={(m) => {
-                      setModel(m.model);
-                      setMaker(m.manufacturer);
-                      setKind(m.kind as typeof kind);
-                      setHeight(m.height_u);
-                      setWeight(m.weight_kg ?? weight);
-                      setDeep(m.full_depth);
-                      setBays(m.bays);
-                      setBay(1);
+                    onChange={(v) => {
+                      asked.current = "";
+                      setModel(v);
+                      setFilled(null);
                     }}
+                    onTake={(m) => take(m)}
+                    onLeave={() => void lookUp()}
                   />
                 )}
               </Field>
-              <Field label={t("device.role")} className={standing ? "" : "col-span-2"}>
+              <Field label={t("device.role")}>
                 {(id) => <Combo id={id} value={role} onChange={setRole} options={[{ value: null, label: t("device.no_role") }, ...(roles.data?.items ?? []).map((r) => ({ value: r.id as number | null, label: r.name }))]} />}
               </Field>
+              {/* What of its power or its ports is counted, by the kind it is. */}
+              {kind === "pdu" ? (
+                <Field label={t("device.pdu_outlets")} optional>{number(outlets, setOutlets, 1, 200)}</Field>
+              ) : kind === "patch_panel" ? (
+                <Field label={t("device.panel_ports")} optional>{number(pairs, setPairs, 1, 512)}</Field>
+              ) : (
+                <Field label={t("device.power_inlets")} optional>{number(inlets, setInlets, 1, 32)}</Field>
+              )}
               {!standing && <Field label={t("device.height")}>{number(height, setHeight, 0, rack.height_u, "1")}</Field>}
-              <Field label={t("device.weight")} optional>
+              <Field label={t("device.weight")} optional className={standing ? "col-span-2" : ""}>
                 {(id) => (
                   <div className="with-unit">
                     <input id={id} className="field mono" type="number" min={0} max={10_000} step="any" value={weight ?? ""} onChange={(e) => setWeight(e.target.value === "" ? null : Number(e.target.value))} />

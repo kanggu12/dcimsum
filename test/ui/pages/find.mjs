@@ -106,6 +106,8 @@ export async function run({ page, base, ko, width, shot }) {
         ...it,
         name,
         problems,
+        // What the library has of the model the machine said.
+        ...((m.ssh ?? m.bmc).model ? { manufacturer: "Dell", model: "PowerEdge R760", height_u: 2, weight_kg: 25.1 } : { height_u: null, weight_kg: null }),
         device_id: null,
         ssh_credential: m.ssh ? (m.ssh.sign_in === "ok" ? { id: 1, name: "node password", from: "rule" } : null) : null,
         bmc_credential: m.bmc ? { id: 2, name: "BMC operator", from: "scan" } : null,

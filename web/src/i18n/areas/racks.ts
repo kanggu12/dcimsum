@@ -241,9 +241,6 @@ export default {
     "pdu.outlet.used": "Outlet {port}: {name}",
     "pdu.outlet.off": "Outlet {port}: {name}, off",
 
-    "model.known": "{n} here, {u}U",
-    "model.known_one": "1 here, {u}U",
-    "model.filled": "Height, depth and width filled in from other devices of this model.",
     "place.blocked": "{names} is already in this position.",
     "place.blocked.use": "Use U{u}, the next free position",
     "place.above": "Goes above the top of the rack.",
@@ -474,8 +471,6 @@ export default {
     "pdu.outlet.used": "아울렛 {port}: {name}",
     "pdu.outlet.off": "아울렛 {port}: {name}, 꺼짐",
 
-    "model.known": "{n}대, {u}U",
-    "model.filled": "같은 모델의 장비에서 높이, 깊이, 너비를 가져왔습니다.",
     "place.blocked": "이 위치에 이미 {names} 장비가 있습니다.",
     "place.blocked.use": "빈 위치 U{u} 사용",
     "place.above": "랙 높이를 초과합니다.",
