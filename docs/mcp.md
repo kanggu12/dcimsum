@@ -147,7 +147,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_power_chain` | viewer | the sources, panels, circuits and PDUs with their load against their rating, left out while nothing was read, and what each rack has left of its budget |
 | `what_if_power_fails` | viewer | what goes dark and what is down to one feed when a source, panel, circuit or PDU fails, and the load that moves |
 | `get_power_feeds` | viewer | where each power cable of a device leads: PDU and outlet, circuit, panel and source, and which of its power supplies are out |
-| `get_plant` | viewer | the UPSes and cooling units with what each says: on battery, charge and minutes left; supply and return air, fans, a leak and alarms |
+| `get_plant` | viewer | the UPSes, cooling units and room sensors with what each says: on battery, charge and minutes left; supply and return air, fans, a leak and alarms; temperature, humidity, water, smoke and doors |
 | **Photos** | | |
 | `list_photos` | viewer | the photos of racks and devices, the last one added first |
 | `show_photo` | viewer | one of them as a picture, with a long side of 480 pixels |
@@ -204,6 +204,12 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `start_scan` | admin | looks for machines on networks |
 | `get_scan` | operator | what the last scan found |
 | `add_found` | operator | records the machines it found |
+| **SNMP devices of other makers** | | |
+| `list_snmp_definitions` | operator | how devices are read that dcimsum has no list for, one with its entries, and what an object can be |
+| `walk_snmp` | admin | what a device answers below a place in its tree, 200 values at a time |
+| `try_snmp_definition` | admin | what came back for each entry of a definition, stored or not, and what it was read as |
+| `save_snmp_definition` | admin | adds a definition, or changes the one of that name |
+| `delete_snmp_definition` | admin | deletes one |
 | **Power** | | |
 | `get_power` | operator | the power state, boot device and light, as the BMC says now, who was signed in to the device when it was last collected, its nodes in the clusters, and the PDU outlets its power cables go to |
 | `set_power` | admin, or operator by the setting `power.role` | on, shutdown, restart, forced off, forced restart, restart of the BMC; with `drain`, the nodes are taken out of work first, and with `put_back` put back once the device is on again; with `via` `outlets`, through the PDU outlets of its power cables, and `outlet` switches one outlet of a PDU |

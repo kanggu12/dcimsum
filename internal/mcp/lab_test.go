@@ -29,6 +29,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/netboxes"
 	"github.com/kanggu12/dcimsum/internal/settings"
+	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/store/storetest"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -90,6 +91,7 @@ func labOf(t *testing.T, living bool) *lab {
 	}
 	bmcs := hw.NewReader(log)
 	m := collect.New(st, v, jm, ev, sshx.New(), bmcs, func(_ string, def int) int { return def })
+	m.SetSNMP(snmp.New())
 	var world *example.World
 	if living {
 		if world, err = example.New(examples.Example, st.MadeByExample); err != nil {

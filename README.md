@@ -103,7 +103,7 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [91 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [96 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
