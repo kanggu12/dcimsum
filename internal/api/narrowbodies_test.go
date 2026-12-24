@@ -214,7 +214,8 @@ func TestNarrowOthersInBodies(t *testing.T) {
 	w := newWorld(t)
 	p := w.who(operator)["one room"]
 	w.id["a stranger"] = w.make("/users", map[string]any{"username": "stranger", "password": "a long password", "role": "viewer", "everywhere": false, "places": []map[string]any{{"room_id": w.id["far"], "role": "viewer"}}})
-	w.id["a path of others"] = w.make("/access-paths", map[string]any{"name": w.word("a path of others", at{room: "far"}), "hops": []any{map[string]any{"host": "198.51.100.77", "credential_id": 1}}})
+	w.id["a path of others"] = 9001
+	w.put("INSERT INTO access_paths (id, name, created_at, updated_at) VALUES (9001, ?, 1, 1)", w.word("a path of others", at{room: "far"}))
 	issue := func(d string) int64 {
 		return w.one("SELECT min(id) FROM issues WHERE closed_at IS NULL AND device_id = ?", w.id[d])
 	}

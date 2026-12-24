@@ -506,7 +506,7 @@ func TestNarrowViewIsNotShared(t *testing.T) {
 // Who sees everything and is an operator of one room has the log of that room.
 func TestAuditOfAnOperatorOfOneRoom(t *testing.T) {
 	w := newWorld(t)
-	w.make("/credentials", map[string]any{"name": w.word("root of the far room", at{room: "far"}), "kind": "ssh_password", "username": "root", "secret": "x"})
+	w.put("INSERT INTO audit (at, actor, action, entity, entity_id, summary) VALUES (2, 'admin', 'credential.create', 'credential', 9001, ?)", w.word("root of the far room", at{room: "far"}))
 	p := &person{name: "viewer of everything, operator of the hall", rooms: []string{"hall"}}
 	w.sign(p, viewer, true, []map[string]any{{"room_id": w.id["hall"], "role": "operator"}})
 	for _, path := range []string{"/audit?limit=1000", "/audit?entity=credential", "/audit?entity=power_source", "/audit?entity=settings", "/audit/actors", fmt.Sprintf("/audit?entity=device&entity_id=%d", w.id["far away"])} {
