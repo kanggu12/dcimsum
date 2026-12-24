@@ -55,7 +55,7 @@ calendar of dcimsum's own, and several devices are changed in one dialog.
 - Teams are in dcimsum files, in the column `team` of a CSV or XLSX file, and in the example data. The tenants of a
   NetBox come in as teams and follow it.
 - **Fields of your own for devices and racks**: a cost center, a contract, a security level, or whatever else is kept
-  and there was no field for. An admin defines them under **Manage**, **Custom fields**, as text, a number with its
+  that had no field here. An admin defines them under **Manage**, **Custom fields**, as text, a number with its
   unit, a date, a choice from a list, yes or no, or a link. They are in the forms, on the pages, in the search, in the
   history and beside each other when devices are compared, and can be set for many devices or racks at once. The lists
   show any of them as columns, sort by them and are narrowed by them, and a saved view keeps that.
@@ -90,6 +90,8 @@ calendar of dcimsum's own, and several devices are changed in one dialog.
   room.
 - With the floor plan turned, the words of a sensor stand where no rack is, and the fans of a cooling unit leave free
   what it reads.
+- The documents have new pictures, and [Architecture](docs/architecture.md) has twelve drawings: how a reading comes in,
+  what is stored for how long, who sees what, and what happens when a server or a database ends.
 
 ### Fixed
 
