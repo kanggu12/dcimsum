@@ -20,7 +20,8 @@ export default {
     "custom.error.text": "At most 2,000 letters, none of which is hidden.",
     "custom.error.gone": "There is no such field any more.",
 
-    "custom.list.hint": "What is ticked is a column of the list.",
+    "custom.list": "Columns and filters",
+    "custom.list.hint": "What is ticked is a column of the list. Beside it the list is narrowed by its value.",
     "custom.column": "Column",
     "custom.column.of": "Column {name}",
     "custom.filter.of": "Filter by {name}",
@@ -117,6 +118,8 @@ export default {
     "audit.action.order": "Reordered",
     "audit.many.custom_fields": "{n} custom fields",
     "transfer.entity.custom_field": "Custom fields",
+    "transfer.problem.custom.choice": "Not one of its choices. There are: {choices}",
+    "transfer.problem.custom.boolean": "Write yes or no.",
     "opendcim.attributes": "Custom attributes",
     "opendcim.attributes.hint": "Their labels as openDCIM has them; its API does not say which there are. Each goes into the custom field of the same name, or into a new one of text.",
   },
@@ -124,7 +127,7 @@ export default {
     "nav.fields": "사용자 정의 항목",
 
     "custom.section": "사용자 정의 항목",
-    "custom.kind.text": "글",
+    "custom.kind.text": "텍스트",
     "custom.kind.number": "숫자",
     "custom.kind.date": "날짜",
     "custom.kind.choice": "선택",
@@ -139,7 +142,8 @@ export default {
     "custom.error.text": "2,000자까지, 보이지 않는 글자 없이 입력하세요.",
     "custom.error.gone": "없어진 항목입니다.",
 
-    "custom.list.hint": "체크한 항목은 목록의 열로 보입니다.",
+    "custom.list": "열과 필터",
+    "custom.list.hint": "체크한 항목은 목록의 열로 보입니다. 오른쪽에서는 그 값으로 목록을 좁힙니다.",
     "custom.column": "열",
     "custom.column.of": "{name} 열",
     "custom.filter.of": "{name} 필터",
@@ -230,7 +234,9 @@ export default {
     "audit.action.order": "순서 바꿈",
     "audit.many.custom_fields": "사용자 정의 항목 {n}개",
     "transfer.entity.custom_field": "사용자 정의 항목",
+    "transfer.problem.custom.choice": "선택할 수 있는 값이 아닙니다. 있는 값: {choices}",
+    "transfer.problem.custom.boolean": "예 또는 아니요로 적으세요.",
     "opendcim.attributes": "Custom attribute",
-    "opendcim.attributes.hint": "openDCIM에 있는 라벨 그대로 입력하세요. openDCIM API는 어떤 것이 있는지 알려 주지 않습니다. 이름이 같은 사용자 정의 항목에 들어가고, 없으면 글 항목을 새로 만듭니다.",
+    "opendcim.attributes.hint": "openDCIM에 있는 라벨 그대로 입력하세요. openDCIM API는 어떤 것이 있는지 알려 주지 않습니다. 이름이 같은 사용자 정의 항목에 들어가고, 없으면 텍스트 항목을 새로 만듭니다.",
   },
 };

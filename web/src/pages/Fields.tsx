@@ -140,7 +140,7 @@ export default function Fields() {
           </ListBox>
         </div>
       )}
-      {open && <FieldSheet key={open === "new" ? "new" : open.id} field={open === "new" ? undefined : open} keys={items.map((f) => f.key)} onClose={() => setOpen(null)} />}
+      {open && <FieldSheet key={open === "new" ? "new" : open.id} field={open === "new" ? undefined : open} onClose={() => setOpen(null)} />}
     </>
   );
 }
@@ -168,7 +168,7 @@ function formOf(f?: S["CustomField"]): Form {
 // plain is a form as it is told from another: the ids of its choices are its own.
 const plain = (f: Form) => JSON.stringify({ ...f, picks: f.picks.map((p) => [p.was, p.name]) });
 
-function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: string[]; onClose: () => void }) {
+function FieldSheet({ field, onClose }: { field?: CustomField; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -184,12 +184,6 @@ function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: strin
   const racks = now?.racks ?? field?.racks ?? 0;
   const used = spread(t, devices, racks);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
-  // A name with no Latin letters gives no key: a number is as good a start as any, and is typed over.
-  const keyFor = (name: string) => {
-    const own = keyOf(name);
-    if (own || !name.trim()) return own;
-    for (let n = keys.length + 1; ; n++) if (!keys.includes(`field_${n}`)) return `field_${n}`;
-  };
   const choices = f.picks.map((p) => p.name.trim());
   const twice = (at: number) => !!choices[at] && choices.some((c, i) => i !== at && c.toLowerCase() === choices[at]!.toLowerCase());
 
@@ -257,15 +251,15 @@ function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: strin
       saveLabel={field ? undefined : t("fields.add")}
       footerStart={
         field && (
-          <button type="button" className="btn btn-danger btn-icon-phone" onClick={() => setDeleting(true)} aria-label={t("fields.delete")}>
-            <Trash2 size={14} /> <span className="max-sm:hidden">{t("fields.delete")}</span>
+          <button type="button" className="btn btn-quiet btn-danger" onClick={() => setDeleting(true)}>
+            <Trash2 size={14} /> {t("action.delete")}
           </button>
         )
       }
     >
       <FormSection>
         <Field label={t("fields.name")} hint={field ? undefined : t("fields.name.hint")} error={fe("name")} className="col-span-2 sm:col-span-1">
-          {(id) => <input id={id} className="field" maxLength={100} value={f.name} autoFocus={!field} onChange={(e) => set({ name: e.target.value, ...(f.typed ? {} : { key: keyFor(e.target.value) }) })} aria-invalid={!!fe("name")} />}
+          {(id) => <input id={id} className="field" maxLength={100} value={f.name} autoFocus={!field} onChange={(e) => set({ name: e.target.value, ...(f.typed ? {} : { key: keyOf(e.target.value) }) })} aria-invalid={!!fe("name")} />}
         </Field>
         {field ? (
           <Field label={t("fields.key")} className="col-span-2 sm:col-span-1">
@@ -277,7 +271,7 @@ function FieldSheet({ field, keys, onClose }: { field?: CustomField; keys: strin
           </Field>
         ) : (
           <Field label={t("fields.key")} hint={t("fields.key.hint", { key: f.key || "KEY" })} error={keyWrong} className="col-span-2 sm:col-span-1">
-            {(id) => <input id={id} className="field mono" maxLength={40} spellCheck={false} autoComplete="off" value={f.key} onChange={(e) => set({ key: e.target.value, typed: e.target.value !== "" })} aria-invalid={!!keyWrong} />}
+            {(id) => <input id={id} className="field mono" maxLength={40} placeholder="cost_center" spellCheck={false} autoComplete="off" value={f.key} onChange={(e) => set({ key: e.target.value, typed: e.target.value !== "" })} aria-invalid={!!keyWrong} />}
           </Field>
         )}
         <Field label={t("fields.kind")} hint={used ? t("fields.kind.fixed", { what: used }) : undefined} error={fe("kind")} className={f.kind === "number" ? "" : "col-span-2 sm:col-span-1"}>

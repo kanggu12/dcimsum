@@ -60,7 +60,7 @@ export function CustomPress({ list }: { list: CustomList }) {
   return (
     <>
       <button type="button" className={pressed} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {t("nav.fields")}
+        {t("custom.list")}
       </button>
       {open && <CustomSheet list={list} onClose={() => setOpen(false)} />}
     </>
@@ -111,7 +111,7 @@ function CustomSheet({ list, onClose }: { list: CustomList; onClose: () => void 
   };
   return (
     <Sheet
-      title={t("nav.fields")}
+      title={t("custom.list")}
       onClose={onClose}
       width={560}
       footer={

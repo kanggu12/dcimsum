@@ -121,9 +121,9 @@ export async function run({ page: other, theme, locale, shot }) {
   await take("makers-defs");
   await page.locator("main tbody tr").first().click();
   await sheet.waitFor();
-  await sheet.getByRole("button", { name: L("Try on", "시험할 장비") }).click();
+  await sheet.getByRole("button", { name: L("Try on", "테스트할 장비") }).click();
   await page.getByRole("option", { name: /pdu-a01-a/ }).click();
-  await button(L("Try", "시험"), sheet).click();
+  await button(L("Try", "테스트"), sheet).click();
   await sheet.getByText(L("The device has nothing at this OID", "이 OID에 값이 없습니다")).waitFor();
   await take("makers-defs-form");
   await sheet.getByRole("button", { name: L("Edit Outlet: on or off", "아울렛: 켜짐, 꺼짐 편집") }).click();

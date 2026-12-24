@@ -6,6 +6,8 @@ export function useMatch(query: string) {
   useEffect(() => {
     const m = window.matchMedia(query);
     const on = () => setYes(m.matches);
+    // Of another query than the first, as nothing changed for it yet.
+    on();
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
   }, [query]);

@@ -98,7 +98,7 @@ export default {
     "login.wrong": "사용자 이름이나 비밀번호가 올바르지 않습니다.",
     "login.reset": "비밀번호를 잊었다면 관리자에게 재설정을 요청하거나 서버에서 이 명령을 실행하세요.",
     "login.reset.user": "사용자이름",
-    "login.with": "{name} 계정으로 로그인",
+    "login.with": "{name} 로그인",
     "login.back.provider_failed": "인증 서버가 정상적으로 응답하지 않았습니다. 관리자에게 서버 로그 확인을 요청하세요.",
     "login.back.provider_refused": "인증 서버에서 로그인이 거부되었습니다.",
     "login.back.sign_in_expired": "로그인 시간이 초과되었습니다. 다시 시도하세요.",
