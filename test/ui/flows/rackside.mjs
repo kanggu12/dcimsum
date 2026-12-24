@@ -74,7 +74,7 @@ export default async function (t) {
     );
     await t.check("one unit: its words are not cut at the foot", cut.length === 0, cut.slice(0, 4).join(", "));
     await page.goto(`${t.base}/racks/${rack.id}`);
-    const node = page.getByRole("region", { name: "Front" }).locator('[title="node-1"]').first();
+    const node = page.getByRole("region", { name: "Front" }).locator(':is([title="node-1"], [data-tip="node-1"])').first();
     await node.waitFor();
     await sleep(300);
     const apart = await node.evaluate((p) => {

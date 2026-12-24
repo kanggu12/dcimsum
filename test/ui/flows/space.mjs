@@ -79,7 +79,7 @@ export default async function (t) {
     // Moved onto them from the rack's page: the refusal says whose, and the way to do it all the same.
     const { page: rackPage, ctx: other } = await t.open("bea", `/racks/${roomy.id}`, wide);
     await rackPage.locator("[data-kept]").first().waitFor();
-    const from = await rackPage.locator('section[aria-label="Front"] [role=button][title^="mine1"]').first().boundingBox();
+    const from = await rackPage.locator('section[aria-label="Front"] [role=button]:is([title^="mine1"], [data-tip^="mine1"])').first().boundingBox();
     const to = await rackPage.locator('section[aria-label="Front"] [data-kept]').first().boundingBox();
     if (!from || !to) throw new Error(`nothing to drag: ${JSON.stringify({ from, to })}`);
     const unit = to.height / 16;

@@ -39,7 +39,7 @@ export async function run({ page, base, width, ko, shot }) {
   const L = (en, k) => (ko ? k : en);
   const open = async (query = "") => {
     await page.goto(`${base}/racks/${at.rack}${query}`);
-    await page.locator('[role=button][title="web-01"]').first().waitFor();
+    await page.locator('[role=button]:is([title="web-01"], [data-tip="web-01"])').first().waitFor();
   };
   const close = async () => {
     await page.keyboard.press("Escape");
@@ -63,14 +63,14 @@ export async function run({ page, base, width, ko, shot }) {
   await page.getByLabel(L("Find in this rack", "이 랙에서 검색")).fill("node");
   await shot("rack-find");
   await page.getByLabel(L("Find in this rack", "이 랙에서 검색")).fill("");
-  await page.locator('[role=button][title="web-01"]').first().click();
+  await page.locator('[role=button]:is([title="web-01"], [data-tip="web-01"])').first().click();
   await page.getByRole("dialog").waitFor();
   await shot("rack-peek");
   await close();
 
   // Held over the chassis, then put down there: what is in the way is red, and the refusal at
   // the foot of the window offers to do it anyway.
-  await page.locator('[role=button][title="web-01"]').first().focus();
+  await page.locator('[role=button]:is([title="web-01"], [data-tip="web-01"])').first().focus();
   for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
   await shot("rack-held");
   await page.keyboard.press("Enter");

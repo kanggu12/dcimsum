@@ -64,7 +64,7 @@ export default async function (t) {
     const free = await page.locator("[data-strip]").evaluate((e) => e.scrollWidth > e.clientWidth + 100);
     await t.check("row: what does not fit scrolls in the row, not the page", free && (await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)));
     await page.getByRole("radio", { name: "Rear" }).click();
-    await t.check("row: front and rear change together, and the address says which", (await waitFor(() => page.url().includes("row=rear"))) && (await waitFor(async () => (await inRack(page, rack).locator("[data-units] [title='one (rear)']").count()) === 1 && (await inRack(page, low).locator("[data-units] [title='there (rear)']").count()) === 1)), page.url());
+    await t.check("row: front and rear change together, and the address says which", (await waitFor(() => page.url().includes("row=rear"))) && (await waitFor(async () => (await inRack(page, rack).locator("[data-units] :is([title='one (rear)'], [data-tip='one (rear)'])").count()) === 1 && (await inRack(page, low).locator("[data-units] :is([title='there (rear)'], [data-tip='there (rear)'])").count()) === 1)), page.url());
     await page.getByRole("link", { name: /^Next rack/ }).click();
     await t.check("row: the next rack keeps the row", await waitFor(() => page.url().includes("row=rear") && !page.url().includes(`/racks/${rack.id}?`)), page.url());
     // The search is that of the page that comes, not of the one that goes. The heading's name has
@@ -110,7 +110,7 @@ export default async function (t) {
   await t.step("onto another, and too heavy", async () => {
     const page = await openRow("admin", rack);
     await carry(page, rack, one, low, 3);
-    const there = inRack(page, low).locator('[title="there"]');
+    const there = inRack(page, low).locator(':is([title="there"], [data-tip="there"])');
     const plain = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--bad-dot"));
     const red = await waitFor(() => there.evaluate((e) => e.className.includes("--bad-dot")));
     await t.check("row: what is in the way in the other rack is marked red", red, plain);

@@ -14,9 +14,9 @@ export default async function (t) {
     await page.locator("main h1").first().waitFor();
     await sleep(500);
     const front = page.locator('section[aria-label="Front"]');
-    const folds = front.getByTitle("Show the empty units");
+    const folds = front.locator(':is([title="Show the empty units"], [data-tip="Show the empty units"])');
     await t.check("rack: free runs fold at 800 px", (await folds.count()) >= 2, `${await folds.count()} folded rows`);
-    const plate = front.locator('[role=button][title="mover"]');
+    const plate = front.locator('[role=button]:is([title="mover"], [data-tip="mover"])');
     const badge = front.locator(".mono.pointer-events-none");
     const pb = await plate.boundingBox();
     const x = pb.x + pb.width / 2;

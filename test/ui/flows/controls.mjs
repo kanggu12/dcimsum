@@ -113,6 +113,23 @@ export default async function (t) {
     await t.check("controls: a month by its name is all of it", new Date(Number(q.get("from"))).getUTCDate() === 1 && new Date(Number(q.get("to"))).getUTCDate() === 1, page.url());
   });
 
+  await t.step("what a sign says under the pointer", async () => {
+    const { page } = await t.open("admin", "/racks");
+    const tip = page.locator(".tip");
+    await page.locator("main h1").waitFor();
+    // One whose words are not on the screen.
+    const at = page.locator("[title]").filter({ hasNotText: /\S/ }).first();
+    const words = await at.getAttribute("title");
+    const box = await at.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await t.check("controls: a sign says what it is in a pane of the app", (await waitFor(async () => (await tip.count()) === 1 && (await tip.innerText()) === words)), words);
+    const b = await tip.boundingBox();
+    await t.check("controls: it stands beside the sign and in the window", b.x >= 0 && b.x + b.width <= 1280 && (b.y >= box.y + box.height || b.y + b.height <= box.y), JSON.stringify([b, box]));
+    await t.check("controls: the browser has none to show meanwhile", (await page.locator(`[title="${words}"]`).count()) < (await page.locator(`:is([title="${words}"], [data-tip="${words}"])`).count()));
+    await page.mouse.move(2, 790);
+    await t.check("controls: it goes with the pointer, and the title is back", (await waitFor(async () => (await tip.count()) === 0)) && (await page.locator("[data-tip]").count()) === 0);
+  });
+
   await t.step("with a finger", async () => {
     const { page } = await t.open("admin", "/devices", { ctx: { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true } });
     const inside = () =>

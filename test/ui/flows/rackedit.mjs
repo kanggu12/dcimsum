@@ -17,7 +17,7 @@ export default async function (t) {
 
   // A front face, its plates, and how high a unit of it is, which is as the window allows.
   const faceOf = (page, label = "Front") => page.locator(`section[aria-label="${label}"]`);
-  const plateOf = (page, name) => faceOf(page).locator(`[role=button][title="${name}"]`);
+  const plateOf = (page, name) => faceOf(page).locator(`[role=button]:is([title="${name}"], [data-tip="${name}"])`);
   const unitOf = (page) => faceOf(page).locator("[data-uh]").getAttribute("data-uh").then(Number);
   const alertOf = (page) => page.locator("main [role=alert]");
   const openRack = async (who, r, query = "", opts) => {

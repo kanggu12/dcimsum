@@ -13,7 +13,7 @@ export default async function (t) {
   const get = (d) => api.get(`/devices/${d.id}`);
   const rackOf = async (r) => (await api.get(`/devices?rack=${r.id}&limit=100&sort=name`)).items;
   const faceOf = (page) => page.locator('section[aria-label="Front"]');
-  const plateOf = (page, name) => faceOf(page).locator(`[role=button][title="${name}"]`);
+  const plateOf = (page, name) => faceOf(page).locator(`[role=button]:is([title="${name}"], [data-tip="${name}"])`);
   const sheet = (page) => page.getByRole("dialog");
   const dialog = (page) => page.getByRole("alertdialog");
   const openRack = async (r, who = "admin") => {
