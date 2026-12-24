@@ -133,6 +133,13 @@ in another way into their words: the marks of parameters, the functions on JSON,
 already. The tests run on the oldest and the newest release of each that dcimsum supports, all of them and not only
 those about the database.
 
+The [custom fields](features.md#custom-fields) are two tables: what each field is, and a row for each value with the
+device or rack it is of. A value is kept as it was written, and beside it as what a list is sorted and narrowed by: its
+first hundred letters in lower case, and a number for a number, for yes or no, and for the place of a choice among the
+others. Both have an index with the field, so that a list by one of twenty fields costs no more than one by the only
+field, and a new field changes no table. Which kind of value a field takes is checked where it is written, by a person, a
+file, an import or a script alike.
+
 The graphs keep every reading for 7 days and the lowest, average and highest of each hour for 180. One read of a server
 has about fifty readings, which are packed into one row; what is counted, as the errors of a memory module, takes room
 only where there were some. Changes of facts and the entries of the BMCs' and kernels' logs stay for a year and the
@@ -179,6 +186,7 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 |:---|:---|
 | 20,000 servers in 800 racks, each with two power cables and a link, 4 CPUs | Front page data 100 ms, a page of 50 devices 7 ms, a search over everything 170 ms, the whole power chain 230 ms; the server takes up to 250 MiB, without collecting |
 | The same taken in as one file | 34 s |
+| The same with twenty custom fields filled in on each device and rack, 480,080 values | A page of 50 devices 7 ms, sorted by one of the fields 38 ms, narrowed by one 5 to 17 ms; a search over everything 170 ms; all devices as a spreadsheet 1.3 s, 0.8 s without the fields |
 | 2,000 servers whose connections are kept | 136 MiB more, and 45 ms of processor time in 20 s while they rest |
 | 20,000 reads waiting for their turn, 32 at a time | half a second of processor time for the whole queue |
 | A hall with 320 racks and 3,200 devices in 3D, on a discrete GPU | Opens in 0.34 s and turns at 240 frames a second |
@@ -188,7 +196,7 @@ The figures are from one machine with the numbers of CPUs and memory given, and 
 | The server killed in the middle of writes | Every write it had confirmed is there after the start |
 | A full disk | Pages and reads go on, a write says that the disk is full, and it goes on when there is room |
 
-`scripts/scale.sh` repeats the first two of them in a container, and `scripts/load.sh` the last five.
+`scripts/scale.sh` repeats the first three of them in a container, and `scripts/load.sh` the last five.
 
 These are with SQLite. A database server answers the pages about as fast and stores more slowly: to store one read of a
 device takes some forty trips to it, so the network between the two counts. A record of 20,200 devices with each of
