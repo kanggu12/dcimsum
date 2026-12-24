@@ -49,7 +49,47 @@ func (k *keycloak) do(method, path string, body any) {
 	}
 }
 
-func TestRealKeycloak(t *testing.T) {
+// convert is the client that Keycloak's importer makes of an application's metadata.
+func (k *keycloak) convert(realm string, metadata []byte) map[string]any {
+	k.t.Helper()
+	req, _ := http.NewRequest("POST", k.base+"/admin/realms/"+realm+"/client-description-converter", bytes.NewReader(metadata))
+	req.Header.Set("Content-Type", "application/xml")
+	req.Header.Set("Authorization", "Bearer "+k.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	text, _ := io.ReadAll(res.Body)
+	var out map[string]any
+	if res.StatusCode >= 300 || json.Unmarshal(text, &out) != nil {
+		k.t.Fatalf("the metadata is not taken: %s %s", res.Status, text)
+	}
+	return out
+}
+
+// predefinedMappers are those that Keycloak offers for a SAML client.
+func (k *keycloak) predefinedMappers() []map[string]any {
+	k.t.Helper()
+	req, _ := http.NewRequest("GET", k.base+"/admin/serverinfo", nil)
+	req.Header.Set("Authorization", "Bearer "+k.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		k.t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var info struct {
+		Mappers map[string][]map[string]any `json:"builtinProtocolMappers"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&info); err != nil || len(info.Mappers["saml"]) == 0 {
+		k.t.Fatalf("no predefined mappers: %s %v", res.Status, err)
+	}
+	return info.Mappers["saml"]
+}
+
+// adminOfKeycloak signs in to its admin API.
+func adminOfKeycloak(t *testing.T) *keycloak {
+	t.Helper()
 	k := &keycloak{t: t, base: "http://" + os.Getenv("DCIMSUM_LAB_KEYCLOAK")}
 	res, err := http.PostForm(k.base+"/realms/master/protocol/openid-connect/token", url.Values{"client_id": {"admin-cli"}, "grant_type": {"password"}, "username": {"root"}, "password": {"root-pw"}})
 	if err != nil {
@@ -61,6 +101,11 @@ func TestRealKeycloak(t *testing.T) {
 	json.NewDecoder(res.Body).Decode(&tok)
 	res.Body.Close()
 	k.token = tok.Text
+	return k
+}
+
+func TestRealKeycloak(t *testing.T) {
+	k := adminOfKeycloak(t)
 	e := newEnv(t)
 	k.do("POST", "/admin/realms", map[string]any{
 		"realm": "lab", "enabled": true,
@@ -79,7 +124,7 @@ func TestRealKeycloak(t *testing.T) {
 	if v := a.do("POST", "/identity-providers/1/test", map[string]any{}).want(t, 200); v.body["ok"] != true {
 		t.Fatalf("%s", v.raw)
 	}
-	form := regexp.MustCompile(`action="([^"]+)"`)
+	action := regexp.MustCompile(`action="([^"]+)"`)
 	// in signs in on Keycloak's own page and comes back.
 	in := func(name, pw string) (string, *http.Cookie) {
 		b := &browser{e: e}
@@ -95,7 +140,7 @@ func TestRealKeycloak(t *testing.T) {
 		}
 		page, _ := io.ReadAll(there.Body)
 		there.Body.Close()
-		m := form.FindSubmatch(page)
+		m := action.FindSubmatch(page)
 		if m == nil {
 			t.Fatalf("no sign-in form: %s %s", there.Status, page)
 		}
