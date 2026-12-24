@@ -21,6 +21,7 @@ To look around first, let the setup fill in its example data center. It is taken
 
 **Every week**
 
+- [Find a place for new servers](#find-a-place-for-new-servers)
 - [Put new servers in](#put-new-servers-in)
 - [Move a device](#move-a-device)
 - [Turn a server off for work on it](#turn-a-server-off-for-work-on-it)
@@ -125,6 +126,22 @@ only one way for their power.
   [Backup and restore](running.md#backup-and-restore).
 
 ---
+
+## Find a place for new servers
+
+1. **Racks**, **Find a place**. Type how many come, how high each is, what it draws and what it weighs. For a model that
+   is here already, its name is enough.
+2. The racks that take them are there as you type, the best first. When none takes all of them, **Several racks**
+   spreads them.
+3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once, and
+   **Plan work** makes a work order with a step for each.
+4. When they come, **Racks**, **Reservations**, **Mount the devices**. The names, the units and the model are filled in,
+   and the reservation ends with the last of them.
+
+```sh
+dcimsum space --count 8 --height 2 --watts 800 --reserve "Order 1182" --until 2027-01-15
+dcimsum reserve fill "Order 1182" --first web01
+```
 
 ## Put new servers in
 
