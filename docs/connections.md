@@ -85,7 +85,7 @@ that the page was opened at. The key is left out of dcimsum's own log; a proxy i
 | Discord | The address of a webhook, from the channel's settings under Integrations. `?thread_id=` in it posts to a thread. | Embeds with the same strips. Nobody is mentioned, whatever a device is called. |
 | Google Chat | The address of a webhook, from the menu of the space under Apps & integrations | A card. What follows on an issue goes under the message that told of it, where the space has threads. |
 | Mattermost | The address of an incoming webhook, under Integrations | Attachments with the same strips |
-| Telegram | The token of a bot, which `@BotFather` makes, and the chat. A bot learns of a chat when somebody writes in it, and the form then has it to pick; the number can be typed as well, with `/N` after it for a topic. | Text with a circle in the color |
+| Telegram | The token of a bot, which `@BotFather` makes, and the chat. A bot learns of a chat when somebody writes in it, and the form then has it to pick, and keeps its name; the number can be typed as well, with `/N` after it for a topic. | Text with a circle in the color |
 | PagerDuty | The integration key of an Events API V2 integration of a service, and the service region | An alert for each issue: triggered, acknowledged and resolved under one key. A test is an alert that is resolved at once. |
 | ntfy | The topic, the address of the server unless it is ntfy.sh, and an access token where the topic is protected | A notification with priority 5 for critical, 4 for a warning and 3 for what is resolved |
 | Jira, ServiceNow | See [Tickets](#tickets) | A ticket for each issue |
@@ -174,20 +174,31 @@ groups and states are then picked from what the service has.
 ### One issue, one ticket
 
 - An issue gets its ticket when it would be told, thirty seconds after it began or later. SSH and BMC of one device that
-  do not answer are one ticket. Three devices or more that fail together in a rack are one, and three such racks of a
-  room are one for the room.
+  do not answer are one ticket. Three devices or more of a rack that fail within minutes of each other are one, and
+  three such racks of a room are one for the room.
 - The ticket gets a comment when an issue of it gets worse, with the priority of critical ones, when somebody
   acknowledges one, and when one is over. Once all of them are over it is moved to the state that was picked, or stays
   where it is when none was.
 - An issue counts as over for its ticket after ten minutes. One that is back before that is not mentioned. One that is
   back later, within a day or the time that is set, is a comment on the same ticket, which goes back to the state it
   had; after that time it is a new ticket.
+- A device, a rack or a room that is deleted in dcimsum takes its issues with it, and their ticket is told so and moved
+  as when they are over. A PagerDuty has its alert resolved. Where the service refuses that, or the channel is off, it
+  is told later: once an hour for a week, or when the channel is on again.
+- What ends while the channel is off is told once it is on again.
 - A new channel begins with the issues that come after it. Those that are there can be taken in when it is made, and are
   otherwise opened when they turn critical. Twenty tickets at most are opened in one go, and more a few minutes later.
-- A ticket whose opening was not answered is looked for before it is tried again, by a mark that each has: a label
-  `dcimsum-...` in a Jira, the correlation ID in a ServiceNow.
+- A ticket whose opening was not answered is looked for a minute later, before it is tried again, by a mark that each
+  has: a label `dcimsum-...` in a Jira, the correlation ID in a ServiceNow.
+- A channel that goes to another server, or to another table of a ServiceNow, lets go of the tickets it opened. They
+  stay as they are, and so does what dcimsum shows of them. The form asks whether what is still wrong has new ones
+  opened there; `existing` says so in the API, and `--existing` on the command line.
 - A ticket that somebody deletes is not opened again. One that somebody closes while the issue is still there stays
   closed.
+- A Jira that no longer takes the token may say that a ticket is not there. It is asked once who it is signed in as
+  then, and if it refuses that, the channel says that the sign-in was refused and no ticket is taken for deleted. The
+  Jira Data Center 10.3 that this was tried on refused a revoked token outright, with 401. The description of Jira Cloud
+  has 404 both for a ticket that is not there and for one that may not be seen.
 
 A field that the project does not take, such as a priority that is on no screen, is left out, and the log of the channel
 says so. Fields that a project asks for and dcimsum knows nothing of are given as JSON under More fields, as
@@ -195,11 +206,12 @@ says so. Fields that a project asks for and dcimsum knows nothing of are given a
 
 ### Where a ticket shows
 
-An issue has the key of its ticket beside it, with a link and its state: in the list of issues, on the front page, in
-the list of devices, on the page of its device and in its history, in the API as `tickets`, in `dcimsum issues` and in
-the answers of MCP. A viewer sees them as well. The state is read back with one request for up to a hundred tickets of a
-channel, five minutes apart at least: twelve requests an hour. A service that does not answer is asked less and less,
-down to once an hour, and one that is over here and there is not read after two days.
+An issue has the key of its ticket beside it, with a link: in the list of issues, on the page of its device and in its
+history with its state, and on the front page by the key alone. The list of devices has a mark that leads there. The API
+has them as `tickets`, and `dcimsum issues` and the answers of MCP say them too. A viewer sees them as well. The state
+is read back with one request for up to a hundred tickets of a channel, five minutes apart at least: twelve requests an
+hour. A service that does not answer is asked less and less, down to once an hour, and one that is over here and there
+is not read after two days.
 
 A work order can have a ticket too. "Open a ticket" in its menu makes one with its title, notes, time and steps, and a
 ticket that is there is linked by typing its key, as `OPS-231`, or its address. An operator may do both.
@@ -518,8 +530,8 @@ the certificate it was given for: with another one it has to be given again. `--
 Measurement Units are Metric; with English, the default, weights are in pounds.
 
 openDCIM's API does not say which custom attributes there are, so those to bring are named by their labels, one
-`--attribute` each or in the form. Each goes into the [custom field](features.md#custom-fields) of the same name, or into
-a new one of text; define it first, with the same name, for a date, a number or a choice.
+`--attribute` each or in the form. Each goes into the [custom field](features.md#custom-fields) of the same name, or
+into a new one of text; define it first, with the same name, for a date, a number or a choice.
 
 A data center becomes a site and each of its zones a room. A cabinet stands in its zone's room, where the data center's
 drawing has it, turned as its front faces there, when every cabinet of the room is on the drawing; otherwise the racks
