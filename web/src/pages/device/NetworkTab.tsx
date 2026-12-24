@@ -2,7 +2,8 @@
 // device and from the ones plugged into it, so that a switch nobody collects from has its ports
 // too; then how a switch says its ports are doing, or the interfaces collection read, by the
 // catalog. A cable is recorded and put right from its port, and followed from it through the patch
-// panels it goes through. A patch panel with paired ports has its ports as pairs, front beside rear.
+// panels it goes through. A patch panel with paired ports has its ports as pairs, front beside rear; a
+// switch or a PDU that nothing is read from has all the ports of its model.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { FollowButton, TraceSheet, type TraceOf } from "../../components/Trace";
 import { useT } from "../../i18n";
 import { useCatalog } from "../../lib/facts";
 import { portAt } from "../../lib/health";
+import { portType } from "../../lib/models";
 import { cableStart, type CableStart } from "../../lib/ports";
 import { isPassive, systemWay } from "../../lib/ways";
 import { FactSections } from "./Facts";
@@ -34,9 +36,13 @@ export function NetworkTab() {
   const facts = useFacts(d.id);
   const runs = useRuns(d.id);
   const catalog = useCatalog();
+  // A panel with paired ports shows them as pairs, and any other port it has a cable in apart.
+  const pairs = d.kind === "patch_panel" && d.panel_ports ? d.panel_ports : 0;
+  // A machine has other names for its ports than its model has, and is read as a rule.
+  const whole = d.kind !== "server" && !pairs;
   const ports = useQuery({
-    queryKey: ["device", d.id, "ports"],
-    queryFn: () => call(api.GET("/devices/{id}/ports", { params: { path: { id: d.id } } })),
+    queryKey: ["device", d.id, "ports", ...(whole ? [{ free: true }] : [])],
+    queryFn: () => call(api.GET("/devices/{id}/ports", { params: { path: { id: d.id }, query: { free: whole || undefined } } })),
   });
   const error = facts.data && catalog.data && ports.data ? null : facts.error || catalog.error || ports.error;
   // The tab fades in where its skeleton stood, when it had to wait.
@@ -45,7 +51,9 @@ export function NetworkTab() {
   // Waiting: the ports and the interfaces as sections of lines.
   if (!facts.data || !catalog.data || !ports.data) return <SkeletonSections n={2} />;
 
-  const list = ports.data.items;
+  // Its free ports are shown while nothing is read from it: what is read says them itself, further down.
+  const unread = facts.data.facts.length === 0;
+  const list = ports.data.items.filter((p) => p.state !== "free" || unread);
   // A cable between two ports of this device is at two of them and still one.
   const cables = new Set(list.flatMap((p) => (p.cable ? [p.cable.id] : []))).size;
   // How a switch says its ports are doing is one table here, not the catalog's six.
@@ -56,8 +64,6 @@ export function NetworkTab() {
   const address = facts.data.drift.find((x) => x.kind === "address");
   const keys = new Set(catalog.data.filter((c) => c.group === "network" && !skip.has(c.key)).map((c) => c.key));
   const anyFacts = facts.data.facts.some((f) => keys.has(f.key)) || facts.data.missing.some((m) => keys.has(m.key));
-  // A panel with paired ports shows them as pairs, and any other port it has a cable in apart.
-  const pairs = d.kind === "patch_panel" && d.panel_ports ? d.panel_ports : 0;
   const paired = (p: S["DevicePort"]) => pairs > 0 && /^[FR]\d+$/.test(p.port);
   const others = list.filter((p) => !paired(p));
   const onFollow = (port: string) => setFollow({ device: d.id, port });
@@ -282,11 +288,13 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
       {t("detail.net.matches")}
     </span>
   ) : null;
-  const action = t(c ? "detail.net.edit_cable" : "detail.net.record_cable");
+  const free = p.state === "free";
+  const action = t(c ? "detail.net.edit_cable" : free ? "cables.add" : "detail.net.record_cable");
+  // Of a free port it is shown on the row under the pointer or with the key focus, as in a panel's pairs.
   const button = (className = "") => onCable && (
-    <button className={`btn btn-sm btn-quiet ${className} ${p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable} aria-label={action}>
+    <button className={`btn btn-sm btn-quiet ${className} ${free ? "text-ink-3 opacity-0 transition-opacity duration-100 group-hover/port:opacity-100 focus-visible:opacity-100" : p.state === "matches" || p.state === "unseen" ? "" : "text-[var(--accent)]"}`} onClick={onCable} aria-label={free ? `${action} ${p.port}` : action}>
       {/* In full it ran past the edge of the table on a phone and on a narrow tablet. */}
-      {c ? (
+      {c || free ? (
         action
       ) : (
         <>
@@ -298,8 +306,11 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
   );
   const cableMeta = c && [c.label, t(`detail.cable.kind.${c.kind}`), c.length_m ? `${c.length_m} m` : ""].filter(Boolean).join(", ");
   return (
-    <tr ref={row} className={marked ? "row-marked" : differs || p.state === "unrecorded" ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}>
-      <td className="mono align-top !h-auto py-2">{p.port}</td>
+    <tr ref={row} data-port={p.port} className={`group/port ${marked ? "row-marked" : differs || p.state === "unrecorded" ? "bg-[color-mix(in_oklab,var(--warn-dot),transparent_91%)]" : ""}`}>
+      <td className="align-top !h-auto py-2">
+        <span className="mono">{p.port}</span>
+        {p.type && <span className="ml-2 text-xs text-ink-3 max-sm:ml-0 max-sm:block">{portType(p.type)}</span>}
+      </td>
       <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">
         {c ? (
           <span className="flex flex-col">
@@ -334,7 +345,7 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
             {cableMeta && <span className="text-xs text-ink-3">{cableMeta}</span>}
           </span>
         ) : (
-          <span className="text-ink-3">{t("detail.net.no_cable")}</span>
+          <span className="text-ink-3">{free ? "-" : t("detail.net.no_cable")}</span>
         )}
       </td>
       <td className="align-top !h-auto py-2 max-sm:!whitespace-normal">
@@ -349,7 +360,7 @@ function PortRow({ p, onCable, onFollow }: { p: S["DevicePort"]; onCable?: () =>
         )}
         {/* On a phone there is no room for two more columns: the button goes under what is seen,
             and the row's tint says the state. */}
-        {onCable && <span className="block sm:hidden">{button("btn-flush")}</span>}
+        {onCable && !free && <span className="block sm:hidden">{button("btn-flush")}</span>}
       </td>
       <td className="align-top !h-auto hidden py-2 sm:table-cell">{state}</td>
       {/* As high as the words of the row's first line. */}
