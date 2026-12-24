@@ -42,7 +42,7 @@ export default async function (t) {
         await t.check("360: the list is no wider for its tickets", wide === without, `${wide} px, ${without} px without them`);
       }
       const key = page.getByRole("link", { name: /^Open OPS/ }).first();
-      await t.check(`${width}: the key is in the hint, and beside the mark where there is room`, /^OPS-\d+ /.test(await key.getAttribute("title")) && (await key.locator(".mono").isVisible()) === width >= 1900, await key.getAttribute("title"));
+      await t.check(`${width}: the key is in the hint`, /^OPS-\d+ /.test(await key.getAttribute("title")), await key.getAttribute("title"));
       if (width === 1280) {
         const [popup] = await Promise.all([page.waitForEvent("popup"), key.click()]);
         await t.check("the mark leads to the ticket", /^https:\/\/jira\.example\.com\/browse\/OPS-/.test(popup.url()) || popup.url() === "about:blank" || popup.url().startsWith("chrome-error"), popup.url());

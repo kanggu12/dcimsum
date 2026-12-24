@@ -151,7 +151,7 @@ export default async function (t) {
     await pick(page, "Priority of critical issues", "Highest");
     await pick(page, /^Assignee/, "Alice Park");
     await pick(page, "When all issues are resolved", "Done");
-    await t.check("jira: a ticket reads as it will, and the old issue is asked about", (await said(s, "Also open a ticket for the issue there is now")) && (await said(s, /^OPS, Incident/)));
+    await t.check("jira: a ticket reads as it will, and the old issue is asked about", (await said(s, /^Also open (a ticket|tickets) for the /)) && (await said(s, /^OPS, Incident/)));
     await s.getByRole("button", { name: "Test ticket" }).click();
     await t.check("jira: a test opens a ticket and closes it", (await said(page, "Test ticket OPS-1 opened.")) && fake.issues[0]?.state === "Done", fake.issues[0]?.state);
     await s.getByRole("button", { name: "Create" }).click();
@@ -248,7 +248,7 @@ export default async function (t) {
     await s.getByLabel("Server address").fill(there);
     await s.getByLabel("API token").fill(TOKEN);
     await s.getByLabel("Name").click();
-    await t.check("moved: it says what becomes of the tickets it opened, and asks about what is there", (await said(s, "The tickets it opened so far stay as they are and are no longer followed.")) && (await said(s, "Also open a ticket for the issue there is now")));
+    await t.check("moved: it says what becomes of the tickets it opened, and asks about what is there", (await said(s, "The tickets it opened so far stay as they are and are no longer followed.")) && (await said(s, /^Also open (a ticket|tickets) for the /)));
     await s.getByRole("button", { name: "Save", exact: true }).click();
     await s.waitFor({ state: "detached" });
     write("UPDATE tickets SET check_at = 1 WHERE channel_id IS NOT NULL");

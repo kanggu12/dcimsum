@@ -42,15 +42,15 @@ function hintOf(ctx: ReturnType<typeof useT>, k: Ticket, more: (string | false |
 }
 
 // TicketMark is a ticket where the line belongs to its issue: a mark that leads to it, with its key in the hint, and the
-// key beside it on a window that has room for both.
-export function TicketMark({ ticket: k }: { ticket: Ticket }) {
+// key beside it on a window that has room for both, unless tight says that something else took it.
+export function TicketMark({ ticket: k, tight }: { ticket: Ticket; tight?: boolean }) {
   const ctx = useT();
   const leads = useLeads();
   if (!k.key) return null;
   return (
     <a href={k.url} target="_blank" rel="noreferrer noopener" onClick={leads} className="group/t -my-1 inline-flex flex-none items-center gap-1 self-center py-1 text-ink-3 hover:text-ink" aria-label={ctx.t("ticket.opens", { key: k.key })} title={hintOf(ctx, k, [[k.key, k.gone ? ctx.t("ticket.gone") : k.state].filter(Boolean).join(" ")])}>
       <TicketIcon size={14} aria-hidden="true" />
-      <span className="mono hidden text-ink group-hover/t:underline min-[1900px]:inline">{k.key}</span>
+      {!tight && <span className="mono hidden text-ink group-hover/t:underline min-[1900px]:inline">{k.key}</span>}
     </a>
   );
 }

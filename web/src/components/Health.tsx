@@ -64,7 +64,7 @@ export function FaultLine({ fault }: { fault: Fault }) {
   return (
     <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 lg:max-h-5 lg:overflow-hidden">
       <span className="flex min-w-0 max-w-full items-baseline gap-x-2 max-lg:contents">
-        <span className="font-medium lg:flex-none">{faultName(t, fault.code)}</span>
+        <span className="font-medium lg:max-w-full lg:flex-none lg:truncate">{faultName(t, fault.code)}</span>
         {d.subject && <span className="mono min-w-0 [overflow-wrap:anywhere] lg:truncate">{d.subject}</span>}
       </span>
       {d.text && (
