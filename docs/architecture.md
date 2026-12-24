@@ -40,6 +40,7 @@ of that folder, for those who run one or want several servers of dcimsum on it.
 | Jobs | Long work that outlives the request that asked for it: collecting from many devices, a scan, power orders through BMCs or PDU outlets with the drains of their nodes. |
 | Events | Tell open pages what changed, over one stream per page, so that they fetch that and nothing else. |
 | Store | The database, with one writer and many readers: an SQLite file, or one on a PostgreSQL, MySQL or MariaDB server. |
+| Models | The heights, weights, inlets and ports of 5,796 device models, a list of 115 KiB in the program that is unpacked when it is first asked for. What is entered of a model is in the database and goes before it. |
 | Vault | Seals passwords and keys with a key that is not in the database. |
 
 ## One read of a device

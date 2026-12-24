@@ -4,8 +4,8 @@ From an empty installation to one you work with: first what to put in, in an ord
 then the jobs that come up every week. The names in **bold** are those on the pages. Most steps also have a command, for
 a script or for a list that is already in a terminal; `dcimsum login URL` signs a terminal in once.
 
-The bar at the top has what is looked at every day. **Import and export**, **Access**, **Alerts**, **Users**, **Labels**
-and **Spare parts** are in its menu **Manage**.
+The bar at the top has what is looked at every day. **Models**, **Import and export**, **Access**, **Alerts**,
+**Users**, **Labels** and **Spare parts** are in its menu **Manage**.
 
 To look around first, let the setup fill in its example data center. It is taken out again under **Import and export**.
 
@@ -27,6 +27,7 @@ To look around first, let the setup fill in its example data center. It is taken
 - [Find out what a power failure takes down](#find-out-what-a-power-failure-takes-down)
 - [Follow a cable](#follow-a-cable)
 - [Check a rack](#check-a-rack)
+- [Models](#models)
 - [Warranties and spare parts](#warranties-and-spare-parts)
 
 ## 1. The room
@@ -68,6 +69,9 @@ leaf-a01,switch,A01,42,1,EX-T48,,192.0.2.2,
 dcimsum import servers.csv --room "Hall A" --dry-run
 dcimsum import servers.csv --room "Hall A"
 ```
+
+The model says the most of a device: its height, weight and power inlets come from it where the list does not say them,
+for the 5,796 models dcimsum knows and for those of your own under **Models**. The review names what each model filled in.
 
 ## 3. The first collection
 
@@ -192,9 +196,22 @@ Print the rack's label with its QR code and put it on the door. Scanning it open
 on record is added. What was found waits under **Drift**, **Rack checks** until someone settles it. **Racks** sorts by
 when each was last checked.
 
+## Models
+
+**Models** lists what is in use, with what its devices lack. **Fill in** shows the devices that would change, and puts
+the weight, the height or the power inlets of the model into those that are left ticked. Opening a model shows what the
+library has of it; what is entered there goes before that, for all devices of the model.
+
+```sh
+dcimsum models --gaps
+dcimsum set-model "EX-2200" --weight 28.6 --watts 1100
+dcimsum fill-model "EX-2200" --weight --inlets --dry-run
+```
+
 ## Warranties and spare parts
 
-A device has the last day of its warranty and a model the end of its support, entered once for all devices of it.
+A device has the last day of its warranty and a model the end of its support, entered once for all devices of it under
+**Models**.
 **Devices**, **Other filters** draws how many warranties end in each month of the coming year. **Spare parts** keeps
 what each room has: take one out and say which device it went into, and the part and the device both remember it.
 

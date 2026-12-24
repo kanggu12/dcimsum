@@ -94,7 +94,8 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
 </tr>
 </table>
 
-- **Finds what is there.** A scan lists the servers and BMCs of a network, and cables come from LLDP and MAC tables.
+- **Finds what is there.** A scan lists the servers and BMCs of a network, cables come from LLDP and MAC tables, and the
+  height, weight and ports of a device from its model.
 - **Says what broke.** A failing disk or a lost GPU goes to Slack, Teams, mail or a webhook.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.
@@ -103,7 +104,7 @@ Load, memory, GPUs, power and temperatures, now and over 180 days.
   panels, labels to print, warranties and spare parts.
 - **Knows the clusters.** What Kubernetes, Slurm and Prometheus say of a machine stands beside it.
 - **Knows your people.** Keycloak and other OpenID Connect providers, Active Directory and LDAP, with roles by group.
-- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [91 MCP tools](docs/mcp.md), Prometheus and
+- **Works with the rest.** An [HTTP API](api/openapi.json), a command line, [93 MCP tools](docs/mcp.md), Prometheus and
   Grafana, CSV, XLSX, Ansible, a NetBox read once or followed, and openDCIM to move from.
 
 [What dcimsum does](docs/features.md) goes through all of it.
