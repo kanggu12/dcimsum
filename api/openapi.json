@@ -381,6 +381,7 @@
               "patch_panel",
               "ups",
               "cooling",
+              "sensor",
               "other"
             ],
             "type": "string"
@@ -2266,7 +2267,8 @@
               "software",
               "bmc",
               "power",
-              "cooling"
+              "cooling",
+              "room"
             ],
             "type": "string"
           },
@@ -4372,6 +4374,7 @@
               "patch_panel",
               "ups",
               "cooling",
+              "sensor",
               "other"
             ],
             "type": "string"
@@ -4817,6 +4820,7 @@
               "patch_panel",
               "ups",
               "cooling",
+              "sensor",
               "other"
             ],
             "type": "string"
@@ -7998,7 +8002,7 @@
             "type": "integer"
           },
           "device": {
-            "description": "For a cooling unit or a UPS: the name of the device it stands for, of the same kind.",
+            "description": "For a cooling unit or a UPS: the name of the device it stands for, of the same kind. For a sensor: the device it is, or is plugged into.",
             "type": "string"
           },
           "kind": {
@@ -8009,6 +8013,10 @@
           },
           "locked": {
             "type": "boolean"
+          },
+          "probe": {
+            "description": "For a sensor whose device has several: which of them it is, by the device's name for it.",
+            "type": "string"
           },
           "room": {
             "type": "string"
@@ -9195,6 +9203,7 @@
               "patch_panel",
               "ups",
               "cooling",
+              "sensor",
               "other"
             ],
             "type": "string"
@@ -9466,7 +9475,9 @@
               "fan",
               "battery",
               "ups",
-              "cooling"
+              "cooling",
+              "bank",
+              "humidity"
             ],
             "type": "string"
           },
@@ -12404,6 +12415,26 @@
         ],
         "type": "object"
       },
+      "PageSNMPDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SNMPDefinition"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
       "PageSavedView": {
         "additionalProperties": false,
         "properties": {
@@ -12490,6 +12521,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Site"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageSnmpFact": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SnmpFact"
             },
             "type": "array"
           },
@@ -13115,7 +13166,9 @@
           "kind": {
             "enum": [
               "ups",
-              "cooling"
+              "cooling",
+              "sensor",
+              "pdu"
             ],
             "type": "string"
           },
@@ -13145,6 +13198,13 @@
               "null"
             ]
           },
+          "sensors": {
+            "description": "What its sensors of the room say, while it answers.",
+            "items": {
+              "$ref": "#/components/schemas/RoomReading"
+            },
+            "type": "array"
+          },
           "sources": {
             "description": "The power sources it is the UPS of.",
             "items": {
@@ -13170,6 +13230,7 @@
           "rack_id",
           "objects",
           "sources",
+          "sensors",
           "health"
         ],
         "type": "object"
@@ -14818,7 +14879,7 @@
             "type": "string"
           },
           "class": {
-            "description": "With console_failed: why, as the error_class of a collection run.",
+            "description": "With console_failed and snmp_failed: why, as the error_class of a collection run.",
             "type": "string"
           },
           "code": {
@@ -14893,6 +14954,8 @@
               "no_name",
               "sign_in_expired",
               "consoles_off",
+              "snmp_busy",
+              "snmp_failed",
               "console_busy",
               "console_failed",
               "too_many_consoles",
@@ -16225,6 +16288,23 @@
         ],
         "type": "object"
       },
+      "Ref64": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "ReleaseInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -16488,7 +16568,7 @@
             "type": "integer"
           },
           "device_id": {
-            "description": "For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it.",
+            "description": "For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it. For a sensor: the device it is, or the one it is plugged into: a sensor, a PDU, a UPS or a cooling unit.",
             "format": "int64",
             "minimum": 1,
             "type": [
@@ -16528,6 +16608,11 @@
           "locked": {
             "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
             "type": "boolean"
+          },
+          "probe": {
+            "description": "For a sensor whose device has several: which of them it is, by the name the device has for it. Empty is all that the device has.",
+            "maxLength": 200,
+            "type": "string"
           },
           "room_id": {
             "format": "int64",
@@ -16606,7 +16691,7 @@
             "type": "integer"
           },
           "device_id": {
-            "description": "For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it.",
+            "description": "For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it. For a sensor: the device it is, or the one it is plugged into: a sensor, a PDU, a UPS or a cooling unit.",
             "format": "int64",
             "minimum": 1,
             "type": [
@@ -16642,6 +16727,11 @@
           "locked": {
             "description": "Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does.",
             "type": "boolean"
+          },
+          "probe": {
+            "description": "For a sensor whose device has several: which of them it is, by the name the device has for it. Empty is all that the device has.",
+            "maxLength": 200,
+            "type": "string"
           },
           "room_id": {
             "format": "int64",
@@ -16779,6 +16869,64 @@
           "y_mm",
           "width_mm",
           "opacity"
+        ],
+        "type": "object"
+      },
+      "RoomReading": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "temperature",
+              "humidity",
+              "dew_point",
+              "airflow",
+              "pressure",
+              "water",
+              "smoke",
+              "door",
+              "motion",
+              "vibration",
+              "contact",
+              "other"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "probe": {
+            "description": "The sensor it is a reading of: one may measure the temperature and the humidity.",
+            "type": "string"
+          },
+          "state": {
+            "description": "For one that knows only two states: dry or wet, clear or smoke, closed or open, quiet or detected, normal or alarm.",
+            "type": "string"
+          },
+          "status": {
+            "description": "ok, warning, critical or unknown, as the device judges it by the limits set on it.",
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "description": "The number, for one that has one.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "probe",
+          "kind",
+          "value",
+          "unit",
+          "state",
+          "status"
         ],
         "type": "object"
       },
@@ -17007,6 +17155,381 @@
           "error_detail",
           "sudo_used",
           "duration_ms"
+        ],
+        "type": "object"
+      },
+      "SNMPDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "device_ids": {
+            "description": "The devices it is for whatever their sysObjectID. A device is picked by one definition at most.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "devices": {
+            "description": "The devices picked by hand, with their names.",
+            "items": {
+              "$ref": "#/components/schemas/Ref64"
+            },
+            "type": "array"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SNMPEntry"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
+          "fits": {
+            "description": "How many devices have a sysObjectID, as they last said it, that it fits, those picked by hand not counted.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "object_id": {
+            "description": "What the sysObjectID of the devices it is for begins with. Empty when they are picked by hand alone. Of several that fit the longest is taken.",
+            "maxLength": 255,
+            "pattern": "^(\\.?[0-9]+(\\.[0-9]+)+)?$",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "devices",
+          "fits",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "name",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "SNMPDefinitionInput": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "maxLength": 2000,
+            "type": "string"
+          },
+          "device_ids": {
+            "description": "The devices it is for whatever their sysObjectID. A device is picked by one definition at most.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "type": "array"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SNMPEntry"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "object_id": {
+            "description": "What the sysObjectID of the devices it is for begins with. Empty when they are picked by hand alone. Of several that fit the longest is taken.",
+            "maxLength": 255,
+            "pattern": "^(\\.?[0-9]+(\\.[0-9]+)+)?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "entries"
+        ],
+        "type": "object"
+      },
+      "SNMPEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "fact": {
+            "description": "What it is. An outlet, a phase or a breaker has several, each a column of the device's table; those with the same row number are of the same one.",
+            "enum": [
+              "system.manufacturer",
+              "system.product",
+              "system.serial",
+              "snmp.firmware",
+              "pdu.power_watts",
+              "pdu.current_amps",
+              "outlet.name",
+              "outlet.state",
+              "outlet.power_watts",
+              "outlet.current_amps",
+              "phase.name",
+              "phase.current_amps",
+              "phase.rated_amps",
+              "phase.voltage",
+              "phase.power_watts",
+              "phase.status",
+              "breaker.name",
+              "breaker.current_amps",
+              "breaker.rated_amps",
+              "breaker.power_watts",
+              "breaker.status",
+              "ups.output_source",
+              "ups.on_battery",
+              "ups.battery_status",
+              "ups.battery_replace",
+              "ups.charge_pct",
+              "ups.runtime_seconds",
+              "ups.load_pct",
+              "ups.output_watts",
+              "ups.input_volts",
+              "ups.output_volts",
+              "ups.temperature_c",
+              "cooling.mode",
+              "cooling.supply_c",
+              "cooling.return_c",
+              "cooling.inlet_c",
+              "cooling.humidity_pct",
+              "cooling.fan_pct",
+              "cooling.output_watts",
+              "cooling.leak",
+              "room.temperature",
+              "room.humidity",
+              "room.dew_point",
+              "room.airflow",
+              "room.water",
+              "room.smoke",
+              "room.door",
+              "room.motion",
+              "room.contact"
+            ],
+            "type": "string"
+          },
+          "many": {
+            "description": "What of a column is taken for a fact that is one number, as the watts of three phases: the first, which is what is meant when it is left out, their sum, the highest or the lowest.",
+            "enum": [
+              "",
+              "first",
+              "sum",
+              "highest",
+              "lowest"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "For a sensor of the room: what it is called, as Cold aisle. Of a column its rows are numbered after it.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "name_oid": {
+            "description": "For sensors of the room in a table: the column with their names.",
+            "maxLength": 255,
+            "pattern": "^(\\.?[0-9]+(\\.[0-9]+)+)?$",
+            "type": "string"
+          },
+          "oid": {
+            "description": "The object: a single value with its .0, or a column of a table without the row.",
+            "maxLength": 255,
+            "minLength": 3,
+            "pattern": "^\\.?[0-9]+(\\.[0-9]+)+$",
+            "type": "string"
+          },
+          "scale": {
+            "description": "What to multiply the number by: 0.1 for tenths. Left out, 1.",
+            "format": "double",
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
+          "states": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "For a state: the word for each number or text that the device answers, as 1 for on and 2 for off. The words of each fact are in GET /snmp/facts.",
+            "type": "object"
+          },
+          "unit": {
+            "description": "The unit that the device has it in, after the scale; ticks are hundredths of a second. Left out, it is the one it is kept in: watts, amps, volts, percent, seconds, degrees Celsius.",
+            "enum": [
+              "",
+              "celsius",
+              "fahrenheit",
+              "kelvin",
+              "watts",
+              "kilowatts",
+              "amps",
+              "milliamps",
+              "volts",
+              "millivolts",
+              "percent",
+              "seconds",
+              "minutes",
+              "ticks"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "oid"
+        ],
+        "type": "object"
+      },
+      "SNMPTried": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "description": "What came back, the first 5 of a column.",
+            "items": {
+              "$ref": "#/components/schemas/SNMPValue"
+            },
+            "type": "array"
+          },
+          "problem": {
+            "description": "Why nothing was read: the device has nothing there (not_there), or fell silent (no_answer); the answer is no number (no_number), or has no word in states (no_word); the column has more rows than are read (too_many), and the first 64 are.",
+            "enum": [
+              "",
+              "no_answer",
+              "not_there",
+              "no_number",
+              "no_word",
+              "too_many"
+            ],
+            "type": "string"
+          },
+          "read": {
+            "description": "What it was read as, with its unit, for each of the answers.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rows": {
+            "description": "How many rows a column has; 1 for a single value and 0 for none.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answers",
+          "rows",
+          "read"
+        ],
+        "type": "object"
+      },
+      "SNMPTryResult": {
+        "additionalProperties": false,
+        "properties": {
+          "entries": {
+            "description": "In the order of the definition's.",
+            "items": {
+              "$ref": "#/components/schemas/SNMPTried"
+            },
+            "type": "array"
+          },
+          "error": {
+            "description": "Why the device did not answer, when it did not.",
+            "type": "string"
+          },
+          "questions": {
+            "description": "How many questions the device was asked.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "short_values": {
+            "description": "How many values a short reading would ask for, every few minutes: up to 200 of them are read.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "took_ms": {
+            "description": "How long that took, in milliseconds.",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "entries",
+          "questions",
+          "took_ms",
+          "short_values"
+        ],
+        "type": "object"
+      },
+      "SNMPValue": {
+        "additionalProperties": false,
+        "properties": {
+          "oid": {
+            "type": "string"
+          },
+          "type": {
+            "description": "The type SNMP gives it: Integer, OctetString, Gauge32, ObjectIdentifier and so on.",
+            "type": "string"
+          },
+          "value": {
+            "description": "As text; bytes that are no text in hexadecimal.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "oid",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "SNMPWalk": {
+        "additionalProperties": false,
+        "properties": {
+          "next": {
+            "description": "The last object given, to go on after, when there is more under the one asked for.",
+            "type": "string"
+          },
+          "questions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "took_ms": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "values": {
+            "items": {
+              "$ref": "#/components/schemas/SNMPValue"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "values",
+          "questions",
+          "took_ms"
         ],
         "type": "object"
       },
@@ -18119,7 +18642,7 @@
               "format": "double",
               "type": "number"
             },
-            "description": "All of its limits, by the settings' names without \"health.\": disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent and ups_critical_percent. 0 is no limit; what is left out is as the room or the settings have it, and an empty object takes them all away.",
+            "description": "All of its limits, by the settings' names without \"health.\": disk_warning_percent, disk_critical_percent, memory_warning_percent, inlet_warning_c, inlet_critical_c, gpu_warning_c, gpu_critical_c, ups_warning_percent, ups_critical_percent, bank_warning_percent and bank_critical_percent. 0 is no limit; what is left out is as the room or the settings have it, and an empty object takes them all away.",
             "type": "object"
           }
         },
@@ -18365,6 +18888,37 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      },
+      "SnmpFact": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "description": "Whether it is one column of a table: of outlets, phases or breakers.",
+            "type": "boolean"
+          },
+          "fact": {
+            "type": "string"
+          },
+          "states": {
+            "description": "The words of a state, one of which each number of the device means.",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "unit": {
+            "description": "The unit that its numbers are kept in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fact",
+          "column"
         ],
         "type": "object"
       },
@@ -19874,6 +20428,29 @@
         ],
         "type": "object"
       },
+      "TryInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "device_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/SNMPEntry"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "device_id",
+          "entries"
+        ],
+        "type": "object"
+      },
       "TryOutputBody": {
         "additionalProperties": false,
         "properties": {
@@ -20065,6 +20642,34 @@
           "display_name",
           "role",
           "disabled"
+        ],
+        "type": "object"
+      },
+      "WalkInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "The next of an answer before, to go on after it.",
+            "maxLength": 512,
+            "pattern": "^(\\.?[0-9]+(\\.[0-9]+)*)?$",
+            "type": "string"
+          },
+          "device_id": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "oid": {
+            "description": "Where in the tree to look, as 1.3.6.1.4.1 for what makers have of their own.",
+            "maxLength": 255,
+            "minLength": 1,
+            "pattern": "^\\.?[0-9]+(\\.[0-9]+)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_id",
+          "oid"
         ],
         "type": "object"
       },
@@ -25466,11 +26071,12 @@
                   "patch_panel",
                   "ups",
                   "cooling",
+                  "sensor",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 8,
+              "maxItems": 9,
               "type": [
                 "array",
                 "null"
@@ -26128,11 +26734,12 @@
                   "patch_panel",
                   "ups",
                   "cooling",
+                  "sensor",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 8,
+              "maxItems": 9,
               "type": [
                 "array",
                 "null"
@@ -28833,11 +29440,12 @@
                   "patch_panel",
                   "ups",
                   "cooling",
+                  "sensor",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 8,
+              "maxItems": 9,
               "type": [
                 "array",
                 "null"
@@ -29204,11 +29812,12 @@
                   "patch_panel",
                   "ups",
                   "cooling",
+                  "sensor",
                   "other"
                 ],
                 "type": "string"
               },
-              "maxItems": 8,
+              "maxItems": 9,
               "type": [
                 "array",
                 "null"
@@ -30539,7 +31148,7 @@
     },
     "/issues": {
       "get": {
-        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_ecc, gpu_link, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, rack.power_over, cooling.alarm, leak.detected, inlet, gpu_temp), capacity (filesystem, filesystem.filling, memory, rack.weight_over, spare.low), software (cluster_node, cluster_alert, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
+        "description": "Needs the viewer role. code is the kind of fault, by group: access (ssh, bmc, snmp, power_off, link, ib_port), hardware (drive, array, raid_controller, psu, gpu_lost, gpu_ecc, gpu_link, sensor, bmc_health), power (power.over, power.failover_over, power.single_source, power.on_battery, power.battery_low, power.ups_load, snmp.bank_over, snmp.battery_replace, snmp.self_test, rack.power_over, cooling.alarm, leak.detected, snmp.smoke, inlet, gpu_temp), capacity (filesystem, filesystem.filling, memory, rack.weight_over, spare.low), software (cluster_node, cluster_alert, service, certificate, clock), warranty (life.warranty_ending, life.end_of_support, check.overdue), dcimsum (backup.failed, server.disk, server.lost, alert.failed, cluster.unreachable, netbox.failed, secret_store.error, secret.old).",
         "operationId": "listIssues",
         "parameters": [
           {
@@ -33459,7 +34068,7 @@
             "token": []
           }
         ],
-        "summary": "The UPSes and the cooling units, with what each says of itself while it answers: on battery, charge and minutes left; the air it gives and takes back, its fans, a leak and its alarms",
+        "summary": "The UPSes, the cooling units and the sensors of the room, with what each says while it answers: on battery, charge and minutes left; the air it gives and takes back, its fans, a leak and its alarms; temperatures, humidity, water, smoke and doors",
         "tags": [
           "Power chain"
         ]
@@ -40204,6 +40813,442 @@
         "summary": "Replace a site",
         "tags": [
           "Places"
+        ]
+      }
+    },
+    "/snmp/definitions": {
+      "get": {
+        "description": "Needs the operator role.",
+        "operationId": "listSNMPDefinitions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSNMPDefinition"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the definitions of SNMP devices that no maker's list fits",
+        "tags": [
+          "Access"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "createSNMPDefinition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SNMPDefinitionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SNMPDefinition"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a snmp definition",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/snmp/definitions/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteSNMPDefinition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted: the ETag the thing was read with. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted: the ETag the thing was read with. Required.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a snmp definition",
+        "tags": [
+          "Access"
+        ]
+      },
+      "get": {
+        "description": "Needs the operator role.",
+        "operationId": "getSNMPDefinition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SNMPDefinition"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a snmp definition",
+        "tags": [
+          "Access"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role.",
+        "operationId": "updateSNMPDefinition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from: the ETag the thing was read with. Required; without it the answer is 428.",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SNMPDefinitionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SNMPDefinition"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a snmp definition",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/snmp/facts": {
+      "get": {
+        "description": "Needs the operator role.",
+        "operationId": "listSNMPFacts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageSnmpFact"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What an object of a device can be in a definition, with the words of the states",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/snmp/try": {
+      "post": {
+        "description": "Needs the admin role. Each entry comes back with what the device answered and what it was read as. The device is asked with the credential it is read with, a little at a time, for 20 seconds at most, and never while it is being read: one such request at a time for each device, and 409 snmp_busy for another.",
+        "operationId": "trySNMPDefinition",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TryInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SNMPTryResult"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Ask a device for what the entries of a definition name, and store nothing",
+        "tags": [
+          "Access"
+        ]
+      }
+    },
+    "/snmp/walk": {
+      "post": {
+        "description": "Needs the admin role. It gives 200 values at most, and next to go on from, and takes 20 seconds at most. Nothing of it is stored; the audit log notes who looked where. As with POST /snmp/try, a device has one such request at a time.",
+        "operationId": "walkSNMP",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WalkInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SNMPWalk"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Look at what a device answers over SNMP below a place in its tree",
+        "tags": [
+          "Access"
         ]
       }
     },

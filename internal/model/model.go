@@ -245,7 +245,8 @@ type RoomObjectInput struct {
 	Rotation int64  `db:"rotation" json:"rotation,omitempty" enum:"0,90,180,270"`
 	Locked   bool   `db:"locked" json:"locked" required:"false" doc:"Held where it is in the plan editor, which does not move, resize or delete it until it is unlocked. A request does."`
 	TextSize string `db:"text_size" json:"text_size,omitempty" enum:"small,normal,large,huge" default:"normal" doc:"How big the words of a label or of an area are drawn."`
-	DeviceID *int64 `db:"device_id" json:"device_id" required:"false" minimum:"1" doc:"For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it."`
+	DeviceID *int64 `db:"device_id" json:"device_id" required:"false" minimum:"1" doc:"For a cooling unit or a UPS: the device it is, of the same kind, whose readings the plan shows with it. For a sensor: the device it is, or the one it is plugged into: a sensor, a PDU, a UPS or a cooling unit."`
+	Probe    string `db:"probe" json:"probe,omitempty" maxLength:"200" doc:"For a sensor whose device has several: which of them it is, by the name the device has for it. Empty is all that the device has."`
 }
 
 // RoomObject is a stored floor object.
@@ -389,12 +390,12 @@ type DeviceRole struct {
 }
 
 // Kinds of device. The kind decides which ways of collecting apply.
-var DeviceKinds = []string{"server", "switch", "storage", "pdu", "patch_panel", "ups", "cooling", "other"}
+var DeviceKinds = []string{"server", "switch", "storage", "pdu", "patch_panel", "ups", "cooling", "sensor", "other"}
 
 // DeviceInput is a device: what it is, where it is mounted, and how to reach it.
 type DeviceInput struct {
 	Name   string `db:"name" json:"name" minLength:"1" maxLength:"100" doc:"The name people call it by. Unique."`
-	Kind   string `db:"kind" json:"kind" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
+	Kind   string `db:"kind" json:"kind" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	RoleID *int64 `db:"role_id" json:"role_id" required:"false" minimum:"1"`
 	Status string `db:"status" json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" default:"active"`
 	RackID *int64 `db:"rack_id" json:"rack_id" required:"false" minimum:"1"`

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/collect"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
@@ -131,5 +132,113 @@ func TestSNMPOfDevice(t *testing.T) {
 	viewer.do("POST", "/collect", map[string]any{"device_ids": []int64{id}, "sources": []string{"snmp"}}).want(t, 403)
 	if r := viewer.do("GET", fmt.Sprintf("/devices/%d/runs?source=snmp", id), nil).want(t, 200); r.body["total"] != 1.0 {
 		t.Errorf("runs: %s", r.raw)
+	}
+}
+
+// asked is a Collector that answers what a person asks a device over SNMP.
+type asked struct {
+	Collector
+	err   error
+	walks []string
+	tried []model.SNMPEntry
+}
+
+func (a *asked) TryDefinition(_ context.Context, _ int64, entries []model.SNMPEntry) (*model.SNMPTryResult, error) {
+	a.tried = entries
+	return &model.SNMPTryResult{Entries: []model.SNMPTried{{Rows: 1, Answers: []model.SNMPValue{{OID: entries[0].OID, Type: "Integer", Value: "5200"}}, Read: []string{"520 W"}}}, Short: 1, Questions: 1}, a.err
+}
+
+func (a *asked) WalkSNMP(_ context.Context, _ int64, below, after string) (*model.SNMPWalk, error) {
+	a.walks = append(a.walks, below+" after "+after)
+	return &model.SNMPWalk{Values: []model.SNMPValue{{OID: below + ".1.0", Type: "Integer", Value: "7"}}, Next: below + ".1.0"}, a.err
+}
+
+// A definition is made, changed and deleted by an admin, read by an operator, and refused with the row that is
+// wrong.
+func TestSNMPDefinitionsOverTheAPI(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	facts := a.do("GET", "/snmp/facts", nil).want(t, 200).body["items"].([]any)
+	if len(facts) < 20 {
+		t.Fatalf("%d facts", len(facts))
+	}
+	entry := func(change map[string]any) map[string]any {
+		m := map[string]any{"fact": "outlet.state", "oid": "1.3.6.1.4.1.32473.9.2.4.1.3", "states": map[string]string{"1": "on", "2": "off"}}
+		for k, v := range change {
+			m[k] = v
+		}
+		return m
+	}
+	body := func(entries ...map[string]any) map[string]any {
+		return map[string]any{"name": "Example PDU", "object_id": "1.3.6.1.4.1.32473.9", "entries": entries}
+	}
+	for name, c := range map[string]struct {
+		body  map[string]any
+		field string
+	}{
+		"nothing in it":            {body(), "entries"},
+		"a fact there is not":      {body(entry(nil), entry(map[string]any{"fact": "pdu.colour"})), "entries[1].fact"},
+		"an object that is none":   {body(entry(map[string]any{"oid": "sysDescr"})), "entries[0].oid"},
+		"a state without words":    {body(entry(map[string]any{"states": map[string]string{}})), "entries[0].states"},
+		"a word there is not":      {body(entry(map[string]any{"states": map[string]string{"1": "lit"}})), "entries[0].states"},
+		"a unit of something else": {body(entry(map[string]any{"fact": "pdu.power_watts", "states": map[string]string{}, "unit": "celsius"})), "entries[0].unit"},
+	} {
+		r := a.do("POST", "/snmp/definitions", c.body).want(t, 422)
+		if !strings.Contains(string(r.raw), `"field":"`+c.field+`"`) {
+			t.Errorf("%s: %s", name, r.raw)
+		}
+	}
+	made := a.do("POST", "/snmp/definitions", body(entry(nil))).want(t, 201).body
+	id := int64(made["id"].(float64))
+	path := fmt.Sprintf("/snmp/definitions/%d", id)
+	in := body(entry(nil), entry(map[string]any{"fact": "pdu.power_watts", "states": map[string]string{}, "scale": 0.1}))
+	a.do("PUT", path, in).want(t, 428)
+	a.do("PUT", path, in, "If-Match", etag(1)).want(t, 200)
+	a.do("PUT", path, in, "If-Match", etag(1)).want(t, 409)
+	if got := a.do("GET", path, nil).want(t, 200).body["entries"].([]any); len(got) != 2 {
+		t.Errorf("%v", got)
+	}
+	a.do("DELETE", path, nil, "If-Match", etag(2)).want(t, 204)
+	if n := len(a.do("GET", "/snmp/definitions", nil).want(t, 200).body["items"].([]any)); n != 0 {
+		t.Errorf("%d left", n)
+	}
+}
+
+// What a person asks a device is given back and kept nowhere, but that someone looked, and where, is in the audit
+// log; a look that goes on is the same one.
+func TestAskingADeviceOverTheAPI(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	id := int64(a.do("POST", "/devices", map[string]any{"name": "pdu-a", "kind": "pdu"}).want(t, 201).body["id"].(float64))
+	try := map[string]any{"device_id": id, "entries": []any{map[string]any{"fact": "pdu.power_watts", "oid": "1.3.6.1.4.1.32473.1.0", "scale": 0.1}}}
+	walk := func(after string) map[string]any {
+		return map[string]any{"device_id": id, "oid": "1.3.6.1.4.1", "after": after}
+	}
+	a.do("POST", "/snmp/walk", walk("")).want(t, 503)
+	c := &asked{}
+	e.srv.collect = c
+	r := a.do("POST", "/snmp/try", try).want(t, 200)
+	if r.header.Get("Cache-Control") != "no-store" || !strings.Contains(string(r.raw), `"520 W"`) || c.tried[0].Scale != 0.1 {
+		t.Errorf("%s %v", r.raw, c.tried)
+	}
+	r = a.do("POST", "/snmp/walk", walk("")).want(t, 200)
+	next := r.body["next"].(string)
+	a.do("POST", "/snmp/walk", walk(next)).want(t, 200)
+	if len(c.walks) != 2 || c.walks[1] != "1.3.6.1.4.1 after "+next {
+		t.Errorf("%v", c.walks)
+	}
+	a.do("POST", "/snmp/walk", map[string]any{"device_id": id, "oid": "enterprises"}).want(t, 422)
+	log := a.do("GET", "/audit?entity=device", nil).want(t, 200)
+	if n := strings.Count(string(log.raw), `"device.snmp_walk"`); n != 1 || strings.Contains(string(log.raw), "5200") {
+		t.Errorf("%d looks in the audit log: %s", n, log.raw)
+	}
+	for class, want := range map[string]string{collect.Busy: "409 snmp_busy", collect.ReachUnconfirmed: "409 reach_unconfirmed", collect.NotConfigured: "409 no_address", collect.Unreachable: "502 snmp_failed"} {
+		c.err = collect.Errorf(class, "pdu-a says so")
+		for path, body := range map[string]any{"/snmp/try": try, "/snmp/walk": walk("")} {
+			r := a.do("POST", path, body)
+			if got := fmt.Sprintf("%d %v", r.status, r.body["code"]); got != want {
+				t.Errorf("%s %s: %s, want %s", path, class, got, want)
+			}
+		}
 	}
 }

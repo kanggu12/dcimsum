@@ -134,6 +134,8 @@ type Manager struct {
 	now  func() time.Time
 
 	mu sync.Mutex
+	// looks are what people ask devices over SNMP, one at a time (explore.go).
+	looks explored
 	// running are the runs going on, by device and source; the channel closes when it ends.
 	running map[runKey]chan struct{}
 	// started is when the schedule last started a run, so that a device whose runs fail before
