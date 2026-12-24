@@ -131,6 +131,8 @@ type Server struct {
 	backups  *backup.Keeper
 	log      *slog.Logger
 	limiter  *auth.Limiter
+	// rereading is held while a SAML answer with an unknown certificate has the metadata read again.
+	rereading sync.Mutex
 	// refusals writes the sign-ins that were refused to the log.
 	refusals *refusals
 	// guesses slows down guessing the current password when changing it, by user: a stolen

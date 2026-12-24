@@ -681,14 +681,25 @@ func (s *Server) readSAML(ctx context.Context, p *model.IdentityProvider, o *sso
 	if !errors.Is(err, sso.ErrUnknownKey) || !readsByItself(p) || readBefore(p, readSoon) {
 		return a, err
 	}
-	// Whoever sent the answer did not do this.
-	quiet := context.WithValue(ctx, principalKey, (*auth.Principal)(nil))
-	if changed, rerr := s.readAgain(quiet, p); rerr != nil || !changed {
-		return a, err
+	// On a morning with a new certificate many come at once. One of them has the metadata read, and the others wait for it.
+	s.rereading.Lock()
+	defer s.rereading.Unlock()
+	now, gerr := s.store.GetIdentityProvider(ctx, s.store.Read(), p.ID)
+	if gerr != nil {
+		return nil, gerr
 	}
-	now, err := s.store.GetIdentityProvider(ctx, s.store.Read(), p.ID)
-	if err != nil {
-		return nil, err
+	if !readBefore(now, readSoon) {
+		// Whoever sent the answer did not do this.
+		quiet := context.WithValue(ctx, principalKey, (*auth.Principal)(nil))
+		if changed, rerr := s.readAgain(quiet, now); rerr != nil || !changed {
+			return a, err
+		}
+		if now, gerr = s.store.GetIdentityProvider(ctx, s.store.Read(), p.ID); gerr != nil {
+			return nil, gerr
+		}
+	}
+	if now.Certificates == p.Certificates {
+		return a, err
 	}
 	if side, err = s.samlSide(ctx, now); err != nil {
 		return nil, err
