@@ -320,6 +320,10 @@ func (j *Jira) create(w http.ResponseWriter, body obj) {
 		}
 	}
 	if len(bad) > 0 {
+		if _, early := bad["priority"]; early && !j.cloud {
+			// As a Data Center of 10.3 does: what else is wrong is said once this is right.
+			bad = obj{"priority": bad["priority"]}
+		}
 		say(w, 400, wrong(nil, bad))
 		return
 	}

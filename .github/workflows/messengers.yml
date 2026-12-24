@@ -1,0 +1,30 @@
+name: Messengers
+
+# Alerts to a real ntfy and a real Mattermost, in their newest versions. Apart from CI, and so from a release, because
+# it waits for images and servers of others to start. The Go tests of every CI have made-up ones.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "internal/alerts/**"
+      - "internal/outbound/**"
+      - "scripts/messengertest.sh"
+      - ".github/workflows/messengers.yml"
+  schedule:
+    - cron: "40 5 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real:
+    name: ntfy and Mattermost
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: scripts/messengertest.sh
+        run: sh scripts/messengertest.sh

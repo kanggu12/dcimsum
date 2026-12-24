@@ -164,7 +164,10 @@ func (e *Engine) Choices(ctx context.Context, c *model.AlertChannel, secret vaul
 	var got *model.TicketChoices
 	var out outcome
 	switch {
-	case c.Kind == "telegram" && !d.Made:
+	case c.Kind == "telegram" && d.Made:
+		got = noChoices()
+		got.Account, got.Targets = "@dcimsum_bot", []model.TicketChoice{{Value: c.Target, Label: c.Name}}
+	case c.Kind == "telegram":
 		got, out = e.sender.telegramChats(ctx, d)
 	case model.OpensTickets(c.Kind):
 		got, out = e.sender.of(d).choices(ctx, find)
@@ -284,7 +287,7 @@ func (e *Engine) workDraft(ctx context.Context, d *Delivery, w *model.WorkOrder,
 		n.text = append(n.text, para(run{text: say(lang, "ticket.work.open"), link: at + "/work/" + strconv.FormatInt(w.ID, 10)}))
 	}
 	site := e.message(ctx, "", 0).Site
-	n.text = append(n.text, para(run{text: say(lang, "ticket.from", "name", site)}))
+	n.text = append(n.text, para(run{text: openedBy(lang, site)}))
 	return n
 }
 

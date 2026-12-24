@@ -7,7 +7,7 @@ GORELEASER := github.com/goreleaser/goreleaser/v2@v2.19.0
 
 # The tests that need something running beside them: the lab, real sshd servers, a NetBox.
 # Vetted and linted with the rest, so that they still build; run by their own scripts.
-TAGS := lab,ssh,netbox,vault
+TAGS := lab,ssh,netbox,vault,messenger,jira
 
 .PHONY: build web check fmt tidy vet lint test webcheck throwaway vuln notices badges snapshot clean
 

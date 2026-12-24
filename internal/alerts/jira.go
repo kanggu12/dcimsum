@@ -143,8 +143,12 @@ func (j *jira) fields(n *draft) map[string]any {
 func (j *jira) open(ctx context.Context, n *draft) (*store.TicketNow, outcome) {
 	fields := j.fields(n)
 	a := j.ask(ctx, http.MethodPost, "/issue", map[string]any{"fields": fields})
-	without := ""
-	if a.out.Status == http.StatusBadRequest {
+	var without []string
+	// A Data Center says one part of what it does not take at a time: a priority first, and the assignee once that is out.
+	for range optional {
+		if a.out.Status != http.StatusBadRequest {
+			break
+		}
 		var v struct {
 			Messages []string          `json:"errorMessages"`
 			Errors   map[string]string `json:"errors"`
@@ -152,18 +156,20 @@ func (j *jira) open(ctx context.Context, n *draft) (*store.TicketNow, outcome) {
 		_ = json.Unmarshal(a.said, &v)
 		drop := len(v.Errors) > 0
 		for f := range v.Errors {
-			drop = drop && slices.Contains(optional, f)
+			drop = drop && slices.Contains(optional, f) && fields[f] != nil
 		}
-		if drop {
-			without = "opened without some fields: " + a.out.Detail
-			for f := range v.Errors {
-				delete(fields, f)
+		if !drop {
+			if v.Errors["project"] != "" {
+				// There is none of this key, or the account may not see it: the two are answered alike.
+				a.out.Error = "recipient"
 			}
-			a = j.ask(ctx, http.MethodPost, "/issue", map[string]any{"fields": fields})
-		} else if v.Errors["project"] != "" {
-			// There is none of this key, or the account may not see it: the two are answered alike.
-			a.out.Error = "recipient"
+			break
 		}
+		without = append(without, a.out.Detail)
+		for f := range v.Errors {
+			delete(fields, f)
+		}
+		a = j.ask(ctx, http.MethodPost, "/issue", map[string]any{"fields": fields})
 	}
 	var made jiraIssue
 	if !parsed(&a, &made) {
@@ -174,7 +180,10 @@ func (j *jira) open(ctx context.Context, n *draft) (*store.TicketNow, outcome) {
 		return nil, strange(a.out.Status)
 	}
 	now.Title = cut(n.title, 255)
-	a.out.Detail = without
+	a.out.Detail = ""
+	if len(without) > 0 {
+		a.out.Detail = "opened without some fields: " + strings.Join(without, " ")
+	}
 	// The answer has no state in it. One that cannot be read now is read with the others.
 	if at, out := j.get(ctx, now.RemoteID); out.Error == "" && at != nil {
 		now = merge(now, at)

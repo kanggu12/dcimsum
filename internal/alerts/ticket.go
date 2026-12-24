@@ -225,8 +225,16 @@ func (d *Delivery) draft(ref string) *draft {
 	if link := m.issuesLink(); link != "" {
 		n.text = append(n.text, para(run{text: say(lang, "open"), link: link}))
 	}
-	n.text = append(n.text, para(run{text: say(lang, "ticket.from", "name", m.Site)}))
+	n.text = append(n.text, para(run{text: openedBy(lang, m.Site)}))
 	return n
+}
+
+// openedBy says where a ticket is from. A site that was given no name of its own is called dcimsum.
+func openedBy(lang, site string) string {
+	if site == "dcimsum" {
+		return say(lang, "ticket.from.here")
+	}
+	return say(lang, "ticket.from", "name", site)
 }
 
 // issuesLink opens the issues of a message by their ids, which are there longer than the log of what was sent.

@@ -373,16 +373,20 @@ func TestWiderConditionsOpenNoOldTickets(t *testing.T) {
 
 // A ticket is opened without a field that its project does not take, and says so in the log.
 func TestATicketWithoutAField(t *testing.T) {
-	j := alertstest.NewJira(t, true)
-	j.Without = []string{"priority"}
-	b := newBench(t)
-	ids := b.devices(1)
-	b.read(true, ids...)
-	b.service(jiraFields(j, "cloud"), alertstest.JiraToken, false)
-	b.fails(ids[0])
-	b.pass(time.Minute)
-	if l := b.log(); len(j.Issues()) != 1 || l[0].State != "sent" || !strings.Contains(l[0].Detail, "Field 'priority' cannot be set") {
-		t.Errorf("%+v", l)
+	for _, edition := range []string{"cloud", "data_center"} {
+		t.Run(edition, func(t *testing.T) {
+			j := alertstest.NewJira(t, edition == "cloud")
+			j.Without = []string{"priority", "labels"}
+			b := newBench(t)
+			ids := b.devices(1)
+			b.read(true, ids...)
+			b.service(jiraFields(j, edition), alertstest.JiraToken, false)
+			b.fails(ids[0])
+			b.pass(time.Minute)
+			if l := b.log(); len(j.Issues()) != 1 || l[0].State != "sent" || !strings.Contains(l[0].Detail, "Field 'priority' cannot be set") || !strings.Contains(l[0].Detail, "Field 'labels' cannot be set") {
+				t.Errorf("%+v", l)
+			}
+		})
 	}
 }
 
