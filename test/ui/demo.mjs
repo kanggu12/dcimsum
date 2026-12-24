@@ -6,12 +6,14 @@
 // fails here, and none has to be named.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import * as playwright from "playwright";
-import { cutOff, sleep, waitFor } from "./flows/lib.mjs";
+import { cutOff, sleep, waitFor as within } from "./flows/lib.mjs";
 import { serve } from "./serve.mjs";
 
 const out = "/w/out";
 mkdirSync(out, { recursive: true });
 const kind = process.env.BROWSER || "chromium";
+// Firefox runs the server five times slower than the others, and by far more where it has two processors.
+const waitFor = (fn, ms = 4000) => within(fn, kind === "firefox" ? 6 * ms : ms);
 const site = process.env.SITE || "site";
 const base = "/dcimsum";
 const pages = await serve(site, base);
@@ -61,7 +63,9 @@ async function visit({ server = true, ...ctx } = {}) {
   const open = (path) => page.goto(pages.address + path);
   // drawn is whether the page is there, with nothing that waits and no failure on it.
   const drawn = (p = page, ms = 20000) => waitFor(() => p.evaluate(() => !!document.querySelector("main h1, main [data-screen], .dock-pane") && !document.querySelector(".splash, .skeleton")).catch(() => false), ms);
-  const up = (at = "whole") => page.waitForFunction((a) => [a, "whole", "failed"].includes(window.dcimsumDemo.state().at), at, { timeout: 240_000 });
+  // The weeks before take Firefox a minute, and several on a machine with two processors; the pages have the recorded
+  // answers until then.
+  const up = (at = "whole") => page.waitForFunction((a) => [a, "whole", "failed"].includes(window.dcimsumDemo.state().at), at, { timeout: 900_000 });
   const ask = (path, init) => page.evaluate(([p, i]) => fetch(p, i).then(async (r) => ({ status: r.status, body: await r.text() })), [`${base}/api/v1${path}`, init]);
   return { c, page, open, drawn, up, ask, wrong };
 }
