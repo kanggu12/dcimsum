@@ -1,0 +1,83 @@
+// Puts the demo's site together: the pages as they are built for the server (web/dist), the part that stands in for
+// the network (page.ts, worker.ts), the server itself, and the answers that it gives now, recorded for the first
+// seconds of a visit. scripts/demo.sh runs it, in a container.
+//
+//   node demo/site.mjs SERVER_FOLDER OUT_FOLDER
+//
+// BASE is the path the site is under.
+import { createHash } from "node:crypto";
+import { cpSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "vite";
+import { record } from "./record.mjs";
+import { serve } from "./serve.mjs";
+
+const [server, out] = process.argv.slice(2);
+const base = process.env.BASE ?? "/dcimsum";
+const web = fileURLToPath(new URL("..", import.meta.url));
+
+rmSync(out, { recursive: true, force: true });
+cpSync(join(web, "dist"), out, { recursive: true });
+cpSync(join(web, "../docs/THIRD_PARTY_NOTICES.md"), join(out, "licenses.txt"));
+const index = readFileSync(join(web, "dist/index.html"), "utf8");
+rmSync(join(out, "index.html"));
+
+// The two scripts, each in one file: a worker that is no module runs in every browser the pages run in.
+const work = join(out, "demo");
+mkdirSync(join(work, "answers"), { recursive: true });
+for (const name of ["page", "worker"]) {
+  await build({
+    configFile: false, root: web, logLevel: "warn",
+    build: { outDir: work, emptyOutDir: false, target: "es2022", copyPublicDir: false, lib: { entry: join(web, `demo/${name}.ts`), formats: ["iife"], name, fileName: () => `${name}.js` } },
+  });
+}
+for (const f of ["server.wasm.xz", "example.db.xz", "wasm_exec.js"]) cpSync(join(server, f), join(work, f));
+const page = readFileSync(join(work, "page.js"), "utf8");
+const script = (recorded) => `(() => { const RECORDED = ${JSON.stringify(recorded)};\n${page}\n})();\n`;
+
+// The policy is the server's own, but for what a page cannot say of itself.
+const policy = /"Content-Security-Policy", "([^"]+)"/.exec(readFileSync(join(web, "../internal/webui/webui.go"), "utf8"))[1].replace(/; frame-ancestors [^;]+/, "");
+// The answers that a page begins with are asked for beside the app's script, not after it has run.
+const html = (folder, answers = []) =>
+  index
+    .replaceAll('="./', `="${base}/`)
+    .replaceAll('href="/favicon', `href="${base}/favicon`)
+    .replace('data-base=""', `data-base="${base}"`)
+    .replace(
+      /(<meta charset="utf-8" ?\/?>)/,
+      `$1\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />\n    <meta name="referrer" content="same-origin" />\n    <meta name="description" content="dcimsum, a console for server rooms, with an example data center to try in the browser." />\n    <script src="${base}/${folder}/page.js"></script>` +
+        answers.map((f) => `\n    <link rel="preload" as="fetch" crossorigin href="${base}/${folder}/answers/${f}" />`).join(""),
+    );
+
+// First without any answers, to record them.
+writeFileSync(join(work, "page.js"), script({ at: 0, asked: [], slow: [], sent: [] }));
+for (const f of ["index.html", "404.html"]) writeFileSync(join(out, f), html("demo"));
+const pages = await serve(out, base);
+const { answers, visited, at, slow, sent } = await record(pages.address, readFileSync(join(web, "src/components/Header.tsx"), "utf8"));
+pages.close();
+
+const files = new Map();
+const order = [...answers.keys()].sort();
+const asked = order.map((path, i) => {
+  const { type, body } = answers.get(path);
+  const json = type.startsWith("application/json");
+  files.set(path, json ? `${i}.json` : String(i));
+  writeFileSync(join(work, "answers", files.get(path)), body);
+  return json ? path : [path, type];
+});
+writeFileSync(join(work, "page.js"), script({ at, asked, slow: slow.map((path) => order.indexOf(path)), sent }));
+// All of it is under a name of its own for each build: what a browser kept of an earlier one goes with nothing here.
+const hash = createHash("sha256");
+for (const f of readdirSync(work, { recursive: true }).sort()) if (!["answers"].includes(f)) hash.update(f).update(readFileSync(join(work, f)));
+const folder = `demo-${hash.digest("hex").slice(0, 10)}`;
+renameSync(work, join(out, folder));
+// A page has a file of its own where Pages looks for it, so that a link to it is answered with a 200. Any other
+// address of the app gets 404.html, which is the same app.
+for (const [path, first] of visited) {
+  const file = join(out, path === "/" ? "index.html" : `${path.slice(1)}.html`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, html(folder, first.map((p) => files.get(p)).filter(Boolean)));
+}
+writeFileSync(join(out, "404.html"), html(folder));
+console.log(`site: ${visited.size} pages and ${answers.size} answers in ${folder}; pages send ${sent.join(", ")}`);
