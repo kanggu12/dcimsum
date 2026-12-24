@@ -2,7 +2,7 @@
 // in the records since it was planned, and beside them the racks as the plan will leave them. The
 // steps are planned and marked done here; at the rack the step-through does the same on a phone.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, ExternalLink, Footprints, Pencil, Plus, Tag, Ticket, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, Footprints, Pencil, Plus, Tag, Ticket, Trash2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
@@ -11,7 +11,7 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { MoreMenu, type Action } from "../../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
-import { TicketLink } from "../../components/Tickets";
+import { WorkTicket } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
 import { shortTime, spanOf } from "../../lib/quiet";
 import { changeText, extraOf, labelsPath, over, placeOf, racksOf, subjectOf, whenOf, type Order, type Step } from "../../lib/work";
@@ -88,15 +88,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
             <span>{t(`work.kind.${w.kind ?? "other"}`)}</span>
             <span className="mono">{when || (w.window ? t("work.in_window") : <span className="font-sans text-ink-3">{t("work.no_time")}</span>)}</span>
             {w.assignee && <span>{w.assignee}</span>}
-            {w.ticket ? (
-              <TicketLink ticket={w.ticket} />
-            ) : (
-              w.ticket_url && (
-                <a href={w.ticket_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:underline">
-                  {t("work.ticket")} <ExternalLink size={12} />
-                </a>
-              )
-            )}
+            <WorkTicket of={w} />
           </>
         }
         actions={

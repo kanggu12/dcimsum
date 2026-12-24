@@ -41,3 +41,20 @@ export function TicketLink({ ticket: k, short }: { ticket: Ticket; short?: boole
     </span>
   );
 }
+
+// keyIn is the key at the end of a ticket's address, where one is.
+export const keyIn = (address: string) => /\/([A-Z][A-Z0-9_]*-\d+|[A-Z]{2,10}\d{4,})\/?(?:[?#]|$)/.exec(address)?.[1];
+
+// WorkTicket is the ticket of a work order: that of an alert channel's system with its state, any other as a link.
+export function WorkTicket({ of: w }: { of: Pick<S["WorkOrder"], "ticket" | "ticket_url"> }) {
+  const { t } = useT();
+  if (w.ticket) return <TicketLink ticket={w.ticket} />;
+  if (!w.ticket_url) return null;
+  const key = keyIn(w.ticket_url);
+  return (
+    <a href={w.ticket_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:underline" aria-label={key && t("ticket.opens", { key })}>
+      <span className={key && "mono"}>{key ?? t("work.ticket")}</span>
+      <ExternalLink size={12} className="text-ink-3" aria-hidden="true" />
+    </a>
+  );
+}
