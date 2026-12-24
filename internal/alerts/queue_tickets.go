@@ -138,6 +138,16 @@ func (e *Engine) queueTickets(ctx context.Context, tx *sql.Tx, c *model.AlertCha
 	if err != nil {
 		return false, err
 	}
+	var unknown []int64
+	for _, id := range opened {
+		if has[id] == nil {
+			unknown = append(unknown, id)
+		}
+	}
+	before, err := e.store.TicketsBefore(ctx, tx, c.ID, unknown, at-c.Ticket.SameFor())
+	if err != nil {
+		return false, err
+	}
 	// part is what one ticket is told.
 	type part struct {
 		ticket  *model.Ticket
@@ -171,10 +181,7 @@ func (e *Engine) queueTickets(ctx context.Context, tx *sql.Tx, c *model.AlertCha
 			}
 			continue
 		}
-		b, err := e.store.TicketBefore(ctx, tx, c.ID, i.ID, at-c.Ticket.SameFor())
-		if err != nil {
-			return false, err
-		}
+		b := before[i.ID]
 		if b == nil || b.Ticket.Gone {
 			fresh = append(fresh, i)
 			continue

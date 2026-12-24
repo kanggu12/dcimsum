@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 
@@ -195,29 +196,95 @@ type Back struct {
 	Level  string
 }
 
-// TicketBefore is the ticket of a channel about the issue that this one is the return of, when that was over no
-// earlier than since; nil when there is none.
-func (s *Store) TicketBefore(ctx context.Context, q querier, channel, issue int64, since model.Millis) (*Back, error) {
-	var ticket, before int64
-	err := q.QueryRowContext(ctx, `SELECT l.ticket_id, b.id FROM issues i JOIN issues b ON `+sameThing("b", "i")+` AND b.id <> i.id
-		JOIN ticket_issues l ON l.issue_id = b.id JOIN tickets t ON t.id = l.ticket_id
-		WHERE i.id = ? AND t.channel_id = ? AND b.closed_at >= ? ORDER BY b.closed_at DESC, b.id DESC, l.ticket_id DESC LIMIT 1`, issue, channel, since).Scan(&ticket, &before)
-	if errors.Is(err, sql.ErrNoRows) {
+// thing is what an issue is of, by which one that is back is known.
+type thing struct {
+	code, subject      string
+	device, rack, room int64
+}
+
+// TicketsBefore are the tickets of a channel about the issues that some new ones are the return of, by the new ones' ids:
+// of those that were over no earlier than since, the last. The issues that ended since then are read once, for all of
+// the new ones: a hall that goes down is thousands of them, and each would otherwise go through every ticket there is.
+func (s *Store) TicketsBefore(ctx context.Context, q querier, channel int64, issues []int64, since model.Millis) (map[int64]*Back, error) {
+	if len(issues) == 0 {
 		return nil, nil
 	}
+	const of = "i.id, i.code, i.subject, ifnull(i.device_id, 0), ifnull(i.rack_id, 0), ifnull(i.room_id, 0)"
+	read := func(query string, args []any, take func(id int64, t thing, ticket int64)) error {
+		rows, err := q.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id, ticket int64
+			var t thing
+			if err := rows.Scan(&id, &t.code, &t.subject, &t.device, &t.rack, &t.room, &ticket); err != nil {
+				rows.Close()
+				return err
+			}
+			take(id, t, ticket)
+		}
+		return closeRows(rows)
+	}
+	type past struct{ issue, ticket int64 }
+	last := map[thing]past{}
+	// By the time they ended first, which has an index, and only then by whose ticket it is.
+	if err := read("SELECT "+of+`, (SELECT max(l.ticket_id) FROM ticket_issues l JOIN tickets t ON t.id = l.ticket_id WHERE l.issue_id = i.id AND t.channel_id = ?) FROM issues i
+		WHERE i.closed_at >= ? AND EXISTS (SELECT 1 FROM ticket_issues l JOIN tickets t ON t.id = l.ticket_id WHERE l.issue_id = i.id AND t.channel_id = ?) ORDER BY i.closed_at, i.id`,
+		[]any{channel, since, channel}, func(id int64, t thing, ticket int64) { last[t] = past{id, ticket} }); err != nil || len(last) == 0 {
+		return nil, err
+	}
+	found := map[int64]past{}
+	var before, tickets []int64
+	for part := range slices.Chunk(issues, 500) {
+		args := make([]any, len(part))
+		for i, id := range part {
+			args[i] = id
+		}
+		if err := read("SELECT "+of+", 0 FROM issues i WHERE i.id IN ("+marks(len(part))+")", args, func(id int64, t thing, _ int64) {
+			if p, ok := last[t]; ok && p.issue != id {
+				found[id] = p
+				before, tickets = append(before, p.issue), append(tickets, p.ticket)
+			}
+		}); err != nil {
+			return nil, err
+		}
+	}
+	byID, err := ticketsByID(ctx, q, tickets)
 	if err != nil {
 		return nil, err
 	}
-	out := &Back{Before: before}
-	if out.Ticket, err = s.GetTicket(ctx, q, ticket); err != nil {
+	levels, err := s.unsaid(ctx, q, channel, before)
+	if err != nil {
 		return nil, err
 	}
-	err = q.QueryRowContext(ctx, "SELECT level FROM alert_told WHERE channel_id = ? AND issue_id = ? AND end_send_id IS NULL", channel, before).Scan(&out.Level)
-	if errors.Is(err, sql.ErrNoRows) {
-		return out, nil
+	out := map[int64]*Back{}
+	for id, p := range found {
+		if t := byID[p.ticket]; t != nil {
+			level, unsaid := levels[p.issue]
+			// Each its own: what is said of one ticket here is not said of the others.
+			own := *t
+			out[id] = &Back{Ticket: &own, Before: p.issue, Unsaid: unsaid, Level: level}
+		}
 	}
-	out.Unsaid = err == nil
-	return out, err
+	return out, nil
+}
+
+// unsaid are the issues out of some whose end a channel was not told of, with how serious it was told that each is.
+func (s *Store) unsaid(ctx context.Context, q querier, channel int64, issues []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	for part := range slices.Chunk(issues, 500) {
+		args := []any{channel}
+		for _, id := range part {
+			args = append(args, id)
+		}
+		levels, err := namesBy(ctx, q, "SELECT issue_id, level FROM alert_told WHERE channel_id = ? AND end_send_id IS NULL AND issue_id IN ("+marks(len(part))+")", args...)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, levels)
+	}
+	return out, nil
 }
 
 // ToldAs is how a channel was told of an issue.
