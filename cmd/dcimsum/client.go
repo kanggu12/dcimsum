@@ -415,7 +415,7 @@ func (c *apiClient) listDevices(query url.Values) ([]device, error) {
 // server takes it, with the room and the role looked up by name.
 func deviceFlags(fs *flag.FlagSet) func(c *apiClient) (url.Values, error) {
 	status := fs.String("status", "", "only devices with this status")
-	kind := fs.String("kind", "", "only this kind: server, switch, storage, pdu, patch_panel, ups, cooling or other")
+	kind := fs.String("kind", "", "only this kind: server, switch, storage, pdu, patch_panel, ups, cooling, sensor or other")
 	role := fs.String("role", "", "only devices of this role")
 	in := fs.String("room", "", "only what is in this server room, as ROOM or SITE/ROOM")
 	tag := fs.String("tag", "", "only devices with this tag")

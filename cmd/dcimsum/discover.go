@@ -115,7 +115,7 @@ func discoverCmd(args []string, stdout, stderr io.Writer) error {
 	fix := l.Bool("fix-addresses", false, "put the new addresses of recorded machines into their devices")
 	otherKeys := l.Bool("other-keys", false, "with --fix-addresses: also machines that show another host key or certificate than the trusted one")
 	prefix := l.String("prefix", "", "with --add: name the devices by this and a number, not by their hostnames")
-	kind := l.String("kind", "server", "with --add: server, switch, storage, pdu, patch_panel, ups, cooling or other")
+	kind := l.String("kind", "server", "with --add: server, switch, storage, pdu, patch_panel, ups, cooling, sensor or other")
 	role := l.String("role", "", "with --add: give the devices this role")
 	tag := l.String("tag", "", "with --add: give the devices these tags, apart by commas")
 	dry := l.Bool("dry-run", false, "say how many addresses would be looked at; or with --last, what --add would make")

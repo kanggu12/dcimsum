@@ -183,9 +183,9 @@ export function Editor({ me, roomId }: { me: S["Me"]; roomId: number }) {
     queryFn: () => fetchAll((offset, limit) => call(api.GET("/devices", { params: { query: { room: roomId, limit, offset } } })), 5000),
   });
   const rolesQ = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
-  // What the UPSes and cooling units of the room say, by the room objects that stand for them.
+  // What the UPSes, cooling units and sensors of the room say, by the room objects that stand for them.
   const plantQ = usePlant(roomId);
-  const units = useMemo(() => unitsByObject(plantQ.data?.items), [plantQ.data]);
+  const units = useMemo(() => unitsByObject(plantQ.data?.items, objsQ.data?.items), [plantQ.data, objsQ.data]);
 
   const room = roomQ.data;
   useSeen(room ? { kind: "room", id: room.id, name: room.name, where: room.site_name } : null);

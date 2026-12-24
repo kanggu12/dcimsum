@@ -90,6 +90,54 @@
   },
   {
    "site": "Example campus",
+   "room": "Hall A",
+   "kind": "sensor",
+   "label": "Cold aisle",
+   "x_mm": 3750,
+   "y_mm": 3750,
+   "w_mm": 300,
+   "d_mm": 300,
+   "device": "env-1",
+   "probe": "Cold aisle"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "sensor",
+   "label": "Hot aisle",
+   "x_mm": 3750,
+   "y_mm": 1050,
+   "w_mm": 300,
+   "d_mm": 300,
+   "device": "env-1",
+   "probe": "Hot aisle"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "sensor",
+   "label": "Floor",
+   "x_mm": 9750,
+   "y_mm": 2550,
+   "w_mm": 300,
+   "d_mm": 300,
+   "device": "env-1",
+   "probe": "Floor"
+  },
+  {
+   "site": "Example campus",
+   "room": "Hall A",
+   "kind": "sensor",
+   "label": "Ceiling",
+   "x_mm": 7950,
+   "y_mm": 3750,
+   "w_mm": 300,
+   "d_mm": 300,
+   "device": "env-1",
+   "probe": "Ceiling"
+  },
+  {
+   "site": "Example campus",
    "room": "Hall B",
    "kind": "door",
    "label": "Entrance",
@@ -1937,6 +1985,18 @@
    "serial": "EX009013",
    "snmp_enabled": true,
    "snmp_address": "192.0.2.45"
+  },
+  {
+   "collect_enabled": false,
+   "name": "env-1",
+   "kind": "sensor",
+   "role": "Management",
+   "weight_kg": 2.5,
+   "manufacturer": "Example Sensors",
+   "model": "ES-ROOM-8",
+   "serial": "EX009021",
+   "snmp_enabled": true,
+   "snmp_address": "192.0.2.46"
   },
   {
    "collect_enabled": false,

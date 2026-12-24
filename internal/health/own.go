@@ -65,7 +65,7 @@ type Group struct {
 var Groups = []Group{
 	{"access", []string{NoSSH, NoBMC, NoSNMP, OtherMachine, PoweredOff, Link, IBPort}},
 	{"hardware", []string{Drive, Array, RAIDController, PSU, GPULost, GPUFault, GPUECC, GPULink, PCILink, Module, BMCLog, KernelLog, Sensor, BMCHealth}},
-	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, RackPowerOver, CoolingAlarm, LeakDetected, Inlet, GPUTemp}},
+	{"power", []string{PowerOver, PowerFailoverOver, PowerSingleSource, PowerOnBattery, PowerBatteryLow, UPSLoad, BankOver, BatteryReplace, SelfTest, RackPowerOver, CoolingAlarm, LeakDetected, Smoke, Inlet, GPUTemp}},
 	{"capacity", []string{MountHung, Filesystem, FilesystemFilling, Memory, RackWeightOver, SpareLow, model.ReservationOver}},
 	{"software", []string{ClusterNode, ClusterAlert, ToolStuck, Service, Certificate, Clock}},
 	{"warranty", []string{WarrantyEnding, EndOfSupport, model.CheckOverdue}},

@@ -98,7 +98,8 @@ type RoomObject struct {
 	Rotation int64  `json:"rotation,omitempty"`
 	Locked   bool   `json:"locked,omitempty"`
 	TextSize string `json:"text_size,omitempty" doc:"small, normal, large or huge; normal when left out."`
-	Device   string `json:"device,omitempty" doc:"For a cooling unit or a UPS: the name of the device it stands for, of the same kind."`
+	Device   string `json:"device,omitempty" doc:"For a cooling unit or a UPS: the name of the device it stands for, of the same kind. For a sensor: the device it is, or is plugged into."`
+	Probe    string `json:"probe,omitempty" doc:"For a sensor whose device has several: which of them it is, by the device's name for it."`
 }
 
 // Role is a device role.

@@ -1,0 +1,26 @@
+# A PDU, a UPS, a cooling unit or a room sensor of each maker that dcimsum has a list for, and a PDU that it has none
+# for, over SNMP. lab/README.md lists them with their ports; the accounts are those of lab/snmp.
+#
+#   makers   one container with a device at each UDP port from 1161 on
+
+networks:
+  mgmt:
+    name: dcimsum-lab-mgmt
+    external: true
+
+services:
+  makers:
+    build:
+      context: .
+      additional_contexts:
+        agent: ../../internal/snmp/agent
+    image: dcimsum-lab-makers
+    hostname: makers
+    environment:
+      # Lab-only and made up, the same as lab/snmp's.
+      LAB_COMMUNITY: lab-community
+      LAB_USER: labreader
+      LAB_AUTH_PASSWORD: Lab-Snmp-Sign1
+      LAB_PRIV_PASSWORD: Lab-Snmp-Encrypt1
+      LAB_WRITE_COMMUNITY: lab-write-community
+    networks: [mgmt]

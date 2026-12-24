@@ -86,19 +86,20 @@ export function Blocks({ share, limit, hue = "room", rows = 4 }: { share: number
   );
 }
 
-// Fills is several things that fill up, a row of slats each with the limit marked on it.
-export function Fills({ rows, limit }: { rows: { key: string; label: string; share: number }[]; limit?: number }) {
+// Fills is several things that fill up, a row of slats each with the limit marked on it. Names of the
+// machine itself, as a mount point, are set as they are; plain is for those in words.
+export function Fills({ rows, limit, hue = "room", plain }: { rows: { key: string; label: string; share: number }[]; limit?: number; hue?: "room" | "load"; plain?: boolean }) {
   return (
     <ul className="grid gap-y-2">
       {rows.map((r) => (
         <li key={r.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 text-xs">
-          <span className="mono truncate text-xs text-ink-2" title={r.label}>
+          <span className={`truncate text-xs text-ink-2 ${plain ? "" : "mono"}`} title={r.label}>
             {r.label}
           </span>
           <span className="tabular-nums">{Math.round(r.share)}%</span>
           <span data-drawing aria-hidden="true" className="relative col-span-2 mt-0.5 block h-2.5">
             <span className="track block h-full">
-              <span className="block h-full" style={{ width: `${r.share}%`, background: limit !== undefined && r.share >= limit ? "var(--warn-dot)" : "var(--room)" }} />
+              <span className="block h-full" style={{ width: `${Math.min(100, r.share)}%`, background: limit !== undefined && r.share >= limit ? "var(--warn-dot)" : `var(--${hue})` }} />
             </span>
             {limit !== undefined && limit < 100 && <span className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-[var(--warn-dot)]" style={{ left: `${limit}%` }} />}
           </span>

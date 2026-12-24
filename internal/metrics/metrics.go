@@ -19,7 +19,7 @@ type Metric struct {
 	Key  string `json:"key"`
 	Unit string `json:"unit,omitempty"`
 	// Group is the graph it belongs on.
-	Group string `json:"group" enum:"cpu,load,pressure,cpu_throttle,memory,memory_errors,oom,filesystem,network,port_errors,disk,pci_errors,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,outlet,temperature,fan,battery,ups,cooling"`
+	Group string `json:"group" enum:"cpu,load,pressure,cpu_throttle,memory,memory_errors,oom,filesystem,network,port_errors,disk,pci_errors,gpu,gpu_memory,gpu_temp,gpu_power,gpu_clock,gpu_limit,power,outlet,temperature,fan,battery,ups,cooling,bank,humidity"`
 	// PerPart says that a device has several, told apart by a label: a port, a mount, a sensor.
 	PerPart bool `json:"per_part,omitempty"`
 	// Counted is a metric whose readings are how many there were since the reading before: a graph
@@ -75,9 +75,14 @@ var All = []Metric{
 	{Key: "power.draw", Unit: "watts", Group: "power"},
 	// What each outlet of a PDU gives, where the PDU measures them one by one.
 	{Key: "outlet.power", Unit: "watts", Group: "outlet", PerPart: true},
+	// What each phase and breaker of a PDU carries of what it may, and in amps where that is not known.
+	{Key: "pdu.load", Unit: "percent", Group: "bank", PerPart: true},
+	{Key: "pdu.current", Unit: "amps", Group: "bank", PerPart: true},
 	{Key: "temp.inlet", Unit: "celsius", Group: "temperature"},
 	{Key: "temp.cpu", Unit: "celsius", Group: "temperature"},
 	{Key: "temp.sensor", Unit: "celsius", Group: "temperature", PerPart: true},
+	// The relative humidity at the sensors of the room.
+	{Key: "humidity", Unit: "percent", Group: "humidity", PerPart: true},
 	{Key: "fan.speed", Unit: "", Group: "fan", PerPart: true},
 	// A BMC that gives a fan's speed as a share of its most.
 	{Key: "fan.duty", Unit: "percent", Group: "fan", PerPart: true},
@@ -205,6 +210,13 @@ func From(facts map[string]any) []Reading {
 			add("outlet.power", text(o["outlet"]), w)
 		}
 	}
+	for _, l := range rows(facts["pdu.loads"]) {
+		if p, ok := number(l["load_percent"]); ok {
+			add("pdu.load", text(l["name"]), p)
+		} else if a, ok := number(l["current_amps"]); ok {
+			add("pdu.current", text(l["name"]), a)
+		}
+	}
 	one("temp.inlet", "bmc.inlet_temp_c")
 	one("temp.cpu", "cpu.temperature_c")
 	one("ups.charge", "ups.charge_pct")
@@ -223,6 +235,16 @@ func From(facts map[string]any) []Reading {
 	one("cooling.inlet", "cooling.inlet_c")
 	one("cooling.fan", "cooling.fan_pct")
 	one("cooling.output", "cooling.output_watts")
+	for _, s := range rows(facts["env.sensors"]) {
+		if v, ok := number(s["value"]); ok {
+			switch text(s["kind"]) {
+			case "temperature":
+				add("temp.sensor", text(s["name"]), v)
+			case "humidity":
+				add("humidity", text(s["name"]), v)
+			}
+		}
+	}
 	for _, s := range append(rows(facts["bmc.sensors"]), rows(facts["snmp.sensors"])...) {
 		v, ok := number(s["value"])
 		if !ok {

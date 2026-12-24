@@ -458,10 +458,10 @@ func GuessMapping(columns []string) Mapping {
 // Words people write for a kind or a status, in English and Korean.
 var (
 	kindWords = map[string]string{
-		"server": "server", "switch": "switch", "storage": "storage", "pdu": "pdu", "patchpanel": "patch_panel", "ups": "ups", "cooling": "cooling", "other": "other",
-		"crac": "cooling", "crah": "cooling", "inrow": "cooling", "cdu": "cooling", "aircon": "cooling",
+		"server": "server", "switch": "switch", "storage": "storage", "pdu": "pdu", "patchpanel": "patch_panel", "ups": "ups", "cooling": "cooling", "sensor": "sensor", "other": "other",
+		"crac": "cooling", "crah": "cooling", "inrow": "cooling", "cdu": "cooling", "aircon": "cooling", "envmonitor": "sensor", "environmentsensor": "sensor", "netbotz": "sensor",
 		"networkswitch": "switch", "router": "switch", "firewall": "other", "nas": "storage", "san": "storage",
-		"서버": "server", "스위치": "switch", "스토리지": "storage", "저장장치": "storage", "패치패널": "patch_panel", "무정전전원장치": "ups", "항온항습기": "cooling", "냉방기": "cooling", "기타": "other",
+		"서버": "server", "스위치": "switch", "스토리지": "storage", "저장장치": "storage", "패치패널": "patch_panel", "무정전전원장치": "ups", "환경센서": "sensor", "온습도센서": "sensor", "항온항습기": "cooling", "냉방기": "cooling", "기타": "other",
 	}
 	statusWords = map[string]string{
 		"active": "active", "planned": "planned", "staged": "staged", "offline": "offline", "decommissioning": "decommissioning", "failed": "failed",
@@ -658,7 +658,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 				v.Kind = k
 				return true
 			}
-			bad("kind", s, fmt.Sprintf("%s is not a kind: server, switch, storage, pdu, patch_panel, ups, cooling or other", short(s)))
+			bad("kind", s, fmt.Sprintf("%s is not a kind: server, switch, storage, pdu, patch_panel, ups, cooling, sensor or other", short(s)))
 			return false
 		})
 		set("status", func(s string) bool {

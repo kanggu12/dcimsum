@@ -20,8 +20,7 @@ func init() {
 			{Key: "serial", Type: String},
 			{Key: "firmware", Type: String},
 		}},
-		// The columns of bmc.sensors, so that the pages and the rules read both alike. The load of
-		// a PDU's phases and breakers is here too.
+		// The columns of bmc.sensors, so that the pages and the rules read both alike.
 		Fact{Key: "snmp.sensors", Type: Table, Source: "snmp", Group: "system", Identity: "name", Columns: []Column{
 			{Key: "name", Type: String},
 			{Key: "kind", Type: String},
@@ -82,6 +81,38 @@ func init() {
 			{Key: "state", Type: String},
 			{Key: "current_amps", Type: Number, Unit: "amps", Volatile: true},
 			{Key: "power_watts", Type: Number, Unit: "watts", Volatile: true},
+		}},
+		// What the parts of a PDU carry, against what they may: kind is input (the whole, or one of several
+		// linked units), phase (a phase or a line) or breaker (what one breaker or fuse watches: a bank, a
+		// circuit, a branch). status is ok, warning, critical or unknown, as the PDU judges it by the limits set
+		// on it. load_percent is of the rating, or as the PDU says it where it gives no rating.
+		Fact{Key: "pdu.loads", Type: Table, Source: "snmp", Group: "power", Identity: "name", Columns: []Column{
+			{Key: "name", Type: String},
+			{Key: "kind", Type: String},
+			{Key: "current_amps", Type: Number, Unit: "amps", Volatile: true},
+			{Key: "rated_amps", Type: Number, Unit: "amps"},
+			{Key: "load_percent", Type: Number, Unit: "percent", Volatile: true},
+			{Key: "voltage", Type: Number, Unit: "volts", Volatile: true},
+			{Key: "power_watts", Type: Number, Unit: "watts", Volatile: true},
+			{Key: "status", Type: String},
+		}},
+
+		// The sensors of the room, plugged into a PDU, a UPS or a unit of their own. kind is temperature,
+		// humidity, dew_point, airflow, pressure, water, smoke, door, motion, vibration, contact or other. probe
+		// is the sensor that a reading is of, as one may measure several. state is the word of one that knows
+		// only two: dry or wet, clear or smoke, closed or open, quiet or detected, normal or alarm.
+		Fact{Key: "env.sensors", Type: Table, Source: "snmp", Group: "room", Identity: "name", Columns: []Column{
+			{Key: "name", Type: String},
+			{Key: "probe", Type: String},
+			{Key: "kind", Type: String},
+			{Key: "value", Type: Number, Volatile: true},
+			{Key: "unit", Type: String},
+			{Key: "state", Type: String},
+			{Key: "status", Type: String},
+			{Key: "lower_critical", Type: Number},
+			{Key: "lower_warning", Type: Number},
+			{Key: "upper_warning", Type: Number},
+			{Key: "upper_critical", Type: Number},
 		}},
 	)
 }

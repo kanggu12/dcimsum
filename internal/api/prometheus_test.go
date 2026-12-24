@@ -54,7 +54,8 @@ func TestMetricsForPrometheus(t *testing.T) {
 	for name, facts := range map[string]map[string]any{
 		"ups-1":  {"ups.charge_pct": 91.0, "ups.load_pct": 42.0, "ups.on_battery": true, "ups.runtime_seconds": 1500.0},
 		"crah-1": {"cooling.supply_c": 18.5, "cooling.return_c": 29.0, "cooling.fan_pct": 65.0, "cooling.leak": false},
-		"pdu-1":  {"pdu.power_watts": 903.5, "pdu.current_amps": 4.1},
+		"pdu-1": {"pdu.power_watts": 903.5, "pdu.current_amps": 4.1, "pdu.loads": []any{map[string]any{"name": "Breaker 1", "kind": "breaker", "current_amps": 4.1, "rated_amps": 16, "load_percent": 25.6, "status": "ok"}},
+			"env.sensors": []any{map[string]any{"name": "Cold aisle", "kind": "temperature", "value": 23.5, "unit": "celsius"}, map[string]any{"name": "Cold aisle humidity", "kind": "humidity", "value": 44, "unit": "percent"}, map[string]any{"name": "Floor", "kind": "water", "state": "wet", "status": "ok"}, map[string]any{"name": "Door", "kind": "door", "state": "closed", "status": "ok"}}},
 	} {
 		in := map[string]any{"name": name, "kind": map[string]string{"ups-1": "ups", "crah-1": "cooling", "pdu-1": "pdu"}[name], "host_ip": map[string]string{"ups-1": "192.0.2.4", "crah-1": "192.0.2.5", "pdu-1": "192.0.2.6"}[name], "snmp_enabled": true}
 		if name == "pdu-1" {
@@ -132,7 +133,10 @@ func TestMetricsForPrometheus(t *testing.T) {
 		`dcimsum_device_bmc_info{device="node-1",model="EX-1",firmware="1.21.4",bios="2.4.1"} 1`,
 		`dcimsum_ups_battery_charge_ratio{device="ups-1"} 0.91`, `dcimsum_ups_load_ratio{device="ups-1"} 0.42`, `dcimsum_ups_on_battery{device="ups-1"} 1`, `dcimsum_ups_battery_runtime_seconds{device="ups-1"} 1500`,
 		`dcimsum_cooling_supply_temperature_celsius{device="crah-1"} 18.5`, `dcimsum_cooling_return_temperature_celsius{device="crah-1"} 29`, `dcimsum_cooling_fan_ratio{device="crah-1"} 0.65`, `dcimsum_cooling_leak{device="crah-1"} 0`,
-		`dcimsum_pdu_power_watts{device="pdu-1"} 903.5`, `dcimsum_pdu_rated_watts{device="pdu-1"} 7360`, `dcimsum_rack_power_watts{site="Main",room="Hall \"A\"",rack="A01"} 903.5`,
+		`dcimsum_pdu_power_watts{device="pdu-1"} 903.5`, `dcimsum_pdu_rated_watts{device="pdu-1"} 7360`,
+		`dcimsum_pdu_part_current_amperes{device="pdu-1",part="Breaker 1",kind="breaker"} 4.1`, `dcimsum_pdu_part_rated_amperes{device="pdu-1",part="Breaker 1",kind="breaker"} 16`, `dcimsum_pdu_part_load_ratio{device="pdu-1",part="Breaker 1",kind="breaker"} 0.256`,
+		`dcimsum_sensor_temperature_celsius{device="pdu-1",sensor="Cold aisle"} 23.5`, `dcimsum_sensor_humidity_ratio{device="pdu-1",sensor="Cold aisle humidity"} 0.44`,
+		`dcimsum_sensor_found{device="pdu-1",sensor="Floor",kind="water"} 1`, `dcimsum_sensor_found{device="pdu-1",sensor="Door",kind="door"} 0`, `dcimsum_rack_power_watts{site="Main",room="Hall \"A\"",rack="A01"} 903.5`,
 		`dcimsum_issues{code="inlet",level="warning"} 1`, `dcimsum_jobs{state="queued"} 0`, `dcimsum_alerts_waiting 0`, `dcimsum_build_info{version="test"} 1`,
 		`dcimsum_database_info{kind="` + string(e.st.Kind()) + `",version="` + e.st.ServerVersion() + `"} 1`,
 	} {

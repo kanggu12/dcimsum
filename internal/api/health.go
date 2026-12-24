@@ -212,6 +212,7 @@ func (s *Server) registerHealth(api huma.API) {
 		})
 
 	registerLimits(s, api)
+	registerSNMP(s, api)
 
 	type MetricsOutput struct {
 		Body struct {

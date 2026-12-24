@@ -22,8 +22,8 @@ func chainTools() []*tool {
 		define("get_power_feeds", "Get where a device's power comes from",
 			"Follows each power cable of a device to its PDU and outlet, circuit, panel and source, and names the part all of its power cables come through, when there is one.",
 			reads, viewer, getPowerFeeds),
-		define("get_plant", "Get the UPSes and cooling units",
-			"Lists the UPSes and cooling units with what each says over SNMP while it answers: a UPS on its battery, its charge and the minutes left; the air a cooling unit gives and takes back, its fans, a leak and its alarms; with the power sources and plan objects each stands for.",
+		define("get_plant", "Get the UPSes, cooling units and room sensors",
+			"Lists the UPSes, cooling units and room sensors with what each says over SNMP while it answers: a UPS on its battery, its charge and the minutes left; the air a cooling unit gives and takes back, its fans, a leak and its alarms; temperature, humidity, water, smoke and doors; with the power sources and plan objects each stands for.",
 			reads, viewer, getPlant),
 	}
 }
@@ -56,13 +56,31 @@ func getPlant(ctx context.Context, c *call, in *getPlantInput) (any, error) {
 			k := u.Cooling
 			row["cooling"] = map[string]any{"mode": k.Mode, "supply_c": rounded(k.SupplyC), "return_c": rounded(k.ReturnC), "inlet_c": rounded(k.InletC), "fan_pct": rounded(k.FanPct),
 				"output_w": rounded(k.OutputW), "leak": k.Leak, "alarms": k.Alarms}
+		case len(u.Sensors) > 0:
 		default:
 			// What it said before it went silent is not how it is doing now.
 			row["answering"] = false
 		}
+		if len(u.Sensors) > 0 {
+			row["sensors"] = readingRows(u.Sensors)
+		}
 		out[i] = row
 	}
 	return map[string]any{"units": out}, nil
+}
+
+// readingRows are the readings of sensors of the room, short.
+func readingRows(list []model.RoomReading) []map[string]any {
+	out := make([]map[string]any, len(list))
+	for i, r := range list {
+		out[i] = map[string]any{"name": r.Name, "kind": r.Kind, "status": r.Status}
+		if r.Value != nil {
+			out[i]["value"], out[i]["unit"] = rounded(r.Value), r.Unit
+		} else {
+			out[i]["state"] = r.State
+		}
+	}
+	return out
 }
 
 type getPowerChainInput struct {

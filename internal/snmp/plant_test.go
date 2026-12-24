@@ -1,6 +1,7 @@
 package snmp
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,11 +38,12 @@ func TestUPS(t *testing.T) {
 		has(t, res.Facts, map[string]any{
 			"ups.output_source": "normal", "ups.on_battery": false, "ups.battery_status": "normal", "ups.seconds_on_battery": 0.0,
 			"ups.runtime_seconds": 2520.0, "ups.charge_pct": 100.0, "ups.input_volts": 230.0, "ups.output_volts": 230.0,
-			"ups.output_watts": 36000.0, "ups.load_pct": 33.0, "ups.alarms": int64(0),
+			"ups.output_watts": 36000.0, "ups.load_pct": 33.0, "ups.alarms": int64(0), "ups.temperature_c": 24.0,
 		})
-		// Every fact of a UPS is there; what a switch has is not, which is no fault of a UPS.
+		// Every fact that the standard list has is there. Whether the battery is to be replaced and how the last
+		// test went is in the makers' lists.
 		for _, k := range upsKeys {
-			if why, ok := res.Missing[k]; ok {
+			if why, ok := res.Missing[k]; ok && !slices.Contains([]string{"ups.battery_replace", "ups.self_test", "ups.self_test_on"}, k) {
 				t.Errorf("%s is missing: %s", k, why)
 			}
 		}

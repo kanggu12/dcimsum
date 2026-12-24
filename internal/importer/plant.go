@@ -29,7 +29,7 @@ func (a *applier) objectDevices(d *Document) error {
 			return err
 		}
 		in := was.RoomObjectInput
-		in.DeviceID = &device
+		in.DeviceID, in.Probe = &device, o.Probe
 		if err := a.try(func() error { return a.st.UpdateRoomObject(a.ctx, a.tx, id, was.Version, &in) }); err != nil {
 			if err := a.fail("room_object", key, err); err != nil {
 				return err

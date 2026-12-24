@@ -136,6 +136,9 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"quiet_targets":       "ids only, read by fillQuiet, written by writeQuietTargets",
 		"place_limits":        "read by ListPlaceLimits and limitsOf, written by SetPlaceLimits",
 		"pdu_circuits":        "ids only, read by fillCircuits and loadPowerPlan, written by SetPDUCircuit",
+
+		"snmp_definitions":        "read and written as definitionRow, whose entries are JSON",
+		"snmp_definition_devices": "ids only, read by ListSNMPDefinitions and SNMPDefinitionsFor, written by pickDevices",
 	}
 	// Fields worked out when a row is read, each listed with the readers that work it out: a plain
 	// selectFrom of the type would ask for a column that is not there.

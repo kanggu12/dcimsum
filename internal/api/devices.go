@@ -22,7 +22,7 @@ import (
 type DeviceFilters struct {
 	Q       string   `query:"q" maxLength:"200" doc:"Text found in the name, addresses, serials, tags, description, or what collection saw (hostname, MAC, any interface address)."`
 	Status  []string `query:"status" maxItems:"6" uniqueItems:"true" enum:"active,planned,staged,offline,decommissioning,failed"`
-	Kind    []string `query:"kind" maxItems:"8" uniqueItems:"true" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,other"`
+	Kind    []string `query:"kind" maxItems:"9" uniqueItems:"true" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	Role    int64    `query:"role" minimum:"0"`
 	Room    int64    `query:"room" minimum:"0"`
 	Rack    int64    `query:"rack" minimum:"0"`

@@ -14,7 +14,7 @@ import (
 	"github.com/kanggu12/dcimsum/internal/model"
 )
 
-// chainUnits lists the UPSes and cooling units with what each says over SNMP, as the plan and the
+// chainUnits lists the UPSes, cooling units and sensors with what each says over SNMP, as the plan and the
 // Power page show it.
 func chainUnits(args []string, stdout, stderr io.Writer) error {
 	fs := chainFlags(stderr, "units")
@@ -43,7 +43,7 @@ func chainUnits(args []string, stdout, stderr io.Writer) error {
 		return printJSON(stdout, v)
 	}
 	if len(v.Items) == 0 {
-		fmt.Fprintln(stdout, "No UPSes or cooling units are recorded. Add them as devices of the kind ups or cooling.")
+		fmt.Fprintln(stdout, "No UPSes, cooling units or sensors are recorded. Add them as devices of the kind ups, cooling or sensor.")
 		return nil
 	}
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
@@ -64,6 +64,7 @@ func chainTie(args []string, stdout, stderr io.Writer) error {
 	fs := chainFlags(stderr, "tie")
 	room := fs.String("room", "", "the room of the plan, by name or SITE/ROOM")
 	none := fs.Bool("none", false, "the object stands for no device")
+	probe := fs.String("probe", "", "for a sensor: which of the device's sensors it is, by the device's name for it")
 	words, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -83,23 +84,23 @@ func chainTie(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// The object by the words on it: only a UPS or a cooling unit stands for a device.
+	// The object by the words on it: only a UPS, a cooling unit or a sensor stands for a device.
 	var found []model.RoomObject
 	for _, o := range objects {
-		if (o.Kind == "ups" || o.Kind == "cooling") && strings.EqualFold(strings.TrimSpace(o.Label), strings.TrimSpace(words[0])) {
+		if (o.Kind == "ups" || o.Kind == "cooling" || o.Kind == "sensor") && strings.EqualFold(strings.TrimSpace(o.Label), strings.TrimSpace(words[0])) {
 			found = append(found, o)
 		}
 	}
 	switch len(found) {
 	case 0:
-		return fmt.Errorf("there is no UPS or cooling unit %q on the plan of %s", words[0], r.Name)
+		return fmt.Errorf("there is no UPS, cooling unit or sensor %q on the plan of %s", words[0], r.Name)
 	case 1:
 	default:
 		return fmt.Errorf("%d objects on the plan of %s say %q: give one other words on the plan first", len(found), r.Name, words[0])
 	}
 	o := found[0]
 	in := o.RoomObjectInput
-	in.DeviceID = nil
+	in.DeviceID, in.Probe = nil, *probe
 	if !*none {
 		id, err := findDevice(c, words[1])
 		if err != nil {
@@ -157,9 +158,30 @@ func unitSays(u model.PlantUnit) string {
 		for _, a := range k.Alarms {
 			out = append(out, "alarm: "+visible(a))
 		}
+	case len(u.Sensors) > 0:
 	default:
 		// What it said before it went silent is not how it is doing now.
 		out = append(out, "not answering")
 	}
+	for i, r := range u.Sensors {
+		if i == 4 {
+			// The device's page and --json have all of them.
+			out = append(out, fmt.Sprintf("and %d more", len(u.Sensors)-i))
+			break
+		}
+		out = append(out, readingSays(r))
+	}
 	return strings.Join(out, ", ")
+}
+
+// readingSays is what a sensor of the room says, in a few words.
+func readingSays(r model.RoomReading) string {
+	said := r.State
+	if r.Value != nil {
+		said = strconv.FormatFloat(math.Round(*r.Value*10)/10, 'f', -1, 64) + map[string]string{"celsius": " C", "percent": "%", "pascal": " Pa"}[r.Unit]
+	}
+	if r.Status == "warning" || r.Status == "critical" {
+		said += " (" + r.Status + ")"
+	}
+	return visible(r.Name) + " " + said
 }

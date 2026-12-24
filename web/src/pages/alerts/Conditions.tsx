@@ -127,7 +127,7 @@ export function What({ f, set, start }: { f: Form; set: (v: Partial<Form>) => vo
   );
 }
 
-const deviceKinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
+const deviceKinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 
 // Where is by what an issue is of: a line for each condition, all of which have to hold.
 export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "racks" | "roles", Option<number>[]> }) {

@@ -11,7 +11,7 @@ import (
 // in-row unit would: they carry and take away what the racks draw.
 
 // plantKinds are the kinds that, like a PDU, answer over SNMP only.
-var plantKinds = []string{"pdu", "ups", "cooling"}
+var plantKinds = []string{"pdu", "ups", "cooling", "sensor"}
 
 // snmpOnly tells whether a machine of a kind answers over SNMP only.
 func snmpOnly(kind string) bool { return slices.Contains(plantKinds, kind) }
@@ -58,6 +58,7 @@ func (w *World) upsState(m machine, at time.Time, f map[string]any) {
 	f["ups.alarms"] = int64(0)
 	f["ups.input_volts"] = math.Min(in(60), math.Min(in(61), in(62)))
 	f["ups.output_volts"], f["ups.output_watts"], f["ups.load_pct"] = 230.0, math.Round(watts), math.Round(load*100)
+	f["ups.temperature_c"], f["ups.battery_replace"], f["ups.self_test"] = round(24+2*wander(m.seed, ofInlet+63, at, 3*time.Hour), 1), false, "passed"
 }
 
 // The mains of one side of the example were gone for a while last night: its UPS ran on its battery,
@@ -109,7 +110,7 @@ func (w *World) coolingState(m machine, at time.Time, f map[string]any) {
 	f["cooling.return_c"] = round(supply+11+2*wander(m.seed, ofInlet+70, at, 30*time.Minute), 1)
 	f["cooling.fan_pct"] = round(48+30*math.Min(1, heat/60000)+4*wander(m.seed, ofFan+70, at, 20*time.Minute), 1)
 	f["cooling.output_watts"] = math.Round(heat/100) * 100
-	f["cooling.leak"] = false
+	f["cooling.leak"], f["cooling.humidity_pct"] = false, math.Round(38+6*wander(m.seed, ofInlet+71, at, 4*time.Hour))
 	alarms := []any{}
 	if m.name == cloggedFilter {
 		alarms = append(alarms, row{"alarm": "Air filter clogged", "code": int64(1201)})

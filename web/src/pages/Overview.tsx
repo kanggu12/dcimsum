@@ -37,11 +37,11 @@ import { rackTrouble } from "./plan/paint";
 const counted = new Set(["rack.power_over", "rack.weight_over", "cluster.unreachable", "netbox.failed", "alert.failed", "spare.low"]);
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 // Each kind of device takes a step of the ice blue, the commonest the strongest; what is not one of
 // the named kinds is grey. Steps of one colour, so a kind is never read as a status. There are five
-// steps: a UPS and a cooling unit, which stand with the power, take the steps of the PDU and the
-// patch panel drawn hollow.
+// steps: a UPS, a cooling unit and a room sensor take the steps of the PDU, the patch panel and the
+// storage drawn hollow.
 const kindPaint: Record<(typeof kinds)[number], string> = {
   server: "var(--data-1)",
   switch: "var(--data-2)",
@@ -49,10 +49,11 @@ const kindPaint: Record<(typeof kinds)[number], string> = {
   pdu: "var(--data-4)",
   ups: "var(--data-4)",
   cooling: "var(--data-5)",
+  sensor: "var(--data-3)",
   patch_panel: "var(--data-5)",
   other: "var(--off-dot)",
 };
-const hollowKinds = new Set<string>(["ups", "cooling"]);
+const hollowKinds = new Set<string>(["ups", "cooling", "sensor"]);
 // The colour of each status in the strip: that of its light, but in service is the quiet blue the
 // wall has for nothing wrong, as it is nearly all of the strip.
 const statusPaint: Record<string, string> = {

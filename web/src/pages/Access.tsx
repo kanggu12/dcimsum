@@ -1,6 +1,6 @@
-// Access: how dcimsum gets into devices. Five parts under one head: the credentials it signs in
+// Access: how dcimsum gets into devices. Six parts under one head: the credentials it signs in
 // with, the rules that give credentials to devices, the hosts it goes through, the host keys and
-// certificates it trusts, and the stores that secrets may be in. Operators read all of it; only admins change it.
+// certificates it trusts, the stores that secrets may be in, and how SNMP devices of other makers are read. Operators read all of it; only admins change it.
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,9 +16,11 @@ import { Keys } from "./access/Keys";
 import { Paths } from "./access/Paths";
 import { Paused, usePaused } from "./access/Paused";
 import { Rules } from "./access/Rules";
+import { Definitions, ImportButton } from "./access/Definitions";
 import { Stores } from "./access/Stores";
+import type { Input as DefinitionInput } from "../lib/snmpdefs";
 
-const parts = ["credentials", "rules", "paths", "keys", "stores"] as const;
+const parts = ["credentials", "rules", "paths", "keys", "stores", "snmp"] as const;
 type Part = (typeof parts)[number];
 
 // Count is a quiet number beside a tab's name.
@@ -31,6 +33,8 @@ export default function Access({ me }: { me: S["Me"] }) {
   const loc = useLocation();
   const part: Part = parts.find((p) => loc.pathname.startsWith(`/access/${p}`)) ?? "credentials";
   const [adding, setAdding] = useState<Part | null>(null);
+  // A definition out of a file, which opens the form of a new one.
+  const [given, setGiven] = useState<DefinitionInput | null>(null);
   const admin = can(me, "admin");
   const nav = useNavigate();
   // A link from elsewhere (a device that has no credential) opens the new one of its part with
@@ -52,6 +56,7 @@ export default function Access({ me }: { me: S["Me"] }) {
   const paths = useQuery({ queryKey: ["access-paths"], queryFn: () => call(api.GET("/access-paths")) });
   const hostKeys = useQuery({ queryKey: ["host-keys"], queryFn: () => call(api.GET("/host-keys")) });
   const stores = useQuery({ queryKey: ["secret-stores"], queryFn: () => call(api.GET("/secret-stores")) });
+  const definitions = useQuery({ queryKey: ["snmp-definitions"], queryFn: () => call(api.GET("/snmp/definitions")) });
   const pins = useQuery({ queryKey: ["tls-pins"], queryFn: () => call(api.GET("/tls-pins")) });
   // A changed key stops collection from its address until an admin decides: it is the one
   // thing on these pages that needs someone, so it is said in the head of every part.
@@ -63,7 +68,7 @@ export default function Access({ me }: { me: S["Me"] }) {
   // A store that does not give what credentials have in it stops the collection with them.
   const silent = (stores.data?.items ?? []).filter((x) => x.error).length;
   // The list of the part open, whose length decides the head's button.
-  const partList = part === "credentials" ? creds : part === "rules" ? rules : part === "stores" ? stores : paths;
+  const partList = part === "credentials" ? creds : part === "rules" ? rules : part === "stores" ? stores : part === "snmp" ? definitions : paths;
 
   return (
     <>
@@ -98,14 +103,18 @@ export default function Access({ me }: { me: S["Me"] }) {
             !partList.error && <SkButton w={140} />
           ) : (
             partList.data.items.length > 0 && (
-              <button className="btn btn-primary" onClick={() => setAdding(part)}>
-                <Plus size={14} /> {t(`access.add.${part}`)}
-              </button>
+              <>
+                {part === "snmp" && <ImportButton onRead={setGiven} />}
+                <button className="btn btn-primary" onClick={() => setAdding(part)}>
+                  <Plus size={14} /> {t(`access.add.${part}`)}
+                </button>
+              </>
             )
           ))
         }
       />
       <Tabs
+        pairs
         label={t("access.title")}
         items={[
           { to: "/access/credentials", label: t("access.tab.credentials"), badge: <Count n={creds.data?.items.length} /> },
@@ -121,6 +130,7 @@ export default function Access({ me }: { me: S["Me"] }) {
             label: t("access.tab.stores"),
             badge: silent > 0 ? <span className="tag tag-bad">{silent}</span> : <Count n={stores.data?.items.length} />,
           },
+          { to: "/access/snmp", label: t("access.tab.snmp"), badge: <Count n={definitions.data?.items.length} /> },
         ]}
       />
       {part === "credentials" && paused.length > 0 && <Paused items={paused} />}
@@ -133,6 +143,12 @@ export default function Access({ me }: { me: S["Me"] }) {
         />
         <Route path="paths" element={<Paths me={me} list={paths} creds={creds.data?.items ?? []} adding={adding === "paths"} onAdded={() => setAdding(null)} onAdd={() => setAdding("paths")} />} />
         <Route path="stores" element={<Stores me={me} list={stores} adding={adding === "stores"} onAdded={() => setAdding(null)} onAdd={() => setAdding("stores")} />} />
+        <Route
+          path="snmp"
+          element={
+            <Definitions me={me} device={aim.device} list={definitions} adding={adding === "snmp"} given={given} onAdd={() => setAdding("snmp")} onImport={<ImportButton onRead={setGiven} />} onAdded={() => (setAdding(null), setGiven(null))} />
+          }
+        />
         <Route path="keys" element={<Keys me={me} hostKeys={hostKeys} pins={pins} />} />
         <Route path="*" element={<Navigate to="/access/credentials" replace />} />
       </Routes>

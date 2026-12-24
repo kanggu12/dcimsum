@@ -316,6 +316,9 @@ func (m *Manager) resolveSNMPAs(ctx context.Context, q store.Querier, d *model.D
 		return t, 0, err
 	}
 	t.as(c, a)
+	if t.Definitions, t.Picked, err = m.store.SNMPDefinitionsFor(ctx, q, d.ID); err != nil {
+		return t, 0, &Error{Class: Internal, Detail: "reading the definitions of devices", Err: err}
+	}
 	return t, rc.CredentialID, nil
 }
 

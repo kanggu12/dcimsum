@@ -114,6 +114,10 @@ func (w *World) overSNMP(m machine, d *model.Device, at time.Time, scope collect
 		firmware = "2.0.7"
 		f["snmp.description"], f["snmp.object_id"] = "Example Cooling "+d.RecordedModel+", firmware 2.0.7", "1.3.6.1.4.1.32473.4.1"
 	}
+	if m.kind == "sensor" {
+		firmware = "1.8.2"
+		f["snmp.description"], f["snmp.object_id"] = "Example Sensors "+d.RecordedModel+", firmware 1.8.2", "1.3.6.1.4.1.32473.5.1"
+	}
 	if d.RackName != "" {
 		f["snmp.location"] = strings.TrimPrefix(d.RoomName+", "+d.RackName, ", ")
 	}
@@ -136,7 +140,7 @@ func (w *World) overSNMP(m machine, d *model.Device, at time.Time, scope collect
 	f["snmp.parts"] = parts
 }
 
-// snmpState is how a switch, a PDU, a UPS or a cooling unit is doing as its agent says.
+// snmpState is how a switch, a PDU, a UPS, a cooling unit or a sensor unit is doing as its agent says.
 func (w *World) snmpState(m machine, at time.Time) map[string]any {
 	f := map[string]any{"uptime.seconds": int64(at.Sub(m.booted(at)).Seconds())}
 	switch m.kind {
@@ -148,6 +152,9 @@ func (w *World) snmpState(m machine, at time.Time) map[string]any {
 		return f
 	case "cooling":
 		w.coolingState(m, at, f)
+		return f
+	case "sensor":
+		w.roomState(m, at, f)
 		return f
 	}
 	// The traffic is the same as the system counts it.
@@ -195,10 +202,10 @@ func (w *World) pduState(m machine, at time.Time, f map[string]any) {
 	}
 	amps := round(total/volts/powerFactor, 2)
 	f["pdu.outlets"], f["pdu.power_watts"], f["pdu.current_amps"] = outlets, round(total, 1), amps
-	f["snmp.sensors"] = []any{
-		sensor("Phase 1 current", "current", amps, "amps", nil, nil, 25.6, 32.0),
-		sensor("Rack temperature", "temperature", round(m.inlet(at)+7, 1), "celsius", nil, nil, 45.0, 50.0),
-		sensor("Rack humidity", "other", math.Round(41+8*wander(m.seed, ofInlet+50, at, 3*time.Hour)), "percent", 10.0, 20.0, 80.0, 90.0),
+	f["pdu.loads"] = loads(outlets, total)
+	f["env.sensors"] = []any{
+		probed("Rack temperature", "Rack", "temperature", round(m.inlet(at)+7, 1), "celsius", "", nil, nil, 45.0, 50.0),
+		probed("Rack humidity", "Rack", "humidity", math.Round(41+8*wander(m.seed, ofInlet+50, at, 3*time.Hour)), "percent", "", 10.0, 20.0, 80.0, 90.0),
 	}
 }
 

@@ -200,6 +200,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return "/access/credentials";
     case "secret_store":
       return "/access/stores";
+    case "snmp_definition":
+      return "/access/snmp";
     case "credential_rule":
       return "/access/rules";
     case "access_path":

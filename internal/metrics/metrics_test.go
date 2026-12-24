@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"maps"
 	"math"
 	"testing"
 )
@@ -114,5 +115,22 @@ func TestSpans(t *testing.T) {
 	EachSpan(PackSpans(in)[:20], func(uint64, Span) { n++ })
 	if n != 1 {
 		t.Errorf("%d spans of a cut row", n)
+	}
+}
+
+// A phase or a breaker of a PDU is kept as the share of what it may carry, and in amps where that is not known;
+// of the sensors of a room the warmth and the humidity.
+func TestPartsOfAPDUAndSensorsOfARoom(t *testing.T) {
+	got := map[Series]float64{}
+	for _, r := range From(map[string]any{
+		"pdu.loads": []any{map[string]any{"name": "Breaker 1", "load_percent": 42.5, "current_amps": 6.8}, map[string]any{"name": "Phase 1", "current_amps": 3.2}, map[string]any{"name": "Phase 2"}},
+		"env.sensors": []any{map[string]any{"name": "Cold aisle temperature", "kind": "temperature", "value": 22.5}, map[string]any{"name": "Cold aisle humidity", "kind": "humidity", "value": 45.0},
+			map[string]any{"name": "Floor", "kind": "water", "state": "dry"}, map[string]any{"name": "Flow", "kind": "airflow", "value": 12.0}},
+	}) {
+		got[r.Series] = r.Value
+	}
+	want := map[Series]float64{{"pdu.load", "Breaker 1"}: 42.5, {"pdu.current", "Phase 1"}: 3.2, {"temp.sensor", "Cold aisle temperature"}: 22.5, {"humidity", "Cold aisle humidity"}: 45}
+	if !maps.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
 	}
 }

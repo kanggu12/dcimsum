@@ -47,6 +47,19 @@ date when the release is tagged.
   `end_reservations`. Reservations are in dcimsum's own file and go out as CSV, XLSX or JSON.
 - The picture of a rack and the plan as SVG have the reserved units hatched, and `/metrics` has
   `dcimsum_rack_units_reserved`, which the Grafana dashboard takes off the free units.
+- PDUs of Vertiv (Geist and Liebert), Eaton, Server Technology, CyberPower, Panduit, Enlogic, Tripp Lite and Rittal are read
+  by their makers' own lists, as those of APC and Raritan were: watts and amps, each outlet with its name, state and draw,
+  and switching where the PDU allows it.
+- What each phase and breaker of a PDU carries of its rating, with its graph. Past 80% it is an issue of its own, and past
+  100% a critical one; the limits are in the settings, or a device's own.
+- UPSes of APC, Eaton, Vertiv and CyberPower say when their battery is to be replaced, how warm they are and how their last
+  self-test went. Cooling units of Vertiv, Stulz and Rittal are read as those of APC were.
+- Room sensors are a kind of device: APC NetBotz, AKCP, Vertiv Geist and Rittal CMC III give temperature, humidity, water,
+  smoke and doors. A sensor on the floor plan stands for one, or for a probe of a PDU, a UPS or a cooling unit, and shows
+  what it reads. Smoke is an issue of its own.
+- A PDU, a UPS, a cooling unit or a sensor of any other maker is read by a definition: on the Access page, with
+  `dcimsum snmp` or over MCP, one looks at what the device answers, says what each value is and tries it before it is saved.
+  A definition can be exported and imported as a small file.
 
 ### Changed
 
@@ -61,6 +74,10 @@ date when the release is tagged.
   of the issues that are open on the rack itself. A rack with units that are reserved cannot be deleted before they are
   released.
 - Racks with free units, in the list of racks and on the command line, are those with units that are not reserved.
+- PDUs, UPSes, cooling units and sensors are asked far less: the reading every few minutes takes 2 to 5 questions as a rule in
+  place of 20 to 60, the device has a rest after each answer, and one that loses answers gets no burst of questions.
+- The phases of a PDU and the sensors plugged into it are tables of their own, `pdu.loads` and `env.sensors`. They were in
+  `snmp.sensors`.
 
 ### Fixed
 

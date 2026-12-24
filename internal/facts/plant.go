@@ -25,6 +25,14 @@ func init() {
 		Fact{Key: "ups.load_pct", Type: Number, Unit: "percent", Source: "snmp", Group: "power", Volatile: true},
 		// How many alarms the unit has now.
 		Fact{Key: "ups.alarms", Type: Integer, Source: "snmp", Group: "power"},
+		// Whether the unit says that its battery is to be replaced, and how warm it is inside, at the battery
+		// where it is measured there.
+		Fact{Key: "ups.battery_replace", Type: Bool, Source: "snmp", Group: "power"},
+		Fact{Key: "ups.temperature_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "power", Volatile: true},
+		// The last test it made of itself: passed, warning, failed, aborted, running or none, and the day of it
+		// as the unit writes it.
+		Fact{Key: "ups.self_test", Type: String, Source: "snmp", Group: "power"},
+		Fact{Key: "ups.self_test_on", Type: String, Source: "snmp", Group: "power"},
 
 		// A cooling unit: whether it runs (on, idle or standby), the air it gives and takes back, the
 		// air in front of the racks, its fans and how much heat it takes away, in watts.
@@ -34,6 +42,19 @@ func init() {
 		Fact{Key: "cooling.inlet_c", Type: Number, Unit: "celsius", Source: "snmp", Group: "cooling", Volatile: true},
 		Fact{Key: "cooling.fan_pct", Type: Number, Unit: "percent", Source: "snmp", Group: "cooling", Volatile: true},
 		Fact{Key: "cooling.output_watts", Type: Number, Unit: "watts", Source: "snmp", Group: "cooling", Volatile: true},
+		// The relative humidity of the air it takes back, or of what it controls by.
+		Fact{Key: "cooling.humidity_pct", Type: Number, Unit: "percent", Source: "snmp", Group: "cooling", Volatile: true},
+		// The units behind one card that answers for several of them; the facts above are then the warmest and
+		// the fastest of those that run.
+		Fact{Key: "cooling.units", Type: Table, Source: "snmp", Group: "cooling", Identity: "name", Columns: []Column{
+			{Key: "name", Type: String},
+			{Key: "mode", Type: String},
+			{Key: "supply_c", Type: Number, Unit: "celsius", Volatile: true},
+			{Key: "return_c", Type: Number, Unit: "celsius", Volatile: true},
+			{Key: "humidity_pct", Type: Number, Unit: "percent", Volatile: true},
+			{Key: "fan_pct", Type: Number, Unit: "percent", Volatile: true},
+			{Key: "status", Type: String},
+		}},
 		// The unit's own leak sensor, under it.
 		Fact{Key: "cooling.leak", Type: Bool, Source: "snmp", Group: "cooling"},
 		// The alarms the unit has now, by their description, with the unit's number for each.

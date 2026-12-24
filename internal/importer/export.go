@@ -88,7 +88,7 @@ func Export(ctx context.Context, st *store.Store, q store.Querier, now time.Time
 			tied = append(tied, *b.DeviceID)
 		}
 		d.RoomObjects = append(d.RoomObjects, RoomObject{Site: p.site, Room: p.room, Kind: b.Kind, Label: b.Label,
-			XMM: b.XMM, YMM: b.YMM, WMM: b.WMM, DMM: b.DMM, Rotation: b.Rotation, Locked: b.Locked, TextSize: b.TextSize, Device: device})
+			XMM: b.XMM, YMM: b.YMM, WMM: b.WMM, DMM: b.DMM, Rotation: b.Rotation, Locked: b.Locked, TextSize: b.TextSize, Device: device, Probe: b.Probe})
 	}
 
 	roles, err := st.ListRoles(ctx, q)
@@ -339,7 +339,7 @@ func (d *Document) roomAlone() {
 	// another device of that name.
 	for i := range d.RoomObjects {
 		if o := &d.RoomObjects[i]; !inFile[o.Device] {
-			o.Device = ""
+			o.Device, o.Probe = "", ""
 		}
 	}
 }

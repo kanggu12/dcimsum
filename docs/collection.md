@@ -6,7 +6,10 @@ work. Nothing is installed on any of them: each needs an account and a way throu
 - [What dcimsum connects to](#what-dcimsum-connects-to)
 - [Linux servers](#linux-servers)
 - [BMCs](#bmcs)
-- [Switches, PDUs, UPSes and cooling units](#switches-pdus-upses-and-cooling-units)
+- [Switches, PDUs, UPSes, cooling units and room sensors](#switches-pdus-upses-cooling-units-and-room-sensors)
+  - [What is read from which maker](#what-is-read-from-which-maker)
+  - [How little a device is asked](#how-little-a-device-is-asked)
+  - [A device of another maker](#a-device-of-another-maker)
 - [Behind a jump host](#behind-a-jump-host)
 - [Giving dcimsum the accounts](#giving-dcimsum-the-accounts)
 - [What a read costs](#what-a-read-costs)
@@ -24,7 +27,7 @@ Every connection goes out from the dcimsum server. Nothing connects back to it.
 | BMCs with IPMI | 623/udp | the same where there is no Redfish, and the serial console of every BMC |
 | BMCs | 22/tcp, 2200/tcp for OpenBMC, or the device's own | their command line, and the serial console of one behind a jump host |
 | BMCs with a VNC server | 5900/tcp, 5901/tcp for iDRAC | the screen in the browser |
-| Switches, PDUs, UPSes, cooling units | 161/udp | ports, neighbors and MAC tables, power, battery, air |
+| Switches, PDUs, UPSes, cooling units, room sensors | 161/udp | ports, neighbors and MAC tables, power, breakers, battery, air, temperature, humidity, water, smoke, doors |
 
 A port other than these is set on the device.
 
@@ -84,7 +87,7 @@ else is read:
 dcimsum tries Redfish first and falls back to IPMI, unless the device says which of the two it has. A BMC's certificate
 is rarely signed by anyone, so the one seen the first time is kept, and with another one no password is sent.
 
-## Switches, PDUs, UPSes and cooling units
+## Switches, PDUs, UPSes, cooling units and room sensors
 
 They are read over SNMP, version 2c or 3. Turn SNMP on in the device, limit it to the address of the dcimsum server, and
 give it a community of its own or, better, a version 3 user with authentication and privacy. Read access is enough. Then
@@ -93,6 +96,122 @@ community goes to a device that has nothing to do with it.
 
 To switch the outlets of a PDU, dcimsum uses a second credential that may write
 ([Switching PDU outlets](connections.md#switching-pdu-outlets)).
+
+The kind a device is recorded with (PDU, UPS, cooling unit, room sensor) decides which lists it is asked for. A room
+sensor is a unit that has sensors of its own or takes probes. Sensors that are plugged into a PDU, a UPS or a cooling
+unit are read with it.
+
+### What is read from which maker
+
+Which list a device speaks is taken from its sysObjectID, and asked for when that belongs to somebody else, as with a PDU
+sold under another name. "Recorded answers" are what a real device of that model once answered, published by others: the
+reader was run against them and gave the values that they hold. "Document" means that only the maker's MIB was read.
+Neither is the device itself: write in when yours says something else.
+
+A PDU gives the watts and amps of the whole, and each of its phases and breakers with its load against its rating where
+the list has one. What it gives of each outlet, and whether it can switch them, is in the table.
+
+| PDUs | Each outlet | Switches | Read from | Questions, full and short |
+|:---|:---|:---|:---|:---|
+| APC (rPDU2, and the older rPDU) | name, state, and amps and watts where it measures them | yes | recorded answers of AP8853, AP8959EU3, AP7900B | 23 to 37, 2 |
+| Raritan PX | name, state, amps, watts | yes | recorded answers of PX2, PX3, PX4 | 21 to 56, 3 to 9 |
+| Vertiv Geist | name, state, amps, watts | yes | recorded answers of MN03EDR1, MG02E4W1, GTHD; the outlets from the document | 20 to 36, 2 |
+| Vertiv Liebert MPH, MPX | name, state, amps, watts | yes | recorded answers of MPH2 | 46, 4 |
+| Eaton ePDU G2, G3, several in a chain | name, state, amps, watts | yes | recorded answers of two models | 46, 5; three in a chain with 72 outlets 61, 15 |
+| Server Technology Sentry3 | name, state, amps, watts | yes | recorded answers of three models | 28 to 47, 3 or 4 |
+| Server Technology Sentry4, PRO2 | name, state, amps, watts | yes | recorded answers of two models | 47, 3 or 4 |
+| CyberPower | name, state, amps, watts | yes | recorded answers of PDU81005 | 27, 3 |
+| Panduit G5 | name, state, amps, watts | yes | recorded answers of two models; the outlets from the document | 18 to 32, 4 |
+| Enlogic | name, state, amps, watts | yes | recorded answers of one model; the outlets from the document | 18, 3 |
+| Tripp Lite | name, state, amps, watts | yes | recorded answers of PDUMV30HVNETLX | 38, 3 |
+| Rittal PDU, at a CMC III | name, state, amps, watts | no | recorded answers of a PDU controller | 62, 7 |
+
+An order to an outlet was tried on pretend devices alone, whose lists follow the makers' documents.
+
+| UPSes | Beside what UPS-MIB has | Read from | Questions, full and short |
+|:---|:---|:---|:---|
+| any that speaks UPS-MIB (RFC 1628) | battery, charge, minutes left, input, output, load, alarms, temperature | | as those below |
+| APC (PowerNet) | battery to be replaced, temperature, last self-test and its day; all of it where the UPS lacks UPS-MIB | recorded answers of SMT750X, Smart-UPS 1500, Symmetra LX | 18 to 32, 2 |
+| Eaton, Powerware (XUPS), MGE | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of 9PX, 93PS and two older ones | 31 to 37, 3 to 7 |
+| Vertiv Liebert | battery to be replaced, temperature, last self-test | recorded answers of GXT5, APM | 14 to 28, 2 or 3 |
+| CyberPower | battery to be replaced, temperature, last self-test, sensors at the card | recorded answers of two models | 13 to 34, 2 or 3 |
+
+| Cooling units | What they give | Read from | Questions, full and short |
+|:---|:---|:---|:---|
+| APC InRow RC, RD, DX, and Uniflair | mode, supply, return and rack air, humidity, fans, heat removed, leak, alarms | recorded answers of ACRC103, RC, DX, Uniflair SP | 9 to 50, 3 or 4 |
+| Vertiv Liebert | mode, supply and return air, humidity, fans, leak, alarms | recorded answers of one unit behind a web card | 15, 3 |
+| Stulz WIB 8000, several units behind one card | mode, supply and return air, humidity, fans, alarms of each unit | recorded answers | 30, 4 |
+| Rittal LCP | supply and return air, fans, heat removed, leak | recorded answers of an LCP at a CMC III | 55, 5 |
+
+| Room sensors | What they give | Read from | Questions, full and short |
+|:---|:---|:---|:---|
+| APC NetBotz, Environmental Manager, and the probes of APC's cards | temperature, humidity, dew point, airflow, water, smoke, door, motion, contacts | recorded answers of NetBotz 750 and 250, an Environmental Manager and a UPS card with a probe | 29 to 36, 2 to 5 |
+| AKCP sensorProbe, securityProbe, sensorProbe+ | temperature, humidity, water, smoke, door, motion, airflow, contacts | recorded answers of a securityProbe; sensorProbe+ from the document | 56, 11 |
+| Vertiv Geist Watchdog | temperature, humidity, dew point, airflow, door, water | recorded answers of GTHD; the Watchdog itself from the document | 15, 2 |
+| Rittal CMC III | temperature, humidity, water, smoke, door, motion | recorded answers of a CMC III and a CMC III Compact | 32 to 73, 2 to 6 |
+
+The limits that are set on a sensor decide whether its reading is a warning or critical. Water and smoke are critical, and
+a door is a state and no fault. PDUs of Schleifenbauer, Bachmann, Chatsworth, HPE and Dell and the APC Easy PDU have no list
+here; [a definition](#a-device-of-another-maker) reads them.
+
+### How little a device is asked
+
+The card in a PDU, a UPS, a cooling unit or a sensor has a weak processor and loses packets when it is hurried. So a full
+reading, every 6 hours, finds out which rows there are, with their names and ratings. The short one every few minutes
+asks by name for what moves alone, 20 values to a question. After each answer the device has as long a rest as the answer
+took. When an answer is lost, the question is asked once more after 3 seconds; when a second one is, the reading ends with
+what there is, and goes on from there the next time.
+
+How many questions that takes is in the tables above, as counted with the recorded answers. Against a device that takes
+20 ms over an answer, a full reading of 20 questions lasts 0.8 seconds and one of 62 lasts 2.6, and a short one of 2 to 5
+questions lasts 0.04 to 0.2 seconds; the longest short one, of 72 outlets, 0.6. A switch is not among them: it is asked as
+fast as it answers.
+
+### A device of another maker
+
+A PDU, a UPS, a cooling unit or a sensor that none of these lists fits is read by a definition: which devices it is for,
+and what each of their values is. **Access**, **SNMP definitions** has them, for an admin to change, and the page of a device that answers
+and says nothing of its kind leads there:
+
+1. **New definition**, and under **Try on** one of the devices, which has its address and credential already.
+2. **Browse** shows what the device answers under the maker's own numbers. **Add** takes a value, and **Add column** the
+   whole column of a table, as the watts of all outlets.
+3. Each is told what it is: the output power, the name, state, amps or watts of an outlet, the amps and the rating of a
+   breaker, the charge of a battery, the air of a cooling unit, a temperature. A number is multiplied (0.1 where the
+   device counts tenths) and has its unit, and a state is told which number means what.
+4. **Try** asks the device and shows what came back for each beside what it was read as.
+5. The definition is for every device whose sysObjectID begins as this one's, or for those picked by hand.
+
+What a definition names goes before what a maker's list has. It is read only: nothing is ever set by one. **Export** gives
+it as a small file, and **Import** takes one in.
+
+A definition has 60 values at most, a column 64 rows, and the short reading asks for 200 values at most. Looking around and
+trying take 20 seconds at most, 200 values at a time, one at a time for each device and never while it is being read. What a
+look gave is shown and kept nowhere; the audit log has who looked where.
+
+In a terminal:
+
+```sh
+dcimsum snmp walk pdu-x 1.3.6.1.4.1
+dcimsum snmp facts
+dcimsum snmp try pdu-x --file example-pdu.json
+dcimsum snmp import example-pdu.json
+```
+
+with a file such as this one:
+
+```json
+{
+  "name": "Example PDU",
+  "object_id": "1.3.6.1.4.1.32473.9",
+  "entries": [
+    { "fact": "pdu.power_watts", "oid": "1.3.6.1.4.1.32473.9.2.3.0", "scale": 0.1 },
+    { "fact": "outlet.state", "oid": "1.3.6.1.4.1.32473.9.2.4.1.3", "states": { "1": "on", "2": "off" } },
+    { "fact": "breaker.current_amps", "oid": "1.3.6.1.4.1.32473.9.2.5.1.2", "unit": "milliamps" },
+    { "fact": "room.temperature", "oid": "1.3.6.1.4.1.32473.9.2.6.0", "name": "Cold aisle", "unit": "fahrenheit" }
+  ]
+}
+```
 
 ## Behind a jump host
 

@@ -166,6 +166,18 @@ func TestTools(t *testing.T) {
 	do("get_forecast", obj{"device": "st01"}, `"mount":"/srv/pool"`, `"full_at":"`)
 	do("check_connection", obj{"device": "cn001"}, `"tried"`)
 
+	// A device that no list fits: what it answers, what its objects can be, a try, and the definition kept.
+	const own = "1.3.6.1.4.1.32473.2.1"
+	do("walk_snmp", obj{"device": "pdu-a01-a", "oid": own}, `"value":"EP-0U-24"`, `"oid":"`+own+`.2.1.0"`)
+	do("list_snmp_definitions", obj{"facts": true}, `"fact":"outlet.state"`, `"states":["on","off"]`)
+	entries := []obj{{"fact": "pdu.power_watts", "oid": own + ".2.1.0", "scale": 0.1}, {"fact": "outlet.state", "oid": own + ".3.1.2", "states": obj{"1": "on", "2": "off"}}}
+	do("try_snmp_definition", obj{"device": "pdu-a01-a", "entries": entries}, `"rows":24`, `"read_as":["on",`)
+	do("save_snmp_definition", obj{"name": "Example PDU", "object_id": own, "entries": entries}, `"fits":12`)
+	do("save_snmp_definition", obj{"name": "example pdu", "devices": []string{"ups-a"}, "object_id": ""}, `"name":"ups-a"`, `"fits":0`)
+	do("list_snmp_definitions", obj{"definition": "Example PDU"}, `"scale":0.1`)
+	do("try_snmp_definition", obj{"device": "pdu-a01-a", "definition": "Example PDU"}, `"rows":24`)
+	do("delete_snmp_definition", obj{"definition": "Example PDU"}, `"deleted":"Example PDU"`)
+
 	// What was seen and what is on record.
 	do("list_drift", obj{"kind": "identity"}, `"cn041"`, `"recorded":"EX001392"`)
 	do("get_device", obj{"device": "cn041"}, `"drift":[`)

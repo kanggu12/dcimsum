@@ -489,10 +489,14 @@ func TestPDUs(t *testing.T) {
 		has(t, res.Facts, map[string]any{"system.manufacturer": "APC", "system.product": "AP8853", "system.serial": "5A0001", "snmp.firmware": "v7.1.2", "pdu.power_watts": 4120.0, "pdu.current_amps": 6.3})
 		has(t, at(t, res, "pdu.outlets", "2"), map[string]any{"name": "Outlet 2", "state": "on", "current_amps": 0.5, "power_watts": 110.0})
 		has(t, at(t, res, "pdu.outlets", "8"), map[string]any{"state": "off"})
-		has(t, at(t, res, "snmp.sensors", "Phase 3 current"), map[string]any{"value": 6.3, "status": "warning", "unit": "amps"})
-		has(t, at(t, res, "snmp.sensors", "Bank 1 current"), map[string]any{"value": 3.0, "status": "ok"})
-		has(t, at(t, res, "snmp.sensors", "Cold aisle temperature"), map[string]any{"value": 23.1, "kind": "temperature", "status": "ok"})
-		if n := len(res.Facts["snmp.sensors"].([]any)); n != 11 {
+		// The rating of the phases is the unit's (rPDU2DevicePropertiesMaxPhaseCurrentRating), and a bank has
+		// that of its breaker (rPDU2BankPropertiesBreakerRating).
+		has(t, at(t, res, "pdu.loads", "Total"), map[string]any{"kind": "input", "power_watts": 4120.0, "status": "ok", "load_percent": 47.9})
+		has(t, at(t, res, "pdu.loads", "Phase 3"), map[string]any{"kind": "phase", "current_amps": 6.3, "rated_amps": 16.0, "load_percent": 39.4, "voltage": 230.0, "status": "warning"})
+		has(t, at(t, res, "pdu.loads", "Bank 1"), map[string]any{"kind": "breaker", "current_amps": 3.0, "rated_amps": 10.0, "load_percent": 30.0, "status": "ok"})
+		has(t, at(t, res, "env.sensors", "Cold aisle temperature"), map[string]any{"probe": "Cold aisle", "value": 23.1, "kind": "temperature", "status": "ok"})
+		has(t, at(t, res, "env.sensors", "Cold aisle humidity"), map[string]any{"value": 41.0, "unit": "percent"})
+		if n := len(res.Facts["env.sensors"].([]any)); n != 2 {
 			t.Errorf("%d sensors", n)
 		}
 	})
@@ -502,7 +506,7 @@ func TestPDUs(t *testing.T) {
 			t.Fatal(err)
 		}
 		has(t, res.Facts, map[string]any{"system.product": "AP7922", "system.serial": "ZA0002", "snmp.firmware": "v3.7.3", "pdu.power_watts": 1840.0, "pdu.current_amps": 8.2})
-		has(t, at(t, res, "snmp.sensors", "Bank 2 current"), map[string]any{"value": 12.4, "status": "warning"})
+		has(t, at(t, res, "pdu.loads", "Bank 2"), map[string]any{"current_amps": 12.4, "status": "warning"})
 		has(t, at(t, res, "pdu.outlets", "1"), map[string]any{"name": "srv-1", "state": "on", "current_amps": nil, "power_watts": nil})
 		has(t, at(t, res, "pdu.outlets", "2"), map[string]any{"state": "off"})
 	})
@@ -513,10 +517,11 @@ func TestPDUs(t *testing.T) {
 		}
 		has(t, res.Facts, map[string]any{"system.manufacturer": "Raritan", "system.product": "PX3-5902V", "system.serial": "QJ0003", "snmp.firmware": "4.2.0.5-50274", "pdu.power_watts": 4310.0, "pdu.current_amps": 7.4})
 		has(t, at(t, res, "pdu.outlets", "4"), map[string]any{"state": "off", "current_amps": 2.0, "power_watts": 460.0})
-		has(t, at(t, res, "snmp.sensors", "Breaker C2 current"), map[string]any{"value": 19.0, "status": "warning"})
-		has(t, at(t, res, "snmp.sensors", "Inlet 1 L2 current"), map[string]any{"value": 6.2, "status": "ok"})
-		has(t, at(t, res, "snmp.sensors", "Hot aisle"), map[string]any{"value": 28.4, "status": "warning"})
-		has(t, at(t, res, "snmp.sensors", "Floor"), map[string]any{"value": nil, "status": "ok"})
+		// overCurrentProtectorRatedCurrent is text: 20A.
+		has(t, at(t, res, "pdu.loads", "Breaker C2"), map[string]any{"current_amps": 19.0, "rated_amps": 20.0, "load_percent": 95.0, "status": "warning"})
+		has(t, at(t, res, "pdu.loads", "L2"), map[string]any{"kind": "phase", "current_amps": 6.2, "rated_amps": 32.0, "voltage": 231.0, "status": "ok"})
+		has(t, at(t, res, "env.sensors", "Hot aisle"), map[string]any{"value": 28.4, "status": "warning"})
+		has(t, at(t, res, "env.sensors", "Floor"), map[string]any{"kind": "water", "value": nil, "state": "dry", "status": "ok"})
 	})
 	t.Run("another maker", func(t *testing.T) {
 		res, err := read(t, pdu(t, agent.PlainPDU("pdu-04")))

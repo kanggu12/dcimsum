@@ -128,7 +128,7 @@ func TestCollected(t *testing.T) {
 	}
 	// The PDU's phase that is near its limit is a fault, and what it gives is in the graphs.
 	issues, _, err := s.ListIssues(ctx, s.Read(), store.IssueFilter{DeviceID: ids[1]})
-	if err != nil || len(issues) != 1 || issues[0].Subject != "Phase 3 current" || issues[0].Level != "warning" {
+	if err != nil || len(issues) != 1 || issues[0].Code != "snmp.bank_over" || issues[0].Subject != "Phase 3" || issues[0].Level != "warning" {
 		t.Errorf("issues of the PDU: %+v %v", issues, err)
 	}
 	n := 0

@@ -129,7 +129,7 @@ export function OverviewTab() {
   // reaches nothing is seen: dashes there would only ask why.
   const bare = d.kind === "patch_panel" || noWay(d);
   const passive = isPassive(d);
-  const seenOnly = ["pdu", "ups", "cooling"].includes(d.kind) || bare ? all.filter(([, v]) => v) : all;
+  const seenOnly = ["pdu", "ups", "cooling", "sensor"].includes(d.kind) || bare ? all.filter(([, v]) => v) : all;
 
   // What it is and how it is collected, beside where it stands: the two are about as long as each
   // other, and what is left over goes into the rows and the drawing of the rack. The rest goes from

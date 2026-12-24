@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/hmac"
 	"encoding/binary"
+	"maps"
 	"net"
 	"slices"
 	"sort"
@@ -96,8 +97,10 @@ type Agent struct {
 	// Set does what a SET of one value asks, and gives the error status of SNMP; nil refuses
 	// every SET as notWritable (set.go).
 	Set func(v *Values, name string, cell Cell) int
-	// Size is the longest message it sends; 1400 when it is 0.
+	// Size is the longest message it sends; 1400 when it is 0. Lag is how long it takes over an answer, as a
+	// card with a weak processor does.
 	Size int
+	Lag  time.Duration
 	// Fault decides what it does with the question n (counted from 1) that asks from name; nil is
 	// Fine for all.
 	Fault func(n int, name string, rows int) Fault
@@ -122,9 +125,10 @@ func (a *Agent) Asked() int {
 func (a *Agent) Serve(c net.PacketConn) {
 	a.mu.Lock()
 	a.started = time.Now()
-	a.Values.order()
-	for _, v := range a.Contexts {
+	for _, v := range append([]*Values{a.Values}, slices.Collect(maps.Values(a.Contexts))...) {
+		v.mu.Lock()
 		v.order()
+		v.mu.Unlock()
 	}
 	a.mu.Unlock()
 	b := make([]byte, 65536)
@@ -227,6 +231,9 @@ func (a *Agent) reply(q question, values *Values, head func(pdu []byte) []byte, 
 	rows := 1
 	if q.kind == pduBulk {
 		rows = int(q.b)
+	}
+	if a.Lag > 0 {
+		time.Sleep(a.Lag)
 	}
 	fault := Fine
 	if a.Fault != nil && len(q.names) > 0 {

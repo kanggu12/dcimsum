@@ -1,6 +1,7 @@
-// Package snmp reads switches and PDUs over SNMP: what they are, their ports with the traffic
-// through them, their neighbors, the MAC addresses they learned, their sensors, and what a PDU
-// gives. It reads and never sets.
+// Package snmp reads devices over SNMP: switches with their ports, the traffic through them, their
+// neighbors and the MAC addresses they learned; PDUs, UPSes, cooling units and the sensors of a room, by the
+// lists of their makers (makers.go) or as a person described them (define.go). It sets nothing but the
+// outlets of a PDU, on an order.
 //
 // The answers come from devices of every age and quality, over a protocol that loses packets and
 // says nothing when it refuses. So each table is read with a bound on its rows, an answer that
@@ -66,6 +67,16 @@ type client struct {
 	silent bool
 	// answered says that the device has answered anything.
 	answered bool
+	// weak is a device that is asked gently (light.go): rested is when it may be asked again, and lost how
+	// many answers did not come. expect is how many rows the column being read should have, 0 when that is
+	// not known.
+	weak   bool
+	rested time.Time
+	lost   int
+	expect uint32
+	// asked counts the questions. play answers them for a device of the example, which has no address.
+	asked int
+	play  *player
 }
 
 // Reports with which a device refuses a version 3 message (RFC 3414): the last number of
@@ -209,8 +220,12 @@ func (c *client) ask(question func() (*gosnmp.SnmpPacket, error)) (*gosnmp.SnmpP
 	if err := c.ctx.Err(); err != nil {
 		return nil, err
 	}
+	c.restBefore()
 	c.conn.refused.Store(0)
+	start := time.Now()
+	c.asked++
 	res, err := question()
+	c.restAfter(time.Since(start), err)
 	if err != nil {
 		return nil, err
 	}
@@ -261,7 +276,12 @@ func (c *client) get(oids ...string) (map[string]gosnmp.SnmpPDU, error) {
 		n := min(len(oids), 20)
 		some := oids[:n]
 		oids = oids[n:]
-		res, err := c.ask(func() (*gosnmp.SnmpPacket, error) { return c.g.Get(some) })
+		res, err := c.ask(func() (*gosnmp.SnmpPacket, error) {
+			if c.play != nil {
+				return c.play.get(some), nil
+			}
+			return c.g.Get(some)
+		})
 		if err != nil {
 			return out, err
 		}
@@ -286,7 +306,15 @@ func (c *client) column(root string, most int, f func(ix []uint32, v gosnmp.Snmp
 			if c.rows <= 1 {
 				return c.g.GetNext([]string{next})
 			}
-			return c.g.GetBulk([]string{next}, 0, c.rows)
+			many := c.rows
+			if c.expect > 0 {
+				// The rows of this table are known from its first column, and one more shows the end.
+				many = min(c.rows, c.expect+1)
+			}
+			if c.play != nil {
+				return c.play.after(next, int(many)), nil
+			}
+			return c.g.GetBulk([]string{next}, 0, many)
 		})
 		if err != nil {
 			if lost(err) && c.rows > fewRows {
