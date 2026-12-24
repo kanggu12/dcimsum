@@ -25291,6 +25291,7 @@
             "type": "string"
           },
           "rooms": {
+            "description": "The rooms, those of the sites among them.",
             "items": {
               "$ref": "#/components/schemas/HasRole"
             },

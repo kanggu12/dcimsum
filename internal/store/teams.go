@@ -410,6 +410,11 @@ func (s *Store) GetTeam(ctx context.Context, q querier, id int64) (*model.Team, 
 	return &one[0], err
 }
 
+// RoomIDsOf are the rooms of a site.
+func (s *Store) RoomIDsOf(ctx context.Context, q querier, site int64) ([]int64, error) {
+	return ids(ctx, q, "SELECT id FROM rooms WHERE site_id = ? ORDER BY id", site)
+}
+
 // GetTeamFields is a team as it is stored, without what it has: for comparing it with what a file says.
 func (s *Store) GetTeamFields(ctx context.Context, q querier, id int64) (*model.Team, error) {
 	return queryOne[model.Team](ctx, q, selectFrom[model.Team]("teams")+" WHERE id = ?", id)

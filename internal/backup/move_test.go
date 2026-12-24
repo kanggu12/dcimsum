@@ -333,7 +333,7 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO tickets (id, channel_id, kind, ref, remote_id, ticket_key, url, title, state, phase, created_by, created_at) VALUES (1, 1, 'jira', 'r  ', '10042', 'OPS-42', 'https://jira.example.com/browse/OPS-42', 'cn036 메모리 ''B1''', '진행 중', 'doing', 'Kim', 1)", nil},
 			{"INSERT INTO ticket_issues (ticket_id, issue_id) SELECT 1, min(id) FROM issues", nil},
 			{"UPDATE work_orders SET ticket_id = 1 WHERE id = 1", nil},
-			{"INSERT INTO teams (id, name, mark, description, created_at, updated_at) VALUES (1, '플랫폼  ', '플', 'line\nand line', 1, 1)", nil},
+			{"INSERT INTO teams (id, name, mark, description, created_at, updated_at) VALUES (101, '플랫폼  ', '플', 'line\nand line', 1, 1)", nil},
 			{"INSERT INTO team_members (team_id, user_id) VALUES (1, 1)", nil},
 			{"INSERT INTO team_groups (team_id, provider_id, name) VALUES (1, 1, 'cn=dcim,ou=groups,dc=example,dc=com')", nil},
 			{"INSERT INTO place_groups (id, provider_id, name, role) VALUES (1, 1, '서울 운영 ', 'operator')", nil},

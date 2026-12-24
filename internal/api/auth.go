@@ -303,7 +303,7 @@ type Me struct {
 type Where struct {
 	Everywhere string    `json:"everywhere" enum:",viewer,operator,admin" doc:"The role in every place; empty for somebody who is given some places and sees nothing else."`
 	Sites      []HasRole `json:"sites" nullable:"false" doc:"The sites with all their rooms."`
-	Rooms      []HasRole `json:"rooms" nullable:"false"`
+	Rooms      []HasRole `json:"rooms" nullable:"false" doc:"The rooms, those of the sites among them."`
 	Teams      []HasRole `json:"teams" nullable:"false" doc:"The teams whose racks and devices they see."`
 }
 
@@ -313,20 +313,23 @@ type HasRole struct {
 	Role string `json:"role" enum:"viewer,operator"`
 }
 
+// hasRole adds a role for a place or a team to a list, in which each stands once with the highest.
+func hasRole(list []HasRole, id int64, role string) []HasRole {
+	for i := range list {
+		if list[i].ID == id {
+			if model.RoleRank(role) > model.RoleRank(list[i].Role) {
+				list[i].Role = role
+			}
+			return list
+		}
+	}
+	return append(list, HasRole{ID: id, Role: role})
+}
+
 // whereOf is where an access holds, each place once with the highest role in it.
 func whereOf(a *store.Access) Where {
 	w := Where{Everywhere: a.Everywhere, Sites: []HasRole{}, Rooms: []HasRole{}, Teams: []HasRole{}}
-	add := func(list *[]HasRole, id int64, role string) {
-		for i := range *list {
-			if (*list)[i].ID == id {
-				if model.RoleRank(role) > model.RoleRank((*list)[i].Role) {
-					(*list)[i].Role = role
-				}
-				return
-			}
-		}
-		*list = append(*list, HasRole{ID: id, Role: role})
-	}
+	add := func(list *[]HasRole, id int64, role string) { *list = hasRole(*list, id, role) }
 	for _, g := range a.Grants {
 		switch {
 		case g.Site != 0:
@@ -346,8 +349,19 @@ func (s *Server) me(ctx context.Context, q store.Querier, u *model.User, p *auth
 	if err := s.store.FillUsers(store.Everything(ctx), q, sso.SameGroup, one); err != nil {
 		return nil, err
 	}
+	where := whereOf(p.Access)
+	for _, site := range where.Sites {
+		// A page knows the room of a rack and of a device, and not the site.
+		rooms, err := s.store.RoomIDsOf(store.Everything(ctx), q, site.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range rooms {
+			where.Rooms = hasRole(where.Rooms, id, site.Role)
+		}
+	}
 	return &Me{User: one[0], Role: p.Role, Via: p.Via, CSRF: p.CSRF, TokenName: p.TokenName,
-		CanPower: s.roleCanPower(p.Role), CanConsole: s.roleCanConsole(p.Role), Where: whereOf(p.Access)}, nil
+		CanPower: s.roleCanPower(p.Role), CanConsole: s.roleCanConsole(p.Role), Where: where}, nil
 }
 
 // signedIn is the principal of somebody whose session begins.
