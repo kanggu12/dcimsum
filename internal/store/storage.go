@@ -22,7 +22,7 @@ var kindOfTable = map[string]string{
 	"facts": "facts", "fact_missing": "facts", "device_now": "facts", "drift_items": "facts", "observed_addresses": "facts", "observed_macs": "facts", "observed_neighbors": "facts",
 	"fact_changes": "changes",
 	"issues":       "issues",
-	"alert_sends":  "alerts", "alert_told": "alerts", "quiet_times": "alerts", "quiet_targets": "alerts",
+	"alert_sends":  "alerts", "tickets": "alerts", "ticket_issues": "alerts", "alert_told": "alerts", "quiet_times": "alerts", "quiet_targets": "alerts",
 	"audit": "audit", "power_actions": "audit", "power_steps": "audit",
 	"photos": "photos", "room_pictures": "photos",
 	"serial_log": "serial", "device_events": "events",

@@ -579,7 +579,10 @@ func scanIssues(ctx context.Context, q querier, query string, args ...any) ([]mo
 		}
 		out = append(out, i)
 	}
-	return out, closeRows(rows)
+	if err := closeRows(rows); err != nil {
+		return nil, err
+	}
+	return out, fillIssueTickets(ctx, q, out)
 }
 
 // AckIssue notes that someone knows of an open fault, or with ack false takes that back. The

@@ -8,21 +8,23 @@ import (
 )
 
 // AlertKinds are the ways a channel can send.
-var AlertKinds = []string{"webhook", "slack", "teams", "email"}
+var AlertKinds = []string{"webhook", "slack", "teams", "email", "discord", "telegram", "pagerduty", "googlechat", "mattermost", "ntfy", "jira", "servicenow"}
 
 // AlertErrors are the reasons a message did not arrive. The pages have words for each.
 //
 // address: there is none, or it is one this server does not send to. status: the receiver
 // answered that it did not take the message. auth, recipient and no_tls are a mail server's: the
-// sign-in refused, nobody it delivers to, no TLS offered. secret: the stored one could not be
-// opened. off: the channel was turned off before the message was sent.
-var AlertErrors = []string{"address", "unreachable", "timeout", "tls", "no_tls", "redirect", "status", "auth", "recipient", "protocol", "secret", "off"}
+// sign-in refused, nobody it delivers to, no TLS offered. A service that knows who asks says auth as
+// well, permission when that one may not do it, and recipient for a chat, a topic or a project it does
+// not have. secret: the stored one could not be opened. off: the channel was turned off before the
+// message was sent.
+var AlertErrors = []string{"address", "unreachable", "timeout", "tls", "no_tls", "redirect", "status", "auth", "permission", "recipient", "protocol", "secret", "off"}
 
 // AlertChannelFields is what a channel is besides its address and secret: which faults it tells
 // of, in which language, and for email the server it goes through.
 type AlertChannelFields struct {
 	Name     string `db:"name" json:"name" minLength:"1" maxLength:"100"`
-	Kind     string `db:"kind" json:"kind" enum:"webhook,slack,teams,email" doc:"How it sends. It cannot be changed later."`
+	Kind     string `db:"kind" json:"kind" enum:"webhook,slack,teams,email,discord,telegram,pagerduty,googlechat,mattermost,ntfy,jira,servicenow" doc:"How it sends. It cannot be changed later. jira and servicenow open a ticket for each issue, and pagerduty an alert."`
 	Enabled  bool   `db:"enabled" json:"enabled"`
 	Language string `db:"language" json:"language,omitempty" enum:"en,ko" default:"en" doc:"The language the messages are written in."`
 	Level    string `db:"level" json:"level,omitempty" enum:"warning,critical" default:"warning" doc:"The least serious fault it tells of."`
@@ -57,6 +59,11 @@ type AlertChannelFields struct {
 	MailUser     string `db:"mail_user" json:"mail_user,omitempty" maxLength:"255" doc:"The user to sign in to the mail server as; empty signs in as nobody."`
 	MailFrom     string `db:"mail_from" json:"mail_from,omitempty" maxLength:"320"`
 	MailTo       Tags   `db:"mail_to" json:"mail_to,omitempty" maxItems:"50" nullable:"false"`
+
+	Server  string      `db:"server" json:"server,omitempty" maxLength:"500" doc:"The address of the server, for jira, servicenow and ntfy (https://ntfy.sh when it is empty). For pagerduty https://events.eu.pagerduty.com is the service region EU, and empty is the US. For telegram, a Bot API server of one's own."`
+	Account string      `db:"account" json:"account,omitempty" maxLength:"320" doc:"Who the secret signs in as: the email address of an account of Jira Cloud, a user of a Jira Data Center or a ServiceNow. Without one, the secret is a personal access token of the Jira or an API key of the ServiceNow."`
+	Target  string      `db:"target" json:"target,omitempty" maxLength:"200" doc:"Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy."`
+	Ticket  AlertTicket `db:"ticket" json:"ticket,omitempty" doc:"What the tickets are like that it opens, for jira and servicenow."`
 }
 
 // AlertDevices are what faults are of, by where and what they are.
@@ -163,8 +170,11 @@ func (a AlertHours) First(from, to time.Time, critical bool) (time.Time, bool) {
 // come back out of the API: whoever has the address of a Slack webhook can write to the channel.
 type AlertChannelInput struct {
 	AlertChannelFields
-	Address *string `db:"-" json:"address,omitempty" maxLength:"4096" writeOnly:"true" doc:"The webhook's address, for webhook, slack and teams. Left out of a change, the stored one stays."`
-	Secret  *string `db:"-" json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"The secret a webhook's messages are signed with, or the password for the mail server. Left out of a change, the stored one stays; empty takes it away."`
+	Address *string `db:"-" json:"address,omitempty" maxLength:"4096" writeOnly:"true" doc:"The webhook's address, for webhook, slack, teams, discord, googlechat and mattermost. Left out of a change, the stored one stays."`
+	Secret  *string `db:"-" json:"secret,omitempty" maxLength:"4096" writeOnly:"true" doc:"The secret a webhook's messages are signed with, the password for the mail server, the token of a Telegram bot, a Jira or an ntfy, the integration key of a PagerDuty, or the password or API key of a ServiceNow. Left out of a change, the stored one stays; empty takes it away."`
+	// Existing is asked of those that have something of their own for each issue: three hundred old issues are one
+	// message to a chat, and three hundred tickets.
+	Existing bool `db:"-" json:"existing,omitempty" writeOnly:"true" doc:"For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message."`
 }
 
 // AlertTryInput is a channel that is tried or looked at before it is saved.
@@ -187,6 +197,10 @@ type AlertChannel struct {
 	LastDetail string  `db:"-" json:"last_detail"`
 	FailedAt   *Millis `db:"failed_at" json:"failing_since" doc:"Since when its messages do not arrive; null when they do."`
 	Waiting    int64   `db:"-" json:"waiting" doc:"Messages that are still to be sent."`
+	// How the last reading of its tickets' states went.
+	ReadAt     *Millis `db:"read_at" json:"read_at" doc:"When the states of its tickets were last read, for jira and servicenow."`
+	ReadError  string  `db:"read_error" json:"read_error" doc:"Why the last reading of them failed, as last_error; empty when it did not."`
+	ReadDetail string  `db:"read_detail" json:"read_detail"`
 }
 
 // AlertSend is one message to one channel, in the log of what was sent.
@@ -210,10 +224,15 @@ type AlertSend struct {
 	TriedAt  *Millis `db:"tried_at" json:"tried_at"`
 	DoneAt   *Millis `db:"done_at" json:"done_at"`
 	Status   *int64  `db:"status" json:"status" doc:"What the receiver answered: an HTTP status or an SMTP code."`
-	Error    string  `db:"error" json:"error" doc:"Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, recipient, protocol, secret and off."`
+	Error    string  `db:"error" json:"error" doc:"Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, permission, recipient, protocol, secret and off."`
 	Detail   string  `db:"detail" json:"detail"`
 	ResendOf *int64  `db:"resend_of" json:"resend_of"`
 	By       string  `db:"created_by" json:"created_by" doc:"Who asked for it; empty when the server did."`
+	// TicketID is the ticket it opens or adds to, and Step how much of it has been taken: a message that takes
+	// several requests goes on from there.
+	TicketID *int64  `db:"ticket_id" json:"-"`
+	Ticket   *Ticket `db:"-" json:"ticket" doc:"The ticket it opened or added to; null for a channel that opens none."`
+	Step     int64   `db:"step" json:"-"`
 
 	CreatedAt Millis `db:"created_at" json:"created_at"`
 }

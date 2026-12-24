@@ -605,6 +605,8 @@ type Issue struct {
 	AckNote   string   `json:"ack_note"`
 	// QuietUntil is when the quiet time the device is in ends; null when it is in none.
 	QuietUntil *Millis `json:"quiet_until"`
+	// Tickets are those that channels opened for it: one of each channel that does, so mostly one or none.
+	Tickets []Ticket `json:"tickets" nullable:"false" doc:"The tickets about it, one of each channel that opens tickets for it."`
 }
 
 // PlaceLimits are the limits a room or a device has in place of those of the settings.

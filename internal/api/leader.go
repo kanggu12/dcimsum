@@ -43,7 +43,7 @@ type Peers interface {
 // to a device, which one server at a time uses. Any other server passes them on. The rest is in the
 // database, and each server does it by itself (TestLeaderOperations).
 var leaderOperations = map[string]bool{
-	"testAlertChannel": true, "tryAlertChannel": true, "resendAlert": true,
+	"testAlertChannel": true, "tryAlertChannel": true, "resendAlert": true, "listAlertChoices": true, "openWorkTicket": true,
 	"createBackup": true, "getStorage": true, "measureStorage": true, "compactStorage": true,
 	"testCluster": true, "readCluster": true, "testSecretStore": true, "testCredential": true, "readSecretStore": true, "trySNMPDefinition": true, "walkSNMP": true,
 	"listConsoles": true, "openConsole": true, "closeConsole": true, "streamConsole": true, "getSerialLog": true,

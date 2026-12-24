@@ -107,6 +107,10 @@ func (s *Server) loadExample(ctx context.Context) error {
 		if err := s.exampleChecks(ctx, tx, env.Audit); err != nil {
 			return err
 		}
+		// Before the work orders, whose tickets are in the Jira of one of them.
+		if err := s.exampleAlerts(ctx, tx, env.Audit); err != nil {
+			return err
+		}
 		if err := s.exampleWork(ctx, tx, env.Audit); err != nil {
 			return err
 		}
@@ -167,6 +171,13 @@ func (s *Server) startMachines(ctx context.Context) {
 	}
 	if err != nil {
 		s.log.Error("starting the example's machines", "error", err)
+		return
+	}
+	// What is wrong with them was told as it happened.
+	if s.alerts != nil {
+		if err := s.alerts.Rehearse(ctx); err != nil {
+			s.log.Error("telling the example's channels", "error", err)
+		}
 	}
 }
 

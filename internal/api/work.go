@@ -12,6 +12,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/kanggu12/dcimsum/internal/alerts"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/outbound"
 	"github.com/kanggu12/dcimsum/internal/store"
@@ -68,13 +69,17 @@ func (s *Server) registerWork(api huma.API) {
 	create := op("createWorkOrder", http.MethodPost, "/work-orders", operator, "Create a work order", "Work")
 	create.DefaultStatus = http.StatusCreated
 	huma.Register(api, create, func(ctx context.Context, in *CreateInput[model.WorkOrderInput]) (*One[model.WorkOrder], error) {
-		if err := checkTicket(&in.Body); err != nil {
+		ticket, err := s.checkTicket(ctx, &in.Body)
+		if err != nil {
 			return nil, err
 		}
 		var out *model.WorkOrder
-		_, err := s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
+		_, err = s.workChange(ctx, func(tx *sql.Tx) (*edit, error) {
 			id, err := s.store.CreateWorkOrder(ctx, tx, &in.Body, principal(ctx).Actor())
 			if err != nil {
+				return nil, err
+			}
+			if err := s.store.LinkWork(ctx, tx, id, ticket, principal(ctx).Actor()); err != nil {
 				return nil, err
 			}
 			if out, err = s.workOrder(ctx, tx, id); err != nil {
@@ -94,7 +99,8 @@ func (s *Server) registerWork(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if err := checkTicket(&in.Body); err != nil {
+			ticket, err := s.checkTicket(ctx, &in.Body)
+			if err != nil {
 				return nil, err
 			}
 			var out *model.WorkOrder
@@ -105,6 +111,12 @@ func (s *Server) registerWork(api huma.API) {
 				}
 				if err := s.store.UpdateWorkOrder(ctx, tx, in.ID, version, &in.Body); err != nil {
 					return nil, err
+				}
+				// The ticket it has stays while its address does, also when its channel is gone.
+				if before.TicketID == nil || before.TicketURL != in.Body.TicketURL {
+					if err := s.store.LinkWork(ctx, tx, in.ID, ticket, principal(ctx).Actor()); err != nil {
+						return nil, err
+					}
 				}
 				if out, err = s.workOrder(ctx, tx, in.ID); err != nil {
 					return nil, err
@@ -117,6 +129,57 @@ func (s *Server) registerWork(api huma.API) {
 			}
 			return &One[model.WorkOrder]{ETag: etag(out.Version), Body: out}, nil
 		})
+
+	type TicketInput struct {
+		IDInput
+		Body model.WorkTicketInput
+	}
+	ot := op("openWorkTicket", http.MethodPost, "/work-orders/{id}/ticket", operator, "Open a ticket for a work order in the Jira or the ServiceNow of an alert channel", "Work")
+	ot.Description += " The work order is linked to it. One that has a ticket already gets no other."
+	huma.Register(api, ot, func(ctx context.Context, in *TicketInput) (*One[model.WorkOrder], error) {
+		if s.alerts == nil {
+			return nil, problem(http.StatusConflict, "not_running", "This server does not send alerts.")
+		}
+		c, err := s.store.GetAlertChannel(ctx, s.store.Read(), in.Body.ChannelID)
+		if errors.Is(err, store.ErrNotFound) || err == nil && (!model.OpensTickets(c.Kind) || !c.Enabled) {
+			return nil, fieldProblem("channel_id", "invalid", "This is no channel that opens tickets, or it is turned off.")
+		}
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		w, err := s.workOrder(ctx, s.store.Read(), in.ID)
+		if err != nil {
+			return nil, s.fail(ctx, err)
+		}
+		if w.TicketURL != "" {
+			return nil, problem(http.StatusConflict, "has_ticket", "The work order has a ticket already.")
+		}
+		t, err := s.alerts.WorkTicket(ctx, c.ID, w, principal(ctx).Actor())
+		var refused *alerts.TicketError
+		switch {
+		case errors.As(err, &refused):
+			p := problem(http.StatusBadGateway, "ticket_refused", "The ticket was not opened: "+refused.Error()+".")
+			// What it said is for who may see where the channel goes.
+			if u := principal(ctx); u == nil || u.Role != admin {
+				p.Detail = "The ticket was not opened: " + refused.Result.Error + "."
+			}
+			return nil, p
+		case errors.Is(err, alerts.ErrOpening):
+			return nil, problem(http.StatusConflict, "has_ticket", "A ticket is being opened for the work order.")
+		case err != nil:
+			return nil, s.fail(ctx, err)
+		}
+		var out *model.WorkOrder
+		if _, err := s.change(context.WithoutCancel(ctx), func(tx *sql.Tx) (*edit, error) {
+			if out, err = s.workOrder(ctx, tx, in.ID); err != nil {
+				return nil, err
+			}
+			return &edit{Action: "ticket", Entity: "work_order", ID: in.ID, Summary: out.Title + ": " + t.Key}, nil
+		}); err != nil {
+			return nil, err
+		}
+		return &One[model.WorkOrder]{ETag: etag(out.Version), Body: out}, nil
+	})
 
 	remove := op("deleteWorkOrder", http.MethodDelete, "/work-orders/{id}", operator, "Delete a work order with its steps", "Work")
 	remove.DefaultStatus = http.StatusNoContent
@@ -772,17 +835,26 @@ func inStep(prefix string, err error) error {
 	return &c
 }
 
-// checkTicket checks the address of a work order's ticket. It is only a link: nothing is sent
-// there, so the address of this server itself is one too.
-func checkTicket(in *model.WorkOrderInput) error {
+// checkTicket checks the address of a work order's ticket, or the key that stands in its place, and finds the ticket
+// when it is in the system of a channel. Any other is only a link: nothing is sent there, so the address of this server
+// itself is one too.
+func (s *Server) checkTicket(ctx context.Context, in *model.WorkOrderInput) (*model.Ticket, error) {
 	in.TicketURL = strings.TrimSpace(in.TicketURL)
 	if in.TicketURL == "" {
-		return nil
+		return nil, nil
+	}
+	channels, err := s.store.ListAlertChannels(ctx, s.store.Read())
+	if err != nil {
+		return nil, s.fail(ctx, err)
+	}
+	if t := model.TicketIn(channels, in.TicketURL); t != nil {
+		in.TicketURL = t.URL
+		return t, nil
 	}
 	if _, err := outbound.CheckURL(in.TicketURL, true); err != nil {
-		return fieldProblem("ticket_url", "invalid", err.Error())
+		return nil, fieldProblem("ticket_url", "invalid", err.Error())
 	}
-	return nil
+	return nil, nil
 }
 
 // workProblem says a change to what is over as a conflict; any other error is left as it is.

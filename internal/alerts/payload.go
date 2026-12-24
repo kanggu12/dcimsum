@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// payload is the body for a channel's kind of webhook.
+// payload is the body for a channel's kind: what a webhook gets, and what a service's API is sent first.
 func payload(d *Delivery) any {
 	t := d.words()
 	switch d.Channel.Kind {
@@ -12,6 +12,24 @@ func payload(d *Delivery) any {
 		return slack(&t)
 	case "teams":
 		return teams(&t)
+	case "discord":
+		return discord(d)
+	case "googlechat":
+		return googleChat(d)
+	case "mattermost":
+		return mattermost(d)
+	case "telegram":
+		return telegramMessage(d)
+	case "ntfy":
+		return ntfyMessage(d)
+	case "pagerduty":
+		return pagerdutyEvents(d)
+	case "jira":
+		j := jira{d: d}
+		return map[string]any{"fields": j.fields(d.draft("dcimsum-0123456789abcdef"))}
+	case "servicenow":
+		n := serviceNow{d: d}
+		return n.record(d.draft("dcimsum-0123456789abcdef"))
 	}
 	m := d.Message
 	for _, list := range []*[]Fault{&m.Opened, &m.Ended, &m.Again, &m.Acked} {

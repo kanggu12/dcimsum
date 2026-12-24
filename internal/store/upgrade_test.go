@@ -325,6 +325,6 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	// Taken in, they are told of.
 	in := c.AlertChannelFields
 	in.Except.Codes = nil
-	write(t, s, func(tx *sql.Tx) error { return s.UpdateAlertChannel(ctx, tx, 1, c.Version, &in) })
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateAlertChannel(ctx, tx, 1, c.Version, &in, false) })
 	wants(t, tell(t, s, 1, now), "+ backup.failed critical")
 }

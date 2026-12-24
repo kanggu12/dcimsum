@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -31,6 +32,12 @@ type Alerter interface {
 	// made up ones, as a channel would send it.
 	Try(ctx context.Context, c *model.AlertChannel, secret vault.ChannelSecret) store.AlertResult
 	PreviewOf(ctx context.Context, c *model.AlertChannel, open, over []model.Issue) (*alerts.MessagePreview, error)
+	// Choices are what the fields of a channel can be, as its service says, and WorkTicket opens a ticket for a work
+	// order.
+	Choices(ctx context.Context, c *model.AlertChannel, secret vault.ChannelSecret, find string) (*model.TicketChoices, store.AlertResult)
+	WorkTicket(ctx context.Context, channel int64, w *model.WorkOrder, by string) (*model.Ticket, error)
+	// Rehearse has the channels of the example told of what is wrong with its machines.
+	Rehearse(ctx context.Context) error
 	// ThisHost is whether alerts may go to this host's own addresses.
 	ThisHost() bool
 }
@@ -64,11 +71,11 @@ func (s *Server) registerAlerts(api huma.API) {
 
 	cc := op("createAlertChannel", http.MethodPost, "/alert-channels", admin, "Add an alert channel", "Alerts")
 	cc.DefaultStatus = http.StatusCreated
-	cc.Description += " It tells, in one message, of what is wrong already and of what comes after that."
+	cc.Description += " It tells, in one message, of what is wrong already and of what comes after that; one with something of its own for each issue (pagerduty, jira, servicenow) of what comes after, unless existing asks for the others."
 	huma.Register(api, cc, func(ctx context.Context, in *CreateInput[model.AlertChannelInput]) (*One[model.AlertChannel], error) {
 		var out *model.AlertChannel
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-			id, err := s.store.CreateAlertChannel(ctx, tx, &in.Body.AlertChannelFields)
+			id, err := s.store.CreateAlertChannel(ctx, tx, &in.Body.AlertChannelFields, in.Body.Existing)
 			if err != nil {
 				return nil, err
 			}
@@ -102,7 +109,7 @@ func (s *Server) registerAlerts(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			if err := s.store.UpdateAlertChannel(ctx, tx, in.ID, version, &in.Body.AlertChannelFields); err != nil {
+			if err := s.store.UpdateAlertChannel(ctx, tx, in.ID, version, &in.Body.AlertChannelFields, in.Body.Existing); err != nil {
 				return nil, err
 			}
 			if err := s.sealChannel(ctx, tx, in.ID, &in.Body, before); err != nil {
@@ -131,7 +138,7 @@ func (s *Server) registerAlerts(api huma.API) {
 
 	type SendOutput struct{ Body *model.AlertSend }
 	tc := op("testAlertChannel", http.MethodPost, "/alert-channels/{id}/test", admin, "Send a test message now and say how it went", "Alerts")
-	tc.Description += " It is tried once, also for a channel that is turned off. The answer is 200 whether it arrived or not; state and error say which."
+	tc.Description += " It is tried once, also for a channel that is turned off. A Jira and a ServiceNow get a test ticket, and a PagerDuty an alert that is resolved at once. The answer is 200 whether it arrived or not; state and error say which."
 	huma.Register(api, tc, func(ctx context.Context, in *IDInput) (*SendOutput, error) {
 		if s.alerts == nil {
 			return nil, problem(http.StatusConflict, "not_running", "This server does not send alerts.")
@@ -286,9 +293,9 @@ func (s *Server) registerAlertTries(api huma.API) {
 			if secret, err = s.channelSecret(ctx, q, in.ID, &in.AlertChannelInput, before); err != nil {
 				return nil, secret, s.fail(ctx, err)
 			}
-		} else if in.Kind == "email" {
+		} else {
 			// A message can be looked at before anybody is named that it goes to.
-			in.MailHost, in.MailFrom, in.MailTo = cmp.Or(in.MailHost, "mail.example.com"), cmp.Or(in.MailFrom, "dcimsum@example.com"), model.Tags{"ops@example.com"}
+			standIns(&in.AlertChannelFields)
 		}
 		if err := s.store.TidyAlertChannel(ctx, q, in.ID, &in.AlertChannelFields); err != nil {
 			return nil, secret, s.fail(ctx, err)
@@ -302,6 +309,9 @@ func (s *Server) registerAlertTries(api huma.API) {
 			Status int64  `json:"status" doc:"What the receiver answered; 0 when it did not."`
 			Error  string `json:"error"`
 			Detail string `json:"detail"`
+			// Of a Jira and a ServiceNow.
+			TicketKey string `json:"ticket_key" doc:"The key of the test ticket that was opened, for jira and servicenow."`
+			TicketURL string `json:"ticket_url"`
 		}
 	}
 	tr := op("tryAlertChannel", http.MethodPost, "/alert-channels/test", admin, "Send a test message by a channel as it stands in a form, before it is saved", "Alerts")
@@ -320,10 +330,62 @@ func (s *Server) registerAlertTries(api huma.API) {
 		if r.Error != "" {
 			out.Body.State = "failed"
 		}
+		if r.Ticket != nil {
+			out.Body.TicketKey, out.Body.TicketURL = r.Ticket.Key, r.Ticket.URL
+		}
 		if _, err := s.change(context.WithoutCancel(ctx), func(*sql.Tx) (*edit, error) {
 			return &edit{Action: "test", Entity: "alert_channel", ID: in.Body.ID, Summary: strings.TrimSpace(c.Name + " (" + out.Body.State + ")")}, nil
 		}); err != nil {
 			return nil, err
+		}
+		return out, nil
+	})
+
+	type ChoicesInput struct {
+		Find string `query:"find" maxLength:"100" doc:"Only people and groups with this in their name."`
+		Body model.AlertTryInput
+	}
+	type ChoicesOutput struct {
+		Body struct {
+			model.TicketChoices
+			Error  string `json:"error" doc:"Why the service did not say, as of a message that did not arrive; empty when it did."`
+			Status int64  `json:"status"`
+			Detail string `json:"detail"`
+		}
+	}
+	ch := op("listAlertChoices", http.MethodPost, "/alert-channels/choices", admin, "What the fields of a channel can be, as its service says: the projects of a Jira, the groups of a ServiceNow, the chats of a Telegram bot", "Alerts")
+	ch.Description += " It signs in with what is in the form, and reads. Nothing is stored. The answer is 200 whether the service answered or not; error says which."
+	huma.Register(api, ch, func(ctx context.Context, in *ChoicesInput) (*ChoicesOutput, error) {
+		if s.alerts == nil {
+			return nil, problem(http.StatusConflict, "not_running", "This server does not send alerts.")
+		}
+		// Before anything is chosen, what is to be chosen is missing: that is no reason to refuse.
+		f := &in.Body.AlertChannelFields
+		stand := model.AlertChannelFields{Kind: f.Kind, Target: "1", Ticket: model.AlertTicket{Project: "X", Type: "Task"}}
+		asked := f.Ticket
+		f.Name, f.Target = cmp.Or(f.Name, "-"), cmp.Or(f.Target, stand.Target)
+		f.Ticket.Project = cmp.Or(f.Ticket.Project, stand.Ticket.Project)
+		if f.Kind == "jira" {
+			f.Ticket.Type = cmp.Or(f.Ticket.Type, stand.Ticket.Type)
+		}
+		c, secret, err := taken(ctx, &in.Body, true)
+		if err != nil {
+			return nil, err
+		}
+		c.Ticket.Project = asked.Project
+		if c.Kind == "jira" {
+			c.Ticket.Type = asked.Type
+		}
+		got, r := s.alerts.Choices(ctx, c, secret, in.Find)
+		out := &ChoicesOutput{}
+		if got != nil {
+			out.Body.TicketChoices = *got
+		}
+		out.Body.Error, out.Body.Status, out.Body.Detail = r.Error, r.Status, r.Detail
+		for _, l := range []*[]model.TicketChoice{&out.Body.Targets, &out.Body.Projects, &out.Body.Types, &out.Body.Priorities, &out.Body.States, &out.Body.Resolution, &out.Body.Assignees, &out.Body.Groups} {
+			if *l == nil {
+				*l = []model.TicketChoice{}
+			}
 		}
 		return out, nil
 	})
@@ -340,7 +402,8 @@ func (s *Server) registerAlertTries(api huma.API) {
 		Body struct {
 			// Would is what it would have told in those days, had it been as it is now.
 			Total    int64                  `json:"total" doc:"How many faults it would have told of in those days."`
-			Messages int64                  `json:"messages" doc:"And by how many messages, those that say that a fault is over among them."`
+			Messages int64                  `json:"messages" doc:"And by how many messages, those that say that a fault is over among them; for jira and servicenow, how many tickets that would have been, and for pagerduty how many alerts."`
+			Open     int64                  `json:"open" doc:"How many issues there are now that it is for."`
 			Issues   []WouldIssue           `json:"issues" nullable:"false" doc:"The newest hundred of them."`
 			Preview  *alerts.MessagePreview `json:"preview" doc:"A message as it would send it: about the newest of them, or an example."`
 		}
@@ -362,6 +425,15 @@ func (s *Server) registerAlertTries(api huma.API) {
 		}
 		out := &PreviewOutput{}
 		out.Body.Total, out.Body.Messages, out.Body.Issues = int64(len(w.Issues)), w.Messages, []WouldIssue{}
+		switch {
+		case model.OpensTickets(c.Kind):
+			out.Body.Messages = alerts.CountTickets(w.Issues, w.At, c.Ticket.SameFor())
+		case model.OfEach(c.Kind):
+			out.Body.Messages = int64(len(w.Issues))
+		}
+		if out.Body.Open, err = s.store.Scope(ctx, s.store.Read(), c); err != nil {
+			return nil, s.fail(ctx, err)
+		}
 		var open, over []model.Issue
 		for _, i := range w.Issues {
 			if len(out.Body.Issues) < 100 {
@@ -395,6 +467,8 @@ func maskChannel(ctx context.Context, c *model.AlertChannel) {
 		return
 	}
 	c.AddressHint, c.MailHost, c.MailUser, c.MailFrom, c.LastDetail = "", "", "", "", ""
+	c.Server, c.Account, c.Target, c.ReadDetail = "", "", "", ""
+	c.Ticket.Assignee, c.Ticket.Fields = "", nil
 	to := make(model.Tags, len(c.MailTo))
 	for i, a := range c.MailTo {
 		// Enough to know one's own by.
@@ -438,6 +512,13 @@ func (s *Server) channelSecret(ctx context.Context, q store.Querier, id int64, i
 		}
 		return next, err
 	}
+	if !model.ByWebhook(in.Kind) {
+		next, err := serviceSecret(in, before, next, thisHost)
+		if err == nil {
+			next.Secret, err = s.keepRef(ctx, q, "secret", next.Secret)
+		}
+		return next, err
+	}
 	if in.Address != nil {
 		next.Address = strings.TrimSpace(*in.Address)
 	}
@@ -457,12 +538,68 @@ func (s *Server) channelSecret(ctx context.Context, q store.Querier, id int64, i
 	if in.Secret != nil {
 		next.Secret = *in.Secret
 	}
-	// Slack and Teams take no signature; a secret kept for nothing would look like one that works.
+	// The messengers take no signature; a secret kept for nothing would look like one that works.
 	if in.Kind != "webhook" {
 		next.Secret = ""
 	}
 	next.Secret, err = s.keepRef(ctx, q, "secret", next.Secret)
 	return next, err
+}
+
+// standIns fills in what a channel is still without, for a look at a message of it.
+func standIns(in *model.AlertChannelFields) {
+	switch in.Kind {
+	case "email":
+		in.MailHost, in.MailFrom, in.MailTo = cmp.Or(in.MailHost, "mail.example.com"), cmp.Or(in.MailFrom, "dcimsum@example.com"), model.Tags{"ops@example.com"}
+	case "telegram":
+		in.Target = cmp.Or(in.Target, "-1001234567890")
+	case "ntfy":
+		in.Target = cmp.Or(in.Target, "dcimsum")
+	case "jira":
+		in.Server, in.Account = cmp.Or(in.Server, "https://example.atlassian.net"), cmp.Or(in.Account, "ops@example.com")
+		in.Ticket.Project, in.Ticket.Type = cmp.Or(in.Ticket.Project, "OPS"), cmp.Or(in.Ticket.Type, "Task")
+	case "servicenow":
+		in.Server = cmp.Or(in.Server, "https://example.service-now.com")
+	}
+}
+
+// telegramToken is how BotFather writes the token of a bot.
+var telegramToken = regexp.MustCompile(`^[0-9]{5,20}:[A-Za-z0-9_-]{20,100}$`)
+
+// serviceSecret is channelSecret for a kind that has a server and a token in place of an address with a key in it.
+func serviceSecret(in *model.AlertChannelInput, before *model.AlertChannel, next vault.ChannelSecret, thisHost bool) (vault.ChannelSecret, error) {
+	var none vault.ChannelSecret
+	in.Server, in.Account = strings.TrimRight(strings.TrimSpace(in.Server), "/"), strings.TrimSpace(in.Account)
+	if in.Server != "" {
+		u, err := outbound.CheckURL(in.Server, thisHost)
+		if err != nil {
+			return none, fieldProblem("server", "invalid", upperFirst(err.Error())+".")
+		}
+		if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return none, fieldProblem("server", "invalid", "Only the address of the server goes here, without a name, a password or a query.")
+		}
+	} else if model.OpensTickets(in.Kind) {
+		return none, fieldProblem("server", "required", "The address of the server is missing.")
+	}
+	// As with the password of a mail server: the stored one goes only where it was meant for, and as whom.
+	if before != nil && (before.Server != in.Server || before.Account != in.Account) {
+		next.Secret = ""
+	}
+	if in.Secret != nil {
+		next.Secret = strings.TrimSpace(*in.Secret)
+	}
+	next.Address = ""
+	if next.Secret == "" {
+		if in.Kind == "ntfy" {
+			// Most topics of one's own server are open to whoever is in the network.
+			return next, nil
+		}
+		return none, fieldProblem("secret", "required", "The token or password is missing. One for another server or account has to be typed in.")
+	}
+	if in.Kind == "telegram" && in.Secret != nil && !secretstore.IsRef(next.Secret) && !telegramToken.MatchString(next.Secret) {
+		return none, fieldProblem("secret", "invalid", "This is not the token of a bot, such as 123456789:AAE...")
+	}
+	return next, nil
 }
 
 // mailSecret is channelSecret for mail, whose secret is the password for its server.
