@@ -488,7 +488,7 @@ many racks or devices are given to one at once, the plan can be painted by team,
 team's.
 
 <p>
-  <img alt="The page of the team AI research: its racks with the units used in each and the power they draw, its people with their roles, and its energy by month." src="assets/screen-team-dark.png" width="100%">
+  <img alt="The page of the team AI research. Along the top its power and its warmest inlet over a week. Under them its racks with the units used in each and what they draw, its people with their roles, and its energy, average and peak power and units in December." src="assets/screen-team-dark.png" width="100%">
 </p>
 
 The page **Teams** has for each team its people, racks, devices, units, power and health, and for each month the energy
