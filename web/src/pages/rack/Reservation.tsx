@@ -15,7 +15,7 @@ import type { Spot } from "../../components/Elevation";
 import { useT } from "../../i18n";
 import { kwText } from "../../lib/facts";
 import { blockers, freePlace, namesFrom, type Face, type Mount } from "../../lib/rackfit";
-import { daysOn, fillOf, keptInput, spanOf, type Kept } from "../../lib/reserve";
+import { daysLeft, daysOn, fillOf, keptInput, spanOf, type Kept } from "../../lib/reserve";
 import { kgText } from "../../lib/weight";
 import { ManySheet, PlaceDrawing, Sides, useRackDevices } from "./Place";
 import { rackKeys } from "./move";
@@ -65,6 +65,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
   // The lowest unit is looked for until somebody says which.
   const [found, setFound] = useState(!reservation && !spot);
   const [ending, setEnding] = useState(false);
+  const today = useToday();
   const set = (v: Partial<In>) => setF((x) => ({ ...x, ...v }));
   const racks = useQuery({ queryKey: ["racks"], queryFn: () => call(api.GET("/racks")) }).data?.items;
   const rack = racks?.find((r) => r.id === f.rack_id);
@@ -164,6 +165,16 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
             <Field label={t("take.until")} optional error={fe("until")}>
               {(id) => <DateField id={id} value={f.until ?? ""} onChange={(v) => set({ until: v || null })} invalid={!!fe("until")} />}
             </Field>
+            {/* One past its day is given another by one press, or let go from the foot of the sheet. */}
+            {reservation?.over && reservation.until && (
+              <div className="col-span-2 flex flex-wrap items-center gap-2.5" data-late="">
+                <span className="mr-1 inline-flex items-center gap-2.5 text-warn">
+                  <span className="dot dot-warn" />
+                  {t("reserved.late", { n: -daysLeft(reservation.until, today) })}
+                </span>
+                <DayPicks from={today} value={f.until ?? ""} onPick={(v) => set({ until: v })} />
+              </div>
+            )}
             <Field label={t("reserved.field.rack")} error={fe("rack_id")} className="col-span-2">
               {(id) => (
                 <Combo

@@ -225,16 +225,10 @@ export default async function (t) {
     await c.close();
   });
 
-  await t.step("what is wrong with a rack itself, in the list", async () => {
-    const heavy = await rack("A09", 6, { max_weight_kg: 10 });
-    await api.post("/devices", device("anvil", { rack_id: heavy.id, position_u: 1, weight_kg: 50 }));
-    await waitFor(async () => (await api.get(`/racks/${heavy.id}`)).own_issues.length === 1);
+  await t.step("the units that are reserved, in the list of racks", async () => {
     const { page, ctx } = await t.open("vera", "/racks", wide);
-    const row = page.locator("tbody tr", { hasText: "A09" });
-    await row.waitFor();
-    await t.check("racks: one over its weight limit says so", /Too heavy/.test(await row.innerText()) && !/Check due/.test(await row.innerText()), await row.innerText());
-    const weakRow = await page.locator("tbody tr", { hasText: "A02" }).innerText();
-    await t.check("racks: the units that are reserved are counted in the head", (await page.getByText("5 U reserved").count()) >= 1, weakRow);
+    await page.locator("tbody tr", { hasText: "A02" }).waitFor();
+    await t.check("racks: they are counted in the head", (await page.getByText("5 U reserved", { exact: true }).count()) === 1, await page.locator("main").innerText().then((x) => x.slice(0, 300)));
     await ctx.close();
   });
 

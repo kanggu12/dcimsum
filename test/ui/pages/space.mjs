@@ -106,6 +106,11 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.waitFor();
   await take("space-reservation");
   await close();
+  // One whose day has passed, from the light on it.
+  await page.locator("tbody tr", { hasText: "Backup storage" }).first().click();
+  await page.locator("[data-late]").waitFor();
+  await take("space-late");
+  await close();
   if (width >= 640) {
     await page.getByRole("checkbox", { name: L("Select all", "모두 선택") }).click();
     await page.getByRole("button", { name: L("Extend", "기한 연장") }).click();
