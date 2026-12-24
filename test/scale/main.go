@@ -7,6 +7,7 @@
 //	scale make -devices 20000 >site.json    the installation, as a file to take in
 //	scale take -url URL -data DIR site.json set the server up and take the file in
 //	scale fill -data DIR                     what the machines say, with the server stopped
+//	scale fields -data DIR                   twenty custom fields, filled in on every device and rack
 //	scale use -url URL                       work orders and rack checks, over the API
 //	scale rolled -data DIR                   waits until the server has added up the hours of every rack
 //	scale read -url URL -pid PID [-n 15]     the reads, one line each
@@ -44,7 +45,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fail(errors.New("say what to do: make, take, fill, use, rolled or read"))
+		fail(errors.New("say what to do: make, take, fill, fields, use, rolled or read"))
 	}
 	fs := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	devices := fs.Int("devices", 20000, "how many servers")
@@ -65,6 +66,11 @@ func main() {
 			*where = filepath.Join(*data, "dcimsum.db")
 		}
 		err = fill(*where, fs.Arg(0))
+	case "fields":
+		if *where == "" {
+			*where = filepath.Join(*data, "dcimsum.db")
+		}
+		err = fields(*where)
 	case "use":
 		err = use(*url)
 	case "rolled":
@@ -425,6 +431,84 @@ func chunks[T any](in <-chan T, n int) iter.Seq[[]T] {
 	}
 }
 
+// fields defines twenty custom fields of all kinds and fills them in on every device and rack, with the server stopped.
+func fields(where string) error {
+	ctx := context.Background()
+	st, err := store.Open(ctx, where)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	both := model.Tags{model.OfDevice, model.OfRack}
+	kinds := []string{"text", "text", "text", "text", "text", "text", "text", "text", "number", "number", "number", "date", "date", "date", "choice", "choice", "choice", "boolean", "boolean", "link"}
+	names := []string{"cost_center", "contract", "team", "vendor", "purpose", "ledger", "seat", "remark", "kw", "rent", "term", "installed", "audited", "returned", "grade", "region", "tier", "leased", "shared", "runbook"}
+	start := time.Now()
+	rows := 0
+	err = st.Write(ctx, func(tx *sql.Tx) error {
+		ids := make([]int64, len(kinds))
+		for i, kind := range kinds {
+			in := &model.CustomFieldWrite{CustomFieldInput: model.CustomFieldInput{Key: names[i], Name: "Field " + names[i], Kind: kind, Targets: both}}
+			if kind == "choice" {
+				in.Choices = model.Tags{"Public", "Internal", "Confidential", "Secret"}
+			}
+			if ids[i], err = st.CreateCustomField(ctx, tx, in); err != nil {
+				return err
+			}
+		}
+		for _, target := range []struct{ table, column string }{{"devices", "device_id"}, {"racks", "rack_id"}} {
+			var things []int64
+			found, err := tx.QueryContext(ctx, "SELECT id FROM "+target.table+" ORDER BY id")
+			if err != nil {
+				return err
+			}
+			for found.Next() {
+				var id int64
+				if err := found.Scan(&id); err != nil {
+					return err
+				}
+				things = append(things, id)
+			}
+			if err := found.Close(); err != nil {
+				return err
+			}
+			for n, id := range things {
+				var values []string
+				var args []any
+				for i, kind := range kinds {
+					text, number := "", any(nil)
+					switch kind {
+					case "text":
+						// A few hundred cost centers and teams, and a contract of its own for each.
+						text = fmt.Sprintf("%s-%05d", names[i], n%(300+i*4000))
+					case "number":
+						text, number = strconv.Itoa(n%977), float64(n%977)
+					case "date":
+						text = time.Now().AddDate(0, 0, -(n*7+i)%3000).Format(time.DateOnly)
+					case "choice":
+						at := (n + i) % 4
+						text, number = []string{"Public", "Internal", "Confidential", "Secret"}[at], float64(at)
+					case "boolean":
+						text, number = strconv.FormatBool(n%3 == 0), map[bool]float64{true: 1, false: 0}[n%3 == 0]
+					case "link":
+						text = fmt.Sprintf("https://wiki.example.com/machines/%d", id)
+					}
+					values, args = append(values, "(?, ?, ?, ?, ?)"), append(args, ids[i], id, text, strings.ToLower(text), number)
+				}
+				if _, err := tx.ExecContext(ctx, "INSERT INTO field_values (field_id, "+target.column+", value, words, number) VALUES "+strings.Join(values, ", "), args...); err != nil {
+					return err
+				}
+				rows += len(values)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%-44s %9.0f ms %9d values\n", "twenty custom fields", ms(time.Since(start)), rows)
+	return nil
+}
+
 // use makes work orders of a few steps and checks of some racks, as people would.
 func use(base string) error {
 	c, err := signIn(base)
@@ -538,7 +622,7 @@ func read(base string, pid, n int, only []string) error {
 	paths := []string{
 		"/overview", "/wall", "/issues?limit=50", "/issues?limit=50&acked=no", "/issues?limit=50&q=cn0123", "/drift?limit=50",
 		"/devices?limit=50", "/devices?limit=50&sort=-rack", "/devices?limit=50&q=cn0123", "/devices?limit=50&health=warning", "/devices?limit=50&warranty_within=90", "/devices?limit=50&sort=warranty_ends",
-		"/devices?limit=50&support_ended=true", "/devices?limit=50&power=on", "/devices?room=" + room + "&limit=5000", "/devices?rack=" + rack,
+		"/devices?limit=50&support_ended=true", "/devices?limit=50&power=on", "/devices?limit=50&field=cost_center%3Dcost_center-00017", "/devices?limit=50&field=kw%3E%3D970", "/devices?limit=50&field=grade%3DSecret&field=leased%3Dtrue", "/devices?limit=50&sort=field.contract", "/devices?limit=50&sort=-field.kw", "/devices?limit=50&sort=field.grade", "/devices?limit=5000", "/devices/export", "/fields", "/fields?counts=true", "/devices?room=" + room + "&limit=5000", "/devices?rack=" + rack,
 		"/devices/" + server, "/devices/" + server + "/facts", "/devices/" + server + "/graph?hours=24", "/devices/" + server + "/trace?port=eth0", "/devices/" + server + "/ports", "/devices/" + server + "/feeds",
 		"/devices/" + pdu + "/pdu", "/devices/" + leaf + "/ports", "/devices/" + panel + "/ports",
 		"/racks", "/racks/" + rack, "/racks/" + rack + "/uplinks", "/rooms", "/rooms/" + room + "/plan.svg", "/room-objects?room=" + room, "/graph?hours=24", "/graph?hours=168", "/graph?hours=4320", "/graph?room=" + room + "&hours=336", "/graph?rack=" + rack + "&hours=24", "/graph?rack=" + rack + "&hours=6",
