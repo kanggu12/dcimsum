@@ -298,7 +298,12 @@ func (s *Server) sealOpenDCIM(ctx context.Context, tx *sql.Tx, id int64, in *mod
 
 // opendcimSource is what the reader needs of an openDCIM: with secret nil, the stored one.
 func (s *Server) opendcimSource(ctx context.Context, o *model.OpenDCIM, secret *string) (importer.OpenDCIMSource, error) {
-	src := importer.OpenDCIMSource{URL: o.URL, Auth: o.Auth, User: o.User, CA: o.CA, InsecureTLS: o.InsecureTLS, Weights: o.Weights, ThisHost: s.cfg.AllowThisHost}
+	src := importer.OpenDCIMSource{URL: o.URL, Auth: o.Auth, User: o.User, CA: o.CA, InsecureTLS: o.InsecureTLS, Weights: o.Weights, ThisHost: s.cfg.AllowThisHost, Attributes: o.Attributes}
+	fields, err := s.store.ListCustomFields(ctx, s.store.Read(), false)
+	if err != nil {
+		return src, s.fail(ctx, err)
+	}
+	src.Fields = fields
 	real := func(kept string) (importer.OpenDCIMSource, error) {
 		var err error
 		if src.Secret, err = s.real(ctx, kept); err != nil {
