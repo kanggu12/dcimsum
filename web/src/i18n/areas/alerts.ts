@@ -330,7 +330,7 @@ export default {
     "alerts.kind.ntfy": "ntfy",
     "alerts.kind.jira": "Jira",
     "alerts.kind.servicenow": "ServiceNow",
-    "alerts.test.ticket": "Open test ticket",
+    "alerts.test.ticket": "Test ticket",
     "alerts.test.opened": "Test ticket opened by {name}.",
     "alerts.try.ticket": "Test ticket {key} opened.",
     "alerts.hint.discord": "In Discord: channel settings, Integrations, Webhooks.",

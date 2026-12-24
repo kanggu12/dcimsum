@@ -232,11 +232,12 @@ export function TicketFields({ f, set, fe, asked }: { f: Form; set: Set; fe: Fe;
           {(id) => <TagInput id={id} value={k.labels} onChange={(labels) => ticket({ labels })} />}
         </Field>
       )}
-      <Field label={t("alerts.field.over_state")} error={fe("ticket.over_state")} className={k.over_state ? "" : "col-span-2"}>
+      {/* Beside each other where both names fit on a line. */}
+      <Field label={t("alerts.field.over_state")} error={fe("ticket.over_state")} className={k.over_state ? "max-sm:col-span-2" : "col-span-2"}>
         {(id) => <Choose id={id} value={k.over_state} onChange={(over_state) => ticket({ over_state, resolution: over_state ? k.resolution : "" })} choices={c?.states ?? (jira ? undefined : [{ value: "6", label: "Resolved" }])} none={t("alerts.over.comment")} />}
       </Field>
       {k.over_state && (
-        <Field label={t(jira ? "alerts.field.resolution" : "alerts.field.close_code")} optional={jira} error={fe("ticket.resolution")}>
+        <Field label={t(jira ? "alerts.field.resolution" : "alerts.field.close_code")} optional={jira} error={fe("ticket.resolution")} className="max-sm:col-span-2">
           {(id) => <Choose id={id} value={k.resolution} onChange={(resolution) => ticket({ resolution })} choices={c?.resolutions} none={jira ? t("alerts.resolution.usual") : undefined} placeholder={t("alerts.where.choose")} />}
         </Field>
       )}

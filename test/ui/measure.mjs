@@ -418,8 +418,11 @@ export function measure() {
     const rg = document.createRange();
     rg.setStart(n, text.length - text.trimStart().length);
     rg.setEnd(n, text.trimEnd().length);
-    for (const r of rg.getClientRects()) {
+    // Where line breaks are kept, the space at which a line was folded hangs over the edge of its box, unseen.
+    const hangs = cs(host).whiteSpace === "pre-wrap" && host.getBoundingClientRect().right - px(cs(host).paddingRight) - px(cs(host).borderRightWidth);
+    for (let r of rg.getClientRects()) {
       if (r.width < 2 || r.height < 2) continue;
+      if (hangs && r.right > hangs && r.right - hangs < 6) r = new DOMRect(r.left, r.top, hangs - r.left, r.height);
       lines.push({ node: n, host, r });
     }
   }
