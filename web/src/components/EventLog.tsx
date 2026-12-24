@@ -2,10 +2,11 @@
 // they are, and under it the entries themselves, the newest first. A BMC writes of the hardware and the kernel of what
 // it met while it ran; each has a log of its own, on the page where that side is looked at.
 import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation } from "react-router";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
+import { logKindAt } from "../lib/health";
 import { olderThan, shownOf } from "../lib/pages";
 import { ErrorNote } from "./Bits";
 import { usePointer } from "./Chart";
@@ -42,7 +43,14 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   const ctx = useT();
   const { t } = ctx;
   const [span, setSpan] = useState<Span>(first);
-  const [kind, setKind] = useState<Event["kind"] | "">("");
+  // An issue of this log leads here, to the entries it was found from.
+  const { hash } = useLocation();
+  const led = device ? kindsOf[source].find((k) => k === logKindAt(hash, source)) : undefined;
+  const [kind, setKind] = useState<Event["kind"] | "">(led ?? "");
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (led) box.current?.scrollIntoView({ block: "start" });
+  }, [led]);
   // Of all machines most entries are of no matter: a start, somebody who signed in. Of one they tell its story.
   const [bad, setBad] = useState(!device);
   const what = { source, device, room: room || undefined, kind: kind || undefined, bad: bad || undefined };
@@ -65,7 +73,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
     ? ([["critical", g.critical], ["warning", g.warning], ...(bad ? [] : [["info", g.info]])] as [keyof typeof colourOf, number[]][]).map(([key, values]) => ({ key, label: t(`event.level.${key}`), values, colour: colourOf[key] }))
     : [];
   return (
-    <section className={`panel flex min-w-0 flex-col ${className}`} aria-label={title}>
+    <section ref={box} className={`panel flex min-w-0 scroll-mt-16 flex-col ${className}`} aria-label={title}>
       <div className="pane-head flex-wrap gap-x-7 gap-y-2 py-2.5">
         <h2 className="mr-auto">{title}</h2>
         {aside}

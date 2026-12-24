@@ -28251,7 +28251,7 @@
               "items": {
                 "type": "string"
               },
-              "maxItems": 30,
+              "maxItems": 60,
               "type": [
                 "array",
                 "null"

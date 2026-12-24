@@ -52,7 +52,7 @@ export default function Monitor({ me }: { me: S["Me"] }) {
                   setParams(n, { replace: true });
                 }}
                 options={[{ value: 0, label: t("monitor.all_rooms") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
-                label={t("device.room")}
+                label={t("monitor.room")}
               />
             </div>
           )

@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { ErrorNote, PowerMark } from "../../components/Bits";
+import { EventLog } from "../../components/EventLog";
 import { SkeletonSections, useArrive } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { driftByFact } from "../../lib/drift";
@@ -11,7 +12,9 @@ import { hasWay, systemWay } from "../../lib/ways";
 import { Feeds } from "../chain/parts";
 import { BmcControl } from "./BmcControl";
 import { FactSections, Toned } from "./Facts";
+import { Instruments } from "./Instruments";
 import { CollectState, Outcome, Since, StaleNote, useDevice, useFacts, useRuns } from "./parts";
+import { Strains } from "./Strains";
 
 // useTabData is what a tab of facts waits for: the facts, the runs and the catalog.
 function useTabData() {
@@ -65,30 +68,43 @@ function HardwareFacts() {
   );
 }
 
-// SoftwareTab is what runs on the machine: what failed first, then containers, processes, open
-// ports, services, scheduled work, the kernel's errors and the settings files.
+// Drawn above the facts, each as what it is.
+const strained = new Set(["kernel.errors"]);
+
+// SoftwareTab is the machine as its operating system tells it: what it had to wait for and what its kernel met, then what
+// failed, containers, processes, open ports, services, scheduled work and the settings files.
 export function SoftwareTab() {
+  const { t } = useT();
+  const { device: d } = useDevice();
   const { facts, runs, catalog, error, retry, arrive } = useTabData();
   if (error) return <ErrorNote error={error} retry={retry} />;
   if (!facts || !catalog) return <SkeletonSections />;
   const keys = new Set(catalog.filter((c) => c.group === "software").map((c) => c.key));
   const any = facts.facts.some((f) => keys.has(f.key)) || facts.missing.some((m) => keys.has(m.key));
-  return (
-    <div className={`panel ${arrive}`}>
-      {!any ? (
+  if (!any)
+    return (
+      <div className={`panel ${arrive}`}>
         <CollectState source="ssh" runs={runs} />
-      ) : (
-        <>
-          <StaleNote source="ssh" runs={runs} />
-          <FactSections groups={["software"]} data={facts} catalog={catalog} splitTables />
-        </>
-      )}
+      </div>
+    );
+  // The words of the kernel need a right of their own on many machines: why they are not there stands where they would.
+  const unread = facts.missing.some((m) => m.key === "kernel.errors");
+  return (
+    <div className={arrive}>
+      <div className="panel mb-4 overflow-hidden empty:hidden">
+        <StaleNote source="ssh" runs={runs} />
+        <Strains value={(k) => facts.facts.find((f) => f.key === k)?.value} />
+      </div>
+      {!unread && <EventLog source="os" title={t("monitor.os.log")} device={d.id} className="mb-4" />}
+      <div className="panel">
+        <FactSections groups={["software"]} data={facts} catalog={catalog} skip={unread ? undefined : strained} splitTables />
+      </div>
     </div>
   );
 }
 
-// The BMC facts the top of the tab shows by name; the rest are drawn from the catalog.
-const headline = new Set(["bmc.power_state", "bmc.inlet_temp_c", "bmc.power_watts", "bmc.health"]);
+// The BMC facts the tab shows by hand; the rest are drawn from the catalog.
+const headline = new Set(["bmc.power_state", "bmc.inlet_temp_c", "bmc.power_watts", "bmc.health", "bmc.sensors", "bmc.sel"]);
 
 export function BmcTab() {
   const { t, locale } = useT();
@@ -158,7 +174,8 @@ export function BmcTab() {
     ],
   ];
   return (
-    <div className={`panel ${arrive}`}>
+    <div className={arrive}>
+     <div className="panel mb-4">
       <StaleNote source="bmc" runs={runs} />
       {/* No rule of its own at the foot: the section under it starts with one. */}
       {/* Each cell draws the line at its right and its foot into the gap; the last ones' fall
@@ -178,8 +195,13 @@ export function BmcTab() {
           </div>
         ))}
       </dl>
-      <BmcControl />
-      <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} splitTables />
+      <Instruments value={value} catalog={catalog} />
+     </div>
+      <EventLog source="bmc" title={t("monitor.bmc.log")} device={d.id} span="720" className="mb-4" />
+      <div className="panel">
+        <BmcControl />
+        <FactSections groups={["bmc"]} data={facts} catalog={catalog} skip={headline} splitTables />
+      </div>
     </div>
   );
 }

@@ -141,6 +141,13 @@ export function rowAt(hash: string, fact: string, identity?: string): ((row: Rec
   return identity ? (r) => parts.includes(String(r[identity])) : null;
 }
 
+// logKindAt is the kind of entry of a log that an address points to: an issue found from what a BMC or a kernel wrote
+// leads to that log, with only those entries in it.
+export function logKindAt(hash: string, source: "bmc" | "os"): string | null {
+  const f = faultAt(hash);
+  return f?.code === (source === "bmc" ? "bmc.log" : "kernel.hardware") ? f.part : null;
+}
+
 // portAt is the network port an address points to.
 export function portAt(hash: string): string | null {
   const f = faultAt(hash);

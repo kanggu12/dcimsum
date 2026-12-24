@@ -227,7 +227,7 @@ func (s *Server) registerHealth(api huma.API) {
 
 	type DeviceGraphInput struct {
 		ID     int64    `path:"id" minimum:"1"`
-		Metric []string `query:"metric" maxItems:"30" doc:"Only these metrics, by their keys in /metrics; all of them when left out."`
+		Metric []string `query:"metric" maxItems:"60" doc:"Only these metrics, by their keys in /metrics; all of them when left out."`
 		GraphTime
 	}
 	huma.Register(api, op("getDeviceGraph", http.MethodGet, "/devices/{id}/graph", viewer, "A device's readings over time", "Health"),

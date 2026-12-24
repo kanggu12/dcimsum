@@ -8,7 +8,7 @@ import { useLocation, useSearchParams } from "react-router";
 import { api, call, type S } from "../../api/client";
 import { ErrorNote } from "../../components/Bits";
 import { bandsOf, beforeAt, Chart, Held, Legend, LimitNames, MarkNames, plotScale, usePointer, type Band, type Before, type Form, type Frame, type Limit, type Line, type Mark } from "../../components/Chart";
-import { Counts } from "../../components/Counts";
+import { Counts, type Part } from "../../components/Counts";
 import { Combo } from "../../components/Fields";
 import { HealthDot } from "../../components/Health";
 import { useLimit } from "../../components/Limits";
@@ -32,7 +32,7 @@ import { useDevice, useFacts } from "./parts";
 
 // Every metric with a graph here, for the one question that fetches them all.
 const metrics = [
-  "cpu.busy", "cpu.iowait", "load.1m", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "net.errors", "net.drops", "disk.read", "disk.write",
+  "cpu.busy", "cpu.iowait", "load.1m", "pressure.cpu", "pressure.memory", "pressure.io", "cpu.throttled", "memory.corrected", "memory.uncorrected", "memory.oom", "pci.errors", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "net.errors", "net.drops", "disk.read", "disk.write",
   "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power", "gpu.clock", "gpu.limit", "power.draw", "outlet.power", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
 ] as const;
 // A UPS and a cooling unit have readings of their own and none of those, but what a card in them says.
@@ -196,6 +196,17 @@ export function TrendsTab() {
     return { ...l, avg: m(l.avg)!, min: m(l.min), max: m(l.max), last: l.last == null ? l.last : l.last / 60 };
   };
 
+  const waits = ["pressure.cpu", "pressure.memory", "pressure.io"].flatMap((m) => by.get(m) ?? []);
+  // What is counted, over all parts of a machine; with none in the time shown there is nothing to draw.
+  const whole = (v: number) => numberText(locale, v, 0);
+  const counted = (metric: string, colour: string) => {
+    const lines = by.get(metric) ?? [];
+    const values = Array.from({ length: g.count }, (_, i) => lines.reduce<number>((a, l) => a + (l.sum?.[i] ?? 0), 0));
+    return values.some((v) => v > 0) ? [{ key: metric, label: t(`trends.line.${metric}`), values, colour }] : [];
+  };
+  const errors = [...counted("memory.uncorrected", "var(--bad-dot)"), ...counted("memory.corrected", "var(--warn-dot)"), ...counted("pci.errors", "var(--ink-3)")];
+  const kernel = [...counted("memory.oom", "var(--bad-dot)"), ...counted("cpu.throttled", "var(--warn-dot)")];
+
   // Each measure has the kind of graph that fits what it is (Chart.tsx says which): parts of one
   // whole are piled, two ways of one thing mirrored, amounts are columns, and many of a kind are
   // strips.
@@ -237,6 +248,8 @@ export function TrendsTab() {
               limits={typeof cores === "number" ? [{ value: cores, label: t("trends.limit.cores", { n: cores }) }] : []} />
           ),
         },
+        // Three shares of one time, read against each other: which of them it was that work waited for.
+        waits.length > 0 && { full: true, node: <Rows key="wait" {...common} title={t("trends.wait")} raw={waits} name={(r) => t(`trends.wait.${r.metric.slice(9)}`)} format={pct} shade={(v) => shadeOf("steel", v / 100)} span={[0, 100]} /> },
       ],
     ],
     [
@@ -260,6 +273,13 @@ export function TrendsTab() {
         by.has("net.rx") && { node: <Pair key="net" {...common} title={t("trends.network")} part={t("trends.part.port")} a={by.get("net.rx")!} b={by.get("net.tx") ?? []} line={line} format={net} speeds={speeds} beforeOf={beforeOf} /> },
         by.has("disk.read") && { node: <Pair key="disk" {...common} title={t("trends.disk")} part={t("trends.part.disk")} a={by.get("disk.read")!} b={by.get("disk.write") ?? []} line={line} format={rate} binary beforeOf={beforeOf} /> },
         (by.has("net.errors") || by.has("net.drops")) && { full: true, node: <PortErrors key="errors" {...common} title={t("trends.port_errors")} errors={by.get("net.errors") ?? []} drops={by.get("net.drops") ?? []} format={(v) => numberText(locale, v, 0)} /> },
+      ],
+    ],
+    [
+      "errors",
+      [
+        errors.length > 0 && { node: <Counted key="hardware" {...common} title={t("trends.hardware_errors")} parts={errors} format={whole} /> },
+        kernel.length > 0 && { node: <Counted key="kernel" {...common} title={t("trends.kernel_counts")} parts={kernel} format={whole} /> },
       ],
     ],
     [
@@ -496,6 +516,24 @@ function PortErrors({ title, errors, drops, format, asTable, frame, at, onAt, on
         </span>
       </div>
       {!asTable && <Counts title={title} parts={parts} height={120} frame={frame} at={at} onAt={onAt} onSpan={onSpan} onBack={onBack} />}
+    </>
+  );
+}
+
+// Counted is how many of some things there were in each step, piled as they are all of one kind.
+function Counted({ title, parts, format, asTable, frame, at, onAt, onSpan, onBack }: Common & { parts: Part[] }) {
+  const { t } = useT();
+  return (
+    <>
+      <div className="flex min-h-7 flex-wrap content-start items-center gap-x-5 gap-y-1">
+        <h3 className="flex h-7 items-center font-semibold">{title}</h3>
+        <Counts.Names parts={parts} at={at} format={format} />
+      </div>
+      {asTable ? (
+        <Stats lines={parts.map((x) => ({ key: x.key, label: x.label, avg: x.values, last: lastOf(x.values), tone: "many" as const }))} format={format} />
+      ) : (
+        <Counts title={title || t("trends.section.errors")} parts={parts} height={120} frame={frame} at={at} onAt={onAt} onSpan={onSpan} onBack={onBack} />
+      )}
     </>
   );
 }
