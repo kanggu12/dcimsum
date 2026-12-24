@@ -487,6 +487,9 @@ func (s *Store) CreateQuietTime(ctx context.Context, tx *sql.Tx, in *model.Quiet
 
 // UpdateQuietTime replaces a quiet time if it is still at version. An end that is now ends it.
 func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int64, in *model.QuietTimeInput) error {
+	if err := mayChange(ctx, tx, "quiet_times", id); err != nil {
+		return err
+	}
 	was, err := s.GetQuietTime(ctx, tx, id)
 	if err != nil {
 		return err
@@ -498,14 +501,12 @@ func (s *Store) UpdateQuietTime(ctx context.Context, tx *sql.Tx, id, version int
 	if err != nil {
 		return err
 	}
-	if err := mayChange(ctx, tx, "quiet_times", id); err != nil {
-		return err
-	}
-	// Its targets first: the row alone would be of everything for as long as they are the ones before.
+	// Its targets first: the row alone would be of everything for as long as they are the ones before. What it is of is not
+	// asked for between the two, as it is of nothing then when its lists were emptied; updateAsked asks at the end.
 	if err := writeQuietTargets(ctx, tx, id, in); err != nil {
 		return err
 	}
-	return updateRow(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in), Weekly: week}, func() (any, error) { return s.GetQuietTime(ctx, seen{tx}, id) })
+	return updateAsked(ctx, tx, "quiet_times", id, version, &quietChange{QuietTimeInput: *in, Many: isMany(in), Weekly: week}, func() (any, error) { return s.GetQuietTime(ctx, seen{tx}, id) })
 }
 
 // EndQuietTime ends a quiet time now. One that has not started would end before it does, and is

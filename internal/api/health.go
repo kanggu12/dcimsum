@@ -200,6 +200,10 @@ func (s *Server) registerHealth(api huma.API) {
 					}
 					edits, out.Body.Changed = append(edits, e), out.Body.Changed+1
 				}
+				if len(edits) == 0 {
+					// They are as was asked for already, or gone: nothing is changed, which takes no role anywhere.
+					store.Theirs(ctx)
+				}
 				return nil
 			})
 			if err != nil {

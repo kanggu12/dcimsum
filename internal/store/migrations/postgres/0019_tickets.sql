@@ -25,6 +25,7 @@ CREATE TABLE tickets (
   phase TEXT COLLATE "C" NOT NULL DEFAULT '' CHECK (phase IN ('', 'new', 'doing', 'done')),
   back_to TEXT COLLATE "C" NOT NULL DEFAULT '',
   gone BIGINT NOT NULL DEFAULT 0 CHECK (gone IN (0, 1)),
+  linked BIGINT NOT NULL DEFAULT 0,
   created_by TEXT COLLATE "C" NOT NULL DEFAULT '',
   created_at BIGINT NOT NULL,
   changed_at BIGINT,

@@ -93,3 +93,14 @@ UPDATE sqlite_schema SET sql = replace(sql, '''all'', ''room'', ''rack''', '''al
 PRAGMA writable_schema = RESET;
 ALTER TABLE place_hours ADD COLUMN units INTEGER;
 ALTER TABLE place_hours ADD COLUMN present INTEGER;
+
+-- The part of the chain of power that a fault names, and the one whose failure it speaks of, by their levels (source,
+-- panel, circuit, pdu) and ids: whoever does not see a part is not told its name. Empty for every other fault, and for
+-- those that were found before.
+ALTER TABLE issues ADD COLUMN part_level TEXT NOT NULL DEFAULT '';
+ALTER TABLE issues ADD COLUMN part_id INTEGER;
+ALTER TABLE issues ADD COLUMN other_level TEXT NOT NULL DEFAULT '';
+ALTER TABLE issues ADD COLUMN other_id INTEGER;
+
+-- The device that a port is on record to lead to, beyond the patch panels on the way: what does not match names it.
+ALTER TABLE drift_items ADD COLUMN peer_id INTEGER;

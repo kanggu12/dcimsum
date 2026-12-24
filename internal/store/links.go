@@ -995,6 +995,14 @@ func (s *Store) ConnectPorts(ctx context.Context, tx *sql.Tx, in *model.CableInp
 	if in.B == nil {
 		return 0, nil, &FieldError{Code: "required", Field: "b", Detail: "give both ports"}
 	}
+	// Before anything is looked for in their ports: whether there is a cable in one is not said of a device that is not
+	// there for the person.
+	if err := mustExist(ctx, tx, "devices", &in.A.DeviceID, "a.device_id"); err != nil {
+		return 0, nil, err
+	}
+	if err := mustExist(ctx, tx, "devices", &in.B.DeviceID, "b.device_id"); err != nil {
+		return 0, nil, err
+	}
 	for i, e := range []model.CableEnd{in.A, *in.B} {
 		id, err := s.CableIDByEnd(ctx, tx, e.DeviceID, e.Port)
 		if errors.Is(err, ErrNotFound) {

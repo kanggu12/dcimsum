@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kanggu12/dcimsum/internal/health"
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store/dialect"
 )
@@ -108,6 +110,8 @@ type scope struct {
 	// whole leaves out what is shown only because something else is in it: the rack of somebody else that a device
 	// of a team stands in, its room and its site. That is what the person may change something in.
 	whole bool
+	// all is of somebody who sees everything and asks for a part of it: what is there is there with all it has.
+	all bool
 }
 
 // noTeams and noPlaces are whether the scope has none of them.
@@ -248,6 +252,20 @@ func Changing(ctx context.Context) context.Context {
 	return ctx
 }
 
+// Operating is the context in which only that is there which stands in the places that the person is an operator of, for what
+// takes that role: of those who see all of it, too.
+func Operating(ctx context.Context) context.Context {
+	v := accessingOf(ctx)
+	if v == nil {
+		return ctx
+	}
+	sees := v.access.of("operator", false)
+	if sees != nil {
+		sees.all = !v.access.Narrow()
+	}
+	return v.with(ctx, sees)
+}
+
 // scopeOf is what a statement with the context is held to, nil for everything.
 func scopeOf(ctx context.Context) *scope {
 	if v := accessingOf(ctx); v != nil {
@@ -283,13 +301,25 @@ func (s seen) PrepareContext(ctx context.Context, query string) (*sql.Stmt, erro
 	return s.q.PrepareContext(held(ctx), query)
 }
 
+// Together is the context for an answer that is kept for all who see the same places, whoever of them asked first: what is
+// of one person, as their own work, is in it for nobody.
+func Together(ctx context.Context) context.Context {
+	v := accessingOf(ctx)
+	if v == nil || v.sees == nil {
+		return ctx
+	}
+	sees := *v.sees
+	sees.user = 0
+	return v.with(ctx, &sees)
+}
+
 // ScopeKey tells answers that are kept for a while apart: two contexts with the same key see the same.
 func ScopeKey(ctx context.Context) string {
 	sc := scopeOf(ctx)
 	if sc == nil {
 		return ""
 	}
-	return fmt.Sprintf("s%s r%s t%s u%d", sc.sites, sc.rooms, sc.teams, sc.user)
+	return fmt.Sprintf("s%s r%s t%s u%d %t", sc.sites, sc.rooms, sc.teams, sc.user, sc.all)
 }
 
 // scoping puts the rules into the SQL of one database.
@@ -368,6 +398,9 @@ func (c *scoping) sql(ctx context.Context, query string, writes bool) (string, e
 	}
 	need := map[string]bool{}
 	named, clean := namesIn(query)
+	if name := unruled(clean); name != "" {
+		return "", fmt.Errorf("%w: it reads %s, which has no rule", errScope, name)
+	}
 	var add func(name string)
 	add = func(name string) {
 		if need[name] {
@@ -383,7 +416,7 @@ func (c *scoping) sql(ctx context.Context, query string, writes bool) (string, e
 		}
 	}
 	for _, n := range named {
-		add(n)
+		add(strings.ToLower(n))
 	}
 	if len(need) == 0 {
 		return clean, nil
@@ -445,7 +478,12 @@ func namesIn(query string) (names []string, clean string) {
 	for i := 0; i < len(query); {
 		switch c := query[i]; {
 		case c == '\'' || c == '"':
+			start := i + 1
 			for i++; i < len(query) && query[i] != c; i++ {
+			}
+			if c == '"' {
+				// A name all the same.
+				names = append(names, query[start:min(i, len(query))])
 			}
 			i++
 		case nameByte(c):
@@ -478,6 +516,112 @@ func namesIn(query string) (names []string, clean string) {
 	return names, b.String()
 }
 
+// clauses are the words after which a statement names no table any more.
+var clauses = []string{"SELECT", "WHERE", "GROUP", "ORDER", "HAVING", "LIMIT", "UNION", "INTERSECT", "EXCEPT", "WINDOW", "VALUES", "SET"}
+
+// unruled is the first table that a statement reads and that has no rule, empty for none. A statement that reads a table
+// which somebody has added without a rule is refused then, and does not give all of it. The tables stand after FROM and
+// JOIN and the commas between them; a name that the statement gives to a query of its own is none.
+func unruled(query string) string {
+	type level struct{ from, next bool }
+	at := []level{{}}
+	last := ""
+	for i := 0; i < len(query); {
+		now := &at[len(at)-1]
+		switch c := query[i]; {
+		case c == '\'':
+			for i++; i < len(query) && query[i] != c; i++ {
+			}
+			i++
+		case c == '(':
+			// A query of its own, or a join in brackets, which goes on with a table.
+			at = append(at, level{from: now.next, next: now.next})
+			at[len(at)-2].next = false
+			i++
+		case c == ')':
+			if len(at) > 1 {
+				at = at[:len(at)-1]
+			}
+			i++
+		case c == ',':
+			now.next = now.from
+			i++
+		case nameByte(c) || c == '"' || c == '`' || c == '[':
+			start, end := i, i
+			if nameByte(c) {
+				for i < len(query) && nameByte(query[i]) {
+					i++
+				}
+				end = i
+			} else {
+				if c == '[' {
+					c = ']'
+				}
+				for i++; i < len(query) && query[i] != c; i++ {
+				}
+				start, end = start+1, min(i, len(query))
+				i++
+			}
+			word := query[start:end]
+			up := strings.ToUpper(word)
+			switch {
+			case up == "FROM" && last != "DISTINCT":
+				now.from, now.next = true, true
+			case up == "JOIN":
+				now.from, now.next = true, true
+			case slices.Contains(clauses, up):
+				now.from, now.next = false, false
+			case now.next && up != "LATERAL" && up != "ONLY":
+				now.next = false
+				rest := strings.TrimLeft(query[i:], " \t\n")
+				name := strings.ToLower(word)
+				if strings.HasPrefix(rest, "(") {
+					// A function that gives rows.
+					break
+				}
+				if _, ok := tableRules[name]; strings.HasPrefix(rest, ".") || !ok && !itsOwn(query, name) {
+					return word
+				}
+			}
+			last = up
+		default:
+			i++
+		}
+	}
+	return ""
+}
+
+// itsOwn is whether a statement gives a name to a query of its own: name AS (, or name (columns) AS (.
+func itsOwn(query, name string) bool {
+	low := strings.ToLower(query)
+	for from := 0; ; {
+		i := strings.Index(low[from:], name)
+		if i < 0 {
+			return false
+		}
+		i += from
+		from = i + len(name)
+		if i > 0 && nameByte(low[i-1]) || from < len(low) && nameByte(low[from]) {
+			continue
+		}
+		rest := strings.TrimLeft(low[from:], " \t\n")
+		if strings.HasPrefix(rest, "(") {
+			_, rest, _ = strings.Cut(rest, ")")
+			rest = strings.TrimLeft(rest, " \t\n")
+		}
+		if word, after := cutWord(rest); word == "as" {
+			if word, more := cutWord(after); word == "not" || word == "materialized" {
+				if after = more; word == "not" {
+					_, after = cutWord(after)
+				}
+			}
+			if strings.HasPrefix(strings.TrimLeft(after, " \t\n"), "(") {
+				return true
+			}
+		}
+	}
+}
+
 // rule is what a person sees of a table, as the text of a view with the table's name.
 type rule struct {
 	// shared is a table that has nothing of a place in it: everybody sees all of it.
@@ -488,10 +632,13 @@ type rule struct {
 	// the teams of the person and {U} is their own id. What is from /*team*/ to /*end*/ is there for a person with a
 	// team, from /*seen*/ on when it is asked what they see, and from /*change*/ on when what they may change.
 	sql string
-	// empty are the columns that are left empty in the rows that show nots, with what they have then; shows is the
-	// condition for a row that is shown with all it has.
+	// told are the columns that every row has. empty are those that are left empty in a row for which shows is not so, with
+	// what they have then, or for which their own condition in when is not. One that is in neither, as it is new, is null
+	// there. The three are for a view that lists its columns ({*}).
+	told  string
 	shows string
 	empty map[string]string
+	when  map[string]string
 }
 
 // theirs is the rule for a table whose rows are of a device.
@@ -517,17 +664,21 @@ var tableRules = map[string]rule{
 
 	"devices": {needs: []string{"room_racks"}, sql: "SELECT * FROM @devices WHERE " + deviceSeen},
 	"racks": {needs: []string{"my_racks"}, sql: "SELECT {*} FROM @racks t WHERE id IN (SELECT id FROM my_racks)/*seen*//*team*/ OR id IN (SELECT rack_id FROM @devices WHERE team_id IN ({T}))/*end*//*end*/",
+		told:  "id room_id name row_label x_mm y_mm rotation width_mm depth_mm height_u status locked version created_at updated_at",
 		shows: "t.id IN (SELECT id FROM my_racks)",
 		empty: map[string]string{"description": "''", "tags": "'[]'", "power_budget_w": "NULL", "max_weight_kg": "NULL", "team_id": "NULL"}},
 	"rooms": {needs: []string{"my_rooms", "racks"}, sql: "SELECT {*} FROM @rooms t WHERE id IN (SELECT id FROM my_rooms)/*seen*//*team*/ OR id IN (SELECT room_id FROM racks)/*end*//*end*/",
+		told:  "id site_id name width_mm depth_mm tile_mm version created_at updated_at",
 		shows: "t.id IN (SELECT id FROM my_rooms)", empty: map[string]string{"description": "''"}},
 	"sites": {needs: []string{"rooms"}, sql: "SELECT {*} FROM @sites t WHERE id IN ({S})/*seen*/ OR id IN (SELECT site_id FROM rooms)/*end*/",
+		told:  "id name version created_at updated_at",
 		shows: "t.id IN ({S})", empty: map[string]string{"description": "''"}},
 	"room_objects":  {needs: []string{"my_rooms"}, sql: "SELECT * FROM @room_objects WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"room_pictures": {needs: []string{"my_rooms"}, sql: "SELECT * FROM @room_pictures WHERE id IN (SELECT id FROM my_rooms)"},
 
 	// A team is seen by its people, and by whoever sees something that is its own.
 	"teams": {needs: []string{"devices", "racks"}, sql: "SELECT {*} FROM @teams t WHERE id IN ({T})/*seen*/ OR id IN (SELECT team_id FROM devices) OR id IN (SELECT team_id FROM racks)/*end*/",
+		told:  "id name mark version created_at updated_at",
 		shows: "t.id IN ({T})", empty: map[string]string{"description": "''"}},
 	// Its people are seen by its people.
 	"team_members": {sql: "SELECT * FROM @team_members WHERE team_id IN ({T}) OR user_id = {U}"},
@@ -555,8 +706,15 @@ var tableRules = map[string]rule{
 	// The chain of the power: the panels of a room with their circuits, and by name what feeds them.
 	"power_panels":   {needs: []string{"my_rooms"}, sql: "SELECT * FROM @power_panels WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"power_circuits": {needs: []string{"power_panels"}, sql: "SELECT * FROM @power_circuits WHERE panel_id IN (SELECT id FROM power_panels)"},
-	"power_sources": {needs: []string{"power_panels", "my_rooms", "my_devices"}, sql: "SELECT {*} FROM @power_sources t WHERE 1 = 0/*seen*/ OR id IN (SELECT source_id FROM power_panels)/*end*/",
-		shows: sourceAlone, empty: map[string]string{"description": "''", "rated_w": "NULL", "device_id": "NULL"}},
+	"power_sources": {needs: []string{"power_panels", "my_rooms", "my_devices", "shared_pdus"}, sql: "SELECT {*} FROM @power_sources t WHERE 1 = 0/*seen*/ OR id IN (SELECT source_id FROM power_panels)/*end*/",
+		told:  "id name kind side version created_at updated_at",
+		shows: "NOT " + sourceShared("t.id"), empty: map[string]string{"description": "''", "rated_w": "NULL", "device_id": "NULL"},
+		// Which UPS it is they are told when they see that.
+		when: map[string]string{"device_id": "EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"}},
+	// The PDUs that the person does not see, and those that feed something which they do not see: what these carry, and what
+	// is above them in the chain, is of others as well.
+	"shared_pdus": {needs: []string{"my_devices"}, sql: "SELECT l.device_id AS id FROM @pdu_circuits l WHERE NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = l.device_id)" +
+		" UNION SELECT a.device_id FROM " + cordsOfOthers},
 
 	"spares":            {needs: []string{"my_rooms"}, sql: "SELECT * FROM @spares WHERE room_id IN (SELECT id FROM my_rooms)"},
 	"rack_reservations": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_reservations WHERE rack_id IN (SELECT id FROM my_racks)"},
@@ -566,12 +724,24 @@ var tableRules = map[string]rule{
 	"photos":        {needs: []string{"my_racks", "my_devices"}, sql: "SELECT * FROM @photos t WHERE rack_id IN (SELECT id FROM my_racks) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
 	"place_limits":  {needs: []string{"my_rooms", "my_devices"}, sql: "SELECT * FROM @place_limits t WHERE room_id IN (SELECT id FROM my_rooms) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)"},
 
-	// Faults of what the person sees whole. Those of dcimsum itself are for whoever runs it.
-	"issues":        {needs: []string{"my_racks", "my_rooms", "my_devices"}, sql: "SELECT * FROM @issues t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) OR rack_id IN (SELECT id FROM my_racks) OR room_id IN (SELECT id FROM my_rooms)"},
+	// Faults of what the person sees whole. Those of dcimsum itself are for whoever runs it. A fault of the power names a
+	// part of the chain, which can hang in another room, and says what it carries for others as well.
+	"issues": {needs: []string{"my_racks", "my_rooms", "my_devices", "shared_pdus"},
+		sql:  "SELECT {*} FROM @issues t WHERE " + issueSeen,
+		told: "id device_id rack_id room_id code level limit_value unit opened_at closed_at acked_at acked_by ack_note part_level part_id other_level other_id",
+		when: map[string]string{
+			"subject": "t.code NOT IN " + chainCodes + " OR " + partSeen("part"),
+			"detail":  "t.code <> '" + health.PowerFailoverOver + "' OR " + partSeen("other"),
+			"value":   "t.code NOT IN ('" + health.PowerOver + "', '" + health.PowerFailoverOver + "') OR " + partAlone,
+		},
+		empty: map[string]string{"subject": "''", "detail": "''", "value": "NULL"}},
 	"ticket_issues": {needs: []string{"issues"}, sql: "SELECT * FROM @ticket_issues WHERE issue_id IN (SELECT id FROM issues)"},
-	// A ticket can be of faults in more places than one, and its title names them.
-	"tickets": {needs: []string{"issues", "work_orders"}, sql: "SELECT {*} FROM @tickets t WHERE EXISTS (SELECT 1 FROM @ticket_issues i JOIN issues f ON f.id = i.issue_id WHERE i.ticket_id = t.id) OR id IN (SELECT ticket_id FROM work_orders)",
-		shows: "NOT EXISTS (SELECT 1 FROM @ticket_issues i WHERE i.ticket_id = t.id AND i.issue_id NOT IN (SELECT id FROM issues))", empty: map[string]string{"title": "''"}},
+	// A ticket can be of faults in more places than one, and its title names them: also one that is deleted since, which is
+	// in linked alone.
+	"tickets": {needs: []string{"issues", "work_orders", "my_racks", "my_rooms", "my_devices", "shared_pdus"}, sql: "SELECT {*} FROM @tickets t WHERE EXISTS (SELECT 1 FROM @ticket_issues i JOIN issues f ON f.id = i.issue_id WHERE i.ticket_id = t.id) OR id IN (SELECT ticket_id FROM work_orders)",
+		told:  "id channel_id kind ref remote_id ticket_key url state state_id phase back_to gone linked created_by created_at changed_at checked_at check_at",
+		shows: "max(t.linked, (SELECT count(*) FROM @ticket_issues l WHERE l.ticket_id = t.id)) = (SELECT count(*) FROM @ticket_issues l JOIN (SELECT t.id FROM @issues t WHERE (" + issueSeen + ") AND " + issueWhole + ") f ON f.id = l.issue_id WHERE l.ticket_id = t.id)",
+		empty: map[string]string{"title": "''"}},
 
 	// A maintenance window holds for whoever has something in it, and one of everything for all.
 	"quiet_times": {needs: []string{"my_racks", "my_rooms", "my_devices"}, sql: "SELECT * FROM @quiet_times t WHERE (" +
@@ -579,17 +749,20 @@ var tableRules = map[string]rule{
 		"/*change*/ AND NOT EXISTS (SELECT 1 FROM @quiet_targets g WHERE g.quiet_time_id = t.id AND NOT (" + quietSeen("g") + "))/*end*/"},
 	"quiet_targets": {needs: []string{"my_racks", "my_rooms", "my_devices"}, sql: "SELECT * FROM @quiet_targets t WHERE " + quietSeen("t")},
 
-	// A work order is seen by whoever sees all that its steps name (workthings.go). One that names nothing yet is its
-	// maker's and of who is to do it.
+	// A work order is seen by whoever sees all that its steps name (workthings.go). One that names nothing yet, or something
+	// that is deleted, is its maker's and of who is to do it: where a thing was that is gone nobody can say any more.
 	"work_orders": {needs: []string{"named_racks", "my_devices"}, sql: "SELECT * FROM @work_orders t WHERE NOT EXISTS (SELECT 1 FROM @work_steps s WHERE s.work_order_id = t.id AND (s.things_known = 0 OR EXISTS (SELECT 1 FROM @work_step_things g" +
-		" WHERE g.step_id = s.id AND (g.kind = 'device' AND EXISTS (SELECT 1 FROM @devices d WHERE d.id = g.thing_id) AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = g.thing_id)" +
-		" OR g.kind = 'rack' AND EXISTS (SELECT 1 FROM @racks r WHERE r.id = g.thing_id) AND NOT EXISTS (SELECT 1 FROM named_racks v WHERE v.id = g.thing_id)))))" +
-		" AND (user_id = {U} OR assignee_id = {U} OR EXISTS (SELECT 1 FROM @work_step_things g JOIN @work_steps s ON s.id = g.step_id WHERE s.work_order_id = t.id))"},
+		" WHERE g.step_id = s.id AND (g.kind = 'device' AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = g.thing_id) AND (NOT " + ownWork + " OR EXISTS (SELECT 1 FROM @devices d WHERE d.id = g.thing_id))" +
+		" OR g.kind = 'rack' AND NOT EXISTS (SELECT 1 FROM named_racks v WHERE v.id = g.thing_id) AND (NOT " + ownWork + " OR EXISTS (SELECT 1 FROM @racks r WHERE r.id = g.thing_id))))))" +
+		" AND (" + ownWork + " OR EXISTS (SELECT 1 FROM @work_step_things g JOIN @work_steps s ON s.id = g.step_id WHERE s.work_order_id = t.id))"},
 	"work_step_things": {needs: []string{"work_orders"}, sql: "SELECT * FROM @work_step_things WHERE step_id IN (SELECT id FROM @work_steps WHERE work_order_id IN (SELECT id FROM work_orders))"},
 	"work_steps":       {needs: []string{"work_orders"}, sql: "SELECT * FROM @work_steps WHERE work_order_id IN (SELECT id FROM work_orders)"},
 
-	"rack_checks":      {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_checks WHERE rack_id IN (SELECT id FROM my_racks)"},
-	"rack_check_items": {needs: []string{"rack_checks", "my_devices"}, sql: "SELECT * FROM @rack_check_items t WHERE rack_check_id IN (SELECT id FROM rack_checks) AND (device_id IS NULL OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id))"},
+	"rack_checks": {needs: []string{"my_racks"}, sql: "SELECT * FROM @rack_checks WHERE rack_id IN (SELECT id FROM my_racks)"},
+	// A mark without a device is of what was found, or of a device that is deleted since: whose that was is not known, and
+	// it is told to who has the room.
+	"rack_check_items": {needs: []string{"rack_checks", "room_checks", "my_devices"}, sql: "SELECT * FROM @rack_check_items t WHERE rack_check_id IN (SELECT id FROM rack_checks)" +
+		" AND (device_id IS NULL AND (verdict = 'added' OR rack_check_id IN (SELECT id FROM room_checks)) OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id))"},
 
 	// Work that runs for a while names the devices it is of: everybody has their own.
 	"jobs": {sql: "SELECT * FROM @jobs WHERE created_by = {U}"},
@@ -608,35 +781,49 @@ var tableRules = map[string]rule{
 			auditOf("cable", "both_ends") + auditOf("photo", "photos") + auditOf("spare", "spares") + auditOf("work_order", "work_orders") + auditOf("quiet_time", "all_quiet") +
 			auditOf("rack_reservation", "rack_reservations") + auditOf("rack_check", "room_checks") + auditOf("prefix", "prefixes") + auditOf("room_picture", "my_rooms") +
 			auditOf("room_object", "room_objects") + auditOf("power_panel", "power_panels") + auditOf("power_circuit", "power_circuits") + auditOf("reservation", "ip_reservations"),
-		shows: "t.user_id = {U}", empty: map[string]string{"before": "NULL", "after": "NULL", "ip": "''", "request_id": "''"}},
+		told:  "id at user_id token_id actor action entity entity_id verb",
+		shows: "t.user_id = {U}", empty: map[string]string{"before": "NULL", "after": "NULL", "ip": "''", "request_id": "''", "summary": "''"},
+		// What an entry says of these is the name of the thing itself. Of the others it names what they were at or went
+		// to, and they are called as they are now (nameEntries).
+		when: map[string]string{"summary": "t.user_id = {U} OR t.entity IN ('device', 'rack', 'room', 'room_picture', 'site', 'prefix', 'power_panel')"}},
+	// What was taken out of the spare parts and put back: how many of a part of theirs, by whomever. The names in it are
+	// looked at one by one (ListSpareMoves).
+	"spare_moves": {needs: []string{"spares"}, sql: "SELECT id, at, user_id, actor, verb, entity, entity_id, summary, after FROM @audit WHERE entity = 'spare' AND verb IN ('take', 'put') AND (user_id = {U} OR entity_id IN (SELECT id FROM spares))"},
 
 	// A cluster is seen by its nodes, and where it is asked is not.
 	"clusters": {needs: []string{"cluster_nodes"}, sql: "SELECT {*} FROM @clusters t WHERE 1 = 0/*seen*/ OR id IN (SELECT cluster_id FROM cluster_nodes)/*end*/",
-		shows: "1 = 0", empty: map[string]string{"url": "''", "ca": "''", "username": "''", "description": "''", "error": "''", "detail": "''"}},
+		told:  "id name kind enabled issues drain software asked_at answered_at version created_at updated_at",
+		shows: "1 = 0", empty: map[string]string{"url": "''", "ca": "''", "username": "''", "description": "''", "error": "''", "detail": "''", "labels": "'[]'", "device_id": "NULL", "has_secret": "0", "left_out": "0"}},
 	"cluster_nodes": theirs,
 	"cluster_picks": theirs,
 
 	// The hours of the places a person sees. What they see in all is their rooms, or their teams' own, added up: for
-	// somebody with both the two overlap, and it is added up from the devices each time (hoursOfPlaces).
+	// somebody with both the two overlap, and hoursOfBoth puts them together.
 	"place_hours": {needs: []string{"my_rooms", "my_racks"}, sql: "SELECT kind, place_id, hour, watts, peak, devices, metered, inlet, units, present FROM @place_hours" +
 		" WHERE kind = 'room' AND place_id IN (SELECT id FROM my_rooms) OR kind = 'rack' AND place_id IN (SELECT id FROM my_racks) OR kind = 'team' AND place_id IN ({T})" +
 		" UNION ALL SELECT 'all', 0, hour, sum(watts), sum(peak), CAST(sum(devices) AS INTEGER), CAST(sum(metered) AS INTEGER), max(inlet), CAST(sum(units) AS INTEGER), CAST(sum(present) AS INTEGER) FROM @place_hours" +
 		" WHERE kind = 'room' AND place_id IN (SELECT id FROM my_rooms) OR kind = 'team' AND place_id IN ({T}) GROUP BY hour"},
 
-	// What LLDP saw leads to another device, and is there for whoever sees that one as well.
-	"observed_neighbors": {needs: []string{"my_devices", "devices"}, sql: "SELECT t.* FROM @observed_neighbors t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) AND " +
-		"(t.short_name <> '' AND t.short_name IN (SELECT " + shortOf("name") + " FROM devices UNION SELECT " + shortOf("recorded_hostname") + " FROM devices)" +
-		" OR t.chassis_key <> '' AND t.chassis_key IN (SELECT a.mac FROM @observed_addresses a WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = a.device_id))" +
-		" OR t.mgmt_address <> '' AND t.mgmt_address IN (SELECT host_ip FROM devices WHERE host_ip IS NOT NULL UNION SELECT bmc_address FROM devices WHERE bmc_address IS NOT NULL UNION SELECT snmp_address FROM devices WHERE snmp_address IS NOT NULL))"},
-	"drift_items": {needs: []string{"my_devices", "observed_neighbors"}, sql: "SELECT t.* FROM @drift_items t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) AND (t.kind NOT IN ('cable', 'neighbor')" +
-		" OR EXISTS (SELECT 1 FROM observed_neighbors n WHERE n.device_id = t.device_id AND n.local_port = t.field)" +
-		" AND NOT EXISTS (SELECT 1 FROM @cable_ends a JOIN @cable_ends b ON b.cable_id = a.cable_id AND b.side <> a.side WHERE a.device_id = t.device_id AND a.port = t.field AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = b.device_id)))"},
+	// The names that the devices are known by to their neighbors, and whether all that have one are the person's. They stand
+	// in a view of their own, which is worked out once: a UNION within an IN is worked out for every row by MySQL.
+	"short_names": {needs: []string{"my_devices"}, sql: "SELECT n, min(mine) AS mine FROM (SELECT " + shortOf("d.name") + " AS n, " + isMine + " AS mine FROM @devices d" +
+		" UNION ALL SELECT " + shortOf("d.recorded_hostname") + ", " + isMine + " FROM @devices d WHERE d.recorded_hostname <> '') s WHERE n <> '' GROUP BY n"},
+	// What LLDP saw leads to another device, and is there for whoever sees that one as well. It must not be one of others
+	// too: an address that somebody writes down for a device of their own makes no neighbor theirs.
+	"observed_neighbors": {needs: []string{"my_devices", "short_names"}, sql: "SELECT t.* FROM " + sawNeighbors + " WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) AND " + neighborTold},
+	// What does not match at a port names what is on record there, beyond the patch panels, and one of those that are seen.
+	"drift_items": {needs: []string{"my_devices", "short_names"}, sql: "SELECT i.* FROM @drift_items i WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = i.device_id) AND (i.kind NOT IN ('cable', 'neighbor')" +
+		" OR EXISTS (SELECT 1 FROM " + sawNeighbors + " WHERE t.device_id = i.device_id AND t.local_port = i.field AND " + neighborTold + ")" +
+		" AND NOT EXISTS (SELECT 1 FROM " + sawNeighbors + " WHERE t.device_id = i.device_id AND t.local_port = i.field AND NOT " + neighborTold + ")" +
+		" AND (i.kind = 'neighbor' OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = i.peer_id))" +
+		" AND NOT EXISTS (SELECT 1 FROM @cable_ends a JOIN @cable_ends b ON b.cable_id = a.cable_id AND b.side <> a.side WHERE a.device_id = i.device_id AND a.port = i.field AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = b.device_id)))"},
 	// The same as the device's own words, with the neighbors of others in them.
 	"facts":        {needs: []string{"my_devices"}, sql: "SELECT t.* FROM @facts t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) AND t.key NOT IN " + neighborFacts},
 	"fact_changes": {needs: []string{"my_devices"}, sql: "SELECT t.* FROM @fact_changes t WHERE EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) AND t.key NOT IN " + neighborFacts},
 	"raw_outputs":  nobody,
 
 	"access_paths": {needs: []string{"devices"}, sql: "SELECT {*} FROM @access_paths t WHERE id IN (SELECT access_path_id FROM devices) OR id IN (SELECT bmc_access_path_id FROM devices)",
+		told:  "id name version created_at updated_at",
 		shows: "1 = 0", empty: map[string]string{"description": "''"}},
 
 	"device_credentials": theirs, "auth_strikes": theirs, "runs": theirs, "power_actions": theirs, "power_steps": theirs, "fact_missing": theirs,
@@ -654,16 +841,78 @@ var tableRules = map[string]rule{
 	"servers": everyones, "leader": everyones, "events": everyones, "storage_days": everyones,
 }
 
-// deviceSeen is the condition for a device: in a rack of a room that the person is given, or of one of their teams. One
-// that has no team of its own is of the team that its rack is of.
-const deviceSeen = "rack_id IN (SELECT id FROM room_racks)/*team*/ OR team_id IN ({T}) OR team_id IS NULL AND rack_id IN (SELECT id FROM @racks WHERE team_id IN ({T}))/*end*/"
+// deviceSeen is the condition for a device: in a rack of a room that the person is given or on its floor, as a cooling unit
+// that the plan shows there, or of one of their teams. One that has no team of its own is of the team that its rack is of.
+const deviceSeen = "rack_id IN (SELECT id FROM room_racks) OR rack_id IS NULL AND id IN (SELECT o.device_id FROM @room_objects o WHERE o.device_id IS NOT NULL AND o.room_id IN (SELECT id FROM my_rooms))/*team*/ OR team_id IN ({T}) OR team_id IS NULL AND rack_id IN (SELECT id FROM @racks WHERE team_id IN ({T}))/*end*/"
 
-// sourceAlone is a source that feeds nothing which the person does not see: they are told what it can give as well.
-const sourceAlone = "(t.device_id IS NULL OR EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id)) AND NOT EXISTS (SELECT 1 FROM @power_panels p WHERE p.source_id = t.id AND (p.room_id NOT IN (SELECT id FROM my_rooms)" +
-	" OR EXISTS (SELECT 1 FROM @power_circuits c JOIN @pdu_circuits l ON l.circuit_id = c.id WHERE c.panel_id = p.id AND NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = l.device_id))))"
+// cordsOfOthers are the power cables of devices, by the end a, whose other end is at a device that the person does not see
+// and that takes its power there, as the chain has it (readCords).
+const cordsOfOthers = "@cable_ends a JOIN @cables c ON c.id = a.cable_id AND c.kind = 'power' AND c.status <> 'planned' JOIN @cable_ends b ON b.cable_id = a.cable_id AND b.side <> a.side" +
+	" JOIN @devices d ON d.id = b.device_id AND d.kind NOT IN ('pdu', 'ups') WHERE NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = d.id)"
+
+// sourceShared is the condition for a source that feeds something which the person does not see, whatever it stands for
+// itself: of one that is not they are told what it can give and what it carries.
+func sourceShared(id string) string {
+	return "(EXISTS (SELECT 1 FROM @power_panels p LEFT JOIN @power_circuits c ON c.panel_id = p.id LEFT JOIN @pdu_circuits l ON l.circuit_id = c.id" +
+		" WHERE p.source_id = " + id + " AND (p.room_id NOT IN (SELECT id FROM my_rooms) OR l.device_id IN (SELECT id FROM shared_pdus)))" +
+		// What is plugged into its UPS straight.
+		" OR EXISTS (SELECT 1 FROM " + cordsOfOthers + " AND a.device_id = (SELECT s.device_id FROM @power_sources s WHERE s.id = " + id + ")))"
+}
+
+// ownWork is that a work order was made by the person, or is theirs to do.
+const ownWork = "(coalesce(t.user_id, 0) = {U} OR coalesce(t.assignee_id, 0) = {U})"
+
+// chainCodes are the faults that name a part of the chain of power.
+var chainCodes = "('" + strings.Join(health.ChainCodes, "', '") + "')"
+
+// issueSeen is the condition for a fault: of a device, a rack or a room that the person sees the whole of.
+const issueSeen = "EXISTS (SELECT 1 FROM my_devices v WHERE v.id = t.device_id) OR t.rack_id IN (SELECT id FROM my_racks) OR t.room_id IN (SELECT id FROM my_rooms)"
+
+// partSeen is the condition for a fault whose part, or whose other one, the person sees by its name: a PDU of theirs, a
+// circuit or a panel of a room of theirs, and a source that feeds such a panel.
+func partSeen(which string) string {
+	level, id := "t."+which+"_level = ", "t."+which+"_id"
+	return "(" + level + "'pdu' AND EXISTS (SELECT 1 FROM my_devices v WHERE v.id = " + id + ")" +
+		" OR " + level + "'circuit' AND EXISTS (SELECT 1 FROM @power_circuits c JOIN @power_panels p ON p.id = c.panel_id WHERE c.id = " + id + " AND p.room_id IN (SELECT id FROM my_rooms))" +
+		" OR " + level + "'panel' AND EXISTS (SELECT 1 FROM @power_panels p WHERE p.id = " + id + " AND p.room_id IN (SELECT id FROM my_rooms))" +
+		" OR " + level + "'source' AND EXISTS (SELECT 1 FROM @power_panels p WHERE p.source_id = " + id + " AND p.room_id IN (SELECT id FROM my_rooms)))"
+}
+
+// partAlone is the condition for a fault of a part that feeds nothing which the person does not see: they are told what
+// it carries.
+var partAlone = "NOT (t.part_level = 'pdu' AND t.part_id IN (SELECT id FROM shared_pdus)" +
+	" OR t.part_level = 'circuit' AND EXISTS (SELECT 1 FROM @pdu_circuits l WHERE l.circuit_id = t.part_id AND l.device_id IN (SELECT id FROM shared_pdus))" +
+	" OR t.part_level = 'panel' AND EXISTS (SELECT 1 FROM @power_circuits c JOIN @pdu_circuits l ON l.circuit_id = c.id WHERE c.panel_id = t.part_id AND l.device_id IN (SELECT id FROM shared_pdus))" +
+	" OR t.part_level = 'source' AND " + sourceShared("t.part_id") + " OR t.part_level = '')"
+
+// issueWhole is the condition for a fault of which nothing is left out.
+var issueWhole = "(t.code NOT IN " + chainCodes + " OR " + partSeen("part") + " AND (t.code = '" + health.PowerSingleSource + "' OR " + partAlone +
+	" AND (t.code <> '" + health.PowerFailoverOver + "' OR " + partSeen("other") + ")))"
 
 // neighborFacts are the facts that name other devices.
 const neighborFacts = "('lldp.neighbors', 'ib.neighbors')"
+
+// isMine is 1 for a device d that the person sees, and 0 for any other.
+const isMine = "CASE WHEN EXISTS (SELECT 1 FROM my_devices v WHERE v.id = d.id) THEN 1 ELSE 0 END"
+
+// sawNeighbors is what LLDP saw, with whose the names are.
+const sawNeighbors = "@observed_neighbors t LEFT JOIN short_names x ON x.n = t.short_name"
+
+// neighborTold is the condition for a neighbor that is a device of theirs, by its name, its MAC or its address, and by none
+// of the three one of others. The MACs and the addresses are looked up in their indexes; it is never null, as its opposite
+// is asked for as well.
+var neighborTold = func() string {
+	const seen, unseen = "EXISTS (SELECT 1 FROM my_devices v WHERE v.id = ", "NOT EXISTS (SELECT 1 FROM my_devices v WHERE v.id = "
+	byMAC := func(whose string) string {
+		return "t.chassis_key <> '' AND EXISTS (SELECT 1 FROM @observed_addresses a WHERE a.mac = t.chassis_key AND " + whose + "a.device_id))"
+	}
+	byAddress := func(column, whose string) string {
+		return "t.mgmt_address <> '' AND EXISTS (SELECT 1 FROM @devices d WHERE d." + column + " = t.mgmt_address AND " + whose + "d.id))"
+	}
+	// The address that it answers SNMP at several may have, and it makes none of them the neighbor.
+	return "((coalesce(x.mine, 0) = 1 OR " + byMAC(seen) + " OR " + byAddress("host_ip", seen) + " OR " + byAddress("bmc_address", seen) + ")" +
+		" AND NOT (coalesce(x.mine, 1) = 0 OR " + byMAC(unseen) + " OR " + byAddress("host_ip", unseen) + " OR " + byAddress("bmc_address", unseen) + " OR " + byAddress("snmp_address", unseen) + "))"
+}()
 
 // quietSeen is the condition for a row that names a device, a rack or a room, or none of them. It is never null, as its
 // opposite is asked for as well.
@@ -709,20 +958,26 @@ func (c *scoping) view(name string, sc *scope) string {
 	if strings.Contains(text, "%s") {
 		text = fmt.Sprintf(text, name)
 	}
-	text = strings.Replace(text, "{*}", c.columnsOf(name, r), 1)
+	text = strings.Replace(text, "{*}", c.columnsOf(name, r, sc), 1)
 	text = parts(text, map[string]bool{"/*team*/": !sc.noTeams(), "/*seen*/": !sc.whole, "/*change*/": sc.whole})
 	return strings.NewReplacer("@", c.here, "{S}", sc.sites, "{R}", sc.rooms, "{T}", sc.teams, "{U}", strconv.FormatInt(sc.user, 10)).Replace(text)
 }
 
 // columnsOf are the columns of a table, those that are left empty with the condition for that.
-func (c *scoping) columnsOf(name string, r rule) string {
+func (c *scoping) columnsOf(name string, r rule, sc *scope) string {
 	cols := c.columns[name]
 	out := make([]string, len(cols))
 	for i, col := range cols {
 		out[i] = "t." + col
-		if v, ok := r.empty[col]; ok {
-			out[i] = "CASE WHEN " + r.shows + " THEN t." + col + " ELSE " + v + " END AS " + col
+		if sc.all || slices.Contains(strings.Fields(r.told), col) {
+			continue
 		}
+		v, ok := r.empty[col]
+		if !ok {
+			// One that nobody has thought of.
+			v = "NULL"
+		}
+		out[i] = "CASE WHEN " + cmp.Or(r.when[col], r.shows, "1 = 0") + " THEN t." + col + " ELSE " + v + " END AS " + col
 	}
 	return strings.Join(out, ", ")
 }

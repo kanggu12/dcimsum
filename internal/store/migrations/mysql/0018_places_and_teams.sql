@@ -145,3 +145,38 @@ SET @add_column = (SELECT if(count(*) = 0,
 PREPARE add_column FROM @add_column;
 EXECUTE add_column;
 DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE issues ADD COLUMN part_level VARCHAR(32) NOT NULL DEFAULT ''''',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'issues' AND column_name = 'part_level');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE issues ADD COLUMN part_id BIGINT',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'issues' AND column_name = 'part_id');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE issues ADD COLUMN other_level VARCHAR(32) NOT NULL DEFAULT ''''',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'issues' AND column_name = 'other_level');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE issues ADD COLUMN other_id BIGINT',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'issues' AND column_name = 'other_id');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;
+
+SET @add_column = (SELECT if(count(*) = 0,
+  'ALTER TABLE drift_items ADD COLUMN peer_id BIGINT',
+  'DO 0') FROM information_schema.columns WHERE table_schema = database() AND table_name = 'drift_items' AND column_name = 'peer_id');
+PREPARE add_column FROM @add_column;
+EXECUTE add_column;
+DEALLOCATE PREPARE add_column;

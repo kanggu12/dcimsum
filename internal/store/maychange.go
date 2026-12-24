@@ -129,6 +129,44 @@ func mayStandIn(ctx context.Context, q querier, rack, room int64) error {
 	return mayChange(ctx, q, "rooms", room)
 }
 
+// mayReshape is whether the person may save a rack as in says. Where it stands on the floor and how large it is take the
+// role for the room, as its first place there does: the team that a rack is of has what it is called and what is in it.
+func mayReshape(ctx context.Context, q querier, rack int64, in *model.RackInput) error {
+	if !limited(ctx) {
+		return nil
+	}
+	// Before anything is said of what is in it.
+	if err := mayChange(ctx, q, "racks", rack); err != nil {
+		return err
+	}
+	var room int64
+	was := model.RackInput{}
+	if err := q.QueryRowContext(ctx, "SELECT room_id, x_mm, y_mm, rotation, width_mm, depth_mm, height_u, row_label, locked FROM racks WHERE id = ?", rack).
+		Scan(&room, &was.XMM, &was.YMM, &was.Rotation, &was.WidthMM, &was.DepthMM, &was.HeightU, &was.RowLabel, &was.Locked); err != nil {
+		return err
+	}
+	if room == in.RoomID && was.XMM == in.XMM && was.YMM == in.YMM && was.Rotation == in.Rotation && was.WidthMM == in.WidthMM && was.DepthMM == in.DepthMM &&
+		was.HeightU == in.HeightU && was.RowLabel == in.RowLabel && was.Locked == in.Locked {
+		return nil
+	}
+	err := mayChange(ctx, q, "rooms", room)
+	var pe *PlaceError
+	if errors.As(err, &pe) || errors.Is(err, ErrNotFound) {
+		return &PlaceError{Detail: "Where a rack stands and how large it is takes the operator role for the room, which you do not have there."}
+	}
+	return err
+}
+
+// mayTakeFrom is whether the person may take something with all that is in it from one site to another.
+func mayTakeFrom(ctx context.Context, q querier, from, to int64) error {
+	err := mayChange(ctx, q, "sites", from, to)
+	var pe *PlaceError
+	if errors.As(err, &pe) || errors.Is(err, ErrNotFound) {
+		return &PlaceError{Detail: "To take a room to another site takes the operator role for both sites."}
+	}
+	return err
+}
+
 // refusedFor is why somebody may not change what they see.
 func refusedFor(table string) string {
 	switch table {

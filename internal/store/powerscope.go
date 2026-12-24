@@ -52,7 +52,8 @@ func sightOf(ctx context.Context, q querier, pl *powerPlan) (*powerSight, error)
 	}
 	var alone func(p *powerPart) bool
 	alone = func(p *powerPart) bool {
-		ok := v.parts[p] && !fed[p] && (p.device == 0 || v.users[p.device])
+		// The UPS or the PDU itself may stand where the person sees nothing: what hangs on it is what counts.
+		ok := v.parts[p] && !fed[p]
 		for _, k := range p.kids {
 			if !alone(k) {
 				ok = false

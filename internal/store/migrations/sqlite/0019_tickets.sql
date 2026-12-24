@@ -26,6 +26,8 @@ ALTER TABLE alert_channels ADD COLUMN read_detail TEXT NOT NULL DEFAULT '';
 --   state       its state in the words of that system, state_id the same by its id, and phase what it comes to.
 --   back_to     the state_id it had before dcimsum moved it, for when the issue is back.
 --   check_at    when its state is read next; null when it is not read any more.
+--   linked      how many issues it was ever about. One that was deleted since is in none of ticket_issues, and may be
+--               what the title is about.
 CREATE TABLE tickets (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   channel_id INTEGER REFERENCES alert_channels (id) ON DELETE SET NULL,
@@ -40,6 +42,7 @@ CREATE TABLE tickets (
   phase      TEXT    NOT NULL DEFAULT '' CHECK (phase IN ('', 'new', 'doing', 'done')),
   back_to    TEXT    NOT NULL DEFAULT '',
   gone       INTEGER NOT NULL DEFAULT 0 CHECK (gone IN (0, 1)),
+  linked     INTEGER NOT NULL DEFAULT 0,
   created_by TEXT    NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   changed_at INTEGER,

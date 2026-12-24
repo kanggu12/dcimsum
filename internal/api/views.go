@@ -74,7 +74,7 @@ func (s *Server) registerViews(api huma.API) {
 					return nil, notYours()
 				}
 				// One that is shared already may keep its place when its owner is no operator any more.
-				if in.Body.Shared && !before.Shared && !p.Can(operator) {
+				if in.Body.Shared && !before.Shared && !p.Everywhere(operator) {
 					return nil, noSharing()
 				}
 				if err := s.store.UpdateView(ctx, tx, p.UserID, in.ID, version, &in.Body); err != nil {

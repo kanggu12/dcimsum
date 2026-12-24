@@ -63,7 +63,7 @@ func openPlaced(ctx context.Context, q querier, codes []string) (map[place]map[s
 	for i, c := range codes {
 		args[i] = c
 	}
-	rows, err := q.QueryContext(ctx, "SELECT id, ifnull(device_id, 0), ifnull(rack_id, 0), ifnull(room_id, 0), code, subject, level, value, limit_value, unit, detail, opened_at, acked_at IS NOT NULL FROM issues WHERE closed_at IS NULL AND code IN ("+marks(len(codes))+")", args...)
+	rows, err := q.QueryContext(ctx, "SELECT id, ifnull(device_id, 0), ifnull(rack_id, 0), ifnull(room_id, 0), code, subject, level, value, limit_value, unit, detail, part_level, ifnull(part_id, 0), other_level, ifnull(other_id, 0), opened_at, acked_at IS NOT NULL FROM issues WHERE closed_at IS NULL AND code IN ("+marks(len(codes))+")", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +72,7 @@ func openPlaced(ctx context.Context, q querier, codes []string) (map[place]map[s
 		var o openIssue
 		var at place
 		var i health.Issue
-		if err := rows.Scan(&o.id, &at.device, &at.rack, &at.room, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &o.opened, &o.acked); err != nil {
+		if err := rows.Scan(&o.id, &at.device, &at.rack, &at.room, &i.Code, &i.Subject, &o.level, &o.value, &o.limit, &o.unit, &o.detail, &o.part.Level, &o.part.ID, &o.other.Level, &o.other.ID, &o.opened, &o.acked); err != nil {
 			rows.Close()
 			return nil, err
 		}

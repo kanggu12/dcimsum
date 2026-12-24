@@ -16,7 +16,7 @@ import (
 func (s *Server) registerAdmin(api huma.API) {
 	huma.Register(api, op("listAuditActors", http.MethodGet, "/audit/actors", operator, "Everyone who has entries in the audit log", "System"),
 		func(ctx context.Context, _ *struct{}) (*List[store.AuditActor], error) {
-			v, err := s.store.ListAuditActors(ctx, s.store.Read(), hiddenAudit(ctx)...)
+			v, err := s.store.ListAuditActors(store.Operating(ctx), s.store.Read(), hiddenAudit(ctx)...)
 			return listOf(s, ctx, v, err)
 		})
 }

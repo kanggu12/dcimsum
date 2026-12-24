@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -445,7 +447,11 @@ func (s *Store) ListAudit(ctx context.Context, q querier, f AuditFilter) ([]mode
 	for _, e := range f.Hidden {
 		query, args = query+" AND entity <> ?", append(args, e)
 	}
-	return queryAll[model.AuditEntry](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(pageLimit(f.Limit, 100)), args...)
+	list, err := queryAll[model.AuditEntry](ctx, q, query+" ORDER BY id DESC LIMIT "+itoa(pageLimit(f.Limit, 100)), args...)
+	if err != nil {
+		return nil, err
+	}
+	return list, nameEntries(ctx, q, list)
 }
 
 // GetAudit is one audit entry.
@@ -458,7 +464,55 @@ func (s *Store) GetAudit(ctx context.Context, q querier, id int64) (*model.Audit
 			cols = append(cols, c.name)
 		}
 	}
-	return queryOne[model.AuditEntry](ctx, q, "SELECT "+strings.Join(cols, ", ")+" FROM audit WHERE id = ?", id)
+	v, err := queryOne[model.AuditEntry](ctx, q, "SELECT "+strings.Join(cols, ", ")+" FROM audit WHERE id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.AuditEntry{*v}
+	return &one[0], nameEntries(ctx, q, one)
+}
+
+// presentNames are the ids and names, as they are now, of the things whose entries name more than the thing itself: the
+// ends that a cable had, the device that a part went into, the rack that units were reserved in.
+var presentNames = map[string]string{
+	"cable":            "SELECT c.id, coalesce(group_concat(d.name || ':' || e.port, ' - ' ORDER BY e.side), '') FROM cables c JOIN cable_ends e ON e.cable_id = c.id JOIN devices d ON d.id = e.device_id WHERE c.id IN (%s) GROUP BY c.id",
+	"spare":            "SELECT p.id, p.name || ' (' || m.name || ')' FROM spares p JOIN rooms m ON m.id = p.room_id WHERE p.id IN (%s)",
+	"photo":            "SELECT p.id, coalesce(d.name, k.name, '') || iif(p.caption <> '', ': ' || p.caption, '') FROM photos p LEFT JOIN devices d ON d.id = p.device_id LEFT JOIN racks k ON k.id = p.rack_id WHERE p.id IN (%s)",
+	"rack_reservation": "SELECT v.id, v.name || ' (' || k.name || ')' FROM rack_reservations v JOIN racks k ON k.id = v.rack_id WHERE v.id IN (%s)",
+	"room_object":      "SELECT o.id, o.kind || iif(o.label <> '', ' ' || o.label, '') FROM room_objects o WHERE o.id IN (%s)",
+	"power_circuit":    "SELECT c.id, p.name || ' ' || c.name FROM power_circuits c JOIN power_panels p ON p.id = c.panel_id WHERE c.id IN (%s)",
+	"rack_check":       "SELECT c.id, k.name FROM rack_checks c JOIN racks k ON k.id = c.rack_id WHERE c.id IN (%s)",
+	"reservation":      "SELECT a.id, a.address FROM ip_reservations a WHERE a.id IN (%s)",
+	"work_order":       "SELECT w.id, w.title FROM work_orders w WHERE w.id IN (%s)",
+	"quiet_time": "SELECT t.id, CASE WHEN t.many = 1 THEN 'many' WHEN t.device_id IS NOT NULL THEN 'device ' || ifnull(d.name, '') WHEN t.rack_id IS NOT NULL THEN 'rack ' || ifnull(k.name, '')" +
+		" WHEN t.room_id IS NOT NULL THEN 'room ' || ifnull(m.name, '') ELSE 'all' END FROM quiet_times t LEFT JOIN devices d ON d.id = t.device_id LEFT JOIN racks k ON k.id = t.rack_id LEFT JOIN rooms m ON m.id = t.room_id WHERE t.id IN (%s)",
+}
+
+// nameEntries calls what others did to these by the thing's name now, for somebody who is not told what the entry said
+// then: it can name another place (see the rule for audit).
+func nameEntries(ctx context.Context, q querier, list []model.AuditEntry) error {
+	if scopeOf(ctx) == nil {
+		return nil
+	}
+	of := map[string][]int64{}
+	for _, e := range list {
+		if e.Summary == "" && e.EntityID != nil && presentNames[e.Entity] != "" && !slices.Contains(of[e.Entity], *e.EntityID) {
+			of[e.Entity] = append(of[e.Entity], *e.EntityID)
+		}
+	}
+	names := map[string]map[int64]string{}
+	for entity, ids := range of {
+		var err error
+		if names[entity], err = namesBy(ctx, q, fmt.Sprintf(presentNames[entity], inList(ids))); err != nil {
+			return err
+		}
+	}
+	for i := range list {
+		if e := &list[i]; e.Summary == "" && e.EntityID != nil {
+			e.Summary = names[e.Entity][*e.EntityID]
+		}
+	}
+	return nil
 }
 
 // auditItems counts the moves of a saved plan, the one kind of entry whose after is a list. Only

@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -62,9 +63,25 @@ func TestNarrowNumbers(t *testing.T) {
 	if all["load_w"] != 300.0 || theirs["load_w"] != all["load_w"] || theirs["known"] != true || theirs["partial"] != nil || theirs["rated_w"] != all["rated_w"] {
 		t.Errorf("the panel of the hall: %v, and for all %v", theirs, all)
 	}
-	if n := node(hall.c, "source", w.id["source hall"]); n["load_w"] != 300.0 || n["rated_w"] != 40000.0 || n["partial"] != nil {
-		t.Errorf("the source of the hall: %v", n)
+	// So it is with a UPS that they do not see, in no rack or in one elsewhere: what hangs on it is theirs all the same.
+	for i, ups := range []map[string]any{nil, {"name": "a ups of nobody", "kind": "ups"}, {"name": "a ups elsewhere", "kind": "ups", "rack_id": w.id["distant"], "position_u": 30}} {
+		if ups != nil {
+			at := fmt.Sprintf("/power/sources/%d", w.id["source hall"])
+			was := w.a.do("GET", at, nil).want(t, 200)
+			w.a.do("PUT", at, map[string]any{"name": was.body["name"], "description": was.body["description"], "kind": "ups", "rated_w": 40000, "device_id": w.make("/devices", ups)}, "If-Match", was.header.Get("ETag")).want(t, 200)
+		}
+		if n := node(hall.c, "source", w.id["source hall"]); n["load_w"] != 300.0 || n["rated_w"] != 40000.0 || n["partial"] != nil || n["ups"] != nil {
+			t.Errorf("the source of the hall, with UPS %d: %v", i, n)
+		}
 	}
+	// Another device that is plugged into that UPS straight has a part of it.
+	at := fmt.Sprintf("/power/sources/%d", w.id["source hall"])
+	ups := w.a.do("GET", at, nil).want(t, 200).body["device_id"]
+	straight := w.make("/cables", map[string]any{"kind": "power", "a": map[string]any{"device_id": ups, "port": "1"}, "b": map[string]any{"device_id": w.id["far away"], "port": "PSU9"}})
+	if n, s := node(hall.c, "source", w.id["source hall"]), hall.c.do("GET", at, nil).want(t, 200).body; n["rated_w"] != nil || n["partial"] != true || s["rated_w"] != nil {
+		t.Errorf("a UPS with a device of others in it: %v %v", n, s)
+	}
+	w.a.do("DELETE", fmt.Sprintf("/cables/%d", straight), nil, "If-Match", `"1"`).want(t, 204)
 	// Of what feeds others as well they are told that it does.
 	for _, p := range []struct {
 		level string
@@ -82,7 +99,7 @@ func TestNarrowNumbers(t *testing.T) {
 		t.Errorf("a circuit elsewhere: %v", n)
 	}
 	sources := byField(hall.c.do("GET", "/power/sources", nil).want(t, 200), "items", "id")
-	if a, b := sources[float64(w.id["source hall"])], sources[float64(w.id["source cage"])]; a["rated_w"] != 40000.0 || b["rated_w"] != nil || b["name"] == "" || len(sources) != 2 {
+	if a, b := sources[float64(w.id["source hall"])], sources[float64(w.id["source cage"])]; a["rated_w"] != 40000.0 || a["device_id"] != nil || a["device_name"] != nil && a["device_name"] != "" || b["rated_w"] != nil || b["name"] == "" || len(sources) != 2 {
 		t.Errorf("the sources: %v", sources)
 	}
 	circuits := byField(hall.c.do("GET", "/power/circuits", nil).want(t, 200), "items", "id")
@@ -151,14 +168,15 @@ func TestNarrowNumbers(t *testing.T) {
 		w.look(red, "a unit that is taken", add(10, w.id["red"], query).want(t, 409, "overlap"))
 	}
 	add(1, w.id["red"], "?force=true").want(t, 201)
-	// That one of theirs stands in the rack of Blue gives them no room there for another; it stays where it is, and may go
-	// to another unit.
+	// That one of theirs stands in the rack of Blue gives them no room there for another, and no other units for that one:
+	// it stays where it is.
 	add(20, w.id["blue"], "").want(t, 403, "forbidden")
 	mine := red.c.do("GET", fmt.Sprintf("/devices/%d", w.id["red at blue"]), nil).want(t, 200)
 	to := func(id, unit any) reply {
 		return red.c.do("POST", "/devices/move", map[string]any{"items": []any{map[string]any{"id": w.id["red at blue"], "version": w.one("SELECT version FROM devices WHERE id = ?", w.id["red at blue"]), "rack_id": id, "position_u": unit}}})
 	}
-	to(mine.body["rack_id"], 5).want(t, 200)
+	to(mine.body["rack_id"], 5).want(t, 403)
+	to(mine.body["rack_id"], mine.body["position_u"]).want(t, 200)
 	to(w.id["shared"], 20).want(t, 403, "forbidden")
 	// Nor does a rack of theirs in a room give them the floor for one more, or that of another room which they see by its name.
 	stand := func(room string) map[string]any {
@@ -171,7 +189,14 @@ func TestNarrowNumbers(t *testing.T) {
 	red.c.do("POST", fmt.Sprintf("/racks/%d/copy", w.id["red"]), map[string]any{"name": "another"}).want(t, 403, "forbidden")
 	tag := red.c.do("GET", fmt.Sprintf("/racks/%d", w.id["red"]), nil).header.Get("ETag")
 	red.c.do("PUT", fmt.Sprintf("/racks/%d", w.id["red"]), stand("cage"), "If-Match", tag).want(t, 403, "forbidden")
-	red.c.do("PUT", fmt.Sprintf("/racks/%d", w.id["red"]), stand("hall"), "If-Match", tag).want(t, 200)
+	red.c.do("PUT", fmt.Sprintf("/racks/%d", w.id["red"]), stand("hall"), "If-Match", tag).want(t, 403)
+	same := stand("hall")
+	for k, v := range red.c.do("GET", fmt.Sprintf("/racks/%d", w.id["red"]), nil).body {
+		if slices.Contains([]string{"x_mm", "y_mm", "rotation", "width_mm", "depth_mm", "height_u", "row_label", "locked"}, k) {
+			same[k] = v
+		}
+	}
+	red.c.do("PUT", fmt.Sprintf("/racks/%d", w.id["red"]), same, "If-Match", tag).want(t, 200)
 	to(w.id["red"], 20).want(t, 200)
 	// Now that nothing of theirs is in it, the rack of Blue is not there for them.
 	to(w.id["blue"], 5).want(t, 422, "not_found")

@@ -74,3 +74,9 @@ ALTER TABLE place_hours DROP CONSTRAINT place_hours_kind_check,
   ADD CONSTRAINT place_hours_kind_check CHECK (kind IN ('all', 'room', 'rack', 'team'));
 ALTER TABLE place_hours ADD COLUMN units BIGINT;
 ALTER TABLE place_hours ADD COLUMN present BIGINT;
+
+ALTER TABLE issues ADD COLUMN part_level TEXT COLLATE "C" NOT NULL DEFAULT '';
+ALTER TABLE issues ADD COLUMN part_id BIGINT;
+ALTER TABLE issues ADD COLUMN other_level TEXT COLLATE "C" NOT NULL DEFAULT '';
+ALTER TABLE issues ADD COLUMN other_id BIGINT;
+ALTER TABLE drift_items ADD COLUMN peer_id BIGINT;

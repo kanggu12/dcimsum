@@ -325,7 +325,7 @@ func checkPhoto(ctx context.Context, q querier, photo *int64, device *int64, rac
 		return nil
 	}
 	var dev, of sql.NullInt64
-	err := q.QueryRowContext(ctx, "SELECT device_id, rack_id FROM photos WHERE id = ?", *photo).Scan(&dev, &of)
+	err := (seen{q}).QueryRowContext(ctx, "SELECT device_id, rack_id FROM photos WHERE id = ?", *photo).Scan(&dev, &of)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &FieldError{Code: "not_found", Field: "photo_id", Detail: fmt.Sprintf("there is no photo with id %d", *photo)}
 	}

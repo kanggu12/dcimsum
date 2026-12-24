@@ -731,7 +731,7 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 		return err
 	}
 	if len(kept) > 0 {
-		return reservedError(kept)
+		return reservedError(ctx, tx, kept)
 	}
 	return nil
 }
@@ -755,6 +755,28 @@ func placeOf(ctx context.Context, tx *sql.Tx, id int64) (*model.DeviceInput, err
 func staysPut(was, in *model.DeviceInput) bool {
 	return was != nil && sameID(was.RackID, in.RackID) && sameID(was.PositionU, in.PositionU) && was.HeightU == in.HeightU &&
 		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bays == in.Bays && was.Bay == in.Bay
+}
+
+// within is whether a write leaves a device in the space it has or in a part of that, and takes none that it did not have.
+func within(was, in *model.DeviceInput) bool {
+	if in.RackID == nil || staysPut(was, in) {
+		return true
+	}
+	if was == nil || !sameID(was.RackID, in.RackID) {
+		return false
+	}
+	if in.PositionU == nil {
+		return true
+	}
+	if was.PositionU == nil || *in.PositionU < *was.PositionU || in.HeightU > was.HeightU || TopUnit(*in.PositionU, in.HeightU) > TopUnit(*was.PositionU, was.HeightU) {
+		return false
+	}
+	if !was.FullDepth && (in.FullDepth || in.Face != was.Face) {
+		return false
+	}
+	// The parts of the width as in Overlaps.
+	a, b := max(was.Bays, 1), max(in.Bays, 1)
+	return (max(in.Bay, 1)-1)*a >= (max(was.Bay, 1)-1)*b && max(in.Bay, 1)*a <= max(was.Bay, 1)*b
 }
 
 // sameID is whether two optional numbers are the same: both left out, or both there and equal.
@@ -863,7 +885,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	if err != nil {
 		return err
 	}
-	if was == nil || was.RackID == nil || in.RackID != nil && *in.RackID != *was.RackID {
+	if !within(was, in) {
 		if err := mayPutInto(ctx, tx, in.RackID); err != nil {
 			return err
 		}

@@ -136,12 +136,26 @@ func (s *Store) AddTicket(ctx context.Context, tx *sql.Tx, t *model.Ticket, issu
 
 // LinkTicket notes that a ticket is about more issues.
 func (s *Store) LinkTicket(ctx context.Context, tx *sql.Tx, ticket int64, issues ...int64) error {
+	about := func() (n int64, err error) {
+		return n, tx.QueryRowContext(ctx, "SELECT count(*) FROM ticket_issues WHERE ticket_id = ?", ticket).Scan(&n)
+	}
+	before, err := about()
+	if err != nil {
+		return err
+	}
 	for _, i := range issues {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO ticket_issues (ticket_id, issue_id) VALUES (?, ?) ON CONFLICT DO NOTHING", ticket, i); err != nil {
 			return mapError(err)
 		}
 	}
-	return nil
+	now, err := about()
+	if err != nil || now == before {
+		return err
+	}
+	// How many it was ever about: an issue that goes with its device leaves no trace in ticket_issues, and the title may be
+	// about it.
+	_, err = tx.ExecContext(ctx, "UPDATE tickets SET linked = linked + ? WHERE id = ?", now-before, ticket)
+	return err
 }
 
 // ChannelTickets are the tickets of a channel that are about some issues, by the issues' ids.

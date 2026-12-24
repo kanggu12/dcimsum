@@ -226,11 +226,11 @@ func oneCablePerOutlet(ctx context.Context, tx *sql.Tx, device int64) error {
 	}
 	// The first cable seen in each outlet and its port's name, and the cables of the outlets that
 	// have two, with the two names.
-	type seen struct {
+	type outlet struct {
 		cable int64
 		port  string
 	}
-	first := map[string]seen{}
+	first := map[string]outlet{}
 	var twice []int64
 	var ports []string
 	for rows.Next() {
@@ -248,7 +248,7 @@ func oneCablePerOutlet(ctx context.Context, tx *sql.Tx, device int64) error {
 			twice, ports = append(twice, id), append(ports, was.port+" and "+port)
 			continue
 		}
-		first[key] = seen{id, port}
+		first[key] = outlet{id, port}
 	}
 	if err := closeRows(rows); err != nil {
 		return err
@@ -260,7 +260,8 @@ func oneCablePerOutlet(ctx context.Context, tx *sql.Tx, device int64) error {
 	refs := make([]Ref, 0, len(twice))
 	for _, id := range twice {
 		var names []string
-		ends, err := tx.QueryContext(ctx, "SELECT d.name, e.port FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ? ORDER BY e.side", id)
+		// The ends that the person sees: a cable of theirs can go to a device of others.
+		ends, err := (seen{tx}).QueryContext(ctx, "SELECT d.name, e.port FROM cable_ends e JOIN devices d ON d.id = e.device_id WHERE e.cable_id = ? ORDER BY e.side", id)
 		if err != nil {
 			return err
 		}
@@ -621,7 +622,60 @@ func (s *Store) CreatePrefix(ctx context.Context, tx *sql.Tx, in *model.PrefixIn
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
 		return 0, err
 	}
+	if err := mayTakeIn(ctx, tx, 0, in.CIDR); err != nil {
+		return 0, err
+	}
 	return insertRow(ctx, tx, "prefixes", in)
+}
+
+// mayTakeIn is whether the person may give the network id, 0 for a new one, this range: a network says which of its
+// addresses are in use, and one that takes in a network of another site would say so of that site. They are not told which
+// network it is.
+func mayTakeIn(ctx context.Context, tx *sql.Tx, id int64, cidr string) error {
+	if !limited(ctx) {
+		return nil
+	}
+	wide, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return nil
+	}
+	if id != 0 {
+		if err := mayChange(ctx, tx, "prefixes", id); err != nil {
+			return err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT id, cidr, site_id FROM prefixes WHERE site_id IS NOT NULL")
+	if err != nil {
+		return err
+	}
+	sites := []int64{}
+	for rows.Next() {
+		var other, site int64
+		var c string
+		if err := rows.Scan(&other, &c, &site); err != nil {
+			rows.Close()
+			return err
+		}
+		if other == id {
+			if c == cidr {
+				// It has the range already.
+				return rows.Close()
+			}
+			continue
+		}
+		if p, err := netip.ParsePrefix(c); err == nil && wide.Bits() <= p.Bits() && wide.Contains(p.Addr()) {
+			sites = append(sites, site)
+		}
+	}
+	if err := closeRows(rows); err != nil || len(sites) == 0 {
+		return err
+	}
+	err = mayChange(ctx, tx, "sites", sites...)
+	var pe *PlaceError
+	if errors.As(err, &pe) || errors.Is(err, ErrNotFound) {
+		return &PlaceError{Detail: "The network takes in one of a site where you do not have the operator role."}
+	}
+	return err
 }
 
 // UpdatePrefix replaces a network if it is still at version.
@@ -630,6 +684,9 @@ func (s *Store) UpdatePrefix(ctx context.Context, tx *sql.Tx, id, version int64,
 		return err
 	}
 	if err := mustExist(ctx, tx, "sites", in.SiteID, "site_id"); err != nil {
+		return err
+	}
+	if err := mayTakeIn(ctx, tx, id, in.CIDR); err != nil {
 		return err
 	}
 	return updateRow(ctx, tx, "prefixes", id, version, in, func() (any, error) { return s.GetPrefix(ctx, seen{tx}, id) })
@@ -667,7 +724,8 @@ type AddressUser struct {
 
 // AddressesInUse gathers every address something has: devices' host, BMC and SNMP addresses, what
 // collection saw on interfaces, reservations, and the networks' gateways. An address that is in use in a place that the
-// person does not see is in use for them too, and by what is not said.
+// person does not see is in use for them too, and by what is not said. One in a network of a site that they do not see is
+// left out, whatever wider or narrower network of theirs it is in as well.
 func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {
 	a := AccessOf(ctx)
 	if a == nil || !a.Narrow() {
@@ -681,16 +739,49 @@ func AddressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, e
 	if err != nil {
 		return nil, err
 	}
+	others, err := networksElsewhere(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	for address, uses := range all {
 		own := theirs[address]
 		// Several users of one address elsewhere are one here. Beside one of their own it is said when the two clash, and
 		// not when it is a reservation for that device or the network's word for its router.
 		if len(own) == 0 || len(own) < len(uses) && Conflicting(uses) {
-			own = append(own, AddressUser{Kind: "elsewhere"})
+			ip, err := netip.ParseAddr(address)
+			if err == nil && !slices.ContainsFunc(others, func(p netip.Prefix) bool { return p.Contains(ip) }) {
+				own = append(own, AddressUser{Kind: "elsewhere"})
+			}
 		}
-		all[address] = own
+		if all[address] = own; len(own) == 0 {
+			delete(all, address)
+		}
 	}
 	return all, nil
+}
+
+// networksElsewhere are the networks of the sites that the person does not see.
+func networksElsewhere(ctx context.Context, q querier) ([]netip.Prefix, error) {
+	sites, err := ids(ctx, q, "SELECT id FROM sites")
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(Everything(ctx), "SELECT cidr FROM prefixes WHERE site_id IS NOT NULL AND site_id NOT IN ("+inList(append(sites, 0))+")")
+	if err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if p, err := netip.ParsePrefix(c); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out, closeRows(rows)
 }
 
 func addressesInUse(ctx context.Context, q querier) (map[string][]AddressUser, error) {

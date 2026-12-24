@@ -724,7 +724,7 @@ func (pl *powerPlan) issues(open map[place]map[string]openIssue, back float64) [
 		if p.rated == nil || !p.known || p.device != 0 && !usesPower(p.status) {
 			continue
 		}
-		i := health.Issue{Code: health.PowerOver, Subject: p.name, Level: health.Critical, Value: whole(p.now), Limit: p.rated, Unit: "watts", Detail: p.level}
+		i := health.Issue{Code: health.PowerOver, Subject: p.name, Level: health.Critical, Value: whole(p.now), Limit: p.rated, Unit: "watts", Detail: p.level, Part: p.part()}
 		// Of the PDU or the UPS itself, or of the room that its panel hangs in, where a circuit has its panel's
 		// name as well: every panel has a circuit 1. A source that is no device is the installation's.
 		at := place{device: p.device}
@@ -749,7 +749,7 @@ func (pl *powerPlan) issues(open map[place]map[string]openIssue, back float64) [
 		if names := u.out(); len(names) > 0 && len(u.live()) < len(u.cords) {
 			detail += " " + strings.Join(names, ", ")
 		}
-		put(u.id, health.Issue{Code: health.PowerSingleSource, Subject: p.name, Level: health.Warning, Value: &n, Detail: detail})
+		put(u.id, health.Issue{Code: health.PowerSingleSource, Subject: p.name, Level: health.Warning, Value: &n, Detail: detail, Part: p.part()})
 	}
 	pl.worst()
 	for _, p := range pl.parts {
@@ -757,7 +757,7 @@ func (pl *powerPlan) issues(open map[place]map[string]openIssue, back float64) [
 			continue
 		}
 		pct := math.Round(*p.worst / *p.rated * 100)
-		i := health.Issue{Code: health.PowerFailoverOver, Subject: p.name, Level: health.Warning, Value: &pct, Unit: "percent", Detail: p.worstIf.name}
+		i := health.Issue{Code: health.PowerFailoverOver, Subject: p.name, Level: health.Warning, Value: &pct, Unit: "percent", Detail: p.worstIf.name, Part: p.part(), Other: p.worstIf.part()}
 		// On every PDU it feeds, which is where a person looks for what is plugged in, and on the UPS
 		// of a source.
 		var tell func(q *powerPart)
@@ -773,6 +773,9 @@ func (pl *powerPlan) issues(open map[place]map[string]openIssue, back float64) [
 	}
 	return out
 }
+
+// part is where a part is kept.
+func (p *powerPart) part() health.Part { return health.Part{Level: p.level, ID: p.id} }
 
 // sideOf is the side of the source a part is under.
 func sideOf(p *powerPart) string {

@@ -570,8 +570,21 @@ type SpareMovesFilter struct {
 // audit log, which keeps how many, of or into which device and why with each: a table of their own
 // would say the same twice, and as long as the log is kept.
 func (s *Store) ListSpareMoves(ctx context.Context, q querier, f SpareMovesFilter) ([]model.SpareMoved, error) {
-	query := `SELECT a.id, a.at, a.actor, a.verb, a.entity_id, a.summary, ifnull(a.after, '{}'), ifnull(p.name, ''), ifnull(m.name, '')
-		FROM audit a LEFT JOIN spares p ON p.id = a.entity_id LEFT JOIN rooms m ON m.id = p.room_id
+	// Somebody of some places reads the moves of the parts that are theirs, with what these say of a device that is not
+	// theirs left out below.
+	from, self := "audit", int64(0)
+	if sc := scopeOf(ctx); sc != nil {
+		from, self = "spare_moves", sc.user
+		if f.DeviceID != 0 {
+			// Whether a part went into a device is not said of one that is not there for them.
+			there, err := visibleIDs(ctx, q, "devices", []int64{f.DeviceID})
+			if err != nil || !there[f.DeviceID] {
+				return []model.SpareMoved{}, err
+			}
+		}
+	}
+	query := `SELECT a.id, a.at, a.actor, a.verb, a.entity_id, a.summary, ifnull(a.after, '{}'), ifnull(p.name, ''), ifnull(m.name, ''), ifnull(a.user_id, 0)
+		FROM ` + from + ` a LEFT JOIN spares p ON p.id = a.entity_id LEFT JOIN rooms m ON m.id = p.room_id
 		WHERE a.entity = 'spare' AND a.verb IN ('take', 'put')`
 	var args []any
 	if f.SpareID != 0 {
@@ -593,10 +606,12 @@ func (s *Store) ListSpareMoves(ctx context.Context, q querier, f SpareMovesFilte
 		return nil, err
 	}
 	out := []model.SpareMoved{}
+	var by []int64
 	for rows.Next() {
 		var v model.SpareMoved
 		var summary, after string
-		if err := rows.Scan(&v.ID, &v.At, &v.Actor, &v.Way, &v.SpareID, &summary, &after, &v.Spare, &v.RoomName); err != nil {
+		var who int64
+		if err := rows.Scan(&v.ID, &v.At, &v.Actor, &v.Way, &v.SpareID, &summary, &after, &v.Spare, &v.RoomName, &who); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -618,7 +633,7 @@ func (s *Store) ListSpareMoves(ctx context.Context, q querier, f SpareMovesFilte
 		if v.Spare == "" {
 			v.Spare, v.RoomName = cmp.Or(said.Part, summary), said.Room
 		}
-		out = append(out, v)
+		out, by = append(out, v), append(by, who)
 	}
 	if err := closeRows(rows); err != nil {
 		return nil, err
@@ -640,6 +655,10 @@ func (s *Store) ListSpareMoves(ctx context.Context, q querier, f SpareMovesFilte
 				out[i].DeviceName = name
 			} else {
 				out[i].DeviceID = nil
+				if self != 0 && by[i] != self {
+					// Deleted, or not theirs: nobody can say which. What was noted with it can name it too.
+					out[i].DeviceName, out[i].Note = "", ""
+				}
 			}
 		}
 	}
