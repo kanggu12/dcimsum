@@ -96,7 +96,8 @@ func issueTickets(ctx context.Context, q querier, issues []any) (map[int64][]mod
 	for i, l := range links {
 		tickets[i] = l.ticket
 	}
-	found, err := ticketsByID(ctx, q, tickets)
+	// As the person sees them, also in what a write hands back: a title names issues of other places.
+	found, err := ticketsByID(ctx, seen{q}, tickets)
 	if err != nil {
 		return nil, err
 	}
@@ -625,7 +626,7 @@ func fillWorkTickets(ctx context.Context, q querier, list []model.WorkOrder) err
 	if len(ids) == 0 {
 		return nil
 	}
-	found, err := ticketsByID(ctx, q, ids)
+	found, err := ticketsByID(ctx, seen{q}, ids)
 	for i := range list {
 		if list[i].TicketID != nil {
 			list[i].Ticket = found[*list[i].TicketID]

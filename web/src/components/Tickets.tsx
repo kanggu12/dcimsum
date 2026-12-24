@@ -37,20 +37,20 @@ export function Tickets({ list, short, className = "" }: { list?: Ticket[]; shor
 // another server by now, or is deleted, is read no more.
 function hintOf(ctx: ReturnType<typeof useT>, k: Ticket, more: (string | false | undefined)[]) {
   const { t } = ctx;
-  const read = !k.channel_id ? t("ticket.left") : k.checked_at ? t("ticket.read", { channel: k.channel, ago: ago(ctx, k.checked_at) }) : t("ticket.unread", { channel: k.channel });
+  // Who sees some places alone is not told which channel it is.
+  const own = k.channel ? "" : ".plain";
+  const read = !k.channel_id ? t("ticket.left") : k.checked_at ? t(`ticket.read${own}`, { channel: k.channel, ago: ago(ctx, k.checked_at) }) : t(`ticket.unread${own}`, { channel: k.channel });
   return [...more, read].filter(Boolean).join("\n");
 }
 
-// TicketMark is a ticket where the line belongs to its issue: a mark that leads to it, with its key in the hint, and the
-// key beside it on a window that has room for both.
+// TicketMark is a ticket where the line belongs to its issue: a mark that leads to it, with its key in the hint.
 export function TicketMark({ ticket: k }: { ticket: Ticket }) {
   const ctx = useT();
   const leads = useLeads();
   if (!k.key) return null;
   return (
-    <a href={k.url} target="_blank" rel="noreferrer noopener" onClick={leads} className="group/t -my-1 inline-flex flex-none items-center gap-1 self-center py-1 text-ink-3 hover:text-ink" aria-label={ctx.t("ticket.opens", { key: k.key })} title={hintOf(ctx, k, [[k.key, k.gone ? ctx.t("ticket.gone") : k.state].filter(Boolean).join(" ")])}>
+    <a href={k.url} target="_blank" rel="noreferrer noopener" onClick={leads} className="-my-1 inline-flex flex-none items-center gap-1 self-center py-1 text-ink-3 hover:text-ink" aria-label={ctx.t("ticket.opens", { key: k.key })} title={hintOf(ctx, k, [[k.key, k.gone ? ctx.t("ticket.gone") : k.state].filter(Boolean).join(" ")])}>
       <TicketIcon size={14} aria-hidden="true" />
-      <span className="mono hidden text-ink group-hover/t:underline min-[1900px]:inline">{k.key}</span>
     </a>
   );
 }

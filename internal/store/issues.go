@@ -509,7 +509,8 @@ func (f IssueFilter) where() (string, []any) {
 // less than when it was. With how many there are before the page is cut.
 func (s *Store) ListIssues(ctx context.Context, q querier, f IssueFilter) ([]model.Issue, int64, error) {
 	if f.Told != "" {
-		ids, err := s.toldOf(ctx, q, f.Told)
+		// Which they are is in the log of the channels, which is not for everybody; of those the person sees theirs.
+		ids, err := s.toldOf(Everything(ctx), q, f.Told)
 		if err != nil {
 			return nil, 0, err
 		}
