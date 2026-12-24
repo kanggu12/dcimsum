@@ -130,9 +130,12 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `update_devices` | operator | changes their record |
 | `move_devices` | operator | moves them to other units or racks, or out of their racks |
 | `delete_devices` | operator | deletes them |
-| **Warranties and spare parts** | | |
-| `list_models` | viewer | the models devices are recorded with, and the days each is sold and supported until |
-| `update_model` | operator | keeps those days, once for all devices of the model |
+| **Models** | | |
+| `list_models` | viewer | the models devices are recorded with: height, weight, power, the days each is sold and supported until, and what its devices lack; or the models of the library that have some words |
+| `get_model` | viewer | all that is known of one model, by the name people or the machine itself use for it, with its ports |
+| `update_model` | operator | enters what a model is like, once for all its devices |
+| `fill_model_devices` | operator | puts what is known of a model into the devices of it that lack it, or says which those are |
+| **Spare parts** | | |
 | `list_spares` | viewer | the spare parts kept in each room, those with fewer than the minimum to keep, and when parts were taken out and into which device |
 | `save_spare` | operator | starts keeping a spare part in a room, or changes one |
 | `move_spares` | operator | takes spare parts out, into a device or not, or puts them back |

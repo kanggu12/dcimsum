@@ -575,17 +575,18 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	rack := fs.String("rack", "", "the rack they go in; in no rack when not given")
 	room := fs.String("room", "", "the rack's room, when racks of two rooms have the name")
 	unit := fs.Int64("u", 0, "the lowest unit the first one takes")
-	height := fs.Int64("height", 1, "how many units high each is; as others of the --model are when not given")
+	height := fs.Int64("height", 1, "how many units high each is; as is known of the --model when not given")
 	step := fs.Int64("step", 0, "how many units on the next one goes; their height when not given")
 	bays := fs.Int64("bays", 1, "how many stand side by side in the same units, as the nodes of a chassis")
 	face := fs.String("face", "front", "front or rear")
 	half := fs.Bool("half-depth", false, "they leave the other face of their units free")
 	kind := fs.String("kind", "server", "server, switch, storage, pdu, patch_panel, ups, cooling or other")
 	pairs := fs.Int64("pairs", 0, "the paired ports of each patch panel: front port N is joined to rear port N")
+	inlets := fs.Int64("inlets", 0, "how many power supplies with a cable of their own each has; as is known of the --model when not given")
 	status := fs.String("status", "planned", "active, planned, staged, offline, decommissioning or failed")
 	maker := fs.String("manufacturer", "", "who makes them")
 	model := fs.String("model", "", "their model")
-	weight := fs.Float64("weight", 0, "what each weighs, in kilograms; as others of the --model do when not given")
+	weight := fs.Float64("weight", 0, "what each weighs, in kilograms; as is known of the --model when not given")
 	role := fs.String("role", "", "their role, by its name")
 	host := fs.String("host-ip", "", "the host address of the first; those after it have the ones that follow")
 	bmc := fs.String("bmc", "", "the BMC address of the first; those after it have the ones that follow")
@@ -615,33 +616,38 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// What is not given of how they are mounted is as it is for the devices of that model there are.
+	// What is not given is as it is known of the model: from what was entered for it, from the devices of it
+	// there are, or from the library.
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	known := modelFacts{Bays: 1}
 	if *model != "" {
-		like, err := c.modelNamed(*maker, *model)
-		if err != nil {
+		if known, err = c.modelFacts(*maker, *model); err != nil {
 			return err
 		}
-		if like != nil {
-			if !given["height"] {
-				*height = like.HeightU
-			}
-			if !given["half-depth"] {
-				*half = !like.FullDepth
-			}
-			if !given["bays"] {
-				*bays = like.Bays
-			}
-			if !given["kind"] {
-				*kind = like.Kind
-			}
-			if !given["manufacturer"] {
-				*maker = like.Manufacturer
-			}
-			if !given["weight"] && like.WeightKG != nil {
-				*weight = *like.WeightKG
-			}
+		if !given["height"] && known.HeightU != nil {
+			*height = *known.HeightU
+		}
+		if !given["half-depth"] && known.FullDepth != nil {
+			*half = !*known.FullDepth
+		}
+		if !given["bays"] {
+			*bays = known.Bays
+		}
+		if !given["kind"] && known.Kind != "" {
+			*kind = known.Kind
+		}
+		if !given["manufacturer"] {
+			*maker = known.Manufacturer
+		}
+		if !given["weight"] && known.WeightKG != nil {
+			*weight = *known.WeightKG
+		}
+		if !given["inlets"] && known.PowerInlets != nil {
+			*inlets = *known.PowerInlets
+		}
+		if !given["pairs"] && *kind == "patch_panel" && known.PanelPorts != nil {
+			*pairs = *known.PanelPorts
 		}
 	}
 	in := map[string]any{"kind": *kind, "status": *status, "height_u": *height, "face": *face, "full_depth": !*half, "bays": *bays,
@@ -651,6 +657,12 @@ func addCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	if *pairs != 0 {
 		in["panel_ports"] = *pairs
+	}
+	if *inlets != 0 {
+		in["power_inlets"] = *inlets
+	}
+	if *kind == "pdu" && known.PDUOutlets != nil {
+		in["pdu_outlets"] = *known.PDUOutlets
 	}
 	if *role != "" {
 		if in["role_id"], err = c.roleNamed(*role); err != nil {
@@ -734,34 +746,6 @@ func (c *apiClient) roleNamed(name string) (int64, error) {
 		}
 	}
 	return 0, fmt.Errorf("there is no role %q", name)
-}
-
-// deviceModel is how the devices of a model are mounted.
-type deviceModel struct {
-	Manufacturer string `json:"manufacturer"`
-	Model        string `json:"model"`
-	Kind         string `json:"kind"`
-	HeightU      int64  `json:"height_u"`
-	FullDepth    bool   `json:"full_depth"`
-	Bays         int64  `json:"bays"`
-	// WeightKG is nil when none of them has a weight.
-	WeightKG *float64 `json:"weight_kg"`
-}
-
-// modelNamed is how the devices of a model are mounted, or nil when there is none of it yet.
-func (c *apiClient) modelNamed(maker, name string) (*deviceModel, error) {
-	var page struct {
-		Items []deviceModel `json:"items"`
-	}
-	if _, err := c.do(http.MethodGet, "/device-models", nil, &page); err != nil {
-		return nil, err
-	}
-	for i, m := range page.Items {
-		if strings.EqualFold(m.Model, strings.TrimSpace(name)) && (maker == "" || strings.EqualFold(m.Manufacturer, strings.TrimSpace(maker))) {
-			return &page.Items[i], nil
-		}
-	}
-	return nil, nil
 }
 
 // wordsFlag is a flag that may be given more than once.
