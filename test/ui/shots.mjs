@@ -52,6 +52,10 @@ const ALLOW = [
   { check: "spill", shot: /^console-kept/, what: /span\.sticky/ },
   // The sign of a critical device is a diamond, whose points reach a pixel past the circles in line with it.
   { check: "pad", shot: /^overview/, what: /left 15, right 16 \(left set by span\.dot\.hp-critical/ },
+  // The head of a log has its choices in it, which are in the middle of the pane's head, as in every head.
+  { check: "pad", shot: /^(monitor|device)-/, what: /section\.panel\.flex\.min-w-0\.scroll-mt-16.*\(top set by button\.field/ },
+  // The first line of what a BMC is told to do has a button in it, in the middle of the line of its section's name.
+  { check: "pad", shot: /^(monitor-device|device-bmc)/, what: /div\.arrive > div\.panel.*\(top set by button\.btn\.btn-sm/ },
   // The terminal draws its scrollbar at its side, as every window does.
   { check: "near", shot: /^console-/, what: /scrollbar.*slider/ },
 ];

@@ -94,7 +94,8 @@ export function Instruments({ value, catalog }: { value: (key: string) => unknow
       )}
       {slots.length > 0 && (
         <Section title={t("bmc.parts")}>
-          <div className="flex flex-col gap-4">
+          {/* The names of the parts stand in the middle of their buttons: the first is on the line of the section's. */}
+          <div className="-mt-1 flex flex-col gap-4">
             {slots.map((s) => (
               <Slots key={s.key} fact={s.key} rows={s.rows} />
             ))}

@@ -221,7 +221,7 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
                 />
               )}
             </Field>
-            <Field label={t("reserved.field.devices")} optional error={fe("devices")}>
+            <Field label={t("reserved.field.devices")} optional error={fe("devices")} className="max-sm:col-span-2">
               {number("devices", {
                 max: 500,
                 onChange: (v) => {
@@ -231,16 +231,16 @@ export function ReservationSheet({ rack: at, spot, reservation, head, onFill, on
                 },
               })}
             </Field>
-            <Field label={t("reserved.field.device_u")} optional error={fe("device_u")}>
+            <Field label={t("reserved.field.device_u")} optional error={fe("device_u")} className="max-sm:col-span-2">
               {number("device_u", { max: 100, unit: "U", onChange: (v) => set({ device_u: v ?? 0 }) })}
             </Field>
             <Field label={t("reserved.field.device_name")} optional hint={names.length > 1 ? t("take.first.hint", { first: names[0]!, last: names[names.length - 1]! }) : undefined} error={fe("device_name")} className="col-span-2">
               {(id) => <input id={id} className="field mono" spellCheck={false} autoComplete="off" maxLength={100} value={f.device_name ?? ""} onChange={(e) => set({ device_name: e.target.value })} />}
             </Field>
-            <Field label={t("reserved.field.power")} optional error={fe("power_w")}>
+            <Field label={t("reserved.field.power")} optional error={fe("power_w")} className="max-sm:col-span-2">
               {number("power_w", { unit: "W", max: 1_000_000, step: "any" })}
             </Field>
-            <Field label={t("reserved.field.weight")} optional error={fe("weight_kg")}>
+            <Field label={t("reserved.field.weight")} optional error={fe("weight_kg")} className="max-sm:col-span-2">
               {number("weight_kg", { unit: "kg", max: 100_000, step: "any" })}
             </Field>
             <Field label={t("take.note")} optional error={fe("note")} className="col-span-2">

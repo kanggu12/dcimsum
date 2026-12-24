@@ -213,7 +213,7 @@ function Racks({ halls, value, shade, text, over, onOver, onOpen }: { halls: Hal
                   <span className="mono truncate text-xs text-ink-3" style={{ lineHeight: `${high}px` }} title={rack.name}>
                     {shortened(rack.name) || "-"}
                   </span>
-                  <span className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${inRow}, minmax(0, ${WIDE}px))` }}>
+                  <span data-drawing className="grid gap-[3px]" style={{ gridTemplateColumns: `repeat(${inRow}, minmax(0, ${WIDE}px))` }}>
                     {rack.machines.map((r) => {
                       const v = value(r);
                       const words = `${r.name} ${v == null ? "-" : text(v)}`;

@@ -182,7 +182,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                   <Th col="weight" className="num hidden sm:table-cell">
                     {t("models.col.weight")}
                   </Th>
-                  <Th col="max" className="num hidden lg:table-cell">
+                  <Th col="max" className="num hidden xl:table-cell">
                     {t("models.col.max")}
                   </Th>
                   <Th col="watts" className="num hidden lg:table-cell">
@@ -198,7 +198,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                 </tr>
               </thead>
               <tbody className={arrive}>
-                {!all && <SkeletonRows rows={10} cols={["", "num", "num hidden sm:table-cell", "num hidden sm:table-cell", "num hidden lg:table-cell", "num hidden lg:table-cell", "hidden md:table-cell", "hidden md:table-cell", ...(operator ? [""] : [])]} />}
+                {!all && <SkeletonRows rows={10} cols={["", "num", "num hidden sm:table-cell", "num hidden sm:table-cell", "num hidden xl:table-cell", "num hidden lg:table-cell", "hidden md:table-cell", "hidden md:table-cell", ...(operator ? [""] : [])]} />}
                 {rows.map((m) => {
                   const lacks = gaps(m);
                   const seen = m.seen_watts;
@@ -221,7 +221,7 @@ export default function Models({ me }: { me: S["Me"] }) {
                       <td className="num">{m.devices || dash}</td>
                       <td className="num hidden sm:table-cell">{stands(m) ? `${m.height_u}U` : dash}</td>
                       <td className="num hidden sm:table-cell">{m.weight_kg != null ? `${kgText(locale, m.weight_kg, 2)} kg` : dash}</td>
-                      <td className="num hidden lg:table-cell">{wattText(locale, most) || dash}</td>
+                      <td className="num hidden xl:table-cell">{wattText(locale, most) || dash}</td>
                       <td className="num hidden lg:table-cell">
                         <span className="flex items-center justify-end gap-2.5" title={seen != null && most != null ? t("models.watts.title", { seen: numberText(locale, seen, 0), max: numberText(locale, most, 0) }) : undefined}>
                           {/* What one drew of what one may: with one of them alone there is no share to draw. */}

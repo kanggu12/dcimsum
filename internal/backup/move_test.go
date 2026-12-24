@@ -109,6 +109,28 @@ func TestMovesBetweenDatabases(t *testing.T) {
 	}
 }
 
+// The same into another file, which needs no server: a table that filled leaves empty is found by the tests of every
+// commit and not by those of a release alone.
+func TestMovesIntoAnotherFile(t *testing.T) {
+	ctx := context.Background()
+	was := filled(t)
+	copied := filepath.Join(t.TempDir(), "copy.db")
+	if err := was.Backup(ctx, copied); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	file := filepath.Join(home, "dcimsum.db")
+	if _, err := Restore(ctx, copied, home, file, "test"); err != nil {
+		t.Fatal(err)
+	}
+	back, err := store.Open(ctx, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer back.Close()
+	sameRows(t, was, back)
+}
+
 // Names that SQLite tells apart and a server does not are told with the name, and what the server had
 // stays.
 func TestNamesThatAreOne(t *testing.T) {
@@ -299,6 +321,10 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO power_steps (job_id, device_id, at, step, target, state, detail) VALUES (1, 1, 1, 'outlet_off', 'pdu-a01-a/1', 'done', 'a \t tab')", nil},
 			{"INSERT INTO opendcims (id, name, url, auth, username, ca, weights, has_secret, imported_at, created_at, updated_at) VALUES (1, 'north', 'https://dcim.example', 'key', 'reader', '-----BEGIN CERTIFICATE-----\n', 'kg', 1, 2, 1, 1)", nil},
 			{"INSERT INTO opendcim_secrets (opendcim_id, sealed) VALUES (1, ?)", []any{every}},
+			{"INSERT INTO device_peaks (device_id, watts, hour) SELECT min(id), 612.5, 494000 FROM devices", nil},
+			{"INSERT INTO device_events (device_id, source, ref, at, seen_at, kind, level, part, message, fault, private, twin) SELECT min(id), 'bmc', 'i:x', 9007199254740993, 1, 'memory', 'critical', 'DIMM A3', '모듈 ''A3'' \\ ', 1, 0, 1 FROM devices", nil},
+			{"INSERT INTO snmp_definitions (id, name, object_id, description, entries, created_at, updated_at) VALUES (1, '랙 PDU  ', '1.3.6.1.4.1.32473', 'trailing  ', '[{\"fact\":\"pdu.power_watts\",\"oid\":\"1.3.6.1.4.1.32473.1\"}]', 1, 1)", nil},
+			{"INSERT INTO snmp_definition_devices (device_id, definition_id) SELECT min(id), 1 FROM devices", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {

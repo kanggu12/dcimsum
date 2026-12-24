@@ -349,18 +349,19 @@ export function Header({ me, online, onSearch, onKeys }: { me: S["Me"]; online: 
           </span>
         )}
 
-        {/* Search looks as the field it opens: cut into the glass. */}
+        {/* Search looks as the field it opens: cut into the glass. Beside the full menu it gives its room up first, down to
+            its glass and its key: the twelve words in English took that of the installation's name. */}
         <button
-          className="field !hidden !h-7 !w-[200px] flex-none xl:max-[1440px]:!w-[130px] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
+          className="field @container/search !hidden !h-7 !w-[200px] flex-none xl:max-[1440px]:!w-[130px] xl:max-[1440px]:!min-w-[60px] xl:max-[1440px]:shrink-[1000] items-center gap-2 !px-2.5 text-left text-ink-3 md:!flex"
           onClick={onSearch}
           aria-label={t("nav.search")}
           data-toast-hide=""
         >
           <Search size={14} />
           <span className="flex-1 truncate pt-px xl:max-[1440px]:hidden">{t("nav.search")}</span>
-          <span className="hidden flex-1 truncate pt-px xl:max-[1440px]:inline">{t("nav.search.short")}</span>
+          <span className="hidden flex-1 truncate pt-px xl:max-[1440px]:inline @max-[84px]/search:!hidden">{t("nav.search.short")}</span>
           {/* The key in plain type: a keycap here was a box 3 px inside the field's own. */}
-          <span className="mono pt-px" aria-hidden="true">
+          <span className="mono ml-auto pt-px" aria-hidden="true">
             /
           </span>
         </button>

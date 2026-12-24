@@ -77,7 +77,7 @@ export function Tile({ label, figure, more, picture, picked, onPick, span }: { l
         {more && <span className="block truncate text-ink-3 sm:hidden">{more}</span>}
       </span>
       <span className="mt-auto block w-full">{picture}</span>
-      {onPick && <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-0.5 transition-colors duration-150 ${picked ? "bg-[var(--accent)]" : "bg-transparent"}`} />}
+      {onPick && <span data-drawing aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-0.5 transition-colors duration-150 ${picked ? "bg-[var(--accent)]" : "bg-transparent"}`} />}
     </>
   );
   const box = "relative flex h-full w-full flex-col px-4 pt-3.5 pb-3.5 text-left sm:px-5";

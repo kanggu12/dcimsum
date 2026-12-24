@@ -126,7 +126,7 @@ export async function run({ page: other, theme, locale, shot }) {
   await button(L("Try", "시험"), sheet).click();
   await sheet.getByText(L("The device has nothing at this OID", "이 OID에 값이 없습니다")).waitFor();
   await take("makers-defs-form");
-  await sheet.getByRole("button", { name: L("Edit Outlet: on or off", "아울렛: 켜짐·꺼짐 편집") }).click();
+  await sheet.getByRole("button", { name: L("Edit Outlet: on or off", "아울렛: 켜짐, 꺼짐 편집") }).click();
   await take("makers-defs-entry");
   await button(L("Browse", "값 찾아보기"), sheet).click();
   await page.getByText(L("What pdu-a01-a answers", "pdu-a01-a의 SNMP 값")).waitFor();
