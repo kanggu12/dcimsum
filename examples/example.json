@@ -193,8 +193,8 @@
    ]
   },
   {
-   "key": "contract",
-   "name": "Contract number",
+   "key": "purchase_order",
+   "name": "Purchase order",
    "kind": "text",
    "targets": [
     "device"
@@ -602,7 +602,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -683,7 +683,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -712,7 +712,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -741,7 +741,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -770,7 +770,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -799,7 +799,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -828,7 +828,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -858,7 +858,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -887,7 +887,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -916,7 +916,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -945,7 +945,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -974,7 +974,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -1055,7 +1055,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1084,7 +1084,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1113,7 +1113,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1142,7 +1142,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1171,7 +1171,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1200,7 +1200,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1229,7 +1229,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1258,7 +1258,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1287,7 +1287,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1316,7 +1316,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1345,7 +1345,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -1426,7 +1426,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1455,7 +1455,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1485,7 +1485,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1514,7 +1514,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1543,7 +1543,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1572,7 +1572,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1601,7 +1601,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1630,7 +1630,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1659,7 +1659,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1688,7 +1688,7 @@
    "support_number": "ESC-23-0918",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2309-17",
+    "purchase_order": "PO-2309-17",
     "installed_on": "2023-10-12",
     "security": "Internal"
    }
@@ -1717,7 +1717,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -1797,7 +1797,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -1826,7 +1826,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -1855,7 +1855,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -1884,7 +1884,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -1913,7 +1913,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -1942,7 +1942,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -1971,7 +1971,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2000,7 +2000,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2029,7 +2029,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2058,7 +2058,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2087,7 +2087,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -2166,7 +2166,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2195,7 +2195,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2224,7 +2224,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2253,7 +2253,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2282,7 +2282,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28"
    }
   },
@@ -2310,7 +2310,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2339,7 +2339,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2368,7 +2368,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2397,7 +2397,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2426,7 +2426,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2455,7 +2455,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -2631,7 +2631,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2661,7 +2661,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2691,7 +2691,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2721,7 +2721,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2751,7 +2751,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2781,7 +2781,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2811,7 +2811,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2841,7 +2841,7 @@
    "support_number": "ESC-24-0205",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2402-17",
+    "purchase_order": "PO-2402-17",
     "installed_on": "2024-02-29",
     "security": "Internal"
    }
@@ -2870,7 +2870,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2899,7 +2899,7 @@
    "support_number": "ESC-24-1104",
    "fields": {
     "cost_center": "CC-1200",
-    "contract": "PO-2411-17",
+    "purchase_order": "PO-2411-17",
     "installed_on": "2024-11-28",
     "security": "Internal"
    }
@@ -2928,7 +2928,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -2960,7 +2960,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -2992,7 +2992,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -3024,7 +3024,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -3056,7 +3056,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -3085,7 +3085,7 @@
    "support_number": "ENC-23-0403",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -3117,7 +3117,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -3149,7 +3149,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -3181,7 +3181,7 @@
    "support_number": "ESG-25-0714",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2507-04",
+    "purchase_order": "PO-2507-04",
     "installed_on": "2025-08-07",
     "security": "Internal"
    }
@@ -3214,7 +3214,7 @@
    "support_number": "ESG-26-1102",
    "fields": {
     "cost_center": "CC-1300",
-    "contract": "PO-2611-04",
+    "purchase_order": "PO-2611-04",
     "installed_on": "2026-11-26",
     "security": "Internal"
    }
@@ -3246,7 +3246,7 @@
    "support_number": "EST-22-0131",
    "fields": {
     "cost_center": "CC-1400",
-    "contract": "PO-2201-09",
+    "purchase_order": "PO-2201-09",
     "installed_on": "2022-02-24",
     "security": "Confidential"
    }
@@ -3278,7 +3278,7 @@
    "support_number": "EST-22-0131",
    "fields": {
     "cost_center": "CC-1400",
-    "contract": "PO-2201-09",
+    "purchase_order": "PO-2201-09",
     "installed_on": "2022-02-24",
     "security": "Confidential"
    }
@@ -3310,7 +3310,7 @@
    "support_number": "EST-22-0131",
    "fields": {
     "cost_center": "CC-1400",
-    "contract": "PO-2201-09",
+    "purchase_order": "PO-2201-09",
     "installed_on": "2022-02-24",
     "security": "Confidential"
    }
@@ -3342,7 +3342,7 @@
    "support_number": "EST-22-0630",
    "fields": {
     "cost_center": "CC-1400",
-    "contract": "PO-2206-09",
+    "purchase_order": "PO-2206-09",
     "installed_on": "2022-07-24",
     "security": "Confidential"
    }
@@ -3374,7 +3374,7 @@
    "support_number": "EST-22-0630",
    "fields": {
     "cost_center": "CC-1400",
-    "contract": "PO-2206-09",
+    "purchase_order": "PO-2206-09",
     "installed_on": "2022-07-24",
     "security": "Confidential"
    }
@@ -3406,7 +3406,7 @@
    "support_number": "EST-22-0630",
    "fields": {
     "cost_center": "CC-1400",
-    "contract": "PO-2206-09",
+    "purchase_order": "PO-2206-09",
     "installed_on": "2022-07-24",
     "security": "Confidential"
    }
@@ -3499,7 +3499,7 @@
    "support_number": "ENC-23-0404",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -3528,7 +3528,7 @@
    "support_number": "ENC-23-0404",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2304-02",
+    "purchase_order": "PO-2304-02",
     "installed_on": "2023-04-27",
     "security": "Internal"
    }
@@ -3575,7 +3575,7 @@
    "warranty_ends": "2025-08-31",
    "fields": {
     "cost_center": "CC-1000",
-    "contract": "PO-2009-02",
+    "purchase_order": "PO-2009-02",
     "installed_on": "2020-09-25",
     "security": "Internal"
    }
