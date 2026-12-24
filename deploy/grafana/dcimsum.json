@@ -848,6 +848,158 @@
                       "clock": {
                         "text": "Clock drift",
                         "index": 21
+                      },
+                      "bmc.other_machine": {
+                        "text": "BMC of another machine",
+                        "index": 22
+                      },
+                      "gpu_fault": {
+                        "text": "GPU fault",
+                        "index": 23
+                      },
+                      "dimm": {
+                        "text": "Memory module fault",
+                        "index": 24
+                      },
+                      "bmc.log": {
+                        "text": "Hardware error in the BMC log",
+                        "index": 25
+                      },
+                      "kernel.hardware": {
+                        "text": "Hardware error in the kernel log",
+                        "index": 26
+                      },
+                      "tool.stuck": {
+                        "text": "Command does not answer",
+                        "index": 27
+                      },
+                      "pci_link": {
+                        "text": "PCIe lanes reduced",
+                        "index": 28
+                      },
+                      "filesystem.hung": {
+                        "text": "File server does not answer",
+                        "index": 29
+                      },
+                      "filesystem.filling": {
+                        "text": "Disk filling up",
+                        "index": 30
+                      },
+                      "cluster_node": {
+                        "text": "Cluster node fault",
+                        "index": 31
+                      },
+                      "cluster_alert": {
+                        "text": "Prometheus alert",
+                        "index": 32
+                      },
+                      "check.overdue": {
+                        "text": "Rack check due",
+                        "index": 33
+                      },
+                      "space.reservation_over": {
+                        "text": "Reservation past its day",
+                        "index": 34
+                      },
+                      "life.warranty_ending": {
+                        "text": "Warranty ending",
+                        "index": 35
+                      },
+                      "life.end_of_support": {
+                        "text": "Model out of support",
+                        "index": 36
+                      },
+                      "power.single_source": {
+                        "text": "Power not redundant",
+                        "index": 37
+                      },
+                      "power.failover_over": {
+                        "text": "Over rating if a feed fails",
+                        "index": 38
+                      },
+                      "leak.detected": {
+                        "text": "Leak detected",
+                        "index": 39
+                      },
+                      "power.on_battery": {
+                        "text": "UPS on battery",
+                        "index": 40
+                      },
+                      "power.battery_low": {
+                        "text": "UPS battery low",
+                        "index": 41
+                      },
+                      "cooling.alarm": {
+                        "text": "Cooling unit alarm",
+                        "index": 42
+                      },
+                      "power.over": {
+                        "text": "Over power rating",
+                        "index": 43
+                      },
+                      "snmp.bank_over": {
+                        "text": "High PDU breaker load",
+                        "index": 44
+                      },
+                      "snmp.smoke": {
+                        "text": "Smoke detected",
+                        "index": 45
+                      },
+                      "snmp.battery_replace": {
+                        "text": "UPS battery to be replaced",
+                        "index": 46
+                      },
+                      "snmp.self_test": {
+                        "text": "UPS self-test failed",
+                        "index": 47
+                      },
+                      "power.ups_load": {
+                        "text": "High UPS load",
+                        "index": 48
+                      },
+                      "rack.power_over": {
+                        "text": "Rack over power budget",
+                        "index": 49
+                      },
+                      "rack.weight_over": {
+                        "text": "Rack over weight limit",
+                        "index": 50
+                      },
+                      "spare.low": {
+                        "text": "Spare part low",
+                        "index": 51
+                      },
+                      "cluster.unreachable": {
+                        "text": "Cluster not readable",
+                        "index": 52
+                      },
+                      "netbox.failed": {
+                        "text": "NetBox sync failed",
+                        "index": 53
+                      },
+                      "secret_store.error": {
+                        "text": "Secret store not readable",
+                        "index": 54
+                      },
+                      "backup.failed": {
+                        "text": "Automatic backup failed",
+                        "index": 55
+                      },
+                      "server.disk": {
+                        "text": "Data folder running out of space",
+                        "index": 56
+                      },
+                      "server.lost": {
+                        "text": "dcimsum server gone",
+                        "index": 57
+                      },
+                      "alert.failed": {
+                        "text": "Alert channel failing",
+                        "index": 58
+                      },
+                      "secret.old": {
+                        "text": "Credential not changed for long",
+                        "index": 59
                       }
                     }
                   }
@@ -2132,13 +2284,175 @@
       }
     },
     {
+      "id": 33,
+      "type": "bargauge",
+      "title": "Breakers nearest their rating",
+      "description": "The ten phases and breakers of the PDUs that carry the largest share of what they may.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "topk(10, max by (device, part) (dcimsum_pdu_part_load_ratio * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"}))",
+          "editorMode": "code",
+          "range": false,
+          "instant": true,
+          "format": "time_series",
+          "legendFormat": "{{device}} {{part}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "displayName": "${__series.name}"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "valueMode": "text",
+        "namePlacement": "left",
+        "showUnfilled": true,
+        "sizing": "manual",
+        "minVizWidth": 8,
+        "minVizHeight": 12,
+        "maxVizHeight": 24,
+        "text": {
+          "titleSize": 12,
+          "valueSize": 14
+        }
+      }
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Sensors of the room",
+      "description": "The temperature at each sensor of the rooms and at the probes of PDUs, UPSes and cooling units.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 66,
+        "w": 12,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "max by (device, sensor) (dcimsum_sensor_temperature_celsius * on (instance, device) group_left (site, room, rack) dcimsum_device_info{site=~\"$site\",room=~\"$room\",rack=~\"$rack\"})",
+          "editorMode": "code",
+          "range": true,
+          "instant": false,
+          "format": "time_series",
+          "legendFormat": "{{device}} {{sensor}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 10,
+            "axisSoftMax": 35,
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 13,
       "type": "row",
       "title": "Air and GPUs",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 75,
         "w": 24,
         "h": 1
       },
@@ -2155,7 +2469,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 67,
+        "y": 76,
         "w": 12,
         "h": 9
       },
@@ -2242,7 +2556,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 67,
+        "y": 76,
         "w": 12,
         "h": 9
       },
@@ -2307,7 +2621,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 76,
+        "y": 85,
         "w": 12,
         "h": 10
       },
@@ -2395,7 +2709,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 76,
+        "y": 85,
         "w": 12,
         "h": 10
       },
@@ -2483,7 +2797,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 86,
+        "y": 95,
         "w": 24,
         "h": 1
       },
@@ -2500,7 +2814,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 87,
+        "y": 96,
         "w": 8,
         "h": 9
       },
@@ -2575,7 +2889,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 87,
+        "y": 96,
         "w": 8,
         "h": 9
       },
@@ -2658,7 +2972,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 87,
+        "y": 96,
         "w": 8,
         "h": 9
       },
@@ -2733,7 +3047,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 96,
+        "y": 105,
         "w": 24,
         "h": 1
       },
@@ -2750,7 +3064,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 97,
+        "y": 106,
         "w": 8,
         "h": 9
       },
@@ -2895,7 +3209,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 97,
+        "y": 106,
         "w": 8,
         "h": 9
       },
@@ -3061,7 +3375,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 97,
+        "y": 106,
         "w": 8,
         "h": 9
       },
