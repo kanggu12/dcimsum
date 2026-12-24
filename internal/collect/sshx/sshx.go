@@ -65,13 +65,15 @@ type Collector struct {
 	pool *pool
 	// shells is the pool of open shells.
 	shells *pool
+	// keep has the connections that wait for the next run of their device.
+	keep *keeper
 	// ask is how often an open shell is asked whether it is there; tests shorten it.
 	ask time.Duration
 }
 
 // New makes a Collector.
 func New() *Collector {
-	c := &Collector{pool: newPool(), shells: newPool(), ask: aliveEvery}
+	c := &Collector{pool: newPool(), shells: newPool(), keep: newKeeper(), ask: aliveEvery}
 	c.shells.slots = ShellsPerChain
 	return c
 }
@@ -85,8 +87,9 @@ func NewFor(slots int, wait time.Duration) *Collector {
 	return c
 }
 
-// Close closes the connections to jump hosts.
+// Close closes the connections that are kept and those to jump hosts.
 func (c *Collector) Close() error {
+	c.keep.closeAll()
 	c.pool.closeAll()
 	c.shells.closeAll()
 	return nil
@@ -119,12 +122,16 @@ func (c *Collector) Dialer(hops []collect.Hop, keys collect.HostKeys) collect.Di
 
 // Collect runs the probe on a device and parses its output.
 func (c *Collector) Collect(ctx context.Context, t collect.SSHTarget, keys collect.HostKeys) (*collect.Result, error) {
-	client, err := signIn(ctx, c.pool, t, keys, false)
+	client, done, err := c.connection(ctx, t, keys)
 	if err != nil {
 		return nil, err
 	}
-	defer client.Close()
-	return runProbe(ctx, client, t)
+	good := false
+	defer func() { done(good) }()
+	res, err := runProbe(ctx, client, t)
+	// After a run that did not come to its end nothing is known of what still goes on at the other side.
+	good = err == nil && ctx.Err() == nil
+	return res, err
 }
 
 // Run runs a script of dcimsum's own on a device with sh and gives what it printed, at most most

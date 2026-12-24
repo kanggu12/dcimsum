@@ -191,6 +191,8 @@ type SSHTarget struct {
 	// of an earlier run are known, Careful after a run that did not come to its end, OwnBMC where the BMC is
 	// not read over the network.
 	Once, Careful, OwnBMC bool
+	// Keep is how long after its sign-in the connection may be used by the next runs. 0 closes it after this one.
+	Keep time.Duration
 }
 
 // HostKeys checks SSH host keys: the first key seen for an address and port is trusted and

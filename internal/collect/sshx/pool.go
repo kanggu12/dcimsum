@@ -300,7 +300,7 @@ func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect
 		conn, err := last.DialContext(dctx, "tcp", address)
 		cancel()
 		if err == nil {
-			return &slotConn{Conn: conn, release: release}, nil
+			return &slotConn{Conn: conn, pool: p, chain: ch}, nil
 		}
 		release()
 		var refused *ssh.OpenChannelError
@@ -322,7 +322,9 @@ func (p *pool) dialThrough(ctx context.Context, hops []collect.Hop, keys collect
 
 // alive tells whether an SSH connection still answers, by a request that every server answers
 // (with a no, when it does not know it).
-func alive(c *ssh.Client) bool {
+func alive(c *ssh.Client) bool { return aliveIn(c, dialTimeout) }
+
+func aliveIn(c *ssh.Client, within time.Duration) bool {
 	done := make(chan bool, 1)
 	go func() {
 		_, _, err := c.SendRequest("keepalive@openssh.com", true, nil)
@@ -331,7 +333,7 @@ func alive(c *ssh.Client) bool {
 	select {
 	case ok := <-done:
 		return ok
-	case <-time.After(dialTimeout):
+	case <-time.After(within):
 		return false
 	}
 }
@@ -339,12 +341,51 @@ func alive(c *ssh.Client) bool {
 // slotConn is a connection through a chain that gives its slot back when closed.
 type slotConn struct {
 	net.Conn
-	once    sync.Once
-	release func()
+	pool  *pool
+	chain *chain
+	mu    sync.Mutex
+	// resting is while it is kept for later and nothing goes over it: it has no slot then, and holds the chain only.
+	resting, closed bool
 }
 
 func (c *slotConn) Close() error {
 	err := c.Conn.Close()
-	c.once.Do(c.release)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return err
+	}
+	c.closed = true
+	if !c.resting {
+		<-c.chain.slots
+	}
+	c.pool.put(c.chain)
 	return err
+}
+
+// rest gives the slot back while the connection is kept.
+func (c *slotConn) rest() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.closed && !c.resting {
+		c.resting = true
+		<-c.chain.slots
+	}
+}
+
+// wake waits for a slot again.
+func (c *slotConn) wake(ctx context.Context) error {
+	select {
+	case c.chain.slots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || !c.resting {
+		<-c.chain.slots
+		return net.ErrClosed
+	}
+	c.resting = false
+	return nil
 }

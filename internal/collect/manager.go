@@ -33,6 +33,8 @@ const (
 	SettingBMCStatusInterval = "collect.bmc_status_interval_min"
 	// SettingBMCFullInterval is the minutes between full BMC reads (inventory, firmware, log).
 	SettingBMCFullInterval = "collect.bmc_full_interval_min"
+	// SettingSSHKeep is the minutes that an SSH connection is used again after its sign-in; 0 signs in for each read.
+	SettingSSHKeep = "collect.ssh_keep_min"
 	// SettingSSHConcurrency and SettingBMCConcurrency are how many devices are collected from
 	// at once, over all jobs and the schedule.
 	SettingSSHConcurrency = "collect.ssh_concurrency"
@@ -53,6 +55,7 @@ const (
 const (
 	DefaultSSHInterval        = 360
 	DefaultSSHStatusInterval  = 5
+	DefaultSSHKeep            = 60
 	DefaultBMCStatusInterval  = 5
 	DefaultBMCFullInterval    = 1440
 	DefaultSNMPStatusInterval = 5
@@ -943,6 +946,10 @@ func (m *Manager) runSSH(ctx context.Context, w *way, scope Scope, jobID *int64,
 	t.target.Once, t.target.Careful = m.known(k)
 	// Its own BMC is asked from inside where nothing reads it over the network.
 	t.target.OwnBMC = !hasWay(d, SourceBMC) || d.Observed.LastBMC == OutcomeFailed
+	// Who asks for a device to be read wants to know whether it can be signed in to.
+	if !manual {
+		t.target.Keep = time.Duration(m.setting(SettingSSHKeep, DefaultSSHKeep)) * time.Minute
+	}
 	rctx, cancel := m.budget(ctx)
 	var res *Result
 	cerr := m.guard(d.ID, func() (err error) {

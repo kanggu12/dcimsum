@@ -106,6 +106,15 @@ func openShell(client *ssh.Client, size collect.Size) (*shell, error) {
 // signIn connects to a device and signs in, straight or through its jump hosts, whose connections are
 // those of the pool.
 func signIn(ctx context.Context, p *pool, t collect.SSHTarget, keys collect.HostKeys, old bool) (*ssh.Client, error) {
+	l, err := open(ctx, p, t, keys, old)
+	if err != nil {
+		return nil, err
+	}
+	return l.client, nil
+}
+
+// open is signIn with what a connection that is kept needs besides (keep.go).
+func open(ctx context.Context, p *pool, t collect.SSHTarget, keys collect.HostKeys, old bool) (*line, error) {
 	if t.Address == "" {
 		return nil, collect.Errorf(collect.NotConfigured, "%s has no address to connect to", t.Name)
 	}
@@ -113,16 +122,30 @@ func signIn(ctx context.Context, p *pool, t collect.SSHTarget, keys collect.Host
 		return nil, collect.Errorf(collect.NotConfigured, "the credential for %s has no username", t.Name)
 	}
 	target := hostPort(t.Address, t.Port)
-	dial := func(ctx context.Context) (net.Conn, error) {
+	// The last connection made: a server that has another type of key than the trusted one is connected to twice.
+	var conn net.Conn
+	dial := func(ctx context.Context) (c net.Conn, err error) {
 		if len(t.Hops) == 0 {
-			return dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+			c, err = dialWithin(ctx, func(ctx context.Context) (net.Conn, error) { return p.dial(ctx, "tcp", target) })
+		} else {
+			// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
+			// chain have the run's time; the chain bounds each of its own steps.
+			c, err = p.dialThrough(ctx, t.Hops, keys, target)
 		}
-		// Through jump hosts, the sign-ins to the hosts and the wait for a free slot of the
-		// chain have the run's time; the chain bounds each of its own steps.
-		return p.dialThrough(ctx, t.Hops, keys, target)
+		conn = c
+		return c, err
 	}
 	// The device's key is checked as reached through its jump hosts.
-	return connectHost(ctx, dial, t.Address, t.Port, t.Auth, collect.KeysVia(keys, t.Hops), old)
+	seen := &seenKey{HostKeys: collect.KeysVia(keys, t.Hops)}
+	var check collect.HostKeys = seen
+	if seen.HostKeys == nil {
+		check = nil
+	}
+	client, err := connectHost(ctx, dial, t.Address, t.Port, t.Auth, check, old)
+	if err != nil {
+		return nil, err
+	}
+	return &line{client: client, conn: conn, keyType: seen.keyType, key: seen.key, born: time.Now()}, nil
 }
 
 // withOld has a connection also take what SSH servers of BMCs made ten years ago offer and nothing
