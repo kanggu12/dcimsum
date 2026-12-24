@@ -34,19 +34,19 @@ date when the release is tagged.
   the chat that the bot was added to.
 - `dcimsum alerts choices` and `POST /alert-channels/choices` say what the fields of a channel can be, as its service
   has them.
-- **People who see a part of it.** An account, or a group of the identity provider, sees everything as before, or only the
-  sites and server rooms it is given, in each as a viewer or an operator. The rest is left out for them everywhere: lists and
-  their numbers, search, plan, issues, exports, calendar, live updates, the API, the command line and MCP. An account that
-  sees everything can be an operator in some places.
-- **Teams**, the owners of racks and devices. A device is of its rack's team unless it has its own. The people of a team see
-  what is of it, and the units of others in the same rack as taken. The lists are narrowed and sorted by team, racks and
-  devices are given to one many at a time, the plan is painted by it, and an alert channel can tell of one team's.
-- The page **Teams** has the people, racks, devices, units, power and health of each team, and for each month the energy,
-  the average and peak power and the units, with an export to CSV and XLSX.
+- **People who see a part of it.** An account, or a group of the identity provider, sees everything as before, or only
+  the sites and server rooms it is given, in each as a viewer or an operator. The rest is left out for them everywhere:
+  lists and their numbers, search, plan, issues, exports, calendar, live updates, the API, the command line and MCP. An
+  account that sees everything can be an operator in some places.
+- **Teams**, the owners of racks and devices. A device is of its rack's team unless it has its own. The people of a team
+  see what is of it, and the units of others in the same rack as taken. The lists are narrowed and sorted by team, racks
+  and devices are given to one many at a time, the plan is painted by it, and an alert channel can tell of one team's.
+- The page **Teams** has the people, racks, devices, units, power and health of each team, and for each month the
+  energy, the average and peak power and the units, with an export to CSV and XLSX.
 - `dcimsum teams` lists the teams, changes them, gives them racks and devices and writes what they drew in a month;
   `--team` narrows the lists. The MCP tools are `list_teams`, `save_team` and `give_to_team`.
-- Teams are in dcimsum files, in the column `team` of a CSV or XLSX file, and in the example data. The tenants of a NetBox
-  come in as teams and follow it.
+- Teams are in dcimsum files, in the column `team` of a CSV or XLSX file, and in the example data. The tenants of a
+  NetBox come in as teams and follow it.
 - **Fields of your own for devices and racks**: a cost center, a contract, a security level, or whatever else is kept and
   there was no field for. An admin defines them under **Manage**, **Custom fields**, as text, a number with its unit, a
   date, a choice from a list, yes or no, or a link. They are in the forms, on the pages, in the search, in the history

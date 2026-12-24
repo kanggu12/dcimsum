@@ -136,8 +136,8 @@ only one way for their power.
 - Where the team works in a Jira or a ServiceNow, a channel there [opens a ticket](connections.md#tickets) for each issue,
   comments on it and closes it, and the issue shows the ticket with its state.
 - **Users** makes accounts: viewers look, operators change the record, admins also hold the credentials. People can sign
-  in with [the account they have](sign-in.md), with OpenID Connect, SAML or a directory. Somebody who is there for one room
-  or for the machines of one team [sees those alone](#share-a-room-among-teams).
+  in with [the account they have](sign-in.md), with OpenID Connect, SAML or a directory. Somebody who is there for one
+  room or for the machines of one team [sees those alone](#share-a-room-among-teams).
 - A backup is made every day into the data folder. It is of use only on another machine, together with `secret.key`:
   [Backup and restore](running.md#backup-and-restore).
 
@@ -273,29 +273,29 @@ dcimsum spares take "Power supply 1600 W" --room "Hall A" --device cn017
 
 ## Share a room among teams
 
-1. **Teams**, **Add team**: a name, a few letters for the lists, and its people, as accounts or as a group of the identity
-   provider.
-2. In the list of racks, tick the racks of the team and pick it under **Set the team**. Their devices are of it too. A device
-   that is of another team, such as a switch of the network team, has its own in its form.
-3. On the page **Users**, set **Can see** of the people to **Only some places**. They then see what is of their teams, and
-   the sites and rooms that are added there, each as a viewer or an operator.
+1. **Teams**, **Add team**: a name, a few letters for the lists, and its people, as accounts or as a group of the
+   identity provider.
+2. In the list of racks, tick the racks of the team and pick it under **Set the team**. Their devices are of it too. A
+   device that is of another team, such as a switch of the network team, has its own in its form.
+3. On the page **Users**, set **Can see** of the people to **Only some places**. They then see what is of their teams,
+   and the sites and rooms that are added there, each as a viewer or an operator.
 
-A device of a team in the rack of another shows them that rack with the other units as taken. To see what somebody sees, sign in
-as an account that has the same.
+A device of a team in the rack of another shows them that rack with the other units as taken. To see what somebody sees,
+sign in as an account that has the same.
 
 ```sh
 dcimsum teams add "AI research" --mark AI
 dcimsum teams give "AI research" --room "Hall A" --rack "A0*"
-dcimsum teams set "AI research" --member mina --place "Seoul/Hall B=viewer"
+dcimsum teams set "AI research" --member mina --place "Main/Hall A=viewer"
 dcimsum racks --team "AI research"
 dcimsum teams usage --month 2026-12 --out december.xlsx
 ```
 
-At the end of a month the page **Teams** has the energy, the average and peak power and the units of each team, to share out
-the costs by. It counts from when racks were given to a team.
+At the end of a month the page **Teams** has the energy, the average and peak power and the units of each team, to share
+out the costs by. It counts from when racks were given to a team.
 
-Some things stay with those who see everything, as they are of no single place: credentials, imports, alert channels, scans of
-a network, models, and the raw output of a device, in which the machines beside it have names.
+Some things stay with those who see everything, as they are of no single place: credentials, imports, alert channels,
+scans of a network, models, and the raw output of a device, in which the machines beside it have names.
 
 ## Fields of your own
 

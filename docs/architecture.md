@@ -166,11 +166,11 @@ rack stays in the graph of that rack when a device moves on or is deleted.
 - **Host keys and BMC certificates** are pinned the first time they are seen.
 - **What a device sends** is data from a stranger: it is read with limits, cleaned before it is stored, and shown as
   text.
-- **Somebody who sees some places** is held to them in one place, under all the code that asks: each statement that reads for
-  them gets a view of every table with the rows that are theirs in front, so that a new list or a new number is held to it
-  without knowing of it. A table without such a rule fails a test. Of what they do not see they are told neither a name nor an
-  id, and an address of it answers as one that never was. An operation is closed to them until it is on the list of those
-  that are for a place, and a change is looked at once more in the transaction that makes it.
+- **Somebody who sees some places** is held to them in one place, under all the code that asks: each statement that
+  reads for them gets a view of every table with the rows that are theirs in front, so that a new list or a new number
+  is held to it without knowing of it. A table without such a rule fails a test. Of what they do not see they are told
+  neither a name nor an id, and an address of it answers as one that never was. An operation is closed to them until it
+  is on the list of those that are for a place, and a change is looked at once more in the transaction that makes it.
 - **The secrets of clusters, secret stores, NetBoxes and openDCIMs** are sealed in the same way, and go only to the
   address, certificate authority and check of the certificate they were given for: with another one they have to be
   given again.

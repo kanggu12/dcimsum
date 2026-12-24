@@ -466,8 +466,8 @@ server without a browser near it.
 ### Users and sign-in
 
 Admins, operators and viewers, with a password here or with the account they have already: an OpenID Connect provider
-such as Keycloak, a SAML 2.0 provider such as Okta or AD FS, or a directory such as Active Directory and OpenLDAP. Groups
-there decide the role at each sign-in, and it can hold for [some places alone](#teams-and-places).
+such as Keycloak, a SAML 2.0 provider such as Okta or AD FS, or a directory such as Active Directory and OpenLDAP.
+Groups there decide the role at each sign-in, and it can hold for [some places alone](#teams-and-places).
 
 A SAML provider is set up from its metadata, which shows its certificates with their ends, and an admin can try a sign-in
 before anybody uses it: the page lists what the provider sent and the role that follows, or why it would be refused. A
@@ -475,24 +475,26 @@ new certificate at the provider is taken over by itself. [Sign-in](sign-in.md) h
 
 ### Teams and places
 
-An account sees everything, or only what it is given: sites, server rooms, and what is of its teams. In each site and room
-it is a viewer or an operator, and somebody who sees all of it can be an operator in one room. The rest is left out for
-them wherever it could show: in the lists and their numbers, the search, the plan, the issues, exports, the calendar, the
-API, the command line and what an agent is told. An address of something else says that there is nothing there.
+An account sees everything, or only what it is given: sites, server rooms, and what is of its teams. In each site and
+room it is a viewer or an operator, and somebody who sees all of it can be an operator in one room. The rest is left out
+for them wherever it could show: in the lists and their numbers, the search, the plan, the issues, exports, the
+calendar, the API, the command line and what an agent is told. An address of something else says that there is nothing
+there.
 
 A team is who a rack or a device belongs to. A device is of the team of its rack unless it has one of its own, so that a
 rack can hold the switch of the network team among the servers of another. Whoever sees only a part of a rack sees the
-units of the others as taken, without a name. The lists of racks, devices and issues are narrowed and sorted by team, many
-racks or devices are given to one at once, the plan can be painted by team, and an alert channel can tell of one team's.
+units of the others as taken, without a name. The lists of racks, devices and issues are narrowed and sorted by team,
+many racks or devices are given to one at once, the plan can be painted by team, and an alert channel can tell of one
+team's.
 
 <p>
   <img alt="The page of the team AI research: its racks with the units used in each and the power they draw, its people with their roles, and its energy by month." src="assets/screen-team-dark.png" width="100%">
 </p>
 
-The page **Teams** has for each team its people, racks, devices, units, power and health, and for each month the energy its
-devices drew, their average and peak power and the units they took, which goes out as a spreadsheet to share out costs by.
-The people of a team are accounts or a group of the identity provider, and a team can be given places besides what it owns.
-The tenants of a [NetBox](connections.md#following-a-netbox) come in as teams.
+The page **Teams** has for each team its people, racks, devices, units, power and health, and for each month the energy
+its devices drew, their average and peak power and the units they took, which goes out as a spreadsheet to share out
+costs by. The people of a team are accounts or a group of the identity provider, and a team can be given places besides
+what it owns. The tenants of a [NetBox](connections.md#following-a-netbox) come in as teams.
 
 ### The API and the command line
 

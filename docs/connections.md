@@ -472,9 +472,9 @@ deleted here is not made again. NetBox shows its custom fields only to a user wh
 for the choices `extras > custom field choice set`; without that right the values are left out, and a note says so.
 
 The tenant of a rack or a device becomes its [team](features.md#teams-and-places), by the tenant's name and with its
-description. A device whose tenant is that of its rack is of the rack's team, and follows it. Tenant groups are left out.
-NetBox shows its tenants to a user who may view `tenancy > tenant`; without that right the teams have the names that stand
-on the racks and devices.
+description. A device whose tenant is that of its rack is of the rack's team, and follows it. Tenant groups are left
+out. NetBox shows its tenants to a user who may view `tenancy > tenant`; without that right the teams have the names
+that stand on the racks and devices.
 
 What a run does with a value that is different on the two sides is a setting:
 
