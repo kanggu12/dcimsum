@@ -10,5 +10,6 @@ include:
   - bmc/compose.yaml
   - snmp/compose.yaml
   - plant/compose.yaml
+  - makers/compose.yaml
   - slurm/compose.yaml
   - kvm/compose.yaml

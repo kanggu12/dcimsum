@@ -452,3 +452,40 @@ func Undescribed(name string) *Values {
 	}
 	return v
 }
+
+// LabDevice is one of the devices that the lab's container "makers" answers as, each at a port of its own.
+type LabDevice struct {
+	Port       int
+	Name, Kind string
+	Values     func(name, serial string) *Values
+}
+
+// Lab are those devices, one of each maker, from port 1161 on (lab/README.md).
+var Lab = []LabDevice{
+	{1161, "geist", "pdu", Geist},
+	{1162, "mph2", "pdu", LiebertRack},
+	{1163, "epdu", "pdu", Eaton},
+	{1164, "sentry3", "pdu", Sentry3},
+	{1165, "sentry4", "pdu", Sentry4},
+	{1166, "cyberpower", "pdu", CyberPower},
+	{1167, "panduit", "pdu", Panduit},
+	{1168, "enlogic", "pdu", Enlogic},
+	{1169, "tripplite", "pdu", func(name, _ string) *Values { return TrippLite(name) }},
+	{1170, "rittal-pdu", "pdu", RittalPDU},
+	{1171, "apc-ups", "ups", APCUPS},
+	{1172, "eaton-ups", "ups", EatonUPS},
+	{1173, "vertiv-ups", "ups", func(name, serial string) *Values { return LiebertUPS(name, serial, true) }},
+	{1174, "cyberpower-ups", "ups", CyberPowerUPS},
+	{1175, "vertiv-crac", "cooling", func(name, serial string) *Values { return LiebertCooling(name, serial, false) }},
+	{1176, "stulz", "cooling", func(name, _ string) *Values { return Stulz(name) }},
+	{1177, "rittal-lcp", "cooling", RittalCooler},
+	{1178, "netbotz", "sensor", NetBotz},
+	{1179, "akcp", "sensor", func(name, _ string) *Values { return AKCP(name, false) }},
+	{1180, "akcp-plus", "sensor", func(name, _ string) *Values { return AKCPPlus(name) }},
+	{1181, "watchdog", "sensor", func(name, _ string) *Values { return GeistWatchdog(name) }},
+	{1182, "cmc", "sensor", RittalMonitor},
+	{1183, "undescribed", "pdu", func(name, _ string) *Values { return Undescribed(name) }},
+}
+
+// Serial is the serial number of a device of the lab.
+func (d LabDevice) Serial() string { return fmt.Sprintf("LSX2400%04d", d.Port) }

@@ -51,15 +51,33 @@ Names resolve on the lab networks. All accounts are made up and only exist in th
 | `pdu1` | mgmt | SNMP, UDP 161 | below | An APC rack PDU of three phases, serial LSX24000302, with 8 outlets that are measured and switched |
 | `ups1` | mgmt | SNMP, UDP 161 | below | A UPS of three phases that answers UPS-MIB, on the utility with its battery full and 38 minutes left |
 | `cooling1` | mgmt | SNMP, UDP 161 | below | An APC in-row cooling unit, serial LSX24000303, running and dry, with one alarm |
+| `makers` | mgmt | SNMP, UDP 1161 to 1183 | below | A device of each other maker, [listed below](#the-devices-of-the-other-makers) |
 | `kvm1` | internal | VNC, TCP 5900 | password `Lab-Kvm-Pass1` (VNC keeps `Lab-Kvm-`) | A BMC's graphical console as plain VNC: a screen of 800 by 600 in one blue (#2f6f9f), reached through `jump` |
 | `slurm` | mgmt | SSH 22 | `ops` / `Lab-Slurm-Pass1`; `slurm` / `Lab-Slurm-Pass2` | A Slurm cluster in one container: `lab1` is idle, `lab2` drained, and `lab3` and `lab4` do not exist. `slurm` is the SlurmUser, which may drain and resume nodes |
 
-`sw1`, `pdu1`, `ups1` and `cooling1` answer version 2c with the community `lab-community`, and version 3 to the user
+`sw1`, `pdu1`, `ups1`, `cooling1` and those of `makers` answer version 2c with the community `lab-community`, and version 3 to the user
 `labreader`, signed with SHA-256 and `Lab-Snmp-Sign1` and encrypted with AES-128 and
 `Lab-Snmp-Encrypt1`. Turn SNMP on for a device and give it one of the names as its SNMP address.
-`pdu1` switches its outlets for the community `lab-write-community`, and for the user
+`pdu1` and the PDUs of `makers` switch their outlets for the community `lab-write-community`, `pdu1` also for the user
 `labswitcher`, signed with `Lab-Snmp-Sign2` and encrypted with `Lab-Snmp-Encrypt2`; the read ones
 are answered with noAccess.
+
+### The devices of the other makers
+
+`makers` is one container with a device at each port, so its SNMP address in dcimsum has the port, as `makers:1161`.
+They take 20 ms over an answer, as a management card does.
+
+| Port | Kind | What it is |
+| --- | --- | --- |
+| 1161, 1162 | PDU | Vertiv Geist, and Vertiv Liebert MPH2 |
+| 1163 | PDU | Eaton ePDU, two in a chain |
+| 1164, 1165 | PDU | Server Technology Sentry3 and Sentry4 |
+| 1166 to 1169 | PDU | CyberPower, Panduit, Enlogic, Tripp Lite |
+| 1170 | PDU | a Rittal PDU at a CMC III |
+| 1171 to 1174 | UPS | APC without UPS-MIB, Eaton, Vertiv with a battery to be replaced, CyberPower on its battery |
+| 1175 to 1177 | cooling unit | Vertiv, Stulz with several units behind one card, Rittal LCP |
+| 1178 to 1182 | room sensor | APC NetBotz, AKCP sensorProbe and sensorProbe+, Vertiv Geist Watchdog, Rittal CMC III |
+| 1183 | PDU | one of a maker that has no list, for a definition: its values are under 1.3.6.1.4.1.32473.9.2 |
 
 Each Redfish BMC has its own self-signed certificate, made when its image is built. The
 Redfish ones serve the public mockups of the DMTF (the Redfish standards body) at one fixed
