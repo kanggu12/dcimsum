@@ -548,7 +548,7 @@ func (s *Store) RollPlaces(ctx context.Context, now time.Time) (more bool, err e
 	// The oldest hour of any device, looked up for each by its place in the table.
 	var oldest sql.NullInt64
 	if err := s.Read().QueryRowContext(ctx, `SELECT min(h) FROM (SELECT (SELECT min(hour) FROM sample_hours WHERE device_id = d.id AND source = w.source) AS h
-		FROM devices d, (SELECT 'bmc' AS source UNION ALL SELECT 'snmp') w) oldest`).Scan(&oldest); err != nil {
+		FROM devices d, (SELECT 'bmc' AS source UNION ALL SELECT 'ssh' UNION ALL SELECT 'snmp') w) oldest`).Scan(&oldest); err != nil {
 		return false, err
 	}
 	if !oldest.Valid || oldest.Int64 >= first {
@@ -1026,7 +1026,7 @@ func (s *Store) FirstPlaceReading(ctx context.Context, q querier, roomID, rackID
 		}
 	}
 	where, args := scope.where()
-	err = q.QueryRowContext(ctx, `SELECT min(h) FROM (SELECT (SELECT min(hour) FROM sample_hours WHERE device_id = d.id AND source = 'bmc' AND hour >= ?) AS h
-		FROM devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE 1 = 1`+where+") oldest", append([]any{at}, args...)...).Scan(&hour)
+	err = q.QueryRowContext(ctx, `SELECT min(h) FROM (SELECT (SELECT min(hour) FROM sample_hours WHERE device_id = d.id AND source = w.source AND hour >= ?) AS h
+		FROM (SELECT 'bmc' AS source UNION ALL SELECT 'ssh') w, devices d LEFT JOIN racks r ON r.id = d.rack_id WHERE 1 = 1`+where+") oldest", append([]any{at}, args...)...).Scan(&hour)
 	return model.Millis(hour.Int64 * hourMS), err
 }

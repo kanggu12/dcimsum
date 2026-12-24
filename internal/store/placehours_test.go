@@ -541,3 +541,48 @@ func TestPlacePowerFromTheSystem(t *testing.T) {
 	readB("redfish", "full", "ok", "", map[string]any{"bmc.power_watts": 210.0, "bmc.inlet_temp_c": 24.0})
 	is("said by its BMC since", 510)
 }
+
+// TestPlacesOfWhatSystemsSay: hours in which only the operating system told what a machine drew are added up again too.
+func TestPlacesOfWhatSystemsSay(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	id, run := watched(t, s, "n1")
+	run("ssh", "status", "ok", "", map[string]any{"system.power_watts": 390.0})
+	// Three days before now, like now.
+	now := time.Now()
+	var hour int64
+	var data []byte
+	if err := s.Read().QueryRow("SELECT hour, data FROM sample_hours WHERE device_id = ? AND source = 'ssh'", id).Scan(&hour, &data); err != nil {
+		t.Fatal(err)
+	}
+	write(t, s, func(tx *sql.Tx) error {
+		for h := hour - 72; h < hour; h++ {
+			if _, err := tx.Exec("INSERT INTO sample_hours (device_id, source, hour, data) VALUES (?, 'ssh', ?, ?)", id, h, data); err != nil {
+				return err
+			}
+		}
+		return s.forgetPlaces(ctx, tx)
+	})
+	for range 50 {
+		more, err := s.RollPlaces(ctx, now.Add(2*time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !more {
+			break
+		}
+	}
+	g, err := s.GetPlaceGraph(ctx, s.Read(), 0, 0, model.Millis((hour-72)*hourMS), model.Millis(hour*hourMS), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	have := 0
+	for _, w := range g.Watts {
+		if w != nil {
+			have++
+		}
+	}
+	if have < g.Count/2 {
+		t.Errorf("%d of %d parts of three days have a value", have, g.Count)
+	}
+}

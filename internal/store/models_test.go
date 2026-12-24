@@ -494,3 +494,32 @@ func TestPeaks(t *testing.T) {
 		t.Errorf("with older hours: %s, want %s", got, want)
 	}
 }
+
+// TestFillModelMeetsAReservation: one that would reach into units kept for others is left out, like one in the way of a device.
+func TestFillModelMeetsAReservation(t *testing.T) {
+	s := open(t)
+	_, _, rack := fixture(t, s)
+	_, mina := person(t, s, "Mina")
+	_, olive := person(t, s, "Olive")
+	m := model.DeviceModelInput{Manufacturer: "Example", Model: "EX-2U"}
+	m.HeightU, m.WeightKG = ptr(int64(2)), ptr(20.0)
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateStoredModel(olive, tx, &m); return err })
+	for i, u := range []int64{1, 5, 9} {
+		in := at(rack, fmt.Sprintf("d%d", i), u, 1)
+		in.RecordedManufacturer, in.RecordedModel = "Example", "EX-2U"
+		write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(olive, tx, &in, false); return err })
+	}
+	reserve(t, mina, s, hold(rack, "batch", 10, 2, 2, 1))
+	err := s.Write(olive, func(tx *sql.Tx) error {
+		out, _, err := s.FillModel(olive, tx, &model.ModelFill{Manufacturer: "Example", Model: "EX-2U", Fields: []string{"height", "weight"}})
+		if err == nil {
+			if len(out.Left) != 1 || out.Left[0].Name != "d2" || out.Left[0].Why != "batch" {
+				t.Errorf("left out: %+v", out.Left)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Errorf("the whole of it was refused: %v", err)
+	}
+}

@@ -652,20 +652,25 @@ func checkPlacement(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceI
 	return nil
 }
 
-// staysPut is whether the device as in has it takes the same space as the stored one. A device
-// that is not there does not: the update says so.
-func staysPut(ctx context.Context, tx *sql.Tx, id int64, in *model.DeviceInput) (bool, error) {
+// placeOf is where a device stands, with nothing else of it; nil when there is no such device. One that is set aside
+// for a moment, for others to change places with it, stands where it stood before.
+func placeOf(ctx context.Context, tx *sql.Tx, id int64) (*model.DeviceInput, error) {
+	if r := rearrangingOf(ctx); r != nil && r.was[id].place != nil {
+		return r.was[id].place, nil
+	}
 	var was model.DeviceInput
 	err := tx.QueryRowContext(ctx, "SELECT rack_id, position_u, height_u, face, full_depth, bays, bay FROM devices WHERE id = ?", id).
 		Scan(&was.RackID, &was.PositionU, &was.HeightU, &was.Face, &was.FullDepth, &was.Bays, &was.Bay)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return nil, nil
 	}
-	if err != nil {
-		return false, err
-	}
-	return sameID(was.RackID, in.RackID) && sameID(was.PositionU, in.PositionU) && was.HeightU == in.HeightU &&
-		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bays == in.Bays && was.Bay == in.Bay, nil
+	return &was, err
+}
+
+// staysPut is whether a write leaves a device in the space it has.
+func staysPut(was, in *model.DeviceInput) bool {
+	return was != nil && sameID(was.RackID, in.RackID) && sameID(was.PositionU, in.PositionU) && was.HeightU == in.HeightU &&
+		was.Face == in.Face && was.FullDepth == in.FullDepth && was.Bays == in.Bays && was.Bay == in.Bay
 }
 
 // sameID is whether two optional numbers are the same: both left out, or both there and equal.
@@ -746,7 +751,7 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 		return 0, err
 	}
 	// One that comes for a reservation takes its units out of it.
-	if err := s.arrive(ctx, tx, in, true); err != nil {
+	if err := s.arrive(ctx, tx, in, nil); err != nil {
 		return 0, err
 	}
 	return id, recheck(ctx, tx, id)
@@ -760,10 +765,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	}
 	// A device that stays where it is takes no space it did not have: one mounted over another on
 	// purpose is saved like any other, whatever field the save is about.
-	stays, err := staysPut(ctx, tx, id, in)
+	was, err := placeOf(ctx, tx, id)
 	if err != nil {
 		return err
 	}
+	stays := staysPut(was, in)
 	if err := checkPlacement(ctx, tx, id, in, force || stays); err != nil {
 		return err
 	}
@@ -774,8 +780,7 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	}
 	// The devices at the other ends of its cables say its name where what they see disagrees.
 	var name, kind string
-	var rack *int64
-	if err := tx.QueryRowContext(ctx, "SELECT name, kind, rack_id FROM devices WHERE id = ?", id).Scan(&name, &kind, &rack); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	if err := tx.QueryRowContext(ctx, "SELECT name, kind FROM devices WHERE id = ?", id).Scan(&name, &kind); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	// A device that becomes a PDU has outlets for ports, and one outlet takes one cable however it
@@ -818,7 +823,11 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	}
 	if !stays {
 		// Put into units reserved for it, it takes them out of the reservation.
-		if err := s.arrive(ctx, tx, in, !sameID(rack, in.RackID)); err != nil {
+		var from *Placement
+		if was != nil && was.RackID != nil && was.PositionU != nil && sameID(was.RackID, in.RackID) {
+			from = &Placement{PositionU: *was.PositionU, HeightU: was.HeightU, Face: was.Face, FullDepth: was.FullDepth, Bays: was.Bays, Bay: was.Bay}
+		}
+		if err := s.arrive(ctx, tx, in, from); err != nil {
 			return err
 		}
 	}

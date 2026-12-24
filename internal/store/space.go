@@ -401,6 +401,12 @@ func (s *Store) loadSpace(ctx context.Context, db *sql.DB, q *SpaceQuery, power 
 			r.watts = d.watts
 		}
 	}
+	for _, id := range q.Devices {
+		// They take their power along with them, as their units and their weight.
+		if d := at[id]; d != nil && d.watts != nil && st.byID[d.rack] != nil {
+			st.byID[d.rack].watts = max(0, st.byID[d.rack].watts-*d.watts)
+		}
+	}
 	for i := range held {
 		v := &held[i]
 		r := st.byID[v.RackID]
@@ -425,7 +431,7 @@ func (s *Store) loadSpace(ctx context.Context, db *sql.DB, q *SpaceQuery, power 
 		}
 		r.expect(&c, at[c.device], most)
 	}
-	st.feed(plan, at)
+	st.feed(plan, at, q.Devices)
 	return st, nil
 }
 
@@ -659,7 +665,8 @@ func readSpacePlan(ctx context.Context, db *sql.DB, loads bool) (*powerPlan, err
 }
 
 // feed ties the racks to the chain of power and works out what its parts carry, with what is to come in every rack.
-func (st *spaceState) feed(pl *powerPlan, at map[int64]*spaceDevice) {
+// leaving are the devices that a place is looked for: what they draw is put onto the parts of the place that is found.
+func (st *spaceState) feed(pl *powerPlan, at map[int64]*spaceDevice, leaving []int64) {
 	var upses []*powerPart
 	add := func(r *spaceRack, p *powerPart) {
 		if !slices.Contains(r.ways, p) {
@@ -698,6 +705,9 @@ func (st *spaceState) feed(pl *powerPlan, at map[int64]*spaceDevice) {
 			if u.watts == nil {
 				u.watts = measuredAtOutlets(u.cords)
 			}
+			if u.watts != nil && slices.Contains(leaving, u.id) {
+				u.leave()
+			}
 			// A rack without a PDU of its own is fed by those its devices are plugged into.
 			if r := st.byID[d.rack]; r != nil && away[r] {
 				for _, c := range u.cords {
@@ -732,6 +742,18 @@ func (st *spaceState) feed(pl *powerPlan, at map[int64]*spaceDevice) {
 			}
 		}
 	}
+}
+
+// leave takes what a device draws off the parts it is plugged into: off what a PDU measures, and out of what is added
+// up for the others.
+func (u *powerUser) leave() {
+	live := u.live()
+	for _, c := range live {
+		if c.up != nil && c.up.measured {
+			c.up.now = max(0, c.up.now-*u.watts/float64(len(live)))
+		}
+	}
+	u.watts = new(float64)
 }
 
 // await puts what is to come in each rack onto the parts that will feed it: a device of its own with a cord to each of

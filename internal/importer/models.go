@@ -94,7 +94,7 @@ func (a *applier) fillModel(v *Device, in *model.DeviceInput) ([]string, error) 
 // noRoom tells whether a device was refused for where it stands.
 func noRoom(err error) bool {
 	var fe *store.FieldError
-	return errors.As(err, &fe) && (fe.Code == "overlap" || fe.Code == "out_of_rack")
+	return errors.As(err, &fe) && slices.Contains([]string{"overlap", "out_of_rack", "reserved"}, fe.Code)
 }
 
 // noteFilled counts what a new device got from its model.

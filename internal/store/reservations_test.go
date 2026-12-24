@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -393,6 +394,78 @@ func TestStepsIntoReservedUnits(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("step %d: %+v, want %q", id, st.Changes, want)
+		}
+	}
+}
+
+// TestAMoveInItsRackIsAnArrival: a device from other units of the same rack is one of those that were to come.
+func TestAMoveInItsRackIsAnArrival(t *testing.T) {
+	s := open(t)
+	_, _, rack := fixture(t, s)
+	_, mina := person(t, s, "Mina")
+	var dev int64
+	in := at(rack, "n1", 1, 1)
+	write(t, s, func(tx *sql.Tx) (err error) { dev, err = s.CreateDevice(mina, tx, &in, false); return })
+	id := reserve(t, mina, s, hold(rack, "batch", 10, 2, 2, 1))
+	write(t, s, func(tx *sql.Tx) error {
+		d, err := s.GetDevice(mina, tx, dev)
+		if err != nil {
+			return err
+		}
+		return s.UpdateDevice(mina, tx, dev, d.Version, &model.DeviceInput{Name: d.Name, Kind: d.Kind, Status: d.Status, RackID: &rack, PositionU: ptr(int64(10)), HeightU: 1, Face: "front", FullDepth: true, Bays: 1, Bay: 1, PDUPhases: 1, SSHPort: 22, BMCProtocol: "none", BMCTLS: "pin", Tags: model.Tags{}}, false)
+	})
+	r := kept(t, s, id)
+	if r.PositionU != 11 || r.HeightU != 1 || r.Devices != 1 {
+		t.Errorf("U%d, %d units for %d devices are left", r.PositionU, r.HeightU, r.Devices)
+	}
+	// Its days alone are changed.
+	to := r.RackReservationInput
+	to.Until = ptr("2031-01-01")
+	if err := s.Write(mina, func(tx *sql.Tx) error { return s.UpdateRackReservation(mina, tx, id, r.Version, &to) }); err != nil {
+		t.Errorf("it cannot be kept for longer: %v", err)
+	}
+}
+
+// TestATallerDeviceTakesTheRoomOfTwo: a device higher than those that were planned leaves room for fewer.
+func TestATallerDeviceTakesTheRoomOfTwo(t *testing.T) {
+	s := open(t)
+	_, _, rack := fixture(t, s)
+	_, mina := person(t, s, "Mina")
+	id := reserve(t, mina, s, hold(rack, "batch", 5, 4, 4, 1))
+	in := at(rack, "tall", 5, 2)
+	write(t, s, func(tx *sql.Tx) error { _, err := s.CreateDevice(mina, tx, &in, false); return err })
+	r := kept(t, s, id)
+	if r.HeightU != 2 || r.Devices != 2 {
+		t.Errorf("%d units for %d devices are left", r.HeightU, r.Devices)
+	}
+	to := r.RackReservationInput
+	to.Until = ptr("2031-01-01")
+	if err := s.Write(mina, func(tx *sql.Tx) error { return s.UpdateRackReservation(mina, tx, id, r.Version, &to) }); err != nil {
+		t.Errorf("it cannot be kept for longer: %v", err)
+	}
+}
+
+// TestAnUncountedReservationKeepsTheRest: one that does not say for how many devices it is ends with its last unit.
+func TestAnUncountedReservationKeepsTheRest(t *testing.T) {
+	s := open(t)
+	_, _, rack := fixture(t, s)
+	_, mina := person(t, s, "Mina")
+	for _, named := range []bool{false, true} {
+		unit := int64(1)
+		if named {
+			unit = 21
+		}
+		id := reserve(t, mina, s, hold(rack, fmt.Sprint("storage ", named), unit, 10, 0, 0))
+		in := at(rack, fmt.Sprint("d", named), unit, 2)
+		write(t, s, func(tx *sql.Tx) error {
+			put := func(ctx context.Context) error { _, err := s.CreateDevice(ctx, tx, &in, false); return err }
+			if !named {
+				return put(mina)
+			}
+			return s.StoreFor(mina, tx, []int64{id}, put, func(int64) int64 { return 1 })
+		})
+		if r := kept(t, s, id); r == nil || r.HeightU != 8 {
+			t.Errorf("named %v: 8 of 10 units should be left: %+v", named, r)
 		}
 	}
 }

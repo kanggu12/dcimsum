@@ -55,11 +55,7 @@ func (s *Store) MoveDevices(ctx context.Context, tx *sql.Tx, moves []Move, force
 		in := d.DeviceInput
 		in.RackID, in.PositionU, in.Face, in.Bays, in.Bay = m.RackID, m.PositionU, m.Face, m.Bays, m.Bay
 		// One that stays where it is keeps an overlap it was given on purpose.
-		stays, err := staysPut(ctx, tx, m.ID, &in)
-		if err != nil {
-			return err
-		}
-		if !stays {
+		if !staysPut(&d.DeviceInput, &in) {
 			placed[i] = &in
 		}
 		if err := s.UpdateDevice(ctx, tx, m.ID, m.Version, &in, true); err != nil {

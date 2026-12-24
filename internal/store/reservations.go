@@ -494,7 +494,8 @@ func (s *Store) StoreFor(ctx context.Context, tx *sql.Tx, ids []int64, store fun
 	}
 	ended := false
 	for _, r := range named {
-		if n := came(r.RackID); n == 0 || n < r.Devices {
+		if n := came(r.RackID); n == 0 || r.Devices == 0 || n < r.Devices {
+			// Of one that does not say for how many it is, nobody knows that the last one came: it ends with its last unit.
 			continue
 		}
 		left, err := s.GetRackReservation(ctx, tx, r.ID)
@@ -552,10 +553,10 @@ func reservationName(r *model.RackReservation) string {
 }
 
 // arrive takes the space of a device that was just put into a rack out of the reservations it came for: units at
-// the edges of a reservation that are taken now leave it, a device that is new to the rack is one fewer to come, and
+// the edges of a reservation that are taken now leave it, a device that was not in them before is one fewer to come, and
 // with the last one the reservation ends. A reservation of others that the device was put into all the same stays as
-// it is, and says how many of its units are left.
-func (s *Store) arrive(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, fresh bool) error {
+// it is, and says how many of its units are left. from is where in this rack the device was, nil when it was not in it.
+func (s *Store) arrive(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, from *Placement) error {
 	if in.RackID == nil || in.PositionU == nil || in.HeightU == 0 {
 		return nil
 	}
@@ -588,10 +589,18 @@ func (s *Store) arrive(ctx context.Context, tx *sql.Tx, in *model.DeviceInput, f
 		} else {
 			left.PositionU, left.HeightU = open[0], open[len(open)-1]-open[0]+1
 		}
+		// From other units of the same rack is as good as from anywhere.
+		fresh := from == nil || !Overlaps(*from, holds(&r.RackReservationInput))
+		if r.Devices > 0 && fresh {
+			left.Devices--
+		}
+		if r.Devices > 0 && r.DeviceU > 0 {
+			// One that is higher than was planned takes the place of others too.
+			left.Devices = min(left.Devices, left.HeightU/r.DeviceU*max(r.DeviceBays, 1))
+		}
 		switch {
 		case r.Devices > 0 && fresh:
 			// Those that are still to come draw and weigh their part.
-			left.Devices--
 			share(&left, float64(left.Devices)/float64(r.Devices))
 			if left.DeviceName != "" && strings.EqualFold(left.DeviceName, in.Name) {
 				if left.DeviceName, err = nextFree(ctx, tx, in.Name); err != nil {

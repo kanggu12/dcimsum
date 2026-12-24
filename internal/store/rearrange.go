@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"maps"
 	"slices"
+
+	"github.com/kanggu12/dcimsum/internal/model"
 )
 
 // rearranging is what a part of a write that Rearrange runs keeps on its way.
@@ -21,6 +23,7 @@ type rearranging struct {
 
 type reached struct {
 	reach       *reach
+	place       *model.DeviceInput
 	credentials map[string]int64
 }
 
@@ -63,7 +66,11 @@ func (s *Store) SetAside(ctx context.Context, tx *sql.Tx, table, column string, 
 		if err != nil {
 			return err
 		}
-		r.was[id] = reached{before, creds}
+		place, err := placeOf(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		r.was[id] = reached{before, place, creds}
 	}
 	free := r.free + itoa(int(id))
 	q, args := "UPDATE "+table+" SET "+column+" = ? WHERE id = ?", []any{free, id}

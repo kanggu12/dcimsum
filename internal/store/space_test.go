@@ -512,3 +512,56 @@ func TestSpreadOverOnePanel(t *testing.T) {
 		t.Errorf("%v, %d without a place", got, v.Missing)
 	}
 }
+
+// TestSpaceOfOneThatIsThere: a device takes along what it draws from the rack it is in.
+func TestSpaceOfOneThatIsThere(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	_, room, _ := fixture(t, s)
+	rack := rackOf(t, s, room, "R1", 42, func(in *model.RackInput) { in.PowerBudgetW, in.MaxWeightKG = ptr(int64(1000)), ptr(100.0) })
+	in := at(rack, "big", 1, 2)
+	in.WeightKG = ptr(60.0)
+	in.BMCProtocol, in.BMCAddress, in.CollectEnabled = "redfish", ptr("198.51.100.9"), true
+	var id int64
+	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateDevice(AsSystem(ctx, "test"), tx, &in, false); return })
+	write(t, s, func(tx *sql.Tx) error {
+		run, err := s.StartRun(ctx, tx, id, "redfish", "status", nil)
+		if err != nil {
+			return err
+		}
+		return s.FinishRun(ctx, tx, run, id, "redfish", &Observation{Facts: map[string]any{"bmc.power_state": "on", "bmc.power_watts": 800.0}, Partial: true}, "ok", "", "", 10)
+	})
+	v := find(t, s, SpaceQuery{Devices: []int64{id}, RackID: rack})
+	for _, r := range v.Racks {
+		if r.Power.Now != 0 || r.Power.After != 800 || r.Weight.After != 60 {
+			t.Errorf("weight %+v, power %+v", r.Weight, r.Power)
+		}
+	}
+	for _, r := range v.Refused {
+		for _, w := range r.Reasons {
+			t.Errorf("its own rack is refused: %s %s, needs %v of %v", w.Code, w.What, *w.Need, *w.Left)
+		}
+	}
+}
+
+// TestSpaceOnItsOwnCircuits: nor do its circuits carry any more once it is in other units of its rack.
+func TestSpaceOnItsOwnCircuits(t *testing.T) {
+	s := open(t)
+	f := newChainFixture(t, s)
+	// Of the 1,600 W on the one side and the 1,400 W on the other 500 are its own on each.
+	want := map[string][2]float64{"pdu-a": {1100, 1600}, "pdu-b": {900, 1400}, "A-1": {1100, 1600}, "B-1": {900, 1400}, "UPS-A": {1100, 1600}, "UPS-B": {900, 1400}}
+	v := find(t, s, SpaceQuery{Devices: []int64{f.both1}, RackID: f.rack})
+	seen := 0
+	for _, r := range v.Racks {
+		for _, p := range r.Feeds {
+			if w, ok := want[p.Name]; ok {
+				if seen++; p.NowW != w[0] || p.AfterW != w[1] {
+					t.Errorf("%s %s: %.0f W and then %.0f W, want %v", p.Level, p.Name, p.NowW, p.AfterW, w)
+				}
+			}
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("%d of its parts are there, want %d", seen, len(want))
+	}
+}

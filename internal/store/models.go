@@ -805,7 +805,7 @@ func (s *Store) FillModel(ctx context.Context, tx *sql.Tx, f *model.ModelFill) (
 		}
 		err := s.Try(ctx, tx, func() error { return s.UpdateDevice(ctx, tx, d.ID, d.Version, &in, false) })
 		var fe *FieldError
-		if errors.As(err, &fe) && (fe.Code == "overlap" || fe.Code == "out_of_rack") {
+		if errors.As(err, &fe) && slices.Contains([]string{"overlap", "out_of_rack", "reserved"}, fe.Code) {
 			row.Why = fe.Detail
 			if len(fe.Blockers) > 0 {
 				names := make([]string, len(fe.Blockers))
