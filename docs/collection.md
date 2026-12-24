@@ -104,7 +104,7 @@ unit are read with it.
 
 Which list a device speaks is taken from its sysObjectID, and asked for when that belongs to somebody else, as with a PDU
 sold under another name. "Recorded answers" are what a real device of that model once answered, published by others: the
-reader was run against them and gave the values that they hold. "Document" means that only the maker's MIB was read.
+reader was run against them and its values were held against theirs. "Document" means that only the maker's MIB was read.
 Neither is the device itself: write in when yours says something else.
 
 A PDU gives the watts and amps of the whole, and each of its phases and breakers with its load against its rating where

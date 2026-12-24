@@ -343,14 +343,24 @@ func (r *run) oldPDU(list, maker string) (bool, error) {
 	if err != nil {
 		return true, err
 	}
+	// Some units do not say which phase or bank a row is of. The phases stand before the banks, so the first is
+	// the phase.
+	unsaid := true
+	for _, l := range rows {
+		unsaid = unsaid && l[4].Value == nil && l[5].Value == nil
+	}
 	var watts *float64
 	var loads []load
-	for _, i := range sortedKeys(rows) {
+	for n, i := range sortedKeys(rows) {
 		l := rows[i]
 		// A row is of a phase, or of one of its breakers. The volts and watts are CyberPower's alone.
 		at := load{name: fmt.Sprintf("Phase %d", number0(l[4])), kind: loadPhase, amps: amount(l[2], 0.1), rated: amount(got[list+"2.1.1.0"], 1), status: word(apcLoad, l[3])}
 		at.volts, at.watts = amount(l[6], 0.1), amount(l[7], 1)
-		if b := number0(l[5]); b > 0 {
+		b := number0(l[5])
+		if unsaid {
+			at.name, b = "Phase 1", int64(n)
+		}
+		if b > 0 {
 			at.name, at.kind, at.rated = fmt.Sprintf("Bank %d", b), loadBreaker, nil
 			for _, c := range banks {
 				if number0(c[2]) == b {
