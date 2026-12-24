@@ -26,8 +26,9 @@ date when the release is tagged.
   ticket for each issue, or one for what fails together in a rack, with the project, type, priority by level, assignee
   or group and labels that are picked from what the service has. An issue that comes and goes stays the same ticket. The
   ticket gets a comment when the issue gets worse, is acknowledged or is over, or its device is deleted, and is moved to
-  a state that is picked.
-  The issue shows its ticket with a link and its state wherever it is listed, and in `dcimsum issues`, the API and MCP.
+  a state that is picked. One that takes nothing more, as an archived one, is named in the list of channels and holds up
+  no other. The issue shows its ticket with a link and its state wherever it is listed, and in `dcimsum issues`, the API
+  and MCP.
 - A work order can have a ticket opened for it, on its page, with `dcimsum work ticket` or by the MCP tool
   `open_work_ticket`, or be linked to one by its key, and shows its state.
 - Alerts to Discord, Google Chat, Mattermost, Telegram, PagerDuty and ntfy, each in its own form and within its limits.

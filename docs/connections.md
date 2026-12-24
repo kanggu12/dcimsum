@@ -195,6 +195,11 @@ groups and states are then picked from what the service has.
   opened there; `existing` says so in the API, and `--existing` on the command line.
 - A ticket that somebody deletes is not opened again. One that somebody closes while the issue is still there stays
   closed.
+- A ticket that takes nothing more, as one that was archived or moved to where dcimsum may not write, is tried again by
+  itself every hour, and other tickets do not wait for it. The list of channels, the channel and its log say which it is
+  and what the service answered. An issue that is back on such a ticket gets a new one. In the same way an event that a
+  PagerDuty refuses holds up no other: it is in the log, and two messages that are refused one after the other are said
+  of the channel.
 - A Jira that no longer takes the token may say that a ticket is not there. It is asked once who it is signed in as
   then, and if it refuses that, the channel says that the sign-in was refused and no ticket is taken for deleted. The
   Jira Data Center 10.3 that this was tried on refused a revoked token outright, with 401. The description of Jira Cloud
@@ -214,7 +219,9 @@ hour. A service that does not answer is asked less and less, down to once an hou
 is not read after two days.
 
 A work order can have a ticket too. "Open a ticket" in its menu makes one with its title, notes, time and steps, and a
-ticket that is there is linked by typing its key, as `OPS-231`, or its address. An operator may do both.
+ticket that is there is linked by typing its key, as `OPS-231`, or its address. An operator of everything may do both.
+Somebody who is given some places alone sees the tickets of their issues with key, link and state, and neither the
+channel nor the title of a ticket that is about other places as well.
 
 ```sh
 dcimsum alerts choices jira.json --secret-file token   # the projects, types, states and people there are
@@ -480,10 +487,11 @@ values:
 | Multiple selection, Object, Multiple objects, JSON | text: the labels or names with commas between them, or the JSON |
 
 Those that are there already are filled in as they are, and one that was deleted here is not made again. A choice that
-got another name here is still that choice when NetBox says the old one. A value that the field here does not take, as one
-of a choice that was taken away, is left out by itself: the rest of the device comes in, and a note names the value and
-what has it. A field that NetBox hides from its own pages does not come over. NetBox shows its custom fields only to a user who may view `extras > custom field`, and
-for the choices `extras > custom field choice set`; without that right the values are left out, and a note says so.
+got another name here is still that choice when NetBox says the old one. A value that the field here does not take, as
+one of a choice that was taken away, is left out by itself: the rest of the device comes in, and a note names the value
+and what has it. A field that NetBox hides from its own pages does not come over. NetBox shows its custom fields only to
+a user who may view `extras > custom field`, and for the choices `extras > custom field choice set`; without that right
+the values are left out, and a note says so.
 
 The tenant of a rack or a device becomes its [team](features.md#teams-and-places), by the tenant's name and with its
 description. A device whose tenant is that of its rack is of the rack's team, and follows it. Tenant groups are left
