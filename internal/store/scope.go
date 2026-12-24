@@ -727,8 +727,9 @@ var tableRules = map[string]rule{
 	// Faults of what the person sees whole. Those of dcimsum itself are for whoever runs it. A fault of the power names a
 	// part of the chain, which can hang in another room, and says what it carries for others as well.
 	"issues": {needs: []string{"my_racks", "my_rooms", "my_devices", "shared_pdus"},
-		sql:  "SELECT {*} FROM @issues t WHERE " + issueSeen,
-		told: "id device_id rack_id room_id code level limit_value unit opened_at closed_at acked_at acked_by ack_note part_level part_id other_level other_id",
+		sql: "SELECT {*} FROM @issues t WHERE " + issueSeen,
+		// is_open is there in MySQL alone, for its index of the faults that are not over.
+		told: "id device_id rack_id room_id code level limit_value unit opened_at closed_at acked_at acked_by ack_note part_level part_id other_level other_id is_open",
 		when: map[string]string{
 			"subject": "t.code NOT IN " + chainCodes + " OR " + partSeen("part"),
 			"detail":  "t.code <> '" + health.PowerFailoverOver + "' OR " + partSeen("other"),
