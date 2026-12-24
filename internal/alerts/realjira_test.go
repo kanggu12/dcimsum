@@ -27,6 +27,8 @@ import (
 type realJira struct {
 	t          *testing.T
 	url, token string
+	// revoke ends the token.
+	revoke func()
 }
 
 func (j *realJira) do(method, path string, body, into any) int {
@@ -153,10 +155,22 @@ func (j *realJira) setUp(license string) {
 		}
 		_ = json.Unmarshal(said, into)
 	}
-	var made struct{ RawToken string }
+	var made struct {
+		ID       int64
+		RawToken string
+	}
 	ask("/rest/api/2/project", map[string]any{"key": "OPS", "name": "Operations", "projectTypeKey": "software", "projectTemplateKey": "com.pyxis.greenhopper.jira:basic-software-development-template", "lead": "admin"}, &made)
 	ask("/rest/pat/latest/tokens", map[string]any{"name": "dcimsum", "expirationDuration": 1}, &made)
 	j.token = made.RawToken
+	j.revoke = func() {
+		req, _ := http.NewRequest("DELETE", fmt.Sprintf("%s/rest/pat/latest/tokens/%d", j.url, made.ID), nil)
+		req.SetBasicAuth("admin", password)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil || res.StatusCode != 204 {
+			j.t.Fatalf("the token was not revoked: %v %v", res, err)
+		}
+		res.Body.Close()
+	}
 	var is struct{ Version string }
 	j.do("GET", "/serverInfo", nil, &is)
 	j.t.Log("Jira", is.Version)
@@ -325,4 +339,39 @@ func TestRealJira(t *testing.T) {
 			t.Errorf("%s", fmt.Sprintf("%+v", l))
 		}
 	}
+
+	t.Run("a device that is deleted ends its ticket", func(t *testing.T) {
+		b.fails(ids[2])
+		b.pass(time.Minute)
+		all := b.issues()
+		key := all[len(all)-1].Tickets[0].Key
+		b.drop(ids[2])
+		b.pass(2 * time.Minute)
+		if i := j.issue(key); i.Fields.Status.Name != "Done" || len(i.Fields.Comment.Comments) != 1 || !strings.Contains(i.Fields.Comment.Comments[0].Body, "Deleted in dcimsum") {
+			t.Errorf("%+v", i.Fields)
+		}
+	})
+
+	// The last, as nothing is asked of it with this token after.
+	t.Run("a token that ended", func(t *testing.T) {
+		all := b.issues()
+		var last model.Issue
+		for _, i := range all {
+			if len(i.Tickets) == 1 && !i.Tickets[0].Gone && i.Tickets[0].State != "Done" {
+				last = i
+			}
+		}
+		if last.ID == 0 {
+			t.Fatal("no ticket is open")
+		}
+		j.revoke()
+		for _, path := range []string{"/issue/" + last.Tickets[0].Key, "/myself", "/project", "/search?jql=project=OPS"} {
+			t.Logf("GET %s: %d", path, j.do("GET", path, nil, nil))
+		}
+		b.pass(30 * time.Minute)
+		c, _ := b.st.GetAlertChannel(ctx, b.st.Read(), id)
+		if tk := b.issues()[slices.IndexFunc(all, func(i model.Issue) bool { return i.ID == last.ID })].Tickets[0]; tk.Gone || c.ReadError != "auth" {
+			t.Errorf("gone %v, the channel says %q %q", tk.Gone, c.ReadError, c.ReadDetail)
+		}
+	})
 }
