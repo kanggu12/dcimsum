@@ -9,6 +9,7 @@ work. Nothing is installed on any of them: each needs an account and a way throu
 - [Switches, PDUs, UPSes and cooling units](#switches-pdus-upses-and-cooling-units)
 - [Behind a jump host](#behind-a-jump-host)
 - [Giving dcimsum the accounts](#giving-dcimsum-the-accounts)
+- [What a read costs](#what-a-read-costs)
 - [When a collection does not work](#when-a-collection-does-not-work)
 - [When values are missing](#when-values-are-missing)
 
@@ -122,6 +123,46 @@ dcimsum collect cn001
 From then on each device is read every 5 minutes for how it is doing, and in full every 6 hours over SSH and SNMP and
 once a day through its BMC. Settings changes each of them. A device that was turned on or restarted from dcimsum is asked
 once a minute until it answers.
+
+## What a read costs
+
+Watching a machine must not slow it down, and least of all one that is in trouble already.
+
+**A server** is read in short every 5 minutes, for how it is doing, and in full every 6 hours. The short read is files of
+`/proc` and `/sys`, taken by two commands, and six small tools beside them. It runs at the lowest priority for the processor
+and the disks. The connection is kept for an hour, so that twelve reads are one sign-in, which costs a machine far more
+than the reading: systemd starts a session and a manager for the account, and takes both down again.
+
+| Each read | Processor time | Processes started | Lines in the journal |
+|:---|---:|---:|---:|
+| Short, Ubuntu 24.04, over the connection that is there | 101 ms | 40 | 0 |
+| The same with a sign-in of its own | 684 ms | 116 | 68 |
+| Short, Rocky Linux 9, over the connection that is there | 174 ms | 54 | 0 |
+| The same with a sign-in of its own | 435 ms | 70 | 51 |
+
+These were virtual machines, in which starting a process costs several times what it does on a real one: in a container on
+the machine that they ran on, the same short read took 17 ms. A full read took 0.9 s of processor time on the Rocky Linux
+and started 226 processes. The kept connection takes about 30 MiB on the server, counted with what it shares with other
+programs. **SSH connection reuse** in Settings
+(`collect.ssh_keep_min`) says how long it is kept, and 0 signs in for each read, for a site where no session may stay open.
+A read that a person asks for always signs in anew, and so does the first one after an hour, so that an account that no
+longer works is noticed.
+
+**A BMC** is asked every 5 minutes for its power, its health, its sensors and the entries of its log that are new. When
+nothing is, that is seven questions over Redfish, over the TLS session of the time before. Its parts, its firmware and its
+whole log are read once a day. **PDUs, UPSes and switches** are asked over SNMP.
+
+What goes wrong is kept from getting worse:
+
+- A device is read for a tenth of the time at the most. One whose read took a minute is read every ten, and never less often
+  than every 20 minutes.
+- A command that hangs is stopped after 10 seconds. One that the kernel does not let go of, as with a driver that is stuck,
+  is not started a second time, and the issue **Command does not answer** names it.
+- When a file server is gone, the machine's own disks are read without it, and **File server does not answer** names the
+  mount and the server.
+- When a machine goes silent its BMC is read at once, and no device more often than once in ten minutes for that, nor more
+  than thirty in a minute over all of them: a room that loses its power is no storm of reads.
+- A machine's own BMC is asked from inside, with `ipmitool`, only where nothing reads it over the network.
 
 ## When a collection does not work
 
