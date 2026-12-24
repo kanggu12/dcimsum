@@ -120,3 +120,22 @@ func TestThingsOfTeams(t *testing.T) {
 		t.Errorf("after the team is gone: %s", got)
 	}
 }
+
+// A team by which an alert channel picks is not deleted without a word of the channel: one for that team alone would tell
+// nobody of anything from then on.
+func TestTeamOfAChannel(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	for i, pick := range []string{"only", "except"} {
+		team := a.do("POST", "/teams", map[string]any{"name": fmt.Sprintf("Research %d", i)}).want(t, 201).body["id"]
+		at := fmt.Sprintf("/teams/%v", team)
+		channel := map[string]any{"name": pick, "kind": "webhook", "enabled": true, "tell_ended": true, "address": "https://hooks.example.com/x", pick: map[string]any{"team_ids": []any{team}}}
+		c := a.do("POST", "/alert-channels", channel).want(t, 201)
+		r := a.do("DELETE", at, nil, "If-Match", `"1"`).want(t, 409, "in_use")
+		if b := r.body["blockers"].([]any); len(b) != 1 || b[0].(map[string]any)["name"] != pick || b[0].(map[string]any)["entity"] != "alert_channel" {
+			t.Errorf("what is in the way: %s", r.raw)
+		}
+		a.do("DELETE", fmt.Sprintf("/alert-channels/%v", c.body["id"]), nil, "If-Match", c.header.Get("ETag")).want(t, 204)
+		a.do("DELETE", at, nil, "If-Match", `"1"`).want(t, 204)
+	}
+}
