@@ -32,9 +32,11 @@ type logMark struct {
 	// state is what the BMC said of the machine as a whole when the log was read last, and read when.
 	state string
 	read  time.Time
+	// failed is when reading it failed, zero once it was read.
+	failed time.Time
 }
 
-// logMarks are those of all BMCs a reader has read, by address.
+// logMarks are those of all BMCs a reader has read, by device and address.
 type logMarks struct {
 	mu sync.Mutex
 	at map[string]logMark
@@ -58,7 +60,8 @@ func (m *logMarks) set(bmc string, l logMark) {
 // recent reads the entries that were added to the event log since the last short read. A log that cannot be
 // read takes nothing from the read: the state of the machine is what it is for.
 func (rd *reading) recent(marks *logMarks) error {
-	key := rd.c.base.Host
+	// Two devices behind two jump hosts may have one address.
+	key := fmt.Sprint(rd.c.t.DeviceID, " ", rd.c.base.Host)
 	mark := marks.get(key)
 	now := time.Now()
 	if now.Sub(mark.found) > logPlace {
@@ -82,32 +85,35 @@ func (rd *reading) recent(marks *logMarks) error {
 	if mark.uri == "" {
 		return nil
 	}
+	// How long the log is now is kept once its new entries were read: a BMC that was busy is asked for them again.
+	size, first := mark.size, mark.first
 	state := fmt.Sprint(rd.res.Facts["bmc.power_state"], rd.res.Facts["bmc.health"])
 	if rd.c.root.ProtocolFeaturesSupported.TopSkipQuery {
 		var one entryPage
 		if err := rd.getJSON(withQuery(mark.uri, "$top=1"), &one); err != nil {
 			return rd.quietly(err)
 		}
-		first := ""
+		newest := ""
 		if len(one.Members) > 0 {
-			first = string(one.Members[0])
+			newest = string(one.Members[0])
 		}
 		if one.Count != nil {
-			if !mark.read.IsZero() && *one.Count == mark.size && first == mark.first {
+			if !mark.read.IsZero() && *one.Count == mark.size && newest == mark.first {
 				return nil
 			}
-			mark.size, mark.first = *one.Count, first
+			size, first = *one.Count, newest
 		}
-	} else if now.Sub(mark.read) < logAnyway && state == mark.state {
+	} else if now.Sub(mark.read) < logAnyway && state == mark.state || now.Sub(mark.failed) < logAnyway {
 		return nil
 	}
 	partial := rd.res.Partial
 	entries, err := rd.readEntries(mark.uri, maxRecent)
 	rd.res.Partial = partial
 	if err != nil {
+		mark.failed = now
 		return rd.quietly(err)
 	}
-	mark.read, mark.state = now, state
+	mark.read, mark.state, mark.size, mark.first, mark.failed = now, state, size, first, time.Time{}
 	if rd.manager == nil && rd.system != nil && len(entries) > 0 {
 		if list, err := safely(rd.system.ManagedBy); err == nil && len(list) > 0 {
 			rd.manager = list[0]

@@ -79,6 +79,8 @@ type conn struct {
 	// there is no login, and a 403 before this is the credential refused.
 	proven atomic.Bool
 	root   serviceRoot
+	// told is the service root as it was read to see whether Redfish is there, for the library to read once more.
+	told []byte
 	// pins caches the pin check per certificate for this read: a read makes several TLS
 	// connections, and asking the store each time would only repeat the same answer.
 	pinMu sync.Mutex
@@ -169,8 +171,25 @@ func newConn(t collect.BMCTarget, log *slog.Logger, wrap func(http.RoundTripper)
 		// Tests watch the requests here.
 		rt = wrap(rt)
 	}
-	c.hc = &http.Client{Transport: rt, CheckRedirect: c.checkRedirect}
+	c.hc = &http.Client{Transport: &toldRoot{c: c, next: rt}, CheckRedirect: c.checkRedirect}
 	return c, nil
+}
+
+// toldRoot answers the library's own question for the service root with what the BMC said a moment before: of the eight
+// requests of a short read it was one that told nothing new.
+type toldRoot struct {
+	c    *conn
+	next http.RoundTripper
+}
+
+func (r *toldRoot) RoundTrip(req *http.Request) (*http.Response, error) {
+	body := r.c.told
+	if body == nil || req.Method != http.MethodGet || strings.TrimSuffix(req.URL.Path, "/") != "/redfish/v1" || req.URL.RawQuery != "" {
+		return r.next.RoundTrip(req)
+	}
+	r.c.told = nil
+	return &http.Response{Status: "200 OK", StatusCode: http.StatusOK, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1, Request: req,
+		Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(bytes.NewReader(body)), ContentLength: int64(len(body))}, nil
 }
 
 // checkRedirect follows a redirect only to the same scheme, host and port. A token or a
@@ -410,6 +429,11 @@ func (c *conn) probe(ctx context.Context) error {
 	if c.root.RedfishVersion == "" && !strings.HasPrefix(c.root.ODataID, "/redfish/v1") {
 		// JSON, but not a service root.
 		return noService(collect.Unsupported, c.base.Host+" answered /redfish/v1 with JSON that is not a Redfish service root")
+	}
+	var links struct{ Systems, Chassis, Managers *link }
+	if json.Unmarshal(body, &links) == nil && links.Systems != nil && links.Chassis != nil && links.Managers != nil {
+		// Some show less of it before the sign-in.
+		c.told = body
 	}
 	return nil
 }
