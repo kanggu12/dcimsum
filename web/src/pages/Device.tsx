@@ -42,7 +42,7 @@ import { useMoves } from "./rack/move";
 import { SendSheet } from "./rack/Place";
 import { useNavigateHere } from "../components/Leave";
 import { SkeletonDevice, useArrive } from "../components/Skeleton";
-import { useMeAt } from "../lib/where";
+import { everywhere, useMeAt } from "../lib/where";
 
 const tabs = ["overview", "trends", "hardware", "software", "network", "bmc", "history", "raw"] as const;
 type Tab = (typeof tabs)[number];
@@ -70,6 +70,8 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
   const tab = (params.tab ?? "overview") as Tab;
   const { hash } = useLocation();
   const operator = can(me, "operator");
+  // What a device printed names what it is plugged into, wherever that is: it is for somebody who sees everything.
+  const raw = everywhere(me, "operator");
   const qc = useQueryClient();
   const toast = useToast();
   const problem = useProblemText();
@@ -181,7 +183,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
   // words, and the open tab's panes.
   if (!d) return <SkeletonDevice tab={tab} operator={operator} />;
   const passive = isPassive(d);
-  if (!tabs.includes(tab) || (tab === "raw" && !operator) || (passive && collected.has(tab))) return <Navigate to={`/devices/${id}`} replace />;
+  if (!tabs.includes(tab) || (tab === "raw" && !raw) || (passive && collected.has(tab))) return <Navigate to={`/devices/${id}`} replace />;
   // A list of issues does not know that a switch, whose sensors SNMP reads, has no BMC.
   if (tab === "bmc" && hash && tabOf("sensor", d) !== "bmc") return <Navigate to={`/devices/${id}/${tabOf("sensor", d)}${hash}`} replace />;
 
@@ -340,7 +342,7 @@ function DeviceView({ me, chosen }: { me: S["Me"]; chosen: RefObject<string> }) 
           not fit, and a row that scrolls hides tabs without saying so. */}
       <nav className="mb-4 grid grid-cols-4 border-b border-line sm:flex sm:gap-6" aria-label={t("detail.tabs")}>
         {tabs
-          .filter((x) => (x !== "raw" || operator) && !(passive && collected.has(x)))
+          .filter((x) => (x !== "raw" || raw) && !(passive && collected.has(x)))
           .map((x) => (
             <NavLink
               key={x}
