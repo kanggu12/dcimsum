@@ -12,6 +12,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -615,5 +617,46 @@ func TestSAMLSettings(t *testing.T) {
 	a.do("DELETE", "/saml/keys/"+first, nil).want(t, 204)
 	if left := a.do("GET", "/saml", nil).want(t, 200); len(keys(left)) != 1 || keys(left)[0].(map[string]any)["in_use"] != true || fmt.Sprint(keys(left)[0].(map[string]any)["id"]) == first {
 		t.Errorf("%s", left.raw)
+	}
+}
+
+// On the morning of a new certificate everybody signs in at once: the metadata is read once, and nobody is refused.
+func TestSAMLCertificateIsReplacedInACrowd(t *testing.T) {
+	e, a, p := samlEnv(t)
+	var reads atomic.Int32
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reads.Add(1)
+		time.Sleep(300 * time.Millisecond)
+		_, _ = io.WriteString(w, p.Metadata())
+	}))
+	t.Cleanup(tls.Close)
+	ca := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: tls.Certificate().Raw}))
+	a.do("POST", "/identity-providers", map[string]any{"name": "Company", "kind": "saml", "enabled": true, "metadata_url": tls.URL, "ca": ca, "admin_groups": []string{"dcim-admins"}}).want(t, 201)
+	p.Signers(ssotest.NewSigner(t, "next", time.Hour))
+	if err := e.st.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE identity_providers SET metadata_at = ?", model.Millis(time.Now().Add(-time.Hour).UnixMilli()))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	reads.Store(0)
+	browsers, forms := make([]*samlBrowser, 6), make([]url.Values, 6)
+	for i := range browsers {
+		browsers[i] = e.samlBrowser()
+		forms[i] = browsers[i].begin("/")
+	}
+	to := make([]string, len(browsers))
+	var all sync.WaitGroup
+	for i := range browsers {
+		all.Go(func() { to[i] = browsers[i].post(forms[i]) })
+	}
+	all.Wait()
+	for i, at := range to {
+		if strings.Contains(at, "provider_failed") {
+			t.Errorf("browser %d is refused: %s", i, at)
+		}
+	}
+	if n := reads.Load(); n != 1 {
+		t.Errorf("the metadata was read %d times", n)
 	}
 }

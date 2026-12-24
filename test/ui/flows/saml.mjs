@@ -72,8 +72,8 @@ export default async function (t) {
   await t.step("try it out", async () => {
     await g.getByLabel("User name").waitFor();
     await t.check("sign-in: a provider that is off has no button", (await g.getByRole("link", { name: "Sign in with Security team" }).count()) === 0);
-    await row(page).click();
-    await sheet(page).getByRole("button", { name: "Try a sign-in" }).click();
+    await t.check("try: the list has no test of the metadata alone", (await row(page).getByRole("button", { name: "Test connection" }).count()) === 0);
+    await row(page).getByRole("button", { name: "Try a sign-in" }).click();
     await t.check("try: back in the provider's sheet, with why the person could not sign in", await said(sheet(page), "none of their groups has a role"), page.url());
     await t.check("try: what came is shown", (await said(sheet(page), "Mina Seo")) && (await said(sheet(page), "mina@example.com")) && (await said(sheet(page), "dcim-operators")) && (await said(sheet(page), "u-1")));
     await sleep(400);
@@ -85,13 +85,16 @@ export default async function (t) {
     await sheet(page).getByText("People can sign in with it").click();
     await sheet(page).getByRole("button", { name: "Save" }).click();
     await said(page, "Provider saved.");
-    await t.check("try: the address is clean again", await waitFor(() => !page.url().includes("try=")), page.url());
-    await row(page).click();
-    await sheet(page).getByRole("button", { name: "Try a sign-in" }).click();
-    await t.check("try: now they could", await said(sheet(page), "Mina Seo can sign in as Operator."));
+    await t.check("try: the same answer is read again with what was saved", await said(sheet(page), "Mina Seo can sign in as Operator."));
+    await sleep(400);
+    await page.screenshot({ path: "/w/out/saml-tried.png" });
+    const before = page.url();
+    await sheet(page).getByRole("button", { name: "Try again" }).click();
+    await t.check("try: and so is a new one", await waitFor(async () => /try=/.test(page.url()) && page.url() !== before && (await sheet(page).getByText("Mina Seo can sign in as Operator.").count()) > 0), page.url());
     const { items } = await api.get("/users");
     await t.check("try: nobody was made a user by it", !items.some((u) => u.username === "mina"));
     await page.keyboard.press("Escape");
+    await t.check("try: the address is clean again", await waitFor(() => !page.url().includes("try=")), page.url());
   });
 
   await t.step("sign in with it", async () => {

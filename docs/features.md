@@ -133,13 +133,14 @@ device it went into, and is listed there and with the part.
 
 ### Custom fields
 
-What an installation keeps of its devices and racks beside all this, as a cost center, a contract, a security level or a
+What an installation keeps of its devices and racks beside all this, such as a cost center, a contract, a security level or a
 link to a runbook, goes into fields that an admin defines: text, a number with its unit, a date, a choice from a list,
 yes or no, or a link. They stand in the forms and on the pages of what has them, two devices are compared by them, a
 search finds their values, and the history has each change. The lists of devices and racks show the ones that are picked
 as columns, sort by them and are narrowed by them, and a saved view keeps that. Many devices or racks get a value at
-once. A choice that gets another name has it everywhere, and before a choice or a field with values goes, the page says
-how many devices and racks have it. Where none are defined, nothing of them shows.
+once. A choice that gets another name has it everywhere, and a file, a sheet or a NetBox that still has the old one means
+the new one. Before a choice or a field with values goes, the page says how many devices and racks have it. Where none
+are defined, nothing of them shows.
 
 ### Photos
 
@@ -335,9 +336,9 @@ that failed and a cooling unit's alarm are issues and alerts.
 
 Issues are of devices, racks and rooms, and of dcimsum itself: a backup that failed, a cluster that does not answer, a
 credential that is a year old. They go to Slack, Microsoft Teams, Discord, Google Chat, Mattermost, Telegram, PagerDuty,
-ntfy, mail or a webhook, each in the form that shows best there. Each channel picks or leaves out
-kinds, rooms, racks, roles, tags, names and [custom fields](#custom-fields), has its hours, and shows while it is set up what it would have told in the
-last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that fail together, as when a
+ntfy, mail or a webhook, each in the form that shows best there. Each channel picks or leaves out kinds, rooms, racks,
+roles, tags, names and [custom fields](#custom-fields), has its hours, and shows while it is set up what it would have
+told in the last week. It can repeat, pass on what nobody acknowledged, and send a heartbeat. Devices that fail together, as when a
 rack loses its power, come as one message, a message that does not get through is tried again for a day, and a
 maintenance window, once or every week, keeps devices, racks or a room silent while someone works on them. Everyone can
 have the windows and the work orders in their own calendar program, which subscribes to an address with a key in it. The
@@ -410,9 +411,9 @@ turns them off. The audit log has who opened which, who watched and who took ove
 
 ### Search
 
-`/` or Ctrl+K opens a search from any page: racks and devices by name, serial, address or the value of a custom field, cables by their label, power
-circuits and panels, work orders, spare parts, reservations, what was looked at last, every page, and what can be added.
-Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list
+`/` or Ctrl+K opens a search from any page: racks and devices by name, serial, address or the value of a custom field,
+cables by their label, power circuits and panels, work orders, spare parts, reservations, what was looked at last, every
+page, and what can be added. Serials, addresses and the SSH command of a machine, jump hosts included, are copied with a press. The filters of a list
 are saved under a name, for yourself or for everyone, and are found here too.
 
 ### Import and export
@@ -424,9 +425,9 @@ ports each go to one rear port becomes one with as many pairs. A sheet may say w
 by all of them (14-15), the columns nothing is read from are named, and rows that cannot come in can be left out while
 the rest goes in. A sheet with the models of its devices needs no heights or weights, and the device types of a NetBox
 that are in use come in as [models](#models). [Custom fields](#custom-fields) are columns of a sheet, come in from a
-NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON file, and any
-filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes out as a
-spreadsheet too. The database is backed up every day.
+NetBox and an openDCIM, and are in every file that goes out. The whole record, or one room of it, goes out as one JSON
+file, and any filtered list of devices as a spreadsheet, an ssh_config or an Ansible inventory; the list of models goes
+out as a spreadsheet too. The database is backed up every day.
 
 ### Following a NetBox
 

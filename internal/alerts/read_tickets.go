@@ -1,9 +1,11 @@
 package alerts
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -94,12 +96,17 @@ func (e *Engine) readDue(ctx context.Context) error {
 // readChannel reads the states of a channel's tickets that are due.
 func (e *Engine) readChannel(ctx context.Context, c *model.AlertChannel, r *reading, due model.Millis) error {
 	for range readRounds {
+		if any, err := e.store.TicketsToRead(ctx, e.store.Read(), c.ID, due, 1); err != nil || len(any) == 0 {
+			return err
+		}
+		now := e.now()
+		// The way before the tickets: a channel that is pointed at another server lets go of those it has, and none of
+		// them is asked for over there.
+		d, out := e.way(ctx, c.ID, "")
 		list, err := e.store.TicketsToRead(ctx, e.store.Read(), c.ID, due, readAtOnce)
 		if err != nil || len(list) == 0 {
 			return err
 		}
-		now := e.now()
-		d, out := e.way(ctx, c.ID, "")
 		var states map[string]*store.TicketNow
 		if d != nil {
 			ctx, cancel := context.WithTimeout(ctx, sendWait)
@@ -165,8 +172,13 @@ func (e *Engine) Choices(ctx context.Context, c *model.AlertChannel, secret vaul
 	var out outcome
 	switch {
 	case c.Kind == "telegram" && d.Made:
+		// The chat that is stored: what a form has before one is picked is none.
+		cur, err := e.store.GetAlertChannel(ctx, e.store.Read(), c.ID)
+		if err != nil {
+			return nil, store.AlertResult{Error: "protocol", Detail: err.Error()}
+		}
 		got = noChoices()
-		got.Account, got.Targets = "@dcimsum_bot", []model.TicketChoice{{Value: c.Target, Label: c.Name}}
+		got.Account, got.Targets = "@dcimsum_bot", []model.TicketChoice{{Value: cur.Target, Label: cmp.Or(cur.TargetName, cur.Name)}}
 	case c.Kind == "telegram":
 		got, out = e.sender.telegramChats(ctx, d)
 	case model.OpensTickets(c.Kind):
@@ -206,6 +218,10 @@ func (e *Engine) WorkTicket(ctx context.Context, channel int64, w *model.WorkOrd
 		if now, out = with.find(ctx, t.Ref); out.Error != "" {
 			return nil, refused(out)
 		}
+		if now == nil && e.isLate(w.ID) {
+			// The service may still be at the first one.
+			return nil, ErrOpening
+		}
 	} else {
 		t = &model.Ticket{ChannelID: &channel, Kind: d.Channel.Kind, Ref: NewRef(mark), By: by, CreatedAt: model.Millis(e.now().UnixMilli())}
 		if err := e.store.Write(ctx, func(tx *sql.Tx) (err error) { t.ID, err = e.store.AddTicket(ctx, tx, t); return }); err != nil {
@@ -219,6 +235,11 @@ func (e *Engine) WorkTicket(ctx context.Context, channel int64, w *model.WorkOrd
 	if out.Error != "" || now == nil {
 		if out.Error == "" {
 			out = strange(out.Status)
+		}
+		if out.Again && out.Status != http.StatusTooManyRequests {
+			e.mu.Lock()
+			e.late[w.ID] = e.now().Add(unheard)
+			e.mu.Unlock()
 		}
 		if !out.Again {
 			// It was refused: nothing is there to be found the next time.
@@ -235,6 +256,14 @@ func (e *Engine) WorkTicket(ctx context.Context, channel int64, w *model.WorkOrd
 		}
 		if err := e.store.SaveTicket(ctx, tx, t.ID, now, model.Millis(e.now().UnixMilli())); err != nil {
 			return err
+		}
+		if cur, err := e.store.GetAlertChannel(ctx, tx, channel); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		} else if err == nil && !cur.SamePlace(&d.Channel.AlertChannelFields) {
+			// Pointed at another server meanwhile: this ticket is on the one before.
+			if err := e.store.LeaveTicket(ctx, tx, t.ID); err != nil {
+				return err
+			}
 		}
 		t, err = e.store.GetTicket(ctx, tx, t.ID)
 		return err
@@ -260,6 +289,20 @@ func (e *Engine) done(order int64) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	delete(e.working, order)
+}
+
+// isLate is whether a service was asked for the ticket of a work order a moment ago and did not say what came of it.
+func (e *Engine) isLate(order int64) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.now()
+	for id, until := range e.late {
+		if !until.After(now) {
+			delete(e.late, id)
+		}
+	}
+	_, late := e.late[order]
+	return late
 }
 
 // workDraft is the ticket of a work order.

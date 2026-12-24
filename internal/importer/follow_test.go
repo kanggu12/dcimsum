@@ -104,7 +104,7 @@ func (f *followed) take(read *NetBoxRead) *Result {
 			f.audits = append(f.audits, entity+" "+action+" "+summary)
 			return nil
 		}}
-		if res, err = Apply(ctx, env, tx, read.Document, Options{Mode: f.mode, Partly: !f.whole, Follow: w}); err != nil {
+		if res, err = Apply(ctx, env, tx, read.Document, Options{Mode: f.mode, Partly: !f.whole, Lenient: true, Follow: w}); err != nil {
 			return err
 		}
 		f.rep, f.changed = w.Report, len(w.Changed)

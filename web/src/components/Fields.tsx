@@ -264,7 +264,7 @@ export function TagInput({ id, value, onChange, placeholder, whole }: { id?: str
     // Tags 6 px apart, as in any list of them, and 10 px in from the field's edge. In the field
     // a tag is a shade with no frame of its own: a frame 4 px inside the field's would read as
     // a double line.
-    <div className="field flex h-auto min-h-[30px] flex-wrap items-center gap-1.5 py-[4px] pl-2.5" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement)?.focus()}>
+    <div className="field flex h-auto min-h-[30px] flex-wrap items-center gap-1.5 py-[4px] pl-2.5 pointer-coarse:min-h-10" onClick={(e) => (e.currentTarget.querySelector("input") as HTMLInputElement)?.focus()}>
       {value.map((tag) => (
         // 20 px tall in the field (22 elsewhere), so a field with a tag stays 30 px, as the fields
         // beside it: 4 px above and below and the frame.

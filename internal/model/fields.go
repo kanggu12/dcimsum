@@ -1,6 +1,7 @@
 package model
 
 import (
+	"database/sql/driver"
 	"fmt"
 	"math"
 	"net/url"
@@ -60,11 +61,67 @@ type CustomFieldWrite struct {
 type CustomField struct {
 	Meta
 	CustomFieldInput
-	Position int64 `db:"position" json:"position" doc:"Where it stands among the others."`
+	Former   Former `db:"former" json:"former,omitempty" doc:"What choices were called before, and what they are called now, as {\"Production\": \"Live\"}. A file, a sheet and a DCIM that comes in with the old one mean the new one."`
+	Position int64  `db:"position" json:"position" doc:"Where it stands among the others."`
 	// Counted only where it is asked for: it takes a read of every value.
 	Devices *int64     `db:"-" json:"devices,omitempty" doc:"How many devices have a value in it, where that is asked for."`
 	Racks   *int64     `db:"-" json:"racks,omitempty" doc:"How many racks have."`
 	Uses    []FieldUse `db:"-" json:"uses,omitempty" nullable:"false" doc:"For one field that is a choice: how many devices and racks have each of its values."`
+}
+
+// Former are the names that choices had before, each with the one it has now.
+type Former map[string]string
+
+// Value and Scan store them as JSON.
+func (f Former) Value() (driver.Value, error) {
+	if f == nil {
+		f = Former{}
+	}
+	return toJSON(f)
+}
+func (f *Former) Scan(src any) error { return fromJSON(src, f) }
+
+// Now is what a value that comes from elsewhere is called here: a choice by a name it had before gets the one it has.
+func (f Former) Now(v any) any {
+	s, ok := v.(string)
+	if !ok || len(f) == 0 {
+		return v
+	}
+	s = strings.TrimSpace(s)
+	if name, ok := f[s]; ok {
+		return name
+	}
+	for old, name := range f {
+		if strings.EqualFold(old, s) {
+			return name
+		}
+	}
+	return v
+}
+
+// After is what is known of former names once some choices got others: a name that is a choice again means that one,
+// and one of a choice that is gone means nothing.
+func (f Former) After(renamed map[string]string, choices []string) Former {
+	out := Former{}
+	put := func(old, name string) {
+		if next, ok := renamed[name]; ok && old != name {
+			name = next
+		}
+		same := func(c string) bool { return strings.EqualFold(c, old) }
+		if slices.Contains(choices, name) && !slices.ContainsFunc(choices, same) {
+			out[old] = name
+		}
+	}
+	for old, name := range f {
+		put(old, name)
+	}
+	for old, name := range renamed {
+		same := func(c string) bool { return strings.EqualFold(c, old) }
+		if !slices.ContainsFunc(choices, same) {
+			out[old] = name
+		}
+	}
+	return out
 }
 
 // FieldUse is how often a value of a choice is picked.

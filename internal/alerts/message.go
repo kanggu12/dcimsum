@@ -78,14 +78,16 @@ type Fault struct {
 	AckNote string `json:"ack_note,omitempty"`
 	// PassedBy is the channel in which nobody said that they know of it, and that passed it on.
 	PassedBy string `json:"passed_by,omitempty"`
-	// Changed says of a new fault that a ticket has it already: worse than it was, or back after it was over.
+	// Changed says of a new fault that a ticket has it already: worse than it was, or back after it was over. Of one
+	// that ended it says that what it was of is deleted.
 	Changed string `json:"changed,omitempty"`
 }
 
 // What a ticket is told of a fault that it has.
 const (
-	worse = "worse"
-	back  = "back"
+	worse   = "worse"
+	back    = "back"
+	removed = "removed"
 )
 
 // itself is what a fault of the installation as a whole is of.
@@ -345,7 +347,7 @@ func (m *Message) usualTitle(h how) string {
 	for _, p := range []struct {
 		key string
 		n   int64
-	}{{"again_n", m.AgainCount}, {"acked_n", m.AckedCount}, {"ended", m.EndedCount}} {
+	}{{"again_n", m.AgainCount}, {"acked_n", m.AckedCount}, {m.endedAs(), m.EndedCount}} {
 		if p.n > 0 {
 			out = append(out, count(lang, p.key, p.n))
 		}
@@ -355,6 +357,14 @@ func (m *Message) usualTitle(h how) string {
 		s += ": " + at
 	}
 	return s
+}
+
+// endedAs is the name of the text for how many faults ended: over, or gone with what they were of.
+func (m *Message) endedAs() string {
+	if len(m.Ended) > 0 && !slices.ContainsFunc(m.Ended, func(f Fault) bool { return f.Changed != removed }) {
+		return "removed_n"
+	}
+	return "ended"
 }
 
 // onePlace is the rack or else the room that all faults of a message are in, empty when they are in several.
@@ -388,6 +398,10 @@ func stateName(lang, state string, f *Fault) string {
 		return levelNames[lang][f.Level]
 	case acked:
 		return say(lang, "acked.by", "who", f.AckedBy)
+	case ended:
+		if f.Changed == removed {
+			return say(lang, removed)
+		}
 	}
 	return say(lang, state)
 }
@@ -544,7 +558,9 @@ const few = 2
 // kind anywhere are.
 func lines(list []Fault, total int64, state string, h how) MessagePart {
 	all := joinSilent(list)
-	groups := gather(all, func(f *entry) string { return f.Level + "\x00" + f.kind() + "\x00" + f.Room + "\x00" + f.Rack })
+	groups := gather(all, func(f *entry) string {
+		return f.Level + "\x00" + f.Changed + "\x00" + f.kind() + "\x00" + f.Room + "\x00" + f.Rack
+	})
 	n := 0
 	for i := range groups {
 		if len(groups[i].devices()) > few {
@@ -554,7 +570,7 @@ func lines(list []Fault, total int64, state string, h how) MessagePart {
 		}
 	}
 	if n > maxLines {
-		groups = gather(all, func(f *entry) string { return f.Level + "\x00" + f.kind() })
+		groups = gather(all, func(f *entry) string { return f.Level + "\x00" + f.Changed + "\x00" + f.kind() })
 	}
 	// The worst first, then what the most devices have.
 	slices.SortStableFunc(groups, func(a, b group) int {

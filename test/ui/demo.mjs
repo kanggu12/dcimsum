@@ -84,6 +84,14 @@ await step("the first page", async () => {
   const seen = JSON.parse((await v.ask("/devices?sort=name&limit=50&offset=0")).body).items;
   const newest = Math.max(...seen.map((d) => Date.parse(d.observed?.ssh_seen_at ?? 0)));
   await check("first: the times are near now", Math.abs(Date.now() - newest) < 15 * 60_000, new Date(newest).toISOString());
+  const bar = await v.page.evaluate(() => [...document.querySelector("header > div:last-of-type").children].map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().width)}`).join(", "));
+  await check("first: the name is whole beside the demo's own button", await v.page.locator("header a .truncate").first().evaluate((e) => {
+    // To a part of a pixel, as a browser ends a line in "..." for less than one.
+    const r = document.createRange();
+    r.selectNodeContents(e);
+    return r.getBoundingClientRect().width <= e.getBoundingClientRect().width + 0.01;
+  }), bar);
+  await v.page.screenshot({ path: `${out}/first.png` });
   await check("first: it says that it is the demo", await v.page.getByRole("button", { name: "Demo", exact: true }).isVisible());
   await v.page.getByRole("button", { name: "Demo", exact: true }).click();
   await check("first: with the way to install it", (await v.page.getByRole("link", { name: "Install dcimsum" }).getAttribute("href")) === "https://github.com/kanggu12/dcimsum#quick-start");
@@ -139,25 +147,44 @@ await step("every page with the server", async () => {
     }
   }
   await check(`server: ${some.length} pages are whole`, !bad.length, bad.join(" | "));
+  // A day is asked for in steps of five minutes: with fewer readings than that every line was a row of dots.
+  const cn = JSON.parse((await v.ask("/devices?q=cn001&limit=1")).body).items[0];
+  const day = JSON.parse((await v.ask(`/devices/${cn.id}/graph?hours=24&metric=cpu.busy,memory.used`)).body);
+  const lines = day.lines ?? [];
+  const gaps = lines.map((x) => x.avg.filter((v) => v === null).length / x.avg.length);
+  await check("server: a day's graph has no gaps between its readings", lines.length === 2 && Math.max(...gaps) < 0.1, `${lines.length} lines of ${cn.name}, ${gaps.map((g) => g.toFixed(2)).join(" ")}`);
   await check("server: looking at them changes nothing", !(await v.page.evaluate(() => window.dcimsumDemo.changed())));
   await check("server: nothing goes wrong on them", !v.wrong.length, [...new Set(v.wrong)].slice(0, 8).join(" | "));
   await v.c.close();
 });
 
 await step("a change", async () => {
-  const v = await visit();
-  await v.open("/racks");
-  await v.drawn();
+  const other = await visit();
+  await other.open("/racks");
+  await other.drawn();
   // Asked for at once: it waits until the server is there.
-  const racks = JSON.parse((await v.ask("/racks")).body).items;
-  const rack = JSON.parse((await v.ask(`/racks/${racks[0].id}`)).body);
+  const racks = JSON.parse((await other.ask("/racks")).body).items;
+  const rack = JSON.parse((await other.ask(`/racks/${racks[0].id}`)).body);
+  await other.c.close();
+  // A visitor whose line is slow: the server's file is seconds away when something is changed.
+  const v = await visit();
+  await v.c.route("**/server.wasm.xz", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 8000));
+    await r.continue().catch(() => {});
+  });
   await v.open(`/racks/${rack.id}`);
   await v.drawn();
   await v.page.getByRole("button", { name: "Edit rack" }).click();
   const name = v.page.getByRole("dialog").getByLabel("Name", { exact: true });
   await name.fill("DEMO-1");
   await v.page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+  // Over the form whose buttons are grey until then.
+  const waits = v.page.getByRole("status").filter({ hasText: /demo's server is (still loading|starting)/ });
+  await check("change: what it waits for is said over the page", await waitFor(() => waits.isVisible(), 5000));
+  await v.page.waitForTimeout(600);
+  await v.page.screenshot({ path: `${out}/change-waits.png` });
   await check("change: one made before the server is there is saved once it is", await waitFor(() => v.page.getByRole("heading", { name: "DEMO-1" }).isVisible(), 90_000));
+  await check("change: and the note is gone with it", await waitFor(async () => !(await waits.count()), 5000));
   await v.page.locator('a[href$="/racks"]').first().click();
   await check("change: the other pages have it", await waitFor(() => v.page.getByText("DEMO-1").first().isVisible(), 10_000));
   await v.up("ready");
@@ -275,6 +302,24 @@ await step("what is not there", async () => {
   await refused("a machine of the visitor's", `/devices/${own}/check`);
   await refused("a look around a network", "/scan", { targets: "192.0.2.0/28" });
   await check("not there: whatever needs a network says the same", !said.length, said.join(" | "));
+  // On the pages: a ticket of the example, whose Jira is nowhere, and a Jira of the visitor's own.
+  const words = v.page.getByText("This is not in the demo, which runs in your browser and connects to nothing outside it.");
+  await v.open("/issues");
+  await v.drawn();
+  const tabs = v.c.pages().length;
+  await v.page.getByRole("link", { name: /^Open OPS-/ }).first().click();
+  await check("not there: the link of a ticket says so, and opens nothing", (await waitFor(() => words.first().isVisible(), 5000)) && v.c.pages().length === tabs, `${v.c.pages().length - tabs} more pages`);
+  await v.open("/alerts");
+  await v.drawn();
+  await v.page.getByRole("button", { name: "Add channel" }).click();
+  const sheet = v.page.locator("aside[role=dialog]");
+  await sheet.getByLabel("Type", { exact: true }).click();
+  await v.page.getByRole("option", { name: "Jira" }).click();
+  await sheet.getByLabel("Server address").fill("acme.atlassian.net");
+  await sheet.getByLabel("Email of the account").fill("me@example.com");
+  await sheet.getByLabel("API token").fill("anything");
+  await sheet.getByLabel("Name").click();
+  await check("not there: and so does the form of a Jira", await waitFor(() => sheet.getByText("This is not in the demo").isVisible(), 20_000));
   await check("not there: and nothing was sent", !v.wrong.filter((w) => !/ 501 /.test(w)).length, v.wrong.join(" | "));
   await v.c.close();
 });

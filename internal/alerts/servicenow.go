@@ -112,6 +112,12 @@ func (n *serviceNow) weigh(into map[string]any, critical bool) {
 	}
 }
 
+// snowCode is a mark between two of which a ServiceNow takes a note for HTML, unless it is set to leave them alone.
+var snowCode = regexp.MustCompile(`(?i)\[(\s*/?\s*code\s*)\]`)
+
+// snowText is a text in which none is left: the name of a device is a name, whatever it holds.
+func snowText(s string) string { return snowCode.ReplaceAllString(s, "($1)") }
+
 // inQuery is a text as a value of a query, in which ^ would begin another condition.
 func inQuery(s string) string { return strings.ReplaceAll(s, "^", "") }
 
@@ -146,8 +152,8 @@ func (n *serviceNow) record(w *draft) map[string]any {
 	for k, v := range t.Fields {
 		record[k] = v
 	}
-	record["short_description"] = cut(w.title, 160)
-	record["description"] = w.text.text()
+	record["short_description"] = snowText(cut(w.title, 160))
+	record["description"] = snowText(w.text.text())
 	// Made for this: what a record is called in the system that it came from.
 	record["correlation_id"], record["correlation_display"] = w.ref, "dcimsum"
 	n.weigh(record, w.critical)
@@ -236,14 +242,14 @@ func (n *serviceNow) get(ctx context.Context, key string) (*store.TicketNow, out
 func (n *serviceNow) steps(t *model.Ticket, c *change) []func(ctx context.Context) (*store.TicketNow, outcome) {
 	// All of it is one request, as a record takes several fields at once.
 	return []func(ctx context.Context) (*store.TicketNow, outcome){func(ctx context.Context) (*store.TicketNow, outcome) {
-		record := map[string]any{"work_notes": c.text.text()}
+		record := map[string]any{"work_notes": snowText(c.text.text())}
 		if c.raise {
 			n.weigh(record, true)
 		}
 		if c.moveTo != "" {
 			record["state"] = c.moveTo
 			if c.over {
-				record["close_notes"] = c.text.text()
+				record["close_notes"] = snowText(c.text.text())
 				if r := n.d.Channel.Ticket.Resolution; r != "" {
 					record["close_code"] = r
 				}

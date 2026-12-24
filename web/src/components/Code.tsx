@@ -15,7 +15,8 @@ export function withCode(text: ReactNode): ReactNode {
   if (parts.length % 2 === 0) return parts.join("`");
   return parts.map((p, i) =>
     i % 2 ? (
-      <code key={i} className="code">
+      // An option stays on one line: a browser breaks --public-url after its dashes.
+      <code key={i} className={/^-\S{1,30}$/.test(p) ? "code whitespace-nowrap" : "code"}>
         {p}
       </code>
     ) : (

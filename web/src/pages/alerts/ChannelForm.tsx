@@ -13,7 +13,7 @@ import { SecretField } from "../../components/SecretField";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { useT, type Locale } from "../../i18n";
 import { Fold, Line, What, When, Where } from "./Conditions";
-import { bodyOf, byWebhook, isWhole, kindGroups, ofEach, opensTickets, reaches as reachesService, shape, type Form, type Kind, type Security } from "./form";
+import { bodyOf, byWebhook, isWhole, kindGroups, ofEach, opensTickets, reaches as reachesService, samePlace, shape, type Form, type Kind, type Security } from "./form";
 import { Preview, usePreview } from "./Preview";
 import { ServiceFields, TicketFields, useChoices } from "./ServiceFields";
 import { afterText, aliveText, hoursText, repeatText, spanText, whatText, whereText, whyText, type Names } from "./words";
@@ -94,11 +94,28 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
   const [deleting, setDeleting] = useState(false);
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
   const mail = f.kind === "email";
+  // Pointed at another server, or another table, it lets go of the tickets that it opened.
+  const moved = !!channel && opensTickets(f.kind) && !!f.server.trim() && !samePlace(start, f);
+  // What is there already is asked about for a new one, and for one that begins anew somewhere else.
+  const asks = !channel || moved;
+  // What is wrong with a field, by its name and what the server says of it.
+  const words = (field: string, code: string): string | undefined => {
+    if (field === "name" && code === "taken") return t("alerts.error.name");
+    if (field === "address" || field === "server") return /^https?:\/\/[^/]/i.test((field === "server" ? f.server : f.address).trim()) ? t("alerts.error.this_host") : t("alerts.error.url");
+    if (field === "secret") return t(f.kind === "email" ? "alerts.error.password" : f.kind === "telegram" && code === "invalid" ? "alerts.error.bot_token" : "alerts.error.secret");
+    if (field === "account") return t("alerts.error.account");
+    if (field === "target") return t(f.kind === "telegram" ? "alerts.error.chat" : "alerts.error.topic");
+    if (field === "ticket.project") return t("alerts.error.project");
+    if (field === "ticket.labels") return t("alerts.error.labels");
+    if (field === "mail_security") return t("alerts.error.no_tls");
+    if (field.endsWith("_template")) return t("alerts.error.template");
+    return undefined;
+  };
   const state = useSave({
     version: channel?.version,
     form: { start, value: f, set: setF, from: (c: S["AlertChannel"]) => shape(c, locale) },
     run: (version, f) => {
-      const body = bodyOf(f, !!channel);
+      const body = bodyOf({ ...f, existing: f.existing && asks }, !!channel);
       return channel ? call(api.PUT("/alert-channels/{id}", { params: { path: { id: channel.id } }, body, headers: ifMatch(version) })) : call(api.POST("/alert-channels", { body }));
     },
     done: (c) => {
@@ -106,21 +123,8 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
       qc.invalidateQueries({ queryKey: ["alert-channels"] });
       onClose();
     },
-    words: (field, code) => {
-      if (field === "name" && code === "taken") return t("alerts.error.name");
-      if (field === "address" || field === "server")
-        return  /^https?:\/\/[^/]/i.test((field === "server" ? f.server : f.address).trim()) ? t("alerts.error.this_host") : t("alerts.error.url");
-      if (field === "secret") return t(f.kind === "email" ? "alerts.error.password" : f.kind === "telegram" && code === "invalid" ? "alerts.error.bot_token" : "alerts.error.secret");
-      if (field === "account") return t("alerts.error.account");
-      if (field === "target") return t(f.kind === "telegram" ? "alerts.error.chat" : "alerts.error.topic");
-      if (field === "ticket.project") return t("alerts.error.project");
-      if (field === "ticket.labels") return t("alerts.error.labels");
-      if (field === "mail_security") return t("alerts.error.no_tls");
-      if (field.endsWith("_template")) return t("alerts.error.template");
-      return undefined;
-    },
+    words,
   });
-  const fe = state.fe;
   // As it stands in the form: whether it gets through is known before it is saved.
   const test = useMutation({
     mutationFn: () => call(api.POST("/alert-channels/test", { body: { ...bodyOf(f, !!channel), name: f.name.trim() || "-", ...(channel ? { id: channel.id } : {}) } })),
@@ -133,6 +137,11 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
   // As with the password of a mail server: a token goes with its server and its account.
   const stored = !!channel?.has_secret && (channel.server ?? "") === f.server.trim() && (channel.account ?? "") === f.account.trim();
   const asked = useChoices(f, channel?.id, stored);
+  // Of the save, or of what was asked of the service with what is in the form.
+  const fe = (field: string) => {
+    const wrong = asked.error?.field(field);
+    return state.fe(field) ?? (wrong && (words(field, wrong.code) ?? wrong.message));
+  };
   const preview = usePreview(f, channel?.id);
   const tickets = opensTickets(f.kind);
   const reaches = !mail && !byWebhook(f.kind) ? reachesService(f, stored) : mail ? !!f.mail_host.trim() && Number.isInteger(port) && port > 0 && port < 65536 && !!f.mail_from.trim() && f.mail_to.length > 0 && (!f.mail_user.trim() || !!f.secret || samePassword) : !!channel || !!f.address.trim();
@@ -182,7 +191,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             {/* A channel keeps its kind: its address is one of that kind. */}
             {!channel && (
               <Field label={t("alerts.col.kind")} className="col-span-2">
-                {(id) => <Combo<Kind> id={id} value={f.kind} onChange={(v) => set({ kind: v, secret: "", server: "", account: "", target: "" })} options={kindGroups.flatMap((g, n) => g.map((k, i) => ({ value: k as Kind, label: t(`alerts.kind.${k}`), rule: n > 0 && i === 0 })))} />}
+                {(id) => <Combo<Kind> id={id} value={f.kind} onChange={(v) => set({ kind: v, secret: "", server: "", account: "", target: "", target_name: "" })} options={kindGroups.flatMap((g, n) => g.map((k, i) => ({ value: k as Kind, label: t(`alerts.kind.${k}`), rule: n > 0 && i === 0 })))} />}
               </Field>
             )}
             {byWebhook(f.kind) && (
@@ -265,11 +274,13 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
               </Line>
             )}
             {/* One message about what is wrong already is news; three hundred tickets are not. */}
-            {!channel && ofEach(f.kind) && f.tells !== "passed" && (preview.data?.open ?? 0) > 0 && (
-              <Line label={t("alerts.line.existing")}>
-                <div className="pt-1">
-                  <Toggle checked={f.existing} onChange={(v) => set({ existing: v })} label={t(tickets ? "alerts.existing.tickets" : "alerts.existing.alerts", { n: preview.data!.open })} />
-                </div>
+            {asks && ofEach(f.kind) && f.tells !== "passed" && (moved || (preview.data?.open ?? 0) > 0) && (
+              <Line label={t("alerts.line.existing")} hint={moved ? t("alerts.moved") : undefined}>
+                {(preview.data?.open ?? 0) > 0 && (
+                  <div className="pt-1">
+                    <Toggle checked={f.existing} onChange={(v) => set({ existing: v })} label={t(tickets ? "alerts.existing.tickets" : "alerts.existing.alerts", { n: preview.data!.open })} />
+                  </div>
+                )}
               </Line>
             )}
           </section>

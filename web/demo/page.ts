@@ -62,6 +62,22 @@ let refuses: (why: Error) => void;
 const ready = new Promise<void>((ok, no) => ((answers = ok), (refuses = no)));
 ready.catch(() => {});
 
+// Whether something that somebody did waits for the server. The app says so once that takes longer than a moment.
+let wanted = false;
+const tell = () => window.dispatchEvent(new CustomEvent("dcimsum:demo", { detail: { ...state, wanted } }));
+async function there(): Promise<void> {
+  const late = setTimeout(() => ((wanted = true), tell()), 600);
+  try {
+    await ready;
+  } finally {
+    clearTimeout(late);
+    if (wanted) {
+      wanted = false;
+      tell();
+    }
+  }
+}
+
 function onMessage({ data: m }: MessageEvent<ToPage>) {
   if (m.say !== "state") return heard.get(m.id)?.(m);
   state = m.state;
@@ -71,8 +87,8 @@ function onMessage({ data: m }: MessageEvent<ToPage>) {
     refuses(new TypeError(state.why));
   }
   if (state.at === "whole") goLive(true);
-  // For the mark in the header (components/Demo.tsx).
-  window.dispatchEvent(new CustomEvent("dcimsum:demo", { detail: state }));
+  // For the mark in the header (components/Header.tsx) and the note over the page (components/DemoWait.tsx).
+  tell();
 }
 
 if (opener) {
@@ -145,7 +161,7 @@ function goLive(again = false) {
 // passOn asks the server.
 async function passOn(request: Request): Promise<Response> {
   const body = request.method === "GET" || request.method === "HEAD" ? null : new Uint8Array(await request.arrayBuffer());
-  await ready;
+  await there();
   request.signal.throwIfAborted();
   const id = ++ids;
   return new Promise((ok, no) => {
@@ -215,7 +231,7 @@ async function answer(request: Request, path: string): Promise<Response> {
   // Now it is wanted, whatever the first page still loads.
   begin();
   if (!asks) {
-    await ready;
+    await there();
     window.dcimsumDemo!.change();
     const first = !live;
     // What is asked from here on is asked of the server, and what is on the page again once it has the change: all of

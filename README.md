@@ -104,7 +104,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
 </table>
 
 - **Finds what is there.** A scan lists the servers and BMCs of a network, LLDP and MAC tables give the cables, and a
-  device's model its height, weight and ports. What only you keep, as a cost center, goes into fields of your own.
+  device's model its height, weight and ports. What only you keep, such as a cost center, goes into fields of your own.
 - **Finds a place for new servers.** Say how many of which model, and it lists the racks with the units, power, weight
   and feeds for them, and keeps the units until they arrive.
 - **Says what broke.** A failing disk, a bad memory module or a lost GPU, from readings or from the logs of BMC and

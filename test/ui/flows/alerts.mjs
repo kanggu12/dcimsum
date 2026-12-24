@@ -39,6 +39,11 @@ export default async function (t) {
     await page.getByRole("button", { name: "Add channel" }).click();
     await sheet(page).waitFor();
     await sheet(page).getByLabel("Name").fill("Night shift");
+    // The list of kinds opens at its top, with the first of them picked.
+    await sheet(page).getByLabel("Type", { exact: true }).click();
+    const first = page.getByRole("option").first();
+    await t.check("channels: the kinds are listed from the first on", (await first.innerText()).trim() === "Slack" && (await first.getAttribute("aria-selected")) === "true" && (await first.isVisible()));
+    await page.getByRole("option", { name: "Webhook" }).click();
     // The address that hands out a cloud machine's credentials is refused under its field.
     await sheet(page).getByLabel("Address").fill("http://169.254.169.254/latest");
     await sheet(page).getByRole("button", { name: "Create" }).click();

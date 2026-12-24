@@ -57,17 +57,21 @@ func (a *applier) field(f FieldDefinition) error {
 		a.passed[key] = true
 		return nil
 	}
-	// What the source said the choices were the last time: one that was given another name here is not added again.
-	said := model.Tags{}
+	// What the source said the choices and the targets were the last time: one that was taken away here is not added
+	// again.
+	said, had := model.Tags{}, model.Tags{}
 	if a.f != nil {
 		if it := a.f.Items[f.Ref]; it != nil {
 			_ = json.Unmarshal([]byte(it.Fields["choices"].Said), &said)
+			_ = json.Unmarshal([]byte(it.Fields["targets"].Said), &had)
 		}
 	}
 	keep := func(id, version int64) {
 		if a.f != nil {
-			b, _ := json.Marshal(in.Choices)
-			a.remember("custom_field", key, f.Ref, id, f, version, nil, map[string]store.SourceField{"choices": {Said: string(b), Stored: string(b)}}, false)
+			choices, _ := json.Marshal(in.Choices)
+			targets, _ := json.Marshal(in.Targets)
+			a.remember("custom_field", key, f.Ref, id, f, version, nil, map[string]store.SourceField{
+				"choices": {Said: string(choices), Stored: string(choices)}, "targets": {Said: string(targets), Stored: string(targets)}}, false)
 		}
 	}
 	if errors.Is(err, store.ErrNotFound) {
@@ -78,6 +82,17 @@ func (a *applier) field(f FieldDefinition) error {
 		if err := a.try(func() (err error) { id, err = a.st.CreateCustomField(a.ctx, a.tx, &in); return err }); err != nil {
 			// Said once here, and not again with each device that has a value in it.
 			a.passed[key] = true
+			var fe *store.FieldError
+			if a.opts.Lenient && errors.As(err, &fe) {
+				switch fe.Code {
+				case "too_many":
+					a.note("custom field "+in.Name, "field_too_many", Values{"n": model.MaxCustomFields}, fe.Detail+"; it does not come over")
+					return nil
+				case "taken":
+					a.note("custom field "+in.Name, "field_taken", nil, fe.Detail+"; it does not come over")
+					return nil
+				}
+			}
 			return a.fail("custom_field", key, err)
 		}
 		a.count("custom_field").Created++
@@ -104,15 +119,19 @@ func (a *applier) field(f FieldDefinition) error {
 		}
 	}
 	for _, t := range in.Targets {
-		if !now.Of(t) {
+		if !now.Of(t) && !slices.Contains(had, t) {
 			now.Targets = append(now.Targets, t)
 		}
 	}
 	if now.Kind == model.FieldChoice && in.Kind == model.FieldChoice {
 		for _, c := range in.Choices {
-			if !slices.ContainsFunc(now.Choices, func(x string) bool { return strings.EqualFold(x, c) }) && !slices.Contains(said, c) {
-				now.Choices = append(now.Choices, c)
+			// One that a choice was called before is that choice.
+			called, _ := was.Former.Now(c).(string)
+			if slices.ContainsFunc(now.Choices, func(x string) bool { return strings.EqualFold(x, called) }) || slices.Contains(said, c) ||
+				a.opts.Lenient && len(now.Choices) >= model.MaxFieldChoices {
+				continue
 			}
+			now.Choices = append(now.Choices, c)
 		}
 	}
 	// Two targets are kept in one order, whichever came first.
@@ -140,10 +159,11 @@ func (a *applier) field(f FieldDefinition) error {
 }
 
 // valued puts the values a file has of a thing's custom fields over those that are there. A field that is of another
-// kind here takes what can be read as one. It is false when a value cannot go in, which is noted.
-func (a *applier) valued(entity, key, target string, was, set model.FieldValues) (model.FieldValues, bool) {
+// kind here takes what can be read as one, and a choice by a name it had before is that choice. It is false when a value
+// cannot go in, which is noted. Of another DCIM such a value is left out: unfit has its field, as fields.KEY.
+func (a *applier) valued(entity, key, target string, was, set model.FieldValues) (all model.FieldValues, unfit map[string]bool, ok bool) {
 	if set == nil {
-		return was, true
+		return was, nil, true
 	}
 	clean, ok := model.FieldValues{}, true
 	for _, name := range sortedNames(set) {
@@ -159,6 +179,9 @@ func (a *applier) valued(entity, key, target string, was, set model.FieldValues)
 			continue
 		}
 		f := &a.custom[i]
+		if f.Kind == model.FieldChoice {
+			v = f.Former.Now(v)
+		}
 		x, wrong := f.Clean(v)
 		if wrong != "" {
 			if y, still := f.FromText(model.FieldString(v)); still == "" && y != nil {
@@ -168,6 +191,14 @@ func (a *applier) valued(entity, key, target string, was, set model.FieldValues)
 		if wrong == "" && x != nil && !f.Of(target) {
 			wrong = "is not a field of " + target + "s"
 		}
+		if wrong != "" && a.opts.Lenient {
+			if unfit == nil {
+				unfit = map[string]bool{}
+			}
+			unfit[fieldsPrefix+name] = true
+			a.leaveOut(f, key, valueText(v), wrong)
+			continue
+		}
 		if wrong != "" {
 			a.res.Problems = append(a.res.Problems, Problem{Entity: entity, Key: key, Field: fieldsPrefix + name, Code: "invalid", Message: f.Name + " " + wrong, Value: valueText(v)})
 			ok = false
@@ -175,7 +206,46 @@ func (a *applier) valued(entity, key, target string, was, set model.FieldValues)
 		}
 		clean[name] = x
 	}
-	return was.With(clean), ok
+	return was.With(clean), unfit, ok
+}
+
+// note says what was left out of another DCIM.
+func (a *applier) note(key, code string, values Values, message string) {
+	a.res.Unfit = append(a.res.Unfit, Note{Key: key, Code: code, Values: values, Message: message})
+}
+
+// unfitValue is a value of another DCIM that a custom field here does not take, and what has it.
+type unfitValue struct {
+	field, value, wrong string
+	of                  []string
+	seen                map[string]bool
+}
+
+// leaveOut notes a value that is left out of a device or a rack. A thing that is taken in twice says it once.
+func (a *applier) leaveOut(f *model.CustomField, key, value, wrong string) {
+	i := slices.IndexFunc(a.unfit, func(u *unfitValue) bool { return u.field == f.Name && u.value == value && u.wrong == wrong })
+	if i < 0 {
+		i = len(a.unfit)
+		a.unfit = append(a.unfit, &unfitValue{field: f.Name, value: value, wrong: wrong, seen: map[string]bool{}})
+	}
+	if u := a.unfit[i]; !u.seen[key] {
+		u.of, u.seen[key] = append(u.of, key), true
+	}
+}
+
+// tellUnfit writes one note for each value that was left out, however many devices have it: a choice that was taken away
+// here can be that of a thousand.
+func (a *applier) tellUnfit() {
+	const named = 3
+	for _, u := range a.unfit {
+		first := strings.Join(u.of[:min(len(u.of), named)], ", ")
+		who, names := first, first
+		if more := len(u.of) - named; more > 0 {
+			who, names = first+fmt.Sprintf(" and %d more", more), first+", …"
+		}
+		has := fmt.Sprintf("it %s, and %s has %s; the value is left out", u.wrong, who, short(u.value))
+		a.note("custom field "+u.field, "field_unfit", Values{"field": u.field, "value": u.value, "n": len(u.of), "names": names}, has)
+	}
 }
 
 // saysFields adds the custom fields that a source fills to what it says of a thing.
@@ -325,6 +395,9 @@ func tableFields(v *Device, fields []model.CustomField, set func(string, func(st
 				if day, ok := dayOf(s); ok {
 					typed = day
 				}
+			}
+			if f.Kind == model.FieldChoice {
+				typed, _ = f.Former.Now(typed).(string)
 			}
 			x, wrong := f.FromText(typed)
 			if wrong != "" {

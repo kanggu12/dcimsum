@@ -33,6 +33,7 @@ import { joinFilter, nodeStates, splitFilter } from "../lib/cluster";
 import { sayValue } from "../lib/custom";
 import { withUnit } from "../lib/facts";
 import { lastSeen } from "../lib/format";
+import { useMatch } from "../lib/match";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
 import { kinds, type Kind } from "../lib/kinds";
 import { pastEnd } from "../lib/route";
@@ -41,7 +42,7 @@ import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
-import { Tickets } from "../components/Tickets";
+import { TicketMark } from "../components/Tickets";
 import { everywhere, noneFor } from "../lib/where";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
@@ -176,11 +177,21 @@ export function Devices({ me }: { me: S["Me"] }) {
   // The page is no wider in a window wider than 1920 px, and with a cluster there is no room for the kind,
   // which the filter over the list says too.
   const kindAt = clustered ? "hidden" : "hidden min-[1640px]:table-cell";
-  // Fields that somebody picked as columns are what they came for: the readings make room for them.
-  const own = custom.columns.length > 0;
-  const busyAt = own ? "hidden min-[1800px]:table-cell" : "hidden xl:table-cell";
-  const hotAt = own ? "hidden min-[2000px]:table-cell" : "hidden 2xl:table-cell";
-  const wattsAt = own ? hotAt : clustered ? "hidden min-[1400px]:table-cell" : "hidden min-[1360px]:table-cell";
+  // The team is a column while the list is about teams, and else where there is room for it.
+  const teams = useTeams().data?.items;
+  const teamed = !!teams?.length;
+  const byTeam = team !== 0 || /^-?team$/.test(sort);
+  const teamAt = byTeam ? "hidden md:table-cell" : "hidden min-[1640px]:table-cell";
+  // Fields that somebody picked as columns are what they came for: the readings make room for them, each group from the
+  // width on that has room for both. What the list is sorted by stays, or nothing would say so.
+  const taken = custom.columns.length * 150 + (teamed && byTeam ? 60 : 0);
+  const room3 = useMatch(`(min-width: ${Math.min(1280 + taken, 1800)}px)`);
+  const roomWatts = useMatch(`(min-width: ${Math.min((clustered ? 1400 : 1360) + taken + (taken ? 60 : 0), 2000)}px)`);
+  const roomHot = useMatch(`(min-width: ${Math.min(1536 + taken, 2000)}px)`);
+  const at = (col: string, room: boolean, from: string) => (room || sort === col || sort === `-${col}` ? from : "hidden");
+  const busyAt = (col: "cpu" | "memory" | "disk") => at(col, room3, "hidden xl:table-cell");
+  const hotAt = (col: "gpu" | "inlet") => at(col, roomHot, "hidden 2xl:table-cell");
+  const wattsAt = at("power", roomWatts, clustered ? "hidden min-[1400px]:table-cell" : "hidden min-[1360px]:table-cell");
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   // The rows fade in where the skeleton stood, the first time they come (not on paging).
@@ -261,11 +272,7 @@ export function Devices({ me }: { me: S["Me"] }) {
   };
 
   // A room, or a team: one choice of both, as the row has no room for a filter more.
-  const teams = useTeams().data?.items;
   const place = usePlaceFilter(room, team, update);
-  const teamed = !!teams?.length;
-  // The team is a column while the list is about teams, and else where there is room for it.
-  const teamAt = team || /^-?team$/.test(sort) ? "hidden md:table-cell" : "hidden min-[1640px]:table-cell";
   // The filters of one choice share one width; what to show takes more, for its longer choices.
   // The filters, each a combo: in a row on a wide window, in a sheet of labelled fields on a
   // phone. The room's only when there is more than one room to choose. A combo is made for the
@@ -532,7 +539,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                   </th>
                   <Th col="name">{t("devices.col.name")}</Th>
                   {/* Why its light is what it is: without it each one had to be opened to see. */}
-                  <Th col="health" high className="hidden md:table-cell">
+                  <Th col="health" high className="hidden w-full md:table-cell">
                     {t("devices.col.issue")}
                   </Th>
                   <Th col="status" className="hidden md:table-cell">
@@ -574,22 +581,22 @@ export function Devices({ me }: { me: S["Me"] }) {
                     </>
                   )}
                   {/* How busy, full and hot it is, each a column to sort by: the busiest first. */}
-                  <Th col="cpu" high className={`num ${busyAt}`}>
+                  <Th col="cpu" high className={`num ${busyAt("cpu")}`}>
                     {t("devices.col.cpu")}
                   </Th>
-                  <Th col="memory" high className={`num ${busyAt}`}>
+                  <Th col="memory" high className={`num ${busyAt("memory")}`}>
                     {t("devices.col.memory")}
                   </Th>
-                  <Th col="disk" high className={`num ${busyAt}`}>
+                  <Th col="disk" high className={`num ${busyAt("disk")}`}>
                     {t("devices.col.disk")}
                   </Th>
-                  <Th col="gpu" high className={`num ${hotAt}`}>
+                  <Th col="gpu" high className={`num ${hotAt("gpu")}`}>
                     {t("devices.col.gpu")}
                   </Th>
                   <Th col="power" high className={`num ${wattsAt}`}>
                     {t("devices.col.watts")}
                   </Th>
-                  <Th col="inlet" high className={`num ${hotAt}`}>
+                  <Th col="inlet" high className={`num ${hotAt("inlet")}`}>
                     {t("devices.col.inlet")}
                   </Th>
                   {/* 72 px: in 60 the word ran past the padding, and stood 18 px right of the dots under it. */}
@@ -603,7 +610,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                 {!list.data && (
                   <SkeletonRows
                     rows={12}
-                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", modelAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), ...Array<string>(3).fill(`num ${busyAt}`), `num ${hotAt}`, `num ${wattsAt}`, `num ${hotAt}`, "", "hidden sm:table-cell"]}
+                    cols={["!pr-2.5", "", { cls: "hidden md:table-cell", w: 0 }, "hidden md:table-cell", ...(clustered ? ["hidden xl:table-cell"] : []), kindAt, "", ...(teamed ? [teamAt] : []), "hidden lg:table-cell", modelAt, ...custom.columns.map(() => "hidden sm:table-cell"), ...(life ? ["hidden sm:table-cell", "hidden md:table-cell"] : []), `num ${busyAt("cpu")}`, `num ${busyAt("memory")}`, `num ${busyAt("disk")}`, `num ${hotAt("gpu")}`, `num ${wattsAt}`, `num ${hotAt("inlet")}`, "", "hidden sm:table-cell"]}
                   />
                 )}
                 {items.map((d) => {
@@ -631,7 +638,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                           {d.reach_unconfirmed && <ReachMark iconOnly className="sm:hidden" />}
                         </span>
                         {/* On a phone the picked fields stand under the name, one after the other. */}
-                        {own && (
+                        {custom.columns.length > 0 && (
                           <span className="block max-w-[40vw] truncate pl-[18px] text-xs text-ink-2 sm:hidden">
                             {custom.columns.map((f) => sayValue(t, locale, f, d.fields?.[f.key])).filter(Boolean).join(", ")}
                           </span>
@@ -646,8 +653,9 @@ export function Devices({ me }: { me: S["Me"] }) {
                         )}
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
-                      <td className="hidden md:table-cell">
-                        <Wrong d={d} first={issue} className={`max-w-[112px] min-[1440px]:max-w-[120px] ${teamed ? "min-[1640px]:max-w-[111px] min-[1920px]:max-w-[150px]" : "min-[1640px]:max-w-[160px] min-[2000px]:max-w-[200px]"}`} />
+                      {/* All that the other columns leave: what is wrong is read before anything else here. */}
+                      <td className="hidden w-full max-w-0 min-w-[130px] md:table-cell">
+                        <Wrong d={d} first={issue} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}
@@ -692,12 +700,12 @@ export function Devices({ me }: { me: S["Me"] }) {
                           </td>
                         </>
                       )}
-                      <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className={busyAt} />
-                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className={busyAt} />
-                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className={busyAt} />
-                      <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className={hotAt} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.cpu_busy} className={busyAt("cpu")} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.memory_used} at={faultOf(d, "memory")} hue="room" className={busyAt("memory")} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.disk_used} at={faultOf(d, "filesystem")} hue="room" title={d.observed.disk_mount} className={busyAt("disk")} />
+                      <Share v={d.observed.reading_stale ? null : d.observed.gpu_busy} className={hotAt("gpu")} />
                       <Read v={d.observed.power_watts} unit="watts" className={wattsAt} />
-                      <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className={hotAt} />
+                      <Read v={d.observed.power_stale ? null : d.observed.inlet_c} unit="celsius" at={faultOf(d, "inlet")} className={hotAt("inlet")} />
                       <td className="text-center">
                         {/* Not known: a grey dash, where a blank cell read as a dot that failed
                             to draw. */}
@@ -882,8 +890,10 @@ function Wrong({ d, first, className = "" }: { d: S["Device"]; first?: string; c
         <span className={i.acked ? "text-ink-3" : ""}>{faultName(t, i.code)}</span>
         {(about.subject || about.text) && <span className="text-ink-3"> {about.subject || about.text}</span>}
       </span>
-      {d.issues.length > 1 && <span className="flex-none text-ink-3">+{d.issues.length - 1}</span>}
-      <Tickets list={i.tickets.slice(0, 1)} short className="flex-none" />
+      {/* A phone has room for the mark of the ticket or for how many more there are, and the words come before both. */}
+      {d.issues.length > 1 && <span className={`flex-none text-ink-3 ${i.tickets[0] ? "max-sm:hidden" : ""}`}>+{d.issues.length - 1}</span>}
+      {/* What is wrong comes first: the key of the ticket would leave it two letters. */}
+      {i.tickets[0] && <TicketMark ticket={i.tickets[0]} />}
     </span>
   );
 }

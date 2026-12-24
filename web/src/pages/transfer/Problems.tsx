@@ -1,7 +1,7 @@
 // What an import could not take in, in the page's words: one line for each thing that is wrong, with
 // every place it is wrong at.
 import type { S } from "../../api/client";
-import { useFieldNames } from "../../components/Custom";
+import { customWords, useFieldNames, useFieldOf } from "../../components/Custom";
 import { ServerWords } from "../../components/Bits";
 import { useT } from "../../i18n";
 
@@ -20,6 +20,7 @@ function fieldKind(field: string): "address" | "choice" | "number" | "text" {
 // A refused value is said by the kind of its field, with the value itself beside it.
 function useProblemWords() {
   const { t } = useT();
+  const customOf = useFieldOf();
   return (p: S["ImportProblem"]): { text: string; detail?: string; said?: string; value?: string } => {
     const own = (key: string) => (t(key) === key ? "" : t(key));
     // What NetBox could not give is said in the page's words for its code, and always with the
@@ -74,13 +75,22 @@ function useProblemWords() {
       case "units_height":
         // A cell of a sheet that could not be read, with what it was.
         return { text: t(`transfer.problem.${p.code}`), value: p.value || undefined };
-      case "invalid":
+      case "invalid": {
         // A name that is not there: a device's name has a word of its own, and a site or a rack
         // of a file was said to be a row with no device name.
         if (p.field === "name" && !p.value) return { text: t(p.entity === "device" ? "transfer.problem.no_name" : "transfer.problem.no_name_other") };
         if (!p.field) return { text: t("error.invalid"), said: p.message };
+        // A custom field is of a kind that its name does not say. What there is to pick from is said with it: whoever
+        // reads this has a sheet before them, and no list.
+        const f = customOf(p.field);
+        if (f)
+          return {
+            text: f.kind === "choice" ? t("transfer.problem.custom.choice", { choices: (f.choices ?? []).join(", ") }) : f.kind === "boolean" ? t("transfer.problem.custom.boolean") : customWords(t, [f], `fields.${f.key}`, p.code)!,
+            value: p.value || undefined,
+          };
         // A text refused without its value (too long, say) keeps the server's words.
         return { text: t(`transfer.problem.invalid.${fieldKind(p.field)}`), value: p.value || undefined, said: p.value ? undefined : p.message };
+      }
       case "overlap":
         // What stands in the place, by name.
         if (p.value) return { text: t("transfer.problem.overlap"), value: p.value };
@@ -99,18 +109,18 @@ function useProblemWords() {
 // NetBox things are named by the server kind first, as NetBox names them ("device cn01 (id 5)"):
 // the kind is said in the page's language, the names and ids as they are. Shown as sent, the
 // column of where was in English on a Korean page.
-const netboxKinds = ["IP address", "device", "rack", "cable", "prefix", "site"] as const;
+const netboxKinds = ["IP address", "custom fields", "custom field", "device", "rack", "cable", "prefix", "site"] as const;
 export function useNetboxKey() {
   const { t } = useT();
   return (key: string) => {
     const k = netboxKinds.find((x) => key === x || key.startsWith(x + " "));
-    return k ? t(`transfer.netbox.kind.${k === "IP address" ? "ip" : k}`) + key.slice(k.length) : key;
+    return k ? t(`transfer.netbox.kind.${k === "IP address" ? "ip" : k.replace(" ", "_")}`) + key.slice(k.length) : key;
   };
 }
 
 // openDCIM things are named the same way ("cabinet A01 (id 3)"), and a connection by both of its
 // ends' sides: the kinds are said in the page's language, the names and ids as they are.
-const opendcimKinds = ["data center", "zone", "cabinet", "device", "power panel", "status"] as const;
+const opendcimKinds = ["data center", "zone", "cabinet", "device", "power panel", "status", "custom attribute", "custom field"] as const;
 export function useOpenDCIMKey() {
   const { t } = useT();
   return (key: string) => {

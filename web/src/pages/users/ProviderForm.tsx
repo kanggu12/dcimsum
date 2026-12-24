@@ -19,7 +19,7 @@ import { useProviderTest } from "./Providers";
 import { base } from "../../lib/base";
 
 // tried is a try that the browser came back from, whose answer is shown.
-export function ProviderForm({ provider, tried, onClose }: { provider?: S["IdentityProvider"]; tried?: string; onClose: () => void }) {
+export function ProviderForm({ provider, tried, onSaved, onClose }: { provider?: S["IdentityProvider"]; tried?: string; onSaved?: (p: S["IdentityProvider"]) => void; onClose: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const qc = useQueryClient();
@@ -53,9 +53,10 @@ export function ProviderForm({ provider, tried, onClose }: { provider?: S["Ident
     },
     done: (p) => {
       if (provider) toast(t("idp.saved"));
-      else toast(t("idp.created", { name: p.name }), "ok", { action: { label: t("idp.test"), run: () => test.mutate(p) } });
+      else toast(t("idp.created", { name: p.name }), "ok", { action: { label: test.words(p), run: () => test.run(p) } });
       for (const k of ["identity-providers", "info", "me"]) qc.invalidateQueries({ queryKey: [k] });
-      onClose();
+      if (tried && onSaved) onSaved(p);
+      else onClose();
     },
     words: (field, code) => {
       if (field === "name" && code === "taken") return t("idp.error.name");

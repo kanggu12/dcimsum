@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"database/sql/driver"
 	"net/url"
 	"regexp"
@@ -173,4 +174,26 @@ type TicketChoices struct {
 	Resolution []TicketChoice `json:"resolutions" nullable:"false"`
 	Assignees  []TicketChoice `json:"assignees" nullable:"false" doc:"The first hundred, or those that find is in."`
 	Groups     []TicketChoice `json:"groups" nullable:"false" doc:"The first hundred, or those that find is in."`
+}
+
+// SamePlace is whether a channel that opens tickets goes to where another one does: the same server, however its address
+// is written, and for a ServiceNow the same table. A ticket is known by its number there, which means another one
+// anywhere else.
+func (c *AlertChannelFields) SamePlace(o *AlertChannelFields) bool {
+	at := func(f *AlertChannelFields) string {
+		u, err := url.Parse(strings.TrimSpace(f.Server))
+		if err != nil || u.Host == "" {
+			return f.Server
+		}
+		host := strings.ToLower(u.Host)
+		for _, port := range []string{":80", ":443"} {
+			host = strings.TrimSuffix(host, port)
+		}
+		s := host + strings.TrimRight(u.Path, "/")
+		if f.Kind == "servicenow" {
+			s += " " + cmp.Or(f.Ticket.Type, "incident")
+		}
+		return s
+	}
+	return at(c) == at(o)
 }

@@ -5,12 +5,13 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { api, call, type S } from "../../api/client";
-import { ServerWords } from "../../components/Bits";
+import { ApiError } from "../../api/client";
+import { ServerWords, useProblemText } from "../../components/Bits";
 import { FormSection } from "../../components/EditSheet";
 import { Combo, Field, Segmented, TagInput, useDebounced, type Option } from "../../components/Fields";
 import { SecretField } from "../../components/SecretField";
 import { useT } from "../../i18n";
-import { fieldsOf, isCloud, opensTickets, signsIn, type Form, type Ticket } from "./form";
+import { fieldsOf, isCloud, opensTickets, signsIn, withScheme, type Form, type Ticket } from "./form";
 import { whyText } from "./words";
 
 type Set = (v: Partial<Form>) => void;
@@ -47,19 +48,23 @@ export function useChoices(f: Form, id: number | undefined, stored: boolean) {
     retry: false,
   });
   const data = ready ? q.data : undefined;
-  const same = (["kind", "server", "account", "secret"] as const).every((k) => at[k] === f[k]) && at.ticket.edition === edition;
+  const same = (g: Form) => (["kind", "server", "account", "secret"] as const).every((k) => at[k] === g[k]) && at.ticket.edition === g.ticket.edition;
   return {
     data: data?.error ? undefined : data,
     failed: data?.error ? data : undefined,
+    // Refused before the service was asked: something in a field, or that this server asks nobody.
+    error: ready && same(f) && q.error instanceof ApiError ? q.error : undefined,
     asking: ready && q.isFetching && !typed,
-    leave: () => !same && setLeft((x) => ({ f, n: x.n + 1 })),
+    leave: (g: Form) => !same(g) && setLeft((x) => ({ f: g, n: x.n + 1 })),
     find: setFind,
   };
 }
 export type Asked = ReturnType<typeof useChoices>;
 
-// Choose is one of what the service has, or a field to type it in where it did not say.
-function Choose({ id, value, onChange, choices, none, label, placeholder, invalid, onFind }: { id: string; value: string; onChange: (value: string, label: string) => void; choices?: Choice[]; none?: string; label?: string; placeholder?: string; invalid?: boolean; onFind?: (text: string) => void }) {
+// Choose is one of what the service has, or a field to type it in where it did not say. Until it was asked it is locked:
+// what may stand in it is not known yet.
+function Choose({ id, value, onChange, choices, none, label, placeholder, invalid, locked, onFind }: { id: string; value: string; onChange: (value: string, label: string) => void; choices?: Choice[]; none?: string; label?: string; placeholder?: string; invalid?: boolean; locked?: boolean; onFind?: (text: string) => void }) {
+  if (locked) return <input id={id} className="field" disabled value={label || value} readOnly />;
   if (!choices?.length) return <input id={id} className="field" autoComplete="off" spellCheck={false} placeholder={placeholder ?? none} value={value} onChange={(e) => onChange(e.target.value, "")} aria-invalid={invalid} />;
   const options: Option<string>[] = choices.map((c) => ({ value: c.value, label: c.label, text: c.label }));
   // What is stored is shown also when it is not among the first of them.
@@ -71,6 +76,15 @@ function Choose({ id, value, onChange, choices, none, label, placeholder, invali
 // Signed says who the secret signs in as, or why it does not.
 function Signed({ asked }: { asked: Asked }) {
   const { t } = useT();
+  const problem = useProblemText();
+  // What is wrong with one field is said under it.
+  if (asked.error && !asked.error.problem.fields?.some((f) => ["server", "account", "secret"].includes(f.field)))
+    return (
+      <p className="col-span-2 flex items-center gap-2" role="status">
+        <span className="dot dot-bad" />
+        {problem(asked.error)}
+      </p>
+    );
   if (asked.failed)
     return (
       <div className="col-span-2" role="status">
@@ -95,6 +109,8 @@ const regions = { us: "", eu: "https://events.eu.pagerduty.com" };
 export function ServiceFields({ f, set, id, fe, stored, asked }: { f: Form; set: Set; id?: number; fe: Fe; stored: boolean; asked: Asked }) {
   const { t } = useT();
   const ticket = (v: Partial<Ticket>) => set({ ticket: { ...f.ticket, ...v } });
+  // When the keyboard leaves them, the service is asked with what is in them.
+  const leave = () => asked.leave({ ...f, server: withScheme(f.server) });
   const kept = stored ? t("alerts.unchanged") : "";
   const secret = (label: string, hint: ReactNode, optional = false) => (
     <Field label={label} hint={hint} error={fe("secret")} optional={optional} className="col-span-2">
@@ -114,6 +130,7 @@ export function ServiceFields({ f, set, id, fe, stored, asked }: { f: Form; set:
           value={f.server}
           // Which Jira it is follows from the address of one in the cloud.
           onChange={(e) => set({ server: e.target.value, ...(f.kind === "jira" && isCloud(e.target.value) ? { ticket: { ...f.ticket, edition: "cloud" } } : {}) })}
+          onBlur={() => withScheme(f.server) !== f.server && set({ server: withScheme(f.server) })}
           aria-invalid={!!fe("server")}
         />
       )}
@@ -128,11 +145,11 @@ export function ServiceFields({ f, set, id, fe, stored, asked }: { f: Form; set:
     case "telegram": {
       const chats = asked.data?.targets;
       return (
-        <div className="col-span-2 grid grid-cols-2 gap-4" onBlur={asked.leave}>
+        <div className="col-span-2 grid grid-cols-2 gap-4" onBlur={leave}>
           {secret(t("alerts.field.bot_token"), t("alerts.hint.bot_token"))}
           <Signed asked={asked} />
           <Field label={t("alerts.field.chat")} hint={t(asked.data && !chats?.length ? "alerts.hint.chat_none" : "alerts.hint.chat")} error={fe("target")} className="col-span-2">
-            {(fid) => <Choose id={fid} value={f.target} onChange={(target) => set({ target })} choices={chats} placeholder={chats?.length ? t("alerts.where.choose") : "-1001234567890"} invalid={!!fe("target")} />}
+            {(fid) => <Choose id={fid} value={f.target} label={f.target_name} onChange={(target, target_name) => set({ target, target_name })} choices={chats} placeholder={chats?.length ? t("alerts.where.choose") : "-1001234567890"} invalid={!!fe("target")} />}
           </Field>
         </div>
       );
@@ -149,11 +166,13 @@ export function ServiceFields({ f, set, id, fe, stored, asked }: { f: Form; set:
       );
     case "pagerduty": {
       const own = f.server && f.server !== regions.eu;
+      // The example's is at an address that nobody has.
+      const made = /\.example(\.com|\.net|\.org)?$/i.test(f.server);
       return (
         <>
           {secret(t("alerts.field.routing_key"), t("alerts.hint.routing_key"))}
           <Field label={t("alerts.field.region")} error={fe("server")} className="col-span-2">
-            {(fid) => <Combo id={fid} value={f.server} onChange={(v) => set({ server: v })} options={[{ value: regions.us, label: t("alerts.region.us") }, { value: regions.eu, label: t("alerts.region.eu") }, ...(own ? [{ value: f.server, label: f.server }] : [])]} />}
+            {(fid) => <Combo id={fid} value={f.server} onChange={(v) => set({ server: v })} options={[{ value: regions.us, label: t("alerts.region.us") }, { value: regions.eu, label: t("alerts.region.eu") }, ...(own ? [{ value: f.server, label: made ? t("alerts.region.example") : f.server.replace(/^https?:\/\//, "") }] : [])]} />}
           </Field>
         </>
       );
@@ -161,7 +180,7 @@ export function ServiceFields({ f, set, id, fe, stored, asked }: { f: Form; set:
     case "jira": {
       const cloud = f.ticket.edition === "cloud";
       return (
-        <div className="col-span-2 grid grid-cols-2 gap-4" onBlur={asked.leave}>
+        <div className="col-span-2 grid grid-cols-2 gap-4" onBlur={leave}>
           <div className="col-span-2">
             <Segmented<Ticket["edition"]> label={t("alerts.field.edition")} value={f.ticket.edition} onChange={(edition) => ticket({ edition })} options={(["cloud", "data_center"] as const).map((v) => ({ value: v, label: t(`alerts.edition.${v}`) }))} />
           </div>
@@ -175,7 +194,7 @@ export function ServiceFields({ f, set, id, fe, stored, asked }: { f: Form; set:
     }
     case "servicenow":
       return (
-        <div className="col-span-2 grid grid-cols-2 gap-4" onBlur={asked.leave}>
+        <div className="col-span-2 grid grid-cols-2 gap-4" onBlur={leave}>
           {server(t("alerts.field.server"), "https://example.service-now.com")}
           {account(t("alerts.field.mail_user"), "", t("alerts.hint.snow_user"), true)}
           {secret(t(f.account.trim() ? "alerts.field.mail_password" : "alerts.field.api_key"), t(f.account.trim() ? "alerts.hint.snow_password" : "alerts.hint.api_key"))}
@@ -196,11 +215,13 @@ export function TicketFields({ f, set, fe, asked }: { f: Form; set: Set; fe: Fe;
   const ticket = (v: Partial<Ticket>) => set({ ticket: { ...k, ...v } });
   const c: Choices | undefined = asked.data;
   const jira = f.kind === "jira";
+  // Whatever came of asking, the fields are there to be filled in by then.
+  const locked = !asked.data && !asked.failed && !asked.error;
   // A ServiceNow works its priority out of the impact and the urgency.
   const weighed: Choice[] = weights.flatMap((i) => weights.map((u) => ({ value: `${i}-${u}`, label: t("alerts.weight", { impact: t(`alerts.weight.${i}`), urgency: t(`alerts.weight.${u}`) }) })));
   const priority = (field: "priority_critical" | "priority_warning") => (
     <Field label={t(`alerts.field.${field}`)} error={fe(`ticket.${field}`)}>
-      {(id) => <Choose id={id} value={k[field]} onChange={(v) => ticket({ [field]: v })} choices={jira ? c?.priorities : weighed} none={t("alerts.priority.usual")} invalid={!!fe(`ticket.${field}`)} />}
+      {(id) => <Choose id={id} locked={locked} value={k[field]} onChange={(v) => ticket({ [field]: v })} choices={jira ? c?.priorities : weighed} none={t("alerts.priority.usual")} invalid={!!fe(`ticket.${field}`)} />}
     </Field>
   );
   // Fields that a project asks for are seldom any: they are opened by a press, and stay open once there are some.
@@ -208,24 +229,25 @@ export function TicketFields({ f, set, fe, asked }: { f: Form; set: Set; fe: Fe;
   const [opened, setOpened] = useState(!!k.fields || (!jira && k.type !== "" && k.type !== "incident"));
   return (
     <FormSection title={t("alerts.section.ticket")}>
+      {locked && !asked.asking && <p className="col-span-2 text-ink-2">{t("alerts.ticket.locked")}</p>}
       {jira ? (
         <>
           <Field label={t("alerts.field.project")} error={fe("ticket.project")}>
-            {(id) => <Choose id={id} value={k.project} onChange={(project) => ticket({ project, type: project === k.project ? k.type : "", over_state: project === k.project ? k.over_state : "" })} choices={c?.projects} placeholder={c?.projects.length ? t("alerts.where.choose") : "OPS"} invalid={!!fe("ticket.project")} />}
+            {(id) => <Choose id={id} locked={locked} value={k.project} onChange={(project) => ticket({ project, type: project === k.project ? k.type : "", over_state: project === k.project ? k.over_state : "" })} choices={c?.projects} placeholder={c?.projects.length ? t("alerts.where.choose") : "OPS"} invalid={!!fe("ticket.project")} />}
           </Field>
           <Field label={t("alerts.field.type")} error={fe("ticket.type")}>
-            {(id) => <Choose id={id} value={k.type} onChange={(type) => ticket({ type })} choices={c?.types} placeholder={c?.types.length ? t("alerts.where.choose") : "Task"} invalid={!!fe("ticket.type")} />}
+            {(id) => <Choose id={id} locked={locked} value={k.type} onChange={(type) => ticket({ type })} choices={c?.types} placeholder={c?.types.length ? t("alerts.where.choose") : "Task"} invalid={!!fe("ticket.type")} />}
           </Field>
         </>
       ) : (
         <Field label={t("alerts.field.group")} optional className="col-span-2" error={fe("ticket.group")}>
-          {(id) => <Choose id={id} value={k.group} label={k.group_name} onChange={(group, group_name) => ticket({ group, group_name })} choices={c?.groups} none={t("alerts.group.none")} onFind={asked.find} />}
+          {(id) => <Choose id={id} locked={locked} value={k.group} label={k.group_name} onChange={(group, group_name) => ticket({ group, group_name })} choices={c?.groups} none={t("alerts.group.none")} onFind={asked.find} />}
         </Field>
       )}
       {priority("priority_critical")}
       {priority("priority_warning")}
       <Field label={t("alerts.field.assignee")} optional className="col-span-2" error={fe("ticket.assignee")}>
-        {(id) => <Choose id={id} value={k.assignee} label={k.assignee_name} onChange={(assignee, assignee_name) => ticket({ assignee, assignee_name })} choices={c?.assignees} none={t("alerts.assignee.none")} onFind={asked.find} />}
+        {(id) => <Choose id={id} locked={locked} value={k.assignee} label={k.assignee_name} onChange={(assignee, assignee_name) => ticket({ assignee, assignee_name })} choices={c?.assignees} none={t("alerts.assignee.none")} onFind={asked.find} />}
       </Field>
       {jira && (
         <Field label={t("alerts.field.labels")} optional className="col-span-2" error={fe("ticket.labels")}>
@@ -234,11 +256,11 @@ export function TicketFields({ f, set, fe, asked }: { f: Form; set: Set; fe: Fe;
       )}
       {/* Beside each other where both names fit on a line. */}
       <Field label={t("alerts.field.over_state")} error={fe("ticket.over_state")} className={k.over_state ? "max-sm:col-span-2" : "col-span-2"}>
-        {(id) => <Choose id={id} value={k.over_state} onChange={(over_state) => ticket({ over_state, resolution: over_state ? k.resolution : "" })} choices={c?.states ?? (jira ? undefined : [{ value: "6", label: "Resolved" }])} none={t("alerts.over.comment")} />}
+        {(id) => <Choose id={id} locked={locked} value={k.over_state} onChange={(over_state) => ticket({ over_state, resolution: over_state ? k.resolution : "" })} choices={c?.states ?? (jira ? undefined : [{ value: "6", label: "Resolved" }])} none={t("alerts.over.comment")} />}
       </Field>
       {k.over_state && (
         <Field label={t(jira ? "alerts.field.resolution" : "alerts.field.close_code")} optional={jira} error={fe("ticket.resolution")} className="max-sm:col-span-2">
-          {(id) => <Choose id={id} value={k.resolution} onChange={(resolution) => ticket({ resolution })} choices={c?.resolutions} none={jira ? t("alerts.resolution.usual") : undefined} placeholder={t("alerts.where.choose")} />}
+          {(id) => <Choose id={id} locked={locked} value={k.resolution} onChange={(resolution) => ticket({ resolution })} choices={c?.resolutions} none={jira ? t("alerts.resolution.usual") : undefined} placeholder={t("alerts.where.choose")} />}
         </Field>
       )}
       <Field label={t("alerts.field.same")} hint={t("alerts.hint.same")} className="col-span-2">

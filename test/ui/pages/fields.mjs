@@ -118,7 +118,7 @@ export async function run({ page: other, theme, locale, ko, shot }) {
   // The lists: columns and filters, and the sheet they are picked in.
   await go("/devices?cols=cost_center,security,installed_on&field=cost_center~CC-1&field=security%3DInternal&sort=-field.installed_on");
   await take("fields-devices");
-  await page.getByRole("button", { name: L("Custom fields", "사용자 정의 항목"), exact: true }).first().click();
+  await page.getByRole("button", { name: L("Columns and filters", "열과 필터"), exact: true }).first().click();
   await sheet.waitFor();
   await page.waitForTimeout(300);
   await take("fields-pick");

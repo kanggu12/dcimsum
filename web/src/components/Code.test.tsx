@@ -8,7 +8,7 @@ const html = (text: string) => renderToStaticMarkup(<>{withCode(text)}</>);
 describe("withCode", () => {
   beforeAll(async () => void (await loadWords("en")));
   it("sets what stands between two backticks", () => {
-    expect(html("Set `--public-url` in `dcimsum serve`.")).toBe('Set <code class="code">--public-url</code> in <code class="code">dcimsum serve</code>.');
+    expect(html("Set `--public-url` in `dcimsum serve`.")).toBe('Set <code class="code whitespace-nowrap">--public-url</code> in <code class="code">dcimsum serve</code>.');
     expect(html("5` 3")).toBe("5` 3");
   });
   it("leaves the backticks of a name to the name", () => {

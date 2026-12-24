@@ -87,6 +87,10 @@ type Store struct {
 	// since the last look may have added some.
 	series    sync.Map
 	newSeries atomic.Bool
+	// onLeft and left are for what goes with a device that is deleted (leaving.go).
+	onLeft func(ctx context.Context, tx *sql.Tx, list []Left) error
+	leftMu sync.Mutex
+	left   map[*sql.Tx][]Left
 }
 
 // WALLimit is the size the WAL file goes back to once a checkpoint has copied it all.
@@ -324,7 +328,12 @@ func (s *Store) write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	defer s.writing.Add(-1)
 	// Rollback after Commit does nothing; after an error or a panic it undoes the work.
 	defer tx.Rollback()
+	defer s.forgetLeft(tx)
 	if err := fn(tx); err != nil {
+		return err
+	}
+	// Whoever deleted something, what is told of it is for everybody.
+	if err := s.tellLeft(Everything(ctx), tx); err != nil {
 		return err
 	}
 	return tx.Commit()

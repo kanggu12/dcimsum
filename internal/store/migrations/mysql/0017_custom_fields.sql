@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS custom_fields (
   description LONGTEXT NOT NULL DEFAULT (''),
   targets LONGTEXT NOT NULL CHECK (json_type(targets) = 'ARRAY'),
   choices LONGTEXT NOT NULL DEFAULT ('[]') CHECK (json_type(choices) = 'ARRAY'),
+  former LONGTEXT NOT NULL DEFAULT ('{}') CHECK (json_type(former) = 'OBJECT'),
   position BIGINT NOT NULL DEFAULT 0,
   version BIGINT NOT NULL DEFAULT 1,
   created_at BIGINT NOT NULL,

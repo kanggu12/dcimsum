@@ -145,7 +145,7 @@ export default async function (t) {
     const { page } = await t.open("olive", "/devices");
     const rows = page.locator("main table tbody tr");
     await waitFor(async () => (await rows.count()) === 6);
-    await page.getByRole("button", { name: "Custom fields", exact: true }).click();
+    await page.getByRole("button", { name: "Columns and filters" }).click();
     const s = sheet(page);
     await s.getByRole("checkbox", { name: "Column Cost Center" }).check();
     await s.getByRole("checkbox", { name: "Column Rent" }).check();
@@ -155,6 +155,17 @@ export default async function (t) {
     await page.getByRole("columnheader", { name: "Cost Center" }).getByRole("button").click();
     const first = async () => (await rows.first().innerText()).slice(0, 40);
     await t.check("fields: a press on the head of the column sorts by it", await waitFor(async () => page.url().includes("sort=field.cost_center") && (await first()).includes("cn01")), `${page.url()} ${await first()}`);
+    // One column leaves room for the readings on a common screen, and what the list is sorted by has its column always.
+    const heads = (name) => page.getByRole("columnheader", { name, exact: true });
+    const was = page.viewportSize();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${t.base}/devices?cols=cost_center`);
+    await t.check("fields: with one of them the readings stay on a screen of 1440", await waitFor(async () => (await heads("Cost Center").isVisible()) && (await heads("CPU").isVisible())));
+    await page.goto(`${t.base}/devices?cols=cost_center,rent,contract&sort=-memory`);
+    await t.check("fields: with three of them the one that is sorted by stays", await waitFor(async () => (await heads("Rent").isVisible()) && (await heads("Memory").isVisible()) && !(await heads("CPU").isVisible())));
+    await page.setViewportSize(was);
+    await page.goto(`${t.base}/devices?cols=cost_center,rent&field=cost_center!%3D&sort=field.cost_center`);
+    await waitFor(async () => (await rows.count()) === 2);
     await page.getByRole("button", { name: "Save as view" }).click();
     const dialog = page.getByRole("alertdialog");
     await dialog.getByLabel("Name").fill("With a cost center");
@@ -166,7 +177,7 @@ export default async function (t) {
     await page.getByRole("button", { name: "Remove the filter Cost Center" }).click();
     await t.check("fields: the filter goes by its cross and the columns stay", await waitFor(async () => (await rows.count()) === 6 && (await page.getByRole("columnheader", { name: "Rent" }).isVisible())), page.url());
     // More than a number, typed in the sheet, with the sheet still open.
-    await page.getByRole("button", { name: "Custom fields", exact: true }).click();
+    await page.getByRole("button", { name: "Columns and filters" }).click();
     await pick(page, s, "Filter by Rent", "From");
     await s.getByRole("spinbutton", { name: "Filter by Rent" }).fill("2000");
     await t.check("fields: a number is asked for as it is typed", await waitFor(() => page.url().includes(encodeURIComponent("rent>=2000"))), page.url());
@@ -255,6 +266,7 @@ export default async function (t) {
     await t.check("fields: a column with the name of one is taken for it", (await waitFor(() => line.first().isVisible())) && (await line.first().getByRole("button").first().innerText()).includes("Cost Center"), await s.innerText());
     await s.getByRole("button", { name: "Next" }).click();
     await t.check("fields: a value that is no choice is said with its row and its field", (await waitFor(() => s.getByText("CC-9999").first().isVisible())) && (await s.getByRole("cell", { name: /row 3/i }).first().innerText()).includes("Cost Center"), (await s.innerText()).slice(0, 600));
+    await t.check("fields: with what there is to pick from", await waitFor(() => s.getByText(/Not one of its choices\. There are: .*CC-1150/).first().isVisible()));
     await s.getByRole("button", { name: "Back" }).click();
     await s.getByRole("button", { name: "Back" }).click();
     await s.locator("input[type=file]").setInputFiles(file(["cn09,RK1,20,CC-1150,C-9"]));
@@ -268,7 +280,7 @@ export default async function (t) {
     const { page } = await t.open("admin", "/fields");
     await page.getByRole("button", { name: "Edit Rent" }).click();
     const s = sheet(page);
-    await s.getByRole("button", { name: "Delete field" }).click();
+    await s.getByRole("button", { name: "Delete", exact: true }).click();
     const ask = page.getByRole("alertdialog");
     await ask.getByText("on 1 device", { exact: false }).waitFor();
     await ask.getByRole("textbox").fill("Rent");

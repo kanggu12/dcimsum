@@ -14,6 +14,7 @@ import { useToast } from "./components/Layer";
 import { JobWatch } from "./components/Watch";
 import { SearchPalette } from "./components/Search";
 import { Shortcuts } from "./components/Shortcuts";
+import { DemoWait } from "./components/DemoWait";
 import { I18nProvider, browserLocale, useT, useWords, type Locale } from "./i18n";
 import { keyOf } from "./lib/keys";
 import { useLive } from "./lib/live";
@@ -143,6 +144,7 @@ export function App() {
   return (
     <I18nProvider locale={locale} tz={info.data?.timezone || "UTC"}>
       <Broken whole>{body}</Broken>
+      {info.data?.demo && <DemoWait />}
     </I18nProvider>
   );
 }

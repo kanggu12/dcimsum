@@ -188,4 +188,18 @@ func TestFill(t *testing.T) {
 	if n := hours(); n < 13*24-1 {
 		t.Errorf("%d hours of 13 days", n)
 	}
+	// The last day in the steps that a page asks for it in: a line with a gap between every two readings is drawn as dots.
+	g, err := st.DeviceGraph(ctx, st.Read(), devices[0].ID, model.Millis(now.Add(-24*time.Hour).UnixMilli()), model.Millis(now.UnixMilli()), 300_000, []string{"cpu.busy"})
+	if err != nil || len(g.Lines) != 1 {
+		t.Fatalf("%+v %v", g, err)
+	}
+	gaps := 0
+	for _, v := range g.Lines[0].Avg {
+		if v == nil {
+			gaps++
+		}
+	}
+	if gaps > 5 {
+		t.Errorf("%d of %d steps of the last day are empty", gaps, len(g.Lines[0].Avg))
+	}
 }

@@ -147,9 +147,10 @@ dcimsum has to know the address people open it at: the server is started with
    file. The form then shows its entity ID, its sign-in URL, and each certificate with its end and its fingerprint.
 4. Write down the groups for the roles. With **People can sign in with it** off, nobody else notices the provider yet.
    Save.
-5. Open the provider again and press **Try a sign-in**. You sign in there and come back to a list of all that the
-   provider sent, with the user name, the groups and the role that follow, or with the reason why it would be refused.
-   Nobody is signed in by it. After a change of the attributes or the groups the same answer is read again.
+5. Press **Try a sign-in**, in the note that says it was added or beside the provider in the list. You sign in there and
+   come back to a list of all that the provider sent, with the user name, the groups and the role that follow, or with
+   the reason why it would be refused. Nobody is signed in by it. Change the attributes or the groups beside it and save,
+   and the same answer is read again with them, for half an hour.
 6. Turn **People can sign in with it** on.
 
 A provider without metadata is set up with three values under **Advanced**: its **Entity ID**, its **Sign-in URL** (for

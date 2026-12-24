@@ -8,6 +8,8 @@
 --   unit         what a number is of, as kW.
 --   targets      what has it: devices, racks or both, as a JSON list.
 --   choices      the values there are to pick, for a choice, in the order they are shown and sorted in.
+--   former       what choices were called before they got another name, as {"Production": "Live"}: a file, a sheet and
+--                a DCIM that is followed go on with the old one.
 --   position     where it stands among the others.
 CREATE TABLE custom_fields (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -18,6 +20,7 @@ CREATE TABLE custom_fields (
   description TEXT    NOT NULL DEFAULT '',
   targets     TEXT    NOT NULL CHECK (json_type(targets) = 'array'),
   choices     TEXT    NOT NULL DEFAULT '[]' CHECK (json_type(choices) = 'array'),
+  former      TEXT    NOT NULL DEFAULT '{}' CHECK (json_type(former) = 'object'),
   position    INTEGER NOT NULL DEFAULT 0,
   version     INTEGER NOT NULL DEFAULT 1,
   created_at  INTEGER NOT NULL,
