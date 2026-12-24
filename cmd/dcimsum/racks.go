@@ -260,7 +260,13 @@ func racksCmd(args []string, stdout, stderr io.Writer) error {
 	if err := fillChecked(c, view, list); err != nil {
 		return err
 	}
-	list, raw = rackView(view, list, raw)
+	var fields []customField
+	if view != nil && strings.Contains(view.Query, "field.") {
+		if fields, err = c.fields(false); err != nil {
+			return err
+		}
+	}
+	list, raw = rackView(view, list, raw, fields...)
 	if *asJSON {
 		return printItems(stdout, raw)
 	}
