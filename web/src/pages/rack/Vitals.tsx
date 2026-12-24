@@ -20,16 +20,19 @@ export function RackVitals({ rack, sum, plain = false, onWeigh }: { rack: S["Rac
   const kw = (w: number) => kwText(locale, w);
   const limit = rack.max_weight_kg;
   const heavy = tooHeavy(sum.kg, limit);
-  const free = Math.max(0, rack.height_u - rack.used_u);
+  // What is reserved is not free, though nothing is in it yet.
+  const kept = Math.min(rack.reserved_u, Math.max(0, rack.height_u - rack.used_u));
+  const free = Math.max(0, rack.height_u - rack.used_u - kept);
   return (
     <div className={`grid flex-none grid-cols-[minmax(0,1fr)] gap-4 ${plain ? "" : "border-b border-line px-4 pt-3.5 pb-5 sm:px-5"}`}>
-      <Row label={t("rack.vital.units")} value={t("rack.units", { used: rack.used_u, total: rack.height_u })}>
+      <Row label={t("rack.vital.units")} hint={kept > 0 ? t("rack.reserved_u", { n: kept }) : undefined} value={t("rack.units", { used: rack.used_u, total: rack.height_u })}>
         <Parts
           fill
           // As high as the bars under it.
           height={10}
           parts={[
             { key: "used", value: rack.used_u, label: t("rack.vital.used"), colour: "var(--room)" },
+            { key: "reserved", value: kept, label: t("rack.vital.reserved"), colour: "var(--room)", hollow: true },
             { key: "free", value: free, label: t("rack.vital.free"), colour: "var(--track)" },
           ]}
         />

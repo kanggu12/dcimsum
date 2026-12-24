@@ -160,6 +160,7 @@ export function EditSheet({
   onAnother,
   width = 520,
   still,
+  head,
   children,
 }: {
   title: ReactNode;
@@ -182,11 +183,14 @@ export function EditSheet({
   width?: number;
   // still opens it with no glide in, over the sheet that waited for its data (Sheet).
   still?: boolean;
+  // head is what stands over the form: the choice of another one in its place. It is given a way to leave
+  // this one that asks first when something was typed.
+  head?: (leave: (go: () => void) => void) => ReactNode;
   children: ReactNode;
 }) {
   const { t } = useT();
   // The question before leaving with changes.
-  const { hold, close, question } = useUnsaved(dirty, state.busy, onClose, () => state.ended.current);
+  const { hold, close, swap, question } = useUnsaved(dirty, state.busy, onClose, () => state.ended.current);
   // A conflict has its own question; every other problem is said once. One of fields the form
   // shows is said under them only, and the first of them is brought into sight: said at the top
   // as well, "Already in use." stood over "This user name is already in use.".
@@ -232,6 +236,7 @@ export function EditSheet({
     >
       <div ref={body} hidden />
       {general && !atFields && <FieldsNote error={general} stray={stray} />}
+      {head?.(swap)}
       {children}
       {question}
       {state.conflict && (

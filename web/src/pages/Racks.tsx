@@ -3,11 +3,12 @@
 // one more device, or the one that runs hot, is found without opening each. The search, the
 // room and the order are in the address bar, as the device list's are.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, Plus, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChartColumn, Columns3, Images, MapPinned, Plus, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, Level, PageHead } from "../components/Bits";
+import { hatched } from "../components/Elevation";
 import { HealthDot, RackDot } from "../components/Health";
 import { Combo, useDebounced, withGone } from "../components/Fields";
 import { FootBar } from "../components/FootBar";
@@ -19,10 +20,12 @@ import { ViewActions, ViewRow } from "../components/Views";
 import { rackTrouble } from "./plan/paint";
 import { AddRacks, useRooms } from "./rack/AddRacks";
 import { besidePath, MOST } from "./rack/Beside";
+import { RackTabs } from "./rack/RackTabs";
 import { LastChecked, useRacksChecked } from "./rack/Checked";
 import { useT } from "../i18n";
 import { kwText } from "../lib/facts";
 import { useAdding } from "../lib/adding";
+import { faultName } from "../lib/health";
 import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
@@ -95,7 +98,8 @@ const shown: Record<(typeof shows)[number], (r: RackRow) => boolean> = {
   issues: (r) => (r.stats?.critical ?? 0) + (r.stats?.warning ?? 0) > 0 || !!r.own_health,
   over: (r) => !!r.power_budget_w && (r.stats?.power_w ?? 0) > r.power_budget_w,
   heavy: (r) => tooHeavy(r.weight_kg, r.max_weight_kg),
-  free: (r) => r.used_u < r.height_u,
+  // What is reserved is not free, though nothing is in it yet.
+  free: (r) => r.used_u + r.reserved_u < r.height_u,
 };
 
 export default function Racks({ me }: { me: S["Me"] }) {
@@ -159,12 +163,13 @@ export default function Racks({ me }: { me: S["Me"] }) {
   // What the racks shown hold together.
   const used = rows.reduce((n, r) => n + r.used_u, 0);
   const units = rows.reduce((n, r) => n + r.height_u, 0);
+  const reserved = rows.reduce((n, r) => n + r.reserved_u, 0);
   const watts = rows.reduce((n, r) => n + (r.stats?.power_w ?? 0), 0);
   const held = rows.reduce((n, r) => n + r.devices, 0);
   const drifted = rows.reduce((n, r) => n + (r.stats?.drift ?? 0), 0);
   const critical = rows.reduce((n, r) => n + (r.stats?.critical ?? 0), 0);
   const warning = rows.reduce((n, r) => n + (r.stats?.warning ?? 0), 0);
-  const due = rows.filter((r) => r.own_health).length;
+  const due = rows.filter((r) => r.own_issues.includes("check.overdue")).length;
   const kw = (w: number) => kwText(locale, w);
 
   const Th = ({ col, className, children }: { col: Col; className?: string; children: ReactNode }) => {
@@ -191,6 +196,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
             <>
               <span>{t("racks.count", { n: rows.length })}</span>
               {units > 0 && <span>{t("racks.sum.units", { used, total: units })}</span>}
+              {reserved > 0 && <span>{t("racks.reserved_u", { n: reserved })}</span>}
               {held > 0 && <span>{t("plan.racks.devices", { n: held })}</span>}
               {watts > 0 && <span>{t("rack.power", { now: kw(watts) })}</span>}
               {critical > 0 && <span className="text-bad">{t("rack.critical", { n: critical })}</span>}
@@ -205,6 +211,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
         }
         actions={
           <>
+            <Link to={room ? `/racks/find?room=${room}` : "/racks/find"} className="btn">
+              <MapPinned size={14} /> {t("racks.find_place")}
+            </Link>
             {/* The power and the air of the room that is chosen, or of all, over time. */}
             <Link to={room ? `/?room=${room}#trend` : "/#trend"} className="btn">
               <ChartColumn size={14} /> {t("detail.tab.trends")}
@@ -221,6 +230,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
           </>
         }
       />
+      <RackTabs />
       <ViewRow page="racks" me={me} />
       <div className="mb-3 flex flex-wrap items-center gap-2.5">
         <div className="relative w-full min-w-0 sm:w-auto sm:max-w-[420px] sm:flex-1">
@@ -332,11 +342,12 @@ export default function Racks({ me }: { me: S["Me"] }) {
                                   </span>
                                 ),
                             )}
-                            {/* What is open on the rack itself, by its words: the one kind there is, a check at the rack overdue. */}
+                            {/* What is open on the rack itself, by its words: a check at the rack overdue, a reservation past its day. */}
                             {r.own_health && (
-                              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                              <span className="flex items-center gap-1.5 whitespace-nowrap" title={r.own_issues.map((c) => faultName(t, c)).join(", ")}>
                                 <HealthDot state={r.own_health} />
-                                {t("check.overdue")}
+                                {t(r.own_issues[0] === "space.reservation_over" ? "racks.reservation_over" : "check.overdue")}
+                                {r.own_issues.length > 1 && <span className="text-ink-3">+{r.own_issues.length - 1}</span>}
                               </span>
                             )}
                           </span>
@@ -347,8 +358,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       <td>
                         <span className="flex items-center gap-2.5">
                           {/* Longer only where every column has its room: from 1536 px. */}
-                          <span data-drawing className="track hidden h-2.5 w-20 flex-none sm:block 2xl:w-28" aria-hidden="true">
+                          <span data-drawing className="track relative hidden h-2.5 w-20 flex-none overflow-hidden sm:block 2xl:w-28" aria-hidden="true" title={r.reserved_u > 0 ? t("rack.reserved_u", { n: r.reserved_u }) : undefined}>
                             <Level pct={Math.round((100 * r.used_u) / r.height_u)} grow={false} />
+                            {/* What is reserved, after what is taken: hatched, as in the drawing of the rack. */}
+                            {r.reserved_u > 0 && <span className="absolute inset-y-0" style={{ left: `${(100 * r.used_u) / r.height_u}%`, width: `${(100 * Math.min(r.reserved_u, r.height_u - r.used_u)) / r.height_u}%`, backgroundImage: hatched("room") }} />}
                           </span>
                           {/* To the right, as all figures: "9 / 42" ended before the "21 / 42" over it. */}
                           <span className="min-w-[46px] text-right whitespace-nowrap tabular-nums max-sm:flex-1">

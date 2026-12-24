@@ -34,6 +34,8 @@ type Mine = { me: S["Me"] };
 const Plan = later<Mine>(() => import("./pages/Plan"));
 const Racks = later<Mine>(() => import("./pages/Racks"));
 const PowerChain = later<Mine>(() => import("./pages/Chain"));
+const Space = later<Mine>(() => import("./pages/Space"));
+const Reserved = later<Mine>(() => import("./pages/Reserved"));
 const RackPage = later<Mine>(() => import("./pages/Rack"));
 const CheckPage = later<Mine>(() => import("./pages/Check"));
 const Photos = later<Mine>(() => import("./pages/Photos"));
@@ -89,8 +91,8 @@ const pages: Record<string, LaterPage<Mine>> = {
 // loadPage asks for the code of the page at an address, beside the questions the app starts with
 // (who is signed in), not after their answers.
 export function loadPage(path: string) {
-  // A rack and the list of racks are two pages under one name.
-  const page = path === "/racks" ? Racks : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : pages[path.split("/")[1] ?? ""];
+  // A rack, the list of racks and what belongs to it are pages under one name.
+  const page = path === "/racks" ? Racks : path === "/racks/find" ? Space : path === "/racks/reserved" ? Reserved : path === "/devices/find" ? Find : path === "/devices/compare" ? Compare : pages[path.split("/")[1] ?? ""];
   void page?.load().catch(() => {});
 }
 
@@ -204,7 +206,7 @@ function Shell({ me }: { me: S["Me"] }) {
   }, [qc, toast, t]);
 
   useEffect(() => {
-    const id = window.setTimeout(() => [...Object.values(pages), Find, Compare].forEach((p) => void p.load().catch(() => {})), 1500);
+    const id = window.setTimeout(() => [...Object.values(pages), Racks, Space, Reserved, Find, Compare].forEach((p) => void p.load().catch(() => {})), 1500);
     return () => window.clearTimeout(id);
   }, []);
 
@@ -263,6 +265,9 @@ function Shell({ me }: { me: S["Me"] }) {
               <Route path="/plan" element={<Plan me={me} />} />
               <Route path="/plan/:room" element={<Plan me={me} />} />
               <Route path="/racks" element={<Racks me={me} />} />
+              {/* Before a rack's page, which would take "find" and "reserved" for a rack. */}
+              <Route path="/racks/find" element={<Space me={me} />} />
+              <Route path="/racks/reserved" element={<Reserved me={me} />} />
               <Route path="/racks/:id" element={<RackPage me={me} />} />
               <Route path="/checks/:id" element={<CheckPage me={me} />} />
               <Route path="/power" element={<PowerChain me={me} />} />

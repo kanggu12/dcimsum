@@ -5,7 +5,7 @@
 // first. With a floor plan open, a rack and what stands in one are shown on it: Enter goes there, and
 // Ctrl+Enter to their own page.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, Network, Package, Plus, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, Bell, Bookmark, Boxes, Cable, CalendarClock, ClipboardList, Columns3, GitCompare, Images, KeyRound, LayoutDashboard, ListChecks, Map as MapIcon, MapPinned, Network, Package, Plus, ScrollText, Search, Server, Settings, SquareTerminal, Tag, TriangleAlert, Users, X, Zap, type LucideIcon } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router";
@@ -42,6 +42,8 @@ export const icons: Record<string, LucideIcon> = {
   "/": LayoutDashboard,
   "/plan": MapIcon,
   "/racks": Columns3,
+  "/racks/find": MapPinned,
+  "/racks/reserved": CalendarClock,
   "/power": Zap,
   "/photos": Images,
   "/devices": Server,
@@ -75,7 +77,7 @@ const adds = [
 // What the search finds besides devices and racks, which have searches of their own over all their
 // fields: how many of each, and the sign and the address of one. A part of the power chain is pointed
 // at on the page of it, a cable is alone in its list.
-const others: Hit["entity"][] = ["room", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare"];
+const others: Hit["entity"][] = ["room", "cable", "power_source", "power_panel", "power_circuit", "work_order", "spare", "rack_reservation"];
 const OF_EACH = 4;
 export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
   switch (h.entity) {
@@ -91,17 +93,20 @@ export const hitPath = (h: Pick<Hit, "entity" | "id">): string => {
       return `/work/${h.id}`;
     case "spare":
       return `/spares?part=${h.id}`;
+    case "rack_reservation":
+      return `/racks/reserved?reservation=${h.id}`;
     // power_source, power_panel, power_circuit
     default:
       return `/power?at=${h.entity.replace("power_", "")}:${h.id}`;
   }
 };
-const hitIcon: Record<string, LucideIcon> = { room: MapIcon, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package };
+const hitIcon: Record<string, LucideIcon> = { room: MapIcon, cable: Cable, power_source: Zap, power_panel: Zap, power_circuit: Zap, work_order: ClipboardList, spare: Package, rack_reservation: CalendarClock };
 // The lists that take the same words, for the kinds of which there are more than are shown.
 const listOf: Partial<Record<string, (q: string) => string>> = {
   cable: (q) => `/cables?q=${encodeURIComponent(q)}`,
   work_order: (q) => `/work?show=all&q=${encodeURIComponent(q)}`,
   spare: (q) => `/spares?q=${encodeURIComponent(q)}`,
+  rack_reservation: (q) => `/racks/reserved?q=${encodeURIComponent(q)}`,
 };
 
 // foundOf puts racks and devices in one list: a rack named as the text starts comes first, as
@@ -190,6 +195,8 @@ export function SearchPalette({ me, onClose, onPick }: { me: S["Me"]; onClose: (
     // The photos have no place in the menu: they are found here and on the list of racks.
     const all = [...main, ...more];
     all.splice(all.findIndex((i) => i.to === "/devices") + 1, 0, { to: "/photos", key: "photos.title" });
+    // Nor have the search for a place and the reservations, which are parts of the racks.
+    all.splice(all.findIndex((i) => i.to === "/racks") + 1, 0, { to: "/racks/find", key: "space.title" }, { to: "/racks/reserved", key: "reserved.title" });
     return { add, go: go(all) };
   }, [me, t]);
   // The saved views, each with the list it is of.

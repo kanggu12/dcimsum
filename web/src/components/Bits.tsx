@@ -141,7 +141,7 @@ export function ErrorNote({ error, retry }: { error: unknown; retry?: () => void
 }
 
 // Blockers lists what is in the way, each a link to it.
-export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string }[] }) {
+export function Blockers({ blockers }: { blockers: { entity: string; id: number; name: string; by?: string }[] }) {
   const { t } = useT();
   const href = (b: { entity: string; id: number }) => entityHref(b.entity, b.id);
   return (
@@ -160,6 +160,8 @@ export function Blockers({ blockers }: { blockers: { entity: string; id: number;
             ) : (
               b.name
             )}
+            {/* Whose the units are, of a reservation. */}
+            {b.by && ` (${b.by})`}
           </span>
         );
       })}
@@ -183,6 +185,8 @@ export function entityHref(entity: string, id: number | null | undefined): strin
       return `/plan/${id}`;
     case "rack_check":
       return `/checks/${id}`;
+    case "rack_reservation":
+      return `/racks/reserved?reservation=${id}`;
     case "work_order":
       return `/work/${id}`;
     case "photo":
