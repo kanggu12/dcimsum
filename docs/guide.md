@@ -168,9 +168,8 @@ dcimsum events --bad --since 7d
    that dcimsum knows, its name is enough.
 2. The racks that take them are there as you type, the best first. When none takes all of them, **Several racks**
    spreads them.
-3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once,
-   with addresses counted on from the first, and
-   **Plan work** makes a work order with a step for each.
+3. **Reserve** keeps the units: say what for, and until when. **Add devices** puts them on record there at once, with
+   addresses counted on from the first, and **Plan work** makes a work order with a step for each.
 4. When they come, **Racks**, **Reservations**, **Add the devices**. The names, the units and the model are filled in,
    and the reservation ends with the last of them.
 
