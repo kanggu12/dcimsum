@@ -351,3 +351,147 @@ func TestWhoSeesOneRoomReadsATicketOfSeveral(t *testing.T) {
 		t.Errorf("the link of a message opens %d issues, %v", len(told), err)
 	}
 }
+
+// A PagerDuty that does not take the ends of what was deleted: those are asked again each hour, and neither they nor the
+// channel are said to fail or hold up what is new.
+func TestTheEndOfWhatWasDeletedHoldsUpNothing(t *testing.T) {
+	p := newPager(t)
+	b := newBench(t)
+	ids := b.devices(6)
+	b.read(true, ids...)
+	id := b.service(model.AlertChannelFields{Name: "pd", Kind: "pagerduty", Server: p.URL}, "key", false)
+	poison := func(text string) { p.mu.Lock(); defer p.mu.Unlock(); p.poison = text }
+	for _, dev := range ids[:2] {
+		b.fails(dev)
+		b.pass(5 * time.Minute)
+	}
+	poison(`"resolve"`)
+	// Some minutes apart, so that one of the two is asked in every half hour that follows.
+	for _, dev := range ids[:2] {
+		b.drop(dev)
+		b.pass(20 * time.Minute)
+	}
+	arrives := func(dev int64, within time.Duration) {
+		t.Helper()
+		had, at := p.all(), b.now()
+		b.fails(dev)
+		for p.all() == had && b.now().Sub(at) < within {
+			b.pass(10 * time.Second)
+		}
+		if p.all() == had {
+			t.Errorf("a new alert is not there after %s", within)
+		}
+	}
+	for _, dev := range ids[2:4] {
+		arrives(dev, 5*time.Minute)
+		if c := b.see(id); c.FailedAt != nil || c.LastError != "" {
+			t.Errorf("the channel is said to fail: %v %q", c.FailedAt, c.LastError)
+		}
+		b.pass(100 * time.Minute)
+		if c := b.see(id); c.FailedAt != nil || c.LastError != "" {
+			t.Errorf("the channel is said to fail while nothing is new: %v %q", c.FailedAt, c.LastError)
+		}
+	}
+	if n := p.refused(); n < 6 || n > 14 {
+		t.Errorf("the ends were asked %d times", n)
+	}
+	// A failure of the channel is tried again after an hour, whatever was asked for the deleted ones in between.
+	p.refuses(true)
+	b.fails(ids[4])
+	b.pass(3 * time.Minute)
+	p.refuses(false)
+	if c := b.see(id); c.FailedAt == nil {
+		t.Error("a key that is not taken is no failure of the channel")
+	}
+	arrives(ids[5], 70*time.Minute)
+	// Once they are taken they arrive, each once.
+	poison("")
+	b.pass(2 * time.Hour)
+	if got := p.all(); got != "trigger resolve, trigger resolve, trigger, trigger, trigger, trigger" && got != "trigger, trigger, trigger, trigger, trigger resolve, trigger resolve" {
+		t.Errorf("in the end: %s", got)
+	}
+}
+
+// Whoever sees one room alone reads the title of a ticket about it, also after an issue was taken off that it never
+// heard of.
+func TestATicketKeepsItsTitleWithoutAnIssueItNeverHeardOf(t *testing.T) {
+	j := alertstest.NewJira(t, false)
+	b := newBench(t)
+	ids := b.devices(1)
+	b.hall()
+	b.write(func(tx *sql.Tx) error { _, err := tx.Exec("UPDATE devices SET rack_id = 1"); return err })
+	b.read(true, ids...)
+	b.service(jiraFields(j, "data_center"), alertstest.JiraToken, false)
+	b.fails(ids[0])
+	b.pass(time.Minute)
+	b.works(ids[0])
+	b.pass(20 * time.Minute)
+	// It is back, which is said to the same ticket, and that takes nothing more.
+	refusing(&j.Service, j.Issues()[0].ID, http.StatusForbidden)
+	b.fails(ids[0])
+	b.pass(2 * time.Hour)
+	if n := len(j.Issues()); n != 2 {
+		t.Fatalf("%d tickets", n)
+	}
+	ctx := store.WithAccess(context.Background(), &store.Access{User: 7, Grants: []store.Grant{{Room: 1, Role: "operator"}}})
+	list, _, err := b.st.ListIssues(ctx, b.st.Read(), store.IssueFilter{State: "all"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, i := range list {
+		for _, k := range i.Tickets {
+			if seen++; k.Title == "" {
+				t.Errorf("issue %d has %s without its title", i.ID, k.Key)
+			}
+		}
+	}
+	if seen != 2 {
+		t.Errorf("%d tickets are seen", seen)
+	}
+}
+
+// An issue that a ticket was opened with is in its title. It still counts after it was taken off, as it does when the
+// opening went half way and was given up.
+func TestAnIssueOfTheTitleCountsWhenItIsTakenOff(t *testing.T) {
+	ctx := context.Background()
+	for state, want := range map[string]int64{"sent": 1, "failed": 2} {
+		t.Run(state, func(t *testing.T) {
+			j := alertstest.NewJira(t, false)
+			b := newBench(t)
+			ids := b.devices(2)
+			b.read(true, ids...)
+			channel := b.service(jiraFields(j, "data_center"), alertstest.JiraToken, false)
+			b.fails(ids...)
+			var linked int64
+			b.write(func(tx *sql.Tx) error {
+				list, _, err := b.st.ListIssues(ctx, tx, store.IssueFilter{State: "all"})
+				if err != nil {
+					return err
+				}
+				k := &model.Ticket{ChannelID: &channel, Kind: "jira", Ref: NewRef(""), Key: "OPS-9", Title: "2 new issues", CreatedAt: 1}
+				if k.ID, err = b.st.AddTicket(ctx, tx, k, list[0].ID, list[1].ID); err != nil {
+					return err
+				}
+				m := &store.AlertMessage{Content: model.RawJSON("{}"), AlertSend: model.AlertSend{ChannelID: channel, Kind: "issues", Key: NewKey(), CreatedAt: 1, TicketID: &k.ID}}
+				id, err := b.st.QueueAlert(ctx, tx, m, &store.AlertNews{})
+				if err != nil {
+					return err
+				}
+				if _, err := tx.Exec("UPDATE alert_sends SET state = ?, next_at = NULL, done_at = 1 WHERE id = ?", state, id); err != nil {
+					return err
+				}
+				// Taken off twice, as it is there once.
+				for range 2 {
+					if err := b.st.UnlinkTicket(ctx, tx, k.ID, list[1].ID); err != nil {
+						return err
+					}
+				}
+				return tx.QueryRow("SELECT linked FROM tickets WHERE id = ?", k.ID).Scan(&linked)
+			})
+			if linked != want {
+				t.Errorf("it is about %d issues", linked)
+			}
+		})
+	}
+}
