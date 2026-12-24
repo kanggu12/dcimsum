@@ -61,7 +61,7 @@ func (s *Server) registerMonitoring(api huma.API) {
 	}
 	type EventsInput struct {
 		EventsQuery
-		From   int64 `query:"from" minimum:"0" doc:"Only what happened since this time, in milliseconds since 1970."`
+		From   int64 `query:"from" minimum:"0" doc:"Only what happened since this time, in milliseconds since 1970. Without it, everything of a device that is named, and the last 30 days of all others."`
 		To     int64 `query:"to" minimum:"0" doc:"Only what happened up to this time."`
 		Before int64 `query:"before" minimum:"0" doc:"Only what comes after this one in the list, by its id: the next page."`
 		Limit  int   `query:"limit" minimum:"1" maximum:"1000" default:"100"`
@@ -80,6 +80,14 @@ func (s *Server) registerMonitoring(api huma.API) {
 			}
 			if in.To > 0 {
 				f.To = new(model.Millis(in.To))
+			}
+			if f.From == nil && f.DeviceID == 0 {
+				// A word that nothing has is looked for in every entry there is, which are millions in a year.
+				to := model.Now()
+				if f.To != nil {
+					to = *f.To
+				}
+				f.From = new(to - 30*24*60*60*1000)
 			}
 			items, err := s.store.ListEvents(ctx, s.store.Read(), f)
 			if err != nil {

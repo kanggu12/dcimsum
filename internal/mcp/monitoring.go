@@ -146,7 +146,7 @@ type listEventsInput struct {
 	Kind   string `json:"kind,omitempty" enum:"memory,cpu,pcie,gpu,storage,power,temperature,fan,voltage,network,system,on,off,boot,access,other"`
 	Bad    bool   `json:"bad,omitempty" doc:"Only warnings and critical entries."`
 	Text   string `json:"text,omitempty" maxLength:"200" doc:"Text in the device's name, the part or the entry's words."`
-	Since  string `json:"since,omitempty" doc:"Only what happened since then, as 2026-12-01T18:00:00Z, 2026-12-01, 12h or 7d."`
+	Since  string `json:"since,omitempty" doc:"Only what happened since then, as 2026-12-01T18:00:00Z, 2026-12-01, 12h or 7d. Without it, everything of a device that is named, and the last 30 days of all others."`
 	Until  string `json:"until,omitempty" doc:"Only what happened up to then."`
 	Before int64  `json:"before,omitempty" doc:"Go on after this entry, by its id: next.before of the last answer."`
 	Limit  int    `json:"limit,omitempty" minimum:"1" maximum:"500" default:"50"`

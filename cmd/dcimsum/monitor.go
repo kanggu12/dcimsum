@@ -203,7 +203,7 @@ func eventsCmd(args []string, stdout, stderr io.Writer) error {
 	kind := l.String("kind", "", "only of one kind, such as memory, power, storage, gpu or boot")
 	bad := l.Bool("bad", false, "only warnings and critical entries")
 	room := l.String("room", "", "only of the machines of this room, by name or SITE/ROOM")
-	since := l.String("since", "", "only since then: 7d, 12h or 2026-12-01")
+	since := l.String("since", "", "only since then: 7d, 12h or 2026-12-01 (without it, everything of a device that is named, and the last 30 days of all others)")
 	text := l.String("text", "", "only entries with this text")
 	limit := l.Int("limit", 100, "at most so many entries, up to 1000")
 	names, err := parseFlags(l.FlagSet, args)

@@ -508,7 +508,8 @@ func logRequests(log *slog.Logger, next http.Handler) http.Handler {
 			return
 		}
 		level := slog.LevelDebug
-		if rec.status >= 500 {
+		if rec.status >= 500 && r.Context().Err() == nil {
+			// One that the browser itself broke off, as when somebody goes to the next page, is nobody's failure.
 			level = slog.LevelWarn
 		}
 		log.Log(r.Context(), level, "request", "method", r.Method, "path", api.LogPath(r.URL.Path), "status", rec.status,
