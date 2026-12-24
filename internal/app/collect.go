@@ -3,19 +3,17 @@ package app
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/kanggu12/dcimsum/internal/api"
 	"github.com/kanggu12/dcimsum/internal/collect"
-	"github.com/kanggu12/dcimsum/internal/collect/sshx"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/discover"
 	"github.com/kanggu12/dcimsum/internal/events"
 	"github.com/kanggu12/dcimsum/internal/example"
-	"github.com/kanggu12/dcimsum/internal/hw"
 	"github.com/kanggu12/dcimsum/internal/jobs"
 	"github.com/kanggu12/dcimsum/internal/secretstore"
 	"github.com/kanggu12/dcimsum/internal/settings"
-	"github.com/kanggu12/dcimsum/internal/snmp"
 	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
@@ -34,6 +32,10 @@ func startCollection(ctx context.Context, c *config.Config, st *store.Store, v *
 	if secrets != nil {
 		secrets.Start(ctx)
 	}
+	if c.Demo {
+		// Some machines every few seconds, so that whoever looks sees that it goes on (store.SpreadReads).
+		m.SetPace(10 * time.Second)
+	}
 	m.Start(ctx)
 	return m, scans, m.Stop
 }
@@ -51,10 +53,10 @@ func newCollector(st *store.Store, v *vault.Vault, secrets *secretstore.Keeper, 
 		}
 		return sc.Int(key, def)
 	}
-	bmcs := hw.NewReader(log)
-	m := collect.New(st, v, jm, ev, sshx.New(), bmcs, setting)
+	ssh, bmcs, snmp := readers(log)
+	m := collect.New(st, v, jm, ev, ssh, bmcs, setting)
 	m.SetLog(log)
-	m.SetSNMP(snmp.New())
+	m.SetSNMP(snmp)
 	if secrets != nil {
 		m.SetSecrets(secrets)
 	}

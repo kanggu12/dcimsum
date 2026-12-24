@@ -233,6 +233,9 @@ func (m *Manager) SetSecrets(s Secrets) { m.stores = s }
 // SetStandin has s answer for the devices it covers. Call it before Start.
 func (m *Manager) SetStandin(s Standin) { m.standin = s }
 
+// SetPace has the schedule looked at more or less often than once a minute, before Start.
+func (m *Manager) SetPace(every time.Duration) { m.tick = every }
+
 // Start starts the schedule. Stop ends it and waits for the runs it started.
 func (m *Manager) Start(ctx context.Context) {
 	ctx, m.cancel = context.WithCancel(ctx)

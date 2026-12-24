@@ -24,7 +24,7 @@ type Problem struct {
 	// Code is an enum in the API description, so that a client can know every code it may meet
 	// and have words for each; a test reads the code that makes problems and fails when this
 	// list leaves one out or names one nothing sends.
-	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,limits_crossed,not_a_picture,picture_too_large,too_many_photos,no_place,reserved,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_many_streams,too_large,busy,locked,power_busy,disk_full,database_gone,maintenance,leader_away,leader_unreachable,server_away,not_running,no_address,reach_unconfirmed,waiting,channel_off,stopping,gone,internal,outside,bad_target,too_many_addresses,too_many,unusable,scan_running,running,not_moved,other_key,from_provider,provider_failed,provider_refused,no_role,disabled,name_taken,no_name,sign_in_expired,no_public_url,consoles_off,snmp_busy,snmp_failed,console_busy,console_failed,too_many_consoles,console_shown,other_origin,secret_store,records_changed,closed,unmarked,changed_since,cannot_undo,not_done,step_first,has_ticket,ticket_refused" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
+	Code string `json:"code" enum:"bad_request,invalid,unauthorized,forbidden,csrf,not_found,conflict,version_conflict,precondition_required,unsupported_media_type,taken,in_use,overlap,out_of_rack,too_short,limits_crossed,not_a_picture,picture_too_large,too_many_photos,no_place,reserved,last_admin,self,setup_done,setup_code,bad_login,wrong,weak,required,too_high,offer_changed,not_changed,too_many_attempts,too_many_streams,too_large,busy,locked,power_busy,disk_full,database_gone,maintenance,leader_away,leader_unreachable,server_away,not_running,no_address,reach_unconfirmed,waiting,channel_off,stopping,gone,internal,outside,bad_target,too_many_addresses,too_many,unusable,scan_running,running,not_moved,other_key,from_provider,provider_failed,provider_refused,no_role,disabled,name_taken,no_name,sign_in_expired,no_public_url,consoles_off,snmp_busy,snmp_failed,console_busy,console_failed,too_many_consoles,console_shown,other_origin,secret_store,records_changed,closed,unmarked,changed_since,cannot_undo,not_done,step_first,has_ticket,ticket_refused,demo" doc:"What went wrong, for programs. A problem about one field has the same code as that field's entry in fields."`
 	// Fields says which fields of the request were wrong and how.
 	Fields []FieldProblem `json:"fields,omitempty"`
 	// Current is the thing as it is stored now, sent with a version_conflict so that a page can
@@ -133,6 +133,11 @@ func problem(status int, code, detail string) *Problem {
 	return &Problem{Status: status, Title: http.StatusText(status), Detail: detail, Code: code}
 }
 
+// NotInDemo answers what needs a file or a network, which the demo has not.
+func NotInDemo() *Problem {
+	return problem(http.StatusNotImplemented, "demo", "This is not in the demo, which runs in your browser and connects to nothing outside it.")
+}
+
 // init puts Problem in place of huma's own error model, so that huma's own errors (a body that
 // does not validate, an unknown route parameter) have the same form and a code too.
 func init() {
@@ -190,6 +195,10 @@ func (s *Server) fail(ctx context.Context, err error) error {
 	}
 	if errors.Is(err, auth.ErrBusy) {
 		return busy()
+	}
+	if s.cfg.Demo && errors.Is(err, errors.ErrUnsupported) {
+		// Whatever needed a file or a way out. Nothing keeps a list of those: what is asked for finds out by itself.
+		return NotInDemo()
 	}
 	if store.DiskFull(err) {
 		s.log.Error("the disk of the data folder is full", "error", err)

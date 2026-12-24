@@ -9394,6 +9394,10 @@
       "Info": {
         "additionalProperties": false,
         "properties": {
+          "demo": {
+            "description": "The demo, which runs in the browser of whoever looks at it. No server on a network says so.",
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -16945,7 +16949,8 @@
               "not_done",
               "step_first",
               "has_ticket",
-              "ticket_refused"
+              "ticket_refused",
+              "demo"
             ],
             "type": "string"
           },

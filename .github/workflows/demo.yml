@@ -1,0 +1,90 @@
+name: demo
+
+# The demo of a release onto GitHub Pages: https://kanggu12.github.io/dcimsum/. The release workflow calls this once
+# the release is out, as the demo leads to it. It can be run again by hand, as where Pages failed.
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: release whose demo to publish, as v1.2.3
+        required: true
+
+permissions:
+  contents: read
+
+# One at a time, and one that has begun to publish is not cut off.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Built in a job that holds no token which can write, as npm runs the code of the build tools.
+  site:
+    name: the demo's site
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      folder: ${{ steps.site.outputs.folder }}
+    steps:
+      - name: the version is that of a release
+        env:
+          V: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$V" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "give the release as v1.2.3"; exit 1; }
+          gh release view "$V" --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName
+      # As the release's tag has it, also when this is started by hand from main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.version }}
+          persist-credentials: false
+      - name: scripts/demo.sh
+        id: site
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          sh scripts/demo.sh "$RUNNER_TEMP/site"
+          echo "folder=$(basename "$RUNNER_TEMP"/site/demo-*)" >>"$GITHUB_OUTPUT"
+      # What is published is what was opened here. CI has opened that of the same commit in Firefox and WebKit too.
+      - name: scripts/demotest.sh
+        run: sh scripts/demotest.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/out"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+          retention-days: 1
+
+  publish:
+    name: onto GitHub Pages
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      pages: write
+      # Pages asks who built the site, which this token says.
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: pages
+      # A page of the app, the one for addresses that have no file, and the server, each as Pages gives it.
+      - name: the site is there
+        env:
+          SITE: ${{ steps.pages.outputs.page_url }}
+          FOLDER: ${{ needs.site.outputs.folder }}
+        run: |
+          site=${SITE%/}
+          for _ in $(seq 60); do
+            curl -fsS -o racks.html "$site/racks" && grep -qF "$FOLDER" racks.html && there=yes && break
+            sleep 10
+          done
+          test "${there-}" = yes
+          test "$(curl -sS -o page.html -w '%{http_code}' "$site/no/such/page")" = 404
+          grep -qF "$FOLDER" page.html
+          curl -fsSI "$site/$FOLDER/server.wasm.xz"

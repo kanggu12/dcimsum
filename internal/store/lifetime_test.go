@@ -85,6 +85,22 @@ func TestStorage(t *testing.T) {
 	if err := s.MeasureStorage(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if s.kind == SQLite {
+		// The same without a look at the pages, which the SQLite in a browser cannot take.
+		pages, err := s.tableSizes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		content, err := s.contentSizes(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, p := range pages {
+			if c, ok := content[name]; strings.HasPrefix(name, "sqlite_") == ok || ok && (c[0] > p[0] || c[1] != p[1]) {
+				t.Errorf("%s: %v by its pages, %v by what is in it", name, p, c)
+			}
+		}
+	}
 	v, err := s.Storage(ctx)
 	if err != nil || v.At == nil || len(v.Days) != 1 || v.PerDay != nil {
 		t.Fatalf("%+v, %v", v, err)

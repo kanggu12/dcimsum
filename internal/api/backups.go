@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -39,6 +41,9 @@ type Backups struct {
 	Away []string `json:"away,omitempty" doc:"The servers that did not answer, or that nothing was heard of for up to an hour: their copies are not in the list."`
 }
 
+// errNoBackups is of a server that has nowhere to keep a copy, as the demo.
+var errNoBackups = fmt.Errorf("no backups are kept here: %w", errors.ErrUnsupported)
+
 const typeSQLite = "application/vnd.sqlite3"
 
 // registerBackups declares the operations on the copies of the database. They are for admins: a
@@ -71,6 +76,9 @@ func (s *Server) registerBackups(api huma.API) {
 	mk.Description += " The server goes on working meanwhile. A copy made this way stays until it is deleted; the daily ones are kept up to the number in the settings."
 	mk.DefaultStatus = http.StatusCreated
 	huma.Register(api, mk, func(ctx context.Context, _ *struct{}) (*struct{ Body backup.Backup }, error) {
+		if s.backups == nil {
+			return nil, s.fail(ctx, errNoBackups)
+		}
 		f, err := s.backups.Make(ctx, backup.Kind{})
 		if err != nil {
 			return nil, s.fail(ctx, err)
@@ -97,6 +105,9 @@ func (s *Server) registerBackups(api huma.API) {
 	get := fileOp(op("getBackup", http.MethodGet, "/backups/{name}", admin, "Download a copy of the database", "Backups"), typeSQLite)
 	get.Description += " The secret key is not in it: the credentials in the copy open only with the server's secret.key."
 	huma.Register(api, get, func(ctx context.Context, in *NameInput) (*huma.StreamResponse, error) {
+		if s.backups == nil {
+			return nil, s.fail(ctx, errNoBackups)
+		}
 		f, r, err := s.backups.Open(in.Name)
 		if err != nil {
 			return nil, s.fail(ctx, err)
@@ -124,6 +135,9 @@ func (s *Server) registerBackups(api huma.API) {
 
 	huma.Register(api, op("deleteBackup", http.MethodDelete, "/backups/{name}", admin, "Delete a copy of the database", "Backups"),
 		func(ctx context.Context, in *NameInput) (*Empty, error) {
+			if s.backups == nil {
+				return nil, s.fail(ctx, errNoBackups)
+			}
 			_, err := s.change(ctx, func(*sql.Tx) (*edit, error) {
 				// Last in the write: a file that cannot be deleted leaves no entry.
 				if err := s.backups.Delete(in.Name); err != nil {
@@ -137,6 +151,9 @@ func (s *Server) registerBackups(api huma.API) {
 
 // ownBackups are the copies in the data folder of this server.
 func (s *Server) ownBackups() (Backups, error) {
+	if s.backups == nil {
+		return Backups{Items: []backup.Backup{}, Database: Database{Name: s.store.Kind().Name(), At: s.store.Shown()}}, nil
+	}
 	files, err := s.backups.List()
 	if err != nil {
 		return Backups{}, err

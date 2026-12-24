@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/kanggu12/dcimsum/internal/backup"
 	"github.com/kanggu12/dcimsum/internal/config"
 	"github.com/kanggu12/dcimsum/internal/events"
@@ -86,13 +84,9 @@ func ownDisk(c *config.Config) store.DiskRoom {
 	}
 	// The backups may be on a disk of their own: the fuller one counts, and for the next backup theirs.
 	for _, dir := range []string{c.Data, filepath.Join(c.Data, backup.Folder)} {
-		var fs unix.Statfs_t
-		if err := unix.Statfs(dir, &fs); err != nil || fs.Blocks == 0 {
-			continue
+		if used, free, err := store.DiskUse(dir); err == nil {
+			w.DiskUsed, w.DiskFree = max(w.DiskUsed, 100*used/max(used+free, 1)), free
 		}
-		// As df has it: of what this program can have, without the part kept for root.
-		used, free := float64(fs.Blocks-fs.Bfree), float64(fs.Bavail)
-		w.DiskUsed, w.DiskFree = max(w.DiskUsed, 100*used/max(used+free, 1)), free*float64(fs.Bsize)
 	}
 	return w
 }

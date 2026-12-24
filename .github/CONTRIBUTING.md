@@ -70,6 +70,7 @@ so. This is where they are.
 | `internal/settings` | What an admin can set for the whole installation. |
 | `internal/webui` | Serves the built pages, which `web/` makes. |
 | `web` | The web app: React and TypeScript, built with Vite. Its API types are generated from `api/openapi.json`. |
+| `cmd/dcimsum-demo`, `web/demo` | [The demo](../docs/architecture.md#the-demo): the server compiled for a browser, what carries the requests of the pages to it, and what puts the site together. What a browser has not is in the files ending in `_js.go`. |
 | `examples` | The example installation a first run can start with. |
 | `deploy` | The Helm chart, a Compose file with PostgreSQL, and the Grafana dashboard, one file that the chart has in it too. |
 | `lab` | Pretend equipment in Docker (a jump host, Redfish and IPMI BMCs, a switch, PDUs, UPSes, cooling units and room sensors of many makers, a BMC's screen and a Slurm cluster) for tests and for trying dcimsum out. |
@@ -115,6 +116,8 @@ test/operators.sh dcimsum:ci                # the same with CloudNativePG and th
 scripts/load.sh                             # bursts, a full disk and a crash, on a machine with 1 GiB
 scripts/ha.sh postgres                      # three servers on three database servers, some of which end while changes are stored
 scripts/scale.sh                            # how long every read takes with 20,000 servers in 800 racks
+scripts/demo.sh site                        # the demo's site, into the folder site
+scripts/demotest.sh site out                # every page of it in a browser, and what a visitor does there
 ```
 
 The tests that need the lab, real SSH servers, a NetBox or an openDCIM are built with the tags `lab`, `ssh`, `netbox`
@@ -157,9 +160,9 @@ A release is a `## [X.Y.Z] - YYYY-MM-DD` section in `CHANGELOG.md` that opens wi
 `make badges`, which puts the release into the README's badge and install commands, the lab's guide and the chart,
 a commit, and an annotated `vX.Y.Z` tag on it once CI is green. The section is the release's notes:
 `.github/workflows/release.yml` refuses a tag without one. The workflow builds the archives for x64 and arm64, the
-install script, the container image and the Helm chart, signs a record of where each was built, and then installs the
-release on x64 and on arm64 as people would. Where the registry fails on the chart alone, `gh workflow run chart.yml -f
-version=vX.Y.Z` publishes it. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
+install script, the container image and the Helm chart, signs a record of where each was built, puts the demo onto
+GitHub Pages, and then installs the release on x64 and on arm64 as people would. Where the registry fails on the chart
+alone, `gh workflow run chart.yml -f version=vX.Y.Z` publishes it, and `demo.yml` does the same for the demo. `make snapshot` builds the same files in `dist/`. Versions follow [semantic
 versioning](https://semver.org/).
 
 ## Style

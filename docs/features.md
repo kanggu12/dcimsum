@@ -1,7 +1,8 @@
 # What dcimsum does
 
-Every part of dcimsum, from the floor plan to the API. [Quick start](../README.md#quick-start) starts a server, and
-the example data center it offers fills every page.
+Every part of dcimsum, from the floor plan to the API. [The demo](https://kanggu12.github.io/dcimsum/) has all of it in
+the browser, with an example data center, and [Quick start](../README.md#quick-start) starts a server, which offers the
+same example.
 
 - [Rooms and racks](#rooms-and-racks)
 - [Recorded and collected](#recorded-and-collected)

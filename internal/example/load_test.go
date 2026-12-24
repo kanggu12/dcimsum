@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -124,5 +126,66 @@ func TestLoad(t *testing.T) {
 				t.Errorf("%d of %d points over %d hours are empty", empty, g.Count, hours)
 			}
 		}
+	}
+}
+
+// With Later, Load stores what the machines say now, and Fill the weeks before: the same as when Load does both, less
+// some readings in between.
+func TestFill(t *testing.T) {
+	ctx := t.Context()
+	st, err := store.Open(ctx, storetest.Where(t, filepath.Join(t.TempDir(), "dcimsum.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	w, machines := world(t)
+	err = st.Write(ctx, func(tx *sql.Tx) error {
+		in := machines[slices.IndexFunc(machines, func(d *model.Device) bool { return d.Name == "cn001" })].DeviceInput
+		in.Status, in.CollectEnabled, in.HeightU, in.Face, in.Bays, in.Bay, in.PDUPhases, in.SSHPort, in.BMCProtocol, in.BMCTLS = "active", true, 1, "front", 1, 1, 1, 22, "auto", "pin"
+		_, err := st.CreateDevice(ctx, tx, &in, false)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	devices, _, err := st.ListDevices(ctx, st.Read(), store.DeviceFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rested atomic.Bool
+	w.Later(func() { rested.Store(true) })
+	now := time.Now()
+	hours := func() (n int) {
+		t.Helper()
+		g, err := st.DeviceGraph(ctx, st.Read(), devices[0].ID, model.Millis(now.Add(-13*24*time.Hour).UnixMilli()), model.Millis(now.UnixMilli()), 3600_000, []string{"cpu.busy"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range g.Lines {
+			for _, v := range l.Avg {
+				if v != nil {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	if err := w.Load(ctx, st, devices, now); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := st.GetDevice(ctx, st.Read(), devices[0].ID); err != nil || d.Observed.PowerWatts == nil {
+		t.Fatalf("what it says now is not there: %+v %v", d, err)
+	}
+	if n := hours(); n > 1 {
+		t.Errorf("%d hours are there before Fill", n)
+	}
+	if err := w.Fill(ctx, st, devices, now); err != nil {
+		t.Fatal(err)
+	}
+	if !rested.Load() {
+		t.Error("nothing else had its turn meanwhile")
+	}
+	if n := hours(); n < 13*24-1 {
+		t.Errorf("%d hours of 13 days", n)
 	}
 }

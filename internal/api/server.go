@@ -88,6 +88,8 @@ type Config struct {
 	// Machines answer in the place of the example's devices, which do not exist; nil leaves them
 	// as records that nothing was ever read from.
 	Machines *example.World
+	// Demo is the server inside a visitor's browser, which has no files and no network.
+	Demo bool
 }
 
 // Deps are the parts the API works with.

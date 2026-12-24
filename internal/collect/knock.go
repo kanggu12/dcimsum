@@ -14,6 +14,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/kanggu12/dcimsum/internal/model"
+	"github.com/kanggu12/dcimsum/internal/outbound"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -175,7 +176,7 @@ func (m *Manager) knock(ctx context.Context, device int64, w Way, path *route) C
 	start := time.Now()
 	defer func() { c.TookMS = time.Since(start).Milliseconds() }()
 	limit := knockTime
-	dial := (&net.Dialer{}).DialContext
+	dial := outbound.Any(&net.Dialer{}).DialContext
 	if path != nil {
 		hops, creds, err := path.hops, path.credentials, path.err
 		for _, h := range hops {
