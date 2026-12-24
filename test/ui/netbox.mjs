@@ -6,6 +6,8 @@ import { createServer } from "node:http";
 export const netboxToken = "nbt_k3yForTests.made-up-token-of-a-reader-of-dcim-ipam";
 
 const site = { id: 1, name: "Seoul", slug: "seoul" };
+// Whose the second rack is, with all in it.
+const tenant = { id: 61, name: "Storage", slug: "storage", description: "Backups and archives" };
 const hall = { id: 5, name: "Hall 1", slug: "hall-1" };
 
 // machine is a device of it: a 1U server in a rack of its own list.
@@ -38,7 +40,8 @@ export async function netbox(port = 0) {
   const data = {
     "dcim/sites": [{ ...site, description: "" }],
     "dcim/locations": [{ ...hall, site, parent: null, description: "" }],
-    "dcim/racks": [1, 2].map((id) => ({ id, name: `N0${id}`, site, location: hall, status: { value: "active" }, u_height: 42, starting_unit: 1, desc_units: false, description: "", tags: [] })),
+    "dcim/racks": [1, 2].map((id) => ({ id, name: `N0${id}`, site, location: hall, status: { value: "active" }, u_height: 42, starting_unit: 1, desc_units: false, description: "", tags: [], tenant: id === 2 ? tenant : null })),
+    "tenancy/tenants": [tenant],
     "dcim/device-roles": [{ id: 1, name: "Compute", slug: "compute", color: "607d8b", description: "" }],
     "dcim/device-types": [{ id: 1, slug: "sys-1029u", model: "SYS-1029U", manufacturer: { id: 1, name: "Supermicro" }, u_height: 1, is_full_depth: true }],
     "dcim/devices": [

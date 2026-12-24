@@ -647,7 +647,7 @@ export function Devices({ me }: { me: S["Me"] }) {
                         <Wrong d={d} first={issue} className={`max-w-[40vw] pl-[18px] text-xs sm:max-w-[320px] md:hidden ${life ? "max-sm:hidden" : ""}`} />
                       </td>
                       <td className="hidden md:table-cell">
-                        <Wrong d={d} first={issue} className="max-w-[112px] min-[1440px]:max-w-[120px] min-[1640px]:max-w-[160px] min-[2000px]:max-w-[200px]" />
+                        <Wrong d={d} first={issue} className={`max-w-[112px] min-[1440px]:max-w-[120px] ${teamed ? "min-[1640px]:max-w-[111px] min-[1920px]:max-w-[150px]" : "min-[1640px]:max-w-[160px] min-[2000px]:max-w-[200px]"}`} />
                       </td>
                       {/* In words alone: with a light of its own beside the two others each row was
                           a line of green dots. */}

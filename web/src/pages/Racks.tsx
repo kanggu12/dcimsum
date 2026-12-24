@@ -183,6 +183,10 @@ export default function Racks({ me }: { me: S["Me"] }) {
   );
   // Fields that somebody picked as columns are what they came for: the readings make room for them.
   const own = custom.columns.length > 0;
+  // The team takes the place of what is looked at the least on a window that has no room for all.
+  const driftAt = own ? "xl:table-cell" : teamed ? "md:max-lg:table-cell xl:table-cell" : "md:table-cell";
+  const checkedAt = own ? "min-[1640px]:table-cell" : teamed ? "min-[1360px]:table-cell" : "xl:table-cell";
+  const teamAt = own ? "min-[1640px]:table-cell" : "lg:table-cell";
   // Whether any of them has the light of a check that is due or under way beside when it was checked.
   const marked = rows.some((r) => checked.get(r.id)?.checking || checked.get(r.id)?.overdue);
   const arrive = useArrive(!!all);
@@ -336,7 +340,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                     {t("racks.col.room")}
                   </Th>
                   {teamed && (
-                    <Th col="team" className="hidden lg:table-cell">
+                    <Th col="team" className={`hidden ${teamAt}`}>
                       {t("teams.one")}
                     </Th>
                   )}
@@ -364,17 +368,17 @@ export default function Racks({ me }: { me: S["Me"] }) {
                   <Th col="inlet" className="num hidden sm:table-cell">
                     {t("racks.col.inlet")}
                   </Th>
-                  <Th col="drift" className={`num hidden ${own ? "xl:table-cell" : "md:table-cell"}`}>
+                  <Th col="drift" className={`num hidden ${driftAt}`}>
                     {t("racks.col.drift")}
                   </Th>
-                  <Th col="checked" className={`hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`}>
+                  <Th col="checked" className={`hidden ${checkedAt}`}>
                     {t("check.last")}
                   </Th>
                 </tr>
               </thead>
               <tbody className={arrive}>
                 {!all && (
-                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden md:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${own ? "xl:table-cell" : "md:table-cell"}`, `hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`]} />
+                  <SkeletonRows rows={12} cols={["!pr-2.5 max-sm:hidden", "", "hidden sm:table-cell", ...(teamed ? [`hidden ${teamAt}`] : []), ...custom.columns.map(() => "hidden sm:table-cell"), "", "", "num hidden md:table-cell", "num", `num hidden ${own ? "min-[1640px]:table-cell" : "lg:table-cell"}`, "num hidden sm:table-cell", `num hidden ${driftAt}`, `hidden ${checkedAt}`]} />
                 )}
                 {rows.map((r) => {
                   const s = r.stats;
@@ -402,7 +406,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                       </td>
                       <td className="hidden text-ink-2 sm:table-cell">{r.room_name}</td>
                       {teamed && (
-                        <td className="hidden lg:table-cell">
+                        <td className={`hidden ${teamAt}`}>
                           <TeamMark team={r.team} />
                         </td>
                       )}
@@ -484,8 +488,8 @@ export default function Racks({ me }: { me: S["Me"] }) {
                           <span className="text-ink-3">-</span>
                         )}
                       </td>
-                      <td className={`num hidden ${own ? "xl:table-cell" : "md:table-cell"}`}>{count(s?.drift ?? 0, "text-warn")}</td>
-                      <td className={`hidden ${own ? "min-[1640px]:table-cell" : "xl:table-cell"}`}>
+                      <td className={`num hidden ${driftAt}`}>{count(s?.drift ?? 0, "text-warn")}</td>
+                      <td className={`hidden ${checkedAt}`}>
                         <LastChecked c={checked.get(r.id)} slot={marked} />
                       </td>
                     </tr>

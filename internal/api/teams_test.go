@@ -9,6 +9,33 @@ import (
 
 // Racks and devices are given to a team, one at a time or many at once, and are found by it. A device in a rack of a team
 // is of that team, but for one that has its own.
+// What somebody is given comes with them also where a change of them is refused, and with a change of their own.
+func TestUsersComeWithTheirPlaces(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	site := a.do("POST", "/sites", map[string]any{"name": "S"}).want(t, 201).body["id"]
+	u := a.do("POST", "/users", map[string]any{"username": "kim", "password": "a long password", "role": "viewer", "everywhere": false, "places": []any{map[string]any{"site_id": site, "role": "operator"}}}).want(t, 201)
+	a.do("POST", "/teams", map[string]any{"name": "Blue", "members": []any{u.body["id"]}}).want(t, 201)
+	given := func(what string, v any) {
+		t.Helper()
+		m, _ := v.(map[string]any)
+		places, _ := m["places"].([]any)
+		teams, _ := m["teams"].([]any)
+		if len(places) != 1 || len(teams) != 1 || places[0].(map[string]any)["site_name"] != "S" || teams[0].(map[string]any)["name"] != "Blue" {
+			t.Errorf("%s: %v", what, v)
+		}
+	}
+	at := fmt.Sprintf("/users/%v", u.body["id"])
+	given("a change that comes too late", a.do("PUT", at, map[string]any{"display_name": "Kim", "role": "viewer", "disabled": false}, "If-Match", `"99"`).want(t, 409, "version_conflict").body["current"])
+	kim := e.client()
+	in := kim.do("POST", "/auth/login", map[string]any{"username": "kim", "password": "a long password"}).want(t, 200)
+	kim.csrf = in.body["csrf"].(string)
+	given("the sign-in", in.body["user"])
+	prefs := map[string]any{"display_name": "Kim", "locale": "ko", "theme": ""}
+	given("a change of their own that comes too late", kim.do("PUT", "/auth/prefs", prefs, "If-Match", `"99"`).want(t, 409, "version_conflict").body["current"])
+	given("a change of their own", kim.do("PUT", "/auth/prefs", prefs, "If-Match", kim.do("GET", "/auth/me", nil).want(t, 200).header.Get("ETag")).body)
+}
+
 func TestThingsOfTeams(t *testing.T) {
 	e := newEnv(t)
 	a := e.setup()

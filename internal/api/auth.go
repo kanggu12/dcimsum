@@ -608,7 +608,8 @@ func (s *Server) registerAuth(api huma.API) {
 				if err := s.store.UpdatePrefs(ctx, tx, p.UserID, version, prefs); err != nil {
 					return nil, err
 				}
-				if out, err = s.store.GetUser(ctx, store.Seen(tx), p.UserID); err != nil {
+				// Their own places have their names, whatever else they see of them.
+				if out, err = s.user(store.Everything(ctx), tx, p.UserID); err != nil {
 					return nil, err
 				}
 				return &edit{Action: "prefs", Entity: "user", ID: p.UserID, Summary: out.Username, Before: before, After: out}, nil

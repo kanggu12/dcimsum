@@ -11,6 +11,7 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/auth"
 	"github.com/kanggu12/dcimsum/internal/jobs"
+	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
@@ -238,6 +239,14 @@ func (s *Server) fail(ctx context.Context, err error) error {
 	if errors.As(err, &ve) {
 		p := problem(http.StatusConflict, "version_conflict", "Someone else changed this in the meantime. Nothing was saved.")
 		p.Current = ve.Current
+		if u, ok := ve.Current.(*model.User); ok {
+			// With what they are given, which stands in other tables.
+			whole, err := s.user(store.Everything(ctx), s.store.Read(), u.ID)
+			if err != nil {
+				return s.fail(ctx, err)
+			}
+			p.Current = whole
+		}
 		return p
 	}
 	var fe *store.FieldError
