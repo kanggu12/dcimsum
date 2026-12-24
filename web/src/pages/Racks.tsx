@@ -165,11 +165,12 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const rooms = useMemo(() => [...new Map((all ?? []).map((r) => [r.room_id, r.room_name]))].sort((a, b) => inOrder(a[1], b[1])), [all]);
   // By the fields of the installation's own, and which of them are columns.
   const custom = useCustomList("rack", params, setParams);
-  const asked = custom.asked.join("\n");
+  // What the filters and the order stand on: another order of the choices is another order of the racks.
+  const asked = [...custom.asked, ...custom.fields.map((f) => `${f.id} ${f.version}`)].join("\n");
   const rows = useMemo(
     () => sorted(matching((all ?? []).filter((r) => (!room || r.room_id === room) && (!show || shown[show](r)) && custom.filters.every((x) => matches(custom.fields.find((f) => f.key === x.key)!, x, r.fields?.[x.key]))), q), sort, checked, custom.fields),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [all, room, show, q, sort, checked, asked, custom.fields.length],
+    [all, room, show, q, sort, checked, asked],
   );
   // Fields that somebody picked as columns are what they came for: the readings make room for them.
   const own = custom.columns.length > 0;
