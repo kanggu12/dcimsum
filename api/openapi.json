@@ -837,6 +837,13 @@
             "description": "Why the last reading of them failed, as last_error; empty when it did not.",
             "type": "string"
           },
+          "refused": {
+            "description": "Tickets of a jira or a servicenow that took nothing the last time, as an archived one, while others do: each is tried again by itself from hour to hour.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedTicket"
+            },
+            "type": "array"
+          },
           "repeat_hours": {
             "description": "Tell again of a fault that is still there and that nobody has said they know of after so many hours; 0 is never. Faults of the group warranty and old secrets are told once.",
             "format": "int64",
@@ -910,6 +917,7 @@
           "read_at",
           "read_error",
           "read_detail",
+          "refused",
           "id",
           "version",
           "created_at",
@@ -19632,6 +19640,44 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "RefusedTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "description": "When it was last tried.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "detail": {
+            "description": "And in which words.",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why, as the error of a message.",
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "description": "What the service answered.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "url",
+          "error",
+          "status",
+          "detail",
+          "at"
         ],
         "type": "object"
       },

@@ -469,6 +469,10 @@ func maskChannel(ctx context.Context, c *model.AlertChannel) {
 	c.AddressHint, c.MailHost, c.MailUser, c.MailFrom, c.LastDetail = "", "", "", "", ""
 	c.Server, c.Account, c.Target, c.ReadDetail = "", "", "", ""
 	c.TargetName = ""
+	for i := range c.Refused {
+		// Which ticket it is and the kind of refusal stay, as in the log.
+		c.Refused[i].Detail = ""
+	}
 	c.Ticket.Assignee, c.Ticket.AssigneeName, c.Ticket.Group, c.Ticket.GroupName, c.Ticket.Fields = "", "", "", "", nil
 	to := make(model.Tags, len(c.MailTo))
 	for i, a := range c.MailTo {

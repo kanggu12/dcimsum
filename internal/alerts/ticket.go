@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"strconv"
 	"strings"
 
@@ -148,7 +149,7 @@ func (s *Sender) ticket(ctx context.Context, d *Delivery) outcome {
 			return outcome{Status: out.Status, Detail: goneText, Ticket: now}
 		}
 		if out.Error != "" {
-			if n == 0 || out.Again {
+			if n == 0 || out.Again && !(d.Last && out.Status == http.StatusInternalServerError) {
 				out.Step, out.Ticket = n, all.Ticket
 				return out
 			}

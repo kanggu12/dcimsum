@@ -457,6 +457,17 @@ type channelRow struct {
 	LastDetail string   `json:"last_detail"`
 	// ReadError is why the states of its tickets could not be read the last time.
 	ReadError string `json:"read_error,omitempty"`
+	// Refused are single tickets that take nothing more, while others do.
+	Refused []refusedRow `json:"refused,omitempty"`
+}
+
+// refusedRow is one of them.
+type refusedRow struct {
+	Key    string `json:"key"`
+	Error  string `json:"error"`
+	Status int64  `json:"status"`
+	Detail string `json:"detail,omitempty"`
+	At     string `json:"at"`
 }
 
 // sendRow is a message in an answer.
@@ -544,7 +555,7 @@ func previewAlertChannel(ctx context.Context, c *call, in *previewAlertInput) (a
 	if err := c.get(ctx, byID("/alert-channels", ch.ID), nil, &stored); err != nil {
 		return nil, err
 	}
-	for _, k := range []string{"version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting", "read_at", "read_error", "read_detail"} {
+	for _, k := range []string{"version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting", "read_at", "read_error", "read_detail", "refused"} {
 		delete(stored, k)
 	}
 	if in.Days == 0 {

@@ -22,6 +22,14 @@ export function toText(c: S["AlertChannel"]): string {
   return [c.server?.replace(/^https?:\/\//, ""), c.target_name || c.target, c.ticket?.project].filter(Boolean).join(" ");
 }
 
+// refusedText names the ticket that took nothing the last time, and how many more there are.
+export function refusedText(t: Translate, c: S["AlertChannel"]): string {
+  const [r, ...more] = c.refused;
+  if (!r) return "";
+  const why = whyText(t, { error: r.error, status: r.status || undefined });
+  return more.length ? t("alerts.refused.more", { key: r.key, n: more.length, why }) : t("alerts.refused", { key: r.key, why });
+}
+
 export const afterText = (t: Translate, min: number): string => (min >= 60 && min % 60 === 0 ? t("alerts.after.hours", { n: min / 60 }) : t("alerts.after.min", { n: min }));
 
 // spanText is so long, and nothing of "or more".

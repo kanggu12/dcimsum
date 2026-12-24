@@ -12,7 +12,7 @@ import { ago, formatTime, useT } from "../../i18n";
 import type { ListQ } from "../access/Credentials";
 import { ChannelForm, ChannelView, usePlaces } from "./ChannelForm";
 import { opensTickets, type Kind } from "./form";
-import { tellsText, toText, whyText } from "./words";
+import { tellsText, toText, whyText, refusedText } from "./words";
 
 // useTest sends a test message and says how it went, as nobody should have to look for it.
 export function useTest() {
@@ -65,7 +65,7 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                       {c.last_error ? (
                         <span className="dot dot-bad sm:hidden" role="img" aria-label={whyText(t, { error: c.last_error })} />
                       ) : (
-                        c.read_error && <span className="dot dot-warn sm:hidden" role="img" aria-label={t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) })} />
+                        (c.read_error || c.refused.length > 0) && <span className="dot dot-warn sm:hidden" role="img" aria-label={c.read_error ? t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) }) : refusedText(t, c)} />
                       )}
                       {!c.enabled && <span className="tag">{t("alerts.off")}</span>}
                       {c.waiting > 0 && <span className="tag">{t("alerts.waiting", { n: c.waiting })}</span>}
@@ -90,6 +90,12 @@ export function Channels({ list, adding, onAdd, onAdded, admin }: { list: ListQ<
                       <span className="inline-flex items-center gap-2" title={c.read_detail || undefined}>
                         <span className="dot dot-warn" />
                         {t("alerts.read_failed", { why: whyText(t, { error: c.read_error }) })}
+                      </span>
+                    ) : c.refused.length > 0 ? (
+                      // One ticket is no failure of the channel: the others get what there is to say.
+                      <span className="inline-flex items-center gap-2" title={c.refused.map((r) => [r.key, r.detail].filter(Boolean).join(": ")).join("\n")}>
+                        <span className="dot dot-warn" />
+                        {refusedText(t, c)}
                       </span>
                     ) : c.last_sent_at ? (
                       <span className="text-ink-2" title={formatTime(ctx, c.last_sent_at, "long")}>

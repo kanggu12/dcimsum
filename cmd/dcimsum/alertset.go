@@ -19,7 +19,7 @@ import (
 // leaves the stored ones as they are.
 
 // channelStatus are the fields of a channel that say how it is doing, which nobody sets.
-var channelStatus = []string{"id", "version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting", "read_at", "read_error", "read_detail"}
+var channelStatus = []string{"id", "version", "created_at", "updated_at", "address_hint", "has_secret", "last_sent_at", "last_error", "last_detail", "failing_since", "waiting", "read_at", "read_error", "read_detail", "refused"}
 
 // channelFile is what a file says a channel is.
 func channelFile(name string, stdin io.Reader) (map[string]any, error) {

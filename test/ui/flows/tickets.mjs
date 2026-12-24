@@ -13,6 +13,8 @@ const STATES = { "To Do": ["10000", "new"], "In Progress": ["3", "indeterminate"
 function jira() {
   const issues = [];
   const requests = [];
+  // Those that take nothing more, by their keys.
+  const archived = new Set();
   const shown = (i) => ({ id: i.id, key: i.key, fields: { status: { id: STATES[i.state][0], name: i.state, statusCategory: { key: STATES[i.state][1] } } } });
   const named = (...names) => names.map((name, n) => ({ id: String(n + 1), name }));
   const server = createServer((req, res) => {
@@ -60,6 +62,7 @@ function jira() {
           Object.assign(issue.fields, body.fields);
           return say(204);
         case "POST/comment":
+          if (archived.has(issue.key)) return say(403, { errorMessages: ["This issue is archived and cannot be edited."], errors: {} });
           issue.comments.push(JSON.stringify(body.body));
           return say(201, { id: "1" });
         case "GET/transitions":
@@ -71,7 +74,7 @@ function jira() {
       say(405, {});
     });
   });
-  return { server, issues, requests };
+  return { server, issues, requests, archived };
 }
 
 export default async function (t) {
@@ -112,6 +115,8 @@ export default async function (t) {
     await sheet(page).getByLabel(label, { exact: true }).first().click();
     await page.getByRole("option", { name: option, exact: true }).click();
   };
+  // What is there already is asked about. A machine with a full disk has an issue of dcimsum itself besides.
+  const question = /^Also open (a ticket|tickets) for the /;
   // One that was wrong before there was a channel: it gets no ticket.
   write("INSERT INTO issues (device_id, code, subject, level, detail, opened_at) VALUES (?, 'drive', 'sdb', 'warning', 'smart', ?)", d.id, Date.now() - 3600_000);
 
@@ -151,7 +156,7 @@ export default async function (t) {
     await pick(page, "Priority of critical issues", "Highest");
     await pick(page, /^Assignee/, "Alice Park");
     await pick(page, "When all issues are resolved", "Done");
-    await t.check("jira: a ticket reads as it will, and the old issue is asked about", (await said(s, "Also open a ticket for the issue there is now")) && (await said(s, /^OPS, Incident/)));
+    await t.check("jira: a ticket reads as it will, and the old issue is asked about", (await said(s, question)) && (await said(s, /^OPS, Incident/)));
     await s.getByRole("button", { name: "Test ticket" }).click();
     await t.check("jira: a test opens a ticket and closes it", (await said(page, "Test ticket OPS-1 opened.")) && fake.issues[0]?.state === "Done", fake.issues[0]?.state);
     await s.getByRole("button", { name: "Create" }).click();
@@ -234,6 +239,35 @@ export default async function (t) {
     await t.check("deleted: the ticket of a deleted device says so and is done", k?.state === "Done" && k.comments.length === 1 && k.comments[0].includes("Deleted in dcimsum"), `${k?.state} ${k?.comments}`);
   });
 
+  await t.step("one ticket takes nothing more", async () => {
+    const add = (part) => write("INSERT INTO issues (device_id, code, subject, level, detail, opened_at) VALUES (?, 'psu', ?, 'critical', '', ?)", d.id, part, Date.now() - 60_000);
+    add("PSU 8");
+    await waitFor(() => fake.issues.length > 4, 200_000);
+    const key = fake.issues[4].key;
+    fake.archived.add(key);
+    write("UPDATE issues SET closed_at = ? WHERE subject = 'PSU 8'", Date.now() - 11 * 60_000);
+    const channel = async () => (await api.get("/alert-channels")).items.find((c) => c.name === "Hardware tickets");
+    await waitFor(async () => (await channel()).refused.length > 0, 200_000);
+    const { page } = await t.open("admin", "/alerts");
+    const row = page.locator("main tbody tr", { hasText: "Hardware tickets" });
+    await t.check("refused: the list names the ticket and why, and the channel is not said to fail", await said(row, `${key} not updated: Not permitted (403)`) && (await page.getByText("1 channel failing").count()) === 0, await row.innerText());
+    // What comes after it has its ticket as soon as any: two minutes lie between two messages.
+    add("PSU 9");
+    const from = Date.now();
+    await waitFor(() => fake.issues.length > 5, 240_000);
+    await t.check("refused: the ticket of the next issue does not wait for it", fake.issues.length === 6 && Date.now() - from < 200_000, `${Math.round((Date.now() - from) / 1000)} s`);
+    await row.click();
+    const s = sheet(page);
+    await t.check("refused: the channel has the ticket with a link and what was said", (await s.getByRole("link", { name: `Open ${key}` }).getAttribute("href")) === `${base}/browse/${key}` && (await said(s, "These tickets take nothing from dcimsum.")));
+    await page.keyboard.press("Escape");
+    await page.goto(`${t.base}/alerts/log?state=failed`);
+    const line = page.locator("main tbody tr").first();
+    await line.waitFor();
+    await t.check("refused: the log says at which ticket", (await line.innerText()).includes(key), await line.innerText());
+    // Out of the way of what follows.
+    write("DELETE FROM issues WHERE subject IN ('PSU 8', 'PSU 9')");
+  });
+
   await t.step("the channel goes to another Jira", async () => {
     // That one has tickets by the same keys and numbers, and they are somebody else's.
     const other = jira();
@@ -248,7 +282,7 @@ export default async function (t) {
     await s.getByLabel("Server address").fill(there);
     await s.getByLabel("API token").fill(TOKEN);
     await s.getByLabel("Name").click();
-    await t.check("moved: it says what becomes of the tickets it opened, and asks about what is there", (await said(s, "The tickets it opened so far stay as they are and are no longer followed.")) && (await said(s, "Also open a ticket for the issue there is now")));
+    await t.check("moved: it says what becomes of the tickets it opened, and asks about what is there", (await said(s, "The tickets it opened so far stay as they are and are no longer followed.")) && (await said(s, question)));
     await s.getByRole("button", { name: "Save", exact: true }).click();
     await s.waitFor({ state: "detached" });
     write("UPDATE tickets SET check_at = 1 WHERE channel_id IS NOT NULL");

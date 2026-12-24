@@ -121,10 +121,12 @@ func (s *Sender) pagerduty(ctx context.Context, d *Delivery) outcome {
 	events := pagerdutyEvents(d)
 	began := time.Now()
 	last := outcome{Step: d.Step}
+	// Those that were refused, and what was said of the first of them.
+	refused, why := refusedBefore(d.Said)
 	for n := d.Step; n < int64(len(events)); n++ {
 		if time.Since(began) > eachWait/3 {
 			// The others go on at once, in a try of their own: this one could be cut off in the middle.
-			last.More = true
+			last.More, last.Detail = true, refusedSaid(refused, n, why)
 			return last
 		}
 		if n > d.Step {
@@ -147,10 +149,42 @@ func (s *Sender) pagerduty(ctx context.Context, d *Delivery) outcome {
 			if a.out.Status == http.StatusBadRequest && strings.Contains(a.out.Detail, "routing_key") {
 				a.out.Error = "auth"
 			}
+			if a.out.Status == http.StatusBadRequest && a.out.Error == "status" {
+				// Something in this event, which stays as it is however often it is sent. The others are of other issues.
+				if refused++; why == "" {
+					why = a.out.Detail
+				}
+				last = outcome{Status: a.out.Status, Step: n + 1}
+				continue
+			}
 			a.out.Step = n
 			return a.out
 		}
 		last = outcome{Status: a.out.Status, Step: n + 1}
 	}
+	if refused > 0 && refused == int64(len(events)) {
+		return outcome{Error: "status", Status: http.StatusBadRequest, Detail: why}
+	}
+	if last.Detail = refusedSaid(refused, int64(len(events)), why); refused > 0 {
+		// The last one may have been among them, and the message arrived all the same.
+		last.Status = http.StatusAccepted
+	}
 	return last
+}
+
+// refusedSaid says how many events of a message were not taken, and refusedBefore reads that from a try before.
+func refusedSaid(refused, all int64, why string) string {
+	if refused == 0 {
+		return ""
+	}
+	return strconv.FormatInt(refused, 10) + " of " + strconv.FormatInt(all, 10) + " events were refused: " + why
+}
+
+func refusedBefore(said string) (refused int64, why string) {
+	n, rest, ok := strings.Cut(said, " of ")
+	_, why, found := strings.Cut(rest, " events were refused: ")
+	if refused, err := strconv.ParseInt(n, 10, 64); err == nil && ok && found {
+		return refused, why
+	}
+	return 0, ""
 }

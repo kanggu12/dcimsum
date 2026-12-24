@@ -71,7 +71,16 @@ func fillAlertChannels(ctx context.Context, q querier, list []model.AlertChannel
 		}
 		// The last one tried, whatever became of it: one that is waiting for its next try failed
 		// the last time, and that is what is wrong with the channel now.
-		err = q.QueryRowContext(ctx, `SELECT error, detail FROM alert_sends WHERE channel_id = ? AND tried_at IS NOT NULL AND error <> 'off'
+		c.Refused = []model.RefusedTicket{}
+		of := ""
+		if model.OpensTickets(c.Kind) {
+			// What a ticket of its own refuses is said of that ticket.
+			if c.Refused, err = refusedTickets(ctx, q, c.ID); err != nil {
+				return err
+			}
+			of = " AND NOT (" + refusal("s") + " AND EXISTS (SELECT 1 FROM tickets k WHERE k.id = s.ticket_id AND k.ticket_key <> ''))"
+		}
+		err = q.QueryRowContext(ctx, `SELECT error, detail FROM alert_sends s WHERE channel_id = ? AND tried_at IS NOT NULL AND error <> 'off'`+of+`
 			ORDER BY tried_at DESC, id DESC LIMIT 1`, c.ID).Scan(&c.LastError, &c.LastDetail)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
@@ -278,7 +287,7 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET failed_at = NULL WHERE id = ?", id); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE alert_sends SET tried_at = NULL WHERE channel_id = ? AND state = 'failed' AND key LIKE '"+leftKey+"%'", id); err != nil {
+	if _, err := tx.ExecContext(ctx, "UPDATE alert_sends SET tried_at = NULL WHERE channel_id = ? AND state = 'failed' AND (ticket_id IS NOT NULL OR key LIKE '"+leftKey+"%')", id); err != nil {
 		return err
 	}
 	if cur.Enabled && !in.Enabled {
@@ -480,8 +489,13 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 	}
 	rule, args := channelRule(c, now)
 	const told = " LEFT JOIN alert_told t ON t.channel_id = ? AND t.issue_id = i.id"
+	// What there is to say to a ticket that takes nothing waits for its next turn.
+	rest := ""
+	if model.OpensTickets(c.Kind) {
+		rest = " AND " + rested(c.ID, now)
+	}
 	// What someone said they know of is not news: only its end is (SettleAlerts).
-	const untold = " WHERE i.acked_at IS NULL AND (t.issue_id IS NULL OR t.told = 0 OR t.lost = 1 OR t.level = 'warning' AND i.level = 'critical')"
+	untold := " WHERE i.acked_at IS NULL AND (t.issue_id IS NULL OR t.told = 0 OR t.lost = 1 OR t.level = 'warning' AND i.level = 'critical'" + rest + ")"
 	var err error
 	if news.Opened, err = scanIssues(ctx, q, issueQuery+told+untold+" AND "+rule+and+alertOrder, append([]any{now, now, c.ID}, args...)...); err != nil {
 		return nil, err
@@ -518,7 +532,7 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 		}
 		args := []any{now, now, c.ID, now, now}
 		if model.OpensTickets(c.Kind) {
-			at += " AND " + endedLong
+			at += " AND " + endedLong + rest
 			args = append(args, now-overFor)
 		}
 		if news.Ended, err = scanIssues(ctx, q, issueQuery+" JOIN alert_told t ON t.issue_id = i.id WHERE t.channel_id = ? AND t.lost = 0 AND t.end_send_id IS NULL AND i.closed_at IS NOT NULL AND NOT EXISTS (SELECT 1 "+quietNow+")"+at+alertOrder,
@@ -532,7 +546,7 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 			// One of a weekend is told when its hours begin, and so is one of a week whose only hours are on a Monday.
 			since = 8 * 24 * hourMS
 		}
-		if news.Acked, err = scanIssues(ctx, q, issueQuery+" JOIN alert_told t ON t.issue_id = i.id WHERE t.channel_id = ? AND t.told = 1 AND t.lost = 0 AND i.closed_at IS NULL AND i.acked_at >= ? AND ifnull(t.acked_told, 0) <> i.acked_at AND NOT EXISTS (SELECT 1 "+quietNow+")"+and+alertOrder,
+		if news.Acked, err = scanIssues(ctx, q, issueQuery+" JOIN alert_told t ON t.issue_id = i.id WHERE t.channel_id = ? AND t.told = 1 AND t.lost = 0 AND i.closed_at IS NULL AND i.acked_at >= ? AND ifnull(t.acked_told, 0) <> i.acked_at AND NOT EXISTS (SELECT 1 "+quietNow+")"+rest+and+alertOrder,
 			now, now, c.ID, now-since, now, now); err != nil {
 			return nil, err
 		}
@@ -887,6 +901,11 @@ func (s *Store) EndAlert(ctx context.Context, tx *sql.Tx, id int64, r AlertResul
 	case r.Error != "":
 		state = "failed"
 	}
+	// Before the ticket is saved: a refusal to open one is the channel's.
+	alone, before, err := refusedAlone(ctx, tx, id, &r)
+	if err != nil {
+		return err
+	}
 	if r.Ticket != nil {
 		// Also of one that failed half way: what was opened is there.
 		var ticket sql.NullInt64
@@ -917,8 +936,21 @@ func (s *Store) EndAlert(ctx context.Context, tx *sql.Tx, id int64, r AlertResul
 		return err
 	}
 	if state != "sent" {
-		if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET failed_at = ifnull(failed_at, ?) WHERE id = "+itsChannel, now, id); err != nil || state == "waiting" {
+		if !alone {
+			if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET failed_at = ifnull(failed_at, ?) WHERE id = "+itsChannel, now, id); err != nil {
+				return err
+			}
+		}
+		var ticket bool
+		if err := tx.QueryRowContext(ctx, "SELECT ticket_id IS NOT NULL FROM alert_sends WHERE id = ?", id).Scan(&ticket); err != nil || state == "waiting" || alone && !ticket {
+			// An event that a PagerDuty does not take is not taken the next time either, and stays in the log.
 			return err
+		}
+		if before != 0 {
+			// It was not about the one before either.
+			if err := loseAlerts(ctx, tx, "?", before); err != nil {
+				return err
+			}
 		}
 		return loseAlerts(ctx, tx, "?", id)
 	}

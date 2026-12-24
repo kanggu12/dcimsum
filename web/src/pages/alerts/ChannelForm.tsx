@@ -2,7 +2,7 @@
 // a message of it reads. The address and the secret never come back from the server: the form shows the hint of them it
 // keeps, and sends new ones only when they are typed.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Send, Trash2 } from "lucide-react";
+import { ExternalLink, Send, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { api, call, ifMatch, type S } from "../../api/client";
 import { ServerWords, useProblemText } from "../../components/Bits";
@@ -181,6 +181,25 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
               <div className="min-w-0">
                 <p>{t("alerts.last_failed", { why: whyText(t, { error: channel.last_error }) })}</p>
                 {channel.last_detail && <ServerWords text={channel.last_detail} />}
+              </div>
+            </div>
+          )}
+          {channel && channel.refused.length > 0 && (
+            <div className="mb-5 flex items-start gap-2.5 border-b border-line pb-4">
+              <span className="dot dot-warn mt-1.5" />
+              <div className="min-w-0">
+                <p>{t("alerts.refused.title")}</p>
+                <ul className="mt-2 flex flex-col gap-1.5">
+                  {channel.refused.map((r) => (
+                    <li key={r.key}>
+                      <a href={r.url} target="_blank" rel="noreferrer noopener" className="mono inline-flex items-center gap-1 hover:underline" aria-label={t("ticket.opens", { key: r.key })}>
+                        {r.key} <ExternalLink size={12} className="text-ink-3" aria-hidden="true" />
+                      </a>{" "}
+                      <span className="text-ink-2">{whyText(t, { error: r.error, status: r.status || undefined })}</span>
+                      {r.detail && <ServerWords text={r.detail} />}
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           )}
