@@ -146,6 +146,8 @@ type Server struct {
 	screens *kvm.Manager
 	// providers are the OpenID Connect providers as they were read not long ago.
 	providers sso.Known
+	// saml are dcimsum's own keys for SAML.
+	saml samlKeys
 	// base is the path people open dcimsum under, empty for none: what is sent to a browser to go to
 	// or to keep begins with it.
 	base string
@@ -436,15 +438,27 @@ var publicOperations = map[string]bool{
 	"getSetup":     true,
 	"setupAdmin":   true,
 	"startOpenID":  true, "finishOpenID": true,
+	"getSAMLMetadata": true, "startSAML": true, "finishSAML": true,
+	// Whoever posts here is known by what a provider signed.
+	"takeSAML": true,
 }
 
 // jsonBody refuses a request with a body that does not say it is JSON. The API reads a body
 // without a Content-Type as JSON, and a page of another site can send one of those, or one
 // marked text/plain, with no preflight asking first: a sign-in, a setup or any write it could
 // otherwise make in the name of whoever has the page open. A body marked JSON can only come
-// from a page of dcimsum itself or a program.
+// from a page of dcimsum itself or a program. The one operation that takes a form is the one that SAML
+// providers have a browser send theirs to.
 func (s *Server) jsonBody(ctx huma.Context, next func(huma.Context)) {
 	r, _ := humago.Unwrap(ctx)
+	if form, _ := ctx.Operation().Metadata["form"].(bool); form {
+		if mt, _, err := mime.ParseMediaType(ctx.Header("Content-Type")); err != nil || mt != "application/x-www-form-urlencoded" {
+			writeProblem(s.api, ctx, problem(http.StatusUnsupportedMediaType, "", "Send the answer of the provider as a form."))
+			return
+		}
+		next(ctx)
+		return
+	}
 	// ContentLength is -1 for a body of unknown length (chunked), which is a body unless it
 	// turns out empty: a program that posts nothing that way sends no Content-Type either.
 	if r.ContentLength != 0 && !isJSON(ctx.Header("Content-Type")) && !(r.ContentLength < 0 && emptyBody(r)) {

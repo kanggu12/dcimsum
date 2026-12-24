@@ -22,8 +22,8 @@ import (
 	"github.com/kanggu12/dcimsum/internal/store"
 )
 
-// Sign-in with an identity provider: with an OpenID Connect provider the browser goes there and
-// comes back; with a directory the name and password are typed here and checked there. Either way
+// Sign-in with an identity provider: with an OpenID Connect or a SAML provider (saml.go) the browser goes
+// there and comes back; with a directory the name and password are typed here and checked there. Either way
 // a user is made at the first sign-in, and at each one their role follows their groups.
 
 // outsideGate bounds the questions to identity providers that are on their way because someone
@@ -56,11 +56,14 @@ func (s *Server) registerIdentity(api huma.API) {
 	huma.Register(api, op("listIdentityProviders", http.MethodGet, "/identity-providers", admin, "List the identity providers (never their secrets)", tag),
 		func(ctx context.Context, _ *struct{}) (*List[model.IdentityProvider], error) {
 			v, err := s.store.ListIdentityProviders(ctx, s.store.Read())
+			for i := range v {
+				withAbout(&v[i])
+			}
 			return listOf(s, ctx, v, err)
 		})
 	(&resource[model.IdentityProviderInput, model.IdentityProvider]{
 		entity: "identity_provider", noun: "IdentityProvider", path: "/identity-providers", tag: tag,
-		get:     s.store.GetIdentityProvider,
+		get:     s.provider,
 		name:    func(v *model.IdentityProvider) string { return v.Name },
 		version: func(v *model.IdentityProvider) int64 { return v.Version },
 		read:    admin,
@@ -73,16 +76,22 @@ func (s *Server) registerIdentity(api huma.API) {
 		if err := fromSession(ctx); err != nil {
 			return nil, err
 		}
-		if err := s.checkProvider(&in.Body.IdentityProviderFields); err != nil {
+		if err := s.checkProvider(ctx, &in.Body.IdentityProviderFields); err != nil {
 			return nil, err
 		}
 		var out *model.IdentityProvider
 		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			if err := s.oneOfIssuer(ctx, tx, 0, &in.Body.IdentityProviderFields); err != nil {
+				return nil, err
+			}
 			id, err := s.store.CreateIdentityProvider(ctx, tx, &in.Body.IdentityProviderFields)
 			if err != nil {
 				return nil, err
 			}
 			if err := s.sealProvider(ctx, tx, id, &in.Body, nil); err != nil {
+				return nil, err
+			}
+			if err := s.noteRead(ctx, tx, id, &in.Body.IdentityProviderFields, nil); err != nil {
 				return nil, err
 			}
 			if out, err = s.store.GetIdentityProvider(ctx, tx, id); err != nil {
@@ -93,7 +102,7 @@ func (s *Server) registerIdentity(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		return &One[model.IdentityProvider]{ETag: etag(out.Version), Body: out}, nil
+		return &One[model.IdentityProvider]{ETag: etag(out.Version), Body: withAbout(out)}, nil
 	})
 
 	up := op("updateIdentityProvider", http.MethodPut, "/identity-providers/{id}", admin, "Change an identity provider; its secret changes only when it is sent", tag)
@@ -106,7 +115,7 @@ func (s *Server) registerIdentity(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		if err := s.checkProvider(&in.Body.IdentityProviderFields); err != nil {
+		if err := s.checkProvider(ctx, &in.Body.IdentityProviderFields); err != nil {
 			return nil, err
 		}
 		var out *model.IdentityProvider
@@ -115,10 +124,16 @@ func (s *Server) registerIdentity(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			if err := s.oneOfIssuer(ctx, tx, in.ID, &in.Body.IdentityProviderFields); err != nil {
+				return nil, err
+			}
 			if err := s.store.UpdateIdentityProvider(ctx, tx, in.ID, version, &in.Body.IdentityProviderFields); err != nil {
 				return nil, err
 			}
 			if err := s.sealProvider(ctx, tx, in.ID, &in.Body, before); err != nil {
+				return nil, err
+			}
+			if err := s.noteRead(ctx, tx, in.ID, &in.Body.IdentityProviderFields, before); err != nil {
 				return nil, err
 			}
 			if out, err = s.store.GetIdentityProvider(ctx, tx, in.ID); err != nil {
@@ -133,7 +148,7 @@ func (s *Server) registerIdentity(api huma.API) {
 		if err != nil {
 			return nil, err
 		}
-		return &One[model.IdentityProvider]{ETag: etag(out.Version), Body: out}, nil
+		return &One[model.IdentityProvider]{ETag: etag(out.Version), Body: withAbout(out)}, nil
 	})
 
 	dp := op("deleteIdentityProvider", http.MethodDelete, "/identity-providers/{id}", admin, "Delete an identity provider and the users who sign in with it", tag)
@@ -185,7 +200,9 @@ func (s *Server) registerIdentity(api huma.API) {
 			return nil, s.fail(ctx, err)
 		}
 		var out ProviderTest
-		if p.Kind == "ldap" {
+		if p.Kind == "saml" {
+			err = s.testSAML(ctx, p)
+		} else if p.Kind == "ldap" {
 			d, derr := s.directory(ctx, p)
 			var who *sso.Identity
 			if err = derr; err == nil {
@@ -212,6 +229,7 @@ func (s *Server) registerIdentity(api huma.API) {
 	})
 
 	s.registerOpenID(api)
+	s.registerSAML(api)
 }
 
 // plainError is an error for the admin who set a provider up. A certificate nobody here trusts is
@@ -226,7 +244,7 @@ func plainError(err error) string {
 }
 
 // checkProvider says what is wrong with a provider's fields as far as can be told without it.
-func (s *Server) checkProvider(f *model.IdentityProviderFields) error {
+func (s *Server) checkProvider(ctx context.Context, f *model.IdentityProviderFields) error {
 	thisHost := s.cfg.AllowThisHost
 	invalid := func(field string, err error) error {
 		return fieldProblem(field, "invalid", upperFirst(err.Error())+".")
@@ -234,6 +252,9 @@ func (s *Server) checkProvider(f *model.IdentityProviderFields) error {
 	missing := func(field, what string) error { return fieldProblem(field, "required", what+" is missing.") }
 	if err := sso.CheckCA(strings.TrimSpace(f.CA)); err != nil {
 		return invalid("ca", err)
+	}
+	if f.Kind == "saml" {
+		return s.checkSAML(ctx, f)
 	}
 	if f.Kind == "oidc" {
 		f.Issuer, f.ClientID = strings.TrimSpace(f.Issuer), strings.TrimSpace(f.ClientID)
@@ -281,6 +302,10 @@ func (s *Server) checkProvider(f *model.IdentityProviderFields) error {
 // sealProvider stores the secret sent for a provider, which was stored with the rest of in
 // already. before is the provider as it was, nil for a new one.
 func (s *Server) sealProvider(ctx context.Context, tx *sql.Tx, id int64, in *model.IdentityProviderInput, before *model.IdentityProvider) error {
+	// A SAML provider is given none: dcimsum shows it a key of its own.
+	if in.Kind == "saml" {
+		return s.store.SetIdentitySecret(ctx, tx, id, nil)
+	}
 	secret := ""
 	// The stored secret goes only where it was meant for: an admin who was never told it could
 	// otherwise have it sent to a server of their own.
@@ -495,16 +520,17 @@ func (s *Server) welcome(ctx context.Context, asked *model.IdentityProvider, who
 type SignInWay struct {
 	ID   int64  `json:"id"`
 	Name string `json:"name"`
+	Kind string `json:"kind" enum:"oidc,saml" doc:"The sign-in begins at /auth/KIND/ID/start."`
 }
 
-// signInWays are the OpenID Connect providers people can sign in with. Directories are not told:
+// signInWays are the OpenID Connect and SAML providers people can sign in with. Directories are not told:
 // their people use the same two fields as the others.
 func (s *Server) signInWays(ctx context.Context) ([]SignInWay, error) {
 	all, err := s.store.ListIdentityProviders(ctx, s.store.Read())
 	out := []SignInWay{}
 	for _, p := range all {
-		if p.Kind == "oidc" && p.Enabled {
-			out = append(out, SignInWay{ID: p.ID, Name: p.Name})
+		if p.Kind != "ldap" && p.Enabled {
+			out = append(out, SignInWay{ID: p.ID, Name: p.Name, Kind: p.Kind})
 		}
 	}
 	return out, err
