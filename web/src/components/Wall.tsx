@@ -10,7 +10,7 @@ import { formatNumber, useT } from "../i18n";
 import { numberText, withUnit } from "../lib/facts";
 import { useHeat } from "../lib/heat";
 import { heatOf, shadeOf, type Warmth } from "../lib/hues";
-import { LETTER, mostOf, paintOf, roomsOf, ROOM_GAP, sizeOf, slotOf, WIDEST, type Measure, type WallDevice, type WallRoom } from "../lib/wall";
+import { LETTER, linesOf, mostOf, paintOf, roomsOf, ROOM_GAP, sizeOf, slotOf, WIDEST, type Measure, type WallDevice, type WallRoom } from "../lib/wall";
 import { useWidth } from "./Chart";
 import { HealthDot } from "./Health";
 import { ScaleKey } from "./Strip";
@@ -105,7 +105,7 @@ export function Wall({ rooms, racks, devices, by }: { rooms: S["Room"][]; racks:
 }
 
 // HallOf is the racks of one room, its name over the first of them.
-function HallOf({ hall, byRack, size, from, paint, over }: { hall: WallRoom; byRack: Map<number, WallDevice[]>; size: { w: number; u: number; gap: number }; from: number; paint: (d: WallDevice) => ReturnType<typeof paintOf>; over?: number }) {
+function HallOf({ hall, byRack, size, from, paint, over }: { hall: WallRoom; byRack: Map<number, WallDevice[]>; size: ReturnType<typeof sizeOf>; from: number; paint: (d: WallDevice) => ReturnType<typeof paintOf>; over?: number }) {
   const { t } = useT();
   return (
     <section className="min-w-0">
@@ -113,9 +113,13 @@ function HallOf({ hall, byRack, size, from, paint, over }: { hall: WallRoom; byR
         <span className="truncate font-semibold">{hall.room.name}</span>
         <span className="text-xs text-ink-3">{t("overview.room_racks", { n: hall.racks.length })}</span>
       </Link>
-      <div className="flex flex-wrap items-end gap-y-4" style={{ columnGap: size.gap }}>
-        {hall.racks.map((r, i) => (
-          <Column key={r.id} rack={r} devices={byRack.get(r.id) ?? []} size={size} nth={from + i} paint={paint} over={over} />
+      <div className="flex flex-col gap-4">
+        {linesOf(hall.racks, size.row).map((line) => (
+          <div key={line[0]!.id} className="flex items-end" style={{ columnGap: size.gap }}>
+            {line.map((r) => (
+              <Column key={r.id} rack={r} devices={byRack.get(r.id) ?? []} size={size} nth={from + hall.racks.indexOf(r)} paint={paint} over={over} />
+            ))}
+          </div>
         ))}
       </div>
     </section>

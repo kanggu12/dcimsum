@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { S } from "../api/client";
-import { LETTER, mostOf, paintOf, sizeOf, slats, slotOf, type WallDevice, type WallRoom, WIDEST } from "./wall";
+import { LETTER, linesOf, mostOf, paintOf, sizeOf, slats, slotOf, type WallDevice, type WallRoom, WIDEST } from "./wall";
 
 const device = (o: Partial<WallDevice> = {}): WallDevice => ({ id: 1, name: "a", rack_id: 1, u: 1, h: 1, kind: "server", status: "active", health: "ok", ...o });
 
@@ -31,6 +31,20 @@ describe("the wall", () => {
     expect(many.w).toBeLessThan(20);
     expect((1350 + many.gap) / (many.w + many.gap)).toBeCloseTo(Math.round((1350 + many.gap) / (many.w + many.gap)));
     expect(sizeOf(0, rooms(3)).w).toBe(0);
+  });
+  it("goes on in a second line between two rows of the room, both as long as they can be", () => {
+    const hall = ["A", "B", "C", "D"].flatMap((r) => Array.from({ length: 12 }, (_, i) => ({ name: `${r}${String(i + 1).padStart(2, "0")}` })));
+    const ends = (most: number, racks = hall as { name: string; row_label?: string }[]) => linesOf(racks, most).map((l) => `${l[0]!.name}-${l.at(-1)!.name}`);
+    expect(ends(48)).toEqual(["A01-D12"]);
+    expect(ends(47)).toEqual(["A01-B12", "C01-D12"]);
+    expect(ends(20)).toEqual(["A01-A12", "B01-B12", "C01-C12", "D01-D12"]);
+    // A row longer than a line is cut in even parts, and one without letters is one row.
+    expect(ends(8, hall.slice(0, 12))).toEqual(["A01-A06", "A07-A12"]);
+    expect(linesOf(Array.from({ length: 50 }, (_, i) => ({ name: String(i) })), 47).map((l) => l.length)).toEqual([25, 25]);
+    // By the row they say they are of, where they do.
+    expect(ends(3, [{ name: "x1", row_label: "North" }, { name: "x2", row_label: "north " }, { name: "x3", row_label: "South" }, { name: "x4", row_label: "South" }])).toEqual(["x1-x2", "x3-x4"]);
+    const s = sizeOf(1350, [{ room: { id: 1 } as S["Room"], racks: hall.map((r, id) => ({ id, ...r })) as S["Rack"][] }]);
+    expect(s.row * s.w + (s.row - 1) * s.gap).toBeCloseTo(1350);
   });
   it("is wide enough for the names under its racks", () => {
     // Cut to its last two letters A12 is B12; a name as long as a sentence does not stretch it.

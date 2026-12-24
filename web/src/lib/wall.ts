@@ -1,6 +1,7 @@
 // The arithmetic of the wall, the drawing of every rack beside the others: how wide a rack and how
 // high a unit is, which rack stands where, and how a whole is cut into slats.
 import type { S } from "../api/client";
+import { rowLabel } from "./draw";
 import { heatOf, shadeOf, type Shade, type Warmth } from "./hues";
 import { inOrder } from "./text";
 
@@ -39,25 +40,61 @@ export function roomsOf(rooms: S["Room"][], racks: S["Rack"][]): WallRoom[] {
   return rooms.filter((r) => by.has(r.id)).map((room) => ({ room, racks: by.get(room.id)!.sort((a, b) => inOrder(a.name, b.name)) }));
 }
 
+// linesOf puts the racks of a room that do not stand in one line of so many into several, as even as they come and none broken
+// inside a row of the room: of A01 to D12 in lines of 47 the last one, alone in a line of its own, looked like a mistake.
+export function linesOf<R extends { name: string; row_label?: string }>(racks: readonly R[], most: number): R[][] {
+  if (racks.length <= most || most < 1) return [[...racks]];
+  const rows: R[][] = [];
+  let last: string | undefined;
+  for (const r of racks) {
+    const label = (r.row_label?.trim() || rowLabel(r.name)).toLowerCase();
+    if (label === last) rows.at(-1)!.push(r);
+    else rows.push([r]);
+    last = label;
+  }
+  // A row longer than a line is cut into even parts.
+  const packed = (cap: number): R[][] => {
+    const lines: R[][] = [];
+    for (const row of rows) {
+      const parts = Math.ceil(row.length / cap);
+      for (let i = 0; i < parts; i++) {
+        const part = row.slice(Math.round((i * row.length) / parts), Math.round(((i + 1) * row.length) / parts));
+        const line = lines.at(-1);
+        if (line && line.length + part.length <= cap) line.push(...part);
+        else lines.push(part);
+      }
+    }
+    return lines;
+  };
+  // As many lines as there have to be, and then the shortest in which they are as many.
+  const lines = packed(most).length;
+  for (let cap = Math.ceil(racks.length / lines); cap < most; cap++) {
+    const tried = packed(cap);
+    if (tried.length <= lines) return tried;
+  }
+  return packed(most);
+}
+
 // sizeOf is how wide a rack and how high a unit is drawn: as large as lets every rack stand in one
 // row, between what can still be pressed and what is still a rack and not a slab. Past that the
-// racks go on in a second row. A row that is as long as it gets ends with the pane: what rounding
-// the racks left over goes between them.
-export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number; gap: number } {
+// racks go on in a second line, and row is how many stand in the longest. It ends with the pane: what
+// rounding the racks left over goes between them.
+export function sizeOf(width: number, rooms: WallRoom[]): { w: number; u: number; gap: number; row: number } {
   const n = rooms.reduce((a, r) => a + r.racks.length, 0);
-  if (!n || !width) return { w: 0, u: 0, gap: 0 };
+  if (!n || !width) return { w: 0, u: 0, gap: 0, row: 0 };
   let gap = n > 40 ? 4 : 6;
   // Never so narrow that a name of up to five letters does not go under its rack: cut to its last
   // two, A12 and B12 were both "12".
   const letters = Math.min(5, Math.max(...rooms.flatMap((r) => r.racks.map((x) => x.name.length))));
   let w = Math.max(width < 600 ? 22 : 16, Math.ceil(letters * LETTER), Math.min(WIDEST, Math.floor((width - (rooms.length - 1) * ROOM_GAP) / n - gap)));
   const most = Math.max(...rooms.map((r) => r.racks.length));
-  const row = Math.min(most, Math.floor((width + gap) / (w + gap)));
+  let row = Math.min(most, Math.floor((width + gap) / (w + gap)));
   if (w < WIDEST && row > 1 && (rooms.length === 1 || most > row)) {
+    row = Math.max(2, ...rooms.flatMap((r) => linesOf(r.racks, row).map((l) => l.length)));
     w = Math.min(WIDEST, Math.floor((width + gap) / row - gap));
     if (w < WIDEST) gap = (width - row * w) / (row - 1);
   }
-  return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap };
+  return { w, u: n > 60 ? 3 : n > 30 ? 4 : width < 600 ? 4 : 6, gap, row };
 }
 export const ROOM_GAP = 36;
 // How wide a letter of a rack's name is under it.
