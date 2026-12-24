@@ -43,22 +43,22 @@ export function PickPlace({ device: d, onPick, onClose }: { device: S["DeviceInp
       ) : q.data && q.data.racks.length === 0 ? (
         <p>{t("space.pick.none")}</p>
       ) : (
-        <ul className="-mx-2">
+        <ul>
           {!q.data &&
             [0, 1, 2, 3].map((i) => (
-              <li key={i} className="flex h-9 items-center px-2">
+              <li key={i} className="flex h-9 items-center border-b border-line last:border-b-0">
                 <SkText w={280} />
               </li>
             ))}
           {q.data?.racks.map((r) => (
-            <li key={r.rack_id}>
+            <li key={r.rack_id} className="border-b border-line last:border-b-0">
               {/* The whole line chooses it. */}
-              <button type="button" className="flex min-h-9 w-full items-center gap-3 rounded-[var(--r-sm)] px-2 py-1.5 text-left hover:bg-[var(--hover)]" onClick={() => onPick({ rack_id: r.rack_id, position_u: r.places[0]!.position_u, bay: r.places[0]!.bay })}>
-                <span className="mono w-[88px] flex-none truncate font-medium text-ink">{r.rack_name}</span>
+              <button type="button" className="group flex min-h-9 w-full items-center gap-3 py-1.5 text-left" onClick={() => onPick({ rack_id: r.rack_id, position_u: r.places[0]!.position_u, bay: r.places[0]!.bay })}>
+                <span className="mono w-[88px] flex-none truncate font-medium text-ink group-hover:underline">{r.rack_name}</span>
                 <span className="mono w-[72px] flex-none text-ink">{spanOf(r.runs[0]!)}</span>
                 <span className="min-w-0 flex-1 truncate max-sm:hidden">{r.room_name}</span>
                 <span className="min-w-0 truncate text-ink-3 max-sm:flex-1">{tightText(t, r)}</span>
-                <ChevronRight size={14} className="flex-none text-ink-3" />
+                <ChevronRight size={14} className="flex-none text-ink-3 group-hover:text-ink" />
               </button>
             </li>
           ))}

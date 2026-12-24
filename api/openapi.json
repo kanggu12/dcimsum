@@ -19301,6 +19301,13 @@
             },
             "type": "array"
           },
+          "planned": {
+            "description": "The units that open work orders will fill, which count as taken; those that lie in a reservation are left out, as it has them.",
+            "items": {
+              "$ref": "#/components/schemas/SpaceStep"
+            },
+            "type": "array"
+          },
           "power": {
             "$ref": "#/components/schemas/SpaceLevel"
           },
@@ -19353,6 +19360,7 @@
           "devices",
           "places",
           "runs",
+          "planned",
           "units",
           "power",
           "weight",
@@ -19425,6 +19433,52 @@
           "position_u",
           "height_u",
           "devices"
+        ],
+        "type": "object"
+      },
+      "SpaceStep": {
+        "additionalProperties": false,
+        "properties": {
+          "face": {
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "full_depth": {
+            "type": "boolean"
+          },
+          "height_u": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "description": "The device's.",
+            "type": "string"
+          },
+          "position_u": {
+            "description": "Its lowest unit.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "work_order": {
+            "description": "Its title.",
+            "type": "string"
+          },
+          "work_order_id": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "work_order_id",
+          "work_order",
+          "name",
+          "position_u",
+          "height_u",
+          "face",
+          "full_depth"
         ],
         "type": "object"
       },

@@ -9,7 +9,7 @@ import { useKept } from "../../components/kept";
 import { useT } from "../../i18n";
 import { numberText } from "../../lib/facts";
 import { fitRack, type Face, type Mount } from "../../lib/rackfit";
-import { spanOf, type Found, type Wish } from "../../lib/reserve";
+import { plannedKept, spanOf, type Found, type Wish } from "../../lib/reserve";
 import { tightText } from "../../lib/space";
 import { useRackDevices } from "../rack/Place";
 import { Levels } from "./Levels";
@@ -25,7 +25,9 @@ export function FoundRack({ found: r, wish, uh, tall, first, spread, children }:
   const { t, locale } = useT();
   const rooms = useManyRooms();
   const there = useRackDevices(r.rack_id).data?.items;
-  const kept = useKept(r.rack_id).all;
+  const reserved = useKept(r.rack_id).all;
+  // Units that a work order will fill are taken as well: left out, a gap under the ones found had no reason.
+  const kept = useMemo(() => [...reserved, ...plannedKept(r.planned)], [reserved, r.planned]);
   const devices = there ?? none;
   const fit = useMemo(() => fitRack(r.height_u, devices), [r.height_u, devices]);
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);

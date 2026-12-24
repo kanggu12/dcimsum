@@ -84,6 +84,17 @@ type SpaceFeed struct {
 	Holds   bool      `json:"holds" doc:"Whether fails_w is within its rating."`
 }
 
+// SpaceStep is units that a step of an open work order will fill.
+type SpaceStep struct {
+	WorkOrderID int64  `json:"work_order_id"`
+	WorkOrder   string `json:"work_order" doc:"Its title."`
+	Name        string `json:"name" doc:"The device's."`
+	PositionU   int64  `json:"position_u" doc:"Its lowest unit."`
+	HeightU     int64  `json:"height_u"`
+	Face        string `json:"face" enum:"front,rear"`
+	FullDepth   bool   `json:"full_depth"`
+}
+
 // SpaceTight is the limit a rack is nearest to with the devices in it.
 type SpaceTight struct {
 	What    string `json:"what" enum:"units,power,weight,feed"`
@@ -103,6 +114,7 @@ type SpaceRack struct {
 	Devices   int64        `json:"devices" doc:"How many of the devices it takes."`
 	Places    []SpacePlace `json:"places" nullable:"false" doc:"Where each of them goes, from the bottom up."`
 	Runs      []SpaceRun   `json:"runs" nullable:"false" doc:"The units they take, one run when they stand together."`
+	Planned   []SpaceStep  `json:"planned" nullable:"false" doc:"The units that open work orders will fill, which count as taken; those that lie in a reservation are left out, as it has them."`
 	Units     SpaceLevel   `json:"units"`
 	Power     SpaceLevel   `json:"power"`
 	Weight    SpaceLevel   `json:"weight"`

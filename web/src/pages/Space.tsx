@@ -147,7 +147,7 @@ function Answer({ a, picked, operator, onTake, onSpread, onMore }: { a: S["Space
         {spread && racks.length > 0 && <div className="flex basis-full flex-wrap gap-2.5 pb-1">{acts(racks, true)}</div>}
       </div>
       {racks.length === 0 && (
-        <div className="flex flex-col items-start gap-3 border-b border-line px-4 py-4 sm:px-5">
+        <div className="flex flex-col items-start gap-3 px-4 py-4 sm:px-5">
           <p className="text-ink-2">{most ? t("space.takes.none.hint", { rack: most.rack_name, n: most.takes }) : t("space.takes.none.at_all")}</p>
           {!spread && wish.count > 1 && most && (
             <button className="btn btn-primary" onClick={onSpread}>

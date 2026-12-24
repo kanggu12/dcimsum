@@ -103,10 +103,12 @@ export function feedsShown(r: Found): S["SpaceFeed"][] {
 }
 
 // reasonsShown are the reasons of a rack that are read: of the parts of the chain of power that are over their
-// ratings the one with the least left, as they are all over for the same devices.
+// ratings the one with the least left, as they are all over for the same devices, and of a PDU and its circuit
+// the circuit.
 export function reasonsShown(reasons: S["SpaceReason"][]): S["SpaceReason"][] {
   const part = (r: S["SpaceReason"]) => r.code === "power" && r.what !== "rack";
-  const least = reasons.filter(part).reduce<S["SpaceReason"] | undefined>((x, r) => (x && (x.left ?? 0) - (x.need ?? 0) <= (r.left ?? 0) - (r.need ?? 0) ? x : r), undefined);
+  const spare = (r: S["SpaceReason"]) => (r.left ?? 0) - (r.need ?? 0) - (r.what === "circuit" ? 0.5 : 0);
+  const least = reasons.filter(part).reduce<S["SpaceReason"] | undefined>((x, r) => (x && spare(x) <= spare(r) ? x : r), undefined);
   return reasons.filter((r) => !part(r) || r === least);
 }
 

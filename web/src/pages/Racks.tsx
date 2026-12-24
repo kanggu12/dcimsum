@@ -92,6 +92,10 @@ export function matching(racks: RackRow[], text: string): RackRow[] {
   });
 }
 
+// ownWords is an issue of the rack itself in as few words as its column has room for.
+const short: Record<string, string> = { "check.overdue": "check.overdue", "space.reservation_over": "racks.reservation_over" };
+const ownWords = (t: (k: string) => string, code: string) => (short[code] ? t(short[code]) : faultName(t, code));
+
 // What the list can be cut down to, and whether a rack is of it.
 const shows = ["issues", "over", "heavy", "free"] as const;
 const shown: Record<(typeof shows)[number], (r: RackRow) => boolean> = {
@@ -346,7 +350,7 @@ export default function Racks({ me }: { me: S["Me"] }) {
                             {r.own_health && (
                               <span className="flex items-center gap-1.5 whitespace-nowrap" title={r.own_issues.map((c) => faultName(t, c)).join(", ")}>
                                 <HealthDot state={r.own_health} />
-                                {t(r.own_issues[0] === "space.reservation_over" ? "racks.reservation_over" : "check.overdue")}
+                                {ownWords(t, r.own_issues[0] ?? "")}
                                 {r.own_issues.length > 1 && <span className="text-ink-3">+{r.own_issues.length - 1}</span>}
                               </span>
                             )}

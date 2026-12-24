@@ -134,6 +134,10 @@ func TestSpaceUnits(t *testing.T) {
 	if got := fitted(v); !slices.Equal(got, []string{"A01:18-20"}) || v.Racks[0].Units.Held != 5 {
 		t.Errorf("beside what is to come: %v %+v", got, v.Racks)
 	}
+	// Whose the units are that are neither a device's nor reserved.
+	if p := v.Racks[0].Planned; len(p) != 1 || p[0].WorkOrder != "Install" || p[0].Name != "new" || p[0].PositionU != 17 || p[0].HeightU != 1 || !p[0].FullDepth {
+		t.Errorf("planned: %+v", p)
+	}
 	if got := fitted(find(t, s, SpaceQuery{Count: 1, HeightU: 4})); len(got) != 0 {
 		t.Errorf("four units are not free: %v", got)
 	}

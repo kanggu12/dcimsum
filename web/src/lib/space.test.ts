@@ -45,6 +45,8 @@ it("says of the parts that are over their ratings the one with the least left", 
   const part = (name: string, left: number) => ({ code: "power", what: "circuit", name, need: 3000, left }) as S["SpaceReason"];
   const rack = { code: "power", what: "rack", need: 6000, left: 100 } as S["SpaceReason"];
   const units = { code: "no_units", need: 16, left: 4 } as S["SpaceReason"];
+  const pdu = { ...part("pdu-b", 200), what: "pdu" } as S["SpaceReason"];
+  expect(reasonsShown([rack, pdu, part("B1", 200)])).toEqual([rack, part("B1", 200)]);
   expect(reasonsShown([units, rack, part("A1", 900), part("B1", 200), part("PP-B", 200)])).toEqual([units, rack, part("B1", 200)]);
 });
 

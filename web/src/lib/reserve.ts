@@ -49,6 +49,11 @@ export const ofRack = (all: readonly Kept[] | undefined, rack: number): Kept[] =
 // spanOf writes units as people say them: U5-U20.
 export const spanOf = (r: { position_u: number; height_u?: number }): string => ((r.height_u ?? 1) > 1 ? `U${r.position_u}-U${r.position_u + r.height_u! - 1}` : `U${r.position_u}`);
 
+// plannedKept are the units that open work orders will fill, as they are drawn in a rack that was found: as
+// something that is to come, like what is reserved, with the title of the work order.
+export const plannedKept = (steps: readonly S["SpaceStep"][]): Kept[] =>
+  steps.map((s, i) => ({ id: -1 - i, name: s.work_order, position_u: s.position_u, height_u: s.height_u, face: s.face, full_depth: s.full_depth }) as Kept);
+
 // Fill is what a form for the devices of a reservation, or of a place that was found, starts with.
 export type Fill = {
   // reservation is the one the devices come for.

@@ -452,6 +452,7 @@ func readSpaceRacks(ctx context.Context, q querier) ([]*spaceRack, error) {
 	var out []*spaceRack
 	for rows.Next() {
 		r := &spaceRack{}
+		r.Planned = []model.SpaceStep{}
 		if err := rows.Scan(&r.RackID, &r.RackName, &r.RoomID, &r.RoomName, &r.RowLabel, &r.Status, &r.HeightU, &r.limitW, &r.limitKG); err != nil {
 			rows.Close()
 			return nil, err
@@ -530,6 +531,8 @@ func (r *spaceRack) put(d *spaceDevice, draw *rackDraw, most map[string]float64)
 // comingStep is a device that a step of an open work order puts into a rack.
 type comingStep struct {
 	rack, device int64
+	order        int64
+	title, name  string
 	at           Placement
 	kg           *float64
 	model        string
@@ -538,9 +541,9 @@ type comingStep struct {
 // readComing reads the steps still to be done that put a device in or move one: of drafts too, as somebody counts on
 // the units.
 func readComing(ctx context.Context, q querier) ([]comingStep, error) {
-	rows, err := q.QueryContext(ctx, `SELECT s.kind, s.rack_id, s.position_u, s.face, s.plan, ifnull(d.id, 0), ifnull(d.height_u, 0), ifnull(d.full_depth, 1), ifnull(d.bays, 1), ifnull(d.bay, 1), d.weight_kg
+	rows, err := q.QueryContext(ctx, `SELECT s.kind, o.id, o.title, ifnull(d.name, ''), s.rack_id, s.position_u, s.face, s.plan, ifnull(d.id, 0), ifnull(d.height_u, 0), ifnull(d.full_depth, 1), ifnull(d.bays, 1), ifnull(d.bay, 1), d.weight_kg
 		FROM work_steps s JOIN work_orders o ON o.id = s.work_order_id LEFT JOIN devices d ON d.id = s.device_id
-		WHERE s.done_at IS NULL AND o.state IN ('draft', 'planned', 'under_way') AND s.kind IN ('move', 'install') AND s.rack_id IS NOT NULL AND s.position_u IS NOT NULL`)
+		WHERE s.done_at IS NULL AND o.state IN ('draft', 'planned', 'under_way') AND s.kind IN ('move', 'install') AND s.rack_id IS NOT NULL AND s.position_u IS NOT NULL ORDER BY s.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -548,7 +551,7 @@ func readComing(ctx context.Context, q querier) ([]comingStep, error) {
 	for rows.Next() {
 		var c comingStep
 		var kind, plan string
-		if err := rows.Scan(&kind, &c.rack, &c.at.PositionU, &c.at.Face, &plan, &c.device, &c.at.HeightU, &c.at.FullDepth, &c.at.Bays, &c.at.Bay, &c.kg); err != nil {
+		if err := rows.Scan(&kind, &c.order, &c.title, &c.name, &c.rack, &c.at.PositionU, &c.at.Face, &plan, &c.device, &c.at.HeightU, &c.at.FullDepth, &c.at.Bays, &c.at.Bay, &c.kg); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -557,6 +560,7 @@ func readComing(ctx context.Context, q querier) ([]comingStep, error) {
 			if json.Unmarshal([]byte(plan), &in) != nil {
 				continue
 			}
+			c.name = in.Name
 			c.at.HeightU, c.at.FullDepth, c.at.Bays, c.at.Bay, c.kg = in.HeightU, in.FullDepth, in.Bays, in.Bay, in.WeightKG
 			if in.RecordedModel != "" {
 				c.model = strings.ToLower(in.RecordedManufacturer + "\x00" + in.RecordedModel)
@@ -576,6 +580,9 @@ func (r *spaceRack) expect(c *comingStep, d *spaceDevice, most map[string]float6
 	}
 	if slices.ContainsFunc(r.reserved, func(p Placement) bool { return Overlaps(p, c.at) }) {
 		return
+	}
+	if c.at.HeightU > 0 {
+		r.Planned = append(r.Planned, model.SpaceStep{WorkOrderID: c.order, WorkOrder: c.title, Name: c.name, PositionU: c.at.PositionU, HeightU: c.at.HeightU, Face: c.at.Face, FullDepth: c.at.FullDepth})
 	}
 	if d != nil && d.rack == r.RackID {
 		// It stands in this rack already, in other units.
