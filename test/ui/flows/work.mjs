@@ -73,10 +73,10 @@ export default async function (t) {
   await t.step("plan a move", async () => {
     await page.getByRole("button", { name: "New work order" }).click();
     await sheet(page).getByLabel("Title").fill("Move cn002 to A08");
-    await sheet(page).getByLabel("Ticket address").fill("ftp://tickets.example.net/OPS-9");
+    await sheet(page).getByLabel(/^Ticket/).fill("ftp://tickets.example.net/OPS-9");
     await sheet(page).getByRole("button", { name: "Create" }).click();
-    await t.check("new: a ticket address that is not a web address is refused under its field", await waitFor(() => sheet(page).locator("input[type=url][aria-invalid=true]").count(), 6000));
-    await sheet(page).getByLabel("Ticket address").fill("https://tickets.example.net/browse/OPS-9");
+    await t.check("new: a ticket address that is not a web address is refused under its field", await waitFor(() => sheet(page).locator("input[aria-invalid=true]").count(), 6000));
+    await sheet(page).getByLabel(/^Ticket/).fill("https://tickets.example.net/browse/OPS-9");
     await sheet(page).getByRole("button", { name: "Create" }).click();
     await sheet(page).waitFor({ state: "detached" });
     await page.waitForURL(/\/work\/\d+$/);

@@ -20,7 +20,10 @@ func channel(t *testing.T, s *Store, with func(in *model.AlertChannelFields)) in
 		with(&in)
 	}
 	var id int64
-	write(t, s, func(tx *sql.Tx) (err error) { id, err = s.CreateAlertChannel(context.Background(), tx, &in); return })
+	write(t, s, func(tx *sql.Tx) (err error) {
+		id, err = s.CreateAlertChannel(context.Background(), tx, &in, false)
+		return
+	})
 	return id
 }
 
@@ -181,7 +184,7 @@ func TestAlertRules(t *testing.T) {
 	} {
 		f := model.AlertChannelFields{Name: "bad", Kind: "webhook"}
 		with(&f)
-		err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateAlertChannel(ctx, tx, &f); return err })
+		err := s.Write(ctx, func(tx *sql.Tx) error { _, err := s.CreateAlertChannel(ctx, tx, &f, false); return err })
 		var fe *FieldError
 		if !errors.As(err, &fe) || fe.Field != field {
 			t.Errorf("%s: %v", field, err)
@@ -407,7 +410,7 @@ func TestAlertQueue(t *testing.T) {
 		if err := s.TryAlert(ctx, tx, again, now, now+30_000); err != nil {
 			return err
 		}
-		return s.UpdateAlertChannel(ctx, tx, id, 1, &model.AlertChannelFields{Name: "ops", Kind: "webhook"})
+		return s.UpdateAlertChannel(ctx, tx, id, 1, &model.AlertChannelFields{Name: "ops", Kind: "webhook"}, false)
 	})
 	if got := waiting(now + 999_999); len(got) != 0 {
 		t.Fatalf("%v", got)
@@ -427,7 +430,7 @@ func TestAlertQueue(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 	err = s.Write(ctx, func(tx *sql.Tx) error {
-		return s.UpdateAlertChannel(ctx, tx, id, 2, &model.AlertChannelFields{Name: "ops", Kind: "slack"})
+		return s.UpdateAlertChannel(ctx, tx, id, 2, &model.AlertChannelFields{Name: "ops", Kind: "slack"}, false)
 	})
 	if !errors.As(err, &fe) || fe.Field != "kind" {
 		t.Fatalf("%v", err)
@@ -544,7 +547,7 @@ func TestAlertsOfAChannelTurnedOff(t *testing.T) {
 	turn := func(version int64, on bool) {
 		t.Helper()
 		write(t, s, func(tx *sql.Tx) error {
-			return s.UpdateAlertChannel(context.Background(), tx, id, version, &model.AlertChannelFields{Name: "ops", Kind: "webhook", Enabled: on, TellEnded: true})
+			return s.UpdateAlertChannel(context.Background(), tx, id, version, &model.AlertChannelFields{Name: "ops", Kind: "webhook", Enabled: on, TellEnded: true}, false)
 		})
 	}
 	turn(1, false)

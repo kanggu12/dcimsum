@@ -13,6 +13,14 @@ export function whyText(t: Translate, s: { error: string; status?: number | null
   return s.status ? `${words} (${s.status})` : words;
 }
 
+// toText is where a channel goes, as far as that may be shown: the server without its scheme, and the project, the
+// chat or the topic there.
+export function toText(c: S["AlertChannel"]): string {
+  if (c.kind === "email") return c.mail_to?.join(", ") ?? "";
+  if (c.address_hint) return c.address_hint;
+  return [c.server?.replace(/^https?:\/\//, ""), c.target, c.ticket?.project].filter(Boolean).join(" ");
+}
+
 export const afterText = (t: Translate, min: number): string => (min >= 60 && min % 60 === 0 ? t("alerts.after.hours", { n: min / 60 }) : t("alerts.after.min", { n: min }));
 
 // spanText is so long, and nothing of "or more".

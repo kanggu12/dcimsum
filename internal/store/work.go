@@ -194,7 +194,7 @@ func fillWork(ctx context.Context, q querier, list []model.WorkOrder) error {
 	for i := range list {
 		slices.SortFunc(list[i].Racks, func(a, b model.RackRef) int { return naturalCompare(a.Name, b.Name) })
 	}
-	return nil
+	return fillWorkTickets(ctx, q, list)
 }
 
 // WorkPeople are the users a work order can be given to: operators and admins who may sign in,

@@ -10,6 +10,7 @@ import { Segmented, Toggle, useDebounced } from "../../components/Fields";
 import { can } from "../../components/Header";
 import { ListBox } from "../../components/ListBox";
 import { SkText, SkeletonRows, useArrive } from "../../components/Skeleton";
+import { WorkTicket } from "../../components/Tickets";
 import { useT } from "../../i18n";
 import { useAdding } from "../../lib/adding";
 import { shortTime, spanOf } from "../../lib/quiet";
@@ -91,6 +92,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
   const list = useQuery({ queryKey: ["work-orders", query], queryFn: () => call(api.GET("/work-orders", { params: { query } })), placeholderData: keepPreviousData });
   const items = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
+  const ticketed = items.some((w) => w.ticket || w.ticket_url);
   const arrive = useArrive(!!list.data);
   const past = list.data && !list.isPlaceholderData ? pastEnd(offset, PAGE, total) : null;
   useEffect(() => {
@@ -142,6 +144,7 @@ export function WorkList({ me }: { me: S["Me"] }) {
               <thead>
                 <tr>
                   <th>{t("work.col.title")}</th>
+                  {ticketed && <th className="hidden lg:table-cell">{t("work.ticket")}</th>}
                   <th className="hidden md:table-cell">{t("work.col.when")}</th>
                   <th className="hidden lg:table-cell">{t("work.col.who")}</th>
                   <th className="hidden sm:table-cell">{t("work.col.racks")}</th>
@@ -163,7 +166,17 @@ export function WorkList({ me }: { me: S["Me"] }) {
                           <span className="sm:hidden">{w.step_count > 0 && `, ${t("work.steps_of", { done: w.steps_done, n: w.step_count })}`}</span>
                         </span>
                       </Link>
+                      {(w.ticket || w.ticket_url) && (
+                        <span className="flex pb-2 text-xs lg:hidden">
+                          <WorkTicket of={w} />
+                        </span>
+                      )}
                     </td>
+                    {ticketed && (
+                      <td className="hidden max-w-[200px] lg:table-cell">
+                        <WorkTicket of={w} />
+                      </td>
+                    )}
                     <td className="mono hidden text-ink-2 md:table-cell">{when(w) || <span className="font-sans text-ink-3">{t("work.no_time")}</span>}</td>
                     <td className="hidden lg:table-cell">{w.assignee || <span className="text-ink-3">{t("work.nobody")}</span>}</td>
                     <td className="hidden sm:table-cell">

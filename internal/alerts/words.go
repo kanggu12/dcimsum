@@ -220,6 +220,11 @@ var phrases = map[string]map[string]string{
 		"acked": "Acknowledged", "acked.by": "Acknowledged by {who}", "acked_n": "{n} issues acknowledged", "acked_n_one": "1 issue acknowledged", "ack": "Acknowledge",
 		"silent": "No response ({ways})", "unread": "Collection failed ({ways})", "passed": "nobody acknowledged it in {name}",
 		"alive": "dcimsum is working", "alive.body": "Open issues: {critical} critical, {warning} warnings.",
+		// Of a ticket: what became of the issues it is about.
+		"worse.critical": "Now critical", "worse.warning": "Now a warning", "back.critical": "Back, critical", "back.warning": "Back, warning",
+		"ticket.left": "{n} of its {all} issues are still there.", "ticket.left_one": "1 of its {all} issues is still there.", "ticket.over": "All its {all} issues are resolved.",
+		"ticket.from": "Opened by dcimsum ({name}).", "ticket.from.here": "Opened by dcimsum.", "ticket.test": "Test ticket", "ticket.test.body": "Tickets from {name} are opened here and look like this. This one can be closed.",
+		"ticket.step.move": "Move", "ticket.step.install": "Install", "ticket.step.remove": "Remove", "ticket.step.connect": "Connect", "ticket.step.disconnect": "Disconnect", "ticket.work.when": "When: {when}", "ticket.work.who": "Assignee: {who}", "ticket.work.open": "Open the work order",
 	},
 	"ko": {
 		"opened": "새 문제 {n}건", "ended": "해결된 문제 {n}건", "over": "해결됨", "devices": "장비 {n}대", "racks": "랙 {n}개",
@@ -229,6 +234,10 @@ var phrases = map[string]map[string]string{
 		"acked": "확인됨", "acked.by": "{who} 확인", "acked_n": "확인된 문제 {n}건", "ack": "확인",
 		"silent": "응답 없음({ways})", "unread": "수집 실패({ways})", "passed": "{name} 채널에서 확인한 사람 없음",
 		"alive": "dcimsum 작동 중", "alive.body": "열린 문제: 심각 {critical}건, 주의 {warning}건.",
+		"worse.critical": "심각으로 악화", "worse.warning": "주의로 변경", "back.critical": "다시 발생, 심각", "back.warning": "다시 발생, 주의",
+		"ticket.left": "이 티켓의 문제 {all}건 중 {n}건이 남아 있습니다.", "ticket.over": "이 티켓의 문제 {all}건이 모두 해결됐습니다.",
+		"ticket.from": "dcimsum({name})에서 만든 티켓입니다.", "ticket.from.here": "dcimsum에서 만든 티켓입니다.", "ticket.test": "테스트 티켓", "ticket.test.body": "{name}의 티켓은 다음과 같이 만들어집니다. 이 티켓은 닫아도 됩니다.",
+		"ticket.step.move": "이동", "ticket.step.install": "설치", "ticket.step.remove": "철거", "ticket.step.connect": "연결", "ticket.step.disconnect": "분리", "ticket.work.when": "일정: {when}", "ticket.work.who": "담당자: {who}", "ticket.work.open": "작업 열기",
 	},
 }
 

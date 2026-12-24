@@ -70,6 +70,7 @@ export function Combo<V extends string | number | null>({
   className = "",
   invalid,
   label,
+  onFind,
 }: {
   id?: string;
   value: V;
@@ -81,6 +82,8 @@ export function Combo<V extends string | number | null>({
   invalid?: boolean;
   // label names a combo that has no field label of its own (one standing alone in a row).
   label?: string;
+  // onFind is told what is typed into the filter, for a list that is longer than the options that are here.
+  onFind?: (text: string) => void;
 }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -91,7 +94,7 @@ export function Combo<V extends string | number | null>({
   const pos = useListPlace(open, setOpen, button, list);
   const chosen = options.find((o) => o.value === value);
   // A long list (time zones, racks) gets a filter field at its top.
-  const searchable = options.length > 12;
+  const searchable = options.length > 12 || !!onFind;
   const shown = useMemo(() => {
     const f = filter.trim().toLowerCase();
     if (!f) return options;
@@ -188,6 +191,7 @@ export function Combo<V extends string | number | null>({
                 value={filter}
                 onChange={(v) => {
                   setFilter(v);
+                  onFind?.(v);
                   setActive(0);
                 }}
                 onKeyDown={onKey}

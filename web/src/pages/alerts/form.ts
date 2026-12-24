@@ -3,8 +3,14 @@
 import type { S } from "../../api/client";
 import type { Locale } from "../../i18n";
 
-export const kinds = ["webhook", "slack", "teams", "email"] as const;
-export type Kind = (typeof kinds)[number];
+// In the order they are offered: messengers, what wakes somebody, what opens tickets, and what takes anything.
+export const kindGroups = [["slack", "teams", "discord", "googlechat", "mattermost", "telegram"], ["pagerduty", "ntfy"], ["jira", "servicenow"], ["email", "webhook"]] as const;
+export type Kind = (typeof kindGroups)[number][number];
+export const kinds: Kind[] = kindGroups.flat();
+// Those that open a ticket, those that have something of their own for each issue, and those that are an address alone.
+export const opensTickets = (k: Kind) => k === "jira" || k === "servicenow";
+export const ofEach = (k: Kind) => k === "pagerduty" || opensTickets(k);
+export const byWebhook = (k: Kind) => ["webhook", "slack", "teams", "discord", "googlechat", "mattermost"].includes(k);
 export type Security = "starttls" | "tls" | "none";
 
 // Which kinds of issue: every one, only some, all but some, or none but what other channels pass on.
@@ -22,6 +28,10 @@ export const isSet = (c: Cond) => (isById(c.field) ? c.ids.length : c.words.leng
 
 export type Hours = { always: boolean; days: number[]; from: string; to: string; outside: "none" | "critical" };
 
+// What a ticket is like, with nothing left out: an empty one is what the service does by itself.
+export type Ticket = Required<Omit<S["AlertTicket"], "fields">> & { fields: string };
+export const isCloud = (server: string) => /^https?:\/\/[^/]*\.atlassian\.net(\/|$)/i.test(server.trim());
+
 export type Form = {
   name: string; kind: Kind; enabled: boolean; address: string; secret: string; unsigned: boolean;
   mail_host: string; mail_port: string; mail_security: Security; mail_user: string; mail_from: string; mail_to: string[];
@@ -29,7 +39,22 @@ export type Form = {
   where: Cond[]; hours: Hours; after_minutes: number;
   tell_ended: boolean; tell_acked: boolean; repeat_hours: number; pass_to: number; pass_after_minutes: number; alive_minutes: number;
   language: Locale; title_template: string; line_template: string;
+  server: string; account: string; target: string; ticket: Ticket; existing: boolean;
 };
+
+const noTicket: Ticket = { edition: "cloud", project: "", type: "", priority_critical: "", priority_warning: "", assignee: "", assignee_name: "", group: "", group_name: "", labels: [], over_state: "", resolution: "", same_hours: 24, fields: "" };
+const ticketOf = (k?: S["AlertTicket"]): Ticket => ({ ...noTicket, ...k, labels: k?.labels ?? [], same_hours: k?.same_hours || 24, fields: k?.fields && Object.keys(k.fields).length ? JSON.stringify(k.fields, null, 2) : "" });
+
+// fieldsOf reads the fields that are typed as JSON: null when they are no object.
+export function fieldsOf(text: string): Record<string, unknown> | null {
+  if (!text.trim()) return {};
+  try {
+    const v: unknown = JSON.parse(text);
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
 
 export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
   const only = c?.only ?? {}, except = c?.except ?? {};
@@ -57,11 +82,14 @@ export function shape(c: S["AlertChannel"] | undefined, locale: Locale): Form {
     // A new channel says who has seen an issue; one from before that was possible goes on as it was.
     tell_acked: c ? !!c.tell_acked : true, repeat_hours: c?.repeat_hours ?? 0, pass_to: c?.pass_to ?? 0, pass_after_minutes: c?.pass_after_minutes || 30, alive_minutes: c?.alive_minutes ?? 0,
     language: (c?.language as Locale) ?? locale, title_template: c?.title_template ?? "", line_template: c?.line_template ?? "",
+    server: c?.server ?? "", account: c?.account ?? "", target: c?.target ?? "", ticket: ticketOf(c?.ticket), existing: false,
   };
 }
 
 export function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
   const mail = f.kind === "email";
+  const hook = byWebhook(f.kind);
+  const { fields, ...ticket } = f.ticket;
   const pick = (field: FieldName, not: boolean) => f.where.find((c) => c.field === field && c.not === not);
   const devices = (not: boolean) => ({ rack_ids: pick("racks", not)?.ids ?? [], role_ids: pick("roles", not)?.ids ?? [], tags: pick("tags", not)?.words ?? [], kinds: (pick("kinds", not)?.words ?? []) as NonNullable<S["AlertDevices"]["kinds"]>, names: pick("names", not)?.words ?? [] });
   type Groups = NonNullable<S["AlertExcept"]["groups"]>;
@@ -77,12 +105,40 @@ export function bodyOf(f: Form, made: boolean): S["AlertChannelInput"] {
     // What is not typed is not sent, and stays as it is.
     ...(mail
       ? { mail_host: f.mail_host.trim(), mail_port: Number(f.mail_port), mail_user: f.mail_user.trim(), mail_from: f.mail_from.trim(), mail_to: f.mail_to }
-      : f.address.trim() || !made
-        ? { address: f.address.trim() }
-        : {}),
+      : !hook
+        ? {
+            server: f.server.trim(), account: f.account.trim(), target: f.target.trim(),
+            ...(opensTickets(f.kind) ? { ticket: { ...ticket, project: ticket.project.trim(), type: ticket.type.trim(), ...(f.kind === "servicenow" ? { edition: undefined } : {}), fields: fieldsOf(fields) ?? {} } } : {}),
+            ...(ofEach(f.kind) && f.existing ? { existing: true } : {}),
+          }
+        : f.address.trim() || !made
+          ? { address: f.address.trim() }
+          : {}),
     ...(f.secret ? { secret: f.secret } : f.unsigned ? { secret: "" } : {}),
   };
 }
+
+// reaches is whether it is said where a channel goes and who asks there. stored is whether the secret that is kept is
+// that of the same server and account.
+export function reaches(f: Form, stored: boolean): boolean {
+  const secret = !!f.secret.trim() || stored;
+  switch (f.kind) {
+    case "telegram":
+      return secret && !!f.target.trim();
+    case "ntfy":
+      return !!f.target.trim();
+    case "pagerduty":
+      return secret;
+    case "jira":
+    case "servicenow":
+      return signsIn(f, stored) && (f.kind === "servicenow" || (!!f.ticket.project.trim() && !!f.ticket.type.trim()));
+  }
+  return false;
+}
+
+// signsIn is whether enough is there to ask the service what there is to choose.
+export const signsIn = (f: Pick<Form, "kind" | "server" | "account" | "secret" | "ticket">, stored: boolean): boolean =>
+  (!!f.secret.trim() || stored) && (f.kind === "telegram" || (/^https?:\/\/[^/]/i.test(f.server.trim()) && (f.kind !== "jira" || f.ticket.edition !== "cloud" || !!f.account.trim())));
 
 const clock = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const isClock = (s: string) => clock.test(s);
@@ -90,4 +146,4 @@ export const isClock = (s: string) => clock.test(s);
 // isWhole is whether every condition that was begun says something: half of one is not saved, as it would hold for
 // everything.
 export const isWhole = (f: Form): boolean =>
-  (f.tells !== "some" || f.groups.length + f.codes.length > 0) && (f.tells !== "but" || f.butGroups.length + f.butCodes.length > 0) && f.where.every(isSet) && (f.hours.always || (f.hours.days.length > 0 && isClock(f.hours.from) && isClock(f.hours.to)));
+  (f.tells !== "some" || f.groups.length + f.codes.length > 0) && (f.tells !== "but" || f.butGroups.length + f.butCodes.length > 0) && f.where.every(isSet) && (!opensTickets(f.kind) || fieldsOf(f.ticket.fields) !== null) && (f.hours.always || (f.hours.days.length > 0 && isClock(f.hours.from) && isClock(f.hours.to)));

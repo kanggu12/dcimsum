@@ -123,13 +123,13 @@ func timelineCmd(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintln(stdout)
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "BEGAN\tENDED\tLEVEL\tKIND\tWHAT")
+	fmt.Fprintln(w, "BEGAN\tENDED\tLEVEL\tKIND\tWHAT\tTICKET")
 	for _, i := range g.Issues {
 		ended := ""
 		if i.ClosedAt != nil {
 			ended = minute(*i.ClosedAt)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", minute(i.OpenedAt), ended, visible(i.Level), visible(i.Code), visible(i.what()))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", minute(i.OpenedAt), ended, visible(i.Level), visible(i.Code), visible(i.what()), visible(ticketsText(i.Tickets)))
 	}
 	return w.Flush()
 }

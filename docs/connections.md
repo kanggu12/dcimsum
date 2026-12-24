@@ -6,6 +6,7 @@ read is in [Reading your machines](collection.md), and people who sign in with a
 [Sign-in](sign-in.md).
 
 - [Alerts](#alerts)
+- [Tickets](#tickets)
 - [Secret stores](#secret-stores)
 - [Clusters](#clusters)
 - [Following a NetBox](#following-a-netbox)
@@ -17,10 +18,11 @@ read is in [Reading your machines](collection.md), and people who sign in with a
 
 ## Alerts
 
-An admin adds channels on the Alerts page: a webhook, Slack, Microsoft Teams or mail. Operators read what each channel
-tells of and what was sent, without its address. While a channel is set up, its sheet shows which issues of the last
-seven days it would have told of, by how many messages, and how a message of it reads, and "Send test" tries it before
-it is saved.
+An admin adds channels on the Alerts page, to the messengers and services [below](#where-it-sends), to mail or to a
+webhook, and to a Jira or a ServiceNow that then has a [ticket](#tickets) for each issue. Operators read what each
+channel tells of and what was sent, without its address. While a channel is set up, its sheet shows which issues of the
+last seven days it would have told of, by how many messages, and how a message of it reads, and "Send test" tries it
+before it is saved.
 
 ### What a channel tells of
 
@@ -76,10 +78,24 @@ that the page was opened at. The key is left out of dcimsum's own log; a proxy i
 
 ### Where it sends
 
-- Slack: the address of an incoming webhook. Mattermost and Rocket.Chat take the same messages. The strip beside an
-  issue is red for critical, yellow for a warning and green for what is resolved.
-- Teams: the address that the Workflows app gives for "Post to a channel when a webhook request is received". The
-  message is an Adaptive Card of version 1.2 in the color of the worst of it.
+| Channel | What it needs, and where that is | What arrives |
+|:--|:--|:--|
+| Slack | The address of an incoming webhook, from a Slack app. Rocket.Chat takes the same messages. | Attachments with a strip in red for critical, yellow for a warning and green for what is resolved |
+| Teams | The address that the Workflows app gives for "Post to a channel when a webhook request is received" | An Adaptive Card of version 1.2 in the color of the worst of it |
+| Discord | The address of a webhook, from the channel's settings under Integrations. `?thread_id=` in it posts to a thread. | Embeds with the same strips. Nobody is mentioned, whatever a device is called. |
+| Google Chat | The address of a webhook, from the menu of the space under Apps & integrations | A card. What follows on an issue goes under the message that told of it, where the space has threads. |
+| Mattermost | The address of an incoming webhook, under Integrations | Attachments with the same strips |
+| Telegram | The token of a bot, which `@BotFather` makes, and the chat. A bot learns of a chat when somebody writes in it, and the form then has it to pick; the number can be typed as well, with `/N` after it for a topic. | Text with a circle in the color |
+| PagerDuty | The integration key of an Events API V2 integration of a service, and the service region | An alert for each issue: triggered, acknowledged and resolved under one key. A test is an alert that is resolved at once. |
+| ntfy | The topic, the address of the server unless it is ntfy.sh, and an access token where the topic is protected | A notification with priority 5 for critical, 4 for a warning and 3 for what is resolved |
+| Jira, ServiceNow | See [Tickets](#tickets) | A ticket for each issue |
+
+A message that is longer than a service takes has as many lines as fit and says how many issues there are besides. A
+service that asks to wait, with 429 and `Retry-After` or a time in its answer, is asked again no sooner, and after an
+hour at the latest.
+
+Two more:
+
 - Mail: a mail server with STARTTLS or TLS; a password is never sent without one of them. A mail has the message as text
   and as HTML, and one about issues that were told of before answers that mail.
 - Webhook: a POST with JSON, which has the issues as fields and as `title` and `text`. `event` is `issues`, `test`, or
@@ -112,10 +128,16 @@ def is_from_dcimsum(secret: str, headers, body: bytes) -> bool:
 dcimsum alerts list
 dcimsum alerts show "Night shift" > night.json      # all that is set, without the address and the secret
 dcimsum alerts try night.json                       # a test message, before anything is stored
-dcimsum alerts save night.json --address-file url   # adds the channel, or changes the one of its name
+dcimsum alerts save night.json --address-file url   # adds the channel, or changes the one of its name; a token is in --secret-file
 dcimsum alerts preview "Night shift" --days 30      # what it would have told
 dcimsum quiet add --rack A01 --rack A02 --from 02:00 --for 1h --weekly tue,thu --reason "reboots"
 ```
+
+### What was run against what
+
+ntfy 2.39 and Mattermost 12.2 were run and took each kind of message (`scripts/messengertest.sh`). Discord, Google Chat,
+Telegram and PagerDuty were written after their makers' documentation alone, and the tests hold what is sent and what is
+answered to that.
 
 ### Kinds of issue
 
@@ -136,14 +158,95 @@ is an issue until it is at 30 °C. The limits are settings of the installation. 
 own, on the Settings page, in the menu of the device, or with `dcimsum limits set --device db01
 memory_warning_percent=99`; 0 turns one off.
 
+## Tickets
+
+A channel to a Jira or a ServiceNow opens a ticket for each issue, by the same conditions, hours, escalation and
+maintenance windows as any other channel. What is asked for is who signs in; the projects, types, priorities, people,
+groups and states are then picked from what the service has.
+
+| | Jira Cloud | Jira Data Center | ServiceNow |
+|:--|:--|:--|:--|
+| Address | `https://NAME.atlassian.net` | that of the Jira, with its path | `https://NAME.service-now.com` |
+| Signs in with | The email address of an account and an API token of it, from id.atlassian.com under Security | A personal access token, from the profile of an account | A user and its password, or an API key alone |
+| The account needs | Browse projects, Create issues, Add comments and, where tickets are moved, Transition issues in the project | the same | To read and write the table, `incident` unless another is set, and to read `sys_choice`, `sys_user_group` and `sys_user` for the lists |
+| A ticket has | Project, type, priority, assignee, labels | the same | Impact and urgency, from which the ServiceNow works out the priority, assignment group, assignee |
+
+### One issue, one ticket
+
+- An issue gets its ticket when it would be told, thirty seconds after it began or later. SSH and BMC of one device that
+  do not answer are one ticket. Three devices or more that fail together in a rack are one, and three such racks of a
+  room are one for the room.
+- The ticket gets a comment when an issue of it gets worse, with the priority of critical ones, when somebody
+  acknowledges one, and when one is over. Once all of them are over it is moved to the state that was picked, or stays
+  where it is when none was.
+- An issue counts as over for its ticket after ten minutes. One that is back before that is not mentioned. One that is
+  back later, within a day or the time that is set, is a comment on the same ticket, which goes back to the state it
+  had; after that time it is a new ticket.
+- A new channel begins with the issues that come after it. Those that are there can be taken in when it is made, and are
+  otherwise opened when they turn critical. Twenty tickets at most are opened in one go, and more a few minutes later.
+- A ticket whose opening was not answered is looked for before it is tried again, by a mark that each has: a label
+  `dcimsum-...` in a Jira, the correlation ID in a ServiceNow.
+- A ticket that somebody deletes is not opened again. One that somebody closes while the issue is still there stays
+  closed.
+
+A field that the project does not take, such as a priority that is on no screen, is left out, and the log of the channel
+says so. Fields that a project asks for and dcimsum knows nothing of are given as JSON under More fields, as
+`{"components": [{"name": "DC"}]}`.
+
+### Where a ticket shows
+
+An issue has the key of its ticket beside it, with a link and its state: in the list of issues, on the front page, in
+the list of devices, on the page of its device and in its history, in the API as `tickets`, in `dcimsum issues` and in
+the answers of MCP. A viewer sees them as well. The state is read back with one request for up to a hundred tickets of a
+channel, five minutes apart at least: twelve requests an hour. A service that does not answer is asked less and less,
+down to once an hour, and one that is over here and there is not read after two days.
+
+A work order can have a ticket too. "Open a ticket" in its menu makes one with its title, notes, time and steps, and a
+ticket that is there is linked by typing its key, as `OPS-231`, or its address. An operator may do both.
+
+```sh
+dcimsum alerts choices jira.json --secret-file token   # the projects, types, states and people there are
+dcimsum alerts try jira.json --secret-file token       # opens a test ticket, and closes it
+dcimsum alerts save jira.json --secret-file token
+dcimsum work ticket 12 "Hardware tickets"              # a ticket for a work order
+dcimsum work set 12 --ticket OPS-231                   # or one that is there
+```
+
+with a file such as
+
+```json
+{
+  "name": "Hardware tickets",
+  "kind": "jira",
+  "enabled": true,
+  "tell_ended": true,
+  "groups": ["hardware"],
+  "server": "https://example.atlassian.net",
+  "account": "dcimsum@example.com",
+  "ticket": {
+    "project": "OPS",
+    "type": "Task",
+    "priority_critical": "High",
+    "labels": ["datacenter"],
+    "over_state": "Done"
+  }
+}
+```
+
+A Jira Data Center 10.3 was run and had its tickets opened, commented on, moved, read back and looked for
+(`scripts/jiratest.sh`). Jira Cloud and ServiceNow were not: what is asked of them was written after their makers'
+descriptions alone, the OpenAPI description of version 3 of the Jira Cloud platform and the reference of the Table API,
+and the tests play both by these.
+
 ## Secret stores
 
 The passwords and keys that dcimsum signs in to devices with are sealed in its own database, or stay in a HashiCorp
 Vault or an OpenBao. An admin adds the store under Access, Stores, or with `dcimsum stores add`, and a credential then
 names a place in it: the path with its mount in front, as `vault kv get` takes it, and the field. Both versions of the
 KV engine are read. The token of a cluster or a NetBox, the password of an openDCIM and the secret of an identity
-provider can be there too: their forms offer it once there is a store, and the API and the command line take
-`store://Vault/secret/dc/kubernetes#token` in the place of the secret.
+provider can be there too, and so can the address, token or password of an alert channel: their forms offer it once
+there is a store, and the API and the command line take `store://Vault/secret/dc/kubernetes#token` in the place of the
+secret.
 
 - The secrets are read every minute. A password that is changed in the store is used here a minute later, and nothing
   of it is written into dcimsum's database, its backups or its log.

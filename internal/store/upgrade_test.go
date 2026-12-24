@@ -295,6 +295,24 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	if err != nil || c.RepeatHours != 0 || c.TellAcked || c.AliveMinutes != 0 || c.PassTo != nil || c.PassedOnly || len(c.Hours.Days) != 0 || c.Waiting != 2 {
 		t.Fatalf("%+v %v", c, err)
 	}
+	// It has nothing of what came for tickets, what waited for it still does, and the table takes the kinds of 0019
+	// and none besides.
+	if c.Server != "" || c.Account != "" || c.Target != "" || c.Ticket.Project != "" || c.ReadAt != nil {
+		t.Errorf("%+v", c)
+	}
+	waiting, err := s.WaitingOf(ctx, s.Read(), 1)
+	if err != nil || len(waiting) == 0 || waiting[0].Key != "k" || waiting[0].TicketID != nil || waiting[0].Step != 0 {
+		t.Errorf("%+v %v", waiting, err)
+	}
+	for kind, taken := range map[string]bool{"jira": true, "ntfy": true, "carrier-pigeon": false} {
+		err := s.Write(ctx, func(tx *sql.Tx) error {
+			_, err := tx.Exec("INSERT INTO alert_channels (name, kind, created_at, updated_at) VALUES (?, ?, 1, 1)", kind, kind)
+			return err
+		})
+		if (err == nil) != taken {
+			t.Errorf("a channel to %s: %v", kind, err)
+		}
+	}
 	// Every kind that came with this release is left out, and none that there was: a phase that carries too much
 	// and smoke at a PDU's probe were told of as sensors before they had kinds of their own. What came later and
 	// says that the hardware is broken is not left out: who wants to hear of everything wants to hear of that.
@@ -325,6 +343,6 @@ func TestUpgradeKeepsWhatChannelsTell(t *testing.T) {
 	// Taken in, they are told of.
 	in := c.AlertChannelFields
 	in.Except.Codes = nil
-	write(t, s, func(tx *sql.Tx) error { return s.UpdateAlertChannel(ctx, tx, 1, c.Version, &in) })
+	write(t, s, func(tx *sql.Tx) error { return s.UpdateAlertChannel(ctx, tx, 1, c.Version, &in, false) })
 	wants(t, tell(t, s, 1, now), "+ backup.failed critical")
 }

@@ -14,7 +14,7 @@ func TestWorkCommands(t *testing.T) {
 		t.Errorf("--open lists a done work order:\n%s", out)
 	}
 	want(t, []string{"work", "show", "2"}, "Rack gpu08 for burn-in (done, install)", "move gpu08 to A08 U13",
-		"connect gpu08 eth0 - leaf-a08 Ethernet4", "OPS-1017", "done ")
+		"connect gpu08 eth0 - leaf-a08 Ethernet4", "OPS-117 (Done) https://jira.example.com/browse/OPS-117", "done ")
 	if list := jsonItems(t, "work", "list", "--rack", "A08"); len(list) != 2 {
 		t.Errorf("A08 has %d work orders", len(list))
 	}

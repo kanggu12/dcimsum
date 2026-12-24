@@ -635,6 +635,11 @@
       "AlertChannel": {
         "additionalProperties": false,
         "properties": {
+          "account": {
+            "description": "Who the secret signs in as: the email address of an account of Jira Cloud, a user of a Jira Data Center or a ServiceNow. Without one, the secret is a personal access token of the Jira or an API key of the ServiceNow.",
+            "maxLength": 320,
+            "type": "string"
+          },
           "address_hint": {
             "type": "string"
           },
@@ -705,12 +710,20 @@
             "type": "integer"
           },
           "kind": {
-            "description": "How it sends. It cannot be changed later.",
+            "description": "How it sends. It cannot be changed later. jira and servicenow open a ticket for each issue, and pagerduty an alert.",
             "enum": [
               "webhook",
               "slack",
               "teams",
-              "email"
+              "email",
+              "discord",
+              "telegram",
+              "pagerduty",
+              "googlechat",
+              "mattermost",
+              "ntfy",
+              "jira",
+              "servicenow"
             ],
             "type": "string"
           },
@@ -811,6 +824,18 @@
             "description": "Tell of nothing but what other channels pass on.",
             "type": "boolean"
           },
+          "read_at": {
+            "description": "When the states of its tickets were last read, for jira and servicenow.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "read_detail": {
+            "type": "string"
+          },
+          "read_error": {
+            "description": "Why the last reading of them failed, as last_error; empty when it did not.",
+            "type": "string"
+          },
           "repeat_hours": {
             "description": "Tell again of a fault that is still there and that nobody has said they know of after so many hours; 0 is never. Faults of the group warranty and old secrets are told once.",
             "format": "int64",
@@ -827,6 +852,16 @@
             "maxItems": 500,
             "type": "array"
           },
+          "server": {
+            "description": "The address of the server, for jira, servicenow and ntfy (https://ntfy.sh when it is empty). For pagerduty https://events.eu.pagerduty.com is the service region EU, and empty is the US. For telegram, a Bot API server of one's own.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "target": {
+            "description": "Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy.",
+            "maxLength": 200,
+            "type": "string"
+          },
           "tell_acked": {
             "description": "Tell who said that they know of a fault it told of.",
             "type": "boolean"
@@ -834,6 +869,10 @@
           "tell_ended": {
             "description": "Tell when a fault is over, too.",
             "type": "boolean"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/AlertTicket",
+            "description": "What the tickets are like that it opens, for jira and servicenow."
           },
           "title_template": {
             "description": "How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one.",
@@ -862,6 +901,9 @@
           "last_detail",
           "failing_since",
           "waiting",
+          "read_at",
+          "read_error",
+          "read_detail",
           "id",
           "version",
           "created_at",
@@ -876,8 +918,13 @@
       "AlertChannelInput": {
         "additionalProperties": false,
         "properties": {
+          "account": {
+            "description": "Who the secret signs in as: the email address of an account of Jira Cloud, a user of a Jira Data Center or a ServiceNow. Without one, the secret is a personal access token of the Jira or an API key of the ServiceNow.",
+            "maxLength": 320,
+            "type": "string"
+          },
           "address": {
-            "description": "The webhook's address, for webhook, slack and teams. Left out of a change, the stored one stays.",
+            "description": "The webhook's address, for webhook, slack, teams, discord, googlechat and mattermost. Left out of a change, the stored one stays.",
             "maxLength": 4096,
             "type": "string",
             "writeOnly": true
@@ -911,6 +958,11 @@
             "$ref": "#/components/schemas/AlertExcept",
             "description": "Leave out the faults that one of these holds for."
           },
+          "existing": {
+            "description": "For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message.",
+            "type": "boolean",
+            "writeOnly": true
+          },
           "groups": {
             "description": "Only the kinds of fault of these groups, those that join a group later among them.",
             "items": {
@@ -933,12 +985,20 @@
             "description": "When it tells; with no days, always. What it does not tell then it tells when its time comes, if it is still wrong."
           },
           "kind": {
-            "description": "How it sends. It cannot be changed later.",
+            "description": "How it sends. It cannot be changed later. jira and servicenow open a ticket for each issue, and pagerduty an alert.",
             "enum": [
               "webhook",
               "slack",
               "teams",
-              "email"
+              "email",
+              "discord",
+              "telegram",
+              "pagerduty",
+              "googlechat",
+              "mattermost",
+              "ntfy",
+              "jira",
+              "servicenow"
             ],
             "type": "string"
           },
@@ -1045,10 +1105,20 @@
             "type": "array"
           },
           "secret": {
-            "description": "The secret a webhook's messages are signed with, or the password for the mail server. Left out of a change, the stored one stays; empty takes it away.",
+            "description": "The secret a webhook's messages are signed with, the password for the mail server, the token of a Telegram bot, a Jira or an ntfy, the integration key of a PagerDuty, or the password or API key of a ServiceNow. Left out of a change, the stored one stays; empty takes it away.",
             "maxLength": 4096,
             "type": "string",
             "writeOnly": true
+          },
+          "server": {
+            "description": "The address of the server, for jira, servicenow and ntfy (https://ntfy.sh when it is empty). For pagerduty https://events.eu.pagerduty.com is the service region EU, and empty is the US. For telegram, a Bot API server of one's own.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "target": {
+            "description": "Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy.",
+            "maxLength": 200,
+            "type": "string"
           },
           "tell_acked": {
             "description": "Tell who said that they know of a fault it told of.",
@@ -1057,6 +1127,10 @@
           "tell_ended": {
             "description": "Tell when a fault is over, too.",
             "type": "boolean"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/AlertTicket",
+            "description": "What the tickets are like that it opens, for jira and servicenow."
           },
           "title_template": {
             "description": "How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one.",
@@ -1287,7 +1361,7 @@
             "type": "integer"
           },
           "error": {
-            "description": "Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, recipient, protocol, secret and off.",
+            "description": "Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, permission, recipient, protocol, secret and off.",
             "type": "string"
           },
           "id": {
@@ -1337,6 +1411,10 @@
               "null"
             ]
           },
+          "ticket": {
+            "$ref": "#/components/schemas/Ticket",
+            "description": "The ticket it opened or added to; null for a channel that opens none."
+          },
           "title": {
             "type": "string"
           },
@@ -1365,15 +1443,105 @@
           "detail",
           "resend_of",
           "created_by",
+          "ticket",
           "created_at"
         ],
+        "type": "object"
+      },
+      "AlertTicket": {
+        "additionalProperties": false,
+        "properties": {
+          "assignee": {
+            "description": "Who gets it: the account id in Jira Cloud, the user name in a Jira Data Center, the user name or sys_id in a ServiceNow.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "assignee_name": {
+            "description": "The name of the assignee, to be shown.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "edition": {
+            "description": "Which Jira it is; left out, cloud for an address under atlassian.net and data_center for any other.",
+            "enum": [
+              "cloud",
+              "data_center"
+            ],
+            "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {},
+            "description": "More fields of a new ticket as the service's API takes them, such as {\"components\": [{\"name\": \"DC\"}]}.",
+            "type": "object"
+          },
+          "group": {
+            "description": "The assignment group of a ServiceNow, by its name or sys_id.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "group_name": {
+            "description": "The name of the group, to be shown.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "labels": {
+            "description": "Labels of a Jira, which have no spaces in them.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "over_state": {
+            "description": "The state a ticket is moved to once all its issues are over: its name in the Jira, as Done, or its value in the ServiceNow, 6 for Resolved. Left out, it is only commented on.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "priority_critical": {
+            "description": "The priority of a ticket about a critical issue: its name in the Jira, or impact and urgency from 1 to 3 as 1-2, which a ServiceNow works the priority out of. Left out, the project's own.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "priority_warning": {
+            "description": "The same of a ticket about warnings alone.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "project": {
+            "description": "The key of the project, as OPS.",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "resolution": {
+            "description": "The resolution that goes with over_state, by its name; a ServiceNow asks for its resolution code.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "same_hours": {
+            "description": "An issue that is back within so many hours stays the same ticket; 24 when it is left out.",
+            "format": "int64",
+            "maximum": 720,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "description": "The type of issue in the project by its name, as Task; for servicenow the table, incident when it is left out.",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AlertTryInput": {
         "additionalProperties": false,
         "properties": {
+          "account": {
+            "description": "Who the secret signs in as: the email address of an account of Jira Cloud, a user of a Jira Data Center or a ServiceNow. Without one, the secret is a personal access token of the Jira or an API key of the ServiceNow.",
+            "maxLength": 320,
+            "type": "string"
+          },
           "address": {
-            "description": "The webhook's address, for webhook, slack and teams. Left out of a change, the stored one stays.",
+            "description": "The webhook's address, for webhook, slack, teams, discord, googlechat and mattermost. Left out of a change, the stored one stays.",
             "maxLength": 4096,
             "type": "string",
             "writeOnly": true
@@ -1407,6 +1575,11 @@
             "$ref": "#/components/schemas/AlertExcept",
             "description": "Leave out the faults that one of these holds for."
           },
+          "existing": {
+            "description": "For pagerduty, jira and servicenow: tell also of the issues that are there when the channel is added, or that a change of its conditions takes in. Without it, it begins with what comes after. The other kinds always tell of them, in one message.",
+            "type": "boolean",
+            "writeOnly": true
+          },
           "groups": {
             "description": "Only the kinds of fault of these groups, those that join a group later among them.",
             "items": {
@@ -1435,12 +1608,20 @@
             "type": "integer"
           },
           "kind": {
-            "description": "How it sends. It cannot be changed later.",
+            "description": "How it sends. It cannot be changed later. jira and servicenow open a ticket for each issue, and pagerduty an alert.",
             "enum": [
               "webhook",
               "slack",
               "teams",
-              "email"
+              "email",
+              "discord",
+              "telegram",
+              "pagerduty",
+              "googlechat",
+              "mattermost",
+              "ntfy",
+              "jira",
+              "servicenow"
             ],
             "type": "string"
           },
@@ -1547,10 +1728,20 @@
             "type": "array"
           },
           "secret": {
-            "description": "The secret a webhook's messages are signed with, or the password for the mail server. Left out of a change, the stored one stays; empty takes it away.",
+            "description": "The secret a webhook's messages are signed with, the password for the mail server, the token of a Telegram bot, a Jira or an ntfy, the integration key of a PagerDuty, or the password or API key of a ServiceNow. Left out of a change, the stored one stays; empty takes it away.",
             "maxLength": 4096,
             "type": "string",
             "writeOnly": true
+          },
+          "server": {
+            "description": "The address of the server, for jira, servicenow and ntfy (https://ntfy.sh when it is empty). For pagerduty https://events.eu.pagerduty.com is the service region EU, and empty is the US. For telegram, a Bot API server of one's own.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "target": {
+            "description": "Where a message goes on that server: the id of a Telegram chat, with /N for a topic of a forum, or its @name; the topic of an ntfy.",
+            "maxLength": 200,
+            "type": "string"
           },
           "tell_acked": {
             "description": "Tell who said that they know of a fault it told of.",
@@ -1559,6 +1750,10 @@
           "tell_ended": {
             "description": "Tell when a fault is over, too.",
             "type": "boolean"
+          },
+          "ticket": {
+            "$ref": "#/components/schemas/AlertTicket",
+            "description": "What the tickets are like that it opens, for jira and servicenow."
           },
           "title_template": {
             "description": "How the title reads, with {title}, {opened}, {ended}, {critical}, {warning} and {site} put in; empty for the usual one.",
@@ -2829,6 +3024,94 @@
         },
         "required": [
           "rack_id"
+        ],
+        "type": "object"
+      },
+      "ChoicesOutputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "description": "Who the secret signs in as.",
+            "type": "string"
+          },
+          "assignees": {
+            "description": "The first hundred, or those that find is in.",
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "error": {
+            "description": "Why the service did not say, as of a message that did not arrive; empty when it did.",
+            "type": "string"
+          },
+          "groups": {
+            "description": "The first hundred, or those that find is in.",
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "priorities": {
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "states": {
+            "description": "Of the project and the type that were given.",
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "status": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "targets": {
+            "description": "For telegram: the chats that wrote to the bot of late.",
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          },
+          "types": {
+            "description": "Of the project that was given.",
+            "items": {
+              "$ref": "#/components/schemas/TicketChoice"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "error",
+          "status",
+          "detail",
+          "account",
+          "targets",
+          "projects",
+          "types",
+          "priorities",
+          "states",
+          "resolutions",
+          "assignees",
+          "groups"
         ],
         "type": "object"
       },
@@ -5422,6 +5705,13 @@
           "subject": {
             "type": "string"
           },
+          "tickets": {
+            "description": "The tickets that alert channels opened for it.",
+            "items": {
+              "$ref": "#/components/schemas/Ticket"
+            },
+            "type": "array"
+          },
           "unit": {
             "type": "string"
           },
@@ -5443,7 +5733,8 @@
           "unit",
           "detail",
           "opened_at",
-          "acked"
+          "acked",
+          "tickets"
         ],
         "type": "object"
       },
@@ -9244,6 +9535,13 @@
           "subject": {
             "type": "string"
           },
+          "tickets": {
+            "description": "The tickets about it, one of each channel that opens tickets for it.",
+            "items": {
+              "$ref": "#/components/schemas/Ticket"
+            },
+            "type": "array"
+          },
           "unit": {
             "type": "string"
           },
@@ -9276,7 +9574,8 @@
           "acked_at",
           "acked_by",
           "ack_note",
-          "quiet_until"
+          "quiet_until",
+          "tickets"
         ],
         "type": "object"
       },
@@ -10475,7 +10774,7 @@
             "type": "array"
           },
           "payload": {
-            "description": "What the webhook would get; null for mail."
+            "description": "What the webhook would get, or the service's API would be sent; null for mail."
           },
           "plain": {
             "type": "string"
@@ -16508,7 +16807,12 @@
             "type": "array"
           },
           "messages": {
-            "description": "And by how many messages, those that say that a fault is over among them.",
+            "description": "And by how many messages, those that say that a fault is over among them; for jira and servicenow, how many tickets that would have been, and for pagerduty how many alerts.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "open": {
+            "description": "How many issues there are now that it is for.",
             "format": "int64",
             "type": "integer"
           },
@@ -16525,6 +16829,7 @@
         "required": [
           "total",
           "messages",
+          "open",
           "issues",
           "preview"
         ],
@@ -16638,7 +16943,9 @@
               "changed_since",
               "cannot_undo",
               "not_done",
-              "step_first"
+              "step_first",
+              "has_ticket",
+              "ticket_refused"
             ],
             "type": "string"
           },
@@ -20761,7 +21068,7 @@
             "type": "integer"
           },
           "error": {
-            "description": "Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, recipient, protocol, secret and off.",
+            "description": "Why the last try failed; empty when it did not. One of address, unreachable, timeout, tls, no_tls, redirect, status, auth, permission, recipient, protocol, secret and off.",
             "type": "string"
           },
           "id": {
@@ -20814,6 +21121,10 @@
               "null"
             ]
           },
+          "ticket": {
+            "$ref": "#/components/schemas/Ticket",
+            "description": "The ticket it opened or added to; null for a channel that opens none."
+          },
           "title": {
             "type": "string"
           },
@@ -20843,6 +21154,7 @@
           "detail",
           "resend_of",
           "created_by",
+          "ticket",
           "created_at"
         ],
         "type": "object"
@@ -23344,6 +23656,112 @@
         },
         "type": "object"
       },
+      "Ticket": {
+        "additionalProperties": false,
+        "properties": {
+          "changed_at": {
+            "description": "When its state was first seen to be this one.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "channel_id": {
+            "description": "The channel whose system it is in; null once that channel is deleted, and its state is not read any more.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checked_at": {
+            "description": "When its state was last read.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "description": "Who had it opened or linked; empty when the channel did.",
+            "type": "string"
+          },
+          "gone": {
+            "description": "It is not there any more, or not to be seen by the channel's account.",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "As OPS-231 or INC0010042; empty while it is not opened yet.",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "jira",
+              "servicenow"
+            ],
+            "type": "string"
+          },
+          "phase": {
+            "description": "What that state comes to; empty when it is not known.",
+            "enum": [
+              "",
+              "new",
+              "doing",
+              "done"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "description": "Its state in the words of its system, as In Progress.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel_id",
+          "channel",
+          "kind",
+          "key",
+          "url",
+          "title",
+          "state",
+          "phase",
+          "gone",
+          "created_by",
+          "created_at",
+          "changed_at",
+          "checked_at"
+        ],
+        "type": "object"
+      },
+      "TicketChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "type": "object"
+      },
       "Timeline": {
         "additionalProperties": false,
         "properties": {
@@ -23674,13 +24092,22 @@
             "description": "What the receiver answered; 0 when it did not.",
             "format": "int64",
             "type": "integer"
+          },
+          "ticket_key": {
+            "description": "The key of the test ticket that was opened, for jira and servicenow.",
+            "type": "string"
+          },
+          "ticket_url": {
+            "type": "string"
           }
         },
         "required": [
           "state",
           "status",
           "error",
-          "detail"
+          "detail",
+          "ticket_key",
+          "ticket_url"
         ],
         "type": "object"
       },
@@ -24155,8 +24582,12 @@
             "format": "int64",
             "type": "integer"
           },
+          "ticket": {
+            "$ref": "#/components/schemas/Ticket",
+            "description": "The ticket at ticket_url with its state, when it is in a Jira or a ServiceNow that an alert channel goes to; null for any other."
+          },
           "ticket_url": {
-            "description": "The address of the ticket in another system, such as Jira or ServiceNow. Only shown as a link.",
+            "description": "The address of the ticket in another system. One in a Jira or a ServiceNow that an alert channel goes to is linked: ticket then has its state.",
             "maxLength": 2000,
             "type": "string"
           },
@@ -24186,6 +24617,7 @@
         "required": [
           "created_by",
           "done_at",
+          "ticket",
           "assignee",
           "from",
           "to",
@@ -24259,7 +24691,7 @@
             "type": "string"
           },
           "ticket_url": {
-            "description": "The address of the ticket in another system, such as Jira or ServiceNow. Only shown as a link.",
+            "description": "The address of the ticket in another system. One in a Jira or a ServiceNow that an alert channel goes to is linked: ticket then has its state.",
             "maxLength": 2000,
             "type": "string"
           },
@@ -24570,6 +25002,21 @@
         ],
         "type": "object"
       },
+      "WorkTicketInput": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "description": "The channel whose Jira or ServiceNow it is opened in.",
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "channel_id"
+        ],
+        "type": "object"
+      },
       "WouldIssue": {
         "additionalProperties": false,
         "properties": {
@@ -24659,6 +25106,13 @@
           "subject": {
             "type": "string"
           },
+          "tickets": {
+            "description": "The tickets about it, one of each channel that opens tickets for it.",
+            "items": {
+              "$ref": "#/components/schemas/Ticket"
+            },
+            "type": "array"
+          },
           "told_at": {
             "description": "When it would have told of it.",
             "format": "date-time",
@@ -24697,7 +25151,8 @@
           "acked_at",
           "acked_by",
           "ack_note",
-          "quiet_until"
+          "quiet_until",
+          "tickets"
         ],
         "type": "object"
       }
@@ -25049,7 +25504,7 @@
         ]
       },
       "post": {
-        "description": "Needs the admin role. It tells, in one message, of what is wrong already and of what comes after that.",
+        "description": "Needs the admin role. It tells, in one message, of what is wrong already and of what comes after that; one with something of its own for each issue (pagerduty, jira, servicenow) of what comes after, unless existing asks for the others.",
         "operationId": "createAlertChannel",
         "requestBody": {
           "content": {
@@ -25099,6 +25554,69 @@
           }
         ],
         "summary": "Add an alert channel",
+        "tags": [
+          "Alerts"
+        ]
+      }
+    },
+    "/alert-channels/choices": {
+      "post": {
+        "description": "Needs the admin role. It signs in with what is in the form, and reads. Nothing is stored. The answer is 200 whether the service answered or not; error says which.",
+        "operationId": "listAlertChoices",
+        "parameters": [
+          {
+            "description": "Only people and groups with this in their name.",
+            "explode": false,
+            "in": "query",
+            "name": "find",
+            "schema": {
+              "description": "Only people and groups with this in their name.",
+              "maxLength": 100,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertTryInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChoicesOutputBody"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "What the fields of a channel can be, as its service says: the projects of a Jira, the groups of a ServiceNow, the chats of a Telegram bot",
         "tags": [
           "Alerts"
         ]
@@ -25409,7 +25927,7 @@
     },
     "/alert-channels/{id}/test": {
       "post": {
-        "description": "Needs the admin role. It is tried once, also for a channel that is turned off. The answer is 200 whether it arrived or not; state and error say which.",
+        "description": "Needs the admin role. It is tried once, also for a channel that is turned off. A Jira and a ServiceNow get a test ticket, and a PagerDuty an alert that is resolved at once. The answer is 200 whether it arrived or not; state and error say which.",
         "operationId": "testAlertChannel",
         "parameters": [
           {
@@ -49598,6 +50116,75 @@
           }
         ],
         "summary": "Take back a step that is done",
+        "tags": [
+          "Work"
+        ]
+      }
+    },
+    "/work-orders/{id}/ticket": {
+      "post": {
+        "description": "Needs the operator role. The work order is linked to it. One that has a ticket already gets no other.",
+        "operationId": "openWorkTicket",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkTicketInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkOrder"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Open a ticket for a work order in the Jira or the ServiceNow of an alert channel",
         "tags": [
           "Work"
         ]

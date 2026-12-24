@@ -2,7 +2,7 @@
 // in the records since it was planned, and beside them the racks as the plan will leave them. The
 // steps are planned and marked done here; at the rack the step-through does the same on a phone.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, ExternalLink, Footprints, Pencil, Plus, Tag, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Ban, Cable, Check, Footprints, Pencil, Plus, Tag, Ticket, Trash2, Undo2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { ApiError, api, call, ifMatch, type S } from "../../api/client";
@@ -11,9 +11,11 @@ import { can } from "../../components/Header";
 import { Confirm, useToast } from "../../components/Layer";
 import { MoreMenu, type Action } from "../../components/MoreMenu";
 import { SkText, SkeletonPanel } from "../../components/Skeleton";
+import { WorkTicket } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
 import { shortTime, spanOf } from "../../lib/quiet";
 import { changeText, extraOf, labelsPath, over, placeOf, racksOf, subjectOf, whenOf, type Order, type Step } from "../../lib/work";
+import { opensTickets, type Kind } from "../alerts/form";
 import { useDoStep } from "./DoStep";
 import { Progress, StateWord } from "./List";
 import { OrderForm } from "./OrderForm";
@@ -23,6 +25,12 @@ import { StepForm } from "./StepForm";
 // useOrder is one work order with its steps.
 export function useOrder(id: number) {
   return useQuery({ queryKey: ["work-order", id], queryFn: () => call(api.GET("/work-orders/{id}", { params: { path: { id } } })), enabled: id > 0 });
+}
+
+// useTrackers are the alert channels that open tickets, which a work order can have one in as well.
+export function useTrackers(operator: boolean) {
+  const list = useQuery({ queryKey: ["alert-channels"], queryFn: () => call(api.GET("/alert-channels")), enabled: operator }).data?.items ?? [];
+  return list.filter((c) => c.enabled && opensTickets(c.kind as Kind));
 }
 
 // Gone says the work order is not there, with the way back to the list.
@@ -51,6 +59,14 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
   const [callingOff, setCallingOff] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
+  const problem = useProblemText();
+  const trackers = useTrackers(operator);
+  const opening = useMutation({
+    mutationFn: (channel_id: number) => call(api.POST("/work-orders/{id}/ticket", { params: { path: { id } }, body: { channel_id } })),
+    onSuccess: (o) => toast(t("work.ticket.opened", { key: o.ticket?.key ?? "" })),
+    onError: (e) => toast(problem(e), "bad"),
+    onSettled: () => Promise.all(["work-orders", "work-order"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+  });
   if (q.error && !q.data) return q.error instanceof ApiError && q.error.status === 404 ? <Gone /> : <ErrorNote error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <Skeleton />;
   const w = q.data;
@@ -72,11 +88,7 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
             <span>{t(`work.kind.${w.kind ?? "other"}`)}</span>
             <span className="mono">{when || (w.window ? t("work.in_window") : <span className="font-sans text-ink-3">{t("work.no_time")}</span>)}</span>
             {w.assignee && <span>{w.assignee}</span>}
-            {w.ticket_url && (
-              <a href={w.ticket_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:underline">
-                {t("work.ticket")} <ExternalLink size={12} />
-              </a>
-            )}
+            <WorkTicket of={w} />
           </>
         }
         actions={
@@ -98,7 +110,17 @@ export function OrderPage({ id, me }: { id: number; me: S["Me"] }) {
             )}
             {/* Calling off is an action of its own, which asks: as a value of the state alone it
                 was one pick in a list away from any other. */}
-            {operator && open && <MoreMenu label={t("action.more")} bare className="btn-icon" actions={[{ label: t("work.call_off"), icon: Ban, run: () => setCallingOff(true), danger: true }]} />}
+            {operator && open && (
+              <MoreMenu
+                label={t("action.more")}
+                bare
+                className="btn-icon"
+                actions={[
+                  ...(w.ticket_url ? [] : trackers.map((c) => ({ label: t("work.ticket.open_in", { name: c.name }), icon: Ticket, run: () => opening.mutate(c.id) }))),
+                  { label: t("work.call_off"), icon: Ban, run: () => setCallingOff(true), danger: true, rule: !w.ticket_url && trackers.length > 0 },
+                ]}
+              />
+            )}
           </>
         }
       />

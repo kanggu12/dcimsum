@@ -60,7 +60,9 @@ var (
 	// A window with a work order in it stays: the work order says by it when it was done.
 	// One that comes every week is not over: its times go on to the next week by themselves.
 	oldSends = old{"alert_sends", "done_at IS NOT NULL AND done_at < ?", ""}
-	oldQuiet = old{"quiet_times", "ends_at < ? AND weekdays = '[]'", "NOT EXISTS (SELECT 1 FROM work_orders w WHERE w.quiet_time_id = r.id)"}
+	// A ticket goes once nothing here is about it any more.
+	oldTickets = old{"tickets", "created_at < ?", "NOT EXISTS (SELECT 1 FROM ticket_issues l WHERE l.ticket_id = r.id) AND NOT EXISTS (SELECT 1 FROM work_orders w WHERE w.ticket_id = r.id)"}
+	oldQuiet   = old{"quiet_times", "ends_at < ? AND weekdays = '[]'", "NOT EXISTS (SELECT 1 FROM work_orders w WHERE w.quiet_time_id = r.id)"}
 )
 
 // Prune deletes what is older than the times it is given, and says how many rows that were.
@@ -71,7 +73,7 @@ func (s *Store) Prune(ctx context.Context, e Ends) (int64, error) {
 		before model.Millis
 	}{
 		{oldShortRuns, e.ShortRuns}, {oldChanges, e.Changes}, {oldRuns, e.Runs}, {oldJobs, e.Runs}, {oldAudit, e.Audit},
-		{oldIssues, e.Issues}, {oldOrders, e.Audit}, {oldSteps, e.Audit}, {oldSends, e.Alerts}, {oldQuiet, e.Alerts}, {oldSerial, e.Serial}, {oldEvents, e.Events},
+		{oldIssues, e.Issues}, {oldTickets, e.Issues}, {oldOrders, e.Audit}, {oldSteps, e.Audit}, {oldSends, e.Alerts}, {oldQuiet, e.Alerts}, {oldSerial, e.Serial}, {oldEvents, e.Events},
 	} {
 		if h.before <= 0 {
 			continue

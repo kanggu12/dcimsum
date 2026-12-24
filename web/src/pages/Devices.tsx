@@ -37,6 +37,7 @@ import { useErrorText } from "./device/parts";
 import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
+import { Tickets } from "../components/Tickets";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 type Status = (typeof statuses)[number];
@@ -818,6 +819,7 @@ function Wrong({ d, first, className = "" }: { d: S["Device"]; first?: string; c
         {(about.subject || about.text) && <span className="text-ink-3"> {about.subject || about.text}</span>}
       </span>
       {d.issues.length > 1 && <span className="flex-none text-ink-3">+{d.issues.length - 1}</span>}
+      <Tickets list={i.tickets.slice(0, 1)} short className="flex-none" />
     </span>
   );
 }

@@ -17,7 +17,7 @@ Then comes [the first start](#the-first-start) and [setting it up](#setting-it-u
 - [The first days with dcimsum](guide.md): the room, the devices, the first collection, and the jobs of a week
 - [Reading your machines](collection.md): the accounts and ports that servers, BMCs and switches need
 - [Running dcimsum](running.md): settings, PostgreSQL and MySQL, a second server, HTTPS, backups, upgrades
-- [Connecting dcimsum to other systems](connections.md): alerts, clusters, NetBox, openDCIM
+- [Connecting dcimsum to other systems](connections.md): alerts and tickets, clusters, NetBox, openDCIM
 
 To take it off again, or to begin anew: [Start over](#start-over), [Uninstall](#uninstall).
 

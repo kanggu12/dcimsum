@@ -99,7 +99,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
 - **Finds a place for new servers.** Say how many of which model, and it lists the racks with the units, power, weight
   and feeds for them, and keeps the units until they arrive.
 - **Says what broke.** A failing disk, a bad memory module or a lost GPU, from readings or from the logs of BMC and
-  kernel, goes to Slack, Teams, mail or a webhook.
+  kernel, goes to Slack, Teams, mail and others, or opens a ticket in Jira or ServiceNow.
 - **Goes easy on the machines.** Twelve reads take one sign-in, a slow machine is read less often, and
   [what a read costs](docs/collection.md#what-a-read-costs) is measured.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through

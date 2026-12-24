@@ -72,7 +72,7 @@ func (b *bench) channel(name, address string) int64 {
 	var id int64
 	b.write(func(tx *sql.Tx) (err error) {
 		ctx := context.Background()
-		if id, err = b.st.CreateAlertChannel(ctx, tx, &model.AlertChannelFields{Name: name, Kind: "webhook", Enabled: true, TellEnded: true}); err != nil {
+		if id, err = b.st.CreateAlertChannel(ctx, tx, &model.AlertChannelFields{Name: name, Kind: "webhook", Enabled: true, TellEnded: true}, false); err != nil {
 			return err
 		}
 		sealed, err := b.v.SealChannel(id, vault.ChannelSecret{Address: address})
@@ -137,6 +137,9 @@ func (b *bench) pass(by time.Duration) {
 		b.clock = b.clock.Add(step)
 		b.mu.Unlock()
 		if err := b.look(context.Background()); err != nil {
+			b.t.Fatal(err)
+		}
+		if err := b.readDue(context.Background()); err != nil {
 			b.t.Fatal(err)
 		}
 		if _, err := b.dispatch(context.Background()); err != nil {

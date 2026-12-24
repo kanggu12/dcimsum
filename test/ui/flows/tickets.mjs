@@ -1,0 +1,240 @@
+// Tickets from end to end: a channel to a Jira is made in the pages, an issue comes, its ticket is opened from there
+// and seen beside the issue, the ticket is worked on, the issue is over and the ticket is done. A work order gets one as
+// well. The Jira is a pretended one in this container, which answers as the OpenAPI description of Jira Cloud's version
+// 3 says; a Telegram beside it as the reference of its Bot API.
+import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { device, place, sleep, user, waitFor } from "./lib.mjs";
+
+const TOKEN = "made-up-api-token";
+const STATES = { "To Do": ["10000", "new"], "In Progress": ["3", "indeterminate"], Done: ["10001", "done"] };
+
+// jira is a Jira with one project whose tickets are kept here.
+function jira() {
+  const issues = [];
+  const requests = [];
+  const shown = (i) => ({ id: i.id, key: i.key, fields: { status: { id: STATES[i.state][0], name: i.state, statusCategory: { key: STATES[i.state][1] } } } });
+  const named = (...names) => names.map((name, n) => ({ id: String(n + 1), name }));
+  const server = createServer((req, res) => {
+    let text = "";
+    req.on("data", (b) => (text += b));
+    req.on("end", () => {
+      const say = (status, v) => res.writeHead(status, { "Content-Type": "application/json" }).end(v === undefined ? "" : JSON.stringify(v));
+      const url = new URL(req.url, "http://jira");
+      const path = url.pathname.replace("/rest/api/3", "");
+      requests.push(`${req.method} ${path}`);
+      if (req.headers.authorization !== "Basic " + Buffer.from(`ops@example.com:${TOKEN}`).toString("base64")) return say(401, { errorMessages: ["You are not authenticated. Authentication required to perform this operation."], errors: {} });
+      const body = text ? JSON.parse(text) : {};
+      const at = /^\/issue\/([^/]+)(\/comment|\/transitions)?$/.exec(path);
+      const issue = at && issues.find((i) => i.id === at[1] || i.key === at[1]);
+      switch (`${req.method} ${path}`) {
+        case "GET /myself":
+          return say(200, { accountId: "5b10a2844c20165700ede21g", displayName: "dcimsum bot" });
+        case "GET /project/search":
+          return say(200, { isLast: true, values: [{ id: "10000", key: "OPS", name: "Operations" }, { id: "10001", key: "NET", name: "Network" }] });
+        case "GET /priority/search":
+          return say(200, { isLast: true, values: named("Highest", "High", "Medium", "Low") });
+        case "GET /resolution":
+          return say(200, named("Done", "Won't Do"));
+        case "GET /issue/createmeta/OPS/issuetypes":
+          return say(200, { issueTypes: [{ id: "1", name: "Task", subtask: false }, { id: "2", name: "Incident", subtask: false }], startAt: 0, total: 2 });
+        case "GET /project/OPS/statuses":
+          return say(200, ["Task", "Incident"].map((name) => ({ id: name, name, statuses: named(...Object.keys(STATES)) })));
+        case "GET /user/assignable/search":
+          return say(200, [{ accountId: "5b10ac8d82e05b22cc7d4ef5", displayName: "Alice Park" }]);
+        case "POST /issue": {
+          const f = body.fields;
+          if (f.project?.key !== "OPS" || !["Task", "Incident"].includes(f.issuetype?.name) || f.description?.type !== "doc") return say(400, { errorMessages: [], errors: { project: "valid project is required" } });
+          const i = { id: String(20001 + issues.length), key: `OPS-${issues.length + 1}`, state: "To Do", fields: f, comments: [] };
+          issues.push(i);
+          return say(201, { id: i.id, key: i.key, self: `http://elsewhere.example/${i.id}` });
+        }
+        case "POST /issue/bulkfetch":
+          return say(200, { issues: issues.filter((i) => body.issueIdsOrKeys.includes(i.id) || body.issueIdsOrKeys.includes(i.key)).map(shown), issueErrors: [] });
+      }
+      if (!issue) return say(404, { errorMessages: ["Issue does not exist or you do not have permission to see it."], errors: {} });
+      switch (req.method + (at[2] ?? "")) {
+        case "GET":
+          return say(200, shown(issue));
+        case "PUT":
+          Object.assign(issue.fields, body.fields);
+          return say(204);
+        case "POST/comment":
+          issue.comments.push(JSON.stringify(body.body));
+          return say(201, { id: "1" });
+        case "GET/transitions":
+          return say(200, { transitions: Object.entries(STATES).filter(([name]) => name !== issue.state).map(([name, [id, key]]) => ({ id: `1${id}`, name, to: { id, name, statusCategory: { key } }, fields: {} })) });
+        case "POST/transitions":
+          issue.state = Object.keys(STATES).find((name) => `1${STATES[name][0]}` === body.transition.id) ?? issue.state;
+          return say(204);
+      }
+      say(405, {});
+    });
+  });
+  return { server, issues, requests };
+}
+
+export default async function (t) {
+  const { api } = t;
+  const fake = jira();
+  await new Promise((r) => fake.server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${fake.server.address().port}`;
+  const sent = [];
+  const telegram = createServer((req, res) => {
+    let text = "";
+    req.on("data", (b) => (text += b));
+    req.on("end", () => {
+      const method = req.url.split("/").pop().split("?")[0];
+      if (method === "sendMessage") sent.push(JSON.parse(text));
+      const result = { getMe: { username: "dcimsum_bot" }, getUpdates: [{ update_id: 1, message: { chat: { id: -1001234567890, title: "Night watch" } } }], sendMessage: { message_id: 1 } }[method];
+      res.writeHead(result ? 200 : 404, { "Content-Type": "application/json" }).end(JSON.stringify(result ? { ok: true, result } : { ok: false, error_code: 404, description: "Not Found" }));
+    });
+  });
+  await new Promise((r) => telegram.listen(0, "127.0.0.1", r));
+  // It sends, unlike the servers of most files; its devices have no address, so it still collects from nothing.
+  await t.server.stop();
+  await t.server.start({ collect: true, env: { DCIMSUM_ALLOW_THIS_HOST: "1" } });
+
+  const { rack } = await place(api);
+  const d = await api.post("/devices", device("cn01", { rack_id: rack.id, position_u: 10 }));
+  await user(api, "olive", "operator");
+  await user(api, "vera", "viewer");
+  const write = (sql, ...args) => {
+    const db = new DatabaseSync(`/w/data/${t.area}/dcimsum.db`);
+    db.exec("PRAGMA busy_timeout = 10000");
+    db.prepare(sql).run(...args);
+    db.close();
+  };
+  const sheet = (page) => page.locator("aside[role=dialog]");
+  const said = (page, text) => page.getByText(text).first().waitFor({ timeout: 8000 }).then(() => true, () => false);
+  // pick chooses from one of the drop-downs of the sheet by its label.
+  const pick = async (page, label, option) => {
+    await sheet(page).getByLabel(label, { exact: true }).first().click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  // One that was wrong before there was a channel: it gets no ticket.
+  write("INSERT INTO issues (device_id, code, subject, level, detail, opened_at) VALUES (?, 'drive', 'sdb', 'warning', 'smart', ?)", d.id, Date.now() - 3600_000);
+
+  const { page } = await t.open("admin", "/alerts");
+  await t.step("make a channel to a Jira", async () => {
+    await page.getByRole("button", { name: "Add channel" }).click();
+    const s = sheet(page);
+    await s.waitFor();
+    await s.getByLabel("Name").fill("Hardware tickets");
+    await pick(page, "Type", "Jira");
+    await s.getByLabel("Server address").fill(base);
+    await s.getByLabel("Email of the account").fill("ops@example.com");
+    await s.getByLabel("API token").fill("wrong");
+    await s.getByLabel("Name").click();
+    const wrong = await said(s, "Sign-in refused (401)");
+    const asked = fake.requests.length;
+    await s.getByLabel("Name").fill("Hardware tickets");
+    await sleep(800);
+    await t.check("jira: a token that is refused is said, and not tried again by itself", wrong && fake.requests.length === asked, `${fake.requests.length - asked} more requests`);
+    await s.getByLabel("API token").fill(TOKEN);
+    await s.getByLabel("Name").click();
+    await t.check("jira: it says who the token signs in as", await said(s, "Signed in as dcimsum bot"));
+    await pick(page, "Project", "Operations (OPS)");
+    await pick(page, "Work type", "Incident");
+    await pick(page, "Priority of critical issues", "Highest");
+    await pick(page, /^Assignee/, "Alice Park");
+    await pick(page, "When all issues are resolved", "Done");
+    await t.check("jira: a ticket reads as it will, and the old issue is asked about", (await said(s, "Also open a ticket for the issue there is now")) && (await said(s, /^OPS, Incident/)));
+    await s.getByRole("button", { name: "Test ticket" }).click();
+    await t.check("jira: a test opens a ticket and closes it", (await said(page, "Test ticket OPS-1 opened.")) && fake.issues[0]?.state === "Done", fake.issues[0]?.state);
+    await s.getByRole("button", { name: "Create" }).click();
+    await s.waitFor({ state: "detached" });
+    await page.locator("main tbody tr", { hasText: "Hardware tickets" }).waitFor();
+    const c = (await api.get("/alert-channels")).items[0];
+    await t.check("jira: it is stored as it was picked, without the token", c.ticket.project === "OPS" && c.ticket.type === "Incident" && c.ticket.priority_critical === "Highest" && c.ticket.assignee === "5b10ac8d82e05b22cc7d4ef5" && c.ticket.over_state === "Done" && c.has_secret && !JSON.stringify(c).includes(TOKEN), JSON.stringify(c.ticket));
+  });
+
+  let issue;
+  await t.step("an issue comes, and its ticket is seen from it", async () => {
+    write("INSERT INTO issues (device_id, code, subject, level, detail, opened_at) VALUES (?, 'psu', 'PSU 2', 'critical', '', ?)", d.id, Date.now() - 60_000);
+    await waitFor(() => fake.issues.length > 1, 60_000);
+    const k = fake.issues[1];
+    await t.check("ticket: it says what is wrong and where, with the priority and the assignee", k?.fields.summary === "Critical: cn01 Power supply fault, PSU 2, R1 / RK1" && k.fields.priority?.name === "Highest" && k.fields.assignee?.id === "5b10ac8d82e05b22cc7d4ef5", JSON.stringify(k?.fields.summary));
+    const { page } = await t.open("vera", "/issues");
+    const row = page.locator("main tbody tr", { hasText: "PSU 2" });
+    await row.getByRole("link", { name: "Open OPS-2" }).first().waitFor({ timeout: 15_000 });
+    const link = row.getByRole("link", { name: "Open OPS-2" }).first();
+    await t.check("issues: the key leads to the ticket, and its state stands beside it", (await link.getAttribute("href")) === `${base}/browse/OPS-2` && (await row.innerText()).includes("To Do"), await row.innerText());
+    // Somebody takes it. The page hears of it without being loaded again, within the time between two readings.
+    k.state = "In Progress";
+    write("UPDATE tickets SET checked_at = NULL, check_at = 1");
+    await t.check("issues: a state that changed over there is shown here", await row.getByText("In Progress").filter({ visible: true }).first().waitFor({ timeout: 40_000 }).then(() => true, () => false));
+    issue = (await api.get("/issues")).items.find((i) => i.code === "psu");
+    for (const [path, where] of [[`/devices/${d.id}`, "the device"], ["/", "the front page"], ["/devices", "the list of devices"]]) {
+      await page.goto(t.base + path);
+      await t.check(`${where}: shows the ticket of the issue`, await page.getByRole("link", { name: "Open OPS-2" }).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
+    }
+    await t.check("ticket: the issue from before the channel has none", (await api.get("/issues")).items.find((i) => i.code === "drive").tickets.length === 0);
+  });
+
+  await t.step("it is over, and so is its ticket", async () => {
+    // Over for longer than the ten minutes that are waited.
+    write("UPDATE issues SET closed_at = ? WHERE id = ?", Date.now() - 11 * 60_000, issue.id);
+    await waitFor(() => fake.issues[1].state === "Done", 200_000);
+    await t.check("ticket: it is told that the issue is over, and is done", fake.issues[1].state === "Done" && fake.issues[1].comments.at(-1).includes("Resolved") && fake.issues.length === 2, `${fake.issues[1].state}, ${fake.issues.length} tickets`);
+    await page.goto(`${t.base}/devices/${d.id}/history`);
+    await t.check("history: the past issue has its ticket", await page.getByRole("link", { name: "Open OPS-2" }).first().waitFor({ timeout: 8000 }).then(() => true, () => false));
+    await page.goto(`${t.base}/alerts/log`);
+    await page.locator("main tbody tr", { hasText: "Resolved" }).first().click();
+    await t.check("log: a message names its ticket", await sheet(page).getByRole("link", { name: "Open OPS-2" }).waitFor({ timeout: 8000 }).then(() => true, () => false));
+  });
+
+  await t.step("a work order and its ticket", async () => {
+    const w = await api.post("/work-orders", { title: "Swap a power supply", state: "planned" });
+    const { page } = await t.open("olive", `/work/${w.id}`);
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Open a ticket in Hardware tickets" }).click();
+    await t.check("work: one press opens a ticket for it", (await said(page, "Ticket OPS-3 opened.")) && fake.issues[2]?.fields.summary === "Swap a power supply");
+    await page.getByRole("link", { name: "Open OPS-3" }).waitFor();
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await t.check("work: one that has a ticket is offered no other", (await page.getByRole("menuitem", { name: /Open a ticket/ }).count()) === 0);
+    await page.keyboard.press("Escape");
+    // One there is, by its key alone.
+    await page.goto(`${t.base}/work`);
+    await page.getByRole("button", { name: "New work order" }).click();
+    await sheet(page).getByLabel("Title").fill("Look at cn01");
+    await sheet(page).getByLabel(/^Ticket/).fill("ops-2");
+    await sheet(page).getByRole("button", { name: "Create" }).click();
+    await page.getByRole("link", { name: "Open OPS-2" }).waitFor();
+    await t.check("work: a ticket there is, is linked by its key, with its state", await page.getByText("Done", { exact: true }).filter({ visible: true }).first().waitFor({ timeout: 40_000 }).then(() => true, () => false));
+  });
+
+  await t.step("a Telegram bot finds its chat", async () => {
+    await page.goto(`${t.base}/alerts`);
+    await page.getByRole("button", { name: "Add channel" }).click();
+    const s = sheet(page);
+    await s.getByLabel("Name").fill("Night watch");
+    await pick(page, "Type", "Telegram");
+    // The address of a Bot API server of one's own is set through the API alone; the form keeps it.
+    const id = (await api.post("/alert-channels", { name: "Night bot", kind: "telegram", enabled: true, tell_ended: true, server: `http://127.0.0.1:${telegram.address().port}`, secret: "123456789:made-up-token-of-a-telegram-bot", target: "-42" })).id;
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Discard" }).click().catch(() => {});
+    await page.goto(`${t.base}/alerts`);
+    await page.locator("main tbody tr", { hasText: "Night bot" }).click();
+    await t.check("telegram: it says which bot it is", await said(s, "Signed in as @dcimsum_bot"));
+    await pick(page, "Chat", "Night watch");
+    await s.getByRole("button", { name: "Send test" }).click();
+    await t.check("telegram: a test arrives in the chat that was picked", (await said(page, "Test alert sent.")) && sent.at(-1)?.chat_id === "-1001234567890" && sent.at(-1).text.includes("Test alert"), JSON.stringify(sent.at(-1)));
+    await s.getByRole("button", { name: "Save", exact: true }).click();
+    await s.waitFor({ state: "detached" });
+    await t.check("telegram: the chat is kept", (await api.get(`/alert-channels/${id}`)).target === "-1001234567890");
+  });
+
+  await t.step("narrow windows", async () => {
+    for (const path of ["/issues?state=all", "/alerts", "/work?show=all", `/devices/${d.id}`]) {
+      const { page } = await t.open("admin", path, { ctx: { viewport: { width: 390, height: 780 } } });
+      await page.locator("main h1").first().waitFor();
+      await sleep(600);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      await t.check(`390: ${path.replace(/\d+$/, "N")} fits the window`, over <= 0, `${over} px over`);
+    }
+  });
+  await t.check("pages: no script errors", page.errors.length === 0, page.errors.join("; "));
+  fake.server.close();
+  telegram.close();
+}

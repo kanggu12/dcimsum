@@ -12,8 +12,9 @@ import { SecretField } from "../../components/SecretField";
 import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { useT, type Locale } from "../../i18n";
 import { Fold, Line, What, When, Where } from "./Conditions";
-import { bodyOf, isWhole, kinds, shape, type Form, type Kind, type Security } from "./form";
-import { Preview } from "./Preview";
+import { bodyOf, byWebhook, isWhole, kindGroups, ofEach, opensTickets, reaches as reachesService, shape, type Form, type Kind, type Security } from "./form";
+import { Preview, usePreview } from "./Preview";
+import { ServiceFields, TicketFields, useChoices } from "./ServiceFields";
 import { afterText, aliveText, hoursText, repeatText, spanText, whatText, whereText, whyText, type Names } from "./words";
 
 // How long an issue lasts before it is told, for those that come and go; after how many hours it is told again; in how
@@ -53,9 +54,10 @@ export function ChannelView({ channel: c, onClose }: { channel: S["AlertChannel"
     [t("alerts.line.where"), whereText(t, f.where, names)],
     [t("alerts.line.when"), hoursText(t, f.hours)],
     [t("alerts.line.after"), f.after_minutes ? afterText(t, f.after_minutes) : t("alerts.after.now")],
-    [t("alerts.line.repeat"), repeatText(t, f.repeat_hours)],
+    [t("alerts.line.repeat"), ofEach(f.kind) ? "" : repeatText(t, f.repeat_hours)],
+    [t("alerts.section.ticket"), opensTickets(f.kind) ? [f.ticket.project, f.kind === "jira" ? f.ticket.type : "", f.ticket.group_name, ...(f.ticket.labels ?? [])].filter(Boolean).join(", ") : ""],
     [t("alerts.line.pass"), to ? t("alerts.pass.to", { time: spanText(t, f.pass_after_minutes), name: to }) : t("alerts.pass.never")],
-    [t("alerts.line.alive"), aliveText(t, f.alive_minutes)],
+    [t("alerts.line.alive"), ofEach(f.kind) ? "" : aliveText(t, f.alive_minutes)],
     [t("alerts.field.mail_to"), f.mail_to.join(", ")],
   ];
   return (
@@ -102,8 +104,13 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
     },
     words: (field, code) => {
       if (field === "name" && code === "taken") return t("alerts.error.name");
-      if (field === "address") return /^https?:\/\/[^/]/i.test(f.address.trim()) ? t("alerts.error.this_host") : t("alerts.error.url");
-      if (field === "secret") return t("alerts.error.password");
+      if (field === "address" || field === "server")
+        return  /^https?:\/\/[^/]/i.test((field === "server" ? f.server : f.address).trim()) ? t("alerts.error.this_host") : t("alerts.error.url");
+      if (field === "secret") return t(f.kind === "email" ? "alerts.error.password" : f.kind === "telegram" && code === "invalid" ? "alerts.error.bot_token" : "alerts.error.secret");
+      if (field === "account") return t("alerts.error.account");
+      if (field === "target") return t(f.kind === "telegram" ? "alerts.error.chat" : "alerts.error.topic");
+      if (field === "ticket.project") return t("alerts.error.project");
+      if (field === "ticket.labels") return t("alerts.error.labels");
       if (field === "mail_security") return t("alerts.error.no_tls");
       if (field.endsWith("_template")) return t("alerts.error.template");
       return undefined;
@@ -113,13 +120,18 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
   // As it stands in the form: whether it gets through is known before it is saved.
   const test = useMutation({
     mutationFn: () => call(api.POST("/alert-channels/test", { body: { ...bodyOf(f, !!channel), name: f.name.trim() || "-", ...(channel ? { id: channel.id } : {}) } })),
-    onSuccess: (r) => (r.state === "sent" ? toast(t("alerts.try.ok")) : toast(t("alerts.try.bad", { why: whyText(t, { error: r.error, status: r.status || undefined }) }), "bad")),
+    onSuccess: (r) => (r.state === "sent" ? toast(r.ticket_key ? t("alerts.try.ticket", { key: r.ticket_key }) : t("alerts.try.ok")) : toast(t("alerts.try.bad", { why: whyText(t, { error: r.error, status: r.status || undefined }) }), "bad")),
     onError: (e) => toast(problem(e), "bad"),
   });
   // The stored password goes with its server and user: with another, it is asked for again.
   const samePassword = !!channel?.has_secret && channel.mail_host === f.mail_host.trim() && String(channel.mail_port) === f.mail_port.trim() && channel.mail_user === f.mail_user.trim();
   const port = Number(f.mail_port);
-  const reaches = mail ? !!f.mail_host.trim() && Number.isInteger(port) && port > 0 && port < 65536 && !!f.mail_from.trim() && f.mail_to.length > 0 && (!f.mail_user.trim() || !!f.secret || samePassword) : !!channel || !!f.address.trim();
+  // As with the password of a mail server: a token goes with its server and its account.
+  const stored = !!channel?.has_secret && (channel.server ?? "") === f.server.trim() && (channel.account ?? "") === f.account.trim();
+  const asked = useChoices(f, channel?.id, stored);
+  const preview = usePreview(f, channel?.id);
+  const tickets = opensTickets(f.kind);
+  const reaches = !mail && !byWebhook(f.kind) ? reachesService(f, stored) : mail ? !!f.mail_host.trim() && Number.isInteger(port) && port > 0 && port < 65536 && !!f.mail_from.trim() && f.mail_to.length > 0 && (!f.mail_user.trim() || !!f.secret || samePassword) : !!channel || !!f.address.trim();
   const ready = f.name.trim() !== "" && reaches && isWhole(f);
   const others = channels.filter((c) => c.id !== channel?.id);
 
@@ -141,7 +153,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             </button>
           )}
           <button className="btn" disabled={!reaches || test.isPending} onClick={() => test.mutate()}>
-            <Send size={14} /> {t("alerts.test")}
+            <Send size={14} /> {t(tickets ? "alerts.test.ticket" : "alerts.test")}
           </button>
         </>
       }
@@ -166,10 +178,10 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             {/* A channel keeps its kind: its address is one of that kind. */}
             {!channel && (
               <Field label={t("alerts.col.kind")} className="col-span-2">
-                {(id) => <Combo<Kind> id={id} value={f.kind} onChange={(v) => set({ kind: v, secret: "" })} options={kinds.map((k) => ({ value: k, label: t(`alerts.kind.${k}`) }))} />}
+                {(id) => <Combo<Kind> id={id} value={f.kind} onChange={(v) => set({ kind: v, secret: "", server: "", account: "", target: "" })} options={kindGroups.flatMap((g, n) => g.map((k, i) => ({ value: k as Kind, label: t(`alerts.kind.${k}`), rule: n > 0 && i === 0 })))} />}
               </Field>
             )}
-            {!mail && (
+            {byWebhook(f.kind) && (
               <Field
                 label={t(f.kind === "webhook" ? "alerts.field.address" : "alerts.field.webhook_address")}
                 hint={channel ? t("alerts.keep", { hint: channel.address_hint }) : f.kind === "webhook" ? undefined : t(`alerts.hint.${f.kind}`)}
@@ -181,6 +193,7 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
                 )}
               </Field>
             )}
+            <ServiceFields f={f} set={set} id={channel?.id} fe={fe} stored={stored} asked={asked} />
             {f.kind === "webhook" && (
               <Field label={t("alerts.field.secret")} hint={t("alerts.hint.secret")} error={fe("secret")} optional className="col-span-2">
                 {(id) => (
@@ -235,6 +248,8 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
             </div>
           </FormSection>
 
+          {tickets && <TicketFields f={f} set={set} fe={fe} asked={asked} />}
+
           <section className="flex flex-col gap-3 border-b border-line pt-4 pb-5">
             <h2>{t("alerts.section.what")}</h2>
             <What f={f} set={set} />
@@ -245,13 +260,21 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
                 <Combo label={t("alerts.line.after")} value={f.after_minutes} onChange={(v) => set({ after_minutes: v })} options={withOwn(waits, f.after_minutes).map((n) => ({ value: n, label: n ? afterText(t, n) : t("alerts.after.now") }))} />
               </Line>
             )}
+            {/* One message about what is wrong already is news; three hundred tickets are not. */}
+            {!channel && ofEach(f.kind) && f.tells !== "passed" && (preview.data?.open ?? 0) > 0 && (
+              <Line label={t("alerts.line.existing")}>
+                <div className="pt-1">
+                  <Toggle checked={f.existing} onChange={(v) => set({ existing: v })} label={t(tickets ? "alerts.existing.tickets" : "alerts.existing.alerts", { n: preview.data!.open })} />
+                </div>
+              </Line>
+            )}
           </section>
 
           <section className="flex flex-col gap-3 pt-4">
             <h2>{t("alerts.section.how")}</h2>
-            <Line label={t("alerts.line.repeat")} hint={f.repeat_hours > 0 ? t("alerts.repeat.hint") : undefined}>
+            {!ofEach(f.kind) && <Line label={t("alerts.line.repeat")} hint={f.repeat_hours > 0 ? t("alerts.repeat.hint") : undefined}>
               <Combo label={t("alerts.line.repeat")} value={f.repeat_hours} onChange={(v) => set({ repeat_hours: v })} options={withOwn(repeats, f.repeat_hours).map((n) => ({ value: n, label: repeatText(t, n) }))} />
-            </Line>
+            </Line>}
             <Line label={t("alerts.line.pass")}>
               <div className="flex flex-wrap gap-2.5">
                 <div className="min-w-[150px] flex-1">
@@ -264,9 +287,9 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
                 )}
               </div>
             </Line>
-            <Line label={t("alerts.line.alive")} hint={f.alive_minutes > 0 ? t("alerts.alive.hint") : undefined}>
+            {!ofEach(f.kind) && <Line label={t("alerts.line.alive")} hint={f.alive_minutes > 0 ? t("alerts.alive.hint") : undefined}>
               <Combo label={t("alerts.line.alive")} value={f.alive_minutes} onChange={(v) => set({ alive_minutes: v })} options={withOwn(signs, f.alive_minutes).map((n) => ({ value: n, label: aliveText(t, n) }))} />
-            </Line>
+            </Line>}
             <Line label={t("alerts.field.language")}>
               <Combo<Locale> label={t("alerts.field.language")} value={f.language} onChange={(v) => set({ language: v })} options={[{ value: "en", label: "English" }, { value: "ko", label: "한국어" }]} />
             </Line>
@@ -274,18 +297,19 @@ export function ChannelForm({ channel, onClose }: { channel?: S["AlertChannel"];
               <Template label={t("alerts.look.title")} value={f.title_template} onChange={(v) => set({ title_template: v })} parts={["title", "opened", "ended", "critical", "warning", "site"]} />
               <Template label={t("alerts.look.line")} value={f.line_template} onChange={(v) => set({ line_template: v })} parts={["level", "device", "what", "part", "value", "limit", "room", "rack", "since", "url"]} />
             </Fold>
-            <Line label={t("alerts.line.also")}>
+            {/* Something of its own for each issue follows that to its end. */}
+            {!ofEach(f.kind) && <Line label={t("alerts.line.also")}>
               <div className="flex flex-col items-start gap-2.5 pt-1">
                 <Toggle checked={f.tell_ended} onChange={(v) => set({ tell_ended: v })} label={t("alerts.field.ended")} />
                 <Toggle checked={f.tell_acked} onChange={(v) => set({ tell_acked: v })} label={t("alerts.field.acked")} />
               </div>
-            </Line>
+            </Line>}
           </section>
         </div>
         <div className="min-w-0 border-t border-line pt-4 min-[1000px]:border-t-0 min-[1000px]:border-l min-[1000px]:pb-5 min-[1000px]:pl-8">
           {/* It stays in sight while the conditions beside it are gone through. */}
           <div className="min-[1000px]:sticky min-[1000px]:top-0">
-            <Preview f={f} id={channel?.id} />
+            <Preview f={f} q={preview} />
           </div>
         </div>
       </div>

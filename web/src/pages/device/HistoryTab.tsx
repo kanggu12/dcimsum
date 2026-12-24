@@ -10,6 +10,7 @@ import { Combo } from "../../components/Fields";
 import { FaultText } from "../../components/Health";
 import { SkeletonRows, useArrive } from "../../components/Skeleton";
 import { Older, useMoveWords, useSpareMoves } from "../../components/SpareMoves";
+import { Tickets } from "../../components/Tickets";
 import { formatTime, useT } from "../../i18n";
 import { cellText, columnLabel, duration, factLabel, groupLabel, isData, rowsOf, tableChange, tableColumns, useCatalog, valueText, type CatalogFact } from "../../lib/facts";
 import { issuePath } from "../../lib/health";
@@ -70,6 +71,7 @@ function Issues() {
                   <Link to={issuePath(d.id, i, d)} className="inline-flex flex-wrap items-center gap-x-2.5 hover:underline">
                     <FaultText fault={i} />
                   </Link>
+                  <Tickets list={i.tickets} className="ml-3" />
                 </td>
               </tr>
             ))}

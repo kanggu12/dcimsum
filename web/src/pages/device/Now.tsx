@@ -12,6 +12,7 @@ import { can } from "../../components/Header";
 import { useLimit } from "../../components/Limits";
 import { Blocks, Cards, Day, Dial, Few, Figure, Fills, Two, Warm } from "../../components/Mini";
 import { NodeDot, NodeReason } from "../../components/NodeState";
+import { Tickets } from "../../components/Tickets";
 import { ago, useT } from "../../i18n";
 import { faultLine, issuePath } from "../../lib/health";
 import { lastOf, type Values } from "../../lib/chart";
@@ -91,6 +92,7 @@ function Issues() {
               <FaultText fault={i} />
               <ChevronRight size={14} className="flex-none text-ink-3 transition-transform duration-150 group-hover:translate-x-0.5" />
             </Link>
+            <Tickets list={i.tickets} className="max-sm:order-last max-sm:ml-5 max-sm:basis-full sm:flex-none" />
             {said && (
               <span className="min-w-0 max-sm:order-last max-sm:basis-full sm:max-w-[40%] sm:truncate">
                 <AckedBy issue={said} />

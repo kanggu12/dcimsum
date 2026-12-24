@@ -23,11 +23,15 @@ import (
 
 	"github.com/kanggu12/dcimsum/internal/model"
 	"github.com/kanggu12/dcimsum/internal/outbound"
+	"github.com/kanggu12/dcimsum/internal/store"
 	"github.com/kanggu12/dcimsum/internal/vault"
 )
 
 // sendWait is how long one try may take in all.
 const sendWait = 20 * time.Second
+
+// eachWait is the same for a kind that takes several requests.
+const eachWait = 45 * time.Second
 
 // Sender sends one message to one channel.
 type Sender struct {
@@ -47,6 +51,11 @@ type outcome struct {
 	// Again says that trying later may help, and After how long the receiver asked to wait.
 	Again bool
 	After time.Duration
+	// Step is how much of the message has been taken, and More that the rest goes on at once: nothing went wrong.
+	Step int64
+	More bool
+	// Ticket is what was said of the ticket that the message is about.
+	Ticket *store.TicketNow
 }
 
 // Delivery is a message on its way: what to send, under which key, and how.
@@ -56,11 +65,25 @@ type Delivery struct {
 	Key     string
 	Message Message
 	Zone    *time.Location
+	// Install names the installation, so that two that share a service keep their issues apart.
+	Install string
+	// Ticket is the ticket it opens or adds to, for the kinds that have one, and Step how much of the message was
+	// taken before. Tried is whether it was tried before: then what it opens may be there already.
+	Ticket *model.Ticket
+	Step   int64
+	Tried  bool
+	// Made is for a channel of the example: nothing leaves this server.
+	Made bool
 }
 
 // Send makes one try.
 func (s *Sender) Send(ctx context.Context, d *Delivery) (out outcome) {
-	ctx, cancel := context.WithTimeout(ctx, sendWait)
+	wait := sendWait
+	if model.OfEach(d.Channel.Kind) {
+		// These take a request for each thing they say.
+		wait = eachWait
+	}
+	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	// A message that cannot be written is one message, and not the end of the server, which would only come upon
 	// it again when it is started.
@@ -70,8 +93,22 @@ func (s *Sender) Send(ctx context.Context, d *Delivery) (out outcome) {
 			out = outcome{Error: "protocol", Detail: "the message could not be written"}
 		}
 	}()
-	if d.Channel.Kind == "email" {
+	if d.Made && !model.OpensTickets(d.Channel.Kind) {
+		return outcome{Status: http.StatusOK}
+	}
+	switch d.Channel.Kind {
+	case "email":
 		return s.mail(ctx, d)
+	case "discord", "googlechat", "mattermost":
+		return s.hook(ctx, d)
+	case "telegram":
+		return s.telegram(ctx, d)
+	case "ntfy":
+		return s.ntfy(ctx, d)
+	case "pagerduty":
+		return s.pagerduty(ctx, d)
+	case "jira", "servicenow":
+		return s.ticket(ctx, d)
 	}
 	return s.post(ctx, d)
 }
@@ -86,56 +123,83 @@ func (s *Sender) post(ctx context.Context, d *Delivery) outcome {
 	if d.Secret.Address == "" {
 		return outcome{Error: "address", Detail: "the channel has no address"}
 	}
-	if _, err := outbound.CheckURL(d.Secret.Address, s.ThisHost); err != nil {
-		return outcome{Error: "address", Detail: err.Error()}
-	}
 	body, err := json.Marshal(payload(d))
 	if err != nil {
 		return outcome{Error: "protocol", Detail: err.Error()}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.Secret.Address, bytes.NewReader(body))
-	if err != nil {
-		return outcome{Error: "address", Detail: "this is not an address"}
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("User-Agent", "dcimsum/"+s.Version)
-	// The same for every try at this message, so that a receiver that has it already can tell.
-	req.Header.Set("Idempotency-Key", d.Key)
+	// The same key for every try at this message, so that a receiver that has it already can tell.
+	header := map[string]string{"Idempotency-Key": d.Key}
 	if d.Channel.Kind == "webhook" {
-		req.Header.Set("X-Dcimsum-Event", d.Message.Event)
+		header["X-Dcimsum-Event"] = d.Message.Event
 		if d.Secret.Secret != "" {
 			// The time is signed with the body, so that a message caught on its way cannot be
 			// sent again later as a new one.
 			at := strconv.FormatInt(time.Now().Unix(), 10)
-			req.Header.Set("X-Dcimsum-Timestamp", at)
-			req.Header.Set("X-Dcimsum-Signature", "sha256="+Sign(d.Secret.Secret, at, body))
+			header["X-Dcimsum-Timestamp"] = at
+			header["X-Dcimsum-Signature"] = "sha256=" + Sign(d.Secret.Secret, at, body)
 		}
+	}
+	a := s.ask(ctx, d.Secret, http.MethodPost, d.Secret.Address, header, body, 4<<10)
+	if a.out.Error == "status" {
+		a.out.Detail = hide(plain(strings.TrimSpace(string(a.said))), d.Secret)
+	}
+	return a.out
+}
+
+// answer is what came back of one request.
+type answer struct {
+	out    outcome
+	header http.Header
+	said   []byte
+}
+
+// ask makes one request with a JSON body, or with none, and reads at most so much of what is answered. Whatever is
+// answered with a status from 200 to 299 went well.
+func (s *Sender) ask(ctx context.Context, secret vault.ChannelSecret, method, address string, header map[string]string, body []byte, most int64) answer {
+	if _, err := outbound.CheckURL(address, s.ThisHost); err != nil {
+		return answer{out: outcome{Error: "address", Detail: err.Error()}}
+	}
+	var send io.Reader
+	if body != nil {
+		send = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, send)
+	if err != nil {
+		return answer{out: outcome{Error: "address", Detail: "this is not an address"}}
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	req.Header.Set("User-Agent", "dcimsum/"+s.Version)
+	for k, v := range header {
+		req.Header.Set(k, v)
 	}
 	client := &http.Client{Transport: outbound.Transport(s.tls(""), s.ThisHost), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(req)
 	if err != nil {
-		return failed(err, d.Secret)
+		return answer{out: failed(err, secret)}
 	}
 	defer res.Body.Close()
-	said, _ := io.ReadAll(io.LimitReader(res.Body, 4<<10))
-	out := outcome{Status: res.StatusCode}
+	a := answer{out: outcome{Status: res.StatusCode}, header: res.Header}
+	// What breaks off after the status was taken all the same: whoever needs the rest finds that it is not whole.
+	a.said, _ = io.ReadAll(io.LimitReader(res.Body, most))
 	switch {
 	case res.StatusCode >= 200 && res.StatusCode < 300:
-		return out
+		return a
 	case res.StatusCode >= 300 && res.StatusCode < 400:
 		// A webhook does not move; what answers this way is a sign-in page or http turned to
 		// https, and the address is to be put right.
-		out.Error, out.Detail = "redirect", "the address sends on to another one"
-		return out
+		a.out.Error, a.out.Detail = "redirect", "the address sends on to another one"
+		return a
 	}
-	out.Error, out.Detail = "status", hide(plain(strings.TrimSpace(string(said))), d.Secret)
+	a.out.Error = "status"
 	// What the receiver says of the message itself stays as it is, however often it is asked.
 	// Busy, broken and "too many" pass.
 	switch {
 	case res.StatusCode >= 500, res.StatusCode == http.StatusRequestTimeout, res.StatusCode == http.StatusTooEarly, res.StatusCode == http.StatusTooManyRequests:
-		out.Again, out.After = true, retryAfter(res.Header.Get("Retry-After"))
+		a.out.Again, a.out.After = true, retryAfter(res.Header.Get("Retry-After"))
 	}
-	return out
+	return a
 }
 
 // Sign is the signature of a webhook's message: the HMAC-SHA256, in hex, of the timestamp, a dot

@@ -124,8 +124,11 @@ only one way for their power.
 
 ## 7. Alerts, people and backups
 
-- **Alerts** sends issues to Slack, Teams, mail or a webhook. One channel for everything critical is a good start; a
-  second one for a room or a kind of issue can come later. Send a test message.
+- **Alerts** sends issues to Slack, Teams, Discord, Telegram, mail and [others](connections.md#where-it-sends). One
+  channel for everything critical is a good start; a second one for a room or a kind of issue can come later. Send a test
+  message.
+- Where the team works in a Jira or a ServiceNow, a channel there [opens a ticket](connections.md#tickets) for each issue,
+  comments on it and closes it, and the issue shows the ticket with its state.
 - **Users** makes accounts: viewers look, operators change the record, admins also hold the credentials. People can sign
   in with [the account they have](sign-in.md), with OpenID Connect, SAML or a directory.
 - A backup is made every day into the data folder. It is of use only on another machine, together with `secret.key`:

@@ -108,6 +108,8 @@ export const affects: Record<string, string[]> = {
   room: ["rooms", "room", "monitoring", "limits", "racks", "overview", "photos", "compare", "labels", "spares", "power-chain", "power-panels"],
   // An issue of no device: of a rack, of a room or of the installation.
   issue: ["issues", "overview", "racks", "rack"],
+  // A ticket that was opened, or whose state changed: it stands beside its issues and on its work order.
+  ticket: ["issues", "device", "devices", "work-orders", "work-order", "alert-sends", "alert-send"],
   photo: ["photos", "photo"],
   room_object: ["room-objects"],
   room_picture: ["rooms", "room"],

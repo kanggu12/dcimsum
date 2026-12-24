@@ -59,8 +59,12 @@ type Engine struct {
 	settings *settings.Cache
 	log      *slog.Logger
 	sender   *Sender
-	// changed is told when a message was queued or sent, so that open pages show it.
-	changed func(channel int64)
+	// changed is told when a message was queued or sent, so that open pages show it, and ticketed when a ticket
+	// was opened or has another state.
+	changed  func(channel int64)
+	ticketed func()
+	// standin answers for the channels of the example, which lead nowhere.
+	standin Standin
 	// url is the address people open dcimsum at, for the links; empty leaves them out.
 	url string
 	now func() time.Time
@@ -74,6 +78,10 @@ type Engine struct {
 	unsaved map[int64]store.AlertResult
 	busy    map[int64]bool
 	next    map[int64]time.Time
+	// reads is how the reading of each channel's tickets goes.
+	reads map[int64]*reading
+	// working are the work orders that a ticket is being opened for.
+	working map[int64]bool
 	slots   chan struct{}
 	wake    chan struct{}
 	wg      sync.WaitGroup
@@ -97,6 +105,8 @@ type Options struct {
 	Sender   *Sender
 	URL      string
 	Changed  func(channel int64)
+	Ticketed func()
+	Standin  Standin
 	// Real reads what a channel has in a secret store; nil where nothing is.
 	Real func(ctx context.Context, secret string) (string, error)
 }
@@ -106,15 +116,28 @@ func New(o Options) *Engine {
 	if o.Changed == nil {
 		o.Changed = func(int64) {}
 	}
-	return &Engine{real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
+	if o.Ticketed == nil {
+		o.Ticketed = func() {}
+	}
+	return &Engine{ticketed: o.Ticketed, standin: o.Standin, reads: map[int64]*reading{}, working: map[int64]bool{}, real: o.Real, store: o.Store, vault: o.Vault, settings: o.Settings, log: o.Log, sender: o.Sender, url: o.URL, changed: o.Changed, now: time.Now,
 		seen: map[int64]map[news]time.Time{}, unsaved: map[int64]store.AlertResult{}, busy: map[int64]bool{}, next: map[int64]time.Time{},
 		slots: make(chan struct{}, atOnce), wake: make(chan struct{}, 1)}
+}
+
+// Standin answers in the place of a service that is not there.
+type Standin interface {
+	// AnswersFor is whether a channel is one of those.
+	AnswersFor(ctx context.Context, c *model.AlertChannel) bool
 }
 
 // Start looks at the faults and sends what is in the queue until Stop.
 func (e *Engine) Start(ctx context.Context) {
 	ctx, e.cancel = context.WithCancel(ctx)
-	e.wg.Add(2)
+	e.wg.Add(3)
+	go func() {
+		defer e.wg.Done()
+		e.readAll(ctx)
+	}()
 	go func() {
 		defer e.wg.Done()
 		t := time.NewTicker(lookEvery)
@@ -349,6 +372,16 @@ func (e *Engine) queue(ctx context.Context, c *model.AlertChannel, at model.Mill
 		if err != nil || due.Len() == 0 {
 			return err
 		}
+		switch {
+		case model.OpensTickets(cur.Kind):
+			queued, err = e.queueTickets(ctx, tx, cur, due, at)
+			return err
+		case model.OfEach(cur.Kind):
+			if err := e.name(ctx, tx); err != nil {
+				return err
+			}
+			firstOf(due, eachAtOnce)
+		}
 		m := e.message(ctx, "issues", at)
 		if err := m.fill(ctx, tx, e.store, cur.ID, due); err != nil {
 			return err
@@ -495,18 +528,28 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 		return false
 	}
 	d, out := e.delivery(ctx, m.ChannelID, m.Key, m.Content)
+	if d != nil && m.TicketID != nil {
+		if d.Ticket, err = e.store.GetTicket(ctx, e.store.Read(), *m.TicketID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			d, out = nil, outcome{Error: "protocol", Detail: err.Error(), Again: true}
+		}
+	}
 	if d != nil {
+		d.Step = m.Step
+		// A ticket that is older than its message was to be opened by another one, which was given up.
+		d.Tried = m.Attempts > 0 || d.Ticket != nil && d.Ticket.CreatedAt < m.CreatedAt
 		out = e.sender.Send(ctx, d)
 	}
 	if ctx.Err() != nil && out.Error != "" {
 		// Stopped on the way, which says nothing of the receiver.
 		return true
 	}
-	r := store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status)}
+	r := store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status), Step: out.Step, Ticket: out.Ticket}
 	if out.Error != "" && out.Again && m.Kind != "alive" && now.Sub(m.CreatedAt.Time()) < keepTrying {
 		r.NextAt = model.Millis(now.Add(max(gap, out.After)).UnixMilli())
 	}
 	switch {
+	case out.More:
+		r.NextAt = model.Millis(e.now().UnixMilli())
 	case out.Error == "":
 		e.sent.Add(1)
 		e.log.Debug("alert sent", "alert", m.ID, "channel", m.ChannelID)
@@ -521,11 +564,26 @@ func (e *Engine) deliver(ctx context.Context, m *store.AlertMessage) bool {
 	e.mu.Unlock()
 	e.saveResults(ctx)
 	e.changed(m.ChannelID)
+	if out.Ticket != nil {
+		e.ticketed()
+	}
 	return true
 }
 
 // delivery reads what a message needs on its way. Without it, the outcome says why.
 func (e *Engine) delivery(ctx context.Context, channel int64, key string, content model.RawJSON) (*Delivery, outcome) {
+	d, out := e.way(ctx, channel, key)
+	if d == nil {
+		return nil, out
+	}
+	if err := json.Unmarshal(content, &d.Message); err != nil {
+		return nil, outcome{Error: "protocol", Detail: err.Error()}
+	}
+	return d, outcome{}
+}
+
+// way is a delivery with nothing in it yet.
+func (e *Engine) way(ctx context.Context, channel int64, key string) (*Delivery, outcome) {
 	c, err := e.store.GetAlertChannel(ctx, e.store.Read(), channel)
 	if err != nil {
 		return nil, outcome{Error: "protocol", Detail: err.Error(), Again: true}
@@ -542,11 +600,35 @@ func (e *Engine) delivery(ctx context.Context, channel int64, key string, conten
 		// The store may answer again, as an address does.
 		return nil, outcome{Error: "secret", Detail: err.Error(), Again: true}
 	}
+	return e.bring(ctx, c, secret, key), outcome{}
+}
+
+// bring is a delivery by a channel, stored or not.
+func (e *Engine) bring(ctx context.Context, c *model.AlertChannel, secret vault.ChannelSecret, key string) *Delivery {
 	d := &Delivery{Channel: c, Secret: secret, Key: key, Zone: e.zone()}
-	if err := json.Unmarshal(content, &d.Message); err != nil {
-		return nil, outcome{Error: "protocol", Detail: err.Error()}
+	// Without it, as before the first message, the issues of two installations are not apart.
+	d.Install, _ = e.store.GetMeta(ctx, e.store.Read(), installName)
+	d.Made = e.standin != nil && c.ID != 0 && e.standin.AnswersFor(ctx, c)
+	return d
+}
+
+// installName is the key in meta of a name of the installation that no other has.
+const installName = "install.id"
+
+// name gives the installation that name when it has none.
+func (e *Engine) name(ctx context.Context, tx *sql.Tx) error {
+	if had, err := e.store.GetMeta(ctx, tx, installName); err != nil || had != "" {
+		return err
 	}
-	return d, outcome{}
+	return e.store.SetMeta(ctx, tx, installName, NewKey()[:16])
+}
+
+// firstOf leaves the first so many of what is due, the worst first: the rest comes with the next message.
+func firstOf(due *store.AlertNews, n int) {
+	for _, l := range []*[]model.Issue{&due.Opened, &due.Again, &due.Ended, &due.Acked} {
+		*l = (*l)[:min(n, len(*l))]
+		n -= len(*l)
+	}
 }
 
 // realSecret is an address and a secret as they are used, of a channel that may have them in a secret store.
@@ -596,7 +678,8 @@ func (e *Engine) saveResults(ctx context.Context) {
 }
 
 // Test sends a test message to a channel now, past the queue, and puts how it went in the log.
-// It works for a channel that is turned off, so that one can be tried before it is turned on.
+// It works for a channel that is turned off, so that one can be tried before it is turned on. One that opens
+// tickets opens one, which is of no issue and is not read again.
 func (e *Engine) Test(ctx context.Context, channel int64, by string) (int64, error) {
 	c, err := e.store.GetAlertChannel(ctx, e.store.Read(), channel)
 	if err != nil {
@@ -626,6 +709,10 @@ func (e *Engine) Test(ctx context.Context, channel int64, by string) (int64, err
 		n := int64(out.Status)
 		v.Status = &n
 	}
+	if out.Ticket != nil && out.Ticket.Key != "" {
+		// Its key is said beside what went wrong after it, if anything did.
+		v.Title += ": " + out.Ticket.Key
+	}
 	var id int64
 	// The message is out: whoever asked may have closed the page, and the log says it all the same.
 	ctx = context.WithoutCancel(ctx)
@@ -643,8 +730,10 @@ func (e *Engine) Try(ctx context.Context, c *model.AlertChannel, secret vault.Ch
 	if err != nil {
 		return store.AlertResult{Error: "secret", Detail: err.Error()}
 	}
-	out := e.sender.Send(ctx, &Delivery{Channel: c, Secret: secret, Key: NewKey(), Zone: e.zone(), Message: e.sample(ctx, "test", c.Language, model.Millis(e.now().UnixMilli()))})
-	return store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status)}
+	d := e.bring(ctx, c, secret, NewKey())
+	d.Message = e.sample(ctx, "test", c.Language, model.Millis(e.now().UnixMilli()))
+	out := e.sender.Send(ctx, d)
+	return store.AlertResult{Error: out.Error, Detail: out.Detail, Status: int64(out.Status), Ticket: out.Ticket}
 }
 
 // MessagePreview is a message as a channel would send it.
@@ -653,7 +742,7 @@ type MessagePreview struct {
 	// Plain is it as text alone, Payload what a webhook gets, and HTML a mail's.
 	Plain   string        `json:"plain"`
 	Subject string        `json:"subject" doc:"A mail's."`
-	Payload model.RawJSON `json:"payload" doc:"What the webhook would get; null for mail."`
+	Payload model.RawJSON `json:"payload" doc:"What the webhook would get, or the service's API would be sent; null for mail."`
 	HTML    string        `json:"html" doc:"The mail as HTML; empty for a webhook."`
 	// Real is whether it is made of faults there were, and not of an example.
 	Real bool `json:"real"`
@@ -667,8 +756,27 @@ func (e *Engine) PreviewOf(ctx context.Context, c *model.AlertChannel, open, ove
 		m.Opened, m.Ended = faultsOf(open, m.URL), faultsOf(over, m.URL)
 		m.OpenedCount, m.EndedCount = int64(len(open)), int64(len(over))
 	}
-	d := &Delivery{Channel: c, Key: "0123456789abcdef0123456789abcdef", Message: m, Zone: e.zone()}
+	d := &Delivery{Channel: c, Key: "0123456789abcdef0123456789abcdef", Message: m, Zone: e.zone(), Install: "example"}
+	if c.Kind == "pagerduty" {
+		// It is in each of its events.
+		d.Secret.Secret = "…"
+	}
+	if model.OpensTickets(c.Kind) {
+		// One ticket, which begins with what is wrong.
+		m.Ended, m.EndedCount = nil, 0
+		if groups := together(open); len(groups) > 0 {
+			m.Opened, m.OpenedCount = faultsOf(groups[0], m.URL), int64(len(groups[0]))
+		} else if out.Real {
+			m.Opened, m.OpenedCount = faultsOf(over[:1], m.URL), 1
+			m.Opened[0].EndedAt = nil
+		}
+		d.Message = m
+	}
 	out.MessageText = d.words()
+	if model.OpensTickets(c.Kind) {
+		// Nobody acknowledges it there, and its link is among its words.
+		out.Ack, out.AckText = "", ""
+	}
 	out.Plain = out.plainText()
 	if c.Kind == "email" {
 		out.Subject, out.HTML = plain("["+out.Site+"] "+out.Title), out.html()

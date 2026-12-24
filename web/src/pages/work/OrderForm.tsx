@@ -13,6 +13,7 @@ import { useQuiet } from "../../components/Quiet";
 import { useT } from "../../i18n";
 import { readTime, spanOf, wallOf } from "../../lib/quiet";
 import { orderKinds, orderStates, type Order } from "../../lib/work";
+import { useTrackers } from "./Order";
 
 type When = "none" | "set" | "window";
 type Form = { title: string; kind: string; state: string; assignee: number | null; when: When; start: string; end: string; window: number | null; ticket: string; notes: string };
@@ -46,6 +47,8 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
   const set = (v: Partial<Form>) => setF((x) => ({ ...x, ...v }));
   const people = useQuery({ queryKey: ["work-orders", "people"], queryFn: () => call(api.GET("/work-orders/people")) });
   const quiet = useQuiet();
+  // The Jiras and ServiceNows whose tickets show their state here.
+  const trackers = useTrackers(true);
   // Tomorrow at 09:00, as what a time may look like.
   const example = `${wallOf(new Date(Date.now() + 86_400_000), tz).slice(0, 10)} 09:00`;
   // timesOf reads the times typed: the end counts from the start.
@@ -89,7 +92,7 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
       // A new one is opened, where its steps are planned.
       if (!order) void go(`/work/${w.id}`);
     },
-    words: (field) => (field === "ticket_url" ? t("work.error.ticket") : field === "ends_at" ? t("work.error.order") : undefined),
+    words: (field) => (field === "ticket_url" ? t(trackers.length ? "work.error.ticket.keys" : "work.error.ticket") : field === "ends_at" ? t("work.error.order") : undefined),
   });
 
   // The windows to come and the one this order is in, even when it is over.
@@ -168,8 +171,8 @@ export function OrderForm({ order, onClose, onDeleted }: { order?: Order; onClos
         )}
       </FormSection>
       <FormSection>
-        <Field label={t("work.field.ticket")} optional className="col-span-2" hint={t("work.ticket_hint")} error={state.fe("ticket_url")}>
-          {(id) => <input id={id} className="field mono" type="url" inputMode="url" autoComplete="off" maxLength={2000} placeholder="https://" value={f.ticket} onChange={(e) => set({ ticket: e.target.value })} aria-invalid={!!state.fe("ticket_url")} />}
+        <Field label={t("work.field.ticket")} optional className="col-span-2" hint={trackers.length ? t("work.ticket_hint.keys", { names: trackers.map((c) => c.name).join(", ") }) : t("work.ticket_hint")} error={state.fe("ticket_url")}>
+          {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} maxLength={2000} placeholder={trackers.length ? undefined : "https://"} value={f.ticket} onChange={(e) => set({ ticket: e.target.value })} aria-invalid={!!state.fe("ticket_url")} />}
         </Field>
         <Field label={t("work.field.notes")} optional className="col-span-2">
           {(id) => <textarea id={id} className="field" rows={4} maxLength={10000} value={f.notes} onChange={(e) => set({ notes: e.target.value })} />}

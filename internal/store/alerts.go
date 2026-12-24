@@ -168,6 +168,12 @@ func tidyChannel(ctx context.Context, q querier, id int64, in *model.AlertChanne
 	if in.MailSecurity == "" {
 		in.MailSecurity = "starttls"
 	}
+	if model.OfEach(in.Kind) {
+		tidyEach(in)
+	}
+	if err := tidyService(in); err != nil {
+		return err
+	}
 	if in.Kind != "email" {
 		in.MailHost, in.MailPort, in.MailSecurity, in.MailUser, in.MailFrom, in.MailTo = "", 0, "starttls", "", "", model.Tags{}
 		return nil
@@ -190,8 +196,9 @@ func (s *Store) TidyAlertChannel(ctx context.Context, q querier, id int64, in *m
 }
 
 // CreateAlertChannel adds a channel with no address and no secret. The caller seals those with
-// the new id bound in and stores them with SetAlertSecret in the same write.
-func (s *Store) CreateAlertChannel(ctx context.Context, tx *sql.Tx, in *model.AlertChannelFields) (int64, error) {
+// the new id bound in and stores them with SetAlertSecret in the same write. existing is whether one with
+// something of its own for each issue is told also of those there are.
+func (s *Store) CreateAlertChannel(ctx context.Context, tx *sql.Tx, in *model.AlertChannelFields, existing bool) (int64, error) {
 	if err := tidyChannel(ctx, tx, 0, in); err != nil {
 		return 0, err
 	}
@@ -199,13 +206,19 @@ func (s *Store) CreateAlertChannel(ctx context.Context, tx *sql.Tx, in *model.Al
 	if err != nil {
 		return 0, err
 	}
-	return id, writeChannelRooms(ctx, tx, id, in.RoomIDs)
+	if err := writeChannelRooms(ctx, tx, id, in.RoomIDs); err != nil {
+		return 0, err
+	}
+	if model.OfEach(in.Kind) && !existing {
+		return id, passOver(ctx, tx, &model.AlertChannel{Meta: model.Meta{ID: id}, AlertChannelFields: *in}, nil)
+	}
+	return id, nil
 }
 
 // UpdateAlertChannel replaces a channel's fields, not its address and secret, if it is still at
 // version. One that is turned off no longer sends what was waiting: turned on again, it tells of
-// what is wrong then.
-func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version int64, in *model.AlertChannelFields) error {
+// what is wrong then. existing is as when it is made, of the issues that it was not for before.
+func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version int64, in *model.AlertChannelFields, existing bool) error {
 	if err := tidyChannel(ctx, tx, id, in); err != nil {
 		return err
 	}
@@ -217,6 +230,13 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	if cur.Kind != in.Kind {
 		return &FieldError{Code: "invalid", Field: "kind", Detail: "a channel stays of the kind it was made as"}
 	}
+	apart := model.OfEach(in.Kind) && !existing
+	var before map[int64]string
+	if apart {
+		if before, err = inScope(ctx, tx, cur); err != nil {
+			return err
+		}
+	}
 	if err := updateRow(ctx, tx, "alert_channels", id, version, in, func() (any, error) { return s.GetAlertChannel(ctx, tx, id) }); err != nil {
 		return err
 	}
@@ -225,6 +245,17 @@ func (s *Store) UpdateAlertChannel(ctx context.Context, tx *sql.Tx, id, version 
 	}
 	if err := writeChannelRooms(ctx, tx, id, in.RoomIDs); err != nil {
 		return err
+	}
+	if apart {
+		if err := passOver(ctx, tx, &model.AlertChannel{Meta: model.Meta{ID: id}, AlertChannelFields: *in}, before); err != nil {
+			return err
+		}
+	}
+	// How the last reading went is of the server and the account that it had.
+	if cur.Server != in.Server || cur.Account != in.Account {
+		if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET read_error = '', read_detail = '' WHERE id = ?", id); err != nil {
+			return err
+		}
 	}
 	// Whatever was wrong with it may be put right with this: it is tried again at once.
 	if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET failed_at = NULL WHERE id = ?", id); err != nil {
@@ -453,8 +484,13 @@ func (s *Store) AlertsDue(ctx context.Context, q querier, c *model.AlertChannel,
 		if and != "" {
 			at = " AND t.level = 'critical'"
 		}
+		args := []any{now, now, c.ID, now, now}
+		if model.OpensTickets(c.Kind) {
+			at += " AND " + endedLong
+			args = append(args, now-overFor)
+		}
 		if news.Ended, err = scanIssues(ctx, q, issueQuery+" JOIN alert_told t ON t.issue_id = i.id WHERE t.channel_id = ? AND t.lost = 0 AND t.end_send_id IS NULL AND i.closed_at IS NOT NULL AND NOT EXISTS (SELECT 1 "+quietNow+")"+at+alertOrder,
-			now, now, c.ID, now, now); err != nil {
+			args...); err != nil {
 			return nil, err
 		}
 	}
@@ -764,6 +800,11 @@ func (s *Store) WaitingAlerts(ctx context.Context, q querier, now model.Millis) 
 		" WHERE id IN (SELECT min(id) FROM alert_sends WHERE state = 'waiting' GROUP BY channel_id) AND next_at <= ? ORDER BY id", now)
 }
 
+// WaitingOf are all messages of a channel that are still to be sent, the oldest first.
+func (s *Store) WaitingOf(ctx context.Context, q querier, channel int64) ([]AlertMessage, error) {
+	return queryAll[AlertMessage](ctx, q, selectFrom[AlertMessage]("alert_sends")+" WHERE channel_id = ? AND state = 'waiting' ORDER BY id", channel)
+}
+
 // NextAlertAt is when the next message is due to be sent, zero when none is waiting.
 func (s *Store) NextAlertAt(ctx context.Context, q querier) (model.Millis, error) {
 	var at model.Millis
@@ -793,8 +834,11 @@ type AlertResult struct {
 	Detail string
 	// Status is the HTTP status or SMTP code of the answer, 0 when there was none.
 	Status int64
-	// NextAt is when to try again; zero when it arrived or is given up.
+	// NextAt is when to try again, or to go on with the rest of it; zero when it arrived or is given up.
 	NextAt model.Millis
+	// Step is how much of it has been taken, and Ticket what was said of its ticket.
+	Step   int64
+	Ticket *TicketNow
 }
 
 // EndAlert stores how a try went.
@@ -805,15 +849,27 @@ func (s *Store) EndAlert(ctx context.Context, tx *sql.Tx, id int64, r AlertResul
 		status = r.Status
 	}
 	switch {
-	case r.Error != "" && r.NextAt > 0:
+	case r.NextAt > 0:
 		state, next, done = "waiting", r.NextAt, nil
 	case r.Error != "":
 		state = "failed"
 	}
+	if r.Ticket != nil {
+		// Also of one that failed half way: what was opened is there.
+		var ticket sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT ticket_id FROM alert_sends WHERE id = ?", id).Scan(&ticket); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if ticket.Valid {
+			if err := s.SaveTicket(ctx, tx, ticket.Int64, r.Ticket, now); err != nil {
+				return err
+			}
+		}
+	}
 	// A message whose channel was turned off while it was on its way has ended as "off"; what
 	// became of it is still worth keeping when it did arrive.
-	res, err := tx.ExecContext(ctx, `UPDATE alert_sends SET state = ?, next_at = ?, done_at = ?, status = ?, error = ?, detail = ?
-		WHERE id = ? AND (state = 'waiting' OR error = 'off' AND ? = 'sent')`, state, next, done, status, r.Error, r.Detail, id, state)
+	res, err := tx.ExecContext(ctx, `UPDATE alert_sends SET state = ?, next_at = ?, done_at = ?, status = ?, error = ?, detail = ?, step = ?
+		WHERE id = ? AND (state = 'waiting' OR error = 'off' AND ? = 'sent')`, state, next, done, status, r.Error, r.Detail, r.Step, id, state)
 	if err != nil {
 		return err
 	}
@@ -821,6 +877,11 @@ func (s *Store) EndAlert(ctx context.Context, tx *sql.Tx, id int64, r AlertResul
 		return err
 	}
 	const itsChannel = "(SELECT channel_id FROM alert_sends WHERE id = ?)"
+	if state == "waiting" && r.Error == "" {
+		// Taken as far as it went; the tries of the rest are counted from here.
+		_, err := tx.ExecContext(ctx, "UPDATE alert_sends SET attempts = 0 WHERE id = ?", id)
+		return err
+	}
 	if state != "sent" {
 		if _, err := tx.ExecContext(ctx, "UPDATE alert_channels SET failed_at = ifnull(failed_at, ?) WHERE id = "+itsChannel, now, id); err != nil || state == "waiting" {
 			return err
@@ -878,10 +939,23 @@ func fillSends(ctx context.Context, q querier, list []model.AlertSend) error {
 	if err != nil {
 		return err
 	}
+	var tickets []int64
 	for i := range list {
 		list[i].ChannelName, list[i].ChannelKind = names[list[i].ChannelID], kinds[list[i].ChannelID]
+		if list[i].TicketID != nil {
+			tickets = append(tickets, *list[i].TicketID)
+		}
 	}
-	return nil
+	if len(tickets) == 0 {
+		return nil
+	}
+	found, err := ticketsByID(ctx, q, tickets)
+	for i := range list {
+		if list[i].TicketID != nil {
+			list[i].Ticket = found[*list[i].TicketID]
+		}
+	}
+	return err
 }
 
 // GetAlertSend is one message of the log with its content.
@@ -916,10 +990,10 @@ func (s *Store) ResendAlert(ctx context.Context, tx *sql.Tx, id int64, newKey, b
 	now := model.Now()
 	again := AlertMessage{Content: v.Content, AlertSend: model.AlertSend{
 		ChannelID: v.ChannelID, Kind: v.Kind, Key: v.Key, Title: v.Title, Opened: v.Opened, Ended: v.Ended,
-		State: "waiting", NextAt: &now, ResendOf: &id, By: by, CreatedAt: now,
+		State: "waiting", NextAt: &now, ResendOf: &id, By: by, CreatedAt: now, TicketID: v.TicketID, Step: v.Step,
 	}}
 	if v.State == "sent" {
-		again.Key = newKey
+		again.Key, again.Step = newKey, 0
 	}
 	next, err := insertAlert(ctx, tx, &again)
 	if err != nil || v.State == "sent" {

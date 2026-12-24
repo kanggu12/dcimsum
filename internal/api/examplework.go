@@ -62,6 +62,13 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		if err != nil {
 			return 0, err
 		}
+		channels, err := s.store.ListAlertChannels(ctx, tx)
+		if err != nil {
+			return 0, err
+		}
+		if err := s.store.LinkWork(ctx, tx, id, model.TicketIn(channels, in.TicketURL), by); err != nil {
+			return 0, err
+		}
 		for i := range steps {
 			if _, err := s.store.AddWorkStep(ctx, tx, id, &steps[i]); err != nil {
 				return 0, err
@@ -78,7 +85,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 		// What the API fills in for a device form left as it opens: the example is planned past it.
 		SSHPort: 22, BMCProtocol: "auto", BMCTLS: "pin", StandSide: "auto", CollectEnabled: true, PDUPhases: 1}
 	plan, err := add(model.WorkOrderInput{Title: "Install gpu09 at A08", Kind: "install", State: "planned", AssigneeID: who,
-		StartsAt: at(from), EndsAt: at(from.Add(2 * time.Hour)), TicketURL: "https://tickets.example.net/browse/OPS-1042",
+		StartsAt: at(from), EndsAt: at(from.Add(2 * time.Hour)), TicketURL: exampleTicketNext,
 		Notes: "gpu08 is through its burn-in. gpu09 goes in under it and stays staged until its own is done."}, []model.WorkStepInput{
 		{Kind: "note", Text: "Take the rails and a 2 m DAC cable from the store room."},
 		{Kind: "install", Device: &gpu},
@@ -99,7 +106,7 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 
 	// Last week: gpu08 came out of the store room, into A08, and onto its leaf switch.
 	done, err := add(model.WorkOrderInput{Title: "Rack gpu08 for burn-in", Kind: "install", State: "planned", AssigneeID: who,
-		TicketURL: "https://tickets.example.net/browse/OPS-1017"}, []model.WorkStepInput{
+		TicketURL: exampleTicketEnded}, []model.WorkStepInput{
 		{Kind: "note", Text: "Check the rails of A08 before the server goes in."},
 		{Kind: "move", DeviceID: &staged, RackID: a08, PositionU: have.PositionU, Face: have.Face},
 		{Kind: "connect", Cable: model.StepOf(&model.CableInput{Kind: "dac", Status: "connected", LengthM: ptrOf(2.0),
@@ -107,6 +114,14 @@ func (s *Server) exampleWork(ctx context.Context, tx *sql.Tx, note func(tx *sql.
 	})
 	if err != nil {
 		return err
+	}
+	// Its ticket was closed with it.
+	if w, err := s.store.GetWorkOrder(ctx, tx, done); err != nil {
+		return err
+	} else if w.TicketID != nil {
+		if err := s.store.SaveTicket(ctx, tx, *w.TicketID, &store.TicketNow{Read: true, State: "Done", StateID: "5", Phase: "done"}, model.Now()); err != nil {
+			return err
+		}
 	}
 	week := now.AddDate(0, 0, -6)
 	return s.store.ExampleWorkDone(ctx, tx, done, by, model.Millis(time.Date(week.Year(), week.Month(), week.Day(), 14, 0, 0, 0, zone).UnixMilli()))

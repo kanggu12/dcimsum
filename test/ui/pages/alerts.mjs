@@ -8,6 +8,8 @@ import { DatabaseSync } from "node:sqlite";
 
 const base = "http://127.0.0.1:8742";
 const at = {};
+// The channels of the example by their names.
+const named = {};
 let cookie = null;
 
 export async function seed() {
@@ -39,15 +41,14 @@ export async function seed() {
   at.device = issues[0].device_id;
   at.rack = issues.find((i) => i.rack_id).rack_id;
 
-  // The channels, one of each kind.
+  // The example has a channel of each kind. Beside them one that does not work, one with many conditions and one that
+  // is off.
   const channel = async (body) => (await (await send("POST", "/alert-channels", { enabled: true, tell_ended: true, language: "en", mail_security: "starttls", ...body })).json()).id;
-  const slack = await channel({ name: "Night shift", kind: "slack", address: "https://hooks.slack.example/services/T000/B000/made-up" });
-  const teams = await channel({ name: "Facilities", kind: "teams", address: "https://flows.example.com/workflows/made-up/triggers/manual/paths/invoke", level: "critical", after_minutes: 10 });
+  Object.assign(named, Object.fromEntries((await json("/alert-channels")).items.map((c) => [c.name, c.id])));
+  const [slack, teams, mail] = [named["Operations"], named["Power and cooling"], named["Data center team"]];
   const hook = await channel({ name: "Ticket system", kind: "webhook", address: "https://tickets.example.com/hooks/made-up", secret: "made-up-secret", codes: ["drive", "array", "psu"] });
-  const mail = await channel({ name: "Data centre team", kind: "email", mail_host: "mail.example.com", mail_port: 587, mail_from: "dcimsum@example.com", mail_to: ["oncall@example.com", "hardware@example.com"], mail_user: "dcimsum", secret: "made-up-password", tell_ended: false });
-  const pager = await channel({ name: "On call", kind: "webhook", address: "https://pager.example.com/in/on-call", passed_only: true });
   await channel({
-    name: "GPU team", kind: "slack", address: "https://hooks.slack.example/services/T000/B001/made-up", groups: ["access", "hardware"], codes: ["gpu_temp"], tell_acked: true, repeat_hours: 4, pass_to: pager, pass_after_minutes: 30,
+    name: "GPU team", kind: "slack", address: "https://hooks.slack.example/services/T000/B001/made-up", groups: ["access", "hardware"], codes: ["gpu_temp"], tell_acked: true, repeat_hours: 4, pass_to: named["On call"], pass_after_minutes: 30,
     only: { names: ["gpu*"], kinds: ["server"] }, except: { tags: ["test"] }, hours: { days: [1, 2, 3, 4, 5], from: "09:00", to: "18:00", outside: "critical" },
   });
   await channel({ name: "Old pager", kind: "webhook", enabled: false, address: "https://pager.example.com/in/made-up" });
@@ -79,6 +80,7 @@ export async function seed() {
   say(hook, 420, "1 new issue: " + some(4, 5)[0].device_name, some(4, 5), { state: "failed", tries: 1, status: 404, error: "status", detail: "no such hook" });
   say(slack, 300, `${some(1, 4).length} new issues`, some(1, 4), { status: 200, tries: 3 });
   say(teams, 45, "Test alert", [], { test: true, status: 202 });
+  at.many = `${issues.length} new issues on`;
   say(slack, 30, `${issues.length} new issues on ${new Set(issues.map((i) => i.device_id)).size} devices`, issues, { status: 200 });
   say(mail, 8, "2 new issues", some(0, 2), { state: "waiting", tries: 4, error: "unreachable", detail: "dial tcp: connection refused" });
   db.close();
@@ -119,7 +121,7 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.waitFor();
   await take("alerts-webhook");
   await page.keyboard.press("Escape");
-  await page.locator("main tbody tr", { hasText: "Data centre team" }).click();
+  await page.locator("main tbody tr", { hasText: "Data center team" }).click();
   await sheet.waitFor();
   await take("alerts-mail");
   await page.keyboard.press("Escape");
@@ -135,9 +137,37 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.waitFor();
   await sheet.getByText(L(/would have sent/, /보냈을/)).first().waitFor();
   await take("alerts-new");
+  await page.keyboard.press("Escape");
+  // What each service that is signed in to asks for. Those of the example say themselves what there is to choose.
+  for (const [name, file] of [["Hardware tickets", "jira"], ["Facilities desk", "servicenow"], ["Night watch", "telegram"], ["On call", "pagerduty"], ["Duty phone", "ntfy"], ["GPU users", "discord"]]) {
+    await page.locator("main tbody tr").filter({ has: page.getByText(name, { exact: true }) }).click();
+    await sheet.waitFor();
+    if (file === "jira" || file === "servicenow") await sheet.getByText(L("Signed in as dcimsum", "dcimsum 계정으로 로그인됨")).waitFor();
+    await sheet.getByText(L(/would have/, /것입니다/)).first().waitFor();
+    await take(`alerts-${file}`);
+    if (file === "jira") {
+      await sheet.getByRole("button", { name: L("More fields", "추가 필드") }).scrollIntoViewIfNeeded();
+      await take("alerts-jira-ticket");
+    }
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+  }
+  // A new one, of whichever kind.
+  await page.getByRole("button", { name: L("Add channel", "채널 추가") }).click();
+  await sheet.waitFor();
+  await sheet.getByLabel(L("Type", "종류"), { exact: true }).click();
+  await take("alerts-kinds");
+  await page.getByRole("option", { name: "Jira" }).click();
+  await sheet.getByText(L(/would have/, /것입니다/)).first().waitFor();
+  await take("alerts-new-jira");
   await go("/alerts/log");
   await take("alerts-log");
-  await page.locator("main tbody tr").nth(1).click();
+  await go(`/alerts/log?channel=${named["Hardware tickets"]}`);
+  await page.locator("main tbody tr").first().click();
+  await sheet.locator("li").first().waitFor();
+  await take("alerts-message-ticket");
+  await go("/alerts/log");
+  await page.locator("main tbody tr", { hasText: at.many }).first().click();
   await sheet.locator("li").first().waitFor();
   await take("alerts-message");
 
@@ -180,6 +210,12 @@ export async function run({ page: other, width, theme, locale, ko, shot }) {
   await sheet.getByRole("button", { name: L("Replace", "새로 만들기") }).click();
   await reveal.waitFor();
   await take("alerts-calendar-replace");
+  // A work order with its ticket, and one that can get one.
+  await go("/work");
+  await take("alerts-work-list");
+  await page.locator("main tbody tr a", { hasText: "Install gpu09" }).click();
+  await page.locator("main h1", { hasText: "Install gpu09" }).waitFor();
+  await take("alerts-work");
   await go(`/racks/${at.rack}`, "main h1");
   await take("alerts-rack");
   await go(`/devices/${at.device}`, "main table");

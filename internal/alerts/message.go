@@ -49,6 +49,9 @@ type Message struct {
 	Warning  int64 `json:"warning,omitempty"`
 	// Refs are the keys of the messages that these faults were told of in before, which a mail answers.
 	Refs []string `json:"refs,omitempty"`
+	// Of a message to a ticket: how many of the ticket's faults are still there, and how many it is about in all.
+	TicketOpen int64 `json:"ticket_open,omitempty"`
+	TicketAll  int64 `json:"ticket_all,omitempty"`
 }
 
 // Fault is one fault in a message.
@@ -75,7 +78,15 @@ type Fault struct {
 	AckNote string `json:"ack_note,omitempty"`
 	// PassedBy is the channel in which nobody said that they know of it, and that passed it on.
 	PassedBy string `json:"passed_by,omitempty"`
+	// Changed says of a new fault that a ticket has it already: worse than it was, or back after it was over.
+	Changed string `json:"changed,omitempty"`
 }
+
+// What a ticket is told of a fault that it has.
+const (
+	worse = "worse"
+	back  = "back"
+)
 
 // itself is what a fault of the installation as a whole is of.
 const itself = "dcimsum"
@@ -145,6 +156,9 @@ type MessagePart struct {
 	Lines []MessageLine `json:"lines" nullable:"false"`
 	// Rest says how many faults there was no line for.
 	Rest string `json:"rest"`
+	// rest is that number, and lang the language it is said in, for a service that takes fewer lines.
+	rest int64
+	lang string
 }
 
 // MessageLine is one fault, or many of one kind.
@@ -155,6 +169,39 @@ type MessageLine struct {
 	What  string `json:"what"`
 	Where string `json:"where"`
 	URL   string `json:"url"`
+	// faults is how many faults it says.
+	faults int64
+}
+
+// drop takes the last line off the part with the most of them, and counts it with the rest. It is false when there
+// is none left.
+func (t *MessageText) drop() bool {
+	most := -1
+	for i := range t.Parts {
+		if n := len(t.Parts[i].Lines); n > 0 && (most < 0 || n >= len(t.Parts[most].Lines)) {
+			most = i
+		}
+	}
+	if most < 0 {
+		return false
+	}
+	p := &t.Parts[most]
+	last := len(p.Lines) - 1
+	p.rest += p.Lines[last].faults
+	p.Lines, p.Rest = p.Lines[:last], count(p.lang, "rest", p.rest)
+	return true
+}
+
+// fit writes a message for a service that takes only so much: with fewer lines until it fits.
+func fit[T any](t MessageText, write func(t *MessageText) (T, bool)) T {
+	// The lines are the caller's too.
+	t.Parts = slices.Clone(t.Parts)
+	for {
+		out, fits := write(&t)
+		if fits || !t.drop() {
+			return out
+		}
+	}
 }
 
 // The states of a fault in a message.
@@ -335,6 +382,9 @@ func (m *Message) onePlace() string {
 func stateName(lang, state string, f *Fault) string {
 	switch state {
 	case opened:
+		if f.Changed != "" {
+			return say(lang, f.Changed+"."+f.Level)
+		}
 		return levelNames[lang][f.Level]
 	case acked:
 		return say(lang, "acked.by", "who", f.AckedBy)
@@ -519,22 +569,27 @@ func lines(list []Fault, total int64, state string, h how) MessagePart {
 		g := &groups[i]
 		if len(g.devices()) > few {
 			if len(p.Lines) < maxLines {
-				p.Lines = append(p.Lines, g.line(state, h))
+				l := g.line(state, h)
 				for j := range g.faults {
-					said += int64(max(len(g.faults[j].with), 1))
+					l.faults += int64(max(len(g.faults[j].with), 1))
 				}
+				p.Lines = append(p.Lines, l)
+				said += l.faults
 			}
 			continue
 		}
 		for j := range g.faults {
 			if len(p.Lines) < maxLines {
-				p.Lines = append(p.Lines, g.faults[j].line(state, h))
-				said += int64(max(len(g.faults[j].with), 1))
+				l := g.faults[j].line(state, h)
+				l.faults = int64(max(len(g.faults[j].with), 1))
+				p.Lines = append(p.Lines, l)
+				said += l.faults
 			}
 		}
 	}
-	if total > said {
-		p.Rest = count(h.lang, "rest", total-said)
+	p.rest, p.lang = max(total-said, 0), h.lang
+	if p.rest > 0 {
+		p.Rest = count(h.lang, "rest", p.rest)
 	}
 	return p
 }
@@ -613,24 +668,26 @@ func place(room, rack string) string { return strings.Trim(room+" / "+rack, " /"
 
 func joined(a, b string) string { return strings.Trim(a+", "+b, " ,") }
 
+// clock is a day and a time of it.
+func clock(lang string, m model.Millis, zone *time.Location) string {
+	t := m.Time().In(zone)
+	if lang == "ko" {
+		return t.Format("1월 2일 15:04")
+	}
+	return t.Format("Jan 2 15:04")
+}
+
 // when is since when a fault has been there, or from when to when it was.
 func when(lang string, from model.Millis, to *model.Millis, zone *time.Location) string {
-	clock := func(m model.Millis) string {
-		t := m.Time().In(zone)
-		if lang == "ko" {
-			return t.Format("1월 2일 15:04")
-		}
-		return t.Format("Jan 2 15:04")
-	}
 	if to == nil {
-		return say(lang, "since", "at", clock(from))
+		return say(lang, "since", "at", clock(lang, from, zone))
 	}
-	end := clock(*to)
+	end := clock(lang, *to, zone)
 	// The day is said once when it is the same one.
 	if a, b := from.Time().In(zone), to.Time().In(zone); a.YearDay() == b.YearDay() && a.Year() == b.Year() {
 		end = b.Format("15:04")
 	}
-	return say(lang, "lasted", "from", clock(from), "to", end)
+	return say(lang, "lasted", "from", clock(lang, from, zone), "to", end)
 }
 
 // plainText is a message as text with nothing but line breaks, for mail and for a webhook's

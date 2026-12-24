@@ -18,7 +18,7 @@ type WorkOrderInput struct {
 	QuietTimeID *int64  `db:"quiet_time_id" json:"quiet_time_id" required:"false" minimum:"1" doc:"The maintenance window it is done in. A work order is in a window or has starts_at, not both."`
 	StartsAt    *Millis `db:"starts_at" json:"starts_at" required:"false" doc:"When it is to be done, when it is in no maintenance window."`
 	EndsAt      *Millis `db:"ends_at" json:"ends_at" required:"false" doc:"Until when; may be left out."`
-	TicketURL   string  `db:"ticket_url" json:"ticket_url,omitempty" maxLength:"2000" doc:"The address of the ticket in another system, such as Jira or ServiceNow. Only shown as a link."`
+	TicketURL   string  `db:"ticket_url" json:"ticket_url,omitempty" maxLength:"2000" doc:"The address of the ticket in another system. One in a Jira or a ServiceNow that an alert channel goes to is linked: ticket then has its state."`
 	Notes       string  `db:"notes" json:"notes,omitempty" maxLength:"10000"`
 }
 
@@ -28,6 +28,9 @@ type WorkOrder struct {
 	WorkOrderInput
 	By     string  `db:"created_by" json:"created_by"`
 	DoneAt *Millis `db:"done_at" json:"done_at" doc:"When it was done; null while it is not."`
+	// TicketID is the ticket at TicketURL when that is in a system that a channel goes to.
+	TicketID *int64  `db:"ticket_id" json:"-"`
+	Ticket   *Ticket `db:"-" json:"ticket" doc:"The ticket at ticket_url with its state, when it is in a Jira or a ServiceNow that an alert channel goes to; null for any other."`
 	// Assignee is the name of the user who does it.
 	Assignee string `db:"-" json:"assignee"`
 	// From and To are when it is done: its own time, or its window's.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kanggu12/dcimsum/internal/alerts/alertstest"
 	"github.com/kanggu12/dcimsum/internal/importer/netboxtest"
 	"github.com/kanggu12/dcimsum/internal/importer/opendcimtest"
 	"github.com/kanggu12/dcimsum/internal/pretend"
@@ -286,6 +287,14 @@ func TestTools(t *testing.T) {
 	do("list_alerts", nil, `"Night shift"`, `"items"`)
 	do("list_alerts", obj{"channel": "Night shift", "state": "sent"}, `"sent"`)
 	do("preview_alert_channel", obj{"channel": "night shift", "days": 90}, `"channel":"Night shift"`, `"messages":`, `"example":`)
+	jira := alertstest.NewJira(t, true)
+	l.fails(operator, "open_work_ticket", obj{"work_order": work}, "Say in which: Facilities desk and Hardware tickets.")
+	l.api("POST", "/alert-channels", obj{"name": "Tickets", "kind": "jira", "enabled": true, "tell_ended": true, "server": jira.URL, "account": alertstest.JiraUser, "secret": alertstest.JiraToken,
+		"ticket": obj{"edition": "cloud", "project": "OPS", "type": "Task"}})
+	text = do("add_work_order", obj{"title": "Swap a disk"}, `"Swap a disk"`)
+	do("open_work_ticket", obj{"work_order": in(t, text, "id"), "channel": "tickets"}, `"key":"OPS-1"`, `"state":"To Do"`, `/browse/OPS-1"`)
+	l.fails(operator, "open_work_ticket", obj{"work_order": in(t, text, "id"), "channel": "tickets"}, "has a ticket already")
+	do("update_work_order", obj{"work_order": in(t, text, "id"), "ticket_url": "ops-77"}, `/browse/OPS-77"`)
 	do("set_limits", obj{"device": "cn001", "limits": obj{"memory_warning_percent": 99}}, `99`)
 	do("list_limits", obj{"device": "cn001"}, `"memory_warning_percent":99`, `"cn001"`)
 	l.fails(operator, "set_limits", obj{"device": "cn001", "limits": obj{"memory_warning_percent": 101}}, "memory_warning_percent")

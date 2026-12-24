@@ -51,7 +51,7 @@ so. This is where they are.
 | `internal/catalog` | The models of many makers, their heights, weights and ports, and how the names that machines say are matched to them. |
 | `internal/discover` | The look around a network for SSH servers and BMCs. |
 | `internal/clusters` | What Kubernetes, Slurm and Prometheus say of the machines, put on the devices they are. |
-| `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: webhooks, Slack, Teams and mail. |
+| `internal/health`, `internal/alerts` | What is wrong with a device, and telling people of it: messengers, mail, webhooks, and tickets in a Jira or a ServiceNow. `internal/alerts/alertstest` has those two for tests. |
 | `internal/ical` | Writes the maintenance windows and work orders as a calendar (RFC 5545). |
 | `internal/metrics` | The readings kept over time, for the graphs and the CSV. |
 | `internal/plandraw`, `internal/elevation`, `internal/picture` | The floor plan and the racks drawn as pictures, the background picture of a room, and the photos, with what is not the picture taken out. |
@@ -103,6 +103,8 @@ scripts/throwaway.sh sh test/smoke.sh       # a new server's first run, through 
 scripts/sshtest.sh                          # collection against real OpenSSH servers, through a jump host
 scripts/ssotest.sh                          # sign-in against a real Keycloak, SimpleSAMLphp, OpenLDAP and Samba domain
 scripts/vaulttest.sh                        # secrets read from a real HashiCorp Vault and a real OpenBao
+scripts/messengertest.sh                    # alerts to a real ntfy and a real Mattermost
+scripts/jiratest.sh                         # tickets in a real Jira Data Center, with a license for tests from Atlassian
 scripts/clustertest.sh                      # the cluster readers against a real Slurm, Prometheus and Kubernetes (kind)
 scripts/web.sh check                        # type-check and test the web app
 scripts/flows.sh out                        # what a person does on the pages, in a browser

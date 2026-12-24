@@ -24,6 +24,7 @@ import { FaultText, HealthDot, HealthWord } from "./Health";
 import { Sheet } from "./Layer";
 import { NodeReason, NodeWord } from "./NodeState";
 import { ShellCopy } from "./ShellCopy";
+import { Tickets } from "./Tickets";
 
 // more is another action for its foot, beside Edit.
 export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["Device"]; me: S["Me"]; onClose: () => void; onOpen: () => void; more?: ReactNode }) {
@@ -127,11 +128,12 @@ export function QuickLook({ device, me, onClose, onOpen, more }: { device: S["De
       {d.issues.length > 0 && (
         <ul className="mb-5 rounded-[var(--r-md)] border border-line">
           {d.issues.map((i) => (
-            <li key={i.id} className="border-t border-line-soft first:border-t-0">
-              <Link to={issuePath(d.id, i, d)} className={`flex items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
+            <li key={i.id} className="flex flex-wrap items-center border-t border-line-soft first:border-t-0">
+              <Link to={issuePath(d.id, i, d)} className={`flex min-w-0 flex-1 items-center gap-2.5 px-3 py-2 hover:bg-[var(--hover)] ${i.acked ? "text-ink-2" : ""}`}>
                 <HealthDot state={i.level} />
                 <FaultText fault={i} />
               </Link>
+              <Tickets list={i.tickets} className="px-3 py-2" />
             </li>
           ))}
         </ul>

@@ -91,6 +91,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"power_panels":       typeFor[model.PowerPanel](),
 		"power_circuits":     typeFor[model.PowerCircuit](),
 		"rack_reservations":  typeFor[model.RackReservation](),
+		"tickets":            typeFor[model.Ticket](),
 	}
 	// Tables whose columns are written by hand-made queries, each listed with why.
 	handMade := map[string]string{
@@ -139,6 +140,7 @@ func TestEveryColumnHasAField(t *testing.T) {
 		"events":              "read by Told, written by Tell",
 		"quiet_targets":       "ids only, read by fillQuiet, written by writeQuietTargets",
 		"place_limits":        "read by ListPlaceLimits and limitsOf, written by SetPlaceLimits",
+		"ticket_issues":       "ids only, read by issueTickets, written by LinkTicket",
 		"pdu_circuits":        "ids only, read by fillCircuits and loadPowerPlan, written by SetPDUCircuit",
 
 		"snmp_definitions":        "read and written as definitionRow, whose entries are JSON",

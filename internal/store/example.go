@@ -26,7 +26,7 @@ var exampleTables = map[string]string{
 	"site": "sites", "room": "rooms", "room_object": "room_objects", "role": "device_roles",
 	"rack": "racks", "credential": "credentials", "access_path": "access_paths",
 	"credential_rule": "credential_rules", "device": "devices", "cable": "cables",
-	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters", "work_order": "work_orders",
+	"prefix": "prefixes", "reservation": "ip_reservations", "cluster": "clusters", "alert_channel": "alert_channels", "work_order": "work_orders",
 	"power_source": "power_sources", "power_panel": "power_panels", "power_circuit": "power_circuits",
 	// The models' days and the spare parts, so that one someone changed stays and is named.
 	"device_model": "device_models", "spare": "spares",
@@ -125,6 +125,11 @@ func (s *Store) ListDeviceCredentials(ctx context.Context, q querier) ([]DeviceC
 // MadeByExample tells whether a device is one the example created.
 func (s *Store) MadeByExample(ctx context.Context, deviceID int64) bool {
 	return s.ofExample(ctx, "device", deviceID)
+}
+
+// MadeChannelByExample is MadeByExample for an alert channel.
+func (s *Store) MadeChannelByExample(ctx context.Context, channelID int64) bool {
+	return s.ofExample(ctx, "alert_channel", channelID)
 }
 
 // MadeClusterByExample is MadeByExample for a cluster.
