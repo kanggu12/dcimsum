@@ -168,7 +168,8 @@ func rackView(v *savedView, list []rackRow, raw []json.RawMessage) ([]rackRow, [
 		case "heavy":
 			ok = r.WeightKG != nil && r.MaxWeightKG != nil && *r.MaxWeightKG > 0 && *r.WeightKG > *r.MaxWeightKG
 		case "free":
-			ok = r.UsedU < r.HeightU
+			// What is reserved is not free, though nothing is in it yet.
+			ok = r.UsedU+r.ReservedU < r.HeightU
 		}
 		if ok {
 			pairs = append(pairs, pair{r, raw[i]})
