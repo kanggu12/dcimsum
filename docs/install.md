@@ -22,7 +22,7 @@ Then comes [the first start](#the-first-start) and [setting it up](#setting-it-u
 
 To take it off again, or to begin anew: [Start over](#start-over), [Uninstall](#uninstall).
 
-In the commands below, `X.Y.Z` is the release, such as `0.9.1`.
+In the commands below, `X.Y.Z` is the release, such as `0.9.2`.
 
 ## With the install script
 

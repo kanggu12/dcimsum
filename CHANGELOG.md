@@ -5,12 +5,14 @@ versions follow [semantic versioning](https://semver.org/): a release that adds 
 that only fixes raises the patch number. Each release's section here is its release notes, and its heading gets the
 date when the release is tagged.
 
-## [Unreleased]
+## [0.9.2] - 2026-12-25
+
+Fixes for circuits that are added one after the other, and for commands that need the database for themselves.
 
 ### Fixed
 
 - Of circuits added one after the other with **Save and add another**, what was typed for the next one was gone when the
-  list of circuits came late, as on a slow line. A step of a work order took the cursor away then.
+  list of circuits came late, as on a slow line or a busy server. A step of a work order took the cursor away then.
 - A command that needs the database for itself, as a restore, could say that another dcimsum is at work when the last
   server had just been gone long enough.
 

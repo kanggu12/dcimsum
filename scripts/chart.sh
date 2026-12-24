@@ -113,9 +113,17 @@ done
 for version in $kubernetes; do
   echo "chart: Kubernetes $version" >&2
   for f in "$work/${helms%% *}"/*.yaml; do
-    docker run --rm -i --security-opt no-new-privileges ghcr.io/yannh/kubeconform:v0.8.0 \
-      -strict -summary -kubernetes-version "$version" -schema-location default \
-      -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" <"$f"
+    # The schemas are fetched each time. One that does not come is asked for again; what is said of the file itself is not.
+    for left in 3 2 1 0; do
+      docker run --rm -i --security-opt no-new-privileges ghcr.io/yannh/kubeconform:v0.8.0 \
+        -strict -summary -kubernetes-version "$version" -schema-location default \
+        -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/$crds/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+        <"$f" >"$work/said" 2>&1 && break
+      cat "$work/said" >&2
+      if [ "$left" = 0 ] || ! grep -q "failed downloading schema" "$work/said"; then exit 1; fi
+      sleep 5
+    done
+    cat "$work/said"
   done
 done
 echo "chart: passed" >&2
