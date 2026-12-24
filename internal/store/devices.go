@@ -55,7 +55,11 @@ type DeviceFilter struct {
 	SupportEnded  bool
 	Today         string
 	IDs           []int64
-	// Sort is a column name, with "-" in front for the other way.
+	// Fields narrow the list by custom fields, all of which have to hold (fields.go).
+	Fields []FieldFilter
+	// NoFields leaves the values of the custom fields out, for who reads every device and has no use for them.
+	NoFields bool
+	// Sort is a column name, or field. and the key of a custom field, with "-" in front for the other way.
 	Sort   string
 	Limit  int
 	Offset int
@@ -101,7 +105,7 @@ const readNodes = "cluster_nodes n JOIN clusters c ON c.id = n.cluster_id WHERE 
 const nodeNow = "CASE WHEN c.error <> '' THEN 'unknown' ELSE n.state END"
 
 // sometimes are the columns of these that a device can be without, which puts it last either way.
-var sometimes = []string{"r.name", "d.position_u", "d.host_ip", "d.warranty_ends"}
+var sometimes = []string{"r.name", "d.position_u", "d.host_ip", "d.warranty_ends", "o.words", "o.number"}
 
 // orderBy is the ORDER BY of a sort: "-" in front turns every column of the order the other
 // way, each from its own way. Adding DESC to the end of each did not: a column that was already
@@ -111,7 +115,11 @@ func orderBy(sort string) string {
 	if !ok {
 		cols = sortColumns["name"]
 	}
-	desc := strings.HasPrefix(sort, "-")
+	return orderOf(cols, strings.HasPrefix(sort, "-"))
+}
+
+// orderOf is the ORDER BY of columns, turned the other way with desc.
+func orderOf(cols []string, desc bool) string {
 	out := make([]string, 0, len(cols)+1)
 	for _, c := range cols {
 		col, down := strings.CutSuffix(c, " DESC")
@@ -152,10 +160,12 @@ func (f DeviceFilter) where() (string, []any) {
 				OR d.asset_tag LIKE ? ESCAPE '\' OR d.description LIKE ? ESCAPE '\' OR d.tags LIKE ? ESCAPE '\'
 				OR d.id IN (SELECT f.device_id FROM facts f WHERE f.key IN ('os.hostname','os.fqdn','system.serial','bmc.system.serial','system.product') AND f.value LIKE ? ESCAPE '\')
 				OR d.id IN (SELECT o.device_id FROM observed_addresses o WHERE o.address LIKE ? ESCAPE '\' OR o.mac LIKE ? ESCAPE '\')
-				OR d.id IN (SELECT k.device_id FROM cluster_nodes k WHERE k.device_id IS NOT NULL AND k.name LIKE ? ESCAPE '\'))`)
+				OR d.id IN (SELECT k.device_id FROM cluster_nodes k WHERE k.device_id IS NOT NULL AND k.name LIKE ? ESCAPE '\')
+				OR `+inFields(model.OfDevice, "d.id")+")")
 			for range 14 {
 				args = append(args, like)
 			}
+			args = append(args, strings.ToLower(like))
 		}
 	}
 	if len(f.Status) > 0 {
@@ -271,8 +281,29 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 		return nil, 0, err
 	}
 	where, args := f.where()
+	conds, more, err := fieldFilters(ctx, q, f.Fields, model.OfDevice, "d.id")
+	if err != nil {
+		return nil, 0, err
+	}
+	for _, c := range conds {
+		if where == "" {
+			where = " WHERE " + c
+			continue
+		}
+		where += " AND " + c
+	}
+	args = append(args, more...)
 	from := " FROM devices d LEFT JOIN racks r ON r.id = d.rack_id LEFT JOIN device_now n ON n.device_id = d.id"
-	query := "SELECT " + deviceColumns() + from + where + " ORDER BY " + orderBy(f.Sort) + ", d.id"
+	// By a custom field, the devices that have none come last either way, as in every order.
+	join, column, err := sortField(ctx, q, f.Sort, model.OfDevice)
+	if err != nil {
+		return nil, 0, err
+	}
+	order := orderBy(f.Sort)
+	if column != "" {
+		order = orderOf([]string{column}, strings.HasPrefix(f.Sort, "-"))
+	}
+	query := "SELECT " + deviceColumns() + from + join + where + " ORDER BY " + order + ", d.id"
 	if f.Limit > 0 {
 		query += fmt.Sprintf(" LIMIT %d OFFSET %d", f.Limit, max(f.Offset, 0))
 	}
@@ -283,6 +314,11 @@ func (s *Store) ListDevices(ctx context.Context, q querier, f DeviceFilter) ([]m
 	total, ok := counted(len(out), f.Limit, f.Offset)
 	if !ok {
 		if err := q.QueryRowContext(ctx, "SELECT count(*)"+from+where, args...).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+	}
+	if !f.NoFields {
+		if err := fillDeviceFields(ctx, q, out); err != nil {
 			return nil, 0, err
 		}
 	}
@@ -314,7 +350,12 @@ func (s *Store) GetDevice(ctx context.Context, q querier, id int64) (*model.Devi
 // the disagreements GetDevice adds: for comparing it with what a file says. Adding them for each
 // device of a file took 2.4 s of the preview of 20,000 devices, all of it holding the write.
 func (s *Store) GetStoredDevice(ctx context.Context, q querier, id int64) (*model.Device, error) {
-	return queryOne[model.Device](ctx, q, "SELECT "+deviceColumns()+" FROM devices d WHERE d.id = ?", id)
+	d, err := queryOne[model.Device](ctx, q, "SELECT "+deviceColumns()+" FROM devices d WHERE d.id = ?", id)
+	if err != nil {
+		return nil, err
+	}
+	one := []model.Device{*d}
+	return &one[0], fillDeviceFields(ctx, q, one)
 }
 
 // DeviceIDByName finds a device by its name, as the command line names them.
@@ -746,6 +787,9 @@ func (s *Store) CreateDevice(ctx context.Context, tx *sql.Tx, in *model.DeviceIn
 	if err != nil {
 		return 0, err
 	}
+	if err := setFields(ctx, tx, model.OfDevice, id, in.Fields); err != nil {
+		return 0, err
+	}
 	// A new device with an address is a reach chosen now, by whoever ctx says.
 	if err := noteReach(ctx, tx, id, nil, reachOf(in)); err != nil {
 		return 0, err
@@ -816,6 +860,9 @@ func (s *Store) UpdateDevice(ctx context.Context, tx *sql.Tx, id, version int64,
 	}
 	err = updateRow(ctx, tx, "devices", id, version, in, func() (any, error) { return s.GetDevice(ctx, tx, id) })
 	if err != nil {
+		return err
+	}
+	if err := setFields(ctx, tx, model.OfDevice, id, in.Fields); err != nil {
 		return err
 	}
 	if err := panelChanged(ctx, tx, id, ways); err != nil {

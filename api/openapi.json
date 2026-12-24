@@ -1149,6 +1149,15 @@
       "AlertDevices": {
         "additionalProperties": false,
         "properties": {
+          "fields": {
+            "description": "The value of a custom field (/fields), as team=Operations: of the device, or of its rack where the device has none, and for a fault of a rack of the rack. Of several values of one field one has to hold, and each field that is named; team= is one without a value.",
+            "items": {
+              "maxLength": 2100,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
           "kinds": {
             "items": {
               "enum": [
@@ -1207,6 +1216,15 @@
         "properties": {
           "codes": {
             "items": {
+              "type": "string"
+            },
+            "maxItems": 100,
+            "type": "array"
+          },
+          "fields": {
+            "description": "The value of a custom field (/fields), as team=Operations: of the device, or of its rack where the device has none, and for a fault of a rack of the rack. Of several values of one field one has to hold, and each field that is named; team= is one without a value.",
+            "items": {
+              "maxLength": 2100,
               "type": "string"
             },
             "maxItems": 100,
@@ -2277,6 +2295,26 @@
           },
           "collect_enabled": {
             "type": "boolean"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The custom fields to change, by their keys; null takes a value away, and those left out stay.",
+            "type": "object"
           },
           "role_id": {
             "description": "0 takes the role away.",
@@ -3752,7 +3790,7 @@
             "type": "string"
           },
           "key": {
-            "description": "The fact as the catalog (/facts) names it, or record. with the name of the device's field.",
+            "description": "The fact as the catalog (/facts) names it, or record. with the name of the device's field, and record.fields. with the key of a custom one.",
             "type": "string"
           },
           "own": {
@@ -4664,6 +4702,192 @@
         ],
         "type": "object"
       },
+      "CustomField": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "description": "For a choice: the values there are, in the order they are shown and sorted in. Each has at most 100 letters.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "description": "What goes in, shown with the field in the forms.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "devices": {
+            "description": "How many devices have a value in it, where that is asked for.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "key": {
+            "description": "What the API, the command line and a file call it: lower-case letters, digits and underscores, from a letter on. It never changes.",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What a value is: text, a number, a date as 2027-03-31, one of choices, true or false, or an http or https address. It cannot be changed while something has a value.",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "choice",
+              "boolean",
+              "link"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "What people read. Unique, in any case.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "position": {
+            "description": "Where it stands among the others.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "racks": {
+            "description": "How many racks have.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "targets": {
+            "description": "What has it: devices, racks or both.",
+            "items": {
+              "enum": [
+                "device",
+                "rack"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "type": "array"
+          },
+          "unit": {
+            "description": "What a number is of, as kW.",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "uses": {
+            "description": "For one field that is a choice: how many devices and racks have each of its values.",
+            "items": {
+              "$ref": "#/components/schemas/FieldUse"
+            },
+            "type": "array"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "position",
+          "id",
+          "version",
+          "created_at",
+          "updated_at",
+          "key",
+          "name",
+          "kind",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "CustomFieldWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "description": "For a choice: the values there are, in the order they are shown and sorted in. Each has at most 100 letters.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "description": {
+            "description": "What goes in, shown with the field in the forms.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "key": {
+            "description": "What the API, the command line and a file call it: lower-case letters, digits and underscores, from a letter on. It never changes.",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What a value is: text, a number, a date as 2027-03-31, one of choices, true or false, or an http or https address. It cannot be changed while something has a value.",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "choice",
+              "boolean",
+              "link"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "What people read. Unique, in any case.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "renamed": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The choices that get another name, the old one and the new one, as {\"Interal\": \"Internal\"}: the devices and racks that have the old one get the new one. A choice that is neither among choices nor here is taken away.",
+            "type": "object"
+          },
+          "targets": {
+            "description": "What has it: devices, racks or both.",
+            "items": {
+              "enum": [
+                "device",
+                "rack"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "type": "array"
+          },
+          "unit": {
+            "description": "What a number is of, as kW.",
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "targets"
+        ],
+        "type": "object"
+      },
       "Database": {
         "additionalProperties": false,
         "properties": {
@@ -4848,6 +5072,26 @@
               "rear"
             ],
             "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The values of the custom fields of devices, by their keys (/fields). Left out of a change, they stay; otherwise these are all there are, and one left out or null is taken away.",
+            "type": "object"
           },
           "full_depth": {
             "description": "Takes the unit on both faces of the rack. Left out, true.",
@@ -5438,6 +5682,26 @@
               "rear"
             ],
             "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The values of the custom fields of devices, by their keys (/fields). Left out of a change, they stay; otherwise these are all there are, and one left out or null is taken away.",
+            "type": "object"
           },
           "full_depth": {
             "description": "Takes the unit on both faces of the rack. Left out, true.",
@@ -6866,6 +7130,28 @@
         ],
         "type": "object"
       },
+      "FieldUse": {
+        "additionalProperties": false,
+        "properties": {
+          "devices": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "racks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "devices",
+          "racks"
+        ],
+        "type": "object"
+      },
       "FinishInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -8169,6 +8455,26 @@
           "face": {
             "type": "string"
           },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The values of its custom fields, by their keys; null takes one away, and those left out stay.",
+            "type": "object"
+          },
           "force": {
             "description": "Mount the device even where a device before it in the file is.",
             "type": "boolean"
@@ -8331,6 +8637,13 @@
             "description": "When the file was written, RFC 3339.",
             "type": "string"
           },
+          "fields": {
+            "description": "The custom fields. One that is here already, by its key, gets the choices and the targets that only the file has.",
+            "items": {
+              "$ref": "#/components/schemas/ImportFieldDefinition"
+            },
+            "type": "array"
+          },
           "format": {
             "description": "Always dcimsum.",
             "type": "string"
@@ -8444,6 +8757,74 @@
         "required": [
           "device",
           "port"
+        ],
+        "type": "object"
+      },
+      "ImportFieldDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "description": "For a choice: the values there are, in the order they are shown and sorted in. Each has at most 100 letters.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200,
+            "type": "array"
+          },
+          "description": {
+            "description": "What goes in, shown with the field in the forms.",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "key": {
+            "description": "What the API, the command line and a file call it: lower-case letters, digits and underscores, from a letter on. It never changes.",
+            "maxLength": 40,
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What a value is: text, a number, a date as 2027-03-31, one of choices, true or false, or an http or https address. It cannot be changed while something has a value.",
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "choice",
+              "boolean",
+              "link"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "What people read. Unique, in any case.",
+            "maxLength": 100,
+            "minLength": 1,
+            "type": "string"
+          },
+          "targets": {
+            "description": "What has it: devices, racks or both.",
+            "items": {
+              "enum": [
+                "device",
+                "rack"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 1,
+            "type": "array"
+          },
+          "unit": {
+            "description": "What a number is of, as kW.",
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "targets"
         ],
         "type": "object"
       },
@@ -8995,6 +9376,26 @@
           },
           "description": {
             "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The values of its custom fields, by their keys; null takes one away, and those left out stay.",
+            "type": "object"
           },
           "height_u": {
             "format": "int64",
@@ -9957,6 +10358,26 @@
               "room_object"
             ],
             "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The custom fields of a rack to change, by their keys; null takes a value away, and those left out stay.",
+            "type": "object"
           },
           "height_u": {
             "description": "A rack's height in units. Left out, it stays.",
@@ -12464,6 +12885,14 @@
       "OpenDCIM": {
         "additionalProperties": false,
         "properties": {
+          "attributes": {
+            "description": "The custom attributes to read of its devices, by their labels as openDCIM has them. Its API does not say which there are. Each goes into the custom field here (/fields) of that name or key, or into a new one of text.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
           "auth": {
             "default": "basic",
             "description": "key sends the user and the API key that openDCIM shows on the user's page, for an openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). basic sends the user name and password to the web server in front of it, for an openDCIM that leaves signing in to the web server, which is its default.",
@@ -12580,6 +13009,14 @@
       "OpenDCIMInput": {
         "additionalProperties": false,
         "properties": {
+          "attributes": {
+            "description": "The custom attributes to read of its devices, by their labels as openDCIM has them. Its API does not say which there are. Each goes into the custom field here (/fields) of that name or key, or into a new one of text.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
           "auth": {
             "default": "basic",
             "description": "key sends the user and the API key that openDCIM shows on the user's page, for an openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). basic sends the user name and password to the web server in front of it, for an openDCIM that leaves signing in to the web server, which is its default.",
@@ -12696,6 +13133,14 @@
       "OpenDCIMTryInputBody": {
         "additionalProperties": false,
         "properties": {
+          "attributes": {
+            "description": "The custom attributes to read of its devices, by their labels as openDCIM has them. Its API does not say which there are. Each goes into the custom field here (/fields) of that name or key, or into a new one of text.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 60,
+            "type": "array"
+          },
           "auth": {
             "default": "basic",
             "description": "key sends the user and the API key that openDCIM shows on the user's page, for an openDCIM that signs people in itself (LDAP, AD, SAML or OIDC). basic sends the user name and password to the web server in front of it, for an openDCIM that leaves signing in to the web server, which is its default.",
@@ -12847,6 +13292,26 @@
         "type": "object"
       },
       "OrderInputBody": {
+        "additionalProperties": false,
+        "properties": {
+          "ids": {
+            "description": "The id of every custom field, in the order they are to stand in.",
+            "items": {
+              "format": "int64",
+              "type": "integer"
+            },
+            "maxItems": 60,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "type": "object"
+      },
+      "OrderInputBody1": {
         "additionalProperties": false,
         "properties": {
           "action": {
@@ -13588,6 +14053,26 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/CredentialRule"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total"
+        ],
+        "type": "object"
+      },
+      "PageCustomField": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CustomField"
             },
             "type": "array"
           },
@@ -17305,6 +17790,26 @@
             "format": "int64",
             "type": "integer"
           },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The values of the custom fields of racks, by their keys (/fields). Left out of a change, they stay; otherwise these are all there are, and one left out or null is taken away.",
+            "type": "object"
+          },
           "height_u": {
             "default": 42,
             "format": "int64",
@@ -17910,6 +18415,26 @@
           "description": {
             "maxLength": 2000,
             "type": "string"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            },
+            "description": "The values of the custom fields of racks, by their keys (/fields). Left out of a change, they stay; otherwise these are all there are, and one left out or null is taken away.",
+            "type": "object"
           },
           "height_u": {
             "default": 42,
@@ -23446,6 +23971,7 @@
             "type": "array"
           },
           "fields": {
+            "description": "The fields of a device that a column can fill; field. and the key is a custom one.",
             "items": {
               "type": "string"
             },
@@ -31071,12 +31597,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
               "type": "string"
             }
           },
@@ -31122,6 +31648,21 @@
             "schema": {
               "description": "Only devices whose model is no longer supported by its maker.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+            "explode": true,
+            "in": "query",
+            "name": "field",
+            "schema": {
+              "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+              "items": {
+                "maxLength": 300,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
             }
           },
           {
@@ -31746,12 +32287,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
               "type": "string"
             }
           },
@@ -31797,6 +32338,21 @@
             "schema": {
               "description": "Only devices whose model is no longer supported by its maker.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+            "explode": true,
+            "in": "query",
+            "name": "field",
+            "schema": {
+              "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+              "items": {
+                "maxLength": 300,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
             }
           },
           {
@@ -34452,12 +35008,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
               "type": "string"
             }
           },
@@ -34503,6 +35059,21 @@
             "schema": {
               "description": "Only devices whose model is no longer supported by its maker.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+            "explode": true,
+            "in": "query",
+            "name": "field",
+            "schema": {
+              "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+              "items": {
+                "maxLength": 300,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
             }
           }
         ],
@@ -34824,12 +35395,12 @@
             }
           },
           {
-            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+            "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
             "explode": false,
             "in": "query",
             "name": "sort",
             "schema": {
-              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen.",
+              "description": "A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center.",
               "type": "string"
             }
           },
@@ -34875,6 +35446,21 @@
             "schema": {
               "description": "Only devices whose model is no longer supported by its maker.",
               "type": "boolean"
+            }
+          },
+          {
+            "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+            "explode": true,
+            "in": "query",
+            "name": "field",
+            "schema": {
+              "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+              "items": {
+                "maxLength": 300,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
             }
           }
         ],
@@ -34965,6 +35551,370 @@
         "summary": "Everything collection can report, with types and units",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/fields": {
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "listCustomFields",
+        "parameters": [
+          {
+            "description": "With each how many devices and racks have a value in it.",
+            "explode": false,
+            "in": "query",
+            "name": "counts",
+            "schema": {
+              "description": "With each how many devices and racks have a value in it.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCustomField"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "List the custom fields of devices and racks, in their order",
+        "tags": [
+          "Custom fields"
+        ]
+      },
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "createCustomField",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomField"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Create a custom field",
+        "tags": [
+          "Custom fields"
+        ]
+      }
+    },
+    "/fields/order": {
+      "post": {
+        "description": "Needs the admin role.",
+        "operationId": "orderCustomFields",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderInputBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageCustomField"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Put the custom fields in another order",
+        "tags": [
+          "Custom fields"
+        ]
+      }
+    },
+    "/fields/{id}": {
+      "delete": {
+        "description": "Needs the admin role.",
+        "operationId": "deleteCustomField",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version being deleted. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version being deleted. Required.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Delete its values too. Without it a field that a device or a rack has a value in is not deleted.",
+            "explode": false,
+            "in": "query",
+            "name": "with_values",
+            "schema": {
+              "description": "Delete its values too. Without it a field that a device or a rack has a value in is not deleted.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Delete a custom field",
+        "tags": [
+          "Custom fields"
+        ]
+      },
+      "get": {
+        "description": "Needs the viewer role.",
+        "operationId": "getCustomField",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomField"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Get a custom field",
+        "tags": [
+          "Custom fields"
+        ]
+      },
+      "put": {
+        "description": "Needs the admin role. Its key never changes, and what it is only while nothing has a value in it. The devices and racks that have a choice with a new name (renamed) get that name.",
+        "operationId": "updateCustomField",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The version the change is made from. Required.",
+            "in": "header",
+            "name": "If-Match",
+            "schema": {
+              "description": "The version the change is made from. Required.",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Take the values away that the field cannot have any more: those of a choice that is left out, and of devices or racks that have the field no more. Without it a change that would do so is refused, with how many there are.",
+            "explode": false,
+            "in": "query",
+            "name": "with_values",
+            "schema": {
+              "description": "Take the values away that the field cannot have any more: those of a choice that is left out, and of devices or racks that have the field no more. Without it a change that would do so is refused, with how many there are.",
+              "type": "boolean"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomFieldWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomField"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ],
+        "summary": "Replace a custom field",
+        "tags": [
+          "Custom fields"
         ]
       }
     },
@@ -39165,7 +40115,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderInputBody"
+                "$ref": "#/components/schemas/OrderInputBody1"
               }
             }
           },
@@ -42757,12 +43707,12 @@
             }
           },
           {
-            "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
+            "description": "Words that must each be in the rack's name, row, notes, tags or custom fields, or in its room's name.",
             "explode": false,
             "in": "query",
             "name": "q",
             "schema": {
-              "description": "Words that must each be in the rack's name, row, notes or tags, or in its room's name.",
+              "description": "Words that must each be in the rack's name, row, notes, tags or custom fields, or in its room's name.",
               "maxLength": 200,
               "type": "string"
             }
@@ -42778,6 +43728,21 @@
               "maximum": 10000,
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+            "explode": true,
+            "in": "query",
+            "name": "field",
+            "schema": {
+              "description": "Only those whose custom field is so, as cost_center=4711: the key of the field (/fields), then = for the value in any case, != for any other or none, ~ for text that has it in it, or \u003e= and \u003c= for a number or a day. cost_center= is those without a value and cost_center!= those with one. Given several times, all have to hold.",
+              "items": {
+                "maxLength": 300,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
             }
           },
           {

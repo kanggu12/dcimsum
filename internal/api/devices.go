@@ -41,15 +41,18 @@ type DeviceFilters struct {
 	Unplaced    bool    `query:"unplaced" doc:"Only devices in no rack."`
 	Mounted     bool    `query:"mounted" doc:"Only devices in units of a rack: not those outside any, nor those beside the units, as an upright PDU."`
 	IDs         []int64 `query:"id" maxItems:"5000" doc:"Only these devices, at most 5000."`
-	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen."`
+	Sort        string  `query:"sort" doc:"A field to sort by, with - in front for the other way: name, -updated_at, rack, status, kind, host_ip, warranty, support; or how the device is doing: -cpu, -memory, -disk, -gpu, -power, -inlet, -health, -cluster, seen; or a custom field by its key, as field.cost_center."`
 	// By the days of their lives (life.go).
 	LifeFilters
+	// By their custom fields (fields.go).
+	FieldFilters
 }
 
-func (in *DeviceFilters) filter() store.DeviceFilter {
-	return store.DeviceFilter{Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
+func (in *DeviceFilters) filter() (store.DeviceFilter, error) {
+	fields, err := store.ParseFieldFilters(in.Field)
+	return store.DeviceFilter{Fields: fields, Q: in.Q, Status: in.Status, Kind: in.Kind, RoleID: in.Role, RoomID: in.Room, RackID: in.Rack,
 		Tag: in.Tag, Drift: in.Drift, Failing: in.Failing, Health: in.Health, Issue: in.Issue, Cluster: in.Cluster, Node: in.Node, Never: in.Never, Unconfirmed: in.Unconfirmed, CollectOff: in.CollectOff, Power: in.Power, Unplaced: in.Unplaced, Mounted: in.Mounted, IDs: in.IDs,
-		WarrantyWithin: in.WarrantyWithin, WarrantyMonth: in.WarrantyMonth, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}
+		WarrantyWithin: in.WarrantyWithin, WarrantyMonth: in.WarrantyMonth, WarrantyEnded: in.WarrantyEnded, SupportEnded: in.SupportEnded, Sort: in.Sort}, err
 }
 
 // DevicesInput filters and sorts the device list.
@@ -117,7 +120,10 @@ type DeviceFacts struct {
 func (s *Server) registerDevices(api huma.API) {
 	huma.Register(api, op("listDevices", http.MethodGet, "/devices", viewer, "List devices", "Devices"),
 		func(ctx context.Context, in *DevicesInput) (*List[model.Device], error) {
-			f := in.filter()
+			f, err := in.filter()
+			if err != nil {
+				return nil, s.fail(ctx, err)
+			}
 			f.Limit, f.Offset = in.Limit, in.Offset
 			items, total, err := s.store.ListDevices(ctx, s.store.Read(), f)
 			if err != nil {
@@ -636,6 +642,7 @@ type BulkSet struct {
 	TagsRemove     []string `json:"tags_remove,omitempty" maxItems:"50"`
 	// The days of their lives (life.go).
 	BulkLife
+	Fields model.FieldValues `json:"fields,omitempty" doc:"The custom fields to change, by their keys; null takes a value away, and those left out stay."`
 }
 
 // BulkItem is a device to change and the version the change is made from.
@@ -787,6 +794,9 @@ func applyBulk(d model.DeviceInput, set BulkSet) model.DeviceInput {
 	}
 	tags = slices.DeleteFunc(tags, func(t string) bool { return slices.Contains(set.TagsRemove, t) })
 	d.Tags = model.Tags(nonNil(tags))
+	if set.Fields != nil {
+		d.Fields = d.Fields.With(set.Fields)
+	}
 	return d
 }
 

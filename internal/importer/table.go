@@ -417,13 +417,14 @@ var foldedAliases = func() map[string]map[string]bool {
 
 // GuessMapping maps each column whose name is a known name of a field to that field. A column
 // fills one field at most, and a field takes the first column that names it.
-func GuessMapping(columns []string) Mapping {
+func GuessMapping(columns []string, custom ...model.CustomField) Mapping {
 	m := Mapping{}
 	folded := make([]string, len(columns))
 	for i, c := range columns {
 		folded[i] = fold(c)
 	}
 	taken := map[int]bool{}
+	guessCustom(columns, folded, custom, m, taken)
 	for _, f := range TableFields {
 		for i := range columns {
 			if !taken[i] && foldedAliases[f.Name][folded[i]] {
@@ -615,7 +616,7 @@ func rowOf(p Problem) int {
 // field as it is (or as the default, for a new device): a sheet with gaps does not wipe what is
 // stored. A row that cannot be read is a problem with the sheet's row number; a blank row is
 // skipped. A row with a rack and no room or site takes them from at.
-func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
+func FromTable(t *Table, m Mapping, at Place, custom ...model.CustomField) (*Document, []Problem) {
 	d := &Document{Format: Format, Version: Version}
 	var problems []Problem
 	col, ok := m["name"]
@@ -784,6 +785,7 @@ func FromTable(t *Table, m Mapping, at Place) (*Document, []Problem) {
 			set(field, func(s string) bool { *dst = s; return true })
 		}
 		tableLife(&v, set, bad)
+		tableFields(&v, custom, set, unread)
 		// A site or room without a rack names where the rack is, and moves nothing on its own:
 		// the applier changes the place only when the rack is given.
 		if !v.Has["rack"] {

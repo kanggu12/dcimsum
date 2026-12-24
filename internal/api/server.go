@@ -242,6 +242,7 @@ func New(cfg Config, d Deps) (*Server, http.Handler) {
 	s.registerDevices(api)
 	s.registerLife(api)
 	s.registerModels(api)
+	s.registerFields(api)
 	s.registerSearch(api)
 	s.registerDiscover(api)
 	s.registerRacks(api)

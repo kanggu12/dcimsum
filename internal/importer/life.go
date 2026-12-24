@@ -107,11 +107,8 @@ func (d *Document) MoveDaysTo(today string) {
 	if !ok || by == 0 {
 		return
 	}
-	move := func(day *string) {
-		if t, err := time.Parse(time.DateOnly, *day); err == nil {
-			*day = t.AddDate(0, 0, by).Format(time.DateOnly)
-		}
-	}
+	move := daysMoved(by)
+	d.moveFieldDays(move)
 	for i := range d.Devices {
 		move(&d.Devices[i].BoughtOn)
 		move(&d.Devices[i].WarrantyEnds)

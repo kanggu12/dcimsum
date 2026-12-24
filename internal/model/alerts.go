@@ -73,6 +73,7 @@ type AlertDevices struct {
 	Tags    []string `json:"tags,omitempty" maxItems:"100" nullable:"false" doc:"One of these tags; for a fault of a rack, of the rack."`
 	Kinds   []string `json:"kinds,omitempty" maxItems:"20" nullable:"false" enum:"server,switch,storage,pdu,ups,cooling,sensor,patch_panel,other"`
 	Names   []string `json:"names,omitempty" maxItems:"100" nullable:"false" doc:"The device's name, or the rack's for a fault of a rack; * stands for any text, as in gpu*."`
+	Fields  []string `json:"fields,omitempty" maxItems:"100" maxLength:"2100" nullable:"false" doc:"The value of a custom field (/fields), as team=Operations: of the device, or of its rack where the device has none, and for a fault of a rack of the rack. Of several values of one field one has to hold, and each field that is named; team= is one without a value."`
 }
 
 // AlertExcept are what a channel leaves out.

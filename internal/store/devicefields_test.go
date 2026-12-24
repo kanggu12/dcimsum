@@ -19,12 +19,12 @@ func TestEveryFieldOfADevice(t *testing.T) {
 	notCopied := map[string]string{
 		"status": "a copy is planned", "rack_id": "it is the copy's rack", "name": which, "description": own, "host_ip": reached, "access_path_id": reached,
 		"bmc_address": reached, "bmc_access_path_id": reached, "snmp_enabled": reached, "snmp_address": reached, "collect_enabled": reached, "collect_interval_min": reached, "serial_log": reached,
-		"recorded_serial": which, "recorded_hostname": which, "asset_tag": which, "bought_on": own, "warranty_ends": own, "support_contract": own, "support_number": own,
+		"recorded_serial": which, "recorded_hostname": which, "asset_tag": which, "bought_on": own, "warranty_ends": own, "support_contract": own, "support_number": own, "fields": own,
 	}
 	place := "is where it stands, which its page and the rack say"
 	notCompared := map[string]string{
 		"name": "heads the column", "rack_id": place, "position_u": place, "face": place, "bay": place, "bays": place, "full_depth": place, "stand_side": place,
-		"ssh_port": reached, "bmc_tls": reached, "snmp_address": reached,
+		"ssh_port": reached, "bmc_tls": reached, "snmp_address": reached, "fields": "each is a line of its own, by its name",
 	}
 	// What the comparison calls a field by its name there instead of its number.
 	as := map[string]string{"role_id": "role", "access_path_id": "access_path", "bmc_access_path_id": "bmc_access_path"}

@@ -331,6 +331,9 @@ func filled(t *testing.T) *store.Store {
 			{"INSERT INTO tickets (id, channel_id, kind, ref, remote_id, ticket_key, url, title, state, phase, created_by, created_at) VALUES (1, 1, 'jira', 'r  ', '10042', 'OPS-42', 'https://jira.example.com/browse/OPS-42', 'cn036 메모리 ''B1''', '진행 중', 'doing', 'Kim', 1)", nil},
 			{"INSERT INTO ticket_issues (ticket_id, issue_id) SELECT 1, min(id) FROM issues", nil},
 			{"UPDATE work_orders SET ticket_id = 1 WHERE id = 1", nil},
+			{"INSERT INTO custom_fields (id, field_key, name, kind, targets, choices, position, created_at, updated_at) VALUES (1000, 'grade_up', '보안 등급  ', 'choice', '[\"device\",\"rack\"]', '[\"공개\",\"비밀 ''가''\"]', 9, 1, 9007199254740993)", nil},
+			{"INSERT INTO field_values (field_id, device_id, value, words, number) SELECT 1000, min(id), '비밀 ''가''', '비밀 ''가''', 1 FROM devices", nil},
+			{"INSERT INTO field_values (field_id, rack_id, value, words, number) SELECT 1000, min(id), '공개 ', '공개 ', 0.125 FROM racks", nil},
 			{"INSERT INTO audit (at, actor, action, entity, summary, before, after) VALUES (1, 'Kim', 'device.update', 'device', 'x', '{\"a\":null}', '{\"a\":[1,2.50]}')", nil},
 		} {
 			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {

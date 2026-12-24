@@ -108,7 +108,7 @@ func (s *Store) findRacks(ctx context.Context, q querier, words []string, limit 
 }
 
 func (s *Store) findDevices(ctx context.Context, q querier, words []string, limit int) ([]model.Hit, error) {
-	devs, _, err := s.ListDevices(ctx, q, DeviceFilter{Q: strings.Join(words, " "), Limit: limit})
+	devs, _, err := s.ListDevices(ctx, q, DeviceFilter{Q: strings.Join(words, " "), Limit: limit, NoFields: true})
 	if err != nil {
 		return nil, err
 	}

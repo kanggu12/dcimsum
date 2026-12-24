@@ -125,7 +125,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 		a.f = newFollower(opts.Follow)
 	}
 	d.tidyNames()
-	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.racks, a.roomObjects, a.secretStores, a.credentials, a.accessPaths,
+	steps := []func(*Document) error{a.sites, a.rooms, a.roles, a.fields, a.racks, a.roomObjects, a.secretStores, a.credentials, a.accessPaths,
 		a.credentialRules, a.models, a.devices, a.rackReservations, a.cables, a.prefixes, a.reservations, a.spares, a.powerSources, a.powerPanels, a.powerCircuits, a.objectDevices}
 	for _, step := range steps {
 		if err := step(d); err != nil {
@@ -182,6 +182,10 @@ type applier struct {
 	// are those that the rows of a sheet name, by rack.
 	book  *store.ModelBook
 	units map[string]map[int64]bool
+	// custom are the custom fields there are, and passed those whose values are passed over: a field that could not be
+	// made, or that somebody deleted here (fields.go).
+	custom []model.CustomField
+	passed map[string]bool
 	// turns are kept while things that stand in each other's way are taken in together.
 	turns turns
 	// f is set when a source is followed.
@@ -707,8 +711,13 @@ func (a *applier) racks(d *Document) error {
 			if k.Locked == nil {
 				in.Locked = v.Locked
 			}
+			in.Fields = v.Fields
 		case !errors.Is(err, store.ErrNotFound) && !errors.Is(err, errDeletedHere):
 			return err
+		}
+		var good bool
+		if in.Fields, good = a.valued("rack", key, model.OfRack, in.Fields, k.Fields); !good {
+			return nil
 		}
 		if k.XMM != nil && k.YMM != nil {
 			in.XMM, in.YMM = *k.XMM, *k.YMM
@@ -727,8 +736,8 @@ func (a *applier) racks(d *Document) error {
 			}
 			return a.st.UpdateRack(a.ctx, a.tx, id, version, &in)
 		}
-		src := source{ref: k.Ref, doc: k, said: says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status, "max_weight_kg", k.MaxWeightKG,
-			"description", k.Description, "tags", k.Tags)}
+		src := source{ref: k.Ref, doc: k, said: saysFields(says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status, "max_weight_kg", k.MaxWeightKG,
+			"description", k.Description, "tags", k.Tags), k.Fields)}
 		_, _, err = a.put("rack", key, src, find,
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -1174,12 +1183,12 @@ func (a *applier) devices(d *Document) error {
 // saysOf are the fields that a source fills of a device, as groups calls them.
 func (v *Device) saysOf() map[string]bool {
 	has := func(field string) bool { return v.Has == nil || v.Has[field] }
-	return map[string]bool{"name": true, "role": has("role") && v.Role != "", "status": has("status") && v.Status != "",
+	return saysFields(map[string]bool{"name": true, "role": has("role") && v.Role != "", "status": has("status") && v.Status != "",
 		"place": has("rack") && v.Rack != "", "height_u": has("height_u") && v.HeightU != nil, "full_depth": has("full_depth") && v.FullDepth != nil, "weight_kg": has("weight_kg") && v.WeightKG != nil,
 		"host_ip": has("host_ip") && v.HostIP != "", "bmc_address": has("bmc_address") && v.BMCAddress != "",
 		"manufacturer": has("manufacturer") && v.Manufacturer != "", "model": has("model") && v.Model != "", "serial": has("serial") && v.Serial != "",
 		"asset_tag": has("asset_tag") && v.AssetTag != "", "description": has("description") && v.Description != "", "tags": has("tags") && len(v.Tags) > 0,
-		"panel_ports": has("panel_ports") && v.PanelPorts != nil}
+		"panel_ports": has("panel_ports") && v.PanelPorts != nil}, v.Fields)
 }
 
 func (a *applier) device(v Device) error {
@@ -1366,6 +1375,8 @@ func (a *applier) device(v Device) error {
 	if has("panel_ports") && (in.Kind == "patch_panel" || !v.KindGuessed) {
 		in.PanelPorts = v.PanelPorts
 	}
+	custom, good := a.valued("device", key, model.OfDevice, in.Fields, v.Fields)
+	ok, in.Fields = ok && good, custom
 	// What the sheet does not say of a new device is taken from its model.
 	var filled []string
 	if !exists && v.row > 0 {

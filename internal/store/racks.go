@@ -653,7 +653,8 @@ func (s *Store) CopyRack(ctx context.Context, tx *sql.Tx, id int64, name string,
 		return 0, nil, err
 	}
 	in := from.RackInput
-	in.Name = name
+	// What is in its custom fields, as a contract or the day it was put in, is of the one rack.
+	in.Name, in.Fields = name, nil
 	if in.XMM, in.YMM, err = s.placeBeside(ctx, tx, from); err != nil {
 		return 0, nil, err
 	}
@@ -718,7 +719,7 @@ func (s *Store) AddRacks(ctx context.Context, tx *sql.Tx, roomID int64, names []
 	for i, name := range names {
 		in := last.RackInput
 		// What is said of one rack alone is not said of the next.
-		in.Name, in.Description, in.Tags, in.Locked = name, "", nil, false
+		in.Name, in.Description, in.Tags, in.Locked, in.Fields = name, "", nil, false, nil
 		if in.XMM, in.YMM, err = s.placeBeside(ctx, tx, &last); err != nil {
 			return nil, err
 		}

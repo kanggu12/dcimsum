@@ -305,7 +305,7 @@ func (m *Manager) schedule(ctx context.Context) {
 	if m.setting(SettingEnabled, 1) == 0 {
 		return
 	}
-	devs, _, err := m.store.ListDevices(ctx, m.store.Read(), store.DeviceFilter{})
+	devs, _, err := m.store.ListDevices(ctx, m.store.Read(), store.DeviceFilter{NoFields: true})
 	if err != nil {
 		if ctx.Err() == nil {
 			m.log.Error("listing devices to collect", "error", err)
