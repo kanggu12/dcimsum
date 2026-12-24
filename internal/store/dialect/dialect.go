@@ -297,6 +297,12 @@ func (r *reader) word() string {
 // mysql is what MySQL writes in another way than the others.
 func (r *reader) mysql(w, low, last string) (string, bool) {
 	switch low {
+	case "not":
+		// The collation is of the text before it: name COLLATE x NOT LIKE y.
+		if r.peek() == "like" {
+			r.last = strings.ToLower(r.take())
+			return strings.Replace(r.d.words["like"], "LIKE", "NOT LIKE", 1), true
+		}
 	case "key":
 		switch last {
 		case "primary", "foreign", "unique", "duplicate":
