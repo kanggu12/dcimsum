@@ -34,8 +34,9 @@ func teamsOf(t *testing.T, st *store.Store) string {
 	return strings.Join(out, " ")
 }
 
-// A tenant of NetBox is a team, and its racks and devices are of it, from one run to the next. A team that was given here
-// stays where NetBox names none, and is told where it names another.
+// A tenant of NetBox is a team, and its racks and devices are of it, from one run to the next. A device with the tenant of
+// its rack is of the rack's team, whichever that is. A team that was given here stays where NetBox names none, and is told
+// where it names another.
 func TestFollowTenants(t *testing.T) {
 	nb := small()
 	nb.tenants = []nbTenant{{ID: 61, Name: "Research", Description: "The models"}, {ID: 62, Name: "Billing"}}
@@ -56,8 +57,8 @@ func TestFollowTenants(t *testing.T) {
 	nb.tenants[0].Name, nb.racks[0].Tenant.Name = "Research and models", "Research and models"
 	nb.devices[0].Tenant, nb.devices[1].Tenant = &nbTenant{ID: 61, Name: "Research and models", Description: "The models"}, nil
 	f.good()
-	f.want("what changed", f.changes(), "team Research and models updated name Research>Research and models", "device cn01 updated team >Research and models", "device cn02 updated team Billing>")
-	if got := teamsOf(t, f.st); got != "A01=Research and models A02= cn01=Research and models cn02= cn03=" {
+	f.want("what changed", f.changes(), "team Research and models updated name Research>Research and models", "device cn02 updated team Billing>")
+	if got := teamsOf(t, f.st); got != "A01=Research and models A02= cn01= cn02= cn03=" {
 		t.Error(got)
 	}
 	teams, err := f.st.ListTeams(context.Background(), f.st.Read())
@@ -65,11 +66,11 @@ func TestFollowTenants(t *testing.T) {
 		t.Errorf("%s %v", asJSON(t, teams), err)
 	}
 
-	// Given here to another team: it stays, and is told.
+	// Given here to a team of its own: it stays, as NetBox has none for it but that of its rack.
 	f.edit("cn01", func(in *model.DeviceInput) { in.TeamID = &teams[0].ID })
 	f.edit("cn03", func(in *model.DeviceInput) { in.TeamID = &teams[0].ID })
 	f.good()
-	f.want("kept", f.kept(), "device cn01 team Billing|Research and models")
+	f.want("kept", f.kept())
 
 	// A token that may not read the tenants any more: racks and devices have theirs in them, and no team is gone.
 	nb.tenants, nb.tenantsRefused = nil, true
@@ -79,6 +80,30 @@ func TestFollowTenants(t *testing.T) {
 	}
 	if got := teamsOf(t, f.st); got != "A01=Research and models A02= cn01=Billing cn02= cn03=Billing" {
 		t.Errorf("without the tenants: %s", got)
+	}
+}
+
+// A rack that is given to another team here takes along the devices that NetBox has under the tenant of the rack.
+func TestFollowTenantOfTheRack(t *testing.T) {
+	nb := small()
+	research := nbTenant{ID: 61, Name: "Research"}
+	nb.tenants = []nbTenant{research, {ID: 62, Name: "Billing"}}
+	nb.racks[0].Tenant, nb.devices[0].Tenant, nb.devices[1].Tenant = &research, &research, &nbTenant{ID: 62, Name: "Billing"}
+	f := follow(t, nb)
+	f.good()
+	f.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE racks SET team_id = (SELECT id FROM teams WHERE name = 'Billing'), version = version + 1 WHERE name = 'A01'")
+		return err
+	})
+	f.good()
+	if got := teamsOf(t, f.st); got != "A01=Billing A02= cn01= cn02=Billing cn03=" {
+		t.Error(got)
+	}
+	// Under a tenant of its own it is of that team again.
+	nb.devices[0].Tenant = &nbTenant{ID: 62, Name: "Billing"}
+	f.good()
+	if got := teamsOf(t, f.st); got != "A01=Billing A02= cn01=Billing cn02=Billing cn03=" {
+		t.Error(got)
 	}
 }
 
