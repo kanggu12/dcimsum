@@ -310,6 +310,9 @@ Access and changes:
   dcimsum stores list | add | set | read | remove
                                         the HashiCorp Vaults and OpenBaos that credentials have their
                                         secrets in (dcimsum stores -h for the flags)
+  dcimsum providers list | show | metadata
+                                        the identity providers people sign in with, when their SAML
+                                        certificates end, and dcimsum's own SAML metadata
   dcimsum snmp list | facts | walk | try | export | import | pick | unpick | remove
                                         say how to read an SNMP device that dcimsum has no list for,
                                         and look at what one answers (dcimsum snmp -h for the flags)
@@ -440,6 +443,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		err = credentialsCmd(args[1:], stdin, stdout, stderr)
 	case "snmp":
 		err = snmpCmd(args[1:], stdin, stdout, stderr)
+	case "providers":
+		err = providersCmd(args[1:], stdout, stderr)
 	case "stores":
 		err = storesCmd(args[1:], stdin, stdout, stderr)
 	case "rules":
