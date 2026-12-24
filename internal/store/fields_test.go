@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -573,6 +574,51 @@ func TestChannelsByCustomFields(t *testing.T) {
 		var fe *FieldError
 		if !errors.As(err, &fe) || fe.Field != "only.fields" {
 			t.Errorf("%s is taken: %v", bad, err)
+		}
+	}
+}
+
+// What a choice was called before is kept, for files and other DCIMs that still say so, until another choice takes the
+// name.
+func TestTheNamesThatChoicesHad(t *testing.T) {
+	s := open(t)
+	ctx := t.Context()
+	id := customField(t, s, "stage", model.FieldChoice, func(in *model.CustomFieldWrite) { in.Choices = model.Tags{"Production", "Test", "Spare"} })
+	change := func(renamed map[string]string, choices ...string) model.Former {
+		t.Helper()
+		write(t, s, func(tx *sql.Tx) error {
+			f, err := s.GetCustomField(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			in := &model.CustomFieldWrite{CustomFieldInput: f.CustomFieldInput, Renamed: renamed}
+			in.Choices = choices
+			_, err = s.UpdateCustomField(ctx, tx, id, f.Version, in, true)
+			return err
+		})
+		f, err := s.GetCustomField(ctx, s.Read(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f.Former
+	}
+	want := func(got model.Former, want map[string]string) {
+		t.Helper()
+		if !maps.Equal(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	}
+	want(change(map[string]string{"Production": "Live"}, "Live", "Test", "Spare"), map[string]string{"Production": "Live"})
+	want(change(map[string]string{"Live": "In use"}, "In use", "Test", "Spare"), map[string]string{"Production": "In use", "Live": "In use"})
+	// Two that trade their names have them, and no others.
+	want(change(map[string]string{"Test": "Spare", "Spare": "Test"}, "In use", "Spare", "Test"), map[string]string{"Production": "In use", "Live": "In use"})
+	// A new choice by an old name is that one, in any case, and what a choice that is gone was called means nothing.
+	want(change(nil, "In use", "Spare", "Test", "live"), map[string]string{"Production": "In use"})
+	want(change(nil, "Spare", "Test"), map[string]string{})
+	f := model.Former{"Production": "Live"}
+	for in, out := range map[any]any{"Production": "Live", " production ": "Live", "Test": "Test", 3.0: 3.0, true: true} {
+		if got := f.Now(in); got != out {
+			t.Errorf("%v is %v now, want %v", in, got, out)
 		}
 	}
 }

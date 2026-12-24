@@ -467,8 +467,10 @@ values:
 | Selection | choice, by the labels of the choice set |
 | Multiple selection, Object, Multiple objects, JSON | text: the labels or names with commas between them, or the JSON |
 
-Those that are there already are filled in as they are, a value that does not fit is named in a note, and one that was
-deleted here is not made again. NetBox shows its custom fields only to a user who may view `extras > custom field`, and
+Those that are there already are filled in as they are, and one that was deleted here is not made again. A choice that
+got another name here is still that choice when NetBox says the old one. A value that the field here does not take, as one
+of a choice that was taken away, is left out by itself: the rest of the device comes in, and a note names the value and
+what has it. A field that NetBox hides from its own pages does not come over. NetBox shows its custom fields only to a user who may view `extras > custom field`, and
 for the choices `extras > custom field choice set`; without that right the values are left out, and a note says so.
 
 What a run does with a value that is different on the two sides is a setting:

@@ -4727,6 +4727,13 @@
             "format": "int64",
             "type": "integer"
           },
+          "former": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What choices were called before, and what they are called now, as {\"Production\": \"Live\"}. A file, a sheet and a DCIM that comes in with the old one mean the new one.",
+            "type": "object"
+          },
           "id": {
             "format": "int64",
             "type": "integer"

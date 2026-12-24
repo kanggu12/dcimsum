@@ -72,10 +72,11 @@ func (s *Server) registerNetBox(api huma.API) {
 		if in.Body.SkipProblems {
 			out.LeftOut, before = read.Problems, nil
 		}
-		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing}
+		opts := importer.Options{Mode: in.Body.Mode, DryRun: in.Body.DryRun, CreateMissing: in.Body.CreateMissing, Lenient: true}
 		if out.Result, err = s.runImport(ctx, read.Document, opts, before); err != nil {
 			return nil, err
 		}
+		out.Notes = append(out.Notes, out.Result.Unfit...)
 		return &struct{ Body NetBoxResult }{Body: out}, nil
 	})
 }

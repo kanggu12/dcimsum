@@ -298,6 +298,12 @@ func (s *Store) UpdateCustomField(ctx context.Context, tx *sql.Tx, id, version i
 			return nil, err
 		}
 	}
+	// A channel picks devices by the field, and none would have it any more.
+	if was.Of(model.OfDevice) && !in.Of(model.OfDevice) {
+		if err := s.inRules(ctx, tx, was.Key, func(string) bool { return true }, "alert channels pick devices by it"); err != nil {
+			return nil, err
+		}
+	}
 	// What takes values away: whose they are no more, and the choices that are gone.
 	type loss struct {
 		cond string
@@ -345,6 +351,12 @@ func (s *Store) UpdateCustomField(ctx context.Context, tx *sql.Tx, id, version i
 	}
 	if err := updateRow(ctx, tx, "custom_fields", id, version, &in.CustomFieldInput, func() (any, error) { return s.GetCustomField(ctx, tx, id) }); err != nil {
 		return nil, sameField(err, &in.CustomFieldInput)
+	}
+	// Whatever comes in with a name that a choice had before means the choice: a NetBox does not know of the new one.
+	if former := was.Former.After(renamed, in.Choices); !maps.Equal(former, was.Former) {
+		if _, err := tx.ExecContext(ctx, "UPDATE custom_fields SET former = ? WHERE id = ?", former, id); err != nil {
+			return nil, err
+		}
 	}
 	if in.Kind == model.FieldChoice {
 		if err := moveChoices(ctx, tx, id, was.Choices, in.Choices, renamed, touched); err != nil {

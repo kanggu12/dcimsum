@@ -159,3 +159,19 @@ func TestCustomFields(t *testing.T) {
 		}
 	}
 }
+
+// A field that an alert channel picks devices by stays one of devices, or the channel would tell nobody anything.
+func TestCustomFieldThatAChannelPicksBy(t *testing.T) {
+	e := newEnv(t)
+	a := e.setup()
+	f := a.do("POST", "/fields", map[string]any{"key": "team", "name": "Team", "kind": "text", "targets": []string{"device", "rack"}}).want(t, 201)
+	a.do("POST", "/alert-channels", map[string]any{"name": "ops", "kind": "webhook", "enabled": true, "tell_ended": true, "address": "https://hooks.example.com/x", "only": map[string]any{"fields": []string{"team=Ops"}}}).want(t, 201)
+	path := fmt.Sprintf("/fields/%v?with_values=true", f.body["id"])
+	put := func(targets ...string) reply {
+		return a.do("PUT", path, map[string]any{"key": "team", "name": "Team", "kind": "text", "targets": targets}, "If-Match", f.header.Get("ETag"))
+	}
+	if r := put("rack").want(t, 409); !strings.Contains(string(r.raw), "ops") {
+		t.Errorf("the channel is not named: %s", r.raw)
+	}
+	put("device").want(t, 200)
+}

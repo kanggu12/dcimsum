@@ -39492,7 +39492,7 @@
   "previous": null,
   "results": []
  },
- "/api/extras/custom-fields/?fields=id%2Cname%2Clabel%2Ctype%2Cdescription%2Cobject_types%2Cweight%2Cgroup_name%2Cchoice_set%2Cstatus&limit=50": {
+ "/api/extras/custom-fields/?fields=id%2Cname%2Clabel%2Ctype%2Cdescription%2Cobject_types%2Cweight%2Cgroup_name%2Cchoice_set%2Cstatus%2Cui_visible&limit=50": {
   "count": 0,
   "next": null,
   "previous": null,

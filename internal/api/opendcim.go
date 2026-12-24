@@ -230,10 +230,11 @@ func (s *Server) registerOpenDCIMs(api huma.API) {
 		env := s.importEnv(ctx, "openDCIM "+o.Name)
 		// When it is kept, the openDCIM notes when, in the same write.
 		env.Finish = func(tx *sql.Tx) error { return s.store.OpenDCIMImported(ctx, tx, o.ID, model.Now()) }
-		opts := importer.Options{Mode: body.Mode, DryRun: body.DryRun, CreateMissing: body.CreateMissing}
+		opts := importer.Options{Mode: body.Mode, DryRun: body.DryRun, CreateMissing: body.CreateMissing, Lenient: true}
 		if out.Result, err = s.runImportWith(ctx, env, read.Document, opts, before); err != nil {
 			return nil, err
 		}
+		out.Notes = append(out.Notes, out.Result.Unfit...)
 		return &struct{ Body OpenDCIMResult }{Body: out}, nil
 	})
 }

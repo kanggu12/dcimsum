@@ -21,7 +21,7 @@ import (
 
 // The fields asked for of a custom field and of a set of choices.
 const (
-	customFieldFields = "id,name,label,type,description,object_types,weight,group_name,choice_set,status"
+	customFieldFields = "id,name,label,type,description,object_types,weight,group_name,choice_set,status,ui_visible"
 	choiceSetFields   = "id,extra_choices"
 )
 
@@ -35,6 +35,8 @@ type nbCustomField struct {
 	Weight      int64    `json:"weight"`
 	Group       string   `json:"group_name"`
 	ChoiceSet   *nbRef   `json:"choice_set"`
+	// Visible is hidden for one that NetBox shows nobody.
+	Visible *nbChoice `json:"ui_visible"`
 	// Status is active for one in use; one that is being made or deleted has no values to read. A NetBox before 4.7
 	// does not say it.
 	Status *nbChoice `json:"status"`
@@ -83,6 +85,11 @@ func (c *converter) fields() {
 			continue
 		}
 		at := fmt.Sprintf("custom field %s (id %d)", f.Name, f.ID)
+		// Its values are in the API all the same, and here everybody who may see the device would read them.
+		if f.Visible != nil && f.Visible.Value == "hidden" {
+			c.note(at, "field_hidden", nil, "NetBox hides it from its pages, so it does not come over")
+			continue
+		}
 		key := model.FieldKey(f.Name)
 		if key == "" {
 			key = "field_" + strconv.FormatInt(f.ID, 10)

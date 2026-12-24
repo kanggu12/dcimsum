@@ -70,9 +70,10 @@ func (c *odConverter) fields() {
 		if key == "" {
 			key = "attribute_" + strconv.Itoa(i+1)
 		}
+		var former model.Former
 		f := model.CustomFieldInput{Key: key, Name: cutLetters(label, 100), Kind: model.FieldText, Targets: model.Tags{model.OfDevice}}
 		if at := slices.IndexFunc(c.in.custom, func(x model.CustomField) bool { return strings.EqualFold(x.Name, label) || x.Key == key }); at >= 0 {
-			f = c.in.custom[at].CustomFieldInput
+			f, former = c.in.custom[at].CustomFieldInput, c.in.custom[at].Former
 			f.Targets = model.Tags{model.OfDevice}
 		}
 		if keys[f.Key] {
@@ -90,15 +91,16 @@ func (c *odConverter) fields() {
 			c.note("custom attribute "+label, "attribute_none", Values{"label": label}, "no device has a value in it, or openDCIM has no custom attribute with this label")
 			continue
 		}
-		c.custom = append(c.custom, odField{label: label, field: f})
+		c.custom = append(c.custom, odField{label: label, field: f, former: former})
 		c.doc.Fields = append(c.doc.Fields, FieldDefinition{CustomFieldInput: f})
 	}
 }
 
 // odField is an attribute on its way over.
 type odField struct {
-	label string
-	field model.CustomFieldInput
+	label  string
+	field  model.CustomFieldInput
+	former model.Former
 }
 
 // values are the values of a device's attributes, as the fields here have them.
@@ -117,6 +119,7 @@ func (c *odConverter) values(key string, id int64) model.FieldValues {
 			c.note(key, "field_cut", Values{"field": f.label, "n": model.MaxFieldValue}, fmt.Sprintf("its custom attribute %s has more than %d letters, and the first of them come over", f.label, model.MaxFieldValue))
 			s = cutLetters(s, model.MaxFieldValue)
 		}
+		s, _ = f.former.Now(s).(string)
 		v, wrong := f.field.FromText(s)
 		if wrong != "" {
 			c.note(key, "attribute_unread", Values{"field": f.field.Name, "value": valueText(s)}, fmt.Sprintf("its custom attribute %s is %s, and the field here %s; it is left out", f.label, short(s), wrong))

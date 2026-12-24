@@ -756,14 +756,20 @@ func (g group) none(v string) bool {
 // merge puts what the source says over what is stored, field by field, and writes the outcome into
 // in, a pointer to the input that has the source's word already. said has the fields the source
 // fills. It gives the changes and what is kept against the source, and the fields to remember.
-func (a *applier) merge(entity string, it *store.SourceItem, current, in any, said map[string]bool) ([]NetBoxFieldChange, []NetBoxDifference, map[string]store.SourceField, error) {
-	now, want := fieldsOf(current), fieldsOf(in)
+func (a *applier) merge(entity string, it *store.SourceItem, current, in any, src source) ([]NetBoxFieldChange, []NetBoxDifference, map[string]store.SourceField, error) {
+	now, want, said := fieldsOf(current), fieldsOf(in), src.said
 	merged := fieldsOf(current)
 	var changes []NetBoxFieldChange
 	var kept []NetBoxDifference
 	fields := map[string]store.SourceField{}
 	for _, g := range a.groupsOf(entity) {
 		was, known := it.Fields[g.name]
+		if src.unfit[g.name] {
+			if known {
+				fields[g.name] = was
+			}
+			continue
+		}
 		has, wants := g.pick(now), g.pick(want)
 		set := func(to map[string]json.RawMessage) error {
 			for i, f := range g.fields {
@@ -889,7 +895,7 @@ func (a *applier) follow(entity, key string, src source, id int64, current func(
 		a.remember(entity, key, src.ref, id, src.doc, version, before, it.Fields, false)
 		return id, skipped, nil
 	}
-	changes, kept, fields, err := a.merge(entity, it, before, in, src.said)
+	changes, kept, fields, err := a.merge(entity, it, before, in, src)
 	if err != nil {
 		return 0, "", err
 	}
@@ -949,7 +955,7 @@ func (a *applier) born(entity, key string, src source, id int64, current func(id
 	want := fieldsOf(in)
 	fields := map[string]store.SourceField{}
 	for _, g := range a.groupsOf(entity) {
-		if src.said[g.name] {
+		if src.said[g.name] && !src.unfit[g.name] {
 			fields[g.name] = store.SourceField{Said: g.pick(want)}
 		}
 	}
@@ -1096,6 +1102,9 @@ type source struct {
 	ref  string
 	doc  any
 	said map[string]bool
+	// unfit are the custom fields, as fields.KEY, in which the source has something that the field here does not take:
+	// they stay as they are.
+	unfit map[string]bool
 	// lacks are the fields that point at something deleted here.
 	lacks []NetBoxDifference
 	// turn puts what the source has the way round that the stored thing is, for a thing that can be

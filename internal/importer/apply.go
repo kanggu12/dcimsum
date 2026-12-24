@@ -27,6 +27,9 @@ type Options struct {
 	CreateMissing bool `json:"create_missing,omitempty"`
 	// Partly keeps what could be taken in when other things could not.
 	Partly bool `json:"-"`
+	// Lenient is set for another DCIM, whose custom fields are its own: a value that the field here does not take is left
+	// out and said in Result.Unfit, and the rest of its device or rack comes in.
+	Lenient bool `json:"-"`
 	// Follow is set for a source that is taken in again and again.
 	Follow *Follow `json:"-"`
 }
@@ -68,6 +71,8 @@ type Result struct {
 	Grown []Grown `json:"grown,omitempty" nullable:"false" doc:"Rooms made larger to hold the racks that were added to them."`
 	// Filled is what new devices of a sheet got that the sheet does not say (models.go).
 	Filled []Filled `json:"filled,omitempty" nullable:"false" doc:"What new devices of a spreadsheet got from what is known of their model, as the sheet does not say it: for each model how many of them, and which fields."`
+	// Unfit says which custom fields and values of another DCIM were left out, with Options.Lenient.
+	Unfit []Note `json:"-"`
 	// NoToken are the secret stores that a file made or gave another address: a file has no token in it.
 	NoToken []string `json:"no_token,omitempty" nullable:"false" doc:"Secret stores that have to be given their token now: new ones, and those whose address or way to sign in is another."`
 }
@@ -145,6 +150,7 @@ func Apply(ctx context.Context, env Env, tx *sql.Tx, d *Document, opts Options) 
 			return nil, err
 		}
 	}
+	a.tellUnfit()
 	a.res.Applied = (len(a.res.Problems) == 0 || opts.Partly) && !opts.DryRun
 	if a.res.Applied {
 		if err := recheck(tx); err != nil {
@@ -186,6 +192,8 @@ type applier struct {
 	// made, or that somebody deleted here (fields.go).
 	custom []model.CustomField
 	passed map[string]bool
+	// unfit are the values that were left out of the devices and racks of another DCIM, in the order they came.
+	unfit []*unfitValue
 	// turns are kept while things that stand in each other's way are taken in together.
 	turns turns
 	// f is set when a source is followed.
@@ -716,7 +724,8 @@ func (a *applier) racks(d *Document) error {
 			return err
 		}
 		var good bool
-		if in.Fields, good = a.valued("rack", key, model.OfRack, in.Fields, k.Fields); !good {
+		var unfit map[string]bool
+		if in.Fields, unfit, good = a.valued("rack", key, model.OfRack, in.Fields, k.Fields); !good {
 			return nil
 		}
 		if k.XMM != nil && k.YMM != nil {
@@ -737,7 +746,7 @@ func (a *applier) racks(d *Document) error {
 			return a.st.UpdateRack(a.ctx, a.tx, id, version, &in)
 		}
 		src := source{ref: k.Ref, doc: k, said: saysFields(says("name", k.Name, "room", roomID, "height_u", k.HeightU, "status", k.Status, "max_weight_kg", k.MaxWeightKG,
-			"description", k.Description, "tags", k.Tags), k.Fields)}
+			"description", k.Description, "tags", k.Tags), k.Fields), unfit: unfit}
 		_, _, err = a.put("rack", key, src, find,
 			func() (int64, error) { return a.st.CreateRack(a.ctx, a.tx, &in) },
 			func(id int64) (int64, any, error) {
@@ -1375,8 +1384,8 @@ func (a *applier) device(v Device) error {
 	if has("panel_ports") && (in.Kind == "patch_panel" || !v.KindGuessed) {
 		in.PanelPorts = v.PanelPorts
 	}
-	custom, good := a.valued("device", key, model.OfDevice, in.Fields, v.Fields)
-	ok, in.Fields = ok && good, custom
+	custom, unfit, good := a.valued("device", key, model.OfDevice, in.Fields, v.Fields)
+	ok, in.Fields, src.unfit = ok && good, custom, unfit
 	// What the sheet does not say of a new device is taken from its model.
 	var filled []string
 	if !exists && v.row > 0 {

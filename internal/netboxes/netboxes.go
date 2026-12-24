@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"sync"
 	"time"
 
@@ -341,7 +342,7 @@ func (e *Engine) take(ctx context.Context, n *model.NetBox, t *taken, run *model
 				return err
 			}
 		}
-		opts := importer.Options{Mode: "update", DryRun: dry, CreateMissing: n.CreateMissing, Partly: n.Partly, Follow: f}
+		opts := importer.Options{Mode: "update", DryRun: dry, CreateMissing: n.CreateMissing, Partly: n.Partly, Lenient: true, Follow: f}
 		if n.Differences == model.NetBoxAdd {
 			opts.Mode = "create"
 		}
@@ -395,8 +396,9 @@ func (e *Engine) take(ctx context.Context, n *model.NetBox, t *taken, run *model
 // report puts together what a person is told.
 func report(read *importer.NetBoxRead, res *importer.Result, f *importer.Follow, before []importer.Problem) *NetBoxReport {
 	problems := append(append([]importer.Problem{}, before...), res.Problems...)
-	r := &NetBoxReport{Version: read.Version, Read: read.Counts, Applied: res.Applied, Counts: map[string]*NetBoxCounted{}, ProblemsTotal: len(problems), NotesTotal: len(read.Notes),
-		Problems: problems[:min(len(problems), mostNamed)], Notes: read.Notes[:min(len(read.Notes), mostNamed)], FollowReport: f.Report}
+	notes := slices.Concat(read.Notes, res.Unfit)
+	r := &NetBoxReport{Version: read.Version, Read: read.Counts, Applied: res.Applied, Counts: map[string]*NetBoxCounted{}, ProblemsTotal: len(problems), NotesTotal: len(notes),
+		Problems: problems[:min(len(problems), mostNamed)], Notes: notes[:min(len(notes), mostNamed)], FollowReport: f.Report}
 	for entity, c := range res.Counts {
 		if c.Created+c.Updated+c.Unchanged+c.Skipped > 0 {
 			r.Counts[entity] = &NetBoxCounted{Created: c.Created, Updated: c.Updated, Untouched: c.Unchanged + c.Skipped}

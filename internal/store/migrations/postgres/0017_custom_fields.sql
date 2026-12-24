@@ -9,6 +9,7 @@ CREATE TABLE custom_fields (
   description TEXT COLLATE "C" NOT NULL DEFAULT '',
   targets TEXT COLLATE "C" NOT NULL CHECK (jsonb_typeof(targets::jsonb) = 'array'),
   choices TEXT COLLATE "C" NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(choices::jsonb) = 'array'),
+  former TEXT COLLATE "C" NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(former::jsonb) = 'object'),
   position BIGINT NOT NULL DEFAULT 0,
   version BIGINT NOT NULL DEFAULT 1,
   created_at BIGINT NOT NULL,

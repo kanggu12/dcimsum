@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"reflect"
 	"slices"
@@ -263,6 +264,124 @@ func TestFollowCustomFields(t *testing.T) {
 		t.Errorf("the field that was deleted here is back: %+v", got)
 	}
 	f.want("cn01", said(f.device("cn01").Fields), "env=Test")
+}
+
+// changeField writes the definition of a custom field anew, with what values go with it.
+func (f *followed) changeField(key string, do func(in *model.CustomFieldWrite)) {
+	f.t.Helper()
+	f.write(func(tx *sql.Tx) error {
+		for _, c := range customOf(f.t, f.st) {
+			if c.Key == key {
+				in := &model.CustomFieldWrite{CustomFieldInput: c.CustomFieldInput}
+				do(in)
+				_, err := f.st.UpdateCustomField(context.Background(), tx, c.ID, c.Version, in, true)
+				return err
+			}
+		}
+		return fmt.Errorf("no field %s", key)
+	})
+}
+
+// unfit are the notes of a run on what was left out.
+func unfit(res *Result) []string {
+	out := []string{}
+	for _, n := range res.Unfit {
+		out = append(out, n.Code+" "+n.Key+": "+n.Message)
+	}
+	return out
+}
+
+// What people make of a field here does not keep a device from following its NetBox, which knows nothing of it: a choice
+// by its old name is the choice that got another one, and a value that the field does not take any more is left out.
+func TestFollowChangedCustomFields(t *testing.T) {
+	for _, whole := range []bool{false, true} {
+		nb := small()
+		withCustom(nb)
+		f := follow(t, nb)
+		f.whole = whole
+		f.good()
+
+		f.changeField("env", func(in *model.CustomFieldWrite) {
+			in.Renamed, in.Choices = map[string]string{"Production": "Live"}, model.Tags{"Live", "Test"}
+		})
+		nb.devices[0].Description = "first"
+		// A device that was not in it yet has the old name too.
+		set(nb, 1, `{"env": {"value": "prod", "label": "Production"}}`)
+		f.want("left out", unfit(f.good()))
+		f.want("cn01", append(said(f.device("cn01").Fields), f.device("cn01").Description), "cost_center=CC-2", "env=Live", "leased=false", "first")
+		f.want("cn02", said(f.device("cn02").Fields), "env=Live")
+		if _, updated, _ := counted(f.good()); updated != 0 {
+			t.Errorf("a run after it changes %d things", updated)
+		}
+		// What a person picks here instead is theirs, as with any other field.
+		f.edit("cn02", func(in *model.DeviceInput) { in.Fields = in.Fields.With(model.FieldValues{"env": "Test"}) })
+		f.good()
+		f.want("cn02", said(f.device("cn02").Fields), "env=Test")
+
+		// The choice goes, and with it the value of cn01. NetBox still has it.
+		f.changeField("env", func(in *model.CustomFieldWrite) { in.Choices = model.Tags{"Test"} })
+		nb.devices[0].Description = "second"
+		f.want("left out", unfit(f.good()), "field_unfit custom field env: it takes one of: Test, and cn01, cn02 has \"Production\"; the value is left out")
+		f.want("cn01", append(said(f.device("cn01").Fields), f.device("cn01").Description), "cost_center=CC-2", "leased=false", "second")
+		f.want("cn02", said(f.device("cn02").Fields), "env=Test")
+
+		// Devices do not have the cost center any more, and it does not come back to them.
+		f.changeField("cost_center", func(in *model.CustomFieldWrite) { in.Targets = model.Tags{"rack"} })
+		nb.devices[0].Description = "third"
+		f.good()
+		f.want("cn01", append(said(f.device("cn01").Fields), f.device("cn01").Description), "leased=false", "third")
+	}
+}
+
+// A field that is here already can be of another kind, and an installation can have as many as there can be: a NetBox
+// that was followed before it had custom fields is followed still.
+func TestFollowOtherCustomFields(t *testing.T) {
+	nb := small()
+	f := follow(t, nb)
+	f.whole = true
+	f.good()
+	f.write(func(tx *sql.Tx) error {
+		_, err := f.st.CreateCustomField(context.Background(), tx, &model.CustomFieldWrite{CustomFieldInput: model.CustomFieldInput{Key: "f1", Name: "Rent", Kind: "number", Targets: model.Tags{"device"}, Choices: model.Tags{}}})
+		return err
+	})
+	for i := range 70 {
+		nb.fields = append(nb.fields, nbCustomField{ID: int64(i + 1), Name: fmt.Sprintf("f%d", i), Type: nbChoice{Value: "text"}, ObjectTypes: []string{"dcim.device"}})
+	}
+	nb.fields = append(nb.fields, nbCustomField{ID: 99, Name: "rent", Type: nbChoice{Value: "text"}, ObjectTypes: []string{"dcim.device"}, Weight: -1})
+	set(nb, 0, `{"f0": "a", "f1": "none", "f69": "b", "rent": "c"}`)
+	nb.devices[0].Description = "still follows"
+	res := f.good()
+	f.want("cn01", append(said(f.device("cn01").Fields), f.device("cn01").Description), "f0=a", "still follows")
+	codes := map[string]int{}
+	for _, n := range res.Unfit {
+		codes[n.Code]++
+	}
+	if codes["field_too_many"] != 10 || codes["field_taken"] != 1 || codes["field_unfit"] != 1 || len(customOf(t, f.st)) != model.MaxCustomFields {
+		t.Errorf("%v, with %d fields: %v", codes, len(customOf(t, f.st)), unfit(res))
+	}
+	// Emptied there, the value goes from the field that took it, and the others are as they were.
+	set(nb, 0, `{"f1": "12"}`)
+	f.good()
+	f.want("cn01", said(f.device("cn01").Fields), "f1=12")
+	set(nb, 0, `{"f1": "none again"}`)
+	f.good()
+	f.want("cn01", said(f.device("cn01").Fields), "f1=12")
+	set(nb, 0, `{}`)
+	f.good()
+	f.want("cn01", said(f.device("cn01").Fields))
+}
+
+// What NetBox hides from its own pages is not shown here, to people who may only look.
+func TestFollowHiddenCustomField(t *testing.T) {
+	nb := small()
+	withCustom(nb)
+	f := follow(t, nb)
+	f.good()
+	f.want("cn01", said(f.device("cn01").Fields), "cost_center=CC-2", "env=Production", "leased=false")
+	nb.fields[0].Visible = &nbChoice{"hidden"}
+	nb.fields[1].Visible = &nbChoice{"if-set"}
+	f.good()
+	f.want("cn01", said(f.device("cn01").Fields), "env=Production", "leased=false")
 }
 
 // said are values as text, by their keys.
