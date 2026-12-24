@@ -29,6 +29,7 @@ type device struct {
 	Kind       string   `json:"kind"`
 	Status     string   `json:"status"`
 	RoleName   string   `json:"role_name"`
+	Team       *ofTeam  `json:"team"`
 	RoomName   string   `json:"room_name"`
 	RackID     *int64   `json:"rack_id"`
 	RackName   string   `json:"rack_name"`
@@ -225,6 +226,9 @@ type rack struct {
 	Unweighed    int64    `json:"unweighed"`
 	MaxWeightKG  *float64 `json:"max_weight_kg"`
 	WorstHealth  string   `json:"worst_health"`
+	Team         *ofTeam  `json:"team"`
+	// Taken are units that devices of others take, which this sign-in does not see.
+	Taken []device `json:"taken"`
 	Description  string   `json:"description"`
 	Tags         []string `json:"tags"`
 	Stats        *struct {

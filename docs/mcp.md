@@ -117,9 +117,9 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 |---|---|---|
 | **Looking** | | |
 | `get_overview` | viewer | counts of the whole installation, its sites and rooms |
-| `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cable labels, power circuits and panels, work orders, spare parts and reservations |
+| `search` | viewer | a text in devices, racks, rooms, networks, reserved addresses, cable labels, power circuits and panels, work orders, spare parts, reservations and teams |
 | **Devices** | | |
-| `list_devices` | viewer | devices by place, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
+| `list_devices` | viewer | devices by place, team, kind, status, role, tag, health, issue, power, cluster or warranty (ending within days, in a month, ended), sorted |
 | `get_device` | viewer | one device: record, health, issues, drift, last collection, and the facts seen |
 | `compare_devices` | viewer | two to eight devices beside each other, with what is not alike |
 | `get_metrics` | viewer | readings over time of a device, a UPS or a cooling unit, a rack or each of its devices, a room or everything |
@@ -145,6 +145,10 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `get_rack` | viewer | what is in a rack, its free units, those reserved and the links out of it |
 | `add_racks` | operator | adds racks to a room |
 | `update_racks` | operator | changes racks |
+| **Teams** | | |
+| `list_teams` | viewer | the teams with what they have: racks, devices, units, power and health; or what the devices of each drew and took in a month |
+| `save_team` | admin | adds a team, or changes its name, mark, description or members |
+| `give_to_team` | operator | gives racks and devices to a team, or takes them from the one they are of |
 | **A place for new devices** | | |
 | `find_free_space` | viewer | racks that take new devices, with the units they go into, what is left of the rack after them and whether its circuits hold when one side fails; and why the others do not |
 | `list_reservations` | viewer | the units reserved for something that is to come, whom for and until when |
@@ -238,7 +242,7 @@ Sites, rooms, racks, devices, networks and the rest go by name or by id. A rack'
 | `import_opendcim` | admin | takes in an openDCIM's data centers, cabinets, devices and connections, and says what that did |
 | **The installation** | | |
 | `list_audit` | operator | who changed what, and when |
-| `list_users` | admin | the users and their roles |
+| `list_users` | admin | the users, their roles and where these hold |
 | `get_settings` | viewer | the settings and what each is for |
 | `update_settings` | admin | changes them |
 | `list_servers` | viewer | the servers that work on the database together, which of them leads and which are gone |

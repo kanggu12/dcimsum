@@ -31,6 +31,7 @@ func placeTools() []*tool {
 type listRacksInput struct {
 	Query string `json:"query,omitempty" maxLength:"200" doc:"Words in the rack's name, row, notes or tags, or its room's name."`
 	Room  string `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
+	Team  string `json:"team,omitempty" doc:"Team, by name or id: only its own racks."`
 	Sort  string `json:"sort,omitempty" enum:"place,power,weight,inlet,used,free" default:"place" doc:"place is by room and name; the others put the most first."`
 	Pages
 }
@@ -41,6 +42,7 @@ type rackRow struct {
 	Rack    string `json:"rack"`
 	Room    string `json:"room"`
 	Row     string `json:"row"`
+	Team    string `json:"team,omitempty"`
 	Status  string `json:"status"`
 	HeightU int64  `json:"height_u"`
 	UsedU   int64  `json:"used_u"`
@@ -69,6 +71,9 @@ func rackRows(racks []rack) []rackRow {
 	for i, r := range racks {
 		out[i] = rackRow{ID: r.ID, Rack: r.Name, Room: r.RoomName, Row: r.RowLabel, Status: r.Status, HeightU: r.HeightU, UsedU: r.UsedU, ReservedU: r.ReservedU,
 			Devices: r.Devices, BudgetW: r.PowerBudgetW, WeightKG: r.WeightKG, MaxKG: r.MaxWeightKG, Unweighed: r.Unweighed, Health: r.WorstHealth, Description: r.Description, Tags: r.Tags}
+		if r.Team != nil {
+			out[i].Team = r.Team.Name
+		}
 		if s := r.Stats; s != nil {
 			out[i].PowerW, out[i].InletC = rounded(s.PowerW), rounded(s.InletMaxC)
 			out[i].Critical, out[i].Warning, out[i].Failing, out[i].Drift = s.Critical, s.Warning, s.Failing, s.Drift
@@ -83,7 +88,11 @@ func listRacks(ctx context.Context, c *call, in *listRacksInput) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	all, err := c.racks(ctx, query("q", in.Query, "room_id", num(room), "stats", "true"))
+	of, err := c.teamID(ctx, in.Team)
+	if err != nil {
+		return nil, err
+	}
+	all, err := c.racks(ctx, query("q", in.Query, "room_id", num(room), "team", num(of), "stats", "true"))
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +106,7 @@ func listRacks(ctx context.Context, c *call, in *listRacksInput) (any, error) {
 	if by != nil {
 		slices.SortStableFunc(all, func(a, b rack) int { return cmp.Compare(by(&b), by(&a)) })
 	}
-	return &list{total: int64(len(all)), rows: rows(rackRows(cutTo(&in.Pages, all))), offset: in.Offset, narrow: "limit, room and query"}, nil
+	return &list{total: int64(len(all)), rows: rows(rackRows(cutTo(&in.Pages, all))), offset: in.Offset, narrow: "limit, room, team and query"}, nil
 }
 
 // orZero is a number, and 0 for none.
@@ -224,7 +233,7 @@ func getRack(ctx context.Context, c *call, in *getRackInput) (any, error) {
 		}
 		places[i], power = p, power+orZero(d.Observed.PowerWatts)
 	}
-	units := taken(r.HeightU, devs)
+	units := taken(r.HeightU, slices.Concat(devs, r.Taken))
 	// What somebody reserved is not free either.
 	var kept paged[heldUnits]
 	if err := c.get(ctx, "/rack-reservations", query("rack", num(r.ID)), &kept); err != nil {
@@ -236,6 +245,13 @@ func getRack(ctx context.Context, c *call, in *getRackInput) (any, error) {
 		}
 	}
 	head := []any{"rack", record, "power_w", rounded(&power), "free_units", spelled(runs(units, bothFaces))}
+	if len(r.Taken) > 0 {
+		var theirs [][2]int64
+		for _, t := range r.Taken {
+			theirs = append(theirs, [2]int64{*t.PositionU, *t.PositionU + t.HeightU - 1})
+		}
+		head = append(head, "units_of_other_teams", spelled(theirs))
+	}
 	if len(kept.Items) > 0 {
 		head = append(head, "reserved", rows(reservationRows(kept.Items)))
 	}
@@ -312,6 +328,7 @@ type updateRacksInput struct {
 	Room        *string  `json:"room,omitempty" doc:"The room it moves to, by name, SITE/ROOM or id."`
 	Row         *string  `json:"row,omitempty" doc:"The label of its row."`
 	Status      *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
+	Team        *string  `json:"team,omitempty" doc:"The team they are of, by name or id; empty for none."`
 	HeightU     *int64   `json:"height_u,omitempty" minimum:"1" maximum:"100"`
 	BudgetW     *int64   `json:"power_budget_w,omitempty" minimum:"0" doc:"The power it may draw, in watts; 0 for none on record."`
 	MaxKG       *float64 `json:"max_weight_kg,omitempty" minimum:"0" doc:"What its devices may weigh together, in kilograms; 0 for no limit on record."`
@@ -340,6 +357,15 @@ func updateRacks(ctx context.Context, c *call, in *updateRacksInput) (any, error
 		set["max_weight_kg"] = *in.MaxKG
 		if *in.MaxKG == 0 {
 			set["max_weight_kg"] = nil
+		}
+	}
+	if in.Team != nil {
+		of, err := c.teamID(ctx, *in.Team)
+		if err != nil {
+			return nil, err
+		}
+		if set["team_id"] = of; of == 0 {
+			set["team_id"] = nil
 		}
 	}
 	if in.Room != nil {

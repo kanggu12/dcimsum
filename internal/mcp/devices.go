@@ -40,7 +40,7 @@ func deviceTools() []*tool {
 			"Adds devices to the record, all of them or none. With a model that others are recorded with, the height, depth and kind left out are theirs.",
 			0, operator, addDevices),
 		define("update_devices", "Change devices",
-			"Changes the record of devices; what is left out stays. Status, role, access path, collection and tags can be changed on many at once, the rest on one device at a time. An empty text takes a value away.",
+			"Changes the record of devices; what is left out stays. Status, role, team, access path, collection and tags can be changed on many at once, the rest on one device at a time. An empty text takes a value away.",
 			repeats, operator, updateDevices),
 		define("move_devices", "Move devices",
 			"Moves devices to other units, to another rack or out of their racks in the record, all of them or none.",
@@ -56,6 +56,7 @@ type listDevicesInput struct {
 	Status      []string `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed"`
 	Kind        []string `json:"kind,omitempty" enum:"server,switch,storage,pdu,patch_panel,ups,cooling,sensor,other"`
 	Role        string   `json:"role,omitempty" doc:"Role, by name or id."`
+	Team        string   `json:"team,omitempty" doc:"Team, by name or id: its own devices, and those in its racks that are of no other."`
 	Room        string   `json:"room,omitempty" doc:"Room, by name, SITE/ROOM or id."`
 	Rack        string   `json:"rack,omitempty" doc:"Rack, by name, ROOM/RACK or id."`
 	Tag         string   `json:"tag,omitempty"`
@@ -69,7 +70,7 @@ type listDevicesInput struct {
 	Never       bool     `json:"never_collected,omitempty" doc:"Only devices set to be collected that never were."`
 	Unconfirmed bool     `json:"unconfirmed,omitempty" doc:"Only devices that wait for an admin to confirm how they are reached."`
 	Unplaced    bool     `json:"unplaced,omitempty" doc:"Only devices in no rack."`
-	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, host_ip, updated_at, warranty, support, cpu, memory, disk, gpu, power, inlet, health, cluster or seen; with - in front for the other way, as -power."`
+	Sort        string   `json:"sort,omitempty" doc:"name, status, kind, rack, team, host_ip, updated_at, warranty, support, cpu, memory, disk, gpu, power, inlet, health, cluster or seen; with - in front for the other way, as -power."`
 	LifeFilter
 	Pages
 }
@@ -85,6 +86,11 @@ func listDevices(ctx context.Context, c *call, in *listDevicesInput) (any, error
 			return nil, err
 		}
 		q.Set("role", num(r.ID))
+	}
+	if of, err := c.teamID(ctx, in.Team); err != nil {
+		return nil, err
+	} else if of > 0 {
+		q.Set("team", num(of))
 	}
 	if cluster, err := c.cluster(ctx, in.Cluster); err != nil {
 		return nil, err
@@ -586,6 +592,7 @@ func joinPoints(v []*float64, n int) []*float64 {
 type DeviceFields struct {
 	Status       *string  `json:"status,omitempty" enum:"active,planned,staged,offline,decommissioning,failed" doc:"active when left out on a new device."`
 	Role         *string  `json:"role,omitempty" doc:"Role, by name or id."`
+	Team         *string  `json:"team,omitempty" doc:"The team it is of, by name or id, where that is not the one its rack is of."`
 	HostIP       *string  `json:"host_ip,omitempty" doc:"The address its operating system is reached at over SSH."`
 	SSHPort      *int64   `json:"ssh_port,omitempty" minimum:"1" maximum:"65535"`
 	AccessPath   *string  `json:"access_path,omitempty" doc:"The hosts to go through to host_ip, by the path's name or id."`
@@ -677,7 +684,7 @@ func (f *DeviceFields) put(ctx context.Context, c *call, record map[string]any, 
 		name, id string
 		v        *string
 		find     func(context.Context, string, string) (*named, error)
-	}{{"role", "role_id", f.Role, c.role}, {"access_path", "access_path_id", f.AccessPath, c.path}} {
+	}{{"role", "role_id", f.Role, c.role}, {"team", "team_id", f.Team, c.team}, {"access_path", "access_path_id", f.AccessPath, c.path}} {
 		if r.v == nil {
 			continue
 		}
@@ -793,7 +800,7 @@ type updateDevicesInput struct {
 }
 
 // together are the fields the API changes on many devices at once, all of them or none.
-var together = []string{"status", "role_id", "access_path_id", "collect_enabled", "serial_log", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number"}
+var together = []string{"status", "role_id", "team_id", "access_path_id", "collect_enabled", "serial_log", "snmp_enabled", "bought_on", "warranty_ends", "support_contract", "support_number"}
 
 func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, error) {
 	set := map[string]any{}
@@ -829,7 +836,7 @@ func updateDevices(ctx context.Context, c *call, in *updateDevicesInput) (any, e
 	}
 	if len(alone) == 0 {
 		// The bulk edit has 0 for none, where the record has null.
-		for _, name := range []string{"role_id", "access_path_id"} {
+		for _, name := range []string{"role_id", "team_id", "access_path_id"} {
 			if v, ok := set[name]; ok && v == nil {
 				set[name] = 0
 			}
