@@ -1059,6 +1059,7 @@
                 "pdu",
                 "ups",
                 "cooling",
+                "sensor",
                 "patch_panel",
                 "other"
               ],
@@ -1137,6 +1138,7 @@
                 "pdu",
                 "ups",
                 "cooling",
+                "sensor",
                 "patch_panel",
                 "other"
               ],

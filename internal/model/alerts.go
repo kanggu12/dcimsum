@@ -64,7 +64,7 @@ type AlertDevices struct {
 	RackIDs []int64  `json:"rack_ids,omitempty" maxItems:"500" nullable:"false"`
 	RoleIDs []int64  `json:"role_ids,omitempty" maxItems:"100" nullable:"false"`
 	Tags    []string `json:"tags,omitempty" maxItems:"100" nullable:"false" doc:"One of these tags; for a fault of a rack, of the rack."`
-	Kinds   []string `json:"kinds,omitempty" maxItems:"20" nullable:"false" enum:"server,switch,storage,pdu,ups,cooling,patch_panel,other"`
+	Kinds   []string `json:"kinds,omitempty" maxItems:"20" nullable:"false" enum:"server,switch,storage,pdu,ups,cooling,sensor,patch_panel,other"`
 	Names   []string `json:"names,omitempty" maxItems:"100" nullable:"false" doc:"The device's name, or the rack's for a fault of a rack; * stands for any text, as in gpu*."`
 }
 

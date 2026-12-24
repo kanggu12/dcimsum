@@ -25,8 +25,8 @@ package importer
 //     the primary IPv6 one), without its prefix length, is the host address; the out-of-band
 //     address is the BMC's. Status inventory is staged; the others have the same names. The kind
 //     is guessed from the role's slug, then the device type's: switch and router are switch, pdu
-//     is pdu, ups is ups, cooling, crac, crah, cdu and inrow are cooling, patch is patch_panel,
-//     storage, nas and san are storage, anything else is server.
+//     is pdu, ups is ups, cooling, crac, crah, cdu and inrow are cooling, sensor and netbotz are sensor, patch is
+//     patch_panel, storage, nas and san are storage, anything else is server.
 //     The guess is a new device's kind; a device there already keeps its own. The height, the
 //     full depth and the weight come from the device type.
 //   - A device whose front ports are each joined to a rear port of its own one to one (one
@@ -784,6 +784,8 @@ func guessKind(slugs ...string) string {
 				return "ups"
 			case "cooling", "crac", "crah", "cdu", "inrow":
 				return "cooling"
+			case "sensor", "sensors", "netbotz":
+				return "sensor"
 			case "storage", "nas", "san":
 				return "storage"
 			}

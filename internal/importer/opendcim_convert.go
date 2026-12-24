@@ -18,7 +18,7 @@ package importer
 //     from the bottom: in a cabinet numbered from the top a device is at the same height under
 //     another number, and a note says so on the cabinet.
 //   - A device is a device: label, kind (from its type: Server is server, Switch switch, Storage
-//     Array storage, CDU pdu, Patch Panel patch_panel, the others other), status, cabinet and
+//     Array storage, CDU pdu, Sensor sensor, Patch Panel patch_panel, the others other), status, cabinet and
 //     unit, back side (face rear), half depth, manufacturer and model of its template, weight
 //     (its own, else its template's), serial, asset tag and notes. Its primary IP is its address,
 //     or its host name when it is a name. Status: Production, Test, Development and QA are active,
@@ -203,7 +203,7 @@ type (
 var (
 	// opendcimKind is the kind of each of openDCIM's device types.
 	opendcimKind = map[string]string{"Server": "server", "Switch": "switch", "Storage Array": "storage", "CDU": "pdu",
-		"Patch Panel": "patch_panel", "Appliance": "other", "Chassis": "other", "Physical Infrastructure": "other", "Sensor": "other"}
+		"Patch Panel": "patch_panel", "Appliance": "other", "Chassis": "other", "Physical Infrastructure": "other", "Sensor": "sensor"}
 	// opendcimStatus is dcimsum's status for each of openDCIM's own; people can add more, which are
 	// active.
 	opendcimStatus = map[string]string{"production": "active", "test": "active", "development": "active", "qa": "active",
