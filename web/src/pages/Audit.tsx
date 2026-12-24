@@ -69,6 +69,8 @@ const actions = [
   "accept",
   "release",
   "forget_secrets",
+  "snmp_walk",
+  "snmp_try",
   "compact",
   "cancel",
   "test",

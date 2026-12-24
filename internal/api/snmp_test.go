@@ -228,8 +228,10 @@ func TestAskingADeviceOverTheAPI(t *testing.T) {
 		t.Errorf("%v", c.walks)
 	}
 	a.do("POST", "/snmp/walk", map[string]any{"device_id": id, "oid": "enterprises"}).want(t, 422)
+	// From a place where none ended, it is another look.
+	a.do("POST", "/snmp/walk", walk("1.3.6.1.4.1.5")).want(t, 200)
 	log := a.do("GET", "/audit?entity=device", nil).want(t, 200)
-	if n := strings.Count(string(log.raw), `"device.snmp_walk"`); n != 1 || strings.Contains(string(log.raw), "5200") {
+	if n := strings.Count(string(log.raw), `"device.snmp_walk"`); n != 2 || strings.Count(string(log.raw), `"device.snmp_try"`) != 1 || strings.Contains(string(log.raw), "5200") {
 		t.Errorf("%d looks in the audit log: %s", n, log.raw)
 	}
 	for class, want := range map[string]string{collect.Busy: "409 snmp_busy", collect.ReachUnconfirmed: "409 reach_unconfirmed", collect.NotConfigured: "409 no_address", collect.Unreachable: "502 snmp_failed"} {

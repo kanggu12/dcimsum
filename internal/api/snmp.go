@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -74,6 +76,19 @@ func registerSNMP(s *Server, api huma.API) {
 		read: operator, write: admin, del: admin,
 	}).register(s, api)
 
+	looks := goneOn{}
+	// noted writes to the audit log that someone asked a device, and where. What it answered is not in it.
+	noted := func(ctx context.Context, action string, device int64, where string) error {
+		_, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
+			d, err := s.store.GetDevice(ctx, tx, device)
+			if err != nil {
+				return nil, err
+			}
+			return &edit{Action: action, Entity: "device", ID: d.ID, Summary: strings.TrimSpace(d.Name + " " + where)}, nil
+		})
+		return err
+	}
+
 	type TryInput struct {
 		Body struct {
 			DeviceID int64             `json:"device_id" minimum:"1"`
@@ -95,6 +110,9 @@ func registerSNMP(s *Server, api huma.API) {
 		out, err := e.TryDefinition(ctx, in.Body.DeviceID, in.Body.Entries)
 		if err != nil {
 			return nil, s.exploreProblem(ctx, err)
+		}
+		if err := noted(ctx, "snmp_try", in.Body.DeviceID, ""); err != nil {
+			return nil, err
 		}
 		return &TryOutput{"no-store", out}, nil
 	})
@@ -122,20 +140,36 @@ func registerSNMP(s *Server, api huma.API) {
 		if err != nil {
 			return nil, s.exploreProblem(ctx, err)
 		}
-		if in.Body.After == "" {
-			// A look that goes on is the same look.
-			if _, err := s.change(ctx, func(tx *sql.Tx) (*edit, error) {
-				d, err := s.store.GetDevice(ctx, tx, in.Body.DeviceID)
-				if err != nil {
-					return nil, err
-				}
-				return &edit{Action: "snmp_walk", Entity: "device", ID: d.ID, Summary: d.Name + " " + in.Body.OID}, nil
-			}); err != nil {
+		if !looks.goesOn(principal(ctx).UserID, in.Body.DeviceID, in.Body.OID, in.Body.After, out.Next) {
+			if err := noted(ctx, "snmp_walk", in.Body.DeviceID, in.Body.OID); err != nil {
 				return nil, err
 			}
 		}
 		return &WalkOutput{"no-store", out}, nil
 	})
+}
+
+// goneOn are the looks that can go on: where the last part of each ended. One that goes on from there is the same
+// look, and is in the audit log once; one from any other place is a new one.
+type goneOn struct {
+	mu  sync.Mutex
+	end map[string]bool
+}
+
+// goesOn tells whether a look goes on from where one of the same person ended, and keeps where this one did.
+func (g *goneOn) goesOn(user, device int64, below, after, next string) bool {
+	key := func(end string) string { return fmt.Sprintf("%d %d %s %s", user, device, below, end) }
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	same := after != "" && g.end[key(after)]
+	delete(g.end, key(after))
+	if g.end == nil || len(g.end) > 1000 {
+		g.end = map[string]bool{}
+	}
+	if next != "" {
+		g.end[key(next)] = true
+	}
+	return same
 }
 
 // exploreProblem is why a device could not be asked, as the API answers it.
