@@ -29,16 +29,19 @@
 </p>
 
 <p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/hero-still-dark.webp">
+    <img alt="A server room in 3D that turns slowly: four rows of racks with every device in its units, between cooling units, first colored by health, then by the temperature of the air at their inlets, then by the power they draw. Over it stand the open issues with their tickets, and the figures of a sample data center: 754 devices, 665 kilowatts, the warmest inlet at 35 degrees and 70 percent of the rack space." src="docs/assets/hero-dark.webp" width="100%">
+  </picture>
+</p>
+
+<p align="center">
   <a href="https://kanggu12.github.io/dcimsum/"><picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/badges/demo-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/badges/demo-light.svg">
     <img alt="Try it in the browser" src="docs/assets/badges/demo-light.svg" height="40">
   </picture></a><br>
   An example data center to look around in, with nothing to install.
-</p>
-
-<p align="center">
-  <img alt="The overview of a sample data center: 111 devices, 80.5 kilowatts, the warmest inlet at 33.9 degrees and 22 percent of the rack space, over every rack of two halls with each device in its units, colored by health. In front of it stands one of the halls in 3D, with its two rows of racks, cooling units, two UPSes and the entrance." src="docs/assets/hero-dark.png" width="100%">
 </p>
 
 dcimsum keeps the floor plan, racks, devices, cables and addresses of a server room, and checks them against the
@@ -79,26 +82,38 @@ Docker Compose and the rest.
 <table>
 <tr>
 <td width="50%" valign="top">
-<img alt="The floor plan being edited: two rows of racks with their devices between two cooling units, one with an alarm, two UPSes at full charge, and a third row of six racks being drawn." src="docs/assets/screen-plan-dark.png" width="100%"><br>
+<img alt="The floor plan being edited: the tools at the left, four rows of twelve racks between cooling units, and a cold aisle being drawn between the first two rows, 7.2 by 1.5 meters." src="docs/assets/readme-plan-dark.webp" width="100%"><br>
 <b>Draw the room</b><br>
-Rows of racks, walls, doors and cooling to scale, in 2D and 3D.
+Racks, walls, aisles and cooling to scale, in 2D and 3D.
 </td>
 <td width="50%" valign="top">
-<img alt="A rack from the front and the rear, each device with its drive bays, name, model and power light, and in its head the circuits and UPSes it is fed from." src="docs/assets/screen-rack-dark.png" width="100%"><br>
+<img alt="A rack of GPU servers from the front and the rear, each with its drive bays, name, model and power light, and one of them with a critical issue." src="docs/assets/readme-rack-dark.webp" width="100%"><br>
 <b>Fill the racks</b><br>
-Drag devices to other units, with the power and the space beside it.
+Drag a device to another unit; space, power and weight add up beside it.
 </td>
 </tr>
 <tr>
 <td width="50%" valign="top">
-<img alt="Devices that are not as recorded: a cable in another switch port, another serial, and InfiniBand links of the GPU servers with no cable recorded." src="docs/assets/screen-drift-dark.png" width="100%"><br>
-<b>See where the record is wrong</b><br>
-The recorded value beside the collected one, taken over with a press.
+<img alt="All machines by their operating systems: how they are spread over the use of CPU, memory, disk and GPU, with the median and the highest of each." src="docs/assets/readme-os-dark.webp" width="100%"><br>
+<b>Watch all machines</b><br>
+Load, memory, disks and GPUs of every one of them on a page.
 </td>
 <td width="50%" valign="top">
-<img alt="All machines by their operating systems: how they are spread over the use of CPU, memory, disk and GPU, each as a cell in the row of its rack, and the ten busiest." src="docs/assets/screen-monitor-os-dark.png" width="100%"><br>
-<b>Watch the machines</b><br>
-Operating systems for the load, BMCs for the hardware, now and over 180 days.
+<img alt="One GPU server: how busy each of its eight GPUs is now and was over a day, its power of 5,885 watts with the pause in the night, and the temperature of its inlet." src="docs/assets/readme-inside-dark.webp" width="100%"><br>
+<b>Look inside one</b><br>
+Each GPU, disk, fan and power supply, now and over 180 days.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img alt="What happens when UPS-A fails: two machines go dark and 627 are down to one feed, on the floor plan and by name, and the load that moves to UPS-B." src="docs/assets/readme-power-dark.webp" width="100%"><br>
+<b>Know what a failure takes down</b><br>
+Every cord followed to its UPS, and what goes dark or loses a feed without it.
+</td>
+<td width="50%" valign="top">
+<img alt="Devices that are not as recorded: a cable in another switch port, another serial, and InfiniBand links of the GPU servers with no cable recorded." src="docs/assets/readme-drift-dark.webp" width="100%"><br>
+<b>Catch what changed</b><br>
+The recorded value beside the collected one, taken over with a press.
 </td>
 </tr>
 </table>
@@ -113,7 +128,6 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
   [what a read costs](docs/collection.md#what-a-read-costs) is measured.
 - **Opens their consoles**, a shell, the serial port or the screen, in the browser, and turns them on and off through
   the BMC or the PDU outlet.
-- **Follows the power** from each UPS through its panels and circuits to the plug, and says what a failure takes down.
 - **Reads the room.** Rack PDUs of ten makers down to each breaker and outlet, UPSes, cooling units, and sensors for
   temperature, humidity, water, smoke and doors. A definition made on a page reads those of any other maker.
 - **Goes to the rack with you.** Work planned in steps and racks checked from a phone, cables traced through patch
@@ -132,7 +146,7 @@ Operating systems for the load, BMCs for the hardware, now and over 180 days.
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/how-it-works-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/how-it-works-light.png">
-    <img alt="How dcimsum fits together. Browsers, the command line, agents over MCP, Prometheus and calendars reach one program on port 8740, which has the pages, the API, sign-in, the scheduler, consoles of shells, serial ports and screens, and the database in it and sends alerts. It reads servers over SSH, also behind jump hosts, BMCs over Redfish and IPMI, switches, PDUs, UPSes, cooling units and room sensors over SNMP, and Kubernetes, Slurm, Prometheus, a NetBox and an openDCIM, with nothing installed on them." src="docs/assets/how-it-works-dark.png" width="100%">
+    <img alt="Browsers, the command line and scripts, agents and editors over MCP, Prometheus and calendars all reach dcimsum on its one port, 8740. In the program are the pages and the API, sign-in with own accounts, OpenID Connect, SAML and LDAP, who sees what by roles, sites, rooms and teams, a scheduler that reads 32 devices at once by each way, consoles, and the database. Over SSH, through jump hosts where there are any, it reads the servers of a rack; over Redfish and IPMI their BMCs; over SNMP switches, PDUs, room sensors and UPSes; over HTTPS or SSH Kubernetes, Slurm and Prometheus every minute, and a NetBox or an openDCIM. It tells of issues in Slack, Teams, Discord, PagerDuty, Telegram, ntfy, mail and webhooks, and opens tickets in Jira and ServiceNow." src="docs/assets/how-it-works-dark.png" width="100%">
   </picture>
 </p>
 
