@@ -29,7 +29,7 @@ var faultNames = map[string]map[string]string{
 		"power.single_source": "Power not redundant", "power.failover_over": "Over rating if a feed fails",
 		"leak.detected": "Leak detected", "power.on_battery": "UPS on battery", "power.battery_low": "UPS battery low", "cooling.alarm": "Cooling unit alarm",
 		"power.over":     "Over power rating",
-		"snmp.bank_over": "PDU breaker overloaded", "snmp.smoke": "Smoke detected", "snmp.battery_replace": "UPS battery to be replaced", "snmp.self_test": "UPS self-test failed",
+		"snmp.bank_over": "High PDU breaker load", "snmp.smoke": "Smoke detected", "snmp.battery_replace": "UPS battery to be replaced", "snmp.self_test": "UPS self-test failed",
 		"power.ups_load":      "High UPS load",
 		"rack.power_over":     "Rack over power budget",
 		"rack.weight_over":    "Rack over weight limit",
@@ -55,7 +55,7 @@ var faultNames = map[string]map[string]string{
 		"power.single_source": "전원 이중화 안 됨", "power.failover_over": "한쪽 전원 장애 시 정격 초과",
 		"leak.detected": "누수 감지", "power.on_battery": "UPS 배터리 운전", "power.battery_low": "UPS 배터리 부족", "cooling.alarm": "냉방기 알람",
 		"power.over":     "정격 전력 초과",
-		"snmp.bank_over": "PDU 차단기 과부하", "snmp.smoke": "연기 감지", "snmp.battery_replace": "UPS 배터리 교체 필요", "snmp.self_test": "UPS 자가 진단 실패",
+		"snmp.bank_over": "PDU 차단기 부하율 높음", "snmp.smoke": "연기 감지", "snmp.battery_replace": "UPS 배터리 교체 필요", "snmp.self_test": "UPS 자가 진단 실패",
 		"power.ups_load":      "UPS 부하율 높음",
 		"rack.power_over":     "랙 전력 예산 초과",
 		"rack.weight_over":    "랙 하중 초과",
@@ -332,6 +332,13 @@ func faultDetail(lang string, i *model.Issue) string {
 			out = append(out, of("power.battery_low.charge"))
 		}
 		return strings.Join(out, ", ")
+	case health.BankOver:
+		// Of what it may carry, and the amps.
+		out := []string{value, i.Detail}
+		if value != "" && limit != "" {
+			out[0] = of("limit")
+		}
+		return strings.Join(slices.DeleteFunc(out, func(s string) bool { return s == "" }), ", ")
 	case health.SpareLow:
 		return of("spare.low.n")
 	case health.FilesystemFilling:

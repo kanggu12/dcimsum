@@ -6,7 +6,7 @@ const starts = (d: string) => [...d.matchAll(/M(-?[\d.]+) (-?[\d.]+)/g)].map((m)
 const boxes = (d: string) => [...d.matchAll(/M(-?[\d.]+) (-?[\d.]+)h(-?[\d.]+)v(-?[\d.]+)/g)].map((m) => m.slice(1).map(Number) as [number, number, number, number]);
 
 describe("the front of a device", () => {
-  const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"];
+  const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"];
   it("stays inside its plate at every height", () => {
     for (const k of kinds)
       for (const u of [1, 2, 4, 8])

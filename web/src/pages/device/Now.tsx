@@ -20,6 +20,7 @@ import { bits, bytes } from "../../lib/format";
 import { inOrder } from "../../lib/text";
 import { systemWay, ways } from "../../lib/ways";
 import { Since, useDevice, useFacts } from "./parts";
+import { bankCell, probeCells } from "./probes";
 import { numberWriter } from "../../lib/writers";
 
 // useGraph is the readings of some metrics of a device over the last hours.
@@ -139,7 +140,8 @@ function Nodes() {
 
 // The metrics behind the tiles, all in one question.
 const behind = ["cpu.busy", "memory.used", "filesystem.used", "gpu.busy", "gpu.temp", "net.rx", "net.tx", "power.draw", "temp.inlet"];
-const behindPlant = ["ups.charge", "ups.runtime", "ups.load", "ups.output", "ups.battery", "cooling.supply", "cooling.return", "cooling.fan", "cooling.output"];
+const behindPDU = [...behind, "temp.sensor", "humidity"];
+const behindPlant = ["ups.charge", "ups.runtime", "ups.load", "ups.output", "ups.battery", "cooling.supply", "cooling.return", "cooling.fan", "cooling.output", "temp.sensor", "humidity"];
 
 // GPU_COLD and COLD are what no card and no room is colder than, where the shades of heat begin.
 const GPU_COLD = 25;
@@ -147,7 +149,7 @@ const COLD = 15;
 
 // Cell is one thing the device says of itself: its name, the number, and its picture in the form
 // that fits it.
-type Cell = { key: string; to: string; label: string; level?: string; value: ReactNode; more?: ReactNode; picture: ReactNode; wide?: boolean };
+export type Cell = { key: string; to: string; label: string; level?: string; value: ReactNode; more?: ReactNode; picture: ReactNode; wide?: boolean };
 
 // rowsOf puts the cells in rows with no hole at the end of one. The GPUs of a machine take half a
 // row, as they are drawn card by card; the others share what is left evenly.
@@ -174,8 +176,8 @@ export function Now() {
   const facts = useFacts(d.id);
   const limit = useLimit(d.id);
   const o = d.observed;
-  const plant = d.kind === "ups" || d.kind === "cooling";
-  const graph = useGraph(d.id, 24, plant ? behindPlant : behind);
+  const plant = d.kind === "ups" || d.kind === "cooling" || d.kind === "sensor";
+  const graph = useGraph(d.id, 24, plant ? behindPlant : d.kind === "pdu" ? behindPDU : behind);
   const forecast = useForecast(d.id, !plant && o.disk_used != null);
   const fact = (k: string) => facts.data?.facts.find((f) => f.key === k)?.value;
   const all = (metric: string) => graph.data?.lines.filter((l) => l.metric === metric) ?? [];
@@ -395,6 +397,8 @@ export function Now() {
         picture: day(line("cooling.output"), <Day values={line("cooling.output")} form="columns" hue="air" height={52} />),
       });
   }
+  // What the phases and breakers of a PDU carry, and what sensors of the room said, plugged into it or its own.
+  if (!o.snmp_stale && o.snmp_seen_at) cells.push(...bankCell(t, locale, fact("pdu.loads"), limit("bank_warning_percent"), worst("snmp.bank_over")), ...probeCells(t, fact("env.sensors"), worst, (metric, label) => all(metric).find((l) => l.label === label)?.avg ?? []));
   // A way that stopped answering takes its readings out of the cells, and the head says since when.
   // One that never answered had none.
   // A device that its BMC says is off answers over neither SSH nor SNMP, and nothing is wrong with that.
@@ -419,7 +423,8 @@ export function Now() {
       <ul hidden={cells.length === 0} className="-mr-px -mb-px grid border-t border-line-soft sm:grid-cols-2 xl:grid-cols-12">
         {rowsOf(cells).map(({ cell: c, span }) => (
           <li key={c.key} className={`border-r border-b border-line-soft ${spans[span]} ${c.wide ? "sm:max-xl:col-span-2" : ""}`}>
-            <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
+            {/* Most lead to their graphs, and one without any to the table it is out of. */}
+            <Link to={c.to.startsWith("../") ? `/devices/${d.id}/${c.to.slice(3)}` : `/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 sm:px-5 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px]">
               <span className="flex items-center gap-2 text-ink-3">
                 {c.label}
                 {c.level && <HealthDot state={c.level} />}

@@ -1,4 +1,4 @@
-// The UPSes and cooling units on the plan: a room object that stands for a device shows what the
+// The UPSes, cooling units and sensors on the plan: a room object that stands for a device shows what the
 // device says, in a line under its name and in the side panel, where an operator also says which
 // device it is.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -12,21 +12,47 @@ import { SkText } from "../../components/Skeleton";
 import { useT } from "../../i18n";
 import { objectInput } from "../../lib/draft";
 import type { Locale } from "../../i18n";
-import { factLabel, numberText, withUnit, type Translate } from "../../lib/facts";
+import { factLabel, numberText, valueText, withUnit, type Translate } from "../../lib/facts";
 
-export type Unit = S["PlantUnit"];
+// A unit as a room object stands for it. With a probe it is seen as a sensor: as that one of its probes, or with
+// an empty name as all of them.
+export type Unit = S["PlantUnit"] & { probe?: string };
 // A level of a line: what colours its dot. ok has no dot, as nearly every unit is.
 export type UnitLevel = "ok" | "warning" | "critical" | "unknown";
 
-// unitKinds are the kinds of room object that stand for a device of the same kind.
-export const unitKinds = ["cooling", "ups"] as const;
-export const standsFor = (kind: string) => (unitKinds as readonly string[]).includes(kind);
+// unitKinds are the kinds of room object that stand for a device, each with the kinds of device it may be: a
+// sensor is a unit of its own, or plugged into something else that is read.
+export const unitKinds = { cooling: ["cooling"], ups: ["ups"], sensor: ["sensor", "pdu", "ups", "cooling"] } as const;
+export const standsFor = (kind: string) => kind in unitKinds;
 
-// unitsByObject is each unit by the room objects that stand for it.
-export function unitsByObject(list: Unit[] | undefined): Map<number, Unit> {
+// unitsByObject is each unit by the room objects that stand for it, as each of them sees it.
+export function unitsByObject(list: Unit[] | undefined, objects: S["RoomObject"][] | undefined): Map<number, Unit> {
   const out = new Map<number, Unit>();
-  for (const u of list ?? []) for (const o of u.objects) out.set(o, u);
+  const sensors = new Map((objects ?? []).filter((o) => o.kind === "sensor").map((o) => [o.id, o.probe ?? ""]));
+  for (const u of list ?? []) for (const o of u.objects) out.set(o, sensors.has(o) ? { ...u, probe: sensors.get(o) } : u);
   return out;
+}
+
+type Said = S["RoomReading"];
+// saidBy is what the probe of a unit says, or all of them.
+const saidBy = (u: Unit): Said[] => u.sensors.filter((r) => !u.probe || r.probe === u.probe);
+// saidText is a reading: its number, or its state in a word.
+export const saidText = (t: Translate, locale: Locale, r: Said) => (r.value != null ? withUnit(locale, r.value, r.unit) : valueText(r.state, "string", undefined, locale, t, "state"));
+const wrongStates = new Set(["wet", "smoke", "detected", "alarm"]);
+// saidLevel is how a reading is doing: by the limits set on the sensor, and water and smoke are critical. An open
+// door is a state and nothing wrong.
+export const saidLevel = (r: Said): UnitLevel => (r.kind === "door" ? "ok" : r.kind === "water" || r.kind === "smoke" ? (wrongStates.has(r.state) ? "critical" : "ok") : r.status === "critical" || r.status === "warning" ? r.status : "ok");
+
+// sensorLine is what a sensor says: what is wrong first, or else how warm and how humid it is there.
+function sensorLine(t: Translate, locale: Locale, u: Unit): UnitLine {
+  if (u.sensors.length === 0) return { text: t("chain.ups.silent"), short: t("chain.ups.silent"), level: "unknown" };
+  const said = saidBy(u);
+  if (said.length === 0) return { text: t("unit.probe.gone"), short: "", level: "unknown" };
+  const wrong = said.find((r) => saidLevel(r) === "critical") ?? said.find((r) => saidLevel(r) === "warning");
+  if (wrong) return { text: saidText(t, locale, wrong), short: saidText(t, locale, wrong), level: saidLevel(wrong) };
+  const air = ["temperature", "humidity"].flatMap((k) => said.find((r) => r.kind === k && r.value != null) ?? []);
+  const words = (air.length ? air : said.slice(0, 1)).map((r) => saidText(t, locale, r));
+  return { text: words.join(", "), short: words[0] ?? "", level: "ok" };
 }
 
 // usePlant is the units of a room, read again every minute, as a reading is.
@@ -41,6 +67,7 @@ export type UnitLine = { text: string; short: string; level: UnitLevel };
 // unitLine is what a unit says in a few words, for the line under its name: a leak, its alarms, a
 // UPS on its battery and how long that lasts, or else the air it gives or how full its battery is.
 export function unitLine(t: Translate, locale: Locale, u: Unit): UnitLine {
+  if (u.probe !== undefined) return sensorLine(t, locale, u);
   const silent = { text: t("chain.ups.silent"), short: t("chain.ups.silent"), level: "unknown" as const };
   if (u.ups) {
     const p = u.ups;
@@ -78,9 +105,11 @@ export function UnitBody({ obj, unit, operator }: { obj: S["RoomObject"]; unit: 
   // device", and one that cannot be read says so.
   const plant = usePlant(obj.room_id);
   const rows: [string, string][] = [];
-  const at = unit?.ups?.at ?? unit?.cooling?.at;
+  const sensing = unit?.probe !== undefined;
+  const at = sensing ? unit.sensors.length > 0 : (unit?.ups?.at ?? unit?.cooling?.at);
   const num = (v: number | null | undefined, unitName: string) => (v == null ? null : withUnit(locale, v, unitName));
-  if (unit?.ups && at) {
+  if (sensing) for (const r of saidBy(unit)) rows.push([r.name, saidText(t, locale, r)]);
+  if (!sensing && unit?.ups && at) {
     const p = unit.ups;
     rows.push([t("unit.state"), p.on_battery ? t("chain.ups.battery") : t("chain.ups.online")]);
     for (const [key, v] of [
@@ -90,7 +119,7 @@ export function UnitBody({ obj, unit, operator }: { obj: S["RoomObject"]; unit: 
     ] as const)
       if (v) rows.push([factLabel(t, key), v]);
   }
-  if (unit?.cooling && at) {
+  if (!sensing && unit?.cooling && at) {
     const c = unit.cooling;
     for (const [key, v] of [
       ["cooling.supply_c", num(c.supply_c, "celsius")],
@@ -167,17 +196,17 @@ function TieField({ obj, unit }: { obj: S["RoomObject"]; unit: Unit | undefined 
   const toast = useToast();
   const problem = useProblemText();
   const [busy, setBusy] = useState(false);
-  const kind = obj.kind as (typeof unitKinds)[number];
+  const kinds = unitKinds[obj.kind as keyof typeof unitKinds];
   const devs = useQuery({
-    queryKey: ["devices", { kind, all: true }],
-    queryFn: () => call(api.GET("/devices", { params: { query: { kind: [kind], limit: 1000 } } })),
+    queryKey: ["devices", { kind: kinds, all: true }],
+    queryFn: () => call(api.GET("/devices", { params: { query: { kind: [...kinds], limit: 1000 } } })),
   });
-  const set = async (device: number | null) => {
+  const set = async (device: number | null, probe = "") => {
     setBusy(true);
     try {
       // From the object as this page has it, with its version: one someone else changed since is
       // refused, and read again, and not overwritten.
-      await call(api.PUT("/room-objects/{id}", { params: { path: { id: obj.id } }, body: { ...objectInput(obj), device_id: device }, headers: ifMatch(obj.version) }));
+      await call(api.PUT("/room-objects/{id}", { params: { path: { id: obj.id } }, body: { ...objectInput(obj), device_id: device, probe }, headers: ifMatch(obj.version) }));
     } catch (e) {
       toast(problem(e), "bad");
     } finally {
@@ -189,9 +218,18 @@ function TieField({ obj, unit }: { obj: S["RoomObject"]; unit: Unit | undefined 
     }
   };
   const options = [{ value: null as number | null, label: t("unit.none") }, ...(devs.data?.items ?? []).map((d) => ({ value: d.id as number | null, label: d.name }))];
+  // The probes the device has now, with the one that is set even when it is gone.
+  const probes = obj.kind === "sensor" && unit ? [...new Set([...unit.sensors.map((r) => r.probe), obj.probe ?? ""])].filter(Boolean) : [];
   return (
-    <Field label={t("unit.device")}>
-      {(id) => <Combo id={id} value={obj.device_id ?? unit?.device_id ?? null} options={options} onChange={(v) => void set(v)} disabled={busy || devs.isPending} />}
-    </Field>
+    <div className="grid gap-4">
+      <Field label={t("unit.device")}>
+        {(id) => <Combo id={id} value={obj.device_id ?? unit?.device_id ?? null} options={options} onChange={(v) => void set(v)} disabled={busy || devs.isPending} />}
+      </Field>
+      {probes.length > 0 && (
+        <Field label={t("unit.probe")}>
+          {(id) => <Combo id={id} value={obj.probe ?? ""} options={[{ value: "", label: t("unit.probe.all") }, ...probes.map((p) => ({ value: p, label: p }))]} onChange={(v) => void set(obj.device_id ?? null, v)} disabled={busy} />}
+        </Field>
+      )}
+    </div>
   );
 }

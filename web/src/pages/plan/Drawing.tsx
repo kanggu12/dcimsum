@@ -130,7 +130,7 @@ export function Drawing({
   // what editing draws (Marks.tsx).
   under?: ReactNode;
   marks?: ReactNode;
-  // units are the UPSes and cooling units that room objects stand for, by the objects' ids: what
+  // units are the UPSes, cooling units and sensors that room objects stand for, by the objects' ids: what
   // each says is written under its name.
   units?: ReadonlyMap<number, Unit>;
   // edge is how much of the drawing's right and foot is under something else: the tiles' names
@@ -713,12 +713,30 @@ const ThingName = memo(function ThingName({ item: i, pos, s, floor, unit: kept, 
     );
   }
   if (o.kind === "sensor")
-    // Too small for its name, which stands beside it once the racks' own are to be read.
-    return s * 600 < 24 ? null : (
-      <text x={bx + bw + 4} y={by + bh / 2 + 4} style={{ fill: "var(--ink-2)", fontSize: 11, ...HALO }}>
-        {text}
-      </text>
+  {
+    // Too small for its name, which stands beside it once the racks' own are to be read, with what the probe it
+    // stands for says under it. The light of what is wrong is drawn however small it is.
+    const said = kept ? unitLine(t, locale, kept) : null;
+    const light = said ? unitDot[said.level] : null;
+    const [cx, cy] = [bx + bw / 2, by + bh / 2];
+    const near = s * 600 >= 24;
+    if (!near && !light) return null;
+    return (
+      <g data-probe={said?.level}>
+        {light && <circle data-lit={said!.level} cx={cx} cy={cy} r={Math.max(3, Math.min(bw, bh) * 0.24)} style={{ fill: light, stroke: "var(--panel)", strokeWidth: 1.5, paintOrder: "stroke" }} />}
+        {near && (
+          <text x={bx + bw + 4} y={cy + (said?.short ? -2 : 4)} style={{ fill: "var(--ink-2)", fontSize: 11, ...HALO }}>
+            {text}
+          </text>
+        )}
+        {near && said?.short && (
+          <text x={bx + bw + 4} y={cy + 11} className="tabular-nums" style={{ fill: "var(--ink)", fontSize: UNIT_PX, ...HALO }}>
+            {said.short}
+          </text>
+        )}
+      </g>
     );
+  }
   if (o.kind === "fan" || o.kind === "arrow")
     // Under them: over the blades or the shaft the words were not to be read.
     return s * 600 < 24 ? null : (

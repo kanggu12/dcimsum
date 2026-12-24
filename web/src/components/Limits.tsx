@@ -18,6 +18,7 @@ const rows: { name: string; keys: string[]; unit: "percent" | "celsius"; kinds: 
   { name: "inlet", keys: ["inlet_warning_c", "inlet_critical_c"], unit: "celsius", kinds: ["server", "storage", "switch", "other"] },
   { name: "gpu", keys: ["gpu_warning_c", "gpu_critical_c"], unit: "celsius", kinds: ["server", "other"] },
   { name: "ups", keys: ["ups_warning_percent", "ups_critical_percent"], unit: "percent", kinds: ["ups"] },
+  { name: "bank", keys: ["bank_warning_percent", "bank_critical_percent"], unit: "percent", kinds: ["pdu"] },
 ];
 const rowsFor = (kind?: string) => rows.filter((r) => !kind || r.kinds.includes(kind));
 // hasLimits is whether a kind of device has any reading that is held against one.

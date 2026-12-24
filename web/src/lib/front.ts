@@ -3,7 +3,7 @@
 // in a rack is told from the next by its shape before its name is read, as in the room itself.
 // Nothing here is a reading: no port or disk is drawn as lit or failed, as a rack's list does not
 // know it. Only the outlets of a power strip are counted, where the record says how many there are.
-export type Kind = "server" | "switch" | "storage" | "pdu" | "ups" | "cooling" | "patch_panel" | "other";
+export type Kind = "server" | "switch" | "storage" | "pdu" | "ups" | "cooling" | "sensor" | "patch_panel" | "other";
 
 // Art is two paths, so that a rack full of devices stays a light drawing: what is cut into the
 // plate, and the small raised parts on it (latches, handles).
@@ -104,6 +104,16 @@ export function frontOf(kind: string, u: number, w: number, h: number, o: { gpu?
         rim += ring(cx, m + r, Math.max(1, r * 0.3));
       }
       return { cut, rim };
+    }
+    case "sensor": {
+      // The sockets its probes are plugged into, and the grille of its own sensor at the right.
+      const r = Math.min(4, ih / 2);
+      const part = Math.round(w * 0.7);
+      const n = Math.max(3, Math.min(12, Math.floor(part / (2 * r + 5))));
+      const step = (part - 2 * r) / (n - 1);
+      let cut = "";
+      for (let i = 0; i < n; i++) cut += ring(r + i * step, m + ih / 2, r);
+      return { cut: cut + vents(part + 8, m, w - part - 8, ih), rim: "" };
     }
     case "pdu": {
       // Outlets in a row, as many as it is said to have.

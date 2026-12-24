@@ -20,7 +20,7 @@ import { useT } from "../../i18n";
 import { lastOf, summary, type Values } from "../../lib/chart";
 import { faultLine, trendOf } from "../../lib/health";
 import { isOwn, lags, queryOf } from "../../lib/range";
-import { duration, kwText, numberText, withUnit } from "../../lib/facts";
+import { duration, kwText, numberText, rowsOf, withUnit } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
 import { heatOfMachine } from "../../lib/intake";
 import { heatOf, shadeOf, type Hue, type Shade, type Warmth } from "../../lib/hues";
@@ -33,11 +33,11 @@ import { useDevice, useFacts } from "./parts";
 // Every metric with a graph here, for the one question that fetches them all.
 const metrics = [
   "cpu.busy", "cpu.iowait", "load.1m", "memory.used", "memory.swap", "filesystem.used", "net.rx", "net.tx", "net.errors", "net.drops", "disk.read", "disk.write",
-  "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power", "gpu.clock", "gpu.limit", "power.draw", "outlet.power", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty",
+  "gpu.busy", "gpu.memory", "gpu.temp", "gpu.power", "gpu.clock", "gpu.limit", "power.draw", "outlet.power", "temp.inlet", "temp.cpu", "temp.sensor", "fan.speed", "fan.duty", "pdu.load", "pdu.current", "humidity",
 ] as const;
-// A UPS and a cooling unit have readings of their own and none of those, but what a card in them says.
+// A UPS, a cooling unit and a room sensor have readings of their own and none of those, but what a card in them says.
 const plantMetrics = [
-  "ups.charge", "ups.runtime", "ups.battery", "ups.load", "ups.output", "cooling.supply", "cooling.return", "cooling.inlet", "cooling.fan", "cooling.output", "temp.sensor", "net.rx", "net.tx",
+  "ups.charge", "ups.runtime", "ups.battery", "ups.load", "ups.output", "cooling.supply", "cooling.return", "cooling.inlet", "cooling.fan", "cooling.output", "temp.sensor", "humidity", "net.rx", "net.tx",
 ] as const;
 
 type Raw = S["Line"];
@@ -57,7 +57,7 @@ export function TrendsTab() {
     else n.delete("as");
     setParams(n, { replace: true, preventScrollReset: true });
   };
-  const plant = d.kind === "ups" || d.kind === "cooling";
+  const plant = d.kind === "ups" || d.kind === "cooling" || d.kind === "sensor";
   const query = useMemo(() => queryOf(range), [range.hours, range.from, range.to]);
   const q = useRanged(d.id, query, plant ? plantMetrics : metrics);
   const timeline = useTimeline(d.id, query);
@@ -118,6 +118,7 @@ export function TrendsTab() {
   const net = (v: number, axis?: boolean) => (axis ? bits(v).replace("b/s", "") : bits(v));
   const heat = (v: number, axis?: boolean, exact?: boolean) => (axis ? numberText(locale, v, exact ? 2 : 1) : withUnit(locale, v, "celsius"));
   const watts = (v: number, axis?: boolean) => numberText(locale, v, axis && v < 100 ? 1 : 0) + (axis ? "" : " W");
+  const amps = (v: number, axis?: boolean) => numberText(locale, v, 1) + (axis ? "" : " A");
   const rpm = (v: number, axis?: boolean) => (axis ? numberText(locale, v, 0) : t("trends.rpm", { n: Math.round(v) }));
 
   const line = (r: Raw, tone: Line["tone"], label = t(`trends.line.${r.metric}`)): Line => ({ key: `${r.metric}/${r.label}`, label, avg: r.avg, min: r.min, max: r.max, last: r.last, tone });
@@ -155,10 +156,12 @@ export function TrendsTab() {
   const inletWarmth: Warmth = { low: 15, warm: number("inlet_warning_c"), hot: number("inlet_critical_c") };
   // Inside a machine it is warmer than in front of it: a processor at 70 degrees is at work, not
   // in trouble, so the shades of what has no limit of its own run up to 95.
-  const insideWarmth: Warmth = { low: 20, top: 95 };
+  // What stands in a room is as warm as the room.
+  const insideWarmth: Warmth = d.kind === "sensor" ? { low: 12, top: 45 } : { low: 20, top: 95 };
   // A sensor whose BMC says where its own limits are takes those.
   const table = facts.data?.facts.find((f) => f.key === "bmc.sensors")?.value;
-  const told = new Map((Array.isArray(table) ? (table as Record<string, unknown>[]) : []).map((x) => [x.name, { warm: positive(x.upper_warning), hot: positive(x.upper_critical) }]));
+  const probes = rowsOf(facts.data?.facts.find((f) => f.key === "env.sensors")?.value);
+  const told = new Map([...(Array.isArray(table) ? (table as Record<string, unknown>[]) : []), ...probes].map((x) => [x.name, { warm: positive(x.upper_warning), hot: positive(x.upper_critical) }]));
   const warmthOf = (r: Raw): Warmth => ({ ...insideWarmth, ...told.get(r.label) });
   const fanMost = Math.max(1, ...(by.get("fan.speed") ?? []).flatMap((r) => r.avg.map((v) => v ?? 0)));
   // The outlets that gave something in this time, each with the device in it: a row for every free
@@ -225,6 +228,16 @@ export function TrendsTab() {
         by.has("cooling.inlet") && { node: <Graph key="front" {...common} title={t("trends.cooling_inlet")} form="line" hue="heat" warmth={inletWarmth} lines={one("cooling.inlet", "main")} format={heat} limits={limitsOf("inlet_warning_c", "inlet_critical_c", "celsius")} before={beforeOf("cooling.inlet")} /> },
         by.has("cooling.fan") && { node: <Graph key="fan" {...common} title={t("trends.cooling_fan")} hue="air" lines={one("cooling.fan", "main")} format={pct} percent before={beforeOf("cooling.fan")} /> },
         by.has("cooling.output") && { node: <Graph key="heat" {...common} title={t("trends.cooling_output")} form="columns" hue="air" lines={one("cooling.output", "main")} peak={by.get("cooling.output")![0]!.max} format={kw} from0 before={beforeOf("cooling.output")} /> },
+      ],
+    ],
+    [
+      "bank",
+      [
+        by.has("pdu.load") && {
+          full: true,
+          node: <Many key="load" {...common} title={t("trends.bank_load")} hue="load" raw={by.get("pdu.load")!} name={(r) => r.label} format={pct} percent beforeOf={beforeOf} marks={marksOf("bank")} limits={limitsOf("bank_warning_percent", "bank_critical_percent", "percent")} />,
+        },
+        by.has("pdu.current") && { full: true, node: <Many key="amps" {...common} title={t("trends.bank_current")} hue="load" raw={by.get("pdu.current")!} name={(r) => r.label} format={amps} from0 beforeOf={beforeOf} marks={marksOf("bank")} /> },
       ],
     ],
     [
@@ -299,15 +312,16 @@ export function TrendsTab() {
         // One sensor is a line of its own: a strip tells many apart, and of one it was a bar of a
         // single blue.
         heatLines.length === 1 && {
-          node: <Many key="temp" {...common} beforeOf={beforeOf} title={t("trends.temperature")} form="line" hue="heat" warmth={warmthOf(heatLines[0]!)} raw={heatLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} />,
+          node: <Many key="temp" {...common} beforeOf={beforeOf} title={t(d.kind === "sensor" ? "now.probes.temperature" : "trends.temperature")} form="line" hue="heat" warmth={warmthOf(heatLines[0]!)} raw={heatLines} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} />,
         },
         heatLines.length > 1 && {
           full: true,
           strips: true,
           node: (
-            <Rows key="temp" {...common} title={t("trends.temperature")} raw={heatLines} names={heatNames} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} shade={(v, r) => heatOf(v, r ? warmthOf(r) : insideWarmth)} of={JSON.stringify([...told])} span={[insideWarmth.low, insideWarmth.top!]} />
+            <Rows key="temp" {...common} title={t(d.kind === "sensor" ? "now.probes.temperature" : "trends.temperature")} raw={heatLines} names={heatNames} name={(r) => r.label || t(`trends.line.${r.metric}`)} format={heat} shade={(v, r) => heatOf(v, r ? warmthOf(r) : insideWarmth)} of={JSON.stringify([...told])} span={[insideWarmth.low, insideWarmth.top!]} />
           ),
         },
+        by.has("humidity") && { node: <Many key="humidity" {...common} title={t("trends.humidity")} form="line" hue="room" raw={by.get("humidity")!} name={(r) => r.label} format={pct} beforeOf={beforeOf} /> },
       ],
     ],
   ].map(([key, list]) => [key, (list as (Shown | false)[]).filter(Boolean)] as [string, Shown[]]);
@@ -341,7 +355,7 @@ export function TrendsTab() {
               {/* As high with the choice of a GPU in it as without: the names of the sections stand as far
                   under their lines in all of them. */}
               <div className="flex min-h-7 flex-wrap items-center gap-x-5 gap-y-2 px-4 pt-[13px] sm:px-5">
-                <h2>{t(`trends.section.${key}`)}</h2>
+                <h2>{t(key === "heat" && d.kind === "sensor" ? "trends.section.room" : `trends.section.${key}`)}</h2>
                 {key === "gpu" && gpus.length > 1 && !asTable && <GpuPicker gpus={gpus} value={oneGpu} name={gpuName} onPick={setGpu} faults={d.issues} />}
                 {/* The shaded time is in the graphs of both sections of a UPS: named once over each. */}
                 {(key === "battery" || key === "ups") && onBattery.length > 0 && !asTable && (

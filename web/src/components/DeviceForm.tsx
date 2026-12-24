@@ -23,7 +23,7 @@ type In = S["DeviceInput"];
 // of them.
 const touched = ["devices", "device", "racks", "rack", "uplinks", "overview", "power-chain", "power-circuits"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 
 export const blankDevice = (): In => ({
   name: "",

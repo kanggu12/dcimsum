@@ -15,7 +15,7 @@ export const healths = ["critical", "warning", "ok", "unknown"] as const;
 
 // codes are the kinds of fault, in the server's order (health.Codes).
 export const codes = [
-  "ssh", "bmc", "snmp", "leak.detected", "power.battery_low", "power_off", "power.over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "power.single_source",
+  "ssh", "bmc", "snmp", "snmp.smoke", "leak.detected", "power.battery_low", "power_off", "power.over", "snmp.bank_over", "power.on_battery", "power.ups_load", "cluster_node", "cluster_alert", "cooling.alarm", "snmp.battery_replace", "snmp.self_test", "drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "sensor", "bmc_health", "inlet", "gpu_temp", "power.failover_over", "filesystem", "filesystem.filling", "memory", "link", "ib_port", "gpu_link", "power.single_source",
   "service", "certificate", "clock", "life.warranty_ending", "life.end_of_support",
 ] as const;
 
@@ -32,7 +32,7 @@ export const allCodes: string[] = [...codes, ...rackCodes, ...siteCodes];
 export const groups: { name: string; codes: string[] }[] = [
   { name: "access", codes: ["ssh", "bmc", "snmp", "power_off", "link", "ib_port"] },
   { name: "hardware", codes: ["drive", "array", "raid_controller", "psu", "gpu_lost", "gpu_ecc", "gpu_link", "sensor", "bmc_health"] },
-  { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "rack.power_over", "cooling.alarm", "leak.detected", "inlet", "gpu_temp"] },
+  { name: "power", codes: ["power.over", "power.failover_over", "power.single_source", "power.on_battery", "power.battery_low", "power.ups_load", "snmp.bank_over", "snmp.battery_replace", "snmp.self_test", "rack.power_over", "cooling.alarm", "leak.detected", "snmp.smoke", "inlet", "gpu_temp"] },
   { name: "capacity", codes: ["filesystem", "filesystem.filling", "memory", "rack.weight_over", "spare.low"] },
   { name: "software", codes: ["cluster_node", "cluster_alert", "service", "certificate", "clock"] },
   { name: "warranty", codes: ["life.warranty_ending", "life.end_of_support", "check.overdue"] },
@@ -61,6 +61,7 @@ const tabs: Record<string, string> = {
   ssh: "history", bmc: "history", snmp: "history", power_off: "bmc", drive: "hardware", array: "hardware", raid_controller: "hardware", psu: "hardware", gpu_lost: "hardware", gpu_ecc: "hardware", gpu_link: "hardware", sensor: "bmc",
   bmc_health: "bmc", inlet: "trends", gpu_temp: "trends", "power.single_source": "hardware", "power.failover_over": "hardware", filesystem: "trends", "filesystem.filling": "trends", memory: "trends", link: "network", ib_port: "hardware", service: "software", certificate: "software", clock: "hardware", cluster_node: "overview", cluster_alert: "overview",
   "leak.detected": "bmc", "power.over": "hardware", "power.ups_load": "hardware", "power.on_battery": "hardware", "power.battery_low": "hardware", "cooling.alarm": "hardware",
+  "snmp.bank_over": "hardware", "snmp.smoke": "hardware", "snmp.battery_replace": "hardware", "snmp.self_test": "hardware",
   // The days of a device stand with what is on record of it, on the first tab.
   "life.warranty_ending": "overview", "life.end_of_support": "overview",
 };
@@ -89,6 +90,8 @@ const rowsOfFaults: Record<string, string[]> = {
   "tls.certificates": ["certificate"],
   "bmc.leaks": ["leak.detected"],
   "cooling.alarms": ["cooling.alarm"],
+  "pdu.loads": ["snmp.bank_over"],
+  "env.sensors": ["sensor", "leak.detected", "snmp.smoke"],
 };
 // The parts of a tab that show what faults are about: the graphs of their readings, and what the
 // clusters say.
@@ -98,7 +101,7 @@ const parts: Record<string, string> = {
 
 // The graph a fault shows in, by its kind: those of the readings it is found from.
 const trends: Record<string, string> = {
-  memory: "memory", filesystem: "filesystem", "filesystem.filling": "filesystem", gpu_temp: "gpu", inlet: "inlet", power_off: "power", psu: "power", "power.on_battery": "battery", "power.battery_low": "battery", "leak.detected": "cooling", "cooling.alarm": "cooling",
+  memory: "memory", filesystem: "filesystem", "filesystem.filling": "filesystem", gpu_temp: "gpu", inlet: "inlet", power_off: "power", psu: "power", "power.on_battery": "battery", "power.battery_low": "battery", "leak.detected": "cooling", "cooling.alarm": "cooling", "snmp.bank_over": "bank",
 };
 export const trendOf = (code: string): string | undefined => trends[code];
 
@@ -234,6 +237,10 @@ export function faultDetail(t: Translate, locale: Locale, i: Fault): { subject: 
     case "power.battery_low":
       // Whether it is empty, and how full it is when it says.
       text = [i.detail === "depleted" && say("power.battery_low.depleted"), value && say("power.battery_low.charge", { value })].filter(Boolean).join(", ");
+      break;
+    case "snmp.bank_over":
+      // Of what it may carry, and the amps.
+      text = [value && limit ? say("limit", { value, limit }) : value, i.detail].filter(Boolean).join(", ");
       break;
     case "spare.low":
       text = say("spare.low.n", { n: i.value ?? 0, limit });

@@ -369,7 +369,7 @@ export function MountSheet({ rack, inRack, spot, mode, move, onMode, onClose }: 
   );
 }
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
+const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 
 // The most added in one go, as the server takes them.

@@ -117,7 +117,7 @@
    "room": "Hall A",
    "kind": "sensor",
    "label": "Floor",
-   "x_mm": 10350,
+   "x_mm": 9750,
    "y_mm": 2550,
    "w_mm": 300,
    "d_mm": 300,

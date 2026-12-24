@@ -4,7 +4,7 @@
 import type { ReactNode } from "react";
 import { HealthDot } from "../../components/Health";
 import { useT } from "../../i18n";
-import { withUnit, type Row, type Translate } from "../../lib/facts";
+import { valueText, withUnit, type Row, type Translate } from "../../lib/facts";
 import { bits, bytes } from "../../lib/format";
 import { useDevice } from "./parts";
 
@@ -114,6 +114,25 @@ function Reach({ row }: { row: Row }) {
 // Speed is traffic in bits, as a port's speed is told.
 const Speed = ({ v }: { v: unknown }) => <span className="tabular-nums">{num(v) === null ? "-" : bits(num(v)!)}</span>;
 
+// OfRating is what a part of a PDU carries and may carry.
+function OfRating({ row: r }: { row: Row }) {
+  const { locale } = useT();
+  const [amps, rated] = [num(r.current_amps), num(r.rated_amps)];
+  return (
+    <span className="tabular-nums">
+      {amps === null ? "-" : withUnit(locale, amps, "amps")}
+      {rated !== null && <span className="text-ink-3"> / {withUnit(locale, rated, "amps")}</span>}
+    </span>
+  );
+}
+
+// Reading is what a sensor of the room says: its number, or its state in a word.
+export function Reading({ row: r }: { row: Row }) {
+  const { t, locale } = useT();
+  if (num(r.value) !== null) return <span className="tabular-nums">{withUnit(locale, num(r.value)!, String(r.unit ?? ""))}</span>;
+  return <span>{valueText(r.state, "string", undefined, locale, t, "state") || "-"}</span>;
+}
+
 const of = (used: unknown, size: unknown) => (num(used) !== null && num(size) ? (num(used)! / num(size)!) * 100 : null);
 
 export const looks: Record<string, Look> = {
@@ -185,6 +204,26 @@ export const looks: Record<string, Look> = {
   "cron.entries": { hide: ["entry"] },
   "net.routes": { hide: ["route"] },
   "config.files": { unfold: "content" },
+};
+// The parts of a PDU: how much of what it may carry each does, and the amps behind that.
+looks["pdu.loads"] = {
+  hide: ["current_amps", "rated_amps", "load_percent"],
+  extra: [
+    {
+      key: "load", after: "load_percent", label: (t) => t("factcol.load_percent"),
+      cell: (r) => (num(r.load_percent) === null ? null : <Share pct={num(r.load_percent)!} code="snmp.bank_over" subject={String(r.name)} />),
+      sort: (r) => num(r.load_percent) ?? -1,
+    },
+    { key: "amps", after: "current_amps", numeric: true, label: (t) => t("look.of_rating"), cell: (r) => <OfRating row={r} />, sort: (r) => num(r.current_amps) ?? -1 },
+  ],
+};
+// The sensors of the room: a reading, or the state of one that knows two of them.
+looks["env.sensors"] = {
+  hide: ["probe", "value", "state"],
+  extra: [
+    { key: "reading", after: "name", numeric: true, label: (t) => t("factcol.value"), cell: (r) => <Reading row={r} />, sort: (r) => num(r.value) ?? -1 },
+    ...looks["bmc.sensors"]!.extra!,
+  ],
 };
 // A switch or a PDU gives its sensors with the same columns.
 looks["snmp.sensors"] = looks["bmc.sensors"]!;

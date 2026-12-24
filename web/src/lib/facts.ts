@@ -24,9 +24,9 @@ export function useCatalog() {
 }
 
 // The groups each tab of a device shows, in the order they are read: what the machine is, then
-// what a PDU or a UPS gives and what a cooling unit does, then its parts from the processor out.
+// what a PDU or a UPS gives, what a cooling unit does and what the sensors of the room say, then its parts from the processor out.
 // What runs on it, network and BMC have tabs of their own.
-export const hardwareGroups = ["system", "power", "cooling", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
+export const hardwareGroups = ["system", "power", "cooling", "room", "cpu", "memory", "storage", "gpu", "infiniband"] as const;
 
 // Words that are written in capitals or a set way, for keys that have no words of their own.
 const spelled: Record<string, string> = {
@@ -304,7 +304,8 @@ export function cellText(row: Row, col: CatalogColumn, rowUnit: boolean, locale:
   const v = row[col.key];
   if (typeof v === "number" && namesInNumbers.has(col.key)) return String(v);
   const unit = col.unit || (rowUnit && typeof v === "number" ? unitWord(row.unit) : undefined);
-  return valueText(v, col.type, unit, locale, t);
+  // With the column, as smoke is a kind of sensor and what one has found.
+  return valueText(v, col.type, unit, locale, t, col.key);
 }
 
 // unitWord maps the unit a row names (as a BMC writes it) to the catalog's units.
