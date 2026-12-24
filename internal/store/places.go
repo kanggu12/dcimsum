@@ -552,6 +552,9 @@ func (s *Store) CreateRack(ctx context.Context, tx *sql.Tx, in *model.RackInput)
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
 		return 0, err
 	}
+	if err := mayStandIn(ctx, tx, 0, in.RoomID); err != nil {
+		return 0, err
+	}
 	if err := mustExist(ctx, tx, "teams", in.TeamID, "team_id"); err != nil {
 		return 0, err
 	}
@@ -569,6 +572,9 @@ func (s *Store) UpdateRack(ctx context.Context, tx *sql.Tx, id, version int64, i
 		return err
 	}
 	if err := mustExist(ctx, tx, "rooms", &in.RoomID, "room_id"); err != nil {
+		return err
+	}
+	if err := mayStandIn(ctx, tx, id, in.RoomID); err != nil {
 		return err
 	}
 	if err := mustExist(ctx, tx, "teams", in.TeamID, "team_id"); err != nil {

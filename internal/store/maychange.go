@@ -114,6 +114,21 @@ func mayPutInto(ctx context.Context, q querier, rack *int64) error {
 	return err
 }
 
+// mayStandIn is whether the person may put a rack into a room, which takes the role for the room: that a rack of their team
+// stands there gives them no floor for another. A rack that is there already stays.
+func mayStandIn(ctx context.Context, q querier, rack, room int64) error {
+	if !limited(ctx) {
+		return nil
+	}
+	if rack != 0 {
+		var now int64
+		if err := q.QueryRowContext(ctx, "SELECT room_id FROM racks WHERE id = ?", rack).Scan(&now); err != nil || now == room {
+			return err
+		}
+	}
+	return mayChange(ctx, q, "rooms", room)
+}
+
 // refusedFor is why somebody may not change what they see.
 func refusedFor(table string) string {
 	switch table {

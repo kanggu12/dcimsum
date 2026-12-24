@@ -35,7 +35,7 @@ import { toneOf, useHeat } from "../lib/heat";
 import { heatOf } from "../lib/hues";
 import { inOrder } from "../lib/text";
 import { tooHeavy, weightText } from "../lib/weight";
-import { noneFor } from "../lib/where";
+import { noneFor, placesFor } from "../lib/where";
 
 type RackRow = S["Rack"];
 
@@ -131,7 +131,9 @@ export default function Racks({ me }: { me: S["Me"] }) {
   const heat = useHeat();
   const nav = useNavigateHere();
   const operator = can(me, "operator");
-  const roomList = useRooms(operator);
+  const allRooms = useRooms(operator);
+  // A rack goes into a room where they may change things.
+  const roomList = useMemo(() => allRooms && placesFor(me, "operator", allRooms), [me, allRooms]);
   const [adding, setAdding] = useState(false);
   const [fielding, setFielding] = useState(false);
   const toast = useToast();

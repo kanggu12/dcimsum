@@ -160,6 +160,18 @@ func TestNarrowNumbers(t *testing.T) {
 	}
 	to(mine.body["rack_id"], 5).want(t, 200)
 	to(w.id["shared"], 20).want(t, 403, "forbidden")
+	// Nor does a rack of theirs in a room give them the floor for one more, or that of another room which they see by its name.
+	stand := func(room string) map[string]any {
+		return map[string]any{"room_id": w.id[room], "name": "another", "team_id": w.id["Red"], "x_mm": 0, "y_mm": 0}
+	}
+	for _, room := range []string{"hall", "cage"} {
+		red.c.do("POST", "/racks", stand(room)).want(t, 403, "forbidden")
+	}
+	red.c.do("POST", "/racks", stand("far")).want(t, 422, "not_found")
+	red.c.do("POST", fmt.Sprintf("/racks/%d/copy", w.id["red"]), map[string]any{"name": "another"}).want(t, 403, "forbidden")
+	tag := red.c.do("GET", fmt.Sprintf("/racks/%d", w.id["red"]), nil).header.Get("ETag")
+	red.c.do("PUT", fmt.Sprintf("/racks/%d", w.id["red"]), stand("cage"), "If-Match", tag).want(t, 403, "forbidden")
+	red.c.do("PUT", fmt.Sprintf("/racks/%d", w.id["red"]), stand("hall"), "If-Match", tag).want(t, 200)
 	to(w.id["red"], 20).want(t, 200)
 	// Now that nothing of theirs is in it, the rack of Blue is not there for them.
 	to(w.id["blue"], 5).want(t, 422, "not_found")
