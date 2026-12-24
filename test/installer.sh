@@ -6,8 +6,9 @@
 #   make snapshot
 #   ALSO="dist build/installer" scripts/throwaway.sh sh test/installer.sh dist build/installer
 #
-# SMALL names a folder on a small filesystem of its own (48 MB), for the check that a full disk
-# leaves the binary that is there as it was; without it that check is left out.
+# SMALL names a folder on a small filesystem of its own (64 MB: the binary has to fit), for the
+# check that a full disk leaves the binary that is there as it was; without it that check is left
+# out.
 set -eu
 [ "${DCIMSUM_THROWAWAY:-}" = 1 ] || [ "${GITHUB_ACTIONS:-}" = true ] ||
   { echo "installer.sh installs into this machine's folders: run it in a throwaway container" >&2; exit 2; }

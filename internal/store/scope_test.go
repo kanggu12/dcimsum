@@ -246,7 +246,7 @@ func TestNeighborsAreJoinedByAnIndex(t *testing.T) {
 			line += v.String + " "
 		}
 		plan.WriteString(line + "\n")
-		found = found || strings.Contains(line, "x USING AUTOMATIC") || strings.Contains(line, "<derived") && (strings.Contains(line, " ref ") || strings.Contains(line, "hash join"))
+		found = found || strings.Contains(line, "x USING AUTOMATIC") || strings.Contains(line, " on x using <auto_key") || strings.Contains(line, "<derived") && (strings.Contains(line, " ref ") || strings.Contains(line, "hash join"))
 	}
 	if !found {
 		t.Errorf("the names of the devices are gone through for every neighbor:\n%s", plan.String())

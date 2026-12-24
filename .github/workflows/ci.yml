@@ -362,7 +362,7 @@ jobs:
           # The runner's own setting, which is in the way of every other user who logs in here.
           sudo sed -i '/^XDG_CONFIG_HOME=/d' /etc/environment
           mkdir "$RUNNER_TEMP/small"
-          sudo mount -t tmpfs -o "size=48m,uid=$(id -u)" tmpfs "$RUNNER_TEMP/small"
+          sudo mount -t tmpfs -o "size=64m,uid=$(id -u)" tmpfs "$RUNNER_TEMP/small"
           SMALL="$RUNNER_TEMP/small" sh test/installer.sh dist build/installer
       # The release signs the digests that goreleaser writes down here.
       - name: the snapshot's images have their digests in artifacts.json

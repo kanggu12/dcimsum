@@ -339,7 +339,7 @@ func TestRackPowerByItsPDUs(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				i := g.Count - 1
+				i := lastSaid(g)
 				if g.Watts[i] == nil || *g.Watts[i] != c.watts || (g.Metered[i] == 1) != c.metered || g.Devices[i] != 1 {
 					t.Errorf("room %d, rack %d, %d hours: %s", k.room, k.rack, k.back, text(t, g))
 				}
@@ -497,6 +497,15 @@ func TestPlacesAfterAFill(t *testing.T) {
 	}
 }
 
+// lastSaid is the last step of a graph with something in it: the one before the last where the hour, or the five minutes,
+// turned since the reading.
+func lastSaid(g *PlaceGraph) int {
+	if i := g.Count - 1; i == 0 || g.Devices[i] > 0 {
+		return i
+	}
+	return g.Count - 2
+}
+
 // TestPlacePowerFromTheSystem: a machine whose BMC gives no power says to its operating system what it draws, and that
 // is in the rack's power as it is now, over an hour and over a day; once its BMC says it, it is not counted twice.
 func TestPlacePowerFromTheSystem(t *testing.T) {
@@ -524,7 +533,8 @@ func TestPlacePowerFromTheSystem(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if w := g.Watts[g.Count-1]; w == nil || *w != want || g.Devices[g.Count-1] != 2 {
+			i := lastSaid(g)
+			if w := g.Watts[i]; w == nil || *w != want || g.Devices[i] != 2 {
 				t.Errorf("%s, over %d hours: %s", when, back, text(t, g))
 			}
 			d, err := s.GetRackDevicesGraph(ctx, s.Read(), "power", rack, now-back*hourMS, now, 300_000)
