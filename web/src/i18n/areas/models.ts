@@ -167,7 +167,7 @@ export default {
     "models.unweighed": "무게 없음 {n}대",
     "models.add": "모델 추가",
     "models.search": "제조사, 모델, 부품 번호 검색",
-    "models.none": "아직 모델이 없습니다. 장비에 제조사와 모델을 등록하면 여기에 나타납니다.",
+    "models.none": "등록된 모델이 없습니다. 장비에 제조사와 모델을 등록하면 여기에 나타납니다.",
     "models.none_match": "조건에 맞는 모델이 없습니다.",
     "models.show_all": "모든 모델",
     "models.only_gaps": "장비에 빠진 값이 있음",

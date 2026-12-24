@@ -4,7 +4,7 @@
 import { useInfiniteQuery, useQuery, keepPreviousData } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { formatTime, useT } from "../i18n";
 import { logAt } from "../lib/health";
@@ -30,7 +30,7 @@ type Span = (typeof spans)[number];
 
 const colourOf = { critical: "var(--bad-dot)", warning: "var(--warn-dot)", info: "var(--off-dot)" } as const;
 
-export function EventLog({ source, title, device, room, page = 12, span: first = "168", aside, className = "" }: {
+export function EventLog({ source, title, device, room, page = 12, span: first = "168", aside, className = "", onOlder }: {
   source: Source;
   title: string;
   // Of one device, whose entries then have no name, or of a room, or of all.
@@ -40,21 +40,38 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
   span?: Span;
   aside?: ReactNode;
   className?: string;
+  // onOlder is called when older entries are asked for, which make the log longer than what is beside it.
+  onOlder?: () => void;
 }) {
   const ctx = useT();
   const { t } = ctx;
-  const [span, setSpan] = useState<Span>(first);
+  // What is chosen is the address's: whoever opens a machine from here comes back to the same entries.
+  const [params, setParams] = useSearchParams();
+  const one = <V extends string>(k: string, all: readonly V[], otherwise: V): V => all.find((x) => x === params.get(k)) ?? otherwise;
+  const keep = (k: string, v: string, otherwise: string) => {
+    const n = new URLSearchParams(params);
+    if (v === otherwise) n.delete(k);
+    else n.set(k, v);
+    setParams(n, { replace: true });
+  };
+  const span = one("time", spans, first);
+  const setSpan = (v: Span) => keep("time", v, first);
   // An issue of this log leads here, to the entries it was found from.
   const { hash } = useLocation();
   const led = device ? logAt(hash, source) : null;
-  const [kind, setKind] = useState<Event["kind"] | "">(kindsOf[source].find((k) => k === led) ?? "");
+  const kinds = ["", ...kindsOf[source]] as const;
+  const usual = kinds.find((k) => k === led) ?? "";
+  const kind = one("kind", kinds, usual);
+  const setKind = (v: Event["kind"] | "") => keep("kind", v, usual);
   const [part, setPart] = useState(led && !kind ? led : "");
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (led) box.current?.scrollIntoView({ block: "start" });
   }, [led]);
   // Of all machines most entries are of no matter: a start, somebody who signed in. Of one they tell its story.
-  const [bad, setBad] = useState(!device);
+  const shown = device ? "all" : "bad";
+  const bad = one("show", ["all", "bad"], shown) === "bad";
+  const setBad = (v: boolean) => keep("show", v ? "bad" : "all", shown);
   const what = { source, device, room: room || undefined, kind: kind || undefined, q: part || undefined, bad: bad || undefined };
   const graph = useQuery({
     queryKey: ["device-events", "graph", what, span],
@@ -93,7 +110,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
         <Segmented value={bad ? "bad" : "all"} onChange={(v) => setBad(v === "bad")} label={t("event.level")} options={[{ value: "bad", label: t("event.bad") }, { value: "all", label: t("event.all") }]} />
         <Segmented value={span} onChange={setSpan} label={t("event.span")} options={spans.map((s) => ({ value: s, label: t(`event.span.${s}`) }))} />
       </div>
-      {graph.error && !g ? (
+      {graph.error && !g && list.error && !list.data ? null : graph.error && !g ? (
         <div className="px-5 pb-4">
           <ErrorNote error={graph.error} retry={() => graph.refetch()} />
         </div>
@@ -115,18 +132,20 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
           ))}
         {list.error && !list.data && (
           <li className="px-5 py-4">
-            <ErrorNote error={list.error} retry={() => list.refetch()} />
+            {/* One word for both when neither came. */}
+            <ErrorNote error={list.error} retry={() => (list.refetch(), graph.error && graph.refetch())} />
           </li>
         )}
         {list.data && items.length === 0 && <li className="px-4 py-6 text-center text-ink-2 sm:px-5">{t(bad ? "event.none.bad" : "event.none")}</li>}
+        {items.some((e) => e.private && !e.message) && <li className="border-t border-line-soft px-4 py-2.5 text-ink-3 first:border-t-0 sm:px-5">{t("event.private")}</li>}
         {items.map((e) => (
           <Entry key={e.id} event={e} named={!device} time={formatTime(ctx, e.at)} />
         ))}
       </ul>
       {list.hasNextPage && (
         <div className="border-t border-line-soft px-4 py-3 sm:px-5">
-          <button className="btn btn-sm" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>
-            {t("detail.history.older")}
+          <button className="btn btn-sm" onClick={() => (list.fetchNextPage(), onOlder?.())} disabled={list.isFetchingNextPage}>
+            {t("event.older")}
           </button>
         </div>
       )}
@@ -137,7 +156,7 @@ export function EventLog({ source, title, device, room, page = 12, span: first =
 // Entry is one line: when, how bad, on which machine, of what, and the words of the machine itself.
 function Entry({ event: e, named, time }: { event: Event; named: boolean; time: string }) {
   const { t } = useT();
-  const words = e.message || (["on", "off", "boot"].includes(e.kind) ? t(`event.did.${e.kind}`) : e.private ? t("event.private") : t(`event.kind.${e.kind}`));
+  const words = e.message || (["on", "off", "boot"].includes(e.kind) ? t(`event.did.${e.kind}`) : t(`event.kind.${e.kind}`));
   return (
     <li className={`grid items-baseline gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2.5 first:border-t-0 sm:px-5 ${named ? "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[112px_84px_132px_minmax(0,1fr)]" : "grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[112px_132px_minmax(0,1fr)]"}`}>
       <span className="flex items-baseline gap-2.5 whitespace-nowrap text-ink-3 tabular-nums">

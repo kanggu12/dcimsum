@@ -6,6 +6,7 @@ import { Combo, Segmented, TagInput, type Option } from "../../components/Fields
 import { Days, Several } from "../../components/Several";
 import { useT } from "../../i18n";
 import { faultName, groups as allGroups } from "../../lib/health";
+import { kinds } from "../../lib/kinds";
 import { fields, isById, isClock, isSet, tells, type Cond, type FieldName, type Form, type Hours, type Tells } from "./form";
 import { hoursText, whatText, whereText, type Names } from "./words";
 
@@ -127,7 +128,6 @@ export function What({ f, set, start }: { f: Form; set: (v: Partial<Form>) => vo
   );
 }
 
-const deviceKinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 
 // Where is by what an issue is of: a line for each condition, all of which have to hold.
 export function Where({ where, onChange, names, places }: { where: Cond[]; onChange: (w: Cond[]) => void; names: Names; places: Record<"rooms" | "racks" | "roles", Option<number>[]> }) {
@@ -155,7 +155,7 @@ export function Where({ where, onChange, names, places }: { where: Cond[]; onCha
             {isById(c.field) ? (
               <Several label={t(`alerts.where.${c.field}`)} options={places[c.field as "rooms"]} value={c.ids} onChange={(ids) => put(at, { ...c, ids })} />
             ) : c.field === "kinds" ? (
-              <Several label={t("alerts.where.kinds")} options={deviceKinds.map((k) => ({ value: k as string, label: t(`kind.${k}`) }))} value={c.words} onChange={(words) => put(at, { ...c, words })} />
+              <Several label={t("alerts.where.kinds")} options={kinds.map((k) => ({ value: k as string, label: t(`kind.${k}`) }))} value={c.words} onChange={(words) => put(at, { ...c, words })} />
             ) : (
               <TagInput value={c.words} onChange={(words) => put(at, { ...c, words })} placeholder={c.field === "names" ? "gpu*" : undefined} />
             )}

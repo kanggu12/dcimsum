@@ -8,6 +8,7 @@ import { Link, useNavigate } from "react-router";
 import { api, call, ifMatch, type S } from "../api/client";
 import { useT } from "../i18n";
 import { numberText } from "../lib/facts";
+import { kinds } from "../lib/kinds";
 import { nameOf, toFill, type ModelRow } from "../lib/models";
 import { kgText } from "../lib/weight";
 import { withCode } from "./Code";
@@ -20,7 +21,6 @@ import { LibraryField, MakerField, ModelField } from "./ModelField";
 import { PortList, PortsEditor, type Line } from "./ModelPorts";
 import { SkText } from "./Skeleton";
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 const airs = ["front-to-rear", "rear-to-front", "left-to-right", "right-to-left", "side-to-rear", "rear-to-side", "bottom-to-top", "top-to-bottom", "passive", "mixed"] as const;
 
 // What a page that shows models or their dates reads again once one changes.

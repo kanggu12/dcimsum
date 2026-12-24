@@ -215,14 +215,15 @@ export default function Racks({ me }: { me: S["Me"] }) {
         }
         actions={
           <>
-            <Link to={room ? `/racks/find?room=${room}` : "/racks/find"} className="btn">
+            {/* On a phone the four of them are in one row without their pictures. */}
+            <Link to={room ? `/racks/find?room=${room}` : "/racks/find"} className="btn max-sm:[&>svg]:hidden">
               <MapPinned size={14} /> {t("racks.find_place")}
             </Link>
             {/* The power and the air of the room that is chosen, or of all, over time. */}
-            <Link to={room ? `/?room=${room}#trend` : "/#trend"} className="btn">
+            <Link to={room ? `/?room=${room}#trend` : "/#trend"} className="btn max-sm:[&>svg]:hidden">
               <ChartColumn size={14} /> {t("detail.tab.trends")}
             </Link>
-            <Link to={room ? `/photos?room=${room}` : "/photos"} className="btn">
+            <Link to={room ? `/photos?room=${room}` : "/photos"} className="btn max-sm:[&>svg]:hidden">
               <Images size={14} /> {t("photos.title")}
             </Link>
             {/* Without a room there is nowhere to add them to: the way to the plan stands in the list. */}

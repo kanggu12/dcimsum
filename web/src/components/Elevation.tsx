@@ -738,7 +738,8 @@ export function Elevation({
                       {slim && behind && <span className="w-[6px] flex-none" aria-hidden="true" />}
                       <div style={{ marginRight: front ? front + (compact ? 2 : behind ? end - 10 : APART) : undefined }} className={`flex min-w-0 flex-1 items-baseline gap-2 ${slim ? "text-[11px] leading-[14px]" : snug ? "text-[11px] leading-[13px] font-medium" : "leading-4 font-medium"} ${behind ? "text-ink-3" : ""}`}>
                         {/* Less the plate's edges, its light and the gap after it. */}
-                        <Name of={d.name} room={slip ? px - 14 : slim && thin ? px - 20 : undefined} letter={slip ? 8 : undefined} />
+                        {/* Of the nodes of a chassis in a small drawing not two letters fit: the light alone says more. */}
+                        {!(slim && thin && px < 40) && <Name of={d.name} room={slip ? px - 14 : slim && thin ? px - 20 : undefined} letter={slip ? 8 : undefined} />}
                         {/* A device of one unit has its words beside the name, a taller one under it. */}
                         {beside && <span className={`min-w-0 flex-[0_100_auto] truncate font-normal text-ink-3 ${snug ? "" : "text-xs"}`}>{value!.text}</span>}
                       </div>

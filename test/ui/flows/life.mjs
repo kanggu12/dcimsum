@@ -41,7 +41,7 @@ export default async function (t) {
     const { page } = await t.open("admin", `/devices/${gpu.id}`);
     const about = page.locator("#life");
     // Named for the model, as the device's own Edit is on the same page.
-    const way = about.getByRole("button", { name: "Model details: EX-4400G" });
+    const way = page.getByRole("button", { name: "Model details: EX-4400G" });
     await way.click();
     const dialog = page.getByRole("dialog");
     await t.check("life: the sheet says it is for both devices of the model", await waitFor(() => dialog.getByText("Applies to all 2 devices of this model.").isVisible()), await dialog.innerText());

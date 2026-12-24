@@ -51,17 +51,17 @@ export function Strains({ value }: { value: (key: string) => unknown }) {
   if (cells.length === 0) return null;
   const n = cells.length;
   return (
-    <ul className={`-mr-px -mb-px grid grid-cols-2 border-line ${n === 7 || n === 4 ? "lg:grid-cols-4" : n === 5 ? "lg:grid-cols-5" : n === 6 ? "lg:grid-cols-6" : "sm:grid-cols-3"}`}>
+    <ul className={`-mr-px -mb-px grid grid-cols-2 border-line ${n === 7 || n === 4 ? "lg:grid-cols-4" : n === 5 ? "sm:grid-cols-3 xl:grid-cols-5" : n === 6 ? "sm:grid-cols-3 2xl:grid-cols-6" : "sm:grid-cols-3"}`}>
       {cells.map((c, i) => (
         <li key={c.key} className={`border-r border-b border-line-soft ${i === n - 1 && n % 2 ? "max-sm:col-span-2" : ""}`}>
           <Link to={`/devices/${d.id}/trends#${c.to}`} className="flex h-full flex-col px-4 pt-3.5 pb-4 hover:bg-[var(--hover)] focus-visible:outline-offset-[-3px] sm:px-5">
             <span className="flex items-center gap-2 text-ink-3">
-              <span className="truncate">{c.label}</span>
+              <span className="min-w-0 sm:truncate">{c.label}</span>
               {c.level && <HealthDot state={c.level} />}
-              {c.more && <span className="ml-auto truncate max-xl:hidden">{c.more}</span>}
+              {c.more && <span className="ml-auto truncate max-lg:hidden">{c.more}</span>}
             </span>
-            <span className="mt-0.5 mb-3 block min-h-8">{c.figure}</span>
-            <span className="mt-auto block">{c.picture}</span>
+            <span className="mt-auto mb-3 block min-h-8 pt-0.5">{c.figure}</span>
+            <span className="block">{c.picture}</span>
           </Link>
         </li>
       ))}

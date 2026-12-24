@@ -71,7 +71,7 @@ export function Instruments({ value, catalog }: { value: (key: string) => unknow
             </Section>
           )}
           {fans.length > 0 && (
-            <Section title={t("bmc.fans")} extra={extra("fans", fans)}>
+            <Section title={fans.every((r) => r.unit === "percent") ? t("bmc.fans") : `${t("bmc.fans")} (RPM)`} extra={extra("fans", fans)}>
               <Fans rows={fans} />
             </Section>
           )}
@@ -154,7 +154,9 @@ function Fans({ rows }: { rows: Row[] }) {
   const { t, locale } = useT();
   const mark = useMarked("bmc.sensors");
   const share = rows.every((r) => r.unit === "percent");
-  const most = share ? 100 : Math.max(1, ...rows.map((r) => num(r.value)!));
+  // No BMC says how fast a fan can turn: the fastest of them stands at three quarters, and what matters is who is not as
+  // the others are.
+  const most = share ? 100 : Math.max(1, ...rows.map((r) => num(r.value)!)) / 0.75;
   return (
     <ul className="-mx-1.5 -my-1.5 flex flex-wrap gap-x-2 gap-y-4">
       {rows.map((r) => {
@@ -258,6 +260,8 @@ function Slots({ fact, rows }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; 
   const ledTo = mark.is && rows.find((r) => mark.is!(r));
   const ill = rows.find((r) => levelOf(r.health));
   const open = rows.find((r) => r.name === picked) ?? ledTo ?? ill;
+  // All as wide as the longest name with its light, so that the second line stands under the first.
+  const wide = Math.min(180, Math.max(36, Math.ceil(Math.max(...rows.map((r) => text(r.name).length)) * 7.3) + 17 + (ill ? 14 : 0)));
   const size = open && (num(open.size_bytes) ?? num(open.capacity_bytes));
   const words = open && [open.manufacturer, open.model, open.type ?? open.media, size ? bytes(size) : null].filter((v): v is string => typeof v === "string" && v !== "");
   return (
@@ -266,7 +270,7 @@ function Slots({ fact, rows }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; 
         {t(`bmc.slots.${fact.slice(4)}`)} <span className="ml-1 text-ink-3 tabular-nums">{rows.length}</span>
       </h3>
       <div className="min-w-0">
-        <ul className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t(`bmc.slots.${fact.slice(4)}`)}>
+        <ul className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(auto-fill, ${wide}px)` }} role="radiogroup" aria-label={t(`bmc.slots.${fact.slice(4)}`)}>
           {rows.map((r) => {
             const level = levelOf(r.health);
             const gone = r.state === "absent" || (fact === "bmc.dimms" && !num(r.size_bytes));
@@ -278,10 +282,10 @@ function Slots({ fact, rows }: { fact: "bmc.dimms" | "bmc.gpus" | "bmc.drives"; 
                   role="radio"
                   aria-checked={is}
                   onClick={() => setPicked(text(r.name))}
-                  className={`flex h-7 min-w-9 items-center justify-center gap-1.5 border-b-2 px-2 text-xs transition-colors duration-150 ${gone ? "text-ink-3" : ""} ${is ? "bg-[var(--accent-soft)]" : "bg-[var(--panel-2)] hover:bg-[var(--hover)]"}`}
+                  className={`flex h-7 w-full items-center justify-center gap-1.5 border-b-2 px-2 text-xs transition-colors duration-150 ${gone ? "text-ink-3" : ""} ${is ? "bg-[var(--accent-soft)]" : "bg-[var(--panel-2)] hover:bg-[var(--hover)]"}`}
                   style={{ borderColor: inkOf(level) ?? (gone ? "var(--track)" : "var(--fine)") }}
                 >
-                  <span className={isData(r.name) ? "mono" : ""}>{text(r.name)}</span>
+                  <span className={`truncate ${isData(r.name) ? "mono" : ""}`}>{text(r.name)}</span>
                   {level && <HealthDot state={level} />}
                 </button>
               </li>

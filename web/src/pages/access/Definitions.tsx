@@ -14,7 +14,7 @@ import { Confirm, Sheet, useToast } from "../../components/Layer";
 import { Picked } from "../../components/Several";
 import { SkeletonRows, SkText, useArrive } from "../../components/Skeleton";
 import { useT, type Locale } from "../../i18n";
-import { duration, factLabel, valueText, type Translate } from "../../lib/facts";
+import { duration, factLabel, numberText, valueText, type Translate } from "../../lib/facts";
 import { save } from "../../lib/file";
 import { entryForm, entryOf, fileOf, isOID, isRoom, MOST, MOST_SHORT, placeOf, readFile, takesOne, unitsFor, type EntryForm, type Form, type Input, type SnmpFact } from "../../lib/snmpdefs";
 import { useErrorText } from "../device/parts";
@@ -282,7 +282,7 @@ function DefinitionForm({ of: d, given, device, onClose }: { of?: Definition; gi
       onClose={onClose}
       dirty={plain(f) !== plain(start) || !!given}
       state={state}
-      canSave={!!f.name.trim() && whole}
+      canSave={!!f.name.trim() && whole && (!d || plain(f) !== plain(start))}
       creating={!d}
       width={760}
       footerStart={
@@ -319,7 +319,7 @@ function DefinitionForm({ of: d, given, device, onClose }: { of?: Definition; gi
           ) : (
             answer && (
               <p className="text-ink-2">
-                {t("defs.try.took", { questions: answer.questions, time: duration(locale, answer.took_ms / 1000), short: Math.min(answer.short_values, MOST_SHORT) })}
+                {t("defs.try.took", { questions: answer.questions, time: answer.took_ms < 1000 ? `${Math.round(answer.took_ms)} ms` : duration(locale, answer.took_ms / 1000), short: Math.min(answer.short_values, MOST_SHORT) })}
                 {answer.short_values > MOST_SHORT && <> {t("defs.try.over", { n: MOST_SHORT })}</>}
               </p>
             )
@@ -396,6 +396,9 @@ function DefinitionForm({ of: d, given, device, onClose }: { of?: Definition; gi
   );
 }
 
+// numbered writes a value as the numbers of all pages are: the server sends it as it is, with its unit.
+const numbered = (locale: Locale, v: string) => v.replace(/^-?\d+(\.\d+)?/, (n) => numberText(locale, Number(n)));
+
 // EntryRow is one value of a definition: what it is, where it is, and what came back when it was tried. Its
 // fields are under it while it is open.
 function EntryRow({ e, fact, facts, open, onOpen, onChange, onRemove, tried, fe }: { e: EntryForm; fact?: SnmpFact; facts: SnmpFact[]; open: boolean; onOpen: () => void; onChange: (v: Partial<EntryForm>) => void; onRemove: () => void; tried?: Tried; fe: (field: string) => string | undefined }) {
@@ -405,7 +408,9 @@ function EntryRow({ e, fact, facts, open, onOpen, onChange, onRemove, tried, fe 
   const units = fact?.unit ? (unitsFor[fact.unit] ?? []) : [];
   const wrong = tried && tried.problem && tried.problem !== "too_many";
   // The words of a state come as the server has them.
-  const read = tried?.read.map((r) => (states.length ? wordOf(t, locale, e.fact, r) : r)) ?? [];
+  const read = tried?.read.map((r) => (states.length ? wordOf(t, locale, e.fact, r) : numbered(locale, r))) ?? [];
+  // Why the definition cannot be saved yet.
+  const lacks = !e.fact ? "defs.entry.needs.fact" : !isOID(e.oid) ? "defs.entry.needs.oid" : null;
   return (
     <li className="border-b border-line-soft last:border-b-0">
       <div className="flex items-start gap-2 py-2">
@@ -416,7 +421,8 @@ function EntryRow({ e, fact, facts, open, onOpen, onChange, onRemove, tried, fe 
               <span className={`block truncate ${e.fact ? "" : "text-ink-3"}`}>{label}</span>
               <span className="mono block truncate text-xs text-ink-3">{e.oid || "-"}</span>
             </span>
-            {tried && (
+            {lacks && <span className="flex items-start gap-2 text-ink-2"><span className="dot dot-off mt-1.5" />{t(lacks)}</span>}
+            {!lacks && tried && (
               <span className="min-w-0">
                 {wrong ? (
                   <span className="flex items-start gap-2 text-warn"><span className="dot dot-warn mt-1.5" />{t(`defs.try.${tried.problem}`, { n: 64 })}</span>
@@ -520,8 +526,20 @@ function Browse({ on, taken, onTake, full, onClose }: { on: { id: number; name: 
     else setBelow(oid.trim().replace(/^\./, ""));
   };
   const reading = q.isFetching;
+  const [took, setTook] = useState(0);
   return (
-    <Sheet title={t("defs.browse.title", { name: on.name })} onClose={onClose} width={760}>
+    <Sheet
+      title={t("defs.browse.title", { name: on.name })}
+      onClose={onClose}
+      width={760}
+      // What was taken is in the definition under this sheet, and closing this one keeps it.
+      footer={
+        <>
+          <span className="mr-auto text-ink-2" role="status">{took > 0 && t("defs.browse.took", { n: took })}</span>
+          <button className="btn btn-primary" onClick={onClose}>{t("defs.browse.done")}</button>
+        </>
+      }
+    >
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t("defs.browse.below")} className="min-w-0 flex-1 basis-60" error={/[^\d.\s]/.test(typed) ? t("defs.error.oid") : undefined}>
           {(id) => <input id={id} className="field mono" autoComplete="off" spellCheck={false} data-find="" value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => e.key === "Enter" && isOID(typed) && !reading && go(typed)} />}
@@ -556,7 +574,7 @@ function Browse({ on, taken, onTake, full, onClose }: { on: { id: number; name: 
                   <span className="mono min-w-0 text-xs leading-5 break-all text-ink-2">{v.oid}</span>
                   <span className="min-w-0 truncate" title={`${v.type}: ${v.value}`}>{v.value || <span className="text-ink-3">-</span>}</span>
                 </span>
-                <button className="btn btn-sm min-w-[88px] flex-none justify-center" disabled={has || full} onClick={() => onTake(oid)} title={t("defs.browse.use", { oid })} aria-label={t("defs.browse.use", { oid })}>
+                <button className="btn btn-sm min-w-[88px] flex-none justify-center" disabled={has || full} onClick={() => (onTake(oid), setTook((n) => n + 1))} title={t("defs.browse.use", { oid })} aria-label={t("defs.browse.use", { oid })}>
                   {t(has ? "defs.browse.taken" : oid === v.oid ? "defs.browse.one" : "defs.browse.column")}
                 </button>
               </li>

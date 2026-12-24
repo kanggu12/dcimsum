@@ -19,10 +19,10 @@ import { SkText, SkeletonRows, useArrive } from "../components/Skeleton";
 import { useT } from "../i18n";
 import { useAdding } from "../lib/adding";
 import { numberText } from "../lib/facts";
+import { kinds } from "../lib/kinds";
 import { nameOf, sorted, stands, toFill, wattText, type Col, type ModelRow } from "../lib/models";
 import { kgText } from "../lib/weight";
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "patch_panel", "other"] as const;
 const shows = ["gaps", "unsupported", "unused"] as const;
 
 export default function Models({ me }: { me: S["Me"] }) {
@@ -211,7 +211,8 @@ export default function Models({ me }: { me: S["Me"] }) {
                           <KindIcon kind={m.kind} plain className="flex-none text-ink-3" />
                           <span className="min-w-0 break-words">
                             {m.manufacturer && <span className="text-ink-2">{m.manufacturer} </span>}
-                            <span className="font-medium">{m.model}</span>
+                            {/* The name of a model is whole on the next line before it is broken at a hyphen. */}
+                            <span className="inline-block max-w-full font-medium">{m.model}</span>
                           </span>
                         </span>
                         {/* On a narrow window what its devices lack stands under it. */}

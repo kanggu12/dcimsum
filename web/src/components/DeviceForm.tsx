@@ -21,6 +21,7 @@ import { RackLoad } from "./RackLoad";
 import { useUnsaved } from "./Unsaved";
 import { MakerField, ModelField } from "./ModelField";
 import { KindIcon } from "./KindIcon";
+import { kinds } from "../lib/kinds";
 
 type In = S["DeviceInput"];
 
@@ -28,7 +29,6 @@ type In = S["DeviceInput"];
 // of them.
 const touched = ["devices", "device", "racks", "rack", "uplinks", "overview", "power-chain", "power-circuits", "rack-reservations", "space"];
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 
 export const blankDevice = (): In => ({
   name: "",

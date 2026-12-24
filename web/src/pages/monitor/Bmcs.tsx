@@ -8,7 +8,7 @@ import { EventLog } from "../../components/EventLog";
 import { Figure, Parts } from "../../components/Mini";
 import { StateKey } from "../../components/Strip";
 import { useT } from "../../i18n";
-import { kwText, withUnit } from "../../lib/facts";
+import { kwText, numberText, withUnit } from "../../lib/facts";
 import { useHeat } from "../../lib/heat";
 import { heatOf, shadeOf, type Shade, type Warmth } from "../../lib/hues";
 import { spreadOf, versions } from "../../lib/spread";
@@ -26,6 +26,7 @@ const marginShade = (v: number): Shade => (v < THERE ? { key: "there", css: "var
 
 export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
   const { t, locale } = useT();
+  const [older, setOlder] = useState(false);
   const heat = useHeat();
   const warmth: Warmth = { low: 15, warm: heat.warm, hot: heat.hot };
   const up = rows.filter((r) => r.answers);
@@ -44,7 +45,7 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
   const single = supplied.filter((r) => r.psus === 1 && r.psus_ok === 1);
   const fanned = on.filter((r) => r.fans > 0);
   const stopped = fanned.filter((r) => r.fans_ok < r.fans);
-  const names = (list: Row[]) => (list.length === 0 ? "" : list.length === 1 ? list[0]!.name : t("monitor.and_more", { name: list[0]!.name, n: list.length - 1 }));
+  const names = (list: Row[]) => (list.length === 0 ? "" : list.length === 1 ? list[0]!.name : t("monitor.and_more", { name: list[0]!.name, n: numberText(locale, list.length - 1) }));
   return (
     <>
       <section className="panel mb-4 overflow-hidden">
@@ -100,21 +101,21 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
             }
           />
         </ul>
-        <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: silent.length })} />
+        <Silent items={silent} tab="/history" title={t("monitor.silent.bmc", { n: numberText(locale, silent.length) })} room={room} />
       </section>
       <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <section className="panel flex min-w-0 flex-col">
+        <section className={`panel flex min-w-0 flex-col ${older ? "xl:sticky xl:top-16 xl:self-start" : ""}`}>
           <div className="pane-head">
             <h2 className="mr-auto">{t("monitor.bmc.nearest")}</h2>
           </div>
-          {/* As high as the log beside it, its rows shared out over that. */}
-          <ol className="flex grow flex-col justify-between border-t border-line-soft px-4 pt-3 pb-4 sm:px-5">
+          {/* As high as the log beside it, its rows shared out over that, until older entries are asked for. */}
+          <ol className="flex grow flex-col border-t border-line-soft px-4 pt-3 pb-4 sm:px-5">
             {nearest.map((r) => (
               <Gauge key={r.id} row={r} degrees={degrees} />
             ))}
           </ol>
         </section>
-        <EventLog source="bmc" title={t("monitor.bmc.log")} room={room} page={8} />
+        <EventLog source="bmc" title={t("monitor.bmc.log")} room={room} page={8} onOlder={() => setOlder(true)} />
       </div>
       <Firmware rows={rows} />
     </>
@@ -123,16 +124,17 @@ export function Bmcs({ rows, room }: { rows: Row[]; room: number }) {
 
 // Count is how many of all have something wrong.
 function Count({ n, of, bad }: { n: number; of: number; bad: boolean }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   return (
     <span className={bad ? "text-bad" : ""}>
-      <Figure value={n} unit={t("monitor.of", { n: of })} />
+      <Figure value={n} unit={t("monitor.of", { n: numberText(locale, of) })} />
     </span>
   );
 }
 
 // Under names the parts of a strip with how many there are of each, as far below it as the ends of a scale are.
 function Under({ items }: { items: [string, number, string][] }) {
+  const { locale } = useT();
   return (
     <ul className="mt-1.5 flex min-h-4 flex-wrap content-start items-center gap-x-3 text-[11px] leading-4 text-ink-3">
       {items
@@ -140,7 +142,7 @@ function Under({ items }: { items: [string, number, string][] }) {
         .map(([label, n, css]) => (
           <li key={label} className="flex items-center gap-1.5 whitespace-nowrap">
             <span aria-hidden="true" className="h-2 w-2 flex-none" style={{ background: css }} />
-            {label} <span className="text-ink-2 tabular-nums">{n}</span>
+            {label} <span className="text-ink-2 tabular-nums">{numberText(locale, n)}</span>
           </li>
         ))}
     </ul>
@@ -153,7 +155,7 @@ function Gauge({ row: r, degrees }: { row: Row; degrees: (v: number) => string }
   const { t } = useT();
   const limit = r.sensor_c! + r.margin_c!;
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1.5">
+    <li className="grid max-h-[72px] flex-auto grid-cols-[minmax(0,1fr)_auto] content-start gap-x-3 py-1.5">
       <Link to={`/devices/${r.id}/bmc`} className="flex min-w-0 items-baseline gap-2 hover:underline">
         <span className="flex-none font-medium">{r.name}</span>
         <span className="truncate text-ink-2">{r.sensor}</span>
@@ -168,14 +170,18 @@ function Gauge({ row: r, degrees }: { row: Row; degrees: (v: number) => string }
   );
 }
 
+// NAMED is how many machines of a version are named at first: of some there are a thousand.
+const NAMED = 48;
+
 // The steps of the ice blue for versions, the newest the strongest: a version is an amount of age and no state.
 const ages = ["var(--data-1)", "var(--data-2)", "var(--data-3)", "var(--data-4)", "var(--data-5)"];
 
 // Firmware is which versions the machines of each model run, the newest first: who was left out of an update is the part at
 // the end. A version that is pressed names its machines.
 function Firmware({ rows }: { rows: Row[] }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const [open, setOpen] = useState<string | null>(null);
+  const [whole, setWhole] = useState(false);
   const models = useMemo(() => {
     const by = new Map<string, Row[]>();
     for (const r of rows) if (r.model && (r.firmware || r.bios)) by.set(r.model, [...(by.get(r.model) ?? []), r]);
@@ -194,10 +200,10 @@ function Firmware({ rows }: { rows: Row[] }) {
             const key = `${model}/${what}/${x.version}`;
             return (
               <li key={x.version}>
-                <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="flex items-center gap-2 hover:underline">
+                <button type="button" aria-expanded={open === key} onClick={() => (setOpen(open === key ? null : key), setWhole(false))} className="flex items-center gap-2 hover:underline">
                   <span aria-hidden="true" className="h-2.5 w-2.5 flex-none" style={{ background: ages[Math.min(i, ages.length - 1)] }} />
                   <span className="mono text-xs">{x.version}</span>
-                  <span className="text-ink-3 tabular-nums">{x.items.length}</span>
+                  <span className="text-ink-3 tabular-nums">{numberText(locale, x.items.length)}</span>
                 </button>
               </li>
             );
@@ -206,11 +212,16 @@ function Firmware({ rows }: { rows: Row[] }) {
         {v.map((x) =>
           open === `${model}/${what}/${x.version}` ? (
             <p key={x.version} className="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-ink-2">
-              {x.items.map((r) => (
+              {(whole ? x.items : x.items.slice(0, NAMED)).map((r) => (
                 <Link key={r.id} to={`/devices/${r.id}/bmc`} className="hover:underline">
                   {r.name}
                 </Link>
               ))}
+              {!whole && x.items.length > NAMED && (
+                <button type="button" onClick={() => setWhole(true)} className="text-ink-3 hover:underline">
+                  {t("monitor.more", { n: numberText(locale, x.items.length - NAMED) })}
+                </button>
+              )}
             </p>
           ) : null,
         )}
@@ -233,7 +244,7 @@ function Firmware({ rows }: { rows: Row[] }) {
           <li key={model} className={`grid items-start gap-x-8 gap-y-3 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,2fr)] ${i ? "border-t border-line-soft" : "max-md:border-t max-md:border-line-soft md:pt-2.5"}`}>
             <span className="min-w-0">
               <span className="block truncate font-medium">{model}</span>
-              <span className="text-ink-3">{t("monitor.machines", { n: list.length })}</span>
+              <span className="text-ink-3">{t("monitor.machines", { n: numberText(locale, list.length) })}</span>
             </span>
             {strip(model, "firmware", list)}
             {strip(model, "bios", list)}

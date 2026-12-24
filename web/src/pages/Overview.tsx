@@ -24,6 +24,7 @@ import { kwText } from "../lib/facts";
 import { allCodes, faultLine, faultName, issueLink, ofIssue } from "../lib/health";
 import { useHeat } from "../lib/heat";
 import { recall, keep } from "../lib/keep";
+import { kinds } from "../lib/kinds";
 import { useMatch } from "../lib/match";
 import { queryOf } from "../lib/range";
 import { inOrder } from "../lib/text";
@@ -37,7 +38,6 @@ import { rackTrouble } from "./plan/paint";
 const counted = new Set(["rack.power_over", "rack.weight_over", "cluster.unreachable", "netbox.failed", "alert.failed", "spare.low"]);
 
 const statuses = ["planned", "staged", "active", "decommissioning", "failed", "offline"] as const;
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 // Each kind of device takes a step of the ice blue, the commonest the strongest; what is not one of
 // the named kinds is grey. Steps of one colour, so a kind is never read as a status. There are five
 // steps: a UPS, a cooling unit and a room sensor take the steps of the PDU, the patch panel and the

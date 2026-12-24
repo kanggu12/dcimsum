@@ -30,6 +30,7 @@ import { joinFilter, nodeStates, splitFilter } from "../lib/cluster";
 import { withUnit } from "../lib/facts";
 import { lastSeen } from "../lib/format";
 import { codes, faultDetail, faultLine, faultName, healths } from "../lib/health";
+import { kinds, type Kind } from "../lib/kinds";
 import { pastEnd } from "../lib/route";
 import { useNavigateHere } from "../components/Leave";
 import { useErrorText } from "./device/parts";
@@ -38,9 +39,7 @@ import { ListBox } from "../components/ListBox";
 import { monthYear, WarrantyMonths, warrantyMonth } from "../components/WarrantyMonths";
 
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 type Status = (typeof statuses)[number];
-type Kind = (typeof kinds)[number];
 const PAGE = 50;
 
 export function Devices({ me }: { me: S["Me"] }) {

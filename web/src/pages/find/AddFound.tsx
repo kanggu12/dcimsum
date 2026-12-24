@@ -14,11 +14,11 @@ import { SkeletonRows } from "../../components/Skeleton";
 import { useWatchJob } from "../../components/Watch";
 import { useT } from "../../i18n";
 import { idOfMachine, itemOf, type Machine } from "../../lib/found";
+import { kinds } from "../../lib/kinds";
 import { nameOf } from "../../lib/models";
 import { kgText } from "../../lib/weight";
 import { KindIcon } from "../../components/KindIcon";
 
-const kinds = ["server", "switch", "storage", "pdu", "ups", "cooling", "sensor", "patch_panel", "other"] as const;
 const statuses = ["active", "planned", "staged", "offline", "decommissioning", "failed"] as const;
 
 export function AddFound({ machines, scan, admin, onClose }: { machines: Machine[]; scan: S["Scan"]; admin: boolean; onClose: () => void }) {

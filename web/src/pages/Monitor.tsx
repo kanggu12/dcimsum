@@ -2,6 +2,7 @@
 // and what it waits for; the BMC how its hardware is, also when the system is gone. They have a page each, as what is
 // looked for differs: work on the one, what wears out on the other.
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router";
 import { api, call, type S } from "../api/client";
 import { Empty, ErrorNote, PageHead } from "../components/Bits";
@@ -10,6 +11,7 @@ import { NothingYet } from "../components/NothingYet";
 import { SkeletonSections, SkText, useArrive } from "../components/Skeleton";
 import { Tabs } from "../components/Tabs";
 import { useT } from "../i18n";
+import { roomNames } from "../lib/rooms";
 import { Bmcs } from "./monitor/Bmcs";
 import { Systems } from "./monitor/Systems";
 
@@ -31,6 +33,7 @@ export default function Monitor({ me }: { me: S["Me"] }) {
   // With nothing read, whether there is anything that could be.
   const overview = useQuery({ queryKey: ["overview"], queryFn: () => call(api.GET("/overview")), enabled: items?.length === 0 && !room });
   const arrive = useArrive(!!items);
+  const names = useMemo(() => roomNames(rooms.data?.items), [rooms.data]);
   if (side !== "os" && side !== "bmc") return <Navigate to="/monitor/os" replace />;
   const limit = (key: string) => {
     const v = settings.data?.items.find((s) => s.key === key)?.value;
@@ -42,10 +45,10 @@ export default function Monitor({ me }: { me: S["Me"] }) {
     <>
       <PageHead
         title={t("nav.monitor")}
-        facts={items ? <span>{t("monitor.answering", { n: answering, all: items.length })}</span> : !q.error && <SkText w={140} />}
+        facts={items ? items.length > 0 && <span>{t("monitor.answering", { n: answering, all: items.length })}</span> : !q.error && <SkText w={140} />}
         actions={
           (rooms.data?.items.length ?? 0) > 1 && (
-            <div className="w-[200px]">
+            <div className="w-full sm:w-[200px]">
               <Combo<number>
                 value={room}
                 onChange={(v) => {
@@ -54,7 +57,7 @@ export default function Monitor({ me }: { me: S["Me"] }) {
                   else n.delete("room");
                   setParams(n, { replace: true });
                 }}
-                options={[{ value: 0, label: t("monitor.all_rooms") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: r.name }))]}
+                options={[{ value: 0, label: t("devices.any_room") }, ...(rooms.data?.items ?? []).map((r) => ({ value: r.id, label: names.of(r.id, r.name) }))]}
                 label={t("monitor.room")}
               />
             </div>
@@ -73,7 +76,7 @@ export default function Monitor({ me }: { me: S["Me"] }) {
           ) : side === "bmc" ? (
             <Bmcs rows={bmcs.data!.items} room={room} />
           ) : (
-            <Systems rows={systems.data!.items} limits={limit} room={room} />
+            <Systems rows={systems.data!.items} limits={limit} room={room} rooms={names} />
           )}
         </div>
       )}

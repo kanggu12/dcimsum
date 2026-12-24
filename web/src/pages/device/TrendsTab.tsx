@@ -262,7 +262,7 @@ export function TrendsTab() {
           ),
         },
         // Three shares of one time, read against each other: which of them it was that work waited for.
-        waits.length > 0 && { full: true, node: <Rows key="wait" {...common} title={t("trends.wait")} raw={waits} name={(r) => t(`trends.wait.${r.metric.slice(9)}`)} format={pct} shade={(v) => shadeOf("steel", v / 100)} span={[0, 100]} /> },
+        waits.length > 0 && { full: true, node: <Rows key="wait" {...common} title={t("trends.wait")} raw={waits} names={heatNames} name={(r) => t(`trends.wait.${r.metric.slice(9)}`)} format={pct} shade={(v) => shadeOf("steel", v / 100)} span={[0, 100]} /> },
       ],
     ],
     [
@@ -346,6 +346,8 @@ export function TrendsTab() {
     ],
   ].map(([key, list]) => [key, (list as (Shown | false)[]).filter(Boolean)] as [string, Shown[]]);
   const any = sections.some(([, list]) => list.length > 0);
+  // The strips of a page have their names left of them, and the graphs over the whole width begin where the strips do.
+  const stripped = sections.some(([, list]) => (list as Shown[]).some((s) => s.strips));
 
   return (
     <div className={arrive}>
@@ -392,7 +394,7 @@ export function TrendsTab() {
                 {paired(list as Shown[]).map(({ node, full, beside }, i) => (
                   <div key={i} className={`row-span-2 mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-subgrid gap-y-2 ${full ? "lg:col-span-2" : ""}`}>
                     <Beside value={!!beside}>
-                      <Lead value={key === "heat" && full && (list as Shown[]).some((s) => s.strips) ? Math.min(150, heatNames) + 12 : 0}>{node}</Lead>
+                      <Lead value={(key === "heat" || key === "bank") && full && stripped ? Math.min(150, heatNames) + 12 : 0}>{node}</Lead>
                     </Beside>
                   </div>
                 ))}

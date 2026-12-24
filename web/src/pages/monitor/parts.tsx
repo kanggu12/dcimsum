@@ -5,6 +5,7 @@ import { Link } from "react-router";
 import { useWidth } from "../../components/Chart";
 import { Figure } from "../../components/Mini";
 import { ago, useT } from "../../i18n";
+import { numberText } from "../../lib/facts";
 import type { Shade } from "../../lib/hues";
 import type { Spread } from "../../lib/spread";
 
@@ -68,9 +69,13 @@ export function Tile({ label, figure, more, picture, picked, onPick, span }: { l
     <>
       <span className={`flex items-center gap-2 ${picked ? "font-medium text-ink" : "text-ink-3"}`}>
         <span className="flex-none whitespace-nowrap">{label}</span>
-        {more && <span className="ml-auto min-w-0 truncate font-normal text-ink-3">{more}</span>}
+        {more && <span className="ml-auto min-w-0 truncate font-normal text-ink-3 max-sm:hidden">{more}</span>}
       </span>
-      <span className="mt-0.5 mb-3 block">{figure}</span>
+      <span className="mt-0.5 mb-3 block">
+        {figure}
+        {/* Two of these stand side by side on a phone. */}
+        {more && <span className="block truncate text-ink-3 sm:hidden">{more}</span>}
+      </span>
       <span className="mt-auto block w-full">{picture}</span>
       {onPick && <span aria-hidden="true" className={`absolute inset-x-0 bottom-0 h-0.5 transition-colors duration-150 ${picked ? "bg-[var(--accent)]" : "bg-transparent"}`} />}
     </>
@@ -90,7 +95,7 @@ export function Tile({ label, figure, more, picture, picked, onPick, span }: { l
 }
 
 // Silent are the machines whose one side does not answer: they are in no drawing over them, and are named here.
-export function Silent({ items, tab, title }: { items: { id: number; name: string; seen_at?: string | null }[]; tab: string; title: string }) {
+export function Silent({ items, tab, title, room }: { items: { id: number; name: string; seen_at?: string | null }[]; tab: string; title: string; room: number }) {
   const ctx = useT();
   if (!items.length) return null;
   return (
@@ -102,7 +107,11 @@ export function Silent({ items, tab, title }: { items: { id: number; name: strin
           {i.seen_at && <span className="ml-1.5 text-ink-3">{ago(ctx, i.seen_at)}</span>}
         </Link>
       ))}
-      {items.length > 12 && <span className="text-ink-3">{ctx.t("detail.more", { n: items.length - 12 })}</span>}
+      {items.length > 12 && (
+        <Link to={`/devices?failing=1${room ? `&room=${room}` : ""}`} className="text-ink-3 hover:underline">
+          {ctx.t("monitor.more", { n: numberText(ctx.locale, items.length - 12) })}
+        </Link>
+      )}
     </p>
   );
 }

@@ -81,7 +81,7 @@ export function OverviewTab() {
 
   const rows: { key: string; label: string; rec: ReactNode; seen: ReactNode; drift?: S["DriftItem"]; mono?: boolean }[] = [
     { key: "manufacturer", label: t("device.manufacturer"), rec: d.recorded_manufacturer, seen: o.manufacturer, drift: find("identity", "manufacturer") },
-    { key: "model", label: t("device.model"), rec: d.recorded_model, seen: o.model, drift: find("identity", "model") },
+    { key: "model", label: t("device.model"), rec: d.recorded_model && <ModelName />, seen: o.model, drift: find("identity", "model") },
     { key: "serial", label: t("device.serial"), rec: d.recorded_serial && <Copyable text={d.recorded_serial} />, seen: o.serial && <Copyable text={o.serial} />, drift: find("identity", "serial"), mono: true },
     { key: "hostname", label: t("device.hostname"), rec: d.recorded_hostname && <Copyable text={d.recorded_hostname} />, seen: o.hostname && <Copyable text={o.hostname} />, drift: find("hostname", "hostname"), mono: true },
     {
@@ -411,13 +411,27 @@ function Collection({ wide = false }: { wide?: boolean }) {
   );
 }
 
-// LifeRows are the days of the device's life in the list of what people wrote about it: when it
-// was bought, the end of its warranty, its support contract, and the days of its model, with the way to
-// all that is known of that.
-function LifeRows() {
+// ModelName is the model of the device, which opens all that is known of it: an operator changes that there for every
+// device of it.
+function ModelName() {
   const { t } = useT();
   const { device: d, operator } = useDevice();
-  const [editing, setEditing] = useState(false);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="text-left break-words underline decoration-[var(--line-2)] underline-offset-[3px] hover:decoration-current" onClick={() => setOpen(true)} aria-label={`${t("device.model.open")}: ${d.recorded_model}`}>
+        {d.recorded_model}
+      </button>
+      {open && <ModelSheet maker={d.recorded_manufacturer ?? ""} model={d.recorded_model ?? ""} operator={operator} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+// LifeRows are the days of the device's life in the list of what people wrote about it: when it
+// was bought, the end of its warranty, its support contract, and the days of its model.
+function LifeRows() {
+  const { t } = useT();
+  const { device: d } = useDevice();
   // How long is left is the server's word, in the device's issue: from the days of the settings on.
   const soon = d.issues.find((i) => i.code === "life.warranty_ending");
   const ended = !soon && !!d.warranty_ends && d.warranty_ends < today();
@@ -457,14 +471,9 @@ function LifeRows() {
             {d.end_of_support ? <span className="mono">{d.end_of_support}</span> : <Dash />}
             {unsupported && <span className="tag tag-warn">{t("life.unsupported")}</span>}
             {d.end_of_sale && <span className="text-ink-3">{t("life.sold_until", { day: d.end_of_sale })}</span>}
-            {/* All that is known of the model, which an operator changes there for every device of it. */}
-            <button className="btn btn-quiet btn-sm" onClick={() => setEditing(true)} aria-label={`${t("device.model.open")}: ${d.recorded_model}`}>
-              {t("device.model.open")}
-            </button>
           </dd>
         </>
       )}
-      {editing && <ModelSheet maker={d.recorded_manufacturer ?? ""} model={d.recorded_model ?? ""} operator={operator} onClose={() => setEditing(false)} />}
     </>
   );
 }
@@ -500,7 +509,7 @@ function About({ wide = false }: { wide?: boolean }) {
             <dt className="text-ink-3">{t("device.manufacturer")}</dt>
             <dd className="break-words">{d.recorded_manufacturer || <Dash />}</dd>
             <dt className="text-ink-3">{t("device.model")}</dt>
-            <dd className="break-words">{d.recorded_model || <Dash />}</dd>
+            <dd className="break-words">{d.recorded_model ? <ModelName /> : <Dash />}</dd>
             <dt className="text-ink-3">{t("device.serial")}</dt>
             <dd className={d.recorded_serial ? "mono break-words" : ""}>{d.recorded_serial ? <Copyable text={d.recorded_serial} /> : <Dash />}</dd>
           </>

@@ -41,6 +41,13 @@ export default async function (t) {
     await cell.click();
     await page.waitForURL(new RegExp(`/devices/${fullest.id}/trends`));
     await t.check("monitoring: a cell leads to the graphs of its machine", true);
+    // One looks at one after the other: back on the page, what was picked is still picked.
+    await page.goBack();
+    await panel(page, "Fullest disk by rack").waitFor();
+    await t.check("monitoring: back from it the measure and the order are as they were", (await page.getByRole("radio", { name: /^Fullest disk/ }).getAttribute("aria-checked")) === "true" && (await page.getByRole("radio", { name: "Lowest" }).getAttribute("aria-checked")) === "true", page.url());
+    // One past the limit of the settings is in the colour of a warning, as in the list of devices.
+    const past = await panel(page, "Fullest disk by rack").getByRole("button", { name: new RegExp(`^${fullest.name} `) }).evaluate((e) => e.style.background);
+    await t.check("monitoring: a disk past its limit is not in the colour of the others", past === "var(--warn-dot)" || past === "var(--bad-dot)", `${fullest.disk}%: ${past}`);
   });
 
   await t.step("monitoring: BMCs", async () => {
@@ -65,6 +72,25 @@ export default async function (t) {
     await log.getByRole("button", { name: "Kind" }).or(log.getByRole("combobox", { name: "Kind" })).first().click();
     await page.getByRole("option", { name: "Memory", exact: true }).click();
     await t.check("monitoring: the log can be of one kind", await waitFor(async () => (await log.getByText("Power supply 2 failed.").count()) === 0 && (await log.getByText(/Correctable memory error rate/).count()) > 0));
+  });
+
+  await t.step("monitoring: rooms and racks of one name", async () => {
+    // Another site with a hall and a rack that are called as one here is.
+    const rooms = (await api.get("/rooms")).items;
+    const hall = rooms.find((x) => x.name === "Hall B");
+    const site = await api.post("/sites", { name: "Second campus" });
+    const room = await api.post("/rooms", { site_id: site.id, name: hall.name, width_mm: 9000, depth_mm: 6000, tile_mm: 600 });
+    const { page } = await t.open("admin", "/monitor/os");
+    const rack = await api.post("/racks", { room_id: room.id, name: "N03", row_label: "N", x_mm: 600, y_mm: 600, width_mm: 600, depth_mm: 1200, height_u: 42, status: "active" });
+    const d = await named("bastion");
+    const move = async (to, unit) => api.post("/devices/move", { items: [{ id: d.id, version: (await named("bastion")).version, rack_id: to, position_u: unit, bay: 1 }] });
+    await move(rack.id, 1);
+    await page.reload();
+    const at = panel(page, "CPU by rack");
+    await at.getByRole("heading", { name: `Second campus / ${hall.name}` }).waitFor();
+    const cells = at.getByRole("heading", { name: `Second campus / ${hall.name}` }).locator("xpath=..").getByRole("button");
+    await t.check("monitoring: each hall has its own racks, by the name of its site", (await cells.count()) === 1 && /^bastion /.test(await cells.first().getAttribute("aria-label")) && (await at.getByRole("heading", { name: `Example campus / ${hall.name}` }).count()) === 1, String(await cells.count()));
+    await move(d.rack_id, d.position_u);
   });
 
   await t.step("monitoring: one room", async () => {
