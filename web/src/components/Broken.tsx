@@ -3,6 +3,7 @@
 import { Component, type ReactNode } from "react";
 import { useT } from "../i18n";
 import { at } from "../lib/base";
+import { askAgain } from "../lib/lost";
 
 // at is where the person is: going elsewhere is a new try, also within one part of the app, where
 // the same boundary stays (a device that could not be drawn, and then the list of devices).
@@ -30,7 +31,7 @@ function BrokenNote({ error, whole }: { error: unknown; whole?: boolean }) {
           <div className="font-semibold">{t("broken.title")}</div>
           <p className="mt-1 text-ink-2">{t("broken.body")}</p>
           <p className="mono mt-2 text-xs break-words text-ink-3">{String(error)}</p>
-          <button className="btn btn-primary mt-4" onClick={() => window.location.reload()}>
+          <button className="btn btn-primary mt-4" onClick={() => void askAgain().then(() => window.location.reload())}>
             {t("action.reload")}
           </button>
         </div>
@@ -66,6 +67,7 @@ export async function reload(here: () => boolean): Promise<boolean> {
     (r) => r.ok,
     () => false,
   );
+  if (up) await askAgain();
   if (up && here()) window.location.reload();
   return up;
 }

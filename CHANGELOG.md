@@ -97,6 +97,8 @@ calendar of dcimsum's own, and several devices are changed in one dialog.
 
 ### Fixed
 
+- In Safari, a page whose script had not come once, as on a line that was gone for a moment, could not be opened until
+  the browser was closed, however often it was read again.
 - The setting for how long the logs of BMCs and kernels are kept was shown by its key.
 - A credential without a password, as after an import, was told of as none that applies.
 - The sign of a line that folds out in the form of an alert channel did not turn.

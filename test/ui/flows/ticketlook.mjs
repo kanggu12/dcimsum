@@ -45,7 +45,8 @@ export default async function (t) {
       await t.check(`${width}: the key is in the hint of the mark`, /^OPS-\d+ /.test(await key.getAttribute("title")), await key.getAttribute("title"));
       if (width === 1280) {
         const [popup] = await Promise.all([page.waitForEvent("popup"), key.click()]);
-        await t.check("the mark leads to the ticket", /^https:\/\/jira\.example\.com\/browse\/OPS-/.test(popup.url()) || popup.url() === "about:blank" || popup.url().startsWith("chrome-error"), popup.url());
+        // There is no such service here: Firefox gives no address for a page that does not come.
+        await t.check("the mark leads to the ticket", popup.url() === "" || /^https:\/\/jira\.example\.com\/browse\/OPS-/.test(popup.url()) || popup.url() === "about:blank" || popup.url().startsWith("chrome-error"), popup.url());
         await popup.close();
       }
     }

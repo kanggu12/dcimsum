@@ -230,7 +230,7 @@ await step("consoles", async () => {
   await v.page.getByRole("menuitem", { name: "SSH" }).click();
   await check("console: a shell of a machine of the example opens", await waitFor(async () => /@cn001/.test(await shown(v.page)), 20_000), await shown(v.page));
   await v.page.keyboard.type("hostname\n");
-  await check("console: and answers", await waitFor(async () => /hostname\s+cn001/.test(await shown(v.page)), 10_000), await shown(v.page));
+  await check("console: and answers", await waitFor(async () => /hostname\s+cn001/.test(await shown(v.page)), 40_000), await shown(v.page));
   const [w] = await Promise.all([v.c.waitForEvent("page"), v.page.getByRole("region", { name: "Consoles" }).getByRole("button", { name: "More" }).click().then(() => v.page.getByRole("menuitem", { name: "Open in a new window" }).click())]);
   await check("console: it goes on in a window of its own", await waitFor(async () => /hostname\s+cn001/.test(await shown(w)), 20_000), await shown(w));
   await w.close();

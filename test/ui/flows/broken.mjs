@@ -33,7 +33,8 @@ export default async function (t) {
     await page.getByRole("link", { name: "Devices" }).first().click();
     await page.getByText("web-01").first().waitFor();
     await page.getByRole("link", { name: "Cables" }).first().click();
-    const came = await waitFor(async () => (await page.locator("main h1", { hasText: "Cables" }).count()) > 0 && (await page.getByText("This page could not be displayed.").count()) === 0);
+    // A button of the page itself: its heading is there while the script is waited for.
+    const came = await waitFor(async () => (await page.getByRole("main").getByRole("button", { name: "Add cable" }).count()) > 0, 15_000);
     await t.check("and opens once the script can be had", came);
   });
 
