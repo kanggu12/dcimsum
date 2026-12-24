@@ -27,6 +27,8 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
   const [tagging, setTagging] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const teams = useTeams().data?.items;
+  // All of it is in one row from 1024 px on, where three choices are narrower than two.
+  const wide = teams?.length ? "sm:w-[130px] lg:max-xl:w-[112px]" : "sm:w-[150px]";
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => call(api.GET("/roles")) });
   const bulk = useMutation({
     mutationFn: (set: S["BulkSet"]) => call(api.POST("/devices/bulk", { body: { items: devices.map((d) => ({ id: d.id, version: d.version })), set } })),
@@ -61,7 +63,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
                 <button className="btn flex-auto sm:flex-none" onClick={() => setTagging(true)}>
                   <Tags size={14} className={sign} /> {t("rack.act.tags")}
                 </button>
-                <div className="w-[calc(50%-5px)] sm:w-[150px]">
+                <div className={`w-[calc(50%-5px)] ${wide}`}>
                   <Combo<(typeof statuses)[number] | "">
                     value=""
                     placeholder={t("devices.set_status")}
@@ -70,7 +72,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
                     options={statuses.map((s) => ({ value: s, label: <Status status={s} />, text: t(`status.${s}`) }))}
                   />
                 </div>
-                <div className="w-[calc(50%-5px)] sm:w-[150px]">
+                <div className={`w-[calc(50%-5px)] ${wide}`}>
                   {/* A role of 0 is no role, as the server takes it. */}
                   <Combo<number>
                     value={-1}
@@ -81,7 +83,7 @@ export function SelectBar({ devices, operator, power, onMove, onCollect, collect
                   />
                 </div>
                 {!!teams?.length && (
-                  <div className="w-[calc(50%-5px)] sm:w-[130px]">
+                  <div className={`w-[calc(50%-5px)] ${wide}`}>
                     {/* Of no team of their own they are of the one that their rack is of. */}
                     <Combo<number>
                       value={-1}
